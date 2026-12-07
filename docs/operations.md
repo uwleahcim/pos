@@ -13,7 +13,7 @@ it carries, as each answer does ([What the hub answers, written down](answers.md
 ## What there is
 
 - **A type for each kind**, in `backend/src/pos/api/operations.py`: a `TypedDict` for its `data`, and
-  `DECLARED` names the type of every kind. A key is there or not; the few the replay cannot do without are
+  `DECLARED` names the type of every kind. A key is there or not; the few that are always there are
   `Required` (a dish's `line_id` and `item`, a payment's `payment_id`). One that may be `null` says
   `| None`. What every kind may carry (`by`, `by_id`, `offline`) is `Said`; what a manager approved is
   `Approved`. An order's fields are the same type the answers use (`OrderFields`), and so are a dish's
@@ -30,10 +30,10 @@ it carries, as each answer does ([What the hub answers, written down](answers.md
   | `delivery_fee` as the band it picked or the amount it typed (`FeePicked`) | the fee as it is charged here (`DeliveryFee`) |
   | `tax_exempt` as for whom and under which certificate (`ExemptAsked`) | that, with who marked it, when, and the manager behind it (`OrderTaxExempt`) |
 
-  No stored operation carries a screen's word for any of the three.
-- **Nothing is checked while the hub runs.** `POST /orders/{id}/ops` refuses what its own rules refuse
-  ([What the hub refuses to write into an order](order-log-integrity.md)); it does not read an operation
-  against its type. See "What this does not do yet".
+  No stored operation carries a screen's word for any of the three. And a screen may leave one key to the
+  hub that the log always holds: the `item` of a dish it rings in, which the hub writes from its menu.
+- **The hub reads what a screen sends against its type**, key by key, before its rules judge it: see "At
+  the door".
 - **Every test holds it.** Both order logs, the one in memory and the one in PostgreSQL, read each
   operation they store in a test against the type of its kind (`backend/tests/operations.py`, on for every
   test from `tests/conftest.py`). It may carry no key the type does not name, at any depth, and each value
@@ -52,6 +52,56 @@ things above; the reading finds a key too many, a value of another kind and a sc
 stored, in both logs; and two tables with an evening behind them store every kind through
 the hub, so no declaration is one that no test happens to read.
 
+## At the door
+
+A screen keeps what was rung in until a hub has it. Told 500, it sends the same again every three seconds
+for as long as it takes, in order, with everything rung in on it since waiting behind
+(`apps/pos_app/lib/outbox.dart`). Told that an operation was refused, it lets go of it and shows the server
+why. And an operation that is stored is replayed for good. So nothing a screen sends may be answered with a
+500, and nothing may be stored in a shape its kind does not declare.
+
+`POST /orders/{id}/ops` reads each operation against the type of its kind as a screen sends it (`SENT`),
+key by key, before any rule judges it (`backend/src/pos/api/door.py`). The tap is kept, and what cannot be
+read is left out (Mike, 2026-12-07). Each key is one of four things:
+
+| The key | Where it cannot be read | Why |
+| --- | --- | --- |
+| is one the kind does not declare | it is left as it came | A newer screen may say more than this hub knows. The replay passes over it. |
+| is judged by a rule of the hub (`RULED`) | it is left for the rule, which refuses in its own words | How many of a dish, the choices of a dish, a payment's amount and its id, a manager's token: [What the hub refuses to write into an order](order-log-integrity.md). |
+| says what the operation is about (`POINT`, and the `line_id` of a dish) | the operation is refused, `invalid_operation`, with a problem `unreadable` that names the key | Left out, it would do something else than was asked: a `fire` with no course sends everything, a discount with no dish is on the whole check, an allergy with nothing in it takes the allergy off. |
+| is anything else: a detail | the key is left out and the rest is stored | A dish whose seat cannot be read still goes to the kitchen. |
+
+"Cannot be read" is: not of the declared kind. A string where a number is declared, a list where a string
+is, `null` where none is allowed. A number is never read out of a string. The one thing read kindly is
+older than the door: an amount of money sent as a number (a payment's `amount` and `tendered`, a
+discount's `value`) is taken by its rule as it always was, and is now stored as the text it stands for.
+
+- **The server is told.** A refusal reads "The hub could not read this (line_id), so it was not done. Try
+  again; if it happens again, this screen needs a look.", and the app shows it as it shows any refusal. The
+  rest of the batch goes through.
+- **The hub's log says what was left out or refused**, with the screen, the kind, the key and what was
+  there: once an hour for a screen, a kind and a key, so a build that does it with every tap does not fill
+  the log. A detail that goes missing on a check is found there.
+- **A manager's token is never stored.** The rule it was for swaps `approval` for who approved. One sent
+  with an operation no rule asked it of (a note changed, a token beside it) is dropped before the log.
+- **A log that holds such an operation already still reads.** The hub that keeps its log in memory used to
+  store first and fail after. The replay (`pos.sync.oplog.apply`) now passes over an operation that says no
+  dish, discount, charge or payment in text (`NAMED`), and the operations after it count. A `fire` with
+  no course it can read sends nothing; a discount on a dish it cannot read is on nothing; a dish with no
+  name has none; a seat or a course that is no seat or course is none, or on a changed dish the one it had.
+
+`backend/tests/contract/test_door.py` holds it. Every kind is sent with each of ten odd values under each
+of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an
+order of its own that was waiting for it, on the log in memory (on PostgreSQL two values a key: the door is
+the same code in front of either log). None may raise. What is stored is read against `DECLARED` as in
+every test. A key that says what the operation is about is refused in the door's words, a rule's key is
+never refused in them, and an operation with a detail left out becomes all that the same operation
+without the detail becomes. The replay is tried with the same values put straight into a log.
+
+Measured when this was written, before the door and after: of 2,070 such operations sent to the hub, 1,141
+were stored as they came and 12 raised; now none does either. Of 2,022 put straight into a log, 54 stopped
+the replay; now none.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -62,6 +112,10 @@ A key renamed, a key whose meaning changes, a kind split in two: that is a new v
 A test that stores an older one is not read against them.
 
 A new kind gets a type and its line in `DECLARED`, or `test_every_kind_declares_what_it_carries` fails.
+
+A new key is a detail at the door unless it is written into `RULED` (a rule of the hub judges it, and must
+then refuse it in every shape it can come in) or `POINT` (left out, the operation would mean something
+else). `test_every_key_of_every_kind_with_something_odd_under_it` tries it either way.
 
 ## The app's side
 
@@ -98,12 +152,14 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
 
 ## What this does not do yet
 
-
-- **The hub takes what does not fit.** Found while writing this (2026-12-07): the replay reads most of what
-  it finds loosely, but not all. A new dish, a changed one or a void with no `line_id` is answered 500 by
-  the hub, and the app's outbox asks a 500 again for as long as it takes, with everything rung in on that
-  screen since waiting behind it. On the hub that keeps its log in memory the operation is stored first,
-  and the order, the list of orders and the floor then answer 500 as well. A value of another kind (guests
-  `"two"`, a list for a table) is stored by both and answered back as it came, which is not what the
-  answers declare. The app in this repository sends none of these; a build that did would not be stopped
-  by the hub.
+- **A log from before the door may hold a value of another kind**, and some answers carry it on as it is:
+  a note that is a number, a table that is a list. The replay does not fail on it, and the order, its
+  check, the list of orders and the floor answer; but the order's answer is then not what it declares, and
+  a screen may not read it. Of the 2,022 odd operations put straight into a log, 644 show in an answer this
+  way. The app in this repository writes none of them (its tests hold it to the declarations), so a log
+  has one only if another build wrote it.
+- **What the hub writes itself comes through no door**: an order from the website, a tip from the guest's
+  display, a driver's word from the delivery service. Those are built by the hub from what it has already
+  read, and the tests hold what they store.
+- **The door reads the version the hub writes now.** An operation of an older version would be passed on
+  to its upgrade unread ([Versions of an order's operations](op-versions.md)); there is one version so far.

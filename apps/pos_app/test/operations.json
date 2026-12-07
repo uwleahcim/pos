@@ -1,6 +1,6 @@
 {
  "kinds": {
-  "add_line": "AddLine",
+  "add_line": "AddLineSent",
   "allergy": "Allergy",
   "charge": "ChargeSent",
   "close": "Close",
@@ -19,7 +19,7 @@
   "void_order": "VoidOrderSent"
  },
  "schemas": {
-  "AddLine": {
+  "AddLineSent": {
    "properties": {
     "by": {
      "type": "string"
@@ -148,8 +148,7 @@
     }
    },
    "required": [
-    "line_id",
-    "item"
+    "line_id"
    ],
    "type": "object"
   },

@@ -99,6 +99,14 @@ def test_what_a_screen_sends_is_what_the_log_holds_but_for_three_things_said_in_
     fields = {"delivery_fee", "tax_exempt"}
     assert {kind: other[kind] for kind in KINDS if other[kind]} == {"create": fields, "set_field": fields}
 
+    # and one key a screen may leave to the hub: the name of the dish it rings in, which the menu says
+    def needed(declared: Any) -> set[str]:
+        return set(TypeAdapter(declared).json_schema().get("required", []))
+
+    left = {kind: needed(DECLARED[kind]) - needed(SENT[kind]) for kind in KINDS}
+    assert {kind: keys for kind, keys in left.items() if keys} == {"add_line": {"item"}}
+    assert all(needed(SENT[kind]) <= needed(DECLARED[kind]) for kind in KINDS)
+
     picked = make_op("set_field", delivery_fee={"up_to": "3", "measured": {"miles": "2.4", "minutes": 9}})
     typed = make_op("create", delivery_fee={"custom": "15.00"})
     asked = make_op("set_field", tax_exempt={"organisation": "Winchester PTA", "certificate": "E-1"}, approval="tok")
@@ -372,7 +380,7 @@ def test_the_apps_file_names_every_kind_and_all_it_is_made_of():
 
     assert named(schemas) | set(written["kinds"].values()) == schemas.keys()  # nothing missing, nothing spare
     # the keys a kind always has are said, and what may be null says so
-    assert schemas["AddLine"]["required"] == ["line_id", "item"] and "required" not in schemas["Fire"]
+    assert schemas["AddLineSent"]["required"] == ["line_id"] and "required" not in schemas["Fire"]
     assert schemas["SetLine"]["properties"]["seat"] == {"anyOf": [{"type": "integer"}, {"type": "null"}]}
     # a dish's choices and an order's fields are the types the answers have, under the same names
     assert {"DishRequest", "CheckSplit", "PricedKept", "Approver"} <= schemas.keys()

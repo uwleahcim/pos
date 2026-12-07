@@ -59,6 +59,7 @@ from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.appended import Appended
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
+from .door import fit_ops, screens_words_off
 from .limits import few_enough
 from .owed import MERGES, TEXTS, TICKETS, follow
 from .shipday import mark_ready
@@ -228,7 +229,8 @@ def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
         data = op.data
         if not isinstance(data.get("payment_id"), str) or not data["payment_id"]:
             problems.append({"code": "bad_request", "message": "a payment needs its id"})
-        if data.get("method", "cash") not in PAYMENT_METHODS:
+        method = data.get("method", "cash")
+        if not isinstance(method, str) or method not in PAYMENT_METHODS:
             problems.append({"code": "bad_method", "message": f"no payment method called {data.get('method')!r}"})
         amount = money(data.get("amount"))
         if amount is None or amount <= 0:
@@ -242,8 +244,16 @@ def pay_ops(ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
         if problems:
             refused.append({"op_id": op.op_id, "error": "invalid_payment", "problems": problems})
             continue
-        out.append(op)
+        out.append(in_text(op, "amount", "tendered"))
     return out, refused
+
+
+def in_text(op: Op, *names: str) -> Op:
+    """`op` with each of its amounts that a screen wrote as a number (`10`, `2.5`) written as the log holds
+    every amount, in text. It is the same amount: `pos.money` read it, and reads it again from the text."""
+    read = {name: money(op.data[name]) for name in names if isinstance(op.data.get(name), int | float)}
+    as_text = {name: str(amount) for name, amount in read.items() if amount is not None}
+    return replace(op, data={**op.data, **as_text}) if as_text else op
 
 
 def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
@@ -450,7 +460,7 @@ def adjust_ops(
                 live[ident] = {"reason": data.get("reason"), "line_id": judged["line_id"]}
             elif op.kind == "charge":
                 data.update(charge_snapshot(rules.charges[str(data["code"])]))
-        out.append(replace(op, data=data))
+        out.append(in_text(replace(op, data=data), "value"))
     return out, refused
 
 
@@ -544,6 +554,9 @@ def add_order_log(app: FastAPI) -> None:
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        # each is read against what its kind declares before any rule judges it: a detail nobody can read is
+        # left out, an operation whose point cannot be read is refused (pos.api.door)
+        fresh, unread = fit_ops(fresh)
         # who did each is whoever signed in at the screen, where somebody did (docs/security.md, "Who is acting")
         fresh = signed_words(fresh, signed_in(hub))
         # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
@@ -562,7 +575,7 @@ def add_order_log(app: FastAPI) -> None:
             # a dish on hold: never one the kitchen already has, whatever the stamps say came first
             fresh = hold_ops(store, fresh)
             fresh, refused = price_lines(hub.menu, store, fresh)
-            refused = refused_moves + refused
+            refused = unread + refused_moves + refused
             fresh, refused_voids = void_ops(lambda: hub.settings.get("voids"), hub.tokens, store, fresh, may)
             # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
             fresh, refused_exemptions = exempt_ops(hub.tokens, store, fresh, may)
@@ -598,7 +611,7 @@ def add_order_log(app: FastAPI) -> None:
                 try:
                     # (the number is taken in the database, so a standby refuses that already)
                     fresh = number_orders(hub.numbers, fresh)
-                    accepted = store.append(fresh, owes=FOLLOWS)
+                    accepted = store.append(screens_words_off(fresh), owes=FOLLOWS)
                 except ClockDriftError as err:
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                 except ReadOnlyError as err:

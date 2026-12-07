@@ -1,9 +1,10 @@
 """Every operation a test of the hub stores is read against what its kind declares (`pos/api/operations.py`).
 
-The hub checks nothing of an operation's shape while it runs: the replay reads what it finds and passes
-over the rest (docs/operations.md says why). So this is where the declaration is kept true. `watch()`
-(called once, from `conftest.py`) has both order logs, the one in memory and the one in PostgreSQL, look at
-each operation they store. One that is new to the log may carry:
+The hub reads what a screen sends against its kind's declaration at its door (`pos/api/door.py`), leaves to
+its rules what they judge, and writes some operations itself that come through no door (an order from the
+website, a tip from the guest's display). Whether all of that stores only what is declared is held here.
+`watch()` (called once, from `conftest.py`) has both order logs, the one in memory and the one in PostgreSQL,
+look at each operation they store. One that is new to the log may carry:
 
 - no key its kind does not declare (a new key: say it, so the app's side can follow);
 - no value of another kind: a number where a string is declared, `null` where it is not allowed;
