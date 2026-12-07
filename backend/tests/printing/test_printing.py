@@ -8,10 +8,38 @@ from dataclasses import replace
 import pytest
 
 from pos.printing.escpos import Builder, find_font, is_plain
-from pos.printing.jobs import JobStore, send_raw
+from pos.printing.jobs import JobStore, PgJobStore, PrintJob, send_raw
 from pos.printing.ticket import DEMO, Ticket, TicketLine, drawer_kick, render
 
+from .. import both
 from .fake_printer import FakePrinter, decode
+
+kept_in = both.versions("print_job", every=False)
+"""The tests of the jobs here (the ones that ask for `kept_in`) run on both versions of the store
+(tests/both.py). The tests of what is drawn on a ticket keep nothing, and run once."""
+
+
+def job_store(**how) -> JobStore:
+    """A hub's jobs, in the version the test is about."""
+    return both.store(lambda: JobStore(**how), lambda dsn: PgJobStore(dsn, **how))
+
+
+def as_kept(store: JobStore, job: PrintJob) -> PrintJob:
+    """The job as the store has it now. In memory that is the job the test holds; from PostgreSQL it is
+    read again, since what a relay did to a job is in its row and not in the test's hands."""
+    kept = store.get(job.job_id)
+    assert kept is not None
+    return kept
+
+
+def handed(job: PrintJob | None) -> tuple[str, str | None]:
+    """Which job a relay was handed, and who has it."""
+    assert job is not None
+    return job.job_id, job.leased_to
+
+
+def waiting(store: JobStore) -> list[str]:
+    return [job.job_id for job in store.pending()]
 
 
 @pytest.fixture
@@ -76,8 +104,8 @@ def test_drawer_kick_bytes():
     assert out.drawer_pulses == 1 and not out.text and not out.images
 
 
-def test_hub_path_prints_directly_and_marks_the_job_done(printer):
-    store = JobStore()
+def test_hub_path_prints_directly_and_marks_the_job_done(printer, kept_in):
+    store = job_store()
     paper = render(DEMO)
     job = store.create(printer.address, paper)
     assert store.deliver_direct(job) is True
@@ -87,39 +115,41 @@ def test_hub_path_prints_directly_and_marks_the_job_done(printer):
     assert store.claim([printer.address], relay="ipad1") is None  # nothing left for a relay
 
 
-def test_relay_path_prints_once_even_when_the_relay_retries(printer):
+def test_relay_path_prints_once_even_when_the_relay_retries(printer, kept_in):
     now = [100.0]
-    store = JobStore(clock=lambda: now[0], lease=8.0)
+    store = job_store(clock=lambda: now[0], lease=8.0)
     job = store.create(printer.address, render(DEMO))
 
     claimed = store.claim([printer.address], relay="ipad1")
-    assert claimed == job and job.status == "leased" and job.leased_to == "ipad1"
+    assert handed(claimed) == (job.job_id, "ipad1") and claimed.status == "leased"
     assert store.claim([printer.address], relay="mac1") is None  # leased to ipad1 for 8 s
     send_raw(claimed.printer, claimed.data)
     store.done(job.job_id, by="ipad1")
     store.done(job.job_id, by="ipad1")  # a retried report changes nothing
     time.sleep(0.05)
-    assert len(printer.jobs) == 1 and job.status == "done"
+    assert len(printer.jobs) == 1 and as_kept(store, job).status == "done"
 
 
-def test_a_quiet_relay_loses_the_job_and_a_failed_relay_returns_it(printer):
+def test_a_quiet_relay_loses_the_job_and_a_failed_relay_returns_it(printer, kept_in):
     now = [100.0]
-    store = JobStore(clock=lambda: now[0], lease=8.0)
+    store = job_store(clock=lambda: now[0], lease=8.0)
     job = store.create(printer.address, b"x")
-    assert store.claim([printer.address], relay="ipad1") == job
+    assert handed(store.claim([printer.address], relay="ipad1")) == (job.job_id, "ipad1")
     now[0] += 9  # the lease ran out with no report
-    assert store.claim([printer.address], relay="mac1") == job and job.leased_to == "mac1" and job.attempts == 2
+    assert handed(store.claim([printer.address], relay="mac1")) == (job.job_id, "mac1")
+    assert as_kept(store, job).attempts == 2
     store.failed(job.job_id, by="mac1", error="connection refused")
-    assert job.status == "queued" and store.claim([printer.address], relay="ipad1") == job
+    assert as_kept(store, job).status == "queued"
+    assert handed(store.claim([printer.address], relay="ipad1")) == (job.job_id, "ipad1")
 
 
-def test_hub_path_falls_back_when_the_printer_is_unreachable():
-    store = JobStore()
+def test_hub_path_falls_back_when_the_printer_is_unreachable(kept_in):
+    store = job_store()
     dead = socket.create_server(("127.0.0.1", 0)).getsockname()[1]  # a port nothing listens on after close
     job = store.create(f"127.0.0.1:{dead}", b"x")
     assert store.deliver_direct(job) is False
     assert job.status == "queued" and job.last_error
-    assert store.pending() == [job]
+    assert waiting(store) == [job.job_id]
 
 
 class Busy:
@@ -139,11 +169,11 @@ class Busy:
             raise OSError(self.fail)
 
 
-def test_a_job_the_hub_is_writing_is_not_sent_again_meanwhile():
+def test_a_job_the_hub_is_writing_is_not_sent_again_meanwhile(kept_in):
     """The restaurant's doubles (2026-11-27): a ticket whose printer was busy took seconds to hand over, the
     hub's own second chance came round in the meantime and wrote the same job again. While the hub writes a
     job it is nobody else's: not pending, not a relay's to claim, and not written by a second call."""
-    store = JobStore()
+    store = job_store()
     job = store.create("p", b"ticket")
     busy = Busy()
     first = threading.Thread(target=store.deliver_direct, args=(job,), kwargs={"send": busy.send})
@@ -158,8 +188,8 @@ def test_a_job_the_hub_is_writing_is_not_sent_again_meanwhile():
     assert job.status == "done" and job.done_by == "hub" and job.attempts == 1
 
 
-def test_a_write_that_fails_gives_the_job_back():
-    store = JobStore()
+def test_a_write_that_fails_gives_the_job_back(kept_in):
+    store = job_store()
     job = store.create("p", b"ticket")
     busy = Busy(fail="timed out")
     first = threading.Thread(target=store.deliver_direct, args=(job,), kwargs={"send": busy.send})
@@ -167,15 +197,15 @@ def test_a_write_that_fails_gives_the_job_back():
     assert busy.taking.wait(5) and store.pending() == []
     busy.free.set()
     first.join(5)
-    assert job.status == "queued" and job.last_error == "timed out" and store.pending() == [job]
-    assert store.claim(["p"], relay="ipad1") == job  # a relay may have it now
+    assert job.status == "queued" and job.last_error == "timed out" and waiting(store) == [job.job_id]
+    assert handed(store.claim(["p"], relay="ipad1")) == (job.job_id, "ipad1")  # a relay may have it now
 
 
-def test_a_write_that_breaks_is_a_failed_try_like_any_other():
+def test_a_write_that_breaks_is_a_failed_try_like_any_other(kept_in):
     """Whatever stops a write, the job is not left as the hub's for good, where it would never print: an
     address that cannot be read is a failed try as much as a printer that does not answer, and the job
     moves on to its fallback after as many."""
-    store = JobStore()
+    store = job_store()
     job = store.create("10.0.0.1:nine", b"ticket", fallbacks=[("10.0.0.2", b"ticket for the bar")])
     sent: list[tuple[str, bytes]] = []
 
@@ -185,30 +215,30 @@ def test_a_write_that_breaks_is_a_failed_try_like_any_other():
         sent.append((printer, data))
 
     assert store.write(job, send=send) == "failed"
-    assert job.status == "queued" and "nine" in job.last_error and store.pending() == [job]
+    assert job.status == "queued" and "nine" in job.last_error and waiting(store) == [job.job_id]
     assert store.write(job, send=send) == "failed" and job.printer == "10.0.0.2"
     assert store.write(job, send=send) == "printed"
     assert sent == [("10.0.0.2", b"ticket for the bar")]
 
 
-def test_the_hub_leaves_a_job_a_relay_is_printing():
+def test_the_hub_leaves_a_job_a_relay_is_printing(kept_in):
     now = [100.0]
-    store = JobStore(clock=lambda: now[0], lease=8.0)
+    store = job_store(clock=lambda: now[0], lease=8.0)
     job = store.create("p", b"ticket")
     sent: list[bytes] = []
-    assert store.claim(["p"], relay="ipad1") == job
+    assert handed(store.claim(["p"], relay="ipad1")) == (job.job_id, "ipad1")
     assert store.deliver_direct(job, send=lambda printer, data: sent.append(data)) is False
-    assert sent == [] and job.leased_to == "ipad1" and job.attempts == 1
+    assert sent == [] and (as_kept(store, job).leased_to, as_kept(store, job).attempts) == ("ipad1", 1)
     now[0] += 9  # the relay went quiet: the job is anybody's again
     assert store.deliver_direct(job, send=lambda printer, data: sent.append(data)) is True
     assert sent == [b"ticket"] and job.done_by == "hub"
 
 
-def test_same_job_id_twice_is_one_job():
-    store = JobStore()
+def test_same_job_id_twice_is_one_job(kept_in):
+    store = job_store()
     a = store.create("p", b"x", job_id="order1-wok-3412")
     b = store.create("p", b"x", job_id="order1-wok-3412")
-    assert a is b and len(store.pending()) == 1
+    assert a == b and len(store.pending()) == 1
 
 
 def test_font_and_plain_detection():

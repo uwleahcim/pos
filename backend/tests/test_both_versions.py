@@ -1,9 +1,9 @@
-"""Which stores are held to the same behaviour in memory and in PostgreSQL, and which are still to come.
+"""Every store the hub has a PostgreSQL version of is held to the same behaviour in memory and in PostgreSQL.
 
 A store that is written twice is two programs, and only a test that runs on both says they do the same
-(tests/both.py, docs/both-stores.md). The list below is the stores whose tests still run on the one in
-memory, with a test or two of their own for PostgreSQL. It gets shorter and never longer: a store that is
-moved onto tests/both.py comes off it, and a new store is tested on both from its first day."""
+(tests/both.py, docs/both-stores.md). There was a list here of the stores whose tests still ran on the one
+in memory alone. It began at 18 names and got shorter with each batch moved; it has none now, and is gone.
+A new store is tested on both from its first day."""
 
 from __future__ import annotations
 
@@ -21,16 +21,6 @@ OWN_WAY = {
 }
 """Held to both by a fixture of their own, from before there was tests/both.py: the file, which runs its
 tests on `params=["memory", "postgres"]`."""
-
-STILL_MEMORY_ONLY = {
-    "PgJobStore",
-    "PgOrderNumbers",
-    "PgPhotoStore",
-}
-"""The stores still to do. Take a name off when its tests run on both; add none."""
-
-MOST_STILL = 3
-"""How many that is. Of the hub's 29 stores, 26 are tested on both versions."""
 
 
 def postgres_stores() -> set[str]:
@@ -87,7 +77,8 @@ class Module:
         """The classes of `hubs={...}`: the stores a hub of these tests makes itself, both versions of each."""
         call = self.versions()
         said = [] if call is None else [word.value for word in call.keywords if word.arg == "hubs"]
-        return {node.id for value in said for node in ast.walk(value) if isinstance(node, ast.Name)}
+        names = {node.id for value in said for node in ast.walk(value) if isinstance(node, ast.Name)}
+        return {name for name in names if name[:1].isupper()}
 
     def stores(self) -> set[str]:
         """The classes the module's tests run on both versions of: what its `both.store(...)` calls make,
@@ -129,21 +120,18 @@ def on_both() -> set[str]:
     return {name for module in modules() for name in module.stores() if name.startswith("Pg")}
 
 
-def test_every_store_is_tested_on_both_versions_or_is_on_the_list_still_to_do():
+def test_every_store_is_tested_on_both_versions():
     everything, held = postgres_stores(), on_both()
-    assert held, "no test module works through tests/both.py any more"
+    assert len(everything) >= 29, "the hub's stores are no longer found: classes named `Pg…` under src/pos"
     assert held <= everything, f"not stores of the hub: {sorted(held - everything)}"
 
-    done = sorted(STILL_MEMORY_ONLY & held)
-    assert not done, f"tested on both versions now, so take them off STILL_MEMORY_ONLY: {done}"
-    gone = sorted((STILL_MEMORY_ONLY | set(OWN_WAY)) - everything)
-    assert not gone, f"no longer stores of the hub, so take them off the lists here: {gone}"
-    new = sorted(everything - held - set(OWN_WAY) - STILL_MEMORY_ONLY)
+    gone = sorted(set(OWN_WAY) - everything)
+    assert not gone, f"no longer stores of the hub, so take them off OWN_WAY: {gone}"
+    new = sorted(everything - held - set(OWN_WAY))
     assert not new, (
-        f"{new}: a store with a PostgreSQL version has its tests run on both versions (tests/both.py). "
-        "It does not go on STILL_MEMORY_ONLY, which is the stores from before the rule."
+        f"{new}: a store with a PostgreSQL version has its tests run on both versions (tests/both.py, "
+        "docs/both-stores.md). There is no list of stores still to do to put it on."
     )
-    assert len(STILL_MEMORY_ONLY) == MOST_STILL, "MOST_STILL is how many are left, and it only goes down"
 
 
 def test_the_stores_with_a_way_of_their_own_still_run_on_both():
@@ -158,7 +146,7 @@ def test_a_module_of_both_versions_makes_its_store_through_both():
     (`@both.only`) and makes what it likes. The stores a hub makes itself need no making: the module names
     them (`hubs=`)."""
     found = modules()
-    assert len(found) >= 28
+    assert len(found) >= 35
     for module in found:
         assert module.versions() is not None, f"{module.name} makes a store through both.store but has no kept_in"
         assert module.stores(), f"{module.name} says kept_in = both.versions(...) and names no store"

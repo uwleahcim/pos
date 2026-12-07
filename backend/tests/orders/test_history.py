@@ -9,15 +9,26 @@ import os
 
 import pytest
 
-from pos.identity.photos import EventPhoto, PhotoStore
+from pos.identity.photos import EventPhoto, PgPhotoStore, PhotoStore
 from pos.orders.history import history
 from pos.sync.hlc import HLC
 
+from .. import both
 from ..conftest import T0, make_op, office
 from .test_day import BEER, EGGROLL, WINGS, Hub, at
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 JPEG = b"\xff\xd8\xff\xe0 a face \xff\xd9"
+
+
+def in_a_folder(dsn: str) -> PgPhotoStore:
+    """The hub's version of the photos: the pictures are files, here in a folder of the test's own."""
+    return PgPhotoStore(dsn, both.folder())
+
+
+kept_in = both.versions("event_photo", every=False, hubs={"default_photos": (PhotoStore, in_a_folder)})
+"""The tests of the photos here (the ones that ask for `kept_in`) run on both versions of the store, and the
+hub such a test builds keeps its photos in the one the test is about (tests/both.py)."""
 
 
 def steps(h: Hub, order_id: str = "o1") -> list[dict]:
@@ -316,7 +327,7 @@ def test_an_allergy_a_split_a_charge_and_a_discount_taken_off_again():
     assert said(told[4], "name", "dish") == ("Loyalty reward", None)
 
 
-def test_a_step_that_names_nobody_is_whoever_its_photo_shows_and_carries_the_photo():
+def test_a_step_that_names_nobody_is_whoever_its_photo_shows_and_carries_the_photo(kept_in):
     h = Hub(now=at(17))
     h.table("o1", at(17))
     h.ring("o1", "L1", WINGS, at(17, 1))
@@ -333,7 +344,17 @@ def test_a_step_that_names_nobody_is_whoever_its_photo_shows_and_carries_the_pho
     assert h.c.get("/events/photos/p1", headers=office(h.c)).content == JPEG
 
 
-def test_the_photo_store_finds_a_photo_by_its_operation_until_it_lets_the_photo_go():
+def test_the_photo_store_finds_a_photo_by_its_operation_and_the_first_of_two(kept_in):
+    photos = both.store(PhotoStore, in_a_folder)
+    photos.put(EventPhoto("p1", "t1", "op-1", "fire", "s1", 0.0, JPEG))
+    photos.put(EventPhoto("p2", "t1", None, "sign_in", "s1", 0.0, JPEG))
+    assert photos.for_op("op-1").photo_id == "p1" and photos.for_op("op-2") is None
+    photos.put(EventPhoto("p3", "t1", "op-1", "fire", "s1", 1.0, JPEG))  # the camera went off twice
+    assert photos.for_op("op-1").photo_id == "p1" and len(photos) == 3
+
+
+@both.only("memory")  # the hub's version takes the old ones away beside the arrival: tests/failover/test_photos.py
+def test_the_photo_store_finds_a_photo_by_its_operation_until_it_lets_the_photo_go(kept_in):
     photos = PhotoStore(keep=2)
     photos.put(EventPhoto("p1", "t1", "op-1", "fire", "s1", 0.0, JPEG))
     photos.put(EventPhoto("p2", "t1", None, "sign_in", "s1", 0.0, JPEG))

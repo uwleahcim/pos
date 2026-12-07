@@ -38,15 +38,19 @@ fails.
 A store that asks whether its table was only just made (`PgHeldTickets.fresh`) is one in memory always. Its
 module says `both.versions(..., made_now=True)`, and the tables are made again for each test.
 
+A store that keeps files beside its rows (the photos' pictures) is given `both.folder()`, a folder of the
+test's own.
+
 Without POS_TEST_DATABASE_URL the PostgreSQL half is skipped, as every test that needs the database is. CI
 sets it (.github/workflows/ci.yml).
 
-Which stores are held this way, and which are still to come, is the list in tests/test_both_versions.py."""
+That every store of the hub is held this way is the rule in tests/test_both_versions.py."""
 
 from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterator, Mapping
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -63,6 +67,7 @@ _running: str | None = None  # which version the test that is running now is abo
 _tables: tuple[str, ...] = ()  # the tables its PostgreSQL store keeps
 _made_now = False  # whether they are made again where others are emptied
 _made: list[Any] = []  # the PostgreSQL stores it made, to close when it ends
+_folders: pytest.TempPathFactory | None = None  # where a store of the test that keeps files is given a folder
 
 
 def store[S](memory: Callable[[], S], postgres: Callable[[str], S], *, lent: bool = False) -> S:
@@ -95,6 +100,14 @@ def another_hub() -> None:
         empty(_tables, made_now=_made_now)
 
 
+def folder() -> Path:
+    """A folder of the running test's own, new each time it is asked for: for a store that keeps files
+    beside its rows (the photos' pictures). pytest takes it away with the rest of what its tests left."""
+    if _folders is None:
+        raise AssertionError("no test of both versions is running")
+    return _folders.mktemp("kept")
+
+
 def only(kind: str) -> pytest.MarkDecorator:
     """Marks a test of what only one version has: it is run on that one alone."""
     assert kind in KINDS, kind
@@ -121,8 +134,18 @@ def empty(tables: tuple[str, ...], *, made_now: bool = False) -> None:
         conn.execute(f"DROP TABLE IF EXISTS {named}, schema_migrations")
 
 
-Pair = tuple[Callable[[], Any], Callable[[str], Any]]
+Pair = tuple[Callable[..., Any], Callable[..., Any]]
 """The two versions of a store: what makes the one in memory, and what makes the one at a database."""
+
+
+def _made_by_a_hub(memory: Callable[..., Any], postgres: Callable[..., Any]) -> Callable[..., Any]:
+    """What stands in for `pos.api.app.default_…` while a test runs. What the hub hands it (the order
+    numbers are handed the order log) goes to whichever version is made, after the database's address."""
+
+    def default(*given: Any) -> Any:
+        return store(lambda: memory(*given), lambda dsn: postgres(dsn, *given))
+
+    return default
 
 
 def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None = None, made_now: bool = False) -> Any:
@@ -137,8 +160,10 @@ def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None =
     assert tables, "say which tables the PostgreSQL store keeps"
 
     @pytest.fixture(autouse=every)
-    def kept_in(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-        global _running, _tables, _made_now
+    def kept_in(
+        request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+    ) -> Iterator[str]:
+        global _running, _tables, _made_now, _folders
         kind: str = request.param
         if kind == POSTGRES:
             if not DSN:
@@ -148,12 +173,12 @@ def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None =
             from pos.api import app as hub
 
             assert name.startswith("default_") and callable(getattr(hub, name)), name
-            monkeypatch.setattr(hub, name, lambda memory=memory, postgres=postgres: store(memory, postgres))
-        _running, _tables, _made_now = kind, tables, made_now
+            monkeypatch.setattr(hub, name, _made_by_a_hub(memory, postgres))
+        _running, _tables, _made_now, _folders = kind, tables, made_now, tmp_path_factory
         try:
             yield kind
         finally:
-            _running, _tables, _made_now = None, (), False
+            _running, _tables, _made_now, _folders = None, (), False, None
             while _made:
                 _made.pop().close()
 

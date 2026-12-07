@@ -14,20 +14,30 @@ from fastapi.testclient import TestClient
 from pos import localtime
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
-from pos.orders.numbers import OrderNumbers
+from pos.orders.numbers import OrderNumbers, PgOrderNumbers
 from pos.printing.service import PrintService
 from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
+from .. import both
 from ..conftest import make_op
+
+kept_in = both.versions("order_number", hubs={"default_numbers": (OrderNumbers, PgOrderNumbers)})
+"""Every test here is run on both versions of the count, and every hub it builds counts in the one the test
+is about (tests/both.py)."""
 
 HOUR = 3_600_000
 DAY = date(2027, 1, 15)
 OPENS, CLOSES = localtime.service_day(DAY)  # 4 in the morning of the 15th to 4 in the morning of the 16th
 EVENING = OPENS + 17 * HOUR  # 9 in the evening
 AFTER_MIDNIGHT = OPENS + 20 * HOUR + HOUR // 2  # half past midnight: the 16th on the calendar
+
+
+def numbers(store: OpStore) -> OrderNumbers:
+    """The count of a hub on that order log."""
+    return both.store(lambda: OrderNumbers(store), lambda dsn: PgOrderNumbers(dsn, store))
 
 
 class Hub:
@@ -113,7 +123,7 @@ def test_started_again_the_count_reads_that_day_of_service_alone():
     at = [EVENING]
     store = Told(physical=lambda: at[0])
     store.append([make_op("create", "o1", at=EVENING - 1_800_000_000_000, order_no=4, order_type="takeout")])
-    assert OrderNumbers(store).next() == 5
+    assert numbers(store).next() == 5
     assert asked == [(OPENS, CLOSES)]
 
 
@@ -139,12 +149,12 @@ def test_a_day_whose_orders_could_not_be_read_is_counted_when_they_can():
 
     at = [EVENING - 24 * HOUR]
     store = Flaky(physical=lambda: at[0])
-    numbers = OrderNumbers(store)
-    assert [numbers.next() for _ in range(7)] == [1, 2, 3, 4, 5, 6, 7]  # yesterday
+    count = numbers(store)
+    assert [count.next() for _ in range(7)] == [1, 2, 3, 4, 5, 6, 7]  # yesterday
     at[0] = EVENING
     store.append([make_op("create", "o1", at=EVENING - 1_800_000_000_000, order_no=2, order_type="takeout")])
     away[0] = True
     with pytest.raises(OSError):
-        numbers.next()
+        count.next()
     away[0] = False
-    assert numbers.next() == 3
+    assert count.next() == 3
