@@ -391,6 +391,8 @@ class DishCategory extends SoldRow {
     this.oftenFrom,
     this.leftEachFrom,
     this.aimPercent,
+    this.aimOwn,
+    this.aimAbove,
     this.whole,
     this.apart = 0,
     this.rest,
@@ -404,6 +406,8 @@ class DishCategory extends SoldRow {
       apart: apart > 0 ? apart : 0,
       rest: apart > 0 && rest is Map ? SoldRow.fromJson(rest.cast<String, dynamic>()) : null,
       aimPercent: _aim(json['aim_percent']),
+      aimOwn: _aim(json['aim_own']),
+      aimAbove: _aim(json['aim_above']),
       whole: CategoryWhole.of(json['whole']),
       name: _s(json['name']),
       menu: _s(json['menu']),
@@ -431,6 +435,14 @@ class DishCategory extends SoldRow {
   /// The food cost its dishes were held to where that is a category's own (its own, or that of a category
   /// above it), whole percent; null where they went by the location's, or by none.
   final int? aimPercent;
+
+  /// The number of its own the category has, as the hub keeps it; null where it has none (its dishes may
+  /// still go by [aimAbove]), and from a hub older than the button that types it.
+  final int? aimOwn;
+
+  /// The number of the nearest category above it that has one: what its dishes go by without [aimOwn].
+  /// Null where none above it has one, and from an older hub.
+  final int? aimAbove;
 
   /// Its dishes together against the food cost they are held to; null where the hub held it to none.
   final CategoryWhole? whole;

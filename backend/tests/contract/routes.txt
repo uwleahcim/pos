@@ -192,9 +192,10 @@ PUT    /settings/faces  200  write_faces_setting  6187dda102c9
 DELETE /settings/floor_plan  200  reset_floor_plan  0712caa798fc
 GET    /settings/floor_plan  200  read_floor_plan  beabf319bbca
 PUT    /settings/floor_plan  200  write_floor_plan  7bd9630978ea
-GET    /settings/food_cost  200  read_food_cost  eae8fb6d9f26
-PUT    /settings/food_cost  200  write_food_cost  c97b7eb70730
-PUT    /settings/food_cost/dish  200  write_dish_food_cost  7ba1681a65ed
+GET    /settings/food_cost  200  read_food_cost  803246fe8c4d
+PUT    /settings/food_cost  200  write_food_cost  d289baf6d56e
+PUT    /settings/food_cost/category  200  write_category_food_cost  a858b3f89683
+PUT    /settings/food_cost/dish  200  write_dish_food_cost  6c32eefeac4a
 GET    /settings/guest_display  200  read_guest_display_setting  afb50339bb00
 PUT    /settings/guest_display  200  write_guest_display_setting  66c188af8896
 GET    /settings/kitchen_notes  200  read_kitchen_notes  feabccfeba07

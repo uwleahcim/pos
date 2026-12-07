@@ -185,7 +185,8 @@ this page is where a feature is described in a breath. Paths are from the top of
   and say the price that would meet it; one number for the location, none to start, and a category that
   is not like the rest, the bar or the sushi, may have its own, and so may one dish, kept cheap on purpose
   or meant to earn more, typed under Location or right under the dish in Dishes sold, behind a manager's
-  PIN; Dishes sold also holds each category's
+  PIN, and a category's number is typed in Dishes sold too, over the list of the category picked; Dishes
+  sold also holds each category's
   dishes together against its number, without a dish that aims for its own, and lists the categories by
   food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today

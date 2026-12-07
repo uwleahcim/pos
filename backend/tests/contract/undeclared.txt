@@ -172,9 +172,6 @@ PUT /settings/faces
 DELETE /settings/floor_plan
 GET /settings/floor_plan
 PUT /settings/floor_plan
-GET /settings/food_cost
-PUT /settings/food_cost
-PUT /settings/food_cost/dish
 GET /settings/guest_display
 PUT /settings/guest_display
 GET /settings/kitchen_notes

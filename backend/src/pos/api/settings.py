@@ -3,7 +3,8 @@
 
 `quotes` (with `PUT /settings/rush`, for whoever holds the power `rush`), `coursing`, `seats`, `pin_entry`,
 `food_cost` (read by whoever may change the menu or read the reports; `PUT /settings/food_cost/dish` gives one
-dish its own and says nothing of the rest), `text_previews`, `table_timers`, `voids`, `time_clock`, `bag`,
+dish its own and `PUT /settings/food_cost/category` one category, and neither says anything of the rest),
+`text_previews`, `table_timers`, `voids`, `time_clock`, `bag`,
 `kitchen_notes` and `powers`.
 
 A `PUT` wants a manager's token (`pos.api.auth.manager_from`), answers 422 `bad_value` with the reason for
@@ -47,6 +48,8 @@ from ..settings import (
     rush_now,
 )
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.settings import FoodCostKept
 from .auth import a_manager, holder, holder_of, powers_of
 
 if TYPE_CHECKING:
@@ -119,6 +122,15 @@ class DishFoodCostIn(BaseModel):
     dish's, and they stay what they are."""
 
     dish: str
+    aim_percent: int | None = None
+
+
+class CategoryFoodCostIn(BaseModel):
+    """One category's own food cost to aim for: the category's code, and whole hundredths of the price of
+    its dishes, or null (or left out) for none of its own. Nothing is said of the location's number, of another
+    category's or of any dish's, and they stay what they are."""
+
+    category: str
     aim_percent: int | None = None
 
 
@@ -300,7 +312,9 @@ def add_settings(app: FastAPI) -> None:
         waits for OK. Every terminal follows at once. Nothing changes in how the hub checks a PIN."""
         return write_setting(app, "pin_entry", body.model_dump(), clean_pin_entry)
 
-    @app.get("/settings/food_cost", dependencies=[Depends(holder_of(("menu", "reports")))])
+    @app.get(
+        "/settings/food_cost", dependencies=[Depends(holder_of(("menu", "reports")))], responses=gives(FoodCostKept)
+    )
     def read_food_cost() -> dict[str, Any]:
         """The food cost the location aims for (docs/food-cost-aim.md): `aim_percent`, the hundredths of its
         price a dish may cost to make, or null where nobody set one; `categories`: the categories that aim
@@ -310,7 +324,7 @@ def add_settings(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("food_cost")
 
-    @app.put("/settings/food_cost", dependencies=[Depends(a_manager)])
+    @app.put("/settings/food_cost", dependencies=[Depends(a_manager)], responses=gives(FoodCostKept))
     def write_food_cost(body: FoodCostIn) -> dict[str, Any]:
         """A manager says what food cost the location aims for (`aim_percent`, 1 to 99), or takes the aim away
         (null), which categories aim for one of their own (`categories`, by code; all of them each time,
@@ -324,7 +338,21 @@ def add_settings(app: FastAPI) -> None:
                 asked[own] = settings.get("food_cost").get(own) or {}
         return write_setting(app, "food_cost", asked, clean_food_cost)
 
-    @app.put("/settings/food_cost/dish", dependencies=[Depends(a_manager)])
+    def one_own(whose: str, code: str, percent: int | None) -> dict[str, Any]:
+        """Gives the one category or dish of that `code` (`whose`: `categories` or `dishes`) the number
+        `percent`, or with None takes its own away, in what is kept, and writes that: every other number stays
+        what the hub has, whatever a screen read before. The answer is all that is kept."""
+        settings: SettingStore = hub.settings
+        # (what is kept, trusted no further than the reports trust it)
+        aim, categories = food_cost_aims(settings)
+        asked = {"aim_percent": aim, "categories": dict(categories), "dishes": dict(food_cost_dishes(settings))}
+        if percent is None:
+            asked[whose].pop(code, None)
+        else:
+            asked[whose][code] = percent
+        return write_setting(app, "food_cost", asked, clean_food_cost)
+
+    @app.put("/settings/food_cost/dish", dependencies=[Depends(a_manager)], responses=gives(FoodCostKept))
     def write_dish_food_cost(body: DishFoodCostIn) -> dict[str, Any]:
         """A manager gives one dish a food cost of its own to aim for (`dish`, its code; `aim_percent`, 1 to
         99), or takes the dish's own away (null). It is what Dishes sold sends from under a dish
@@ -332,16 +360,18 @@ def add_settings(app: FastAPI) -> None:
         number, of a category's or of another dish's, and none of them changes, whatever was saved elsewhere
         since the screen was read. The answer is all that is kept, as `GET /settings/food_cost` says it.
         Whether the menu has a dish of that code is not looked up, as for `PUT /settings/food_cost`."""
-        settings: SettingStore = hub.settings
-        # (what is kept, trusted no further than the reports trust it)
-        aim, categories = food_cost_aims(settings)
-        dishes = dict(food_cost_dishes(settings))
-        if body.aim_percent is None:
-            dishes.pop(body.dish, None)
-        else:
-            dishes[body.dish] = body.aim_percent
-        asked = {"aim_percent": aim, "categories": categories, "dishes": dishes}
-        return write_setting(app, "food_cost", asked, clean_food_cost)
+        return one_own("dishes", body.dish, body.aim_percent)
+
+    @app.put("/settings/food_cost/category", dependencies=[Depends(a_manager)], responses=gives(FoodCostKept))
+    def write_category_food_cost(body: CategoryFoodCostIn) -> dict[str, Any]:
+        """A manager gives one category a food cost of its own to aim for (`category`, its code;
+        `aim_percent`, 1 to 99), or takes the category's own away (null). It is what Dishes sold sends from
+        over the dishes of a category (docs/food-cost-aim.md, "A category's number from Dishes sold"):
+        nothing is said of the location's number, of another category's or of a dish's, and none of them
+        changes, whatever was saved elsewhere since the screen was read. The answer is all that is kept, as
+        `GET /settings/food_cost` says it. Whether the menu has a category of that code is not looked up, as
+        for `PUT /settings/food_cost`."""
+        return one_own("categories", body.category, body.aim_percent)
 
     @app.get("/settings/text_previews")
     def read_text_previews() -> dict[str, Any]:

@@ -683,6 +683,16 @@ class Hub {
   void Function(Map<String, dynamic> sent)? onDishFoodCost;
   Completer<void>? dishFoodCostHeld;
 
+  /// One category's own food cost by itself (`PUT /settings/food_cost/category`; "A category's number from
+  /// Dishes sold"): kept among the `categories` of [foodCost] in the same way, by the same rules and under
+  /// the same switches as a dish's ([refuseDishFoodCost], [dishFoodCostDown], [onDishFoodCost],
+  /// [dishFoodCostHeld], [expiredTokens]). [categoryFoodCostAuths] is the token of every try and
+  /// [categoryFoodCostSaves] every one taken, as it was sent; [noCategoryFoodCost] makes it a hub from
+  /// before this call that has a dish's.
+  final categoryFoodCostSaves = <Map<String, dynamic>>[];
+  final categoryFoodCostAuths = <String?>[];
+  bool noCategoryFoodCost = false;
+
   /// The menu as the menu editor reads it (`GET /admin/menu`), which the page of a food cost for each
   /// category lists the categories of; null answers as a hub in trouble. [adminMenuAsks] counts the reads.
   Map<String, dynamic>? adminMenu;
@@ -7584,10 +7594,15 @@ class Hub {
         };
         return json(foodCost!);
       case '/settings/food_cost/dish':
-        if (foodCost == null || noDishFoodCost || request.method != 'PUT') return json({'detail': 'Not Found'}, 404);
+      case '/settings/food_cost/category':
+        // (one dish's number or one category's: the same call but for whose it is)
+        final ofDish = request.url.path.endsWith('/dish');
+        final whose = ofDish ? 'dish' : 'category', all = ofDish ? 'dishes' : 'categories';
+        final older = foodCost == null || (ofDish ? noDishFoodCost : noCategoryFoodCost);
+        if (older || request.method != 'PUT') return json({'detail': 'Not Found'}, 404);
         if (dishFoodCostDown) throw const SocketException('down');
         final auth = request.headers['authorization'];
-        dishFoodCostAuths.add(auth);
+        (ofDish ? dishFoodCostAuths : categoryFoodCostAuths).add(auth);
         if (dishFoodCostHeld != null) await dishFoodCostHeld!.future;
         final token = (auth ?? '').replaceFirst('Bearer ', '');
         final role = expiredTokens.contains(token)
@@ -7606,21 +7621,21 @@ class Hub {
           }, 403);
         }
         final sent = jsonDecode(request.body) as Map<String, dynamic>;
-        dishFoodCostSaves.add(sent);
+        (ofDish ? dishFoodCostSaves : categoryFoodCostSaves).add(sent);
         if (refuseDishFoodCost != null) {
           return json({
             'detail': {'error': 'bad_value', 'message': refuseDishFoodCost},
           }, 422);
         }
-        // (the one dish is given its number or loses it; the location's, the categories' and the other
-        // dishes' are what they were)
-        final dishes = <String, dynamic>{...?(foodCost!['dishes'] as Map?)?.cast<String, dynamic>()};
+        // (the one dish or category is given its number or loses it; the location's and every other
+        // category's and dish's are what they were)
+        final own = <String, dynamic>{...?(foodCost![all] as Map?)?.cast<String, dynamic>()};
         if (sent['aim_percent'] == null) {
-          dishes.remove(sent['dish']);
+          own.remove(sent[whose]);
         } else {
-          dishes[sent['dish'] as String] = sent['aim_percent'];
+          own[sent[whose] as String] = sent['aim_percent'];
         }
-        foodCost = {...foodCost!, 'dishes': dishes};
+        foodCost = {...foodCost!, all: own};
         onDishFoodCost?.call(sent);
         return json(foodCost!);
       case '/admin/menu':

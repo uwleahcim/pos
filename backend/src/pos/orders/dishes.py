@@ -42,6 +42,9 @@ How it adds up:
   sizes are held to that and not to the location's, and so are those of a category under it that has none
   of its own (the nearest category above it that has one). The category says it (`aim_percent`), and so
   does each dish and size of it that is over (`aim_percent` beside `over_aim`: the number it was held to).
+  The category says which of the two it is as well: `aim_own` where the number is its own as it is kept, and
+  `aim_above`, the number of the nearest category above it that has one, which is what it goes by without
+  its own. Each is a key only where there is such a number.
   With no category of its own the answer has none of these keys, and reads what it read with the one aim.
 - A dish that aims for a food cost of its own (`dish_aims`, by the dish's code; one kept cheap on purpose,
   one that must earn more): the dish and its sizes are held to that and to no other number, whatever its
@@ -542,6 +545,7 @@ def dishes_report(
         category = defs.categories.get(category_code)
         its = categories.get((menu_code, category_code))
         if its is None:
+            above = next((aims[c.code] for c in defs.category_chain(category_code)[1:] if c.code in aims), None)
             its = categories[(menu_code, category_code)] = {
                 "place": (
                     menu_place.get(menu_code, LAST),
@@ -563,6 +567,10 @@ def dishes_report(
                     "code": category_code,
                     "name": category_name,
                     **({"aim_percent": its_own} if own else {}),
+                    # which of the two that number is: its own as it is kept, and the nearest above it that
+                    # has one, which is what it goes by without its own (the box of Dishes sold says both)
+                    **({"aim_own": aims[category_code]} if category_code in aims and category is not None else {}),
+                    **({"aim_above": above} if above is not None else {}),
                 },
             }
         its["dishes"] += 1
