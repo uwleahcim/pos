@@ -5,11 +5,11 @@ import '../api.dart';
 import '../food_cost_aim.dart';
 import 'compact.dart';
 
-/// What [DishAimDialog] and [CategoryAimDialog] close with once the hub kept what was typed: the dish's, or
-/// the category's, own number now, null where it has none of its own any more.
+/// What [DishAimDialog], [CategoryAimDialog] and [RestaurantAimDialog] close with once the hub kept what was
+/// typed: the number the dish, the category or the restaurant has now, null where it has none any more.
 typedef DishAimSaved = ({int? percent});
 
-/// What [DishAimDialog] and [CategoryAimDialog] close with where the hub took the session for no manager's
+/// What each of them closes with where the hub took the session for no manager's
 /// (the hour ran out, or the session was never one): nothing is saved, and whoever opened the box asks for a
 /// manager's PIN and opens it again holding what was [typed], so nobody types the number twice.
 typedef DishAimNoManager = ({String typed});
@@ -138,8 +138,54 @@ class CategoryAimDialog extends StatelessWidget {
   );
 }
 
-/// The box both are: whose number it is ([name]), what the number does ([about]), one box that [holds] the
-/// number as it opens, and Save, which hands the hub the number through [save]. The keys begin with
+/// The restaurant's food cost to aim for, typed from over all the dishes in Dishes sold (docs/food-cost-aim.md,
+/// "The restaurant's number from Dishes sold"): the number of Location settings, "Food cost to aim for"
+/// ([FoodCostAimDialog]), in the box a dish's and a category's have. Empty is none. The hub is told the
+/// restaurant's number and nothing of the categories or the dishes, so each keeps its own. It changes no
+/// price and no sale.
+class RestaurantAimDialog extends StatelessWidget {
+  const RestaurantAimDialog({super.key, required this.api, required this.token, this.percent, this.typed});
+
+  final PosApi api;
+
+  /// A manager's session: the hub takes a number from nobody else.
+  final String token;
+
+  /// The number the restaurant aims for now ([DishesReport.aimPercent]); null where it has none.
+  final int? percent;
+
+  /// What the box holds as it opens, where that is not the restaurant's number ([DishAimNoManager]).
+  final String? typed;
+
+  /// What the box is called: the name the row under Location has.
+  static const title = 'Food cost to aim for';
+
+  /// Whose number it is, as the box says it.
+  static const name = 'The restaurant';
+
+  /// What the line under the box says while nothing is wrong: the words of the box under Location.
+  static const says = 'A whole number, $aimLeast to $aimMost. Empty is none';
+
+  static const about =
+      'The percent of its price a dish may cost you to make, like 30. Every dish goes by it, unless the dish '
+      'or its category has a number of its own. With the box empty those are the only ones held against '
+      'anything. It changes no price by itself.';
+
+  @override
+  Widget build(BuildContext context) => _AimBox(
+    prefix: 'restaurant-aim',
+    title: title,
+    says: says,
+    name: name,
+    about: about,
+    holds: typed ?? percent?.toString() ?? '',
+    // (the restaurant's alone: the hub then keeps what the categories and the dishes have)
+    save: (percent) => api.saveFoodCostAim(token, FoodCostAim(percent)),
+  );
+}
+
+/// The box all three are: whose number it is ([name]), what the number does ([about]), one box that [holds]
+/// the number as it opens, and Save, which hands the hub the number through [save]. The keys begin with
 /// [prefix]. It closes with [DishAimSaved] or [DishAimNoManager].
 class _AimBox extends StatefulWidget {
   const _AimBox({
@@ -148,6 +194,8 @@ class _AimBox extends StatefulWidget {
     required this.about,
     required this.holds,
     required this.save,
+    this.title = 'Its own food cost',
+    this.says = DishAimDialog.says,
   });
 
   final String prefix;
@@ -155,6 +203,10 @@ class _AimBox extends StatefulWidget {
   final String about;
   final String holds;
   final Future<Object?> Function(int? percent) save;
+
+  /// What the box is called, and what the line under it says while nothing is wrong.
+  final String title;
+  final String says;
 
   @override
   State<_AimBox> createState() => _AimBoxState();
@@ -175,7 +227,7 @@ class _AimBoxState extends State<_AimBox> {
     final typed = aimTyped(_box.text);
     if (identical(typed, notAnAim)) {
       // the same words, now in the colour of a mistake: as many lines as before, so nothing moves
-      setState(() => _wrong = DishAimDialog.says);
+      setState(() => _wrong = widget.says);
       return;
     }
     final percent = typed as int?; // (null: the box is empty, and the number of its own is taken away)
@@ -206,7 +258,7 @@ class _AimBoxState extends State<_AimBox> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return AlertDialog(
-      title: const Text('Its own food cost'),
+      title: Text(widget.title),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
@@ -240,7 +292,7 @@ class _AimBoxState extends State<_AimBox> {
                   labelText: 'Percent of the price',
                   suffixText: '%',
                   border: const OutlineInputBorder(),
-                  helperText: DishAimDialog.says,
+                  helperText: widget.says,
                   helperMaxLines: 2,
                   errorText: _wrong,
                   errorMaxLines: 2,
@@ -249,7 +301,7 @@ class _AimBoxState extends State<_AimBox> {
                 // so nothing moves. What the hub said stays until Save is pressed again: taken away while
                 // somebody types, a longer line would move what is under it.
                 onChanged: (_) {
-                  if (_wrong == DishAimDialog.says) setState(() => _wrong = null);
+                  if (_wrong == widget.says) setState(() => _wrong = null);
                 },
                 onSubmitted: (_) => _busy ? null : _save(),
               ),

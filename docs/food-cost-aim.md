@@ -16,7 +16,8 @@ since 4 December Dishes sold says it for the last eight weeks in a row (see "Wee
 one dish by itself (`dishes-sold.md`, "A dish week after week"). Since 4 December one dish may have a
 number of its own too (see "A dish's own"). A dish's number (since 5 December) and a category's (since
 7 December) are typed from Dishes sold as well (see "A dish's number from Dishes sold" and "A category's
-number from Dishes sold").
+number from Dishes sold"), and so is the restaurant's own, the first number of all with it (since
+7 December; see "The restaurant's number from Dishes sold").
 
 ## Setting it
 
@@ -32,8 +33,11 @@ search at the top of Location finds it under "target", "margin", "markup" or "wh
 - Only a manager or an owner sets it. Whoever may edit the menu or read the reports sees what it does.
 - It is kept on the hub, so every device follows. A device reads it when it opens the menu editor or
   Dishes sold, and again with the round arrow there.
+- It is typed from Dishes sold as well (since 7 December 2026), over the list of all the dishes: see "The
+  restaurant's number from Dishes sold".
 
-There is none to start with: until somebody types one, every screen is as it was.
+There is none to start with: until somebody types one, every screen is as it was, but for the button in
+Dishes sold that types the first one where the dishes have costs.
 
 ## A category's own
 
@@ -379,8 +383,9 @@ Reports › **Dishes sold** › tap a dish › **Its own food cost**, beside **W
 - **If the manager's hour is over** when you press Save (a manager's PIN opens the back office for an
   hour), the PIN is asked for and the box comes again holding what you typed.
 - **The button is there once something is aimed for**: the restaurant's number, a category's or a
-  dish's. Until then Dishes sold is what it was, and the first number is typed under Location (see
-  "Setting it"). Take away the only number there is, and the buttons go with the marks.
+  dish's. The first number is typed under Location (see "Setting it") or over the list of all the dishes
+  (see "The restaurant's number from Dishes sold"). Take away the only number there is, and a dish's
+  buttons go with the marks.
 - With **Over the aim** on, a dish that is within its new number leaves the list when the days are read
   again: that list holds the dishes over theirs.
 - It changes no price and no sale, and no ordering screen is told.
@@ -396,8 +401,9 @@ Reports › **Dishes sold** › pick a category with the button of the categorie
 over the list, beside **Food cost week after week**.
 
 - **The button is there once a category is picked**, with or without a number of its own, and reads the
-  same either way. With **All dishes** picked it is not there: all the dishes are no category. **Off the
-  menu now** has none either: it is no category of the menu.
+  same either way. With **All dishes** picked it is not there: all the dishes are no category, and the
+  restaurant's button stands in its place (see "The restaurant's number from Dishes sold"). **Off the
+  menu now** has none: it is no category of the menu.
 - **It asks for a manager's PIN** as a dish's does: not where a manager or an owner opened the reports,
   and once while Dishes sold stays open. The one PIN is for both buttons: after it, a dish's box and a
   category's open at once.
@@ -422,7 +428,7 @@ over the list, beside **Food cost week after week**.
   as in a dish's box: nothing is saved, the box stays or comes again holding what you typed, and nothing
   in it moves while you type.
 - **The button is there once something is aimed for**, as a dish's is. The first number of all is typed
-  under Location.
+  under Location, or over the list of all the dishes.
 - **A category that only holds other categories** (Drinks, where every drink is under Beer or Cocktails)
   is not in the list of Dishes sold, because no dish is its own. Its number is typed under Location ›
   **Food cost for each category**.
@@ -431,6 +437,46 @@ over the list, beside **Food cost week after week**.
 - It changes no price and no sale, and no ordering screen is told.
 - **Update the hub before the apps.** On a hub from before it the box of a category that has a number
   opens empty, and Save says "Update the hub first: it is older than this button". Nothing is saved.
+
+## The restaurant's number from Dishes sold
+
+The restaurant's own number is typed in Dishes sold too (since 7 December 2026), so none of the three
+numbers takes a trip to Location any more. The first number of all is typed there as well.
+
+Reports › **Dishes sold** › with **All dishes** picked › **Food cost to aim for**, over the list, beside
+**Food cost week after week**.
+
+- **The button is there with All dishes picked**, with a number or without, and reads the same either
+  way. It is called what the row under Location is called. Pick a category, and that category's **Its own
+  food cost** stands in its place.
+- **It is there for the first number of all**: where nothing is aimed for yet and the days you read say
+  what a dish costs. Where nothing is aimed for and no dish of those days has a cost typed, there is
+  nothing a number could be held against, and Dishes sold is what it was.
+- **It asks for a manager's PIN** as the other two do: not where a manager or an owner opened the
+  reports, and once while Dishes sold stays open. The one PIN is for all three buttons.
+- **The box** is the one a dish and a category have, under the name of the row under Location. It says
+  "The restaurant", holds the number the restaurant has now, and says what the number does: every dish
+  goes by it, unless the dish or its category has a number of its own. Type a whole number from **1 to
+  99** and press **Save**, or Enter. **Empty the box and Save**, and the restaurant aims for nothing: only
+  a category or a dish with a number of its own is still held against one.
+- **Once it is saved** the bar at the foot says so ("The restaurant aims for 28% now", or "The restaurant
+  has no food cost to aim for now"), and the same days are read again with the number. The list still
+  shows all the dishes.
+- **After the first number**, the days read again bring the rest with them: **Over 30%**, the marks, and
+  the buttons under a dish and over a category.
+- **Only the restaurant's number changes.** The hub is told that number and nothing of the categories or
+  the dishes, so each keeps its own, also the ones somebody saved under Location while you had Dishes sold
+  open.
+- It is the same number as under Location › **Food cost to aim for**: typed in either place, it shows in
+  both.
+- A figure the box does not take, no hub answering and a manager's hour that is over are said and done
+  as in a dish's box: nothing is saved, the box stays or comes again holding what you typed, and nothing
+  in it moves while you type.
+- On a phone the button stands under **Food cost week after week** where there is no room beside it. It
+  comes when you pick All dishes and goes when you pick a category, never by itself.
+- It changes no price and no sale, and no ordering screen is told.
+- **The hub needs no update for it.** The hub has kept the restaurant's number by itself since it kept
+  any. Rebuild the apps.
 
 ## On Today
 
@@ -547,8 +593,10 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - A number for one size of a dish: the dish has one, and every size of it goes by that.
 - A dish's number typed on the dish's own page of the menu editor: it is typed under Location, on the
   page of the categories, and from Dishes sold.
-- From Dishes sold: the restaurant's number (it is typed under Location); the first number of all (the
-  buttons come once something is aimed for); the number written on the button (the box holds it, and the
+- From Dishes sold: the first number of all as a dish's or a category's (their buttons come once
+  something is aimed for; the restaurant's is there before); the restaurant's button while a category is
+  picked (pick All dishes); a button where nothing is aimed for and no dish of the days read has a cost;
+  the number written on the button (the box holds it, and the
   dish's line says it where the list is about costs); a number for a dish the menu shows no more; the
   number of a category that only holds other categories (it has no row in Dishes sold); a button on each
   row of the list of categories (the category is picked first, then the button is over the list); the
@@ -722,8 +770,8 @@ A dish's number from Dishes sold:
   `lib/screens/dish_aim_dialog.dart` (`DishAimDialog`; it closes with `DishAimSaved`, or with
   `DishAimNoManager` and what was typed where the hub answered 401 or 403); in
   `lib/screens/dishes_screen.dart` the button `dish-aim:<id>` beside `dish-weeks:<id>` (a `Wrap`: the
-  second goes under the first on a narrow screen), `_aimFor`, `_ownButtonNote` and the bar
-  `dish-aim-saved` (shown by `AimsFromSold.type`). The button is built where `dish.item != null &&
+  second goes under the first on a narrow screen), `AimsFromSold.dish` (`_aimFor` in the screen's state
+  until 7 December), `_ownButtonNote` and the bar `dish-aim-saved` (shown by `AimsFromSold.type`). The button is built where `dish.item != null &&
   dish.onMenu && report.aims`.
 - Whose session: `DishesScreen.edits` and `SalesScreen.edits` (false unless said), handed
   `_may(settingsPower)` by the reports (`reports_hub_screen.dart`), Today (`today_screen.dart`) and
@@ -765,15 +813,43 @@ A category's number from Dishes sold:
   PIN once, then the box, then the bar at the foot in the caller's words, for a dish and a category
   alike; it holds the session the PIN bought, which `_manager` in the screen's state held before). In
   `lib/screens/dishes_screen.dart` the button `category-aim` beside `dishes-weeks` in `_head` (a `Wrap`),
-  `_aimForAll`, and the bar `category-aim-saved`. The button is built where a category is picked, its
-  `code` is not empty and `report.aims`.
-- `dishes_screen.dart` is 1,469 lines of the 1,500 a file may have (`tests/test_code_health.py`): the PIN
+  `AimsFromSold.category` (`_aimForAll` in the screen's state at first), and the bar
+  `category-aim-saved`. The button is built where a category is picked, its `code` is not empty and
+  `report.aims`.
+- `dishes_screen.dart` was 1,469 lines of the 1,500 a file may have (`tests/test_code_health.py`): the PIN
   and the box went into `aim_from_sold.dart` to make room. What comes next goes into a file of its own.
 - A hub from before it answers 404 and the box says to update the hub. It also says no `aim_own`, so the
   box of a category with a number opens empty there. An app from before it never asks.
 - Tests: the part "one category's number by itself" of `backend/tests/orders/test_food_cost_aim.py`,
   `the_food_cost` in `backend/tests/contract/test_answers.py`, and
   `apps/pos_app/test/category_aim_button_test.dart`.
+
+The restaurant's number from Dishes sold:
+
+- **App only: no route, no call, no setting, no model and no migration.** `PUT /settings/food_cost` with
+  `aim_percent` alone has kept what the categories and the dishes have since they had any
+  (`write_food_cost` in `pos/api/settings.py`: `categories` and `dishes` left out keep theirs;
+  `test_an_app_from_before_says_nothing_of_the_categories_and_they_keep_theirs` and
+  `test_whoever_says_nothing_of_the_dishes_leaves_them_theirs` in
+  `backend/tests/orders/test_food_cost_aim.py`). `PosApi.saveFoodCostAim(token, FoodCostAim(percent))`
+  sends that, as the box under Location does. So any hub that keeps a food cost to aim for takes it.
+- `RestaurantAimDialog` beside the other two in `lib/screens/dish_aim_dialog.dart`, on the same private
+  `_AimBox`, which now takes its `title` and the line under the box (`says`): "Food cost to aim for" and
+  "Empty is none" here, the words of `FoodCostAimDialog`. Keys `restaurant-aim-name`, `-about`, `-box`,
+  `-save`. It closes as the other two do (`DishAimSaved`, `DishAimNoManager`).
+- `AimsFromSold` (`lib/screens/aim_from_sold.dart`) has the three ways now: `dish`, `category` and
+  `restaurant`, each the PIN once, the box, and the bar at the foot. The first two were `_aimFor` and
+  `_aimForAll` in the screen's state. The state has `_typed`, which reads the days again once one of them
+  kept a number.
+- In `lib/screens/dishes_screen.dart`: the button `restaurant-aim` in the `Wrap` of `_head`, built where
+  no category is picked and `_restaurants(report)` (`report.aims || _costs(report)`), the bar
+  `restaurant-aim-saved`, and `_restaurantButtonNote` in the note at the foot. The file is 1,445 lines of
+  the 1,500 a file may have: what comes next there still goes into a file of its own.
+- The pretend hub of the tests (`test/hub.dart`) takes a save of `/settings/food_cost` from a manager's
+  or an owner's session alone now, as the real hub does (`_noManager`, which a dish's and a category's
+  call go through too): `foodCostSaveAuths`, `onFoodCost`, `foodCostHeld`.
+- Tests: `apps/pos_app/test/restaurant_aim_button_test.dart`. One test of `food_cost_aim_test.dart` says
+  what is new with no aim: the button, and its sentence in the note.
 
 The dishes that put a category over:
 
@@ -889,7 +965,8 @@ Week after week:
    that is not like the rest, and Save.
 5. Reports › **Dishes sold**: tap a dish that is not like the rest of its category, then **Its own food
    cost**. Or pick a category with the button of the categories, then **Its own food cost** over the
-   list.
+   list. With **All dishes** picked, **Food cost to aim for** over the list types the restaurant's
+   number, the same one as in step 3.
 
 The hub's database is not changed (`hubctl status` says the same `schema:` as before). An app rebuilt
 before the hub is updated shows the row as "an older hub: update it", and nothing breaks.

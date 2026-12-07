@@ -613,12 +613,21 @@ void main() {
   });
 
   group('Dishes sold', () {
-    testWidgets('with no aim nothing of it is on the screen', (tester) async {
+    testWidgets('with no aim nothing is held against one: the button for the first is all there is of it', (
+      tester,
+    ) async {
       await sold.pumpDishes(tester, dishes: {sold.theWeek: advice.sortedWeek(), '': sold.today()});
       expect(key('dishes-over-aim'), findsNothing);
       expect(shown(tester), '14 dishes · 3 on the menu sold none');
       expect(sold.row(tester, 'dishes-left').join(' '), isNot(contains('aim')));
-      expect(advice.note(tester), isNot(contains('aim')));
+      // (the dishes have costs, so the first number can be typed here: docs/food-cost-aim.md, "The
+      // restaurant's number from Dishes sold". The note says where, and nothing else of an aim.)
+      expect(key('restaurant-aim'), findsOneWidget);
+      const first =
+          ' Over the list of all the dishes, "Food cost to aim for" is the restaurant\'s number: with a manager\'s '
+          'PIN it is typed right here, the first one too.';
+      expect(advice.note(tester), contains(first));
+      expect(advice.note(tester).replaceAll(first, ''), isNot(contains('aim')));
       await sold.tapKey(tester, 'dishes-advice');
       expect(markedIn(tester, 'dish-row:SPRING'), '');
     });

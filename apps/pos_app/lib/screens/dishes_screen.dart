@@ -248,6 +248,16 @@ class _DishesScreenState extends State<DishesScreen> {
       ' A dish the menu shows opens to "Its own food cost": with a manager\'s PIN the dish is given a percent '
       'of its own to aim for, right here. A category has the same button over the list once it is picked.';
 
+  /// Whether all the dishes have the button for the restaurant's food cost over them: where something is
+  /// aimed for already, and where these days say what a dish costs, so that the first number of all is typed
+  /// here too. With neither there is nothing a number could be held against.
+  static bool _restaurants(DishesReport report) => report.aims || _costs(report);
+
+  /// What the note at the foot says more where all the dishes have that button.
+  static const _restaurantButtonNote =
+      ' Over the list of all the dishes, "${RestaurantAimDialog.title}" is the restaurant\'s number: with a '
+      'manager\'s PIN it is typed right here, the first one too.';
+
   /// What the line under a dish says more where the dish aims for a food cost of its own ([DishSold.aimOwn])
   /// and is within it: over it, the mark says the number.
   static String ownAimWords(int own) => 'aims for $own%';
@@ -525,56 +535,10 @@ class _DishesScreenState extends State<DishesScreen> {
     builder: (_) => _WeeksSheet(api: widget.api, token: widget.token, category: category?.id, dish: dish, whose: whose),
   );
 
-  /// A dish's own food cost to aim for, typed from under the dish (docs/food-cost-aim.md, "A dish's number
-  /// from Dishes sold"). A manager's PIN first where the screen was not opened with one, then the box
-  /// ([DishAimDialog]); once the hub kept the number the days are read again, the list where it stands.
-  Future<void> _aimFor(DishesReport report, DishSold dish) async {
-    final category = report.categoryOf(dish);
-    final kept = await _aims.type(
-      context,
-      what: 'give a dish its own food cost',
-      saved: 'dish-aim-saved',
-      kept: (percent) =>
-          percent == null ? '${dish.name} has no food cost of its own now' : '${dish.name} aims for $percent% now',
-      box: (token, typed) => DishAimDialog(
-        api: widget.api,
-        token: token,
-        dish: dish.item!,
-        name: dish.name,
-        own: dish.aimOwn,
-        // (what it goes by without its own: its category's where the category has one, else the restaurant's)
-        otherwise: category?.aimPercent ?? report.aimPercent,
-        ofCategory: category?.aimPercent != null,
-        typed: typed,
-      ),
-    );
-    // (the list stays as it is until the hub has read the days again with the number)
-    if (kept && mounted) await _load();
-  }
-
-  /// The own food cost of the category the list is showing, typed from over the list (docs/food-cost-aim.md,
-  /// "A category's number from Dishes sold"): the same way as a dish's, with [CategoryAimDialog] for the box.
-  /// [whose] is what the box and the bar at the foot call the category.
-  Future<void> _aimForAll(DishesReport report, DishCategory category, String whose) async {
-    final kept = await _aims.type(
-      context,
-      what: 'give a category its own food cost',
-      saved: 'category-aim-saved',
-      // (a category's name may be one thing or many, "Beer" or "Appetizers": the words fit both)
-      kept: (percent) =>
-          percent == null ? '$whose: no food cost of its own now' : '$whose: its own food cost is $percent% now',
-      box: (token, typed) => CategoryAimDialog(
-        api: widget.api,
-        token: token,
-        category: category.code,
-        name: whose,
-        own: category.aimOwn,
-        above: category.aimAbove,
-        restaurants: report.aimPercent,
-        typed: typed,
-      ),
-    );
-    if (kept && mounted) await _load();
+  /// A number typed from here, a dish's own, a category's own or the restaurant's ([AimsFromSold]): once the
+  /// hub [kept] it the days are read again, the list where it stands. Until then the list stays as it is.
+  Future<void> _typed(Future<bool> kept) async {
+    if (await kept && mounted) await _load();
   }
 
   /// What stands over the list: the days, what all the dishes came to, and how the list is ordered.
@@ -610,6 +574,8 @@ class _DishesScreenState extends State<DishesScreen> {
     // The category shown takes a number of its own here, as a dish does under its line: one the menu has, and
     // only where something is aimed for already.
     final aimed = category != null && category.code.isNotEmpty && report.aims ? category : null;
+    // All the dishes take the restaurant's number here, the first number of all too ([_restaurants]).
+    final restaurants = category == null && _restaurants(report);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -669,7 +635,7 @@ class _DishesScreenState extends State<DishesScreen> {
             ],
           ],
         ),
-        if (span.cost != null || aimed != null)
+        if (span.cost != null || aimed != null || restaurants)
           Align(
             alignment: Alignment.centerLeft,
             child: Wrap(
@@ -682,13 +648,21 @@ class _DishesScreenState extends State<DishesScreen> {
                     onPressed: () => _showWeeks(category, whose),
                     child: const Text('Food cost week after week'),
                   ),
-                // The own food cost of the category shown, typed here ([_aimForAll]): beside the weeks from
+                // The own food cost of the category shown, typed here ([AimsFromSold.category]): beside the weeks from
                 // the moment the category is picked, and it reads the same whether it has one or not.
                 if (aimed != null)
                   TextButton(
                     key: const ValueKey('category-aim'),
-                    onPressed: () => _aimForAll(report, aimed, whose),
+                    onPressed: () => _typed(_aims.category(context, report, aimed, whose)),
                     child: const Text('Its own food cost'),
+                  ),
+                // The restaurant's number, typed here over all the dishes: in the same place, and it reads
+                // the same whether there is one or not. It is called what the row under Location is.
+                if (restaurants)
+                  TextButton(
+                    key: const ValueKey('restaurant-aim'),
+                    onPressed: () => _typed(_aims.restaurant(context, report)),
+                    child: const Text(RestaurantAimDialog.title),
                   ),
               ],
             ),
@@ -1047,7 +1021,7 @@ class _DishesScreenState extends State<DishesScreen> {
                           onPressed: () => _showWeeks(null, dish.name, dish: item),
                           child: const Text('Week after week'),
                         ),
-                        // The dish's own food cost to aim for, typed here ([_aimFor]): beside the weeks from
+                        // The dish's own food cost to aim for, typed here ([AimsFromSold.dish]): beside the weeks from
                         // the moment the dish opens, and it reads the same whether the dish has one or not.
                         if (onAim != null)
                           TextButton(
@@ -1134,7 +1108,9 @@ class _DishesScreenState extends State<DishesScreen> {
                   // Only a dish the menu shows is held to a number of its own, and the button is there only
                   // where something is aimed for already: until a number is typed under Location, the list
                   // is what it was.
-                  onAim: dish.item != null && dish.onMenu && report.aims ? () => _aimFor(report, dish) : null,
+                  onAim: dish.item != null && dish.onMenu && report.aims
+                      ? () => _typed(_aims.dish(context, report, dish))
+                      : null,
                 );
               }
               return Padding(
@@ -1151,7 +1127,7 @@ class _DishesScreenState extends State<DishesScreen> {
                       : aim == null
                       ? ''
                       : _aimNote(aim)}'
-                  '${report.aims ? _ownButtonNote : ''}'
+                  '${report.aims ? _ownButtonNote : ''}${_restaurants(report) ? _restaurantButtonNote : ''}'
                   '${report.holdsWholes ? _wholeNote : ''}'
                   '${report.leavesOut ? _apartNote : ''}'
                   '${report.namesOver ? _fromNote : ''}',
