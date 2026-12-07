@@ -720,6 +720,38 @@ class Hub {
   int foodCostAsks = 0;
   String? refuseFoodCost;
   bool foodCostDown = false;
+
+  /// A save of [foodCost] is a manager's or an owner's alone, as a dish's number is: [foodCostSaveAuths] is
+  /// the token of every try (403 for anybody else's, 401 for one the hub never gave or one of
+  /// [expiredTokens]), and [foodCostSaves] holds only the ones taken. [onFoodCost] runs once one is kept: a
+  /// test changes there what the days read after it say. While [foodCostHeld] is set no answer goes out
+  /// until a test completes it.
+  final foodCostSaveAuths = <String?>[];
+  void Function(Map<String, dynamic> sent)? onFoodCost;
+  Completer<void>? foodCostHeld;
+
+  /// What the hub answers a session that may not save a food cost to aim for, null for a manager's or an
+  /// owner's: 401 for one it never gave or whose hour is over, 403 for anybody else's.
+  http.Response? _noManager(String? auth) {
+    final token = (auth ?? '').replaceFirst('Bearer ', '');
+    final role = expiredTokens.contains(token)
+        ? null
+        : token == 'tok-admin'
+        ? 'manager'
+        : people.values.where((person) => 'tok-${person.$1}' == token).firstOrNull?.$3;
+    if (role == null) {
+      return json({
+        'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
+      }, 401);
+    }
+    if (!alwaysRoles.contains(role)) {
+      return json({
+        'detail': {'error': 'not_allowed', 'role': role, 'power': settingsPower},
+      }, 403);
+    }
+    return null;
+  }
+
   final pointsSaves = <Map<String, dynamic>>[];
   String? pointsAuth;
   String? refusePoints;
@@ -7585,6 +7617,9 @@ class Hub {
           return json(foodCost!);
         }
         if (foodCostDown) throw const SocketException('down');
+        foodCostSaveAuths.add(foodCostAuth);
+        if (foodCostHeld != null) await foodCostHeld!.future;
+        if (_noManager(foodCostAuth) case final refused?) return refused;
         final sent = jsonDecode(request.body) as Map<String, dynamic>;
         foodCostSaves.add(sent);
         if (refuseFoodCost != null) {
@@ -7603,6 +7638,7 @@ class Hub {
                   ? {for (final MapEntry(:key, :value) in (sent[own] as Map).entries) key: ?value}
                   : kept,
         };
+        onFoodCost?.call(sent);
         return json(foodCost!);
       case '/settings/food_cost/dish':
       case '/settings/food_cost/category':
@@ -7615,22 +7651,7 @@ class Hub {
         final auth = request.headers['authorization'];
         (ofDish ? dishFoodCostAuths : categoryFoodCostAuths).add(auth);
         if (dishFoodCostHeld != null) await dishFoodCostHeld!.future;
-        final token = (auth ?? '').replaceFirst('Bearer ', '');
-        final role = expiredTokens.contains(token)
-            ? null
-            : token == 'tok-admin'
-            ? 'manager'
-            : people.values.where((person) => 'tok-${person.$1}' == token).firstOrNull?.$3;
-        if (role == null) {
-          return json({
-            'detail': {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
-          }, 401);
-        }
-        if (!alwaysRoles.contains(role)) {
-          return json({
-            'detail': {'error': 'not_allowed', 'role': role, 'power': settingsPower},
-          }, 403);
-        }
+        if (_noManager(auth) case final refused?) return refused;
         final sent = jsonDecode(request.body) as Map<String, dynamic>;
         (ofDish ? dishFoodCostSaves : categoryFoodCostSaves).add(sent);
         if (refuseDishFoodCost != null) {

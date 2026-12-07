@@ -116,7 +116,10 @@ there and the list is the one it always was.
 ## Over the food cost you aim for
 
 Since 1 December 2026. Where a manager has typed a food cost to aim for (Location › **Food cost to aim
-for**, `food-cost-aim.md`), the screen marks what is over it in the days you picked:
+for**, `food-cost-aim.md`), the screen marks what is over it in the days you picked. The number is typed
+from here as well (since 7 December 2026), the first one too: with **All dishes** picked, **Food cost to
+aim for** over the list, beside **Food cost week after week**. It asks for a manager's PIN
+(`food-cost-aim.md`, "The restaurant's number from Dishes sold").
 
 - The top says it beside the food cost of all the dishes: "food cost 32.6% (you aim for 30%)".
 - **Over 30%** (your number) holds the list to the dishes that are over, or have a size over. The line over

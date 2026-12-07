@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../dishes_report.dart';
 import '../powers.dart';
 import 'dish_aim_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 
-/// The numbers typed from Dishes sold (docs/food-cost-aim.md, "A dish's number from Dishes sold" and "A
-/// category's number from Dishes sold"): a dish's own food cost to aim for and a category's go the same
-/// way, a manager's PIN first where the reports were not opened with one, then the box. One of these lives
-/// as long as the screen does, so the PIN is asked once while Dishes sold stays open.
+/// The numbers typed from Dishes sold (docs/food-cost-aim.md, "A dish's number from Dishes sold", "A
+/// category's number from Dishes sold" and "The restaurant's number from Dishes sold"): a dish's own food
+/// cost to aim for, a category's and the restaurant's go the same way, a manager's PIN first where the
+/// reports were not opened with one, then the box. One of these lives as long as the screen does, so the PIN
+/// is asked once while Dishes sold stays open.
 class AimsFromSold {
   AimsFromSold(this.api, {this.screens});
 
@@ -63,4 +65,62 @@ class AimsFromSold {
       return true;
     }
   }
+
+  /// A dish's own food cost to aim for, typed from under the dish ("A dish's number from Dishes sold"), with
+  /// [DishAimDialog] for the box. [report] is what the list is showing: it says what the dish goes by now.
+  Future<bool> dish(BuildContext context, DishesReport report, DishSold dish) {
+    final category = report.categoryOf(dish);
+    return type(
+      context,
+      what: 'give a dish its own food cost',
+      saved: 'dish-aim-saved',
+      kept: (percent) =>
+          percent == null ? '${dish.name} has no food cost of its own now' : '${dish.name} aims for $percent% now',
+      box: (token, typed) => DishAimDialog(
+        api: api,
+        token: token,
+        dish: dish.item!,
+        name: dish.name,
+        own: dish.aimOwn,
+        // (what it goes by without its own: its category's where the category has one, else the restaurant's)
+        otherwise: category?.aimPercent ?? report.aimPercent,
+        ofCategory: category?.aimPercent != null,
+        typed: typed,
+      ),
+    );
+  }
+
+  /// The own food cost of the category the list is showing, typed from over the list ("A category's number
+  /// from Dishes sold"): the same way as a dish's, with [CategoryAimDialog] for the box. [whose] is what the
+  /// box and the bar at the foot call the category.
+  Future<bool> category(BuildContext context, DishesReport report, DishCategory category, String whose) => type(
+    context,
+    what: 'give a category its own food cost',
+    saved: 'category-aim-saved',
+    // (a category's name may be one thing or many, "Beer" or "Appetizers": the words fit both)
+    kept: (percent) =>
+        percent == null ? '$whose: no food cost of its own now' : '$whose: its own food cost is $percent% now',
+    box: (token, typed) => CategoryAimDialog(
+      api: api,
+      token: token,
+      category: category.code,
+      name: whose,
+      own: category.aimOwn,
+      above: category.aimAbove,
+      restaurants: report.aimPercent,
+      typed: typed,
+    ),
+  );
+
+  /// The restaurant's food cost to aim for, typed from over the list of all the dishes ("The restaurant's
+  /// number from Dishes sold"): the same way again, with [RestaurantAimDialog] for the box. It is the first
+  /// number of all too, where nothing is aimed for yet.
+  Future<bool> restaurant(BuildContext context, DishesReport report) => type(
+    context,
+    what: 'say what food cost the restaurant aims for',
+    saved: 'restaurant-aim-saved',
+    kept: (percent) =>
+        percent == null ? 'The restaurant has no food cost to aim for now' : 'The restaurant aims for $percent% now',
+    box: (token, typed) => RestaurantAimDialog(api: api, token: token, percent: report.aimPercent, typed: typed),
+  );
 }
