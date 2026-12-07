@@ -5,7 +5,6 @@ does; nothing here reaches the internet. The numbers and the account are made up
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from typing import Any
@@ -35,6 +34,7 @@ from pos.texts import (
     HISTORY_MS,
     WINDOW_MS,
     Listener,
+    PgTextStore,
     Refused,
     Texts,
     TextStore,
@@ -43,9 +43,15 @@ from pos.texts import (
 )
 from pos.twilio import TwilioConfig, TwilioMessenger
 
+from . import both
 from .conftest import own_dishes
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+DSN = both.DSN
+
+TABLES = ("text_message", "text_thread", "text_picture")
+kept_in = both.versions(*TABLES, hubs={"default_text_store": (TextStore, PgTextStore)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps its texts in the one
+the test is about (tests/both.py)."""
 
 ACCOUNT = "AC" + "0123456789abcdef" * 2
 TOKEN = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
@@ -190,7 +196,7 @@ class Bench:
         self.told = 0
         self.names = {"7815550142": "Pat"}
         self.texts = Texts(
-            store,
+            store if store is not None else both.store(TextStore, PgTextStore),
             now=lambda: self.now,
             name_of=lambda digits: self.names.get(digits, ""),
             on_change=self._tell,
@@ -551,7 +557,7 @@ def test_the_first_asking_reaches_three_days_back_and_the_next_a_quarter_of_an_h
 
 
 def test_a_hub_that_was_restarted_asks_from_a_little_before_its_newest_text():
-    store = TextStore()
+    store = both.store(TextStore, PgTextStore)
     before = Bench(FakeTwilio(row(1, "Hi", ago=3600)), store=store)
     before.ask()
     after = Bench(FakeTwilio(row(2, "Anybody there?", ago=600), row(1, "Hi", ago=3600)), store=store)
@@ -633,7 +639,7 @@ def test_a_twilio_that_cannot_be_asked_is_said_and_asked_again():
 
 
 def test_a_hub_without_twilio_asks_nobody():
-    texts = Texts(TextStore())
+    texts = Texts(both.store(TextStore, PgTextStore))
     listener = Listener(texts, lambda: None)
     assert listener.round() == 0 and listener.about() == {"ok": None, "at_ms": None}
 
@@ -679,6 +685,25 @@ def test_a_text_with_pictures_lists_them_and_a_picture_is_fetched_without_the_ke
     assert twilio.picture_keys == [""], "the account's key stays with Twilio's own address"
     assert bench.messenger.picture(sid(1, "MM"), "../../etc/passwd") is None
     assert bench.messenger.picture("not-a-text", sid(1, "ME")) is None
+
+
+def test_what_is_kept_under_a_name_again_takes_the_place_of_what_was_there():
+    """A link's preview is kept again when the one from before no longer holds (a place first looked at
+    with the maps off, `pos.api.texts`). A store that kept the first one for good would have the hub look
+    again every time somebody asked."""
+    store = both.store(TextStore, PgTextStore)
+    assert store.picture("link:t1", 0) is None
+    store.keep_picture("link:t1", 0, "application/json", b'{"mapped": false}', NOW_MS)
+    store.keep_picture("link:t1", 1, "application/json", b'{"is": "page"}', NOW_MS)
+    store.keep_picture("link:t1", 0, "application/json", b'{"mapped": true}', NOW_MS + 60_000)
+    assert store.picture("link:t1", 0) == ("application/json", b'{"mapped": true}')
+    assert store.picture("link:t1", 1) == ("application/json", b'{"is": "page"}')
+    # and it is as old as when it was kept last: a month is counted from then
+    store.drop_pictures(NOW_MS + 1)
+    assert store.picture("link:t1", 1) is None
+    assert store.picture("link:t1", 0) == ("application/json", b'{"mapped": true}')
+    store.drop_pictures(NOW_MS + 60_001)
+    assert store.picture("link:t1", 0) is None
 
 
 def test_pictures_twilio_could_not_list_yet_are_asked_for_again():
@@ -939,11 +964,9 @@ def test_an_account_typed_in_the_app_writes_into_the_conversations_at_once():
 # --- PostgreSQL ----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_conversations_are_the_same_in_postgresql_and_are_there_after_a_restart():
     import psycopg
-
-    from pos.texts import PgTextStore
 
     with psycopg.connect(DSN, autocommit=True) as conn:
         for table in ("text_message", "text_thread", "text_picture"):
@@ -989,7 +1012,6 @@ def test_the_conversations_are_the_same_in_postgresql_and_are_there_after_a_rest
         bench.ask(5)
         assert bench.thread(LEE)["thread"]["stopped_ms"] is not None
         store.keep_picture(sid(2, "MM"), 0, "image/jpeg", JPEG, NOW_MS)
-        store.keep_picture(sid(2, "MM"), 0, "image/jpeg", b"another", NOW_MS)
         assert store.picture(sid(2, "MM"), 0) == ("image/jpeg", JPEG)
         store.drop_pictures(NOW_MS + 1)
         assert store.picture(sid(2, "MM"), 0) is None

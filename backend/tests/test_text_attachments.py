@@ -13,12 +13,18 @@ from PIL import Image
 
 from pos.text_links import tiles_for
 from pos.text_media import Tools
+from pos.texts import PgTextStore, TextStore
 
-from .test_text_inbox import AMY, FakeTwilio, row, sid, wired
+from . import both
+from .test_text_inbox import AMY, TABLES, FakeTwilio, row, sid, wired
 from .test_text_links import PAGE, Net, tiles, youtube
 from .textfiles import CONTACT, INVITE, PLACE, amr, needs_tools, pdf, picture
 
 KITCHEN = {"staff_id": "s5"}
+
+kept_in = both.versions(*TABLES, hubs={"default_text_store": (TextStore, PgTextStore)})
+"""Every test here is run on both versions of the store: the hub keeps its texts, and the files and the
+links somebody looked at, in the one the test is about (tests/both.py)."""
 
 
 def hub(*files: tuple[str, bytes], body: str = "") -> tuple[TestClient, FakeTwilio, dict[str, Any]]:

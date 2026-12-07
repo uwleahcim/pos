@@ -33,6 +33,12 @@ are empty when the test begins and the stores it made are closed when it ends.
   after a restart, where a second store on the same database stands for the hub that started again.
 - **A module where only some tests are about the store** says `both.versions(..., every=False)`. The tests
   that ask for `kept_in` run on both and the others once.
+- **A hub that makes the store itself.** Many tests build their hub through helpers that hand it no store,
+  and the hub makes its own (`pos.api.app.default_guest_tags`). The module names what the hub makes it
+  with, and the two halves:
+  `both.versions("guest_tag", hubs={"default_guest_tags": (GuestTags, PgGuestTags)})`. Every hub a test
+  of the module builds then keeps its tags in the half the test is about, whichever helper built it.
+  Nothing changes for a hub built outside such a test, so a helper other modules borrow is left as it is.
 - **A test that goes on to another restaurant** says `both.another_hub()` first. Two stores made in one
   test are two restaurants in memory and one in PostgreSQL, where they are two holds on the same tables.
 - **A store that takes more than the database's address** is made by two small functions:
@@ -44,13 +50,14 @@ CI sets it, so there every one of them runs.
 ## Which stores are held this way
 
 `backend/tests/test_both_versions.py` keeps the list. It reads the hub for every class named `Pg…` and the
-tests for every store made through `both.store`, and fails for a store that is in neither place.
+tests for every store made through `both.store` or named in `hubs=`, and fails for a store that is in
+neither place.
 
 | | Stores |
 |---|---|
-| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences |
+| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences; a customer's note, the customers from before, a guest's tags, what was typed about a guest, points changed by hand, who sat on which check; the texts |
 | On both, by a fixture of their own from before | the order log (`tests/test_orders_index.py`, `tests/test_owed.py`), the online orders' inbox |
-| Still on memory, with a test or two on PostgreSQL | the 18 named in `STILL_MEMORY_ONLY` |
+| Still on memory, with a test or two on PostgreSQL | the 11 named in `STILL_MEMORY_ONLY` |
 
 The list of the ones still to do gets shorter and never longer. Moving a store's tests onto `both.py`
 fails the test until its name is taken off the list and `MOST_STILL` is lowered by one. A new store with
@@ -60,18 +67,36 @@ The same file holds one more rule. In a module of both versions a store is not m
 through `both.store`: a test that wrote `WaitStore()` would run twice on memory and be counted as a test
 of PostgreSQL. A test marked `@both.only` makes what it likes.
 
-## What the first nine found
+## What it has found
 
-Eight of the nine pairs agreed in everything their tests ask. One did not: `PgPushDevices` took a clock,
-as `PushDevices` does, and never read it. When a screen was last seen was the database's own time,
-whatever clock the store was given. It reads the clock now, and the two say the same to the millisecond.
+**The push devices** (the first nine stores). `PgPushDevices` took a clock, as `PushDevices` does, and
+never read it. When a screen was last seen was the database's own time, whatever clock the store was
+given. It reads the clock now, and the two say the same to the millisecond.
 
-Two tests of the staff list made a second list for "another hub" and found the first hub's people in
-it on PostgreSQL. That was the test and not the store, and is what `both.another_hub()` is for.
+**The texts** (the next seven). The two halves disagreed about keeping something under a name a second
+time: in memory the second took the place of the first, in PostgreSQL the first stood, and a test of the
+PostgreSQL half said so. The hub counts on the second taking the first's place: a link to a place that was
+first looked at with the maps off is kept again, with its map, once the maps are on. On PostgreSQL that
+second keeping did nothing. So on every hub, each time a screen read such a link the hub asked
+OpenStreetMap for the six tiles of its map again, for as long as the text was kept. `PgTextStore` replaces
+now, as the one in memory does. A test that reads a link through the hub found it, and no test of the
+store alone would have: that is why the tests of a store's module run on both, and not only the few that
+call the store directly.
+
+The other fourteen pairs agree in everything their tests ask.
+
+**Tests that took two hubs for two restaurants.** A handful of tests build a second hub to compare with
+("a hub where nothing was typed") and found the first hub's rows in it on PostgreSQL. That was the test
+and not the store, and is what `both.another_hub()` is for.
+
+Before the second batch the whole suite was run once with every store a hub makes itself in PostgreSQL
+and every table emptied between tests. Of some 6,090 tests 21 failed: 20 for reasons of the test (two
+hubs on one database, a test of what a hub does without a database) and one for the texts above.
 
 ## What it costs
 
 A test on both halves is run twice. The second run costs what the first did, which is mostly the hub it
-builds, and about 12 ms more for emptying the tables and taking a hold on the database. The nine stores
-add 144 tests and about 35 seconds of one processor to a run, spread over the eight parts CI runs side by
-side.
+builds, and 10 to 25 ms more for emptying the tables and taking a hold on the database. The first nine
+stores added 144 tests and about 35 seconds of one processor to a run. The next seven added 264 tests and
+about a minute and a half, most of it the guests' tests, which each build a year of orders. It is spread
+over the eight parts CI runs side by side.

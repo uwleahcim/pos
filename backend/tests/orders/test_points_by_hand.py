@@ -15,8 +15,17 @@ from fastapi.testclient import TestClient
 
 from pos.identity.lockout import ADDRESS
 from pos.orders.points import HAND_MOST, HAND_REASON_MAX, Points, Rule, tally
-from pos.point_changes import PointChange, PointChanges, ReadOnlyError, Refused, clean_points, clean_reason
+from pos.point_changes import (
+    PgPointChanges,
+    PointChange,
+    PointChanges,
+    ReadOnlyError,
+    Refused,
+    clean_points,
+    clean_reason,
+)
 
+from .. import both
 from .test_check_guests import NOVAK
 from .test_day import DSN, EGGROLL, Hub, at
 from .test_guests import GTC, LINDA, OMAR, SAM, TODAY, a_year, ago, guest, guests, one
@@ -27,6 +36,10 @@ from .test_spend_points import can, lindas, spend, spending
 MIKE, AMY = "9999", "1111"
 """A manager's PIN and a server's (`pos.identity.staff`, the demo staff)."""
 DAY_MS = 24 * 60 * 60 * 1000
+
+kept_in = both.versions("point_change", hubs={"default_point_changes": (PointChanges, PgPointChanges)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps the changes in the
+one the test is about (tests/both.py)."""
 
 
 def ask(h: Hub, phone: str, points: int, reason: str = "Sorry about the cold soup", pin: str = MIKE, **more):
@@ -498,7 +511,7 @@ def test_the_count_reckons_changes_beside_the_checks():
 
 
 def test_what_is_kept_is_kept_in_the_order_it_was_made_and_once():
-    kept = PointChanges()
+    kept = both.store(PointChanges, PgPointChanges)
     one_ = PointChange("c-0000001", LINDA, 50, "Sorry", "Mike", "s3", 1_000)
     assert kept.put(one_) is True and kept.put(one_) is False
     assert kept.put(PointChange("c-0000002", OMAR, -5, "Mistake", "Mike", "s3", 2_000)) is True
@@ -512,11 +525,9 @@ def test_what_is_kept_is_kept_in_the_order_it_was_made_and_once():
 # --- PostgreSQL --------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_changes_are_kept_in_postgres_and_are_there_when_the_hub_starts_again():
     import psycopg
-
-    from pos.point_changes import PgPointChanges
 
     with psycopg.connect(DSN, autocommit=True) as conn:
         conn.execute("DROP TABLE IF EXISTS ops, orders, point_change, schema_migrations")

@@ -20,6 +20,14 @@ still there after a restart) says which with `@both.only("postgres")`, and is ru
 A module where only some tests are about the store says `both.versions(..., every=False)`: the tests that
 ask for `kept_in` are run on both, and the others once, as they were.
 
+A hub makes most of its stores itself, and many tests build their hub through helpers that hand it none.
+A module of such tests names what the hub makes them with (`pos.api.app.default_…`) and the two versions:
+
+    kept_in = both.versions("guest_tag", hubs={"default_guest_tags": (GuestTags, PgGuestTags)})
+
+Every hub a test of the module builds then keeps its tags in the version the test is about, as if the test
+had handed it `both.store(GuestTags, PgGuestTags)`. Nothing changes for a hub built outside such a test.
+
 Two stores made in one test are two restaurants in memory and one in PostgreSQL. A test that goes on to
 another restaurant says `both.another_hub()` first.
 
@@ -31,7 +39,7 @@ Which stores are held this way, and which are still to come, is the list in test
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 import pytest
@@ -96,20 +104,32 @@ def empty(tables: tuple[str, ...]) -> None:
             conn.execute(f"DROP TABLE IF EXISTS {named}, schema_migrations")
 
 
-def versions(*tables: str, every: bool = True) -> Any:
+Pair = tuple[Callable[[], Any], Callable[[str], Any]]
+"""The two versions of a store: what makes the one in memory, and what makes the one at a database."""
+
+
+def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None = None) -> Any:
     """What a test module keeps as `kept_in`: every test in it is run on both versions of the store, or with
     `every=False` each test that asks for `kept_in`. What such a test is given is the version it is running
-    on."""
+    on.
+
+    `hubs`: the stores a hub of these tests makes itself, each by the name of what `pos.api.app` makes it
+    with. While a test runs, that name makes the version the test is about."""
     assert tables, "say which tables the PostgreSQL store keeps"
 
     @pytest.fixture(autouse=every)
-    def kept_in(request: pytest.FixtureRequest) -> Iterator[str]:
+    def kept_in(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
         global _running, _tables
         kind: str = request.param
         if kind == POSTGRES:
             if not DSN:
                 pytest.skip("set POS_TEST_DATABASE_URL to run against PostgreSQL")
             empty(tables)
+        for name, (memory, postgres) in (hubs or {}).items():
+            from pos.api import app as hub
+
+            assert name.startswith("default_") and callable(getattr(hub, name)), name
+            monkeypatch.setattr(hub, name, lambda memory=memory, postgres=postgres: store(memory, postgres))
         _running, _tables = kind, tables
         try:
             yield kind

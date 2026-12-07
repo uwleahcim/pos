@@ -5,7 +5,6 @@ terminal says of a load. Everybody here is made up."""
 from __future__ import annotations
 
 import io
-import os
 from datetime import date, datetime
 
 import pytest
@@ -13,12 +12,13 @@ from fastapi.testclient import TestClient
 
 from pos import localtime
 from pos.api.app import create_app
-from pos.customers import CustomerNotes
+from pos.customers import CustomerNotes, PgCustomerNotes
 from pos.customers_before import (
     BY,
     NAME_MAX,
     Before,
     CustomersBefore,
+    PgCustomersBefore,
     ReadOnlyError,
     looks_like_a_card,
     main,
@@ -29,11 +29,25 @@ from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
+from .. import both
 from ..conftest import T0
 from .test_customers import NOW, card, order, payload
 from .test_menu_orders import DINNER, GTC_QUART
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+DSN = both.DSN
+
+kept_in = both.versions("customer_before", "customer_note")
+"""Every test here is run on both versions of the two stores (tests/both.py)."""
+
+
+def the_list() -> CustomersBefore:
+    """The list from before, with nothing on it yet."""
+    return both.store(CustomersBefore, PgCustomersBefore)
+
+
+def the_notes() -> CustomerNotes:
+    return both.store(CustomerNotes, PgCustomerNotes)
+
 
 LINDA, OMAR, NOVAK = "7815550101", "6175550102", "3395550103"
 HEAD = "phone,name,email,address,note,orders,first_seen,last_seen\n"
@@ -168,7 +182,7 @@ def test_a_day_is_a_day_a_customer_can_have_ordered_on(monkeypatch):
 
 
 def test_loading_a_list_puts_the_hubs_in_step_with_it():
-    before = CustomersBefore()
+    before = the_list()
     assert before.get(LINDA) is None and before.count() == 0
     assert before.replace(sheet().rows, at_ms=5) == {"new": 3, "changed": 0, "same": 0, "gone": 0}
     assert before.count() == 3
@@ -189,7 +203,7 @@ def test_loading_a_list_puts_the_hubs_in_step_with_it():
 
 
 def test_asking_what_a_load_would_take_changes_nothing():
-    before = CustomersBefore()
+    before = the_list()
     before.replace([Before(LINDA, "Linda")], at_ms=5)
     assert before.replace(sheet().rows, at_ms=6, apply=False) == {"new": 2, "changed": 1, "same": 0, "gone": 0}
     assert before.count() == 1 and before.get(LINDA)["name"] == "Linda"
@@ -199,7 +213,7 @@ def test_asking_what_a_load_would_take_changes_nothing():
 
 
 def test_a_lists_note_is_kept_where_the_number_has_none_of_its_own():
-    notes = CustomerNotes()
+    notes = the_notes()
     notes.put(OMAR, "side door", by="Amy", at_ms=1)  # somebody wrote this one in the POS
     notes.put(NOVAK, "", by="Ben", at_ms=2)  # and took this one off
     listed = {LINDA: "NO MSG", OMAR: "BROWN RICE", NOVAK: "NUT ALLERGY"}
@@ -209,7 +223,7 @@ def test_a_lists_note_is_kept_where_the_number_has_none_of_its_own():
 
 
 def test_a_second_load_changes_only_the_notes_the_list_wrote_and_nobody_touched():
-    notes = CustomerNotes()
+    notes = the_notes()
     notes.fill({LINDA: "NO MSG", OMAR: "BROWN RICE", NOVAK: "NUT ALLERGY"}, by=BY, at_ms=9)
     notes.put(OMAR, "brown rice, extra duck sauce", by="Amy", at_ms=10)  # a person changed it since
     again = {LINDA: "NO MSG", OMAR: "BROWN RICE", NOVAK: "TREE NUT ALLERGY"}
@@ -223,7 +237,7 @@ def test_a_second_load_changes_only_the_notes_the_list_wrote_and_nobody_touched(
 def test_a_note_the_next_sheet_no_longer_has_goes_where_it_is_still_the_lists_own():
     """The sheet is the whole list, its notes too: a note that was put right by leaving it out of the sheet
     must not stay on the hub for ever. What a person wrote, or changed, is theirs and stays."""
-    notes = CustomerNotes()
+    notes = the_notes()
     notes.fill({LINDA: "NO MSG", OMAR: "BROWN RICE", NOVAK: "NUT ALLERGY"}, by=BY, at_ms=9)
     notes.put(OMAR, "brown rice, extra duck sauce", by="Amy", at_ms=10)
     assert notes.fill({NOVAK: "NUT ALLERGY"}, by=BY, at_ms=11, apply=False)["gone"] == 1
@@ -247,14 +261,14 @@ def client(before: CustomersBefore, notes: CustomerNotes | None = None) -> TestC
             menu=MenuService(load_definitions("restaurant"), now=lambda: DINNER),
             taxes=massachusetts(),
             printing=PrintService([]),
-            customers=notes,
+            customers=notes if notes is not None else the_notes(),
             customers_before=before,
         )
     )
 
 
 def listed() -> CustomersBefore:
-    before = CustomersBefore()
+    before = the_list()
     before.replace(sheet().rows, at_ms=5)
     return before
 
@@ -323,7 +337,7 @@ def test_the_lists_name_is_theirs_before_what_the_bar_called_a_tab():
 
 
 def test_a_note_that_came_with_the_list_is_the_customers_note():
-    notes = CustomerNotes()
+    notes = the_notes()
     notes.fill(sheet().notes, by=BY, at_ms=9)
     c = client(listed(), notes)
     assert card(c, LINDA)["note"] == "NO MSG; SIDE DOOR"
@@ -342,7 +356,7 @@ def run(*argv: str, text: str = SHEET, before: CustomersBefore, notes: CustomerN
 
 
 def test_a_load_is_first_only_counted_then_done(capsys):
-    before, notes = CustomersBefore(), CustomerNotes()
+    before, notes = the_list(), the_notes()
     code, out, err = run("import", before=before, notes=notes, capsys=capsys)
     assert code == 0 and err == ""
     assert "The sheet: 3 rows, 3 customers with a phone number." in out
@@ -363,7 +377,7 @@ def test_a_load_is_first_only_counted_then_done(capsys):
 def test_the_terminal_names_nobody(capsys):
     """What is printed stays on the hub's screen and in whatever scrolls back there: counts, and no
     customer."""
-    before, notes = CustomersBefore(), CustomerNotes()
+    before, notes = the_list(), the_notes()
     text = SHEET + f"2125550104,{CARD},,,,1,,\n,No Number,,,,1,,\n"
     said = ""
     for argv in (("import",), ("import", "--apply"), ("status",), ("forget",)):
@@ -376,7 +390,7 @@ def test_the_terminal_names_nobody(capsys):
 
 
 def test_status_and_forget(capsys):
-    before, notes = CustomersBefore(), CustomerNotes()
+    before, notes = the_list(), the_notes()
     code, out, _ = run("status", before=before, notes=notes, capsys=capsys)
     assert code == 0 and "No customers from before this POS" in out and "hubctl customers import" in out
     run("import", "--apply", before=before, notes=notes, capsys=capsys)
@@ -396,7 +410,7 @@ def test_status_and_forget(capsys):
 )
 def test_a_file_that_is_no_customer_list_changes_nothing(capsys, text):
     """An empty file, or the wrong one, must not empty the hub's list: taking the list off is `forget`."""
-    before, notes = listed(), CustomerNotes()
+    before, notes = listed(), the_notes()
     code, out, err = run("import", "--apply", text=text, before=before, notes=notes, capsys=capsys)
     assert code == 1 and out == "" and "Nothing was changed" in err
     assert before.count() == 3
@@ -405,7 +419,7 @@ def test_a_file_that_is_no_customer_list_changes_nothing(capsys, text):
 @pytest.mark.parametrize("argv", [["import", "--now"], ["import", "--apply", "x"], ["status", "--apply"], ["load"]])
 def test_anything_else_is_not_a_command(capsys, argv):
     before = listed()
-    assert main(argv, stdin=io.StringIO(SHEET), before=before, notes=CustomerNotes()) == 2
+    assert main(argv, stdin=io.StringIO(SHEET), before=before, notes=the_notes()) == 2
     assert "usage" in capsys.readouterr().err and before.count() == 3
 
 
@@ -414,18 +428,16 @@ def test_a_standby_says_so(capsys):
         def _write(self, put, gone, at_ms):
             raise ReadOnlyError("this database is a standby")
 
-    code, out, err = run("import", "--apply", before=Standby(), notes=CustomerNotes(), capsys=capsys)
+    code, out, err = run("import", "--apply", before=Standby(), notes=the_notes(), capsys=capsys)
     assert code == 1 and "standby" in err and "Nothing was changed" in err
 
 
 # ------------------------------------------------------------------------------------------ PostgreSQL
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_list_is_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.customers_before import PgCustomersBefore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
@@ -460,13 +472,11 @@ def test_the_list_is_kept_in_postgresql_the_same_way():
         conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_hub_that_is_running_reads_what_the_terminal_loaded():
     """The guest list reads the whole list each time it is opened, so the hub keeps what it read; and the
     list is loaded by another program (`hubctl customers`), which the hub is not told of."""
     import psycopg
-
-    from pos.customers_before import PgCustomersBefore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
@@ -499,11 +509,9 @@ def test_the_hub_that_is_running_reads_what_the_terminal_loaded():
         conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_a_database_that_takes_no_writes_keeps_its_list_and_says_so():
     import psycopg
-
-    from pos.customers_before import PgCustomersBefore
 
     from ..migrations.conftest import with_options
 
@@ -529,11 +537,9 @@ def test_a_database_that_takes_no_writes_keeps_its_list_and_says_so():
         conn.execute("DROP TABLE IF EXISTS customer_before, schema_migrations")
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_a_lists_notes_are_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.customers import PgCustomerNotes
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS customer_note, schema_migrations")

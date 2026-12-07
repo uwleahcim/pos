@@ -739,9 +739,11 @@ class PgTextStore(TextStore):
         return (rows[0][0], bytes(rows[0][1])) if rows else None
 
     def keep_picture(self, sid: str, n: int, kind: str, data: bytes, at_ms: int) -> None:
+        # what is kept under a name again takes the place of what was there, as in memory: a link's preview
+        # is kept again when the one from before no longer holds (`pos.api.texts`, its map)
         self._write(
             "INSERT INTO text_picture (sid, n, kind, data, at_ms) VALUES (%s, %s, %s, %s, %s) "
-            "ON CONFLICT (sid, n) DO NOTHING",
+            "ON CONFLICT (sid, n) DO UPDATE SET kind = EXCLUDED.kind, data = EXCLUDED.data, at_ms = EXCLUDED.at_ms",
             (sid, n, kind, data, at_ms),
         )
 
