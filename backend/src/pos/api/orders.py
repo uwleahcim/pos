@@ -30,6 +30,8 @@ from ..printing.service import PrintService
 from ..sync.hlc import HLC
 from ..sync.oplog import OpStore, OrderState
 from ..tax import TaxProfile
+from .answers import gives
+from .answers.check import Check
 from .conditional import polled
 from .guests import names_by_check
 from .ops import sellable
@@ -218,7 +220,7 @@ def add_orders(app: FastAPI) -> None:
         hub.menu.refresh()
         return same_again(state, lambda request: sellable(hub.menu, request))
 
-    @app.get("/orders/{order_id}/check")
+    @app.get("/orders/{order_id}/check", responses=gives(Check))
     def read_check(order_id: str) -> Response:
         """What the table owes: priced lines, discounts, charges, subtotal, tax lines by jurisdiction, total."""
         store: OpStore | PgOpStore = hub.store

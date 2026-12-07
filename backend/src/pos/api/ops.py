@@ -57,6 +57,8 @@ from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, OP_VERSION, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.appended import Appended
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
 from .guests import follow_merges
 from .limits import few_enough
@@ -522,7 +524,9 @@ def add_order_log(app: FastAPI) -> None:
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
         return holds(powers_of(hub), role, power)
 
-    @app.post("/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)])
+    @app.post(
+        "/orders/{order_id}/ops", status_code=202, dependencies=[Depends(few_enough)], responses=gives(Appended, 202)
+    )
     def append_ops(order_id: str, ops: list[OpIn]) -> dict[str, Any]:
         store: OpStore | PgOpStore = hub.store
         for op in ops:

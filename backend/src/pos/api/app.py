@@ -115,6 +115,7 @@ from ..waitlist import Waitlist, default_wait_store
 from ..waste import WasteLog, default_waste_store
 from .addresses import add_address_list
 from .adjustments import add_adjustments
+from .answers import describe
 from .auth import Caller
 from .bills import NO_NAME, add_bills
 from .calls import add_calls
@@ -813,6 +814,7 @@ def create_app(
     add_address_list(app)
     add_staff_list(app)
     add_guest_display(app, lambda: greeting_of(app))
+    describe(app)  # after every route is on: what each says it answers, in the hub's description of itself
     return app
 
 

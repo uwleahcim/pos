@@ -1,0 +1,294 @@
+"""What a call answers, written down and held (deep review of 2026-12-06, "The API contract: held by hand";
+docs/answers.md).
+
+A route declares its answer with `responses=gives(...)` (`pos/api/answers/`), and every answer the hub gives
+in any test is read against that (`tests/answers.py`, on from `tests/conftest.py`). Here is what holds the
+arrangement itself:
+
+- the reading finds what it is there to find, and leaves alone what no declaration speaks of;
+- every declared answer is asked for here, with as much in it as a busy table has, so no declaration is one
+  that no test happens to read;
+- `undeclared.txt` names the calls that say nothing of their answer yet. The list only gets shorter: a new
+  call declares what it answers, and a call that now does is taken off
+  (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py` takes them off);
+- a declared answer stands in `/openapi.json` under its own name, with the keys it always has.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NotRequired, TypedDict, get_origin, get_type_hints
+
+import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import PlainTextResponse
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from pos.api.answers import Money, declared, gives
+
+from ..answers import READ, wrong
+from ..orders.test_adjustments import payload
+from ..orders.test_menu_orders import GTC_QUART, client
+from .test_routes import hub
+
+UNDECLARED = Path(__file__).with_name("undeclared.txt")
+
+HEAD = """\
+# The calls that do not say what they answer yet (pos/api/answers/, docs/answers.md). Held by
+# tests/contract/test_answers.py, and it only gets shorter: a new call declares its answer, and
+#   POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py
+# takes off the calls that now do. No line is added here.
+"""
+
+NO_JSON = {
+    "GET /live": "the stream of what changed, held open",
+    "GET /events/photos/{photo_id}": "a photo",
+    "GET /admin/menu/workbook": "the menu as a workbook",
+    "GET /orders/{order_id}/calls/{call_id}/audio": "a recorded call",
+    "GET /texts/picture/{text_id}/{n}": "a picture a customer sent",
+    "GET /texts/link/{text_id}/{n}/image": "the picture of a link",
+}
+"""The calls that answer with something other than JSON, and what: there is no shape to declare."""
+
+
+def calls(app: FastAPI) -> dict[str, APIRoute]:
+    """Every call `app` describes in `/openapi.json`, by `METHOD /path`, in the order of `routes.txt`."""
+    found = [
+        (route.path, method, route)
+        for route in app.routes
+        if isinstance(route, APIRoute) and route.include_in_schema
+        for method in route.methods or ()
+    ]
+    return {f"{method} {path}": route for path, method, route in sorted(found, key=lambda row: row[:2])}
+
+
+# --- the reading -----------------------------------------------------------------------------------------
+
+
+class Side(TypedDict):
+    name: str
+
+
+class Dish(TypedDict):
+    name: str
+    price: Money
+    sides: list[Side]
+    note: NotRequired[str | None]
+
+
+DUCK = {"name": "Duck", "price": "20.00", "sides": [{"name": "Rice"}]}
+
+
+def kitchen(say: dict[str, Any]) -> TestClient:
+    """A hub of three calls: a dish (declared), today's special (not declared), and a dish by name
+    (declared, for when it is made: 201). Each answers `say["body"]`, or as `say` says otherwise."""
+    app = FastAPI()
+
+    def answer() -> Any:
+        if "refuse" in say:
+            raise HTTPException(say["refuse"], "no such dish")
+        if "plain" in say:
+            return PlainTextResponse(say["plain"])
+        return say["body"]
+
+    app.get("/dish", responses=gives(Dish))(answer)
+    app.get("/dishes/special")(answer)
+    app.get("/dishes/{name}", responses=gives(Dish, 201))(answer)
+    return TestClient(app)
+
+
+def test_an_answer_that_fits_its_declaration_is_let_through():
+    say: dict[str, Any] = {"body": DUCK}
+    c = kitchen(say)
+    before = READ.get("GET /dish", 0)
+    assert c.get("/dish").json() == DUCK
+    # a key that is not always there may be there, and may be null where the declaration says so
+    say["body"] = {**DUCK, "note": None, "sides": []}
+    assert c.get("/dish").status_code == 200
+    say["body"] = {**DUCK, "note": "crispy"}
+    assert c.get("/dish").status_code == 200
+    assert READ["GET /dish"] == before + 3
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ({**DUCK, "colour": "red"}, "colour"),  # a key the declaration does not name
+        ({**DUCK, "sides": [{"name": "Rice", "hot": True}]}, "sides.0.hot"),  # at any depth
+        ({"name": "Duck", "sides": []}, "price"),  # a key it names that is not there
+        ({**DUCK, "sides": [{}]}, "sides.0.name"),
+        ({**DUCK, "price": 20}, "price"),  # a number where a string is declared
+        ({**DUCK, "name": None}, "name"),  # null where it is not allowed
+        ({**DUCK, "sides": None}, "sides"),
+        ({**DUCK, "price": "20.5"}, "price"),  # an amount that is not dollars to the cent
+        ({**DUCK, "price": "$20.00"}, "price"),
+        ([DUCK], "(the answer)"),  # not the thing at all
+    ],
+)
+def test_an_answer_that_does_not_fit_fails_the_test_that_asked(body: Any, said: str):
+    c = kitchen({"body": body})
+    with pytest.raises(AssertionError) as failed:
+        c.get("/dish")
+    words = str(failed.value)
+    assert "GET /dish answered what GET /dish does not declare (Dish)" in words
+    assert f"\n  {said}: " in words, words
+    assert "pos/api/answers/" in words  # and where to say so, if the answer is right
+
+
+def test_only_what_is_declared_is_read():
+    bad = {"anything": 1}
+    c = kitchen({"body": bad})
+    # a call that declares nothing answers what it likes
+    assert c.get("/dishes/special").json() == bad
+    # and is not taken for the declared call its path also fits: the hub picks the first route, and so does this
+    assert c.get("/dishes/duck").json() == bad  # declared for 201, answered 200: nothing is said of a 200
+    assert "GET /dishes/special" not in READ and "GET /dishes/{name}" not in READ
+    # a refusal is no answer of the declared kind
+    assert kitchen({"refuse": 404}).get("/dish").status_code == 404
+    # nor is anything that is not JSON
+    assert kitchen({"plain": "duck"}).get("/dish").text == "duck"
+
+
+def test_every_problem_is_said_with_where_it_is_and_what_is_there():
+    assert wrong(Dish, DUCK) == []
+    problems = wrong(Dish, {"name": 7, "price": "1", "sides": [{"name": "Rice"}, {"nam": "Peas"}]})
+    assert [line.split(":")[0] for line in problems] == ["name", "price", "sides.1.name", "sides.1.nam"]
+    assert problems[0].endswith("(it is '7')")
+
+
+# --- every declared answer, asked for here ---------------------------------------------------------------
+
+
+def table(*more: dict[str, Any]) -> tuple[TestClient, dict[str, Any]]:
+    """A table for two with as much on its check as a check can hold from a screen's own taps: a dish with
+    choices on seat 1, two beers on seat 2, a roll for the table, a dish the menu does not know (refused), a
+    discount, a gratuity, the check split by seat and ten dollars paid on the first. The hub and what it
+    answered to the lot."""
+    c = client()
+    ops = [
+        payload("a", "create", 0, table="12", guests=2, server="Amy", order_type="dine_in"),
+        payload("b", "add_line", 1, line_id="L1", item="?", qty=1, seat=1, course="1", request=GTC_QUART),
+        payload("c", "add_line", 2, line_id="L2", item="?", qty=2, seat=2, request={"variant_id": "TSINGTAO:bottle"}),
+        payload("d", "add_line", 3, line_id="L3", item="?", qty=1, request={"variant_id": "CALROLL:roll"}),
+        payload("e", "add_line", 4, line_id="L4", item="?", request={"variant_id": "NOPE:x"}),
+        payload("f", "discount", 5, discount_id="D1", reason="loyalty", kind="percent", value="10", applied_by="Amy"),
+        payload("g", "charge", 6, charge_id="C1", code="auto_gratuity", applied_by="Amy"),
+        payload("h", "set_field", 7, split={"by": "seat"}),
+        payload("i", "pay", 8, payment_id="P1", method="cash", amount="10.00", tendered="20.00", by="Amy", check=1),
+        *more,
+    ]
+    answer = c.post("/orders/o1/ops", json=ops)
+    assert answer.status_code == 202, answer.text
+    return c, answer.json()
+
+
+def a_batch() -> None:
+    _, took = table()
+    assert took["accepted"] == ["a", "b", "c", "d", "f", "g", "h", "i"] and took["cursor"] == 8
+    (refused,) = took["refused"]
+    assert (refused["op_id"], refused["error"]) == ("e", "invalid_line")
+    assert refused["problems"][0]["code"] == "unknown_variant"  # why, in the menu's own words
+
+
+def a_check() -> None:
+    c, _ = table()
+    check = c.get("/orders/o1/check").json()
+    assert (check["subtotal"], check["discount_total"], check["charge_total"]) == ("47.45", "4.75", "7.69")
+    assert (check["tax"], check["total"], check["paid"], check["due"]) == ("2.99", "53.38", "10.00", "43.38")
+    assert [m["label"] for m in check["lines"][0]["modifiers"]] == ["Extra spicy", "Brown rice"]
+    assert check["charges"][0]["applied_by"] == "Amy" and check["tax_table"]["rounding"] == "check"
+    # the table's checks: each with its dishes (a shared one says with whom), its part of everything, and
+    # what was paid on it
+    assert check["split"] == {"by": "seat"} and [part["check"] for part in check["checks"]] == [1, 2]
+    first, second = check["checks"]
+    assert [m["label"] for m in first["lines"][0]["modifiers"]] == ["Extra spicy", "Brown rice"]
+    assert (first["lines"][1]["shared"], second["lines"][1]["shared"]) == ([2], [1])
+    assert check["payments"][0]["check"] == 1 and first["paid"] == "10.00" and second["payments"] == []
+    # in equal parts instead: the checks say only what each owes
+    c.post("/orders/o1/ops", json=[payload("j", "set_field", 9, split={"by": "even", "ways": 3})])
+    check = c.get("/orders/o1/check").json()
+    assert check["split"] == {"by": "even", "ways": 3}
+    assert all("subtotal" not in part for part in check["checks"]) and len(check["checks"]) == 3
+
+
+EXAMPLES: dict[str, Callable[[], None]] = {
+    "GET /orders/{order_id}/check": a_check,
+    "POST /orders/{order_id}/ops": a_batch,
+}
+"""For each call that declares its answer, a function that asks for it with a good deal in it."""
+
+
+def test_every_declared_answer_is_asked_for_here():
+    declaring = {name for name, route in calls(hub()).items() if declared(route)}
+    assert set(EXAMPLES) == declaring, (
+        "a call that declares its answer gets an example in tests/contract/test_answers.py (EXAMPLES), and "
+        f"only such a call has one: {sorted(set(EXAMPLES) ^ declaring)}"
+    )
+    for name, example in EXAMPLES.items():
+        before = READ.get(name, 0)
+        example()
+        assert READ.get(name, 0) > before, f"{name}: its example got no answer that was read against it"
+
+
+# --- the calls that say nothing yet ----------------------------------------------------------------------
+
+
+def test_no_new_call_answers_without_saying_what():
+    described = calls(hub())
+    silent = [name for name, route in described.items() if not declared(route) and name not in NO_JSON]
+    held = [row for row in UNDECLARED.read_text(encoding="utf-8").splitlines() if row and not row.startswith("#")]
+    if os.environ.get("POS_ROUTES_WRITE"):
+        # only ever shorter: what the list held and what still says nothing
+        held = [row for row in silent if row in held]
+        UNDECLARED.write_text(HEAD + "\n".join(held) + "\n", encoding="utf-8")
+    new = [name for name in silent if name not in held]
+    assert not new, (
+        f"{new} do not say what they answer. A new call declares it: a TypedDict in pos/api/answers/ and "
+        "responses=gives(...) on the route (docs/answers.md). undeclared.txt is for the calls from before "
+        "2026-12-07 and takes no new line; a call that answers no JSON goes into NO_JSON here, with what it "
+        "answers."
+    )
+    done = [row for row in held if row not in silent]
+    assert not done, (
+        f"{done} are in undeclared.txt and declare their answer now, or are gone: "
+        "POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py takes them off."
+    )
+    assert held == silent, "undeclared.txt is in the order of routes.txt: by path, then by method"
+
+
+def test_what_answers_no_json_declares_nothing():
+    described = calls(hub())
+    for name, what in NO_JSON.items():
+        assert name in described, f"{name} ({what}) is in NO_JSON and is no call of the hub"
+        assert not declared(described[name]), f"{name} answers {what}, NO_JSON says, and declares an answer"
+
+
+# --- the hub's description of itself ---------------------------------------------------------------------
+
+
+def always(answer: Any) -> set[str]:
+    """The keys of `answer` that are always there. (`__required_keys__` would say, but takes every key for
+    one in a module whose annotations are strings, as `from __future__ import annotations` makes them.)"""
+    hints = get_type_hints(answer, include_extras=True)
+    return {key for key, hint in hints.items() if get_origin(hint) is not NotRequired}
+
+
+def test_a_declared_answer_stands_in_the_description_under_its_own_name():
+    app = hub()
+    document = app.openapi()
+    schemas = document["components"]["schemas"]
+    for name, route in calls(app).items():
+        method, path = name.split(" ", 1)
+        said = document["paths"][path][method.lower()]["responses"]
+        for status, answer in declared(route).items():
+            schema = said[str(status)]["content"]["application/json"]["schema"]
+            # the name and nothing beside it: FastAPI's "any object" for a handler that gives a dict is gone
+            assert schema == {"$ref": f"#/components/schemas/{answer.__name__}"}, f"{name} {status}: {schema}"
+            model = schemas[answer.__name__]
+            assert set(model["properties"]) == set(answer.__annotations__), name
+            assert set(model.get("required", ())) == always(answer), name
+    assert always(Dish) == {"name", "price", "sides"}
+    assert document is app.openapi()  # written once, as FastAPI does

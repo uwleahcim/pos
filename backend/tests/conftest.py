@@ -17,6 +17,11 @@ from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
 
+from . import answers
+
+# Every answer a test is given is read against what its route declares (tests/answers.py).
+answers.watch()
+
 # Keep production's 50,000 PBKDF2 rounds verified explicitly (tests/test_staff_api.py), while avoiding ~300 ms
 # of repeated PBKDF2 work per `create_app()` + manager sign-in across thousands of tests.
 PROD_PIN_HASH_ITERATIONS = _staff_mod.PIN_HASH_ITERATIONS

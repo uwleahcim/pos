@@ -66,7 +66,8 @@ merges after any disconnect.
   [Keys and connections](docs/hub-keys.md), [Who the hub listens to](docs/security.md),
   [The screens' calls, encrypted](docs/tls.md), [The database's migrations](docs/migrations.md),
   [What the hub refuses to write into an order](docs/order-log-integrity.md),
-  [Versions of an order's operations](docs/op-versions.md), [The module map](docs/module-map.md),
+  [Versions of an order's operations](docs/op-versions.md),
+  [What the hub answers, written down](docs/answers.md), [The module map](docs/module-map.md),
   [Installing a hub](infra/hub/README.md), [Failover](infra/hub/FAILOVER.md)
 - **Reviews and history:** [Audit of Nov 29, 2026](docs/audit-2026-11-29.md),
   [Competitive review of Nov 1, 2026](docs/competitive-review-2026-11-01.md),
