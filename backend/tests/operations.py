@@ -7,7 +7,8 @@ each operation they store. One that is new to the log may carry:
 
 - no key its kind does not declare (a new key: say it, so the app's side can follow);
 - no value of another kind: a number where a string is declared, `null` where it is not allowed;
-- no `approval`: a manager's token is swapped for who approved before anything is stored.
+- nothing a screen says in its own words: a manager's `approval`, a fee that was picked, an exemption that
+  was asked for are each written down in the hub's words before anything is stored (`SENT`, `DECLARED`).
 
 The test that stored it fails, at the line that stored it. Should something between the test and the log
 swallow that (a route that answers 500 for whatever went wrong), the test fails all the same, and says why
@@ -26,7 +27,7 @@ from typing import Any
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from pos.api.operations import DECLARED, SENT_ONLY
+from pos.api.operations import DECLARED, SENT
 from pos.sync import oplog
 from pos.sync.oplog import Op, OpStore
 from pos.sync.pgstore import PgOpStore
@@ -36,23 +37,25 @@ MARK = "any_operation"
 READ: dict[str, int] = {}
 """How many operations of each kind were read against its declaration in this process."""
 
-_adapters: dict[str, TypeAdapter[Any]] = {}
+_adapters: dict[tuple[str, bool], TypeAdapter[Any]] = {}
 _off = False  # the test that is running stores what it likes
 _left: list[str] = []  # what was found wrong while the test that is running ran
 
 
-def wrong(op: Op) -> list[str]:
-    """What `op` carries that its kind does not declare, a line for each thing; none when it fits. An
-    operation of a kind nobody declares, or of an older shape, is not read: the log refuses the one, and the
-    other is read through `pos.sync.oplog.UPGRADES` first."""
-    declared = DECLARED.get(op.kind)
+def wrong(op: Op, *, sent: bool = False) -> list[str]:
+    """What `op` carries that its kind does not declare, a line for each thing; none when it fits. As the
+    log holds it (`DECLARED`), or with `sent` as a screen sends it (`SENT`). An operation of a kind nobody
+    declares, or of an older shape, is not read: the log refuses the one, and the other is read through
+    `pos.sync.oplog.UPGRADES` first."""
+    declared = (SENT if sent else DECLARED).get(op.kind)
     if declared is None or op.v != oplog.OP_VERSION:
         return []
-    adapter = _adapters.get(op.kind)
+    adapter = _adapters.get((op.kind, sent))
     if adapter is None:
-        adapter = _adapters[op.kind] = TypeAdapter(declared)
-    READ[op.kind] = READ.get(op.kind, 0) + 1
-    problems = [f"{key}: only a screen sends it; the hub stores who approved" for key in SENT_ONLY & op.data.keys()]
+        adapter = _adapters[(op.kind, sent)] = TypeAdapter(declared)
+    # what the kind names only as a screen sends it: the log holds the hub's word for it
+    screens = set() if sent else set(SENT[op.kind].__annotations__) - set(declared.__annotations__)
+    problems = [f"{key}: only a screen sends it; the hub stores what it stood for" for key in screens & op.data.keys()]
     try:
         # strict: no "1" for 1 and no 1 for "1"; forbid: no key the declaration does not name, at any depth
         adapter.validate_python(op.data, strict=True, extra="forbid")
@@ -60,13 +63,18 @@ def wrong(op: Op) -> list[str]:
         problems += [
             f"{'.'.join(str(part) for part in e['loc']) or '(the data)'}: {e['msg']} (it is {str(e['input'])[:60]!r})"
             for e in err.errors()
+            if not (e["loc"] and e["loc"][0] in screens)
         ]
     return problems
 
 
 def judged(ops: Iterable[Op]) -> str | None:
     """What is wrong with the operations just stored, in words; None when nothing is."""
-    found = [f"{op.kind} {op.op_id}: {problem}" for op in ops for problem in wrong(op)]
+    found = []
+    for op in ops:
+        if op.kind in DECLARED and op.v == oplog.OP_VERSION:
+            READ[op.kind] = READ.get(op.kind, 0) + 1
+        found += [f"{op.kind} {op.op_id}: {problem}" for problem in wrong(op)]
     if not found:
         return None
     return (

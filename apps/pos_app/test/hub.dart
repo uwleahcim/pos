@@ -26,6 +26,8 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'operations.dart';
+
 /// A pretend hub and a terminal talking to it, for the screen tests.
 Map<String, dynamic> fixture(String name) =>
     jsonDecode(File('test/fixtures/$name.json').readAsStringSync()) as Map<String, dynamic>;
@@ -6751,6 +6753,7 @@ class Hub {
     if (_ops.hasMatch(path)) {
       final id = _ops.firstMatch(path)!.group(1)!;
       final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
+      readOperations(ops); // each against what its kind declares (test/operations.dart)
       sent.addAll(ops.map((op) => (id, op)));
       batches.add(ops);
       _apply(id, ops);

@@ -15,10 +15,14 @@ costs nothing: every operation a test of the hub stores is read against the type
 no key the type does not name and no value of another kind (`tests/operations.py`, on for every test from
 `tests/conftest.py`).
 
-The types describe an operation as the log holds it, which is as the screen sent it but for what the hub
-does on the way in: it swaps a manager's `approval` for who approved (`approved_by`), fills in the name of
-a void's reason and the rule of a charge, numbers a to-go order. `approval` is declared because a screen
-sends it; no stored operation carries one, and a test holds that too.
+There are two shapes of an operation, and they differ in little. `DECLARED` is the operation as the log holds
+it, after the hub has done its part on the way in: it prices the dish, numbers a to-go order, fills in the
+name of a void's reason and the rule of a charge. `SENT` is the operation as a screen sends it, which is
+the same but for three things a screen says in its own words and the hub writes down in the hub's: a
+manager's `approval` (the token a PIN gave; the log holds who approved), the fee of a delivery (the band a
+screen picked or the amount it typed; the log holds what that costs here) and a tax exemption (for whom
+and under which certificate; the log holds who marked it and when as well). No stored operation carries a
+screen's word for any of the three, and the tests hold that too.
 
 Changing what a kind carries: a key an older reader can pass over is added here, and in the app where a
 screen writes it. A key renamed, or one whose meaning changes, is a new version of the operation
@@ -29,7 +33,15 @@ from __future__ import annotations
 from typing import Any, NotRequired, Required, TypedDict
 
 from .answers import Approver, Number
-from .answers.order import CarriedFrom, DishRequest, LineMovedFrom, OrderFields, Priced, PricedBare
+from .answers.order import (
+    CarriedFrom,
+    DishRequest,
+    FeeMeasured,
+    LineMovedFrom,
+    OrderFields,
+    Priced,
+    PricedBare,
+)
 
 
 class Said(TypedDict, total=False):
@@ -41,11 +53,9 @@ class Said(TypedDict, total=False):
 
 
 class Approved(TypedDict, total=False):
-    """Of a kind a server may not do alone. A screen sends `approval`, the token a manager's PIN gave it;
-    the hub stores `approved_by`, who that was, and never the token (`pos.orders.adjustments`,
-    `pos.orders.voids`, `pos.orders.exempt`)."""
+    """Of a kind a server may not do alone: who approved it, which the hub writes from the token a screen
+    sent (`Asked`; `pos.orders.adjustments`, `pos.orders.voids`, `pos.orders.exempt`)."""
 
-    approval: str
     approved_by: Approver | None
 
 
@@ -251,6 +261,75 @@ class Pay(Said, total=False):
     check: int  # the one of a split table's checks it was for (`pos.orders.split`)
 
 
+# --- as a screen sends it ---------------------------------------------------------------------------------
+
+
+class Asked(TypedDict, total=False):
+    """What a screen sends with a kind a server may not do alone: the token a manager's PIN gave it
+    (`POST /approvals`). The hub stores who that was (`Approved`), and never the token."""
+
+    approval: str
+
+
+class FeePicked(TypedDict, total=False):
+    """A screen's word for what a delivery costs: the band it picked from the location's list (`up_to`; null
+    is no fee, on purpose) or an amount that was typed where the location allows one (`custom`), and what
+    the map said of the way there. The hub writes the fee itself in its place (`DeliveryFee`:
+    `pos.orders.delivery_fee`)."""
+
+    up_to: str | None
+    custom: str
+    measured: FeeMeasured
+
+
+class ExemptAsked(TypedDict):
+    """A screen's word for a check that owes no sales tax: for whom, and under which certificate. The hub
+    writes who marked it, when, and the manager whose PIN stood behind it (`OrderTaxExempt`:
+    `pos.orders.exempt`)."""
+
+    organisation: str
+    certificate: str
+
+
+class _FieldsSent(TypedDict, total=False):
+    """The two fields of an order that a screen says in its own words."""
+
+    delivery_fee: FeePicked | None
+    tax_exempt: ExemptAsked | None
+
+
+class CreateSent(Create, _FieldsSent):  # type: ignore[misc]
+    """`create` as a screen sends it."""
+
+
+class SetFieldSent(SetField, Asked, _FieldsSent):  # type: ignore[misc]
+    """`set_field` as a screen sends it: the approval is for marking the check exempt."""
+
+
+class ReopenSent(Reopen, Asked):
+    """`reopen` as a screen sends it."""
+
+
+class VoidOrderSent(VoidOrder, Asked):
+    """`void_order` as a screen sends it."""
+
+
+class VoidLineSent(VoidLine, Asked):
+    """`void_line` as a screen sends it."""
+
+
+class DiscountSent(Discount, Asked):
+    """`discount` as a screen sends it."""
+
+
+class ChargeSent(Charge, Asked):
+    """`charge` as a screen sends it."""
+
+
+class RemoveChargeSent(RemoveCharge, Asked):
+    """`remove_charge` as a screen sends it."""
+
+
 DECLARED: dict[str, Any] = {
     "create": Create,
     "set_field": SetField,
@@ -272,5 +351,17 @@ DECLARED: dict[str, Any] = {
 }
 """The type of each kind's `data`: every kind of `pos.sync.oplog.KINDS`, held to it by a test."""
 
-SENT_ONLY = frozenset({"approval"})
-"""What a screen sends and the hub never stores: it is swapped for what it stood for on the way in."""
+SENT: dict[str, Any] = {
+    **DECLARED,
+    "create": CreateSent,
+    "set_field": SetFieldSent,
+    "void_line": VoidLineSent,
+    "reopen": ReopenSent,
+    "void_order": VoidOrderSent,
+    "discount": DiscountSent,
+    "charge": ChargeSent,
+    "remove_charge": RemoveChargeSent,
+}
+"""The type of each kind's `data` as a screen sends it: the same as `DECLARED` but where a screen says in its
+own words what the hub then writes down in the hub's (`Asked`, `FeePicked`, `ExemptAsked`). The app's tests
+are held to these (`apps/pos_app/test/operations.json`)."""
