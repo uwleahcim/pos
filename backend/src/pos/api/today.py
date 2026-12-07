@@ -14,9 +14,11 @@
 - `food_cost`, only where the location or a category of it aims for a food cost and something sold in
   those days has a cost (docs/food-cost-aim.md): the seven whole days before today, the days "7 days"
   reads in Dishes sold, as `pos.orders.dishes.food_cost_of` says them: their food cost, how many
-  categories are over the number they are held to, and the first of those with what each is over by. It
-  is that report's own figures, so the card on Today and the list by food cost never disagree. No key at
-  all otherwise: a hub with no number to aim for answers what it always did.
+  categories are over the number they are held to, and the first of those with what each is over by; and
+  what the food cost of all the dishes and of each category named was in the seven days before those, the
+  days "7 days" holds them beside, so that each can be said to be better or worse. It is that report's own
+  figures, so the card on Today and the list by food cost never disagree. No key at all otherwise: a hub
+  with no number to aim for answers what it always did, and reads no day it did not read.
 
 Reading it changes nothing and nothing is written down. It is one call so that a phone on the restaurant's
 Wi-Fi asks once, and asks again every half minute while somebody looks at it.
@@ -33,7 +35,7 @@ from fastapi import Depends, FastAPI
 from .. import localtime
 from ..orders.day import ZERO
 from ..orders.dishes import dishes_report, food_cost_of
-from ..orders.sales import Sale, comparison, sales_reports
+from ..orders.sales import comparison, sales_reports, span_ms
 from ..orders.today import RungMemo, rung_by, same_time
 from ..settings import food_cost_aims, food_cost_dishes
 from .auth import holder
@@ -83,22 +85,26 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
     hub: Needs = app.state
     memo = memo if memo is not None else RungMemo()
 
-    def food_cost(sold: list[Sale], day: date, now_ms: int) -> dict[str, Any]:
-        """The food cost of the seven whole days before `day` (`food_cost`), from the sales of the week
-        already read: the first of those days is the weekday held beside today, so every check that counts
-        in them is among `sold`. The days before those are not asked about, and what is read of them is not
-        used. Nothing where no number is aimed for: the dishes are then not added up at all."""
+    def food_cost(day: date, now_ms: int) -> dict[str, Any]:
+        """The food cost of the seven whole days before `day` beside the seven before those (`food_cost`),
+        from the sales of every order that can count in either: the orders Dishes sold reads for "7 days"
+        on that day, so the two say the same. They are read here and not with the rest of Today, which
+        looks no further back than the weekday held beside today. Nothing where no number is aimed for: no
+        order is then read for it, and the dishes are not added up at all."""
         settings = getattr(hub, "settings", None)
         aim, aims = food_cost_aims(settings)
         if aim is None and not aims:
             return {}
         week = (day - timedelta(days=WEEK), day - timedelta(days=1))
+        before = comparison(*week)
+        picked = orders_between(app, *span_ms(before[0], week[1]))
+        sold = hub.sale_memo.sales(picked, hub.store.views, taxes=hub.taxes, rules=hub.pricing)
         # (with the dishes that aim for their own, as Dishes sold reads the same days: such a dish is no
         # part of what its category is held for, here as there)
         report = dishes_report(
             sold,
             week,
-            comparison(*week),
+            before,
             defs=hub.menu.defs,
             now_ms=now_ms,
             aim=aim,
@@ -133,7 +139,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         before_ms = same_time(now_ms, day, earlier)
         still_open = [*today["open"], *today["earlier"]]
         return {
-            **food_cost(sold, day, now_ms),
+            **food_cost(day, now_ms),
             "now_ms": now_ms,
             "day": today,
             "before": before,

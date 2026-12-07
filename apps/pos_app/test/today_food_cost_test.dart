@@ -71,7 +71,10 @@ void main() {
       final week = TodayReport.fromJson(costed()).foodCost!;
       expect((week.first, week.last, week.days), (DateTime(2026, 11, 9), DateTime(2026, 11, 15), 7));
       expect((week.percent, week.aimPercent, week.held, week.overCount, week.more), ('32.6', 30, 5, 2, 0));
-      expect(week.over, [(name: 'Appetizers', overBy: '142.55'), (name: 'Beer', overBy: '26.40')]);
+      expect([for (final one in week.over) (one.name, one.overBy)], [('Appetizers', '142.55'), ('Beer', '26.40')]);
+      // (a hub from before "better or worse" says no more of a category than that: docs/today.md)
+      expect(week.over.every((one) => one.aimPercent == null && one.percent == null && one.before == null), isTrue);
+      expect((week.before, week.rows, week.beside), (null, false, false));
       // more over than it names: the rest are counted
       final many = WeekFoodCost.of(foodCost(count: 5))!;
       expect((many.overCount, many.over.length, many.more), (5, 2, 3));
@@ -111,7 +114,7 @@ void main() {
         ],
       })!;
       expect((week.percent, week.aimPercent), (null, null));
-      expect(week.over, [(name: 'Beer', overBy: '26.40'), (name: 'Sushi', overBy: '8.00')]);
+      expect([for (final one in week.over) (one.name, one.overBy)], [('Beer', '26.40'), ('Sushi', '8.00')]);
       // never fewer over than it names
       expect((week.overCount, week.more), (2, 0));
     });

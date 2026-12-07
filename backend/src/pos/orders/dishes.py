@@ -69,7 +69,8 @@ How it adds up:
 - What Today says of all that (`food_cost_of`, docs/today.md): the food cost of some days in a few words,
   from their report here, so that the two can never disagree: the food cost of all the dishes, how many
   categories were held to a number and how many are over theirs, and the first `OVER_NAMED` of those as the
-  list by food cost has them.
+  list by food cost has them; and beside each of those figures what it was in the days before, so that
+  Today can say which way it is going.
 - The food cost week after week (`food_cost_weeks`, docs/food-cost-aim.md): the last `WEEKS` spans of seven
   whole days (`weeks_before`), the newest first, each as this report reads those seven days beside the seven
   before them, without its list of dishes: the days, what all the dishes came to and cost, and every
@@ -332,6 +333,19 @@ def _over_from(dishes: Iterable[tuple[str, str, _Sold]], aim: int) -> dict[str, 
     return {"over_from": named, **({"over_more": len(over) - OVER_FROM} if len(over) > OVER_FROM else {})}
 
 
+def _held_cost(category: Mapping[str, Any]) -> dict[str, Any]:
+    """Of a category held to a number, as its row of a report says it: that number (`aim_percent`), and the
+    food cost of what was held to it in the span (`cost_percent`) and in the days before
+    (`before_cost_percent`). Where it was held without its dishes that aim for their own, those are the
+    figures of the others (`rest`), the ones the list by food cost reads on its row: the days before are
+    held as these days are, by the numbers of today. Each only where the row says it: nothing with a cost
+    sold in the days before, or it sold for nothing, and there is no figure to hold these days against."""
+    held = category.get("rest", category)
+    said = {"aim_percent": category["whole"].get("aim_percent")}
+    said |= {key: held.get(key) for key in ("cost_percent", "before_cost_percent")}
+    return {key: value for key, value in said.items() if value is not None}
+
+
 def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
     """What Today says of the food cost of some days, from their report (`dishes_report`): the days (`first`,
     `last`); the food cost of all their dishes that have a cost (`cost_percent`); the one number they all go
@@ -341,8 +355,12 @@ def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
     ones over (`over`), in the order the list by food cost has them (their `place`: the furthest over its
     number first) and `OVER_NAMED` of them at the most, each with its menu and code, its name and by how
     much money it is over (`over_by`), with how many more there are (`over_more`) where there are more.
-    Every figure is the report's own. None where no category was held to anything: nobody typed a number to
-    aim for, or nothing sold in those days has a cost."""
+    Which way it is going, against the days the report is held beside: the food cost of all the dishes in
+    those days (`before_cost_percent`), and of each category named the number it is held to (`aim_percent`)
+    with its food cost in the span and in the days before (`_held_cost`), so that each can be said to be
+    better or worse than it was. Every figure is the report's own, and a figure it does not say is left
+    out. None where no category was held to anything: nobody typed a number to aim for, or nothing sold in
+    those days has a cost."""
     held = sorted(
         (category for category in report["categories"] if "whole" in category),
         key=lambda category: category["whole"]["place"],
@@ -355,10 +373,12 @@ def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
     theirs = any("aim_percent" in category for category in report["categories"])
     theirs = theirs or any("aim_own" in dish for dish in report.get("dishes", ()))
     one = None if theirs else report.get("aim_percent")
+    was = (report.get("before") or {}).get("cost_percent")
     return {
         "first": span["first"],
         "last": span["last"],
         "cost_percent": span.get("cost_percent"),
+        **({"before_cost_percent": was} if was is not None else {}),
         **({"aim_percent": one} if one is not None else {}),
         "held": len(held),
         "over_count": len(over),
@@ -368,6 +388,7 @@ def food_cost_of(report: Mapping[str, Any]) -> dict[str, Any] | None:
                 "code": category["code"],
                 "name": category["name"],
                 "over_by": category["whole"]["over_by"],
+                **_held_cost(category),
             }
             for category in over[:OVER_NAMED]
         ],

@@ -251,6 +251,18 @@ class SpanError extends StatelessWidget {
   );
 }
 
+/// The ink of the words that say which way a figure went, on a quieter line ([ReportLine.change], and a
+/// line of words that is no row: the food cost on Today): the green of good news where it went the better
+/// way, the red of trouble where it went the worse. [up] is the way it went; [lessIsBetter] where up is the
+/// worse way (a food cost).
+Color movedInk(BuildContext context, {required bool up, bool lessIsBetter = false}) {
+  final theme = Theme.of(context);
+  final colors = PosColors.of(context);
+  return up != lessIsBetter
+      ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText)
+      : theme.colorScheme.error;
+}
+
 /// One row: words, how many when that is known, and an amount at the right edge; a quieter line under the
 /// words for the figure before, ending with how far the two are apart ([change]). Where more is better
 /// ([judged]), "up" is green and "down" red; the words say which either way. What a manager is to look at
@@ -307,12 +319,9 @@ class ReportLine extends StatelessWidget {
     final further = below.isEmpty ? null : Text(below, style: small);
     final style = TextStyle(fontWeight: strong ? FontWeight.w700 : null);
     final moved = change != null && change!.words.isNotEmpty ? change! : null;
-    final colors = PosColors.of(context);
     final movedColor = !judged || moved?.up == null
         ? null
-        : moved!.up! != lessIsBetter
-        ? (theme.brightness == Brightness.dark ? colors.firedBorder : colors.firedText)
-        : scheme.error;
+        : movedInk(context, up: moved!.up!, lessIsBetter: lessIsBetter);
     final parts = <TextSpan>[
       if (under.isNotEmpty) TextSpan(text: under),
       if (marked.isNotEmpty)

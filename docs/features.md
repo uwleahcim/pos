@@ -158,7 +158,8 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Today (the owner's phone view: net sales so far and whether tonight is ahead of or behind the same day last
   week at this time, the open checks, what came off, who is on the clock, 86 a dish and the kitchen rush from
   the phone, the night hour by hour, and where a food cost is aimed for, the food cost of the seven days
-  before with the categories over their number; it reads again by itself): `docs/today.md`
+  before with the categories over their number, each better or worse than the seven days before those; it
+  reads again by itself): `docs/today.md`
 - The day's report (what is still open, the sales, the money taken by how it was paid, the sales by category,
   kind of order, person and hour, what came off the checks; on the screen for any day, and on paper):
   `docs/day-report.md`
@@ -188,7 +189,8 @@ this page is where a feature is described in a breath. Paths are from the top of
   dishes together against its number, without a dish that aims for its own, and lists the categories by
   food cost, the furthest over first, each
   beside what it was in the days before, and one over its number with the dishes that put it there; Today
-  names the categories over in the seven days before, and Dishes sold says the food cost of each of the
+  names the categories over in the seven days before, each with whether it rose or fell since the seven
+  before those, and Dishes sold says the food cost of each of the
   last eight weeks in a row, for all the dishes or for one category; it changes no price and no sale):
   `docs/food-cost-aim.md`
 - Kitchen times (how long the kitchen takes over the same days, read off what the kitchen screens mark:

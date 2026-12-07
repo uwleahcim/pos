@@ -4,7 +4,8 @@ The night as it stands, on one screen made for a phone: what was sold so far and
 or behind the same day last week at this time, the checks still open, what came off, who is on the clock,
 what is sold out, the kitchen's quote, and the night hour by hour. It reads again by itself. Where you
 aim for a food cost, it also says the food cost of the seven days before and which categories are over
-their number (since 2 December 2026).
+their number (since 2 December 2026), and whether each is better or worse than the seven days before
+those (since 6 December 2026).
 
 Since 17 November 2026 (the Toast comparison, row 10: the owner's phone view). It is a screen of the same
 app, so it works on any phone, tablet or Mac the POS runs on. Where it works from is under "Where it
@@ -57,14 +58,22 @@ voided whole, each with what it came to. **Voids and comps report** lists each o
 cost of **the seven whole days before today**, the same days the button **7 days** reads in Dishes sold.
 
 - The figure at the top right: "32.6%", the food cost of every dish sold in those days that has a cost.
-- Under it the days, and your number where the whole menu goes by one: "The 7 days up to yesterday · you
-  aim for 30%". Where a category or a dish has a number of its own, no one number is named there.
-- Then the categories that are over the number they are held to, in amber, the furthest over first:
-  "2 categories are over their number: Appetizers by $142.55 · Beer by $26.40". Three are named at the
-  most, and "and 2 more" counts the rest. With none over: "No category is over its number." A dish that
-  aims for a number of its own is left out of its category here, as in Dishes sold (`food-cost-aim.md`,
-  "A dish with its own number is left out"): a dish kept cheap on purpose does not put its category on
-  this card.
+- Under it the days, your number where the whole menu goes by one, and **which way the food cost went**
+  against the seven days before those: "The 7 days up to yesterday, beside the 7 days before · you aim for
+  30% · up from 31.9%". Where a category or a dish has a number of its own, no one number is named there.
+- Then the categories that are over the number they are held to, the furthest over first. "2 categories
+  are over their number:" stands in amber, and **each category has a row**: its name, its food cost at the
+  right ("40.2%"), and under the name "over your 30% by $142.55 · up from 37.5%". Three have a row at
+  the most, and "and 2 more" counts the rest. With none over: "No category is over its number."
+- **Better or worse** is said in the words and the colours of the list by food cost: "up from 37.5%" in
+  red (a food cost that rose is worse), "down from 39.4%" in green, "the same as before" in plain grey.
+  It is the same category, the same dishes of it, in the seven days before those.
+- Where nothing with a cost sold of a category in those earlier days, its row says how far over it is and
+  nothing of before. Where that is so of everything, the card does not mention the days before at all.
+- A dish that aims for a number of its own is left out of its category here, in both weeks, as in Dishes
+  sold (`food-cost-aim.md`, "A dish with its own number is left out"): a dish kept cheap on purpose does
+  not put its category on this card.
+- A row is not a button. To see which dishes put a category there, tap **Categories by food cost**.
 - **Categories by food cost** opens Dishes sold on those very days with the list of categories open, by
   food cost, where each category over its number names the dishes that put it there.
 - Those days are over, so the card does not change while the night goes on. Today's own dishes are in it
@@ -134,14 +143,26 @@ shown and not allowed changes nothing.
 - The food cost is of the seven days before today and not of tonight: one evening's dishes are too few to
   hold against a number, and a figure that moved with every dish rung would tell you nothing. It is
   arithmetic on the costs you typed, not what the suppliers were paid, and not accounting advice.
+- "Up from 37.5%" is the food cost of the seven days before those seven, of the same dishes of the
+  category. A dish's cost is kept on the check when it is rung, so a cost you typed last Tuesday changes
+  the days since and not the days before: a food cost that rose because you corrected a cost reads as
+  "up" for up to two weeks, and then settles.
+- A category that is under its number is not on the card, whichever way it went. The list by food cost
+  has every category with the same words.
+- With an app that is newer than the hub the card reads as it did before 6 December: one amber sentence
+  ("Appetizers by $142.55 · Beer by $26.40") and nothing of before. Update the hub.
 
 ## Not built
 
 - **Alerts** on the phone for a large void, a large comp or a drawer that is short. The push relay is
   built and waits for its own setup (`push-relay.md`); alerts come after it.
 - **Reading it away from the restaurant with no VPN**: that needs the cloud copy of the location.
-- **Tonight's own food cost**, a food cost for other days than the seven before, and what it was the week
-  before that: Dishes sold reads any days and holds them beside the days before.
+- **Tonight's own food cost**, and a food cost for other days than the seven before: Dishes sold reads
+  any days and holds them beside the days before.
+- **More than one week back** on this card, and by how much money a category moved. Dishes sold has the
+  food cost week after week for eight weeks (`food-cost-aim.md`, "Week after week").
+- **A category that came over its number this week** is not marked apart from one that has been over for
+  a month; "up from 28.0%" beside "over your 30%" says it.
 - **Labour cost in dollars.** The POS knows the hours worked and not what anyone is paid, so it shows net
   sales for each hour worked.
 - A setting that opens a device on Today, and a PIN that lasts longer than the hour.
@@ -165,20 +186,40 @@ shown and not allowed changes nothing.
 - The food cost (`food_cost` of the same answer, only where there is something to say): the route reads
   the numbers (`food_cost_aims`, and the dishes' own with `food_cost_dishes`) and, where the restaurant
   or a category has any, runs `dishes_report` over the seven whole days
-  before today (`WEEK`) on the sales it has already read for the week, and `food_cost_of` in
-  `pos/orders/dishes.py` says it in a few words: `{first, last, cost_percent, aim_percent?, held,
-  over_count, over: [{menu, code, name, over_by}], over_more?}`. `over` is in the order of each
-  category's `whole.place` and holds `OVER_NAMED` (3) at the most. Every figure is that report's own, so
-  the card and the list by food cost cannot disagree. With no number the dishes are not added up and the
-  answer has no such key; nothing is remembered between readings (a week of 420 checks adds about 20 ms
-  to a reading of about 50). In the app: `WeekFoodCost`, `weekFoodCostWords` and `overCategoriesWords`
-  (`lib/today.dart`), the card `today-food-cost` (`_foodCost`), and `DishesScreen.categoriesByCost`,
-  which opens the list of categories by food cost once the days are read.
+  before today (`WEEK`) beside the seven before those (`comparison`), exactly as `GET /reports/dishes`
+  does for "7 days", and `food_cost_of` in `pos/orders/dishes.py` says it in a few words: `{first, last,
+  cost_percent, before_cost_percent?, aim_percent?, held, over_count, over: [{menu, code, name, over_by,
+  aim_percent, cost_percent, before_cost_percent?}], over_more?}`. `over` is in the order of each
+  category's `whole.place` and holds `OVER_NAMED` (3) at the most. Each entry's three figures are
+  `_held_cost` of the category's row: the number on its `whole`, and the food cost of what is held to it
+  (`rest` where a dish is left out, else the row itself) in the span and in the days before; a figure
+  that is not known is not a key. Every figure is that report's own, so the card and the list by food
+  cost cannot disagree.
+- What the food cost reads: with no number the dishes are not added up, the answer has no such key, and
+  **the route reads no day it did not read before** (`food_cost` returns before it asks for an order;
+  `test_with_no_number_today_reads_no_day_it_did_not_read`). With a number it asks `orders_between` for
+  the fourteen days itself (`span_ms(before[0], week[1])`) and takes their sales from `SaleMemo`, which
+  already holds the later seven of them from the same reading; nothing else is remembered between
+  readings. Measured with 840 checks in fourteen days, in memory: a reading of Today takes about 80 ms
+  with no number and about 105 ms with one, about 20 ms more than before the days before were read.
+- In the app: `WeekFoodCost` (`before`, `moved`, `rows`, `beside`), `OverCategory`, `overMoved`,
+  `weekFoodCostWords`, `overCountWords`, `overRowWords`, `overMoreWords` and, for a hub from before
+  6 December 2026, `overCategoriesWords` (`lib/today.dart`); `percentBeside` in `lib/dishes_report.dart`
+  is the one place that says "up from", for the list and for Today; `movedInk` in
+  `lib/screens/span_report.dart` is the one place that picks the red and the green, for `ReportLine` and
+  for the card's top line. The card is `today-food-cost` (`_foodCost`): the days `today-food-cost-days`,
+  the count `today-food-cost-over`, a `ReportLine` for each named category `today-food-cost-over:<n>`,
+  `today-food-cost-more`, and the button `today-food-cost-list` on `DishesScreen.categoriesByCost`,
+  which opens the list of categories by food cost once the days are read. `WeekFoodCost.rows` is false
+  unless the hub said the food cost and the number of every category it names: the card then says the
+  one sentence it always did.
 - App: `lib/today.dart` (`TodayReport`, `paceWords`, `sinceWords`), `lib/screens/today_screen.dart`
   (`TodayScreen`: one `Paced` reader with a gap of 20 seconds, a 30-second timer, and the change feed of
   `live.dart`), `lib/screens/dish_finder.dart` (`DishFinderDialog`, on `MenuSearch`), `PosApi.today`. The
   bars are `pairedBars` in `lib/screens/span_report.dart`, shared with Sales. The way in is `_today` in
   `lib/screens/orders/ways_out.dart` and the row `today` in `lib/screens/location_settings/view.dart`.
 - Tests: `backend/tests/orders/test_today.py`, `backend/tests/test_powers.py` (the door),
-  `apps/pos_app/test/today_test.dart`; for the food cost, the part "what Today says of it" of
-  `backend/tests/orders/test_food_cost_aim.py` and `apps/pos_app/test/today_food_cost_test.dart`.
+  `apps/pos_app/test/today_test.dart`; for the food cost, the parts "what Today says of it" and "which
+  way it is going" of `backend/tests/orders/test_food_cost_aim.py`,
+  `apps/pos_app/test/today_food_cost_test.dart` and, for better or worse,
+  `apps/pos_app/test/today_better_or_worse_test.dart`.
