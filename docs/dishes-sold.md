@@ -181,12 +181,16 @@ that, a dish with no sizes and no choices did not open). It opens to:
   of a choice is under the choice it belongs to ("Hot and Sour Soup · Spice level").
 - **Week after week**, a button at the end of them: the dish's own last eight weeks (see "A dish week
   after week"), and for a dish with sizes each size's by itself (see "Each size week after week"). A dish
-  with no sizes and no choices opens to this button alone. A dish the menu no longer
+  with no sizes and no choices opens to its buttons alone. A dish the menu no longer
   has (under **Off the menu now**) has no such button, and has an arrow only where it has sizes or choices.
 - **Its own food cost**, a button beside it (since 5 December 2026), once a food cost is aimed for: with
   a manager's PIN the dish is given a percent of its own to aim for, right there, without a trip to
   Location (`food-cost-aim.md`, "A dish's number from Dishes sold"). A dish the menu shows no more has no
   such button.
+- **Cost to make**, a button after them (since 7 December 2026), under every dish the menu shows: with a
+  manager's PIN what one of the dish costs you is typed right there, for each of its sizes, without a trip
+  to the menu editor (`cost-per-dish.md`, "A dish's cost from Dishes sold"). It is there before any cost
+  is typed. A dish the menu shows no more has no such button.
 
 Each of the sizes and choices has the days before beside it as well. For a size, up is green and down is red, as for the
 dish. For a choice the change is in plain letters: more Mild is not better than more Medium, it is only how

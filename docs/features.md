@@ -176,7 +176,8 @@ this page is where a feature is described in a breath. Paths are from the top of
   and its food cost, and each of its sizes by itself):
   `docs/dishes-sold.md`
 - What a dish costs to make (a manager types a cost for each size of a dish in the menu editor, or for
-  every dish down one page, "All the costs on one page", and for an option what one portion of it costs:
+  every dish down one page, "All the costs on one page", or for one dish right under it in Dishes sold,
+  "Cost to make", behind a manager's PIN, and for an option what one portion of it costs:
   the extra shrimp; Sales and Dishes sold then say what the dishes and each day cost and leave, with the
   food cost, the options a dish went out with counted in; no ordering screen is told, and a dish with no
   cost is left out, never counted as free): `docs/cost-per-dish.md`

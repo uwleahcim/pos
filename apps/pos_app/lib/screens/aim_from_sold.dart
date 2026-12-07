@@ -4,13 +4,15 @@ import '../api.dart';
 import '../dishes_report.dart';
 import '../powers.dart';
 import 'dish_aim_dialog.dart';
+import 'dish_cost_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 
-/// The numbers typed from Dishes sold (docs/food-cost-aim.md, "A dish's number from Dishes sold", "A
-/// category's number from Dishes sold" and "The restaurant's number from Dishes sold"): a dish's own food
-/// cost to aim for, a category's and the restaurant's go the same way, a manager's PIN first where the
-/// reports were not opened with one, then the box. One of these lives as long as the screen does, so the PIN
-/// is asked once while Dishes sold stays open.
+/// What is typed from Dishes sold behind a manager's PIN: the numbers to aim for (docs/food-cost-aim.md, "A
+/// dish's number from Dishes sold", "A category's number from Dishes sold" and "The restaurant's number
+/// from Dishes sold") and what a dish costs to make (docs/cost-per-dish.md, "A dish's cost from Dishes
+/// sold"). Each goes the same way, a manager's PIN first where the reports were not opened with one, then
+/// its box. One of these lives as long as the screen does, so the PIN is asked once while Dishes sold stays
+/// open, whichever of the buttons is tapped.
 class AimsFromSold {
   AimsFromSold(this.api, {this.screens});
 
@@ -24,22 +26,25 @@ class AimsFromSold {
   /// while the screen stays open, as Contests asks for its own.
   String? _bought;
 
-  /// One number typed. A manager's PIN first where there is no manager's session yet ([what] is what only a
-  /// manager can do, as the PIN box says it to anybody else), then the [box], which is handed the session
-  /// and what it is to hold where it comes a second time. Once the hub kept the number the bar at the foot
-  /// says so under the key [saved], in the words [kept] has for the number (null: its own was taken away).
-  /// Whether the hub kept one: the days are then to be read again.
-  Future<bool> type(
+  /// One thing typed behind a manager's PIN. The PIN first where there is no manager's session yet ([what]
+  /// is what only a manager can do, as the PIN box says it to anybody else), then the [box], which is handed
+  /// the session and what it is to hold where it comes a second time. What the box closed with is read by
+  /// [again] (what it held, where the hub took the session for no manager's: the PIN is asked for and the
+  /// box comes again holding it; null otherwise) and by [kept] (the words for the bar at the foot, under the
+  /// key [saved], where the hub kept what was typed; null where nothing was saved). Whether the hub kept
+  /// anything: the days are then to be read again.
+  Future<bool> _behindPin<T extends Object>(
     BuildContext context, {
     required String what,
     required String saved,
-    required String Function(int? percent) kept,
-    required Widget Function(String token, String? typed) box,
+    required Widget Function(String token, T? typed) box,
+    required T? Function(Object? closed) again,
+    required String? Function(Object? closed) kept,
   }) async {
     // the screen's own session where that is a manager's, else the one a PIN bought here
     var token = _bought ?? screens;
     // (what was typed before the hub asked for the PIN again: the box comes back holding it)
-    String? typed;
+    T? typed;
     for (;;) {
       if (!context.mounted) return false;
       token ??= _bought = await showDialog<String>(
@@ -51,20 +56,38 @@ class AimsFromSold {
       final session = token;
       final closed = await showDialog<Object>(context: context, builder: (_) => box(session, typed));
       if (!context.mounted) return false;
-      if (closed is DishAimNoManager) {
+      if (again(closed) case final held?) {
         // The hub took the session for no manager's (its hour is over): the PIN is asked for, and the box
         // comes again with what was typed.
         token = _bought = null;
-        typed = closed.typed;
+        typed = held;
         continue;
       }
-      if (closed is! DishAimSaved) return false;
+      final words = kept(closed);
+      if (words == null) return false;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(key: ValueKey(saved), content: Text(kept(closed.percent))));
+        ..showSnackBar(SnackBar(key: ValueKey(saved), content: Text(words)));
       return true;
     }
   }
+
+  /// One number to aim for typed: [_behindPin] with a box that closes as the three of `dish_aim_dialog.dart`
+  /// do. The bar at the foot says what [kept] has for the number (null: its own was taken away).
+  Future<bool> type(
+    BuildContext context, {
+    required String what,
+    required String saved,
+    required String Function(int? percent) kept,
+    required Widget Function(String token, String? typed) box,
+  }) => _behindPin<String>(
+    context,
+    what: what,
+    saved: saved,
+    box: box,
+    again: (closed) => closed is DishAimNoManager ? closed.typed : null,
+    kept: (closed) => closed is DishAimSaved ? kept(closed.percent) : null,
+  );
 
   /// A dish's own food cost to aim for, typed from under the dish ("A dish's number from Dishes sold"), with
   /// [DishAimDialog] for the box. [report] is what the list is showing: it says what the dish goes by now.
@@ -123,4 +146,34 @@ class AimsFromSold {
         percent == null ? 'The restaurant has no food cost to aim for now' : 'The restaurant aims for $percent% now',
     box: (token, typed) => RestaurantAimDialog(api: api, token: token, percent: report.aimPercent, typed: typed),
   );
+
+  /// What a dish costs to make, typed from under the dish ("A dish's cost from Dishes sold"), with
+  /// [DishCostDialog] for the box: a line for each size the menu has of it. [report] is what the list is
+  /// showing: it says what food cost the dish is held to.
+  Future<bool> cost(BuildContext context, DishesReport report, DishSold dish) => _behindPin<Map<String, String?>>(
+    context,
+    what: 'type what a dish costs to make',
+    saved: 'dish-cost-saved',
+    box: (token, costs) => DishCostDialog(
+      api: api,
+      token: token,
+      dish: dish.item!,
+      name: dish.name,
+      held: dish.aimOwn ?? report.categoryOf(dish)?.aimPercent ?? report.aimPercent,
+      costs: costs,
+      soldIn: [for (final size in dish.sizes) size.name],
+    ),
+    again: (closed) => closed is DishCostNoManager ? closed.costs : null,
+    kept: (closed) => closed is DishCostSaved ? costKeptWords(dish.name, closed) : null,
+  );
+}
+
+/// What the bar at the foot of Dishes sold says once the hub kept what [DishCostDialog] sent for the dish
+/// called [name]: its cost where it has one size, else how many of its sizes say one now.
+String costKeptWords(String name, DishCostSaved kept) {
+  if (kept.costed == 0) return '$name has no cost typed now';
+  if (kept.sizes == 1) return '$name costs \$${kept.only} to make now';
+  return kept.costed == kept.sizes
+      ? '$name: a cost for each of its ${kept.sizes} sizes now'
+      : '$name: a cost for ${kept.costed} of its ${kept.sizes} sizes now';
 }

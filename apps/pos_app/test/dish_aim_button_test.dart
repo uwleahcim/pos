@@ -171,7 +171,8 @@ void main() {
       for (final id in ['EGGROLL', 'TSINGTAO', 'SPRING', 'WINGS']) {
         await weeks.openDish(tester, id, weeks: false);
         final more = sold.row(tester, 'dish-more:$id');
-        expect(more.sublist(more.length - 2), ['Week after week', 'Its own food cost'], reason: id);
+        // (and after it the button for what the dish costs to make: dish_cost_button_test.dart)
+        expect(more.sublist(more.length - 3), ['Week after week', 'Its own food cost', 'Cost to make'], reason: id);
         final week = tester.getRect(key('dish-weeks:$id')), own = tester.getRect(key('dish-aim:$id'));
         expect((own.top, own.left >= week.right), (week.top, true), reason: id);
       }

@@ -112,6 +112,41 @@ def test_a_manager_types_what_a_size_costs_and_the_editor_reads_it_back():
     assert size(h, "GTC:half")["cost"] is None and size(h, "GTC:quart")["cost"] == "7.5"
 
 
+def test_one_dishs_cost_saved_by_itself_moves_nothing_else_and_a_box_that_read_before_it_is_turned_away():
+    """What the box under a dish in Dishes sold does ("A dish's cost from Dishes sold"): it reads the menu,
+    and puts the sizes typed in, each with its cost, at the revision it read."""
+    h = type_costs(hub(), {"WINGS:6pc": "2.50"})
+    before = catalog(h)
+    rows = {v["key"]: {k: value for k, value in v.items() if k != "key"} for v in before["catalog"]["variant"]}
+    put = {"kind": "variant", "op": "put", "data": rows["GTC:pint"] | {"cost": "4.10"}}
+    saved = h.c.post(
+        "/admin/menu/changes", json={"changes": [put], "revision": before["revision"]}, headers=h.manager()
+    )
+    assert saved.status_code == 200 and saved.json()["revision"] == before["revision"] + 1, saved.text
+    after = catalog(h)
+    # the one size says its cost, and nothing else of the menu is other than it was: no price, no other size
+    assert size(h, "GTC:pint") == {"key": "GTC:pint"} | rows["GTC:pint"] | {"cost": "4.10"}
+    for kind, was in before["catalog"].items():
+        assert [row for row in after["catalog"][kind] if row["key"] != "GTC:pint"] == [
+            row for row in was if row["key"] != "GTC:pint"
+        ], kind
+    # A box that read the menu before that save holds the old revision. It is told so in a word a screen
+    # knows, with the revision the menu has now, and nothing of what it sent is kept.
+    late = {"kind": "variant", "op": "put", "data": rows["GTC:quart"] | {"cost": "7.50"}}
+    refused = h.c.post(
+        "/admin/menu/changes", json={"changes": [late], "revision": before["revision"]}, headers=h.manager()
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"] == {"error": "stale", "revision": before["revision"] + 1}
+    assert size(h, "GTC:quart")["cost"] is None and catalog(h) == after
+    # read again, the same cost is kept at the revision the menu has now
+    again = h.c.post(
+        "/admin/menu/changes", json={"changes": [late], "revision": after["revision"]}, headers=h.manager()
+    )
+    assert again.status_code == 200 and size(h, "GTC:quart")["cost"] == "7.50"
+    assert size(h, "GTC:pint")["cost"] == "4.10" and size(h, "WINGS:6pc")["cost"] == "2.50"
+
+
 @pytest.mark.parametrize("cost", ["-1.00", "2.555", "four", "", True, [], {}])
 def test_a_cost_that_is_not_an_amount_or_is_below_zero_is_refused_and_nothing_is_saved(cost):
     h = type_costs(hub(), {"WINGS:6pc": "2.50"})

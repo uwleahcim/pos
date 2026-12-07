@@ -453,7 +453,9 @@ Reports › **Dishes sold** › with **All dishes** picked › **Food cost to ai
   what a dish costs. Where nothing is aimed for and no dish of those days has a cost typed, there is
   nothing a number could be held against, and Dishes sold is what it was.
 - **It asks for a manager's PIN** as the other two do: not where a manager or an owner opened the
-  reports, and once while Dishes sold stays open. The one PIN is for all three buttons.
+  reports, and once while Dishes sold stays open. The one PIN is for all three buttons, and for **Cost to
+  make** under a dish as well (since 7 December 2026: `cost-per-dish.md`, "A dish's cost from Dishes
+  sold").
 - **The box** is the one a dish and a category have, under the name of the row under Location. It says
   "The restaurant", holds the number the restaurant has now, and says what the number does: every dish
   goes by it, unless the dish or its category has a number of its own. Type a whole number from **1 to

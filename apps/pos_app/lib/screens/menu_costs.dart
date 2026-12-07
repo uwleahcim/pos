@@ -566,7 +566,7 @@ class _CostsPageState extends State<CostsPage> {
                         }
                         final option = line.option;
                         if (option != null) {
-                          return _CostRow(
+                          return CostRow(
                             key: line.key,
                             row: option,
                             boxKey: ValueKey('costs-option/${option['id']}'),
@@ -587,7 +587,7 @@ class _CostsPageState extends State<CostsPage> {
                         // one above it, or the location's)
                         final own = ownTo[item['code']];
                         final held = own ?? heldTo[item['category']];
-                        return _CostRow(
+                        return CostRow(
                           key: line.key,
                           row: size,
                           boxKey: ValueKey('costs/${size['id']}'),
@@ -759,9 +759,10 @@ class _HeadRow extends StatelessWidget {
 }
 
 /// One size of a dish, or one option of a group: its name and price, the box for its cost, and what it
-/// leaves.
-class _CostRow extends StatefulWidget {
-  const _CostRow({
+/// leaves. The page of every cost lists them, and the box of one dish's costs in Dishes sold is made of
+/// them too ([DishCostDialog]), so a cost is typed into the same box wherever it is typed.
+class CostRow extends StatefulWidget {
+  const CostRow({
     super.key,
     required this.row,
     required this.boxKey,
@@ -777,6 +778,9 @@ class _CostRow extends StatefulWidget {
     required this.longest,
     required this.wide,
     required this.onChanged,
+    this.onText,
+    this.inset = 16,
+    this.autofocus = false,
   });
 
   /// The size or the option: its `cost` is what the box holds.
@@ -814,18 +818,28 @@ class _CostRow extends StatefulWidget {
   final bool wide;
   final VoidCallback onChanged;
 
+  /// Told what the box holds each time it is typed in, an amount or not: for whoever has to know of a box
+  /// that holds no amount before sending anything.
+  final ValueChanged<String>? onText;
+
+  /// The room left and right of the row: none where what it stands in has its own.
+  final double inset;
+
+  /// The box is typed in as soon as it is there.
+  final bool autofocus;
+
   @override
-  State<_CostRow> createState() => _CostRowState();
+  State<CostRow> createState() => _CostRowState();
 }
 
-class _CostRowState extends State<_CostRow> {
+class _CostRowState extends State<CostRow> {
   late final TextEditingController _box = TextEditingController(text: _kept);
   bool _bad = false; // the box holds what is no amount: said in the line beside it, and not kept
 
   String get _kept => widget.row['cost']?.toString() ?? '';
 
   @override
-  void didUpdateWidget(_CostRow old) {
+  void didUpdateWidget(CostRow old) {
     super.didUpdateWidget(old);
     // The menu was read again (after a save, or Reload): the box says what the hub keeps.
     if (!identical(old.row, widget.row)) {
@@ -841,6 +855,7 @@ class _CostRowState extends State<_CostRow> {
   }
 
   void _typed(String text) {
+    widget.onText?.call(text);
     final cost = costTyped(text);
     final bad = identical(cost, notAnAmount);
     if (!bad && widget.row['cost'] != cost) {
@@ -884,6 +899,7 @@ class _CostRowState extends State<_CostRow> {
       child: TextField(
         key: widget.boxKey,
         controller: _box,
+        autofocus: widget.autofocus,
         decoration: InputDecoration(
           hintText: 'Cost',
           prefixText: '\$',
@@ -920,7 +936,7 @@ class _CostRowState extends State<_CostRow> {
 
     if (widget.wide) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(16, first ? 10 : 2, 16, 2),
+        padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 2, widget.inset, 2),
         child: Row(
           children: [
             Expanded(flex: 3, child: first ? name : const SizedBox.shrink()),
@@ -949,7 +965,7 @@ class _CostRowState extends State<_CostRow> {
       );
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, first ? 10 : 4, 16, 4),
+      padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 4, widget.inset, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
