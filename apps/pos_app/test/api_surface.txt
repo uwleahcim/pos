@@ -11,6 +11,7 @@ ApiException.toString: String toString()
 ApiException.unsure: final bool unsure
 AppendResult: class AppendResult
 AppendResult.accepted: final List<String> accepted
+AppendResult.fromJson: factory AppendResult.fromJson(json)
 AppendResult.new: const AppendResult({required accepted, refused})
 AppendResult.refused: final Map<String, String> refused
 Connection: class Connection
