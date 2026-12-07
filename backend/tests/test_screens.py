@@ -11,13 +11,23 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.api.screens import ENROLL, RENEWED, SCREEN
 from pos.devices import DevicesSeen
-from pos.identity.screens import RENEW_FROM, SCREEN_TTL, TERMINAL_TTL, EnrolledScreens, ScreenKeys
+from pos.identity.screens import (
+    RENEW_FROM,
+    SCREEN_TTL,
+    TERMINAL_TTL,
+    EnrolledScreens,
+    PgEnrolledScreens,
+    ScreenKeys,
+)
 from pos.settings import SettingStore, clean_screens
 from pos.sync.oplog import OpStore
 
+from . import both
 from .conftest import T0, office
 
 pytestmark = pytest.mark.as_sent
+
+kept_in = both.versions("enrolled_screen")
 
 T = 1_800_000_000.0  # the wall clock, in seconds
 
@@ -35,7 +45,11 @@ class Hub:
 
     def __init__(self, *, secret: str | None = None) -> None:
         self.clock = Clock()
-        self.screens = EnrolledScreens(clock=self.clock)
+        self.screens = both.store(
+            lambda: EnrolledScreens(clock=self.clock),
+            lambda dsn: PgEnrolledScreens(dsn, clock=self.clock),
+            lent=True,
+        )
         self.keys = ScreenKeys(secret, clock=self.clock)
         self.settings = SettingStore()
         self.devices = DevicesSeen(clock=self.clock)

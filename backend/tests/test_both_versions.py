@@ -23,22 +23,14 @@ OWN_WAY = {
 tests on `params=["memory", "postgres"]`."""
 
 STILL_MEMORY_ONLY = {
-    "PgAsked",
-    "PgEnrolledScreens",
-    "PgFaceStore",
-    "PgHeldTickets",
     "PgJobStore",
-    "PgKeyStore",
     "PgOrderNumbers",
     "PgPhotoStore",
-    "PgPrintLog",
-    "PgRecordingStore",
-    "PgSettingStore",
 }
 """The stores still to do. Take a name off when its tests run on both; add none."""
 
-MOST_STILL = 11
-"""How many that is. Of the hub's 29 stores, 18 are tested on both versions."""
+MOST_STILL = 3
+"""How many that is. Of the hub's 29 stores, 26 are tested on both versions."""
 
 
 def postgres_stores() -> set[str]:
@@ -166,7 +158,7 @@ def test_a_module_of_both_versions_makes_its_store_through_both():
     (`@both.only`) and makes what it likes. The stores a hub makes itself need no making: the module names
     them (`hubs=`)."""
     found = modules()
-    assert len(found) >= 17
+    assert len(found) >= 28
     for module in found:
         assert module.versions() is not None, f"{module.name} makes a store through both.store but has no kept_in"
         assert module.stores(), f"{module.name} says kept_in = both.versions(...) and names no store"
@@ -174,7 +166,10 @@ def test_a_module_of_both_versions_makes_its_store_through_both():
 
 
 def test_the_helper_refuses_outside_a_test_of_both_versions():
+    """This module's tests are about neither version. A helper that says other modules borrow it makes the
+    store in memory for them (`lent=True`), and such a helper's own module is held to `kept_in` above."""
     import pytest
 
     with pytest.raises(AssertionError, match="kept_in = both.versions"):
         both.store(dict, dict)
+    assert both.store(dict, lambda dsn: [dsn], lent=True) == {}

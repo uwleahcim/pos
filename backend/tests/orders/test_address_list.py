@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import time
 
@@ -51,10 +50,13 @@ from pos.addresses import (
 )
 from pos.maps import Geocodio, LookupFailed
 
+from .. import both
 from ..conftest import server
 from .test_day import Hub, at
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+DSN = both.DSN
+
+kept_in = both.versions("map_asked", every=False)
 
 HOME = "1 Restaurant Row, Winchester, MA"
 ELM = "12 Elm St, Winchester"
@@ -1637,9 +1639,9 @@ def test_the_month_turns_by_the_latest_of_the_services_own_clocks():
     assert month_of(86400.0 * 20000) == "2024-10"
 
 
-def test_the_months_count_outlives_the_hub_and_two_hubs_count_as_one():
+def test_the_months_count_outlives_the_hub_and_two_hubs_count_as_one(kept_in):
     clock = [86400.0 * 20000]
-    asked = Asked()
+    asked = both.store(Asked, PgAsked)
     world = World(*WINCHESTER)
     first = Suggester(world.places(), monthly=5, asked=asked, clock=lambda: clock[0])
     first.suggest("12 Elm")
@@ -1705,8 +1707,8 @@ def test_the_status_names_every_service_the_list_can_ask():
     assert "Elm" not in json.dumps(told) and "pk." not in json.dumps(told)  # no address and no key is in it
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
-def test_the_months_count_is_kept_in_the_database():
+@both.only("postgres")
+def test_the_months_count_is_kept_in_the_database(kept_in):
     import psycopg
 
     with psycopg.connect(DSN, autocommit=True) as conn:

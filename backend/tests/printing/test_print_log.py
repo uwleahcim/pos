@@ -4,7 +4,6 @@ screen as it came out, and can be printed again, headed REPRINT (docs/printing.m
 from __future__ import annotations
 
 import copy
-import os
 import uuid
 from dataclasses import replace
 from datetime import datetime
@@ -38,12 +37,16 @@ from pos.printing.service import NoPrinter, NoSuchPrint, Printer, PrintService
 from pos.printing.ticket import DEMO, DIALECTS, SCRIPT, render
 from pos.sync.oplog import OpStore
 
+from .. import both
 from ..conftest import T0
 from .fake_printer import decode
 from .test_other_stations import BEER, CHICKEN, send
 from .test_stations import manager, menu_with_takeout
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+DSN = both.DSN
+
+kept_in = both.versions("print_log")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 MINUTE = 60_000
 LABELS = BagLabels(order_id="0193f2a7-two-bags", bags=2, order_no=45, customer="Wu", at=datetime(2026, 11, 26, 18, 42))
 
@@ -85,6 +88,8 @@ def service(*, log: PrintLog | None = None, clock: list[int] | None = None, wire
         Printer("bar", "10.0.0.2", id="bar", dialect="star"),
     ]
     clock = clock if clock is not None else [T0]
+    if log is None:
+        log = both.store(PrintLog, PgPrintLog, lent=True)
     made = PrintService(printers, now=lambda: clock[0], log=log, send=wires or Wires())
     made._start = lambda job: None  # nothing is written to a printer as it is queued: `retry_pending` does it
     made.station_names = lambda: {"wok": "Wok", "bar": "Bar"}  # as the menu names them
@@ -257,7 +262,7 @@ def test_tickets_waiting_behind_one_their_printer_failed_say_the_same_in_the_log
 
 
 def test_a_print_still_waiting_when_the_hub_stopped_reads_as_lost():
-    log, wires = PrintLog(), Wires()
+    log, wires = both.store(PrintLog, PgPrintLog), Wires()
     wires.down = {"10.0.0.1", "10.0.0.2"}
     before = service(log=log, wires=wires)
     before.queue(DEMO, before.printers[0], job_id="t1")
@@ -354,7 +359,7 @@ def test_a_reprint_of_a_reprint_repeats_the_first_paper():
 def test_a_reprint_of_a_ticket_that_never_came_out_says_so():
     wires = Wires()
     wires.down = {"10.0.0.1", "10.0.0.2"}
-    log = PrintLog()
+    log = both.store(PrintLog, PgPrintLog)
     before = service(log=log, wires=wires)
     before.queue(DEMO, before.printers[0], job_id="t1")
     after = service(log=log)  # started again with the ticket never printed
@@ -732,7 +737,7 @@ def test_a_restaurant_with_no_bar_is_not_offered_its_tickets():
 # In the database -----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_log_is_kept_in_postgresql():
     log = PgPrintLog(DSN)
     run = uuid.uuid4().hex  # this run's own printer, so what other runs left in the table is not in the way
@@ -813,7 +818,7 @@ def test_the_log_is_kept_in_postgresql():
         log.close()
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_a_search_that_begins_with_a_number_finds_the_same_prints_in_postgresql_as_in_memory():
     """Audit of 2026-11-29, 4.1, took PostgreSQL to refuse the lookbehind that holds a number typed first to
     a whole number (`pattern_of`). PostgreSQL has had lookbehind since 9.6 and the hub runs 16: nothing

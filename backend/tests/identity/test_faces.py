@@ -21,6 +21,7 @@ from pos.identity.faces import (
     FaceSignIn,
     FaceStore,
     Matcher,
+    PgFaceStore,
     Template,
     align,
     laplacian_variance,
@@ -32,7 +33,11 @@ from pos.identity.photos import PhotoStore
 from pos.identity.staff import Directory, Staff
 from pos.settings import SettingStore
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from .. import both
+
+DSN = both.DSN
+
+kept_in = both.versions("staff_face")
 
 
 def jpeg_of(colour: tuple[int, int, int], size: tuple[int, int] = (480, 360)) -> bytes:
@@ -118,7 +123,7 @@ def service(*, engine: FakeEngine | None = None, enabled: bool = True, clock=Non
     now = [0.0]
     directory = staff()
     svc = FaceSignIn(
-        FaceStore(),
+        both.store(FaceStore, PgFaceStore, lent=True),
         directory.get,
         enabled=lambda: enabled,
         engine=engine if engine is not None else FakeEngine(),
@@ -432,7 +437,7 @@ def client(*, engine: FakeEngine | None = None, enabled: bool = True) -> tuple[T
     settings.put("faces", {"enabled": enabled})
     photos = PhotoStore()
     svc = FaceSignIn(
-        FaceStore(),
+        both.store(FaceStore, PgFaceStore, lent=True),
         directory.get,
         enabled=lambda: settings.get("faces")["enabled"],
         engine=engine if engine is not None else FakeEngine(),
@@ -527,11 +532,9 @@ def test_api_enrollment_is_a_managers_job():
 # PostgreSQL --------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_templates_survive_in_postgres():
     import psycopg
-
-    from pos.identity.faces import PgFaceStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS staff_face, schema_migrations")
@@ -569,6 +572,7 @@ SAMPLES = os.environ.get("POS_FACE_SAMPLES")
 @pytest.mark.skipif(
     not (MODELS and SAMPLES), reason="set POS_FACE_MODELS (the models) and POS_FACE_SAMPLES (<person>-<n>.jpg files)"
 )
+@both.only("memory")  # no store in it: once is enough
 def test_real_models_tell_people_apart():
     """Photos named `<person>-<n>.jpg`: every pair of one person must match, every pair of two must not."""
     from pos.identity.faces import FaceEngine

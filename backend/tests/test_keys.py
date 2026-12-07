@@ -7,7 +7,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import stat
 
 import pytest
@@ -41,7 +40,12 @@ from pos.push.devices import PushDevices
 from pos.push.relay import PushRelay
 from pos.settings import SettingStore
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("hub_key")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 GEOCODIO_KEY = "made-up-geocodio-key-0123456789abcd"
 GOOGLE_KEY = "AIzaMadeUpGoogleKey0123456789wxyz"
@@ -67,6 +71,8 @@ def hub(
     environ: dict[str, str] | None = None, store: KeyStore | None = None, clock: list[int] | None = None
 ) -> HubKeys:
     ticks = clock if clock is not None else [1_800_000_000_000]
+    if store is None:
+        store = both.store(KeyStore, PgKeyStore, lent=True)
     return HubKeys(store, vault(), environ=environ or {}, now=lambda: ticks[0])
 
 
@@ -146,7 +152,7 @@ def test_a_key_from_the_hub_s_own_file_is_in_force_and_shown_by_its_ending_only(
 
 
 def test_a_key_typed_in_the_app_is_sealed_and_wins_over_the_hub_s_file():
-    store = KeyStore()
+    store = both.store(KeyStore, PgKeyStore)
     keys = hub({"POS_MAPS_KEY": "the-old-key-from-the-terminal-1111"}, store)
     view = keys.set(MAPS, {"key": f"  {GEOCODIO_KEY}\n"}, by="Mike")
     assert (view["set"], view["source"], view["ending"], view["by"]) == (True, "app", "abcd", "Mike")
@@ -216,7 +222,7 @@ def test_a_key_that_cannot_be_one_is_refused_in_words_that_do_not_repeat_it(name
 
 
 def test_a_key_sealed_by_another_hub_is_said_to_be_unreadable_and_the_hub_s_file_is_used():
-    store = KeyStore()
+    store = both.store(KeyStore, PgKeyStore)
     there = HubKeys(store, vault_from_env({"POS_SECRET": "hub one alone", "POS_KEYS_FILE": "/nowhere/at/all"}))
     there.set(MAPS, {"key": GEOCODIO_KEY}, by="Mike")
     there.set(ONLINE, {"key": FOOD_KEY}, by="Mike")
@@ -524,7 +530,7 @@ async def one_look(app, within: float = 10.0) -> None:
 
 def test_a_hub_notices_keys_that_changed_under_it():
     """Typed on the location's other hub, or taken back with hubctl: found at the next look."""
-    store = KeyStore()
+    store = both.store(KeyStore, PgKeyStore)
     api, keys = wired(hub({"POS_MAPS_KEY": "this-hub-s-own-key-from-hubctl-2222"}, store))
     app = api.app
 
@@ -536,7 +542,7 @@ def test_a_hub_notices_keys_that_changed_under_it():
     assert app.state.lookups.names == ["geocodio"]
     asyncio.run(one_look(app))
     assert app.state.lookups.names == ["google"]
-    store._rows.pop(MAPS)  # noqa: SLF001 - what `hubctl maps key` does: the app's row goes, the file's key is back
+    store.drop(MAPS)  # what `hubctl maps key` does: the app's row goes, the file's key is back
     asyncio.run(one_look(app))
     assert app.state.lookups.names == ["geocodio", "google"]
 
@@ -714,7 +720,7 @@ def test_nothing_of_an_account_s_key_is_written_to_the_log(caplog):
 
 
 def test_a_hub_notices_an_account_that_was_added_or_named_on_the_other_hub():
-    store, settings = KeyStore(), SettingStore()
+    store, settings = both.store(KeyStore, PgKeyStore), SettingStore()
     relay = PushRelay(PushDevices(), None)
     keys = hub({"POS_GLORIAFOOD_KEY": FOOD_KEY}, store)
     app = create_app(
@@ -739,7 +745,7 @@ def test_a_hub_notices_an_account_that_was_added_or_named_on_the_other_hub():
 # --- in PostgreSQL -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_keys_survive_in_postgres_sealed():
     store = PgKeyStore(DSN)
     try:

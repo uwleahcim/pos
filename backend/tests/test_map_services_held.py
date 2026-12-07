@@ -8,7 +8,6 @@ another filter to the log's."""
 from __future__ import annotations
 
 import logging
-import os
 import threading
 from datetime import datetime
 from decimal import Decimal
@@ -25,7 +24,10 @@ from pos.roads import AzureRoads, MapboxRoads
 from pos.shipday.board import ShipdayBoard
 from pos.shipday.client import Shipday
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+kept_in = both.versions("map_asked", every=False)
+
 HOME, ELM = "1 Main St, Winchester, MA", "12 Elm St, Winchester, MA"
 
 
@@ -160,21 +162,8 @@ def restarted(counts: Asked) -> None:
     assert counts.of("2026-11") == {}  # and the address list's months hold nothing of it
 
 
-def test_a_hub_started_again_goes_on_counting_the_day_where_it_stopped():
-    restarted(Asked())
-
-
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
-def test_on_postgresql_a_hub_started_again_goes_on_counting_the_day_where_it_stopped():
-    import psycopg
-
-    with psycopg.connect(DSN) as conn:
-        conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
-    counts = PgAsked(DSN)
-    try:
-        restarted(counts)
-    finally:
-        counts.close()
+def test_a_hub_started_again_goes_on_counting_the_day_where_it_stopped(kept_in):
+    restarted(both.store(Asked, PgAsked))
 
 
 def test_a_count_that_cannot_be_kept_never_fails_a_lookup():
