@@ -41,8 +41,15 @@ are empty when the test begins and the stores it made are closed when it ends.
   Nothing changes for a hub built outside such a test, so a helper other modules borrow is left as it is.
 - **A test that goes on to another restaurant** says `both.another_hub()` first. Two stores made in one
   test are two restaurants in memory and one in PostgreSQL, where they are two holds on the same tables.
+- **A helper that other modules borrow** says `both.store(..., lent=True)`. The tests of bags borrow the
+  hub of the held tickets' tests, and are not about the held tickets: for them the helper makes the store
+  in memory, as it always did. Anywhere else, `both.store` outside a test of both versions fails.
 - **A store that takes more than the database's address** is made by two small functions:
   `both.store(lambda: PushDevices(clock=clock), lambda dsn: PgPushDevices(dsn, clock=clock))`.
+- **A store that asks whether its table was made just now** says `both.versions(..., made_now=True)`. The
+  held tickets do: a hub that finds no table of them takes on the orders sent ahead before it kept any
+  (`PgHeldTickets.fresh`). For such a module the tables are dropped between tests and not only emptied,
+  so each test begins as a hub with nothing kept does.
 
 Without `POS_TEST_DATABASE_URL` the PostgreSQL half is skipped, as every test that needs the database is.
 CI sets it, so there every one of them runs.
@@ -55,9 +62,14 @@ neither place.
 
 | | Stores |
 |---|---|
-| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences; a customer's note, the customers from before, a guest's tags, what was typed about a guest, points changed by hand, who sat on which check; the texts |
+| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences; a customer's note, the customers from before, a guest's tags, what was typed about a guest, points changed by hand, who sat on which check; the texts; the print log, the held tickets, the settings, the keys, the enrolled screens, the faces, the call recordings, the count of what the map services were asked |
 | On both, by a fixture of their own from before | the order log (`tests/test_orders_index.py`, `tests/test_owed.py`), the online orders' inbox |
-| Still on memory, with a test or two on PostgreSQL | the 11 named in `STILL_MEMORY_ONLY` |
+| Still to do | the 3 named in `STILL_MEMORY_ONLY`: the print jobs, the order numbers and the photos |
+
+The three still to do are the other way round from the rest. Their tests were written for the standby
+(`tests/failover/`) and run on PostgreSQL alone, each in a schema of its own, and the half in memory is
+tested elsewhere or by the way. So for them the work is to bring the half in memory under the tests the
+PostgreSQL half already has.
 
 The list of the ones still to do gets shorter and never longer. Moving a store's tests onto `both.py`
 fails the test until its name is taken off the list and `MOST_STILL` is lowered by one. A new store with
@@ -83,7 +95,12 @@ now, as the one in memory does. A test that reads a link through the hub found i
 store alone would have: that is why the tests of a store's module run on both, and not only the few that
 call the store directly.
 
-The other fourteen pairs agree in everything their tests ask.
+**The next eight** (the print log, the held tickets, the settings, the keys, the enrolled screens, the
+faces, the call recordings, the map services' count). No difference between the halves. One test of the
+keys took a key away by reaching into the dictionary of the store in memory, which the PostgreSQL half
+has and never fills; it takes the key away through the store now (`drop`), as the hub does.
+
+The other twenty-two pairs agree in everything their tests ask.
 
 **Tests that took two hubs for two restaurants.** A handful of tests build a second hub to compare with
 ("a hub where nothing was typed") and found the first hub's rows in it on PostgreSQL. That was the test
@@ -98,5 +115,6 @@ hubs on one database, a test of what a hub does without a database) and one for 
 A test on both halves is run twice. The second run costs what the first did, which is mostly the hub it
 builds, and 10 to 25 ms more for emptying the tables and taking a hold on the database. The first nine
 stores added 144 tests and about 35 seconds of one processor to a run. The next seven added 264 tests and
-about a minute and a half, most of it the guests' tests, which each build a year of orders. It is spread
-over the eight parts CI runs side by side.
+about a minute and a half, most of it the guests' tests, which each build a year of orders. The eight
+after that added 229 tests and about half a minute. It is spread over the eight parts CI runs side by
+side.

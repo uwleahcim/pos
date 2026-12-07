@@ -31,6 +31,13 @@ had handed it `both.store(GuestTags, PgGuestTags)`. Nothing changes for a hub bu
 Two stores made in one test are two restaurants in memory and one in PostgreSQL. A test that goes on to
 another restaurant says `both.another_hub()` first.
 
+A helper that other modules borrow says `both.store(..., lent=True)`: in a test of theirs it makes the store
+in memory, as it always did. Anywhere else `both.store` outside a test of both versions is a mistake, and
+fails.
+
+A store that asks whether its table was only just made (`PgHeldTickets.fresh`) is one in memory always. Its
+module says `both.versions(..., made_now=True)`, and the tables are made again for each test.
+
 Without POS_TEST_DATABASE_URL the PostgreSQL half is skipped, as every test that needs the database is. CI
 sets it (.github/workflows/ci.yml).
 
@@ -54,13 +61,19 @@ ONLY = "kept_only_in"
 
 _running: str | None = None  # which version the test that is running now is about
 _tables: tuple[str, ...] = ()  # the tables its PostgreSQL store keeps
+_made_now = False  # whether they are made again where others are emptied
 _made: list[Any] = []  # the PostgreSQL stores it made, to close when it ends
 
 
-def store[S](memory: Callable[[], S], postgres: Callable[[str], S]) -> S:
+def store[S](memory: Callable[[], S], postgres: Callable[[str], S], *, lent: bool = False) -> S:
     """The store of the test that is running: `memory()` or `postgres(DSN)`, as the test's turn says. Each
-    call makes one. On PostgreSQL two of them are two holds on the same tables, as two programs have."""
+    call makes one. On PostgreSQL two of them are two holds on the same tables, as two programs have.
+
+    `lent`: the call is in a helper that other modules borrow. In a test of theirs, which is about neither
+    version, it makes the one in memory, as the helper did before its own module's tests ran on both."""
     if _running is None:
+        if lent:
+            return memory()
         raise AssertionError(f"no test of both versions is running: the module needs `{FIXTURE} = both.versions(...)`")
     if _running == MEMORY:
         return memory()
@@ -79,7 +92,7 @@ def another_hub() -> None:
     if _running == POSTGRES:
         while _made:
             _made.pop().close()
-        empty(_tables)
+        empty(_tables, made_now=_made_now)
 
 
 def only(kind: str) -> pytest.MarkDecorator:
@@ -88,10 +101,11 @@ def only(kind: str) -> pytest.MarkDecorator:
     return getattr(pytest.mark, ONLY)(kind)
 
 
-def empty(tables: tuple[str, ...]) -> None:
+def empty(tables: tuple[str, ...], *, made_now: bool = False) -> None:
     """Leaves the tables with nothing in them. One that is not there (a test before this one dropped it, or
     the database is new) is made by the first store the test makes: the list of migrations that are done is
-    dropped, so every one is looked at again."""
+    dropped, so every one is looked at again. `made_now`: the tables are dropped whether they are there or
+    not, so the first store of the test is the one that makes them."""
     import psycopg
     from psycopg import errors
 
@@ -99,42 +113,47 @@ def empty(tables: tuple[str, ...]) -> None:
     named = ", ".join(tables)
     with psycopg.connect(DSN, autocommit=True) as conn:
         try:
-            conn.execute(f"TRUNCATE {named}")
+            if not made_now:
+                conn.execute(f"TRUNCATE {named}")
+                return
         except errors.UndefinedTable:
-            conn.execute(f"DROP TABLE IF EXISTS {named}, schema_migrations")
+            pass
+        conn.execute(f"DROP TABLE IF EXISTS {named}, schema_migrations")
 
 
 Pair = tuple[Callable[[], Any], Callable[[str], Any]]
 """The two versions of a store: what makes the one in memory, and what makes the one at a database."""
 
 
-def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None = None) -> Any:
+def versions(*tables: str, every: bool = True, hubs: Mapping[str, Pair] | None = None, made_now: bool = False) -> Any:
     """What a test module keeps as `kept_in`: every test in it is run on both versions of the store, or with
     `every=False` each test that asks for `kept_in`. What such a test is given is the version it is running
     on.
 
     `hubs`: the stores a hub of these tests makes itself, each by the name of what `pos.api.app` makes it
-    with. While a test runs, that name makes the version the test is about."""
+    with. While a test runs, that name makes the version the test is about.
+
+    `made_now`: the tables are made again for each test, where others are only emptied."""
     assert tables, "say which tables the PostgreSQL store keeps"
 
     @pytest.fixture(autouse=every)
     def kept_in(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-        global _running, _tables
+        global _running, _tables, _made_now
         kind: str = request.param
         if kind == POSTGRES:
             if not DSN:
                 pytest.skip("set POS_TEST_DATABASE_URL to run against PostgreSQL")
-            empty(tables)
+            empty(tables, made_now=made_now)
         for name, (memory, postgres) in (hubs or {}).items():
             from pos.api import app as hub
 
             assert name.startswith("default_") and callable(getattr(hub, name)), name
             monkeypatch.setattr(hub, name, lambda memory=memory, postgres=postgres: store(memory, postgres))
-        _running, _tables = kind, tables
+        _running, _tables, _made_now = kind, tables, made_now
         try:
             yield kind
         finally:
-            _running, _tables = None, ()
+            _running, _tables, _made_now = None, (), False
             while _made:
                 _made.pop().close()
 

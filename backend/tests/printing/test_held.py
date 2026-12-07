@@ -5,7 +5,6 @@ that never reached paper is printed in between."""
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 from datetime import datetime
 
@@ -14,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from pos import localtime
 from pos.api.app import create_app
-from pos.printing.held import Held, HeldTickets, Part
+from pos.printing.held import Held, HeldTickets, Part, PgHeldTickets
 from pos.printing.jobs import PrintJob
 from pos.printing.service import Printer, PrintService
 from pos.printing.ticket import DEMO, render
@@ -22,13 +21,18 @@ from pos.settings import SettingStore, clean_ticket_skips
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 
+from .. import both
 from ..conftest import T0, managers_pin, own_dishes, servers_void
 from ..orders.test_menu_orders import payload
 from .fake_printer import Decoded, decode
 from .test_other_stations import BEER, CHICKEN, ROLL, send
 from .test_stations import menu_with_takeout
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+DSN = both.DSN
+
+kept_in = both.versions("held_ticket", made_now=True)
+"""Every test here is run on both versions of the store (tests/both.py). The first one a test makes is the
+one that begins the list (`HeldTickets.fresh`), as one in memory always is."""
 MINUTE = 60_000
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
@@ -55,6 +59,8 @@ def hub(
     """A hub with a printer at each station whose clock the test holds. Given the log and what waits of
     another, it is that hub started again: a new process with nothing of the old one's memory."""
     printers = [Printer(p, f"10.0.0.{n}", id=p) for n, p in enumerate(STATIONS, 1)]
+    if held is None:
+        held = both.store(HeldTickets, PgHeldTickets, lent=True)
     service = PrintService(printers, direct=False, now=lambda: clock[0], held=held)
     return TestClient(
         create_app(
@@ -121,7 +127,7 @@ def test_an_order_sent_ahead_is_not_on_paper_until_its_time():
 
 def test_what_waits_outlives_the_hub():
     clock = [T0 + 100]
-    log, held = OpStore(physical=lambda: T0 + 100), HeldTickets()
+    log, held = OpStore(physical=lambda: T0 + 100), both.store(HeldTickets, PgHeldTickets)
     c = hub(clock, log=log, held=held)
     key = send(c, "o1", CHICKEN, ROLL, **CATERING)
     assert printed(c) == []
@@ -134,7 +140,7 @@ def test_what_waits_outlives_the_hub():
 
 def test_a_hub_that_was_off_at_the_time_prints_as_soon_as_it_is_back():
     clock = [T0 + 100]
-    log, held = OpStore(physical=lambda: T0 + 100), HeldTickets()
+    log, held = OpStore(physical=lambda: T0 + 100), both.store(HeldTickets, PgHeldTickets)
     key = send(hub(clock, log=log, held=held), "o1", CHICKEN, **CATERING)
     clock[0] = START + 25 * MINUTE  # the power was out from the morning until now
     back = hub(clock, log=log, held=held)
@@ -217,7 +223,7 @@ def test_an_order_voided_whole_prints_nothing():
 def test_a_voided_order_found_at_its_time_prints_nothing():
     # one voided on another hub: this one hears of it from the log, not from a batch of its own
     clock = [T0 + 100]
-    log, held = OpStore(physical=lambda: T0 + 100), HeldTickets()
+    log, held = OpStore(physical=lambda: T0 + 100), both.store(HeldTickets, PgHeldTickets)
     c = hub(clock, log=log, held=held)
     send(c, "o1", CHICKEN, **CATERING)
     op = payload("gone", "void_order", 200)
@@ -336,6 +342,7 @@ def test_a_starting_hub_takes_on_the_orders_sent_ahead_that_nothing_holds(monkey
     post(old, payload("gone", "void_order", 900, reason="guest-changed-mind", **managers_pin(old, "o4")), order_id="o4")
     clock[0] = T0 + 90 * MINUTE  # o2's time came and went on the old hub: it is on paper too
 
+    both.another_hub()  # the list of what waits is begun again: in PostgreSQL its table is made now
     new = hub(clock, log=log)  # nothing of what waited came with it
     assert waiting(new) == []
     ahead = log.views(log.index(promised=(clock[0], 10**14)))
@@ -362,7 +369,7 @@ def test_what_is_kept_of_an_order():
     assert held.without({"L1", "L3"}) == Held("o1", 5, (Part("f1", ("L2",), ("bar",)),))
     assert Part.from_json(held.parts[0].as_json()) == held.parts[0]
     assert Part.from_json({"key": "f"}) is None and Part.from_json("f") is None
-    store = HeldTickets()
+    store = both.store(HeldTickets, PgHeldTickets)
     store.put(held)
     store.put(Held("o2", 3, (Part("g", ("L9",)),)))
     assert [h.order_id for h in store.all()] == ["o2", "o1"]
@@ -372,11 +379,9 @@ def test_what_is_kept_of_an_order():
     assert store.all() == [] and store.get("o1") is None
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_what_waits_is_kept_in_postgres():
     import psycopg
-
-    from pos.printing.held import PgHeldTickets
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS held_ticket, schema_migrations")

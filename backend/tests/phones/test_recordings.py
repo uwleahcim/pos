@@ -45,11 +45,15 @@ from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 from tests.phones.fake_ami import FakePBX
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from .. import both as on_both
+
+DSN = on_both.DSN
 HUB = Path(__file__).resolve().parents[3] / "infra" / "hub" / "pbx"
 PROGRAM = HUB / "pos-recordings"
 TOOLS = shutil.which("sox") is not None and shutil.which("lame") is not None
 needs_tools = pytest.mark.skipif(not TOOLS, reason="sox and lame make and read the recordings of these tests")
+
+kept_in = on_both.versions("call_recording", "call_recording_cursor")
 
 LINDA = "7815551234"
 DID = "7817293888"
@@ -141,7 +145,7 @@ class Hub:
     def __init__(self, tmp_path: Path, pbx: Pbx | None = None, *, now: int = at(18, 40)) -> None:
         self.now = now
         self.pbx = pbx if pbx is not None else FakePbx()
-        self.store = RecordingStore()
+        self.store = on_both.store(RecordingStore, PgRecordingStore, lent=True)
         self.recordings = Recordings(self.store, self.pbx, cache=tmp_path / "kept", clock=lambda: self.now / 1000)
         self.ops = OpStore(physical=lambda: self.now)
         self.c = TestClient(
@@ -399,7 +403,7 @@ def test_a_path_that_is_no_recordings_is_never_asked_for():
 def test_the_hub_looks_on_its_own_and_soon_after_a_call_ends(tmp_path, monkeypatch):
     monkeypatch.setattr("pos.phones.recordings.AFTER_A_CALL", (0.05, 0.15))
     pbx = FakePbx()
-    recordings = Recordings(RecordingStore(), pbx, cache=tmp_path)
+    recordings = Recordings(on_both.store(RecordingStore, PgRecordingStore), pbx, cache=tmp_path)
     recordings.call_ended("1.2")  # before it runs, nothing is asked
     assert pbx.asked == []
     recordings.start(interval=3600)
@@ -867,7 +871,7 @@ def test_the_stereo_step_never_loses_a_side_it_could_not_put_together(tmp_path):
 # In PostgreSQL ----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="POS_TEST_DATABASE_URL not set")
+@on_both.only("postgres")
 def test_the_calls_are_kept_in_postgresql():
     store = PgRecordingStore(DSN)
     try:

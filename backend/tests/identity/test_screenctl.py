@@ -6,16 +6,23 @@ from __future__ import annotations
 import io
 
 from pos.identity.screenctl import main
-from pos.identity.screens import EnrolledScreens, ScreenKeys
+from pos.identity.screens import EnrolledScreens, PgEnrolledScreens, ScreenKeys
 from pos.settings import SettingStore
 
+from .. import both
+
 T = 1_800_000_000.0
+
+kept_in = both.versions("enrolled_screen")
 
 
 class Terminal:
     def __init__(self) -> None:
         self.now = T
-        self.screens = EnrolledScreens(clock=lambda: self.now)
+        self.screens = both.store(
+            lambda: EnrolledScreens(clock=lambda: self.now),
+            lambda dsn: PgEnrolledScreens(dsn, clock=lambda: self.now),
+        )
         self.settings = SettingStore()
         self.keys = ScreenKeys("secret", clock=lambda: self.now)
 

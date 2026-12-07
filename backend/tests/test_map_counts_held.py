@@ -7,46 +7,41 @@ of the address list read and wrote with nothing held."""
 
 from __future__ import annotations
 
-import os
 import threading
 from typing import Any
 
-import pytest
-
 from pos.addresses import Asked, PgAsked
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
-postgres = pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+from . import both
+
+DSN = both.DSN
+postgres = both.only("postgres")
 MONTH = "2026-11"
 
+kept_in = both.versions("map_asked")
 
-def test_a_count_in_memory_never_goes_below_nothing():
-    asked = Asked()
+
+def counts() -> Any:
+    """One hub's count, of the version whose turn it is."""
+    return both.store(Asked, PgAsked)
+
+
+def test_a_count_never_goes_below_nothing():
+    asked = counts()
     assert asked.add("google", MONTH, -3) == 0 and asked.of(MONTH) == {"google": 0}
     assert asked.add("google", MONTH, 2) == 2  # and what is asked next counts from nothing, not from -3
     assert asked.add("google", MONTH, -1) == 1  # an asking given back is still given back
     assert asked.add("google", MONTH, -5) == 0
 
 
-@pytest.fixture
-def counts():
-    import psycopg
-
-    with psycopg.connect(DSN, autocommit=True) as conn:
-        conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
-    made: list[PgAsked] = []
-
-    def hub() -> PgAsked:
-        made.append(PgAsked(DSN))
-        return made[-1]
-
-    try:
-        yield hub
-    finally:
-        for one in made:
-            one.close()
-        with psycopg.connect(DSN, autocommit=True) as conn:
-            conn.execute("DROP TABLE IF EXISTS map_asked, schema_migrations")
+def test_two_hubs_count_as_one(kept_in):
+    asked = counts()
+    other = counts() if kept_in == both.POSTGRES else asked  # in memory the two are one process, and one count
+    assert asked.add("google", MONTH, 2) == 2 and other.add("google", MONTH, 1) == 3
+    assert asked.add("azure", "2026-12", 4) == 4
+    assert asked.of(MONTH) == other.of(MONTH) == {"google": 3}
+    assert other.add("google", MONTH, -5) == 0 and asked.of(MONTH) == {"google": 0}
+    assert asked.of("2026-12") == {"azure": 4} and asked.of("2027-01") == {}
 
 
 def rows() -> list[tuple[str, int]]:
@@ -59,7 +54,7 @@ def rows() -> list[tuple[str, int]]:
 
 
 @postgres
-def test_a_count_in_the_database_never_goes_below_nothing(counts):
+def test_a_count_in_the_database_never_goes_below_nothing():
     asked = counts()
     assert asked.add("google", MONTH, -3) == 0 and rows() == [("google", 0)]  # no row yet: none below nothing
     assert asked.add("google", MONTH, 2) == 2
@@ -79,7 +74,7 @@ class Away:
 
 
 @postgres
-def test_an_asking_given_back_to_a_database_that_never_counted_it_leaves_no_room_that_is_not_there(counts):
+def test_an_asking_given_back_to_a_database_that_never_counted_it_leaves_no_room_that_is_not_there():
     asked, other = counts(), counts()
     pool, asked._pool = asked._pool, Away()
     try:
@@ -122,7 +117,7 @@ class Watched(dict):
 
 
 @postgres
-def test_what_the_database_last_said_is_read_and_written_under_the_lock(counts):
+def test_what_the_database_last_said_is_read_and_written_under_the_lock():
     asked = counts()
     stored = asked._stored = Watched(asked._lock)
     assert asked.add("google", MONTH, 2) == 2 and asked.add("azure", MONTH, 1) == 1

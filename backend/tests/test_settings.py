@@ -7,13 +7,22 @@ from __future__ import annotations
 import pytest
 
 from pos.printing.service import Printer, PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_coursing, clean_pin_entry, clean_seats
+from pos.settings import DEFAULTS, PgSettingStore, SettingStore, clean_coursing, clean_pin_entry, clean_seats
 
+from . import both
 from .orders.test_menu_orders import GTC_QUART, client, payload
 from .printing.fake_printer import FakePrinter, decode
 from .printing.test_service import wait_for
 
 STANDARD = [("drinks", "Drinks"), ("1", "Appetizers"), ("2", "Entrees"), ("3", "Dessert")]
+
+kept_in = both.versions("setting", hubs={"default_settings": (SettingStore, PgSettingStore)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps its settings in the
+one the test is about (tests/both.py)."""
+
+
+def settings() -> SettingStore:
+    return both.store(SettingStore, PgSettingStore)
 
 
 def pairs(data: dict) -> list[tuple[str, str]]:
@@ -21,7 +30,7 @@ def pairs(data: dict) -> list[tuple[str, str]]:
 
 
 def test_the_standard_courses_are_the_default_and_a_new_dish_goes_to_the_appetizers():
-    coursing = SettingStore().get("coursing")
+    coursing = settings().get("coursing")
     assert coursing["enabled"] is True and coursing["default"] == "1"
     assert pairs(coursing) == STANDARD
     assert clean_coursing(DEFAULTS["coursing"]) == DEFAULTS["coursing"]
@@ -75,7 +84,7 @@ def test_bad_coursing_is_refused_with_the_reason(body, problem):
 
 
 def test_coursing_off_keeps_the_courses_for_when_it_comes_back():
-    store = SettingStore()
+    store = settings()
     saved = store.put("coursing", clean_coursing({**DEFAULTS["coursing"], "enabled": False}))
     assert saved["enabled"] is False and pairs(saved) == STANDARD and saved["default"] == "1"
     # an older row that only said "off" still shows the standard courses once it is on again
@@ -109,7 +118,7 @@ def test_coursing_is_set_by_a_manager_and_read_by_every_terminal():
 
 
 def test_a_table_has_seats_until_a_manager_turns_them_off():
-    assert SettingStore().get("seats") == {"enabled": True}  # as it was before a location could say
+    assert settings().get("seats") == {"enabled": True}  # as it was before a location could say
     assert clean_seats({}) == {"enabled": True}
     assert clean_seats({"enabled": False}) == {"enabled": False}
     with pytest.raises(ValueError, match="enabled"):
@@ -147,7 +156,7 @@ def test_seats_are_turned_off_by_a_manager_and_a_dish_on_a_seat_keeps_it():
 
 
 def test_a_pin_is_sent_on_its_last_digit_until_a_manager_says_otherwise():
-    assert SettingStore().get("pin_entry") == {"auto_confirm": True}  # as the sign-in pad always did
+    assert settings().get("pin_entry") == {"auto_confirm": True}  # as the sign-in pad always did
     assert clean_pin_entry({}) == {"auto_confirm": True}
     assert clean_pin_entry({"auto_confirm": False}) == {"auto_confirm": False}
     with pytest.raises(ValueError, match="auto_confirm"):
