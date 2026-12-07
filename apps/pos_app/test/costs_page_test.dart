@@ -907,6 +907,9 @@ void main() {
         expect(leaves.right, lessThanOrEqualTo(box.left));
         expect(leaves.top, greaterThan(tester.getRect(find.textContaining('Pint · ')).top));
         expect(box.right, lessThanOrEqualTo(size.width));
+        // (a line keeps the room it always had at the edges of the page, left and right)
+        final line = tester.getRect(key('costs-row/GTC:pint'));
+        expect((tester.getRect(find.textContaining('Pint · ')).left - line.left, line.right - box.right), (16, 16));
         // how many changes wait is a mark on Save
         final mark = tester.widget<Badge>(key('menu-save-count'));
         expect((mark.isLabelVisible, (mark.label as Text).data), (true, '4'));
@@ -937,6 +940,12 @@ void main() {
       await type(tester, 'GTC:pint', '30');
       final box = tester.getRect(key('costs/GTC:pint')), leaves = tester.getRect(key('costs-leaves/GTC:pint'));
       expect(leaves.left, greaterThanOrEqualTo(box.right)); // what it leaves is beside its box
+      // (the line keeps the room it always had at the edges of the page: its name 16 in, its words 16 from the end)
+      final line = tester.getRect(key('costs-row/GTC:pint'));
+      expect(
+        (tester.getRect(find.text("General Tso's Chicken")).left - line.left, line.right - leaves.right),
+        (16, 16),
+      );
       expect(tester.takeException(), isNull);
     });
   });

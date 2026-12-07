@@ -538,8 +538,10 @@ void main() {
         'nothing before',
         '5×',
         r'$40.00',
-        // and under them the way to the dish's own weeks (`food_cost_weeks_test.dart`)
+        // and under them the way to the dish's own weeks (`food_cost_weeks_test.dart`) and to what it costs
+        // to make (`dish_cost_button_test.dart`)
         'Week after week',
+        'Cost to make',
       ]);
       // a choice made on a choice stands under the choice it belongs to
       await tapKey(tester, 'dish-row:C5');
@@ -568,10 +570,11 @@ void main() {
         '1×',
         r'$9.00',
         'Week after week',
+        'Cost to make',
       ]);
     });
 
-    testWidgets('a dish of the menu with no sizes and no options opens to its weeks alone', (tester) async {
+    testWidgets('a dish of the menu with no sizes and no options opens to its two buttons alone', (tester) async {
       await pumpDishes(tester);
       for (final id in ['GTC', 'EGGROLL']) {
         expect(
@@ -581,7 +584,7 @@ void main() {
         );
       }
       await tapKey(tester, 'dish-row:EGGROLL');
-      expect(row(tester, 'dish-more:EGGROLL'), ['Week after week']);
+      expect(row(tester, 'dish-more:EGGROLL'), ['Week after week', 'Cost to make']);
       await tapKey(tester, 'dish-row:EGGROLL');
       expect(find.byKey(const ValueKey('dish-more:EGGROLL')), findsNothing);
     });

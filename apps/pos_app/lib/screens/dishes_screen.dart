@@ -6,6 +6,7 @@ import '../dishes_report.dart';
 import '../sales_report.dart';
 import 'aim_from_sold.dart';
 import 'dish_aim_dialog.dart';
+import 'dish_cost_dialog.dart';
 import 'fold_away.dart';
 import 'grow_in.dart';
 import 'report_cards.dart';
@@ -257,6 +258,14 @@ class _DishesScreenState extends State<DishesScreen> {
   static const _restaurantButtonNote =
       ' Over the list of all the dishes, "${RestaurantAimDialog.title}" is the restaurant\'s number: with a '
       'manager\'s PIN it is typed right here, the first one too.';
+
+  /// Whether a dish opens to the button for what it costs to make: a dish the menu shows, with a cost or not.
+  static bool _costed(DishSold dish) => dish.item != null && dish.onMenu;
+
+  /// What the note at the foot says more where a dish has that button.
+  static const _costButtonNote =
+      ' A dish the menu shows opens to "${DishCostDialog.title}": with a manager\'s PIN what one of it costs '
+      'you is typed right here, for each of its sizes.';
 
   /// What the line under a dish says more where the dish aims for a food cost of its own ([DishSold.aimOwn])
   /// and is within it: over it, the mark says the number.
@@ -846,6 +855,7 @@ class _DishesScreenState extends State<DishesScreen> {
     DishesReport? sorted,
     int? aim,
     VoidCallback? onAim,
+    VoidCallback? onCost,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1029,6 +1039,13 @@ class _DishesScreenState extends State<DishesScreen> {
                             onPressed: onAim,
                             child: const Text('Its own food cost'),
                           ),
+                        // What the dish costs to make, typed here for each of its sizes ([AimsFromSold.cost]).
+                        if (onCost != null)
+                          TextButton(
+                            key: ValueKey('dish-cost:${dish.id}'),
+                            onPressed: onCost,
+                            child: const Text(DishCostDialog.title),
+                          ),
                       ],
                     ),
                   ),
@@ -1111,6 +1128,8 @@ class _DishesScreenState extends State<DishesScreen> {
                   onAim: dish.item != null && dish.onMenu && report.aims
                       ? () => _typed(_aims.dish(context, report, dish))
                       : null,
+                  // What a dish the menu shows costs to make is typed under it, a first cost too.
+                  onCost: _costed(dish) ? () => _typed(_aims.cost(context, report, dish)) : null,
                 );
               }
               return Padding(
@@ -1128,6 +1147,7 @@ class _DishesScreenState extends State<DishesScreen> {
                       ? ''
                       : _aimNote(aim)}'
                   '${report.aims ? _ownButtonNote : ''}${_restaurants(report) ? _restaurantButtonNote : ''}'
+                  '${report.dishes.any(_costed) ? _costButtonNote : ''}'
                   '${report.holdsWholes ? _wholeNote : ''}'
                   '${report.leavesOut ? _apartNote : ''}'
                   '${report.namesOver ? _fromNote : ''}',

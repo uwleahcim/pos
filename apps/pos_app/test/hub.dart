@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/customers.dart' show customerDigits, phoneDigits;
+import 'package:pos_app/menu_admin.dart' show keyOf;
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/photos.dart';
@@ -715,6 +716,28 @@ class Hub {
   /// category lists the categories of; null answers as a hub in trouble. [adminMenuAsks] counts the reads.
   Map<String, dynamic>? adminMenu;
   int adminMenuAsks = 0;
+
+  /// The menu is read and saved by whoever may edit it alone, a manager or an owner here, as a food cost to
+  /// aim for is ([_noManager]: 403 for anybody else's session, 401 for one the hub never gave or one of
+  /// [expiredTokens]). [adminMenuAuths] is the token of every read; [adminMenuDown] fails a read as if no hub
+  /// answered, and while [adminMenuHeld] is set no answer to one goes out until a test completes it.
+  final adminMenuAuths = <String?>[];
+  bool adminMenuDown = false;
+  Completer<void>? adminMenuHeld;
+
+  /// A save of the menu (`POST /admin/menu/changes`), as the menu editor sends it and as the box of a dish's
+  /// cost in Dishes sold does: each definition put stands in the place of the one of [adminMenu] with its
+  /// key, and the menu is one revision on. One sent from another revision than the menu has now is refused
+  /// (409 `stale`: somebody saved meanwhile). [menuSaveAuths] is the token of every try and [menuSaves]
+  /// every one taken, as it was sent; [refuseMenuSave] answers with a mistake the hub's check found in the
+  /// menu (422), [menuSaveDown] fails as if no hub answered, [menuSaveHeld] holds the answer back, and
+  /// [onMenuSave] runs once one is kept: a test changes there what the days read after it say.
+  final menuSaves = <Map<String, dynamic>>[];
+  final menuSaveAuths = <String?>[];
+  String? refuseMenuSave;
+  bool menuSaveDown = false;
+  Completer<void>? menuSaveHeld;
+  void Function(Map<String, dynamic> sent)? onMenuSave;
   final foodCostSaves = <Map<String, dynamic>>[];
   String? foodCostAuth;
   int foodCostAsks = 0;
@@ -7671,9 +7694,62 @@ class Hub {
         onDishFoodCost?.call(sent);
         return json(foodCost!);
       case '/admin/menu':
+        if (adminMenuDown) throw const SocketException('down');
         adminMenuAsks++;
+        adminMenuAuths.add(request.headers['authorization']);
+        if (adminMenuHeld != null) await adminMenuHeld!.future;
+        if (_noManager(request.headers['authorization']) case final refused?) return refused;
         if (adminMenu == null) return json({'detail': 'Internal Server Error'}, 500);
         return json(adminMenu!);
+      case '/admin/menu/changes':
+        if (menuSaveDown) throw const SocketException('down');
+        final auth = request.headers['authorization'];
+        menuSaveAuths.add(auth);
+        if (menuSaveHeld != null) await menuSaveHeld!.future;
+        if (_noManager(auth) case final refused?) return refused;
+        final sent = jsonDecode(request.body) as Map<String, dynamic>;
+        if (refuseMenuSave != null) {
+          return json({
+            'detail': {
+              'error': 'menu_problems',
+              'errors': [
+                {'code': 'check', 'message': refuseMenuSave},
+              ],
+              'warnings': <Object>[],
+            },
+          }, 422);
+        }
+        // (somebody saved the menu since whoever sends this read it)
+        if (sent['revision'] != null && sent['revision'] != adminMenu!['revision']) {
+          return json({
+            'detail': {'error': 'stale', 'revision': adminMenu!['revision']},
+          }, 409);
+        }
+        menuSaves.add(sent);
+        // each definition put stands in the place of the one with its key, and the menu is one revision on
+        final catalog = (adminMenu!['catalog'] as Map).cast<String, dynamic>();
+        for (final change in (sent['changes'] as List).cast<Map<String, dynamic>>()) {
+          final kind = change['kind'] as String;
+          final rows = [...(catalog[kind] as List? ?? const []).cast<Map<String, dynamic>>()];
+          if (change['op'] == 'put') {
+            final data = (change['data'] as Map).cast<String, dynamic>();
+            final key = keyOf(kind, data);
+            final at = rows.indexWhere((row) => row['key'] == key);
+            final row = {'key': key, ...data};
+            at < 0 ? rows.add(row) : rows[at] = row;
+          } else {
+            rows.removeWhere((row) => row['key'] == change['key']);
+          }
+          catalog[kind] = rows;
+        }
+        adminMenu = {...adminMenu!, 'catalog': catalog, 'revision': (adminMenu!['revision'] as int) + 1};
+        onMenuSave?.call(sent);
+        return json({
+          'revision': adminMenu!['revision'],
+          'updated': (sent['changes'] as List).length,
+          'errors': <Object>[],
+          'warnings': <Object>[],
+        });
       case '/settings/address_list/try':
         if (addressList == null) return json({'detail': 'Not Found'}, 404);
         addressTries++;
