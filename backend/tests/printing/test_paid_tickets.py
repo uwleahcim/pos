@@ -135,7 +135,7 @@ def test_with_no_printer_at_the_counter_no_ticket_says_it():
 def test_an_allergy_notice_says_nothing_about_money():
     c = kitchen("wok", "takeout")
     send(c, "o1", CHICKEN, **PHONE)
-    told = [payload("told", "allergy", 900, allergy_id="A1", allergens=["peanut"], note="")]
+    told = [payload("told", "allergy", 900, allergens=["peanut"], note="")]
     assert c.post("/orders/o1/ops", json=told).status_code == 202
     assert "*** ALLERGY *** TAKEOUT" in ticket(c, "told").text and money(c, "told") == []
 

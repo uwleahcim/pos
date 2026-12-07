@@ -58,7 +58,7 @@ def test_a_delivery_counts_as_a_delivery_and_a_pickup_as_to_go():
 
 def test_the_day_s_report_lists_deliveries_apart():
     h = Hub(now=at(17))
-    h.to_go("d1", at(18), handover="delivery", address={"line1": "12 Elm St", "city": "Winchester"})
+    h.to_go("d1", at(18), handover="delivery", address="12 Elm St, Winchester")
     h.ring("d1", "L1", EGGROLL, at(18, 1), qty=2)
     h.to_go("p1", at(18, 5))
     h.ring("p1", "L1", EGGROLL, at(18, 6))

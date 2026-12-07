@@ -17,10 +17,12 @@ from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
 
-from . import answers, both
+from . import answers, both, operations
 
 # Every answer a test is given is read against what its route declares (tests/answers.py).
 answers.watch()
+# Every operation a test stores is read against what its kind declares (tests/operations.py).
+operations.watch()
 
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
@@ -242,6 +244,22 @@ def _named(client, url: str, sent: dict):
             return staff.get(staff_id)
     names = [by.strip() for by in (where.get("by") for where in said) if isinstance(by, str)]
     return next((person for person in staff.all() if person.name in names), None)
+
+
+@pytest.fixture(autouse=True)
+def declared_operations(request):
+    """What a test stores in an order's log is as its kind declares (tests/operations.py). A test marked
+    `any_operation` stores what it likes: one about a log that holds what nobody writes."""
+    operations.begin(anything=request.node.get_closest_marker(operations.MARK) is not None)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A test that stored an operation its kind does not declare fails, even where a route between it and the
+    log took the failure for its own and answered 500 (tests/operations.py, `tell`)."""
+    outcome = yield
+    if call.when == "call":
+        operations.tell(outcome.get_result())
 
 
 @pytest.fixture(autouse=True)

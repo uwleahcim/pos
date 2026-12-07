@@ -259,6 +259,7 @@ def test_a_dish_that_changes_checks_keeps_what_it_went_with():
     assert said["taken"] == 4
 
 
+@pytest.mark.any_operation  # what a screen may not say, to see it is not kept
 @pytest.mark.parametrize("said", [7, ["PUPU"], {"item": "PUPU"}, "", "x" * 121])
 def test_a_mark_that_is_no_dish_code_is_not_kept(said):
     h = Hub(now=at(17))

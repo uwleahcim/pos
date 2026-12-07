@@ -1,0 +1,276 @@
+"""What an operation carries, written down (docs/operations.md).
+
+An order is the replay of its operations (ADR 3), and an operation is kept for good: in the log for as long
+as the restaurant keeps its history, in a terminal's outbox for as long as no hub answers. What each kind
+carries in its `data` was written in comments beside `pos.sync.oplog.KINDS`, and read by hand wherever the
+log is replayed. Here each kind has a type, as each answer has one (`pos.api.answers`): a `TypedDict` for
+its `data`, with the one or two keys the replay cannot do without marked `Required`.
+
+Nothing is checked while the hub runs. `POST /orders/{id}/ops` refuses what its own rules refuse (an
+unknown kind, a quantity out of range, a void without its reason) and does not read an operation against
+its type; the replay passes over a key it does not know, as it must: an operation that waited a week in an
+outbox is read by a hub that has changed since. (Where that falls short today, for an operation that lacks
+what the replay needs: docs/operations.md, "What this does not do yet".) The declaration is held where that
+costs nothing: every operation a test of the hub stores is read against the type of its kind, and may carry
+no key the type does not name and no value of another kind (`tests/operations.py`, on for every test from
+`tests/conftest.py`).
+
+The types describe an operation as the log holds it, which is as the screen sent it but for what the hub
+does on the way in: it swaps a manager's `approval` for who approved (`approved_by`), fills in the name of
+a void's reason and the rule of a charge, numbers a to-go order. `approval` is declared because a screen
+sends it; no stored operation carries one, and a test holds that too.
+
+Changing what a kind carries: a key an older reader can pass over is added here, and in the app where a
+screen writes it. A key renamed, or one whose meaning changes, is a new version of the operation
+(docs/op-versions.md)."""
+
+from __future__ import annotations
+
+from typing import Any, NotRequired, Required, TypedDict
+
+from .answers import Approver, Number
+from .answers.order import CarriedFrom, DishRequest, LineMovedFrom, OrderFields, Priced, PricedBare
+
+
+class Said(TypedDict, total=False):
+    """What an operation of any kind may carry beside its own."""
+
+    offline: bool  # the screen stamped it while no hub answered (ADR 6); the replay passes over it
+    by: str  # who did it, by name
+    by_id: str | None  # and by staff id; null where the name is all there is
+
+
+class Approved(TypedDict, total=False):
+    """Of a kind a server may not do alone. A screen sends `approval`, the token a manager's PIN gave it;
+    the hub stores `approved_by`, who that was, and never the token (`pos.orders.adjustments`,
+    `pos.orders.voids`, `pos.orders.exempt`)."""
+
+    approval: str
+    approved_by: Approver | None
+
+
+# --- the order as a whole -----------------------------------------------------------------------------------
+
+
+class Create(Said, OrderFields):
+    """The order begins: any of its fields (`pos.sync.oplog.ORDER_FIELDS`). The hub numbers a to-go order
+    (`order_no`) and writes `online` on one that came from the website."""
+
+
+class SetField(Said, Approved, OrderFields):
+    """Any of the order's fields, changed. A field set to null is cleared. One that marks the check exempt
+    from sales tax comes with a manager's approval (`pos.orders.exempt`)."""
+
+
+class Fire(Said, total=False):
+    """Sends a course's dishes to the kitchen: the ones not sent yet and not on hold (docs/hold.md)."""
+
+    course: str  # "*" is everything, and what a `fire` that names none means
+
+
+class ClosingCharge(TypedDict):
+    """An automatic charge as its rule stood when the check was closed."""
+
+    code: str
+    name: str
+    kind: str  # percent | amount
+    value: str
+    tax_class: str
+    gratuity: bool
+
+
+class Close(Said, total=False):
+    """The check is closed. The hub writes the automatic charges that applied then, so that a rule changed
+    afterwards changes no closed check."""
+
+    charges: list[ClosingCharge]
+
+
+class Reopen(Said, Approved):
+    """A closed check is opened again."""
+
+
+class VoidOrder(Said, Approved, total=False):
+    """The whole order is void."""
+
+    reason: str  # a reason from the location's list, by its code
+    reason_name: str  # what that reason was called then: the hub fills it in
+
+
+# --- its dishes ---------------------------------------------------------------------------------------------
+
+
+class PricedKept(Priced):
+    """A dish's snapshot as the log keeps it: what a screen is answered of it (`Priced`), and what the dish
+    costs to make, which is in the log and in no answer to a screen (docs/cost-per-dish.md)."""
+
+    cost: NotRequired[Number]
+    option_costs: NotRequired[list[Number | None]]  # of each choice in `modifiers`, in their order
+
+
+class _CameFrom(TypedDict("_CameFrom", {"from": NotRequired[LineMovedFrom]})):  # type: ignore[misc]
+    """`from`: the check a dish came from (`pos.orders.moves`). The hub adds that check's table or tab."""
+
+
+class AddLine(Said, _CameFrom, total=False):
+    """A dish is rung in. The same `line_id` twice is one dish."""
+
+    line_id: Required[str]
+    item: Required[str]  # the dish's code on the menu
+    qty: int
+    seat: int | None  # on a to-go order: the bag it goes in
+    course: str | None
+    note: str
+    rank: float  # its place on the check
+    request: DishRequest | None  # the choices as the screen sent them
+    priced: PricedKept | PricedBare | None  # what the menu made of them then: the hub fills it in
+    replaces: str  # the line this one takes the place of
+    went_with: str | None  # the dish whose suggestion it was rung from, by item code (docs/goes-with.md)
+    checks: list[int] | None  # the checks of a split table it is on
+    # Of a dish that came from another check (`from`), where the kitchen already had it:
+    sent: str  # when it was sent, a stamp
+    done: dict[str, int]  # the stations that had marked it made: when (wall-clock ms)
+    moved_by: str  # who moved it, where that is not who rang it in
+    moved_by_id: str | None
+
+
+class MovedTo(TypedDict):
+    order_id: str
+    line_id: str
+
+
+class MoveLine(Said, total=False):
+    """A dish goes to another check, which takes it with an `add_line` that names where it came from. No
+    void: the kitchen has cooked it or will, and it is still to be paid for, over there."""
+
+    line_id: Required[str]
+    to: Required[MovedTo]
+
+
+class SetLine(Said, total=False):
+    """A dish is changed (`pos.sync.oplog.LINE_FIELDS`): how many, the seat, the course, the note, its place
+    on the check, the checks it is on, whether it is on hold."""
+
+    line_id: Required[str]
+    qty: int
+    seat: int | None
+    course: str | None
+    note: str
+    rank: float
+    checks: list[int] | None
+    on_hold: bool
+
+
+class VoidLine(Said, Approved, total=False):
+    """A dish comes off: removed if the kitchen has not seen it, void if it has. A void says why, and the
+    hub fills in the reason's name, who approved, and whether the kitchen had it (`pos.orders.voids`)."""
+
+    line_id: Required[str]
+    reason: str  # a reason from the location's list, by its code
+    reason_name: str
+    sent: bool  # the kitchen had the dish: the hub's word
+    stood_in: bool  # it had not, and the dish had waited on hold: the hub's word
+
+
+class Allergy(Said, total=False):
+    """An allergy a guest told the server of, for one seat or (no seat) the whole table. One with neither
+    allergens nor a note takes the allergy off."""
+
+    seat: int | None
+    allergens: list[str]  # by the menu's codes
+    note: str
+
+
+class Done(Said, total=False):
+    """A station's screen says it has made dishes, or takes that back (`pos.printing.screen`)."""
+
+    station: str
+    line_ids: list[str]
+    done: bool  # false takes it back
+
+
+# --- money ------------------------------------------------------------------------------------------------
+
+
+class _CarriedFrom(TypedDict("_CarriedFrom", {"from": NotRequired[CarriedFrom]})):  # type: ignore[misc]
+    """`from`: the discount on another check this one came along from, with its dish."""
+
+
+class Discount(Said, Approved, _CarriedFrom, total=False):
+    """Something comes off the check or one dish. One that spends a guest's points (reason `points`) says
+    how many, and the hub fills in what they are worth, whose they are and what they do not count on
+    (`pos.orders.spend`)."""
+
+    discount_id: Required[str]
+    reason: str
+    kind: str  # percent | amount | comp
+    value: str
+    line_id: str | None
+    note: str
+    applied_by: str
+    points: int
+    worth: str
+    guest: str  # the guest's phone number, digits only
+    not_on: list[str]
+    reward: str  # the dish the points are traded for
+
+
+class RemoveDiscount(Said, total=False):
+    discount_id: Required[str]
+
+
+class Charge(Said, Approved, total=False):
+    """A charge is added by hand: the screen names the rule (`code`), and the hub fills in the rule as it
+    stands (`pos.orders.adjustments`)."""
+
+    charge_id: Required[str]
+    code: str
+    name: str
+    kind: str  # percent | amount
+    value: str
+    tax_class: str
+    gratuity: bool
+    applied_by: str
+
+
+class RemoveCharge(Said, Approved, total=False):
+    """A charge comes off. Under a rule's code as its id, it takes off the automatic charge of that rule."""
+
+    charge_id: Required[str]
+    code: str
+
+
+class Pay(Said, total=False):
+    """Money is taken."""
+
+    payment_id: Required[str]
+    method: str  # cash | card | elsewhere
+    amount: str
+    tendered: str | None  # what the guest handed over, of cash
+    note: str
+    check: int  # the one of a split table's checks it was for (`pos.orders.split`)
+
+
+DECLARED: dict[str, Any] = {
+    "create": Create,
+    "set_field": SetField,
+    "add_line": AddLine,
+    "move_line": MoveLine,
+    "set_line": SetLine,
+    "void_line": VoidLine,
+    "fire": Fire,
+    "close": Close,
+    "reopen": Reopen,
+    "void_order": VoidOrder,
+    "discount": Discount,
+    "remove_discount": RemoveDiscount,
+    "charge": Charge,
+    "remove_charge": RemoveCharge,
+    "pay": Pay,
+    "allergy": Allergy,
+    "done": Done,
+}
+"""The type of each kind's `data`: every kind of `pos.sync.oplog.KINDS`, held to it by a test."""
+
+SENT_ONLY = frozenset({"approval"})
+"""What a screen sends and the hub never stores: it is swapped for what it stood for on the way in."""

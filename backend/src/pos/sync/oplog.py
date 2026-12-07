@@ -23,6 +23,8 @@ from .hlc import HLC
 MAX_DRIFT_MS = 5 * 60 * 1000
 """An operation stamped further than this into the future is refused; the device must resync its clock."""
 
+# What each kind carries is declared kind by kind in `pos.api.operations`, and every operation a test stores
+# is read against that (docs/operations.md). The words here say what the keys mean.
 KINDS = frozenset(
     {
         "create",  # data: any order fields

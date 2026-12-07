@@ -254,6 +254,7 @@ def test_an_index_made_before_phone_numbers_were_kept_is_worked_out_again_once(p
         updated.close()
 
 
+@pytest.mark.any_operation  # times that are no time at all, to see the index keeps them as none
 def test_the_index_keeps_the_time_each_order_is_promised_for(store):
     """The orders rung for a day are found from the index, whatever has happened to them since: an order
     paid and closed the day it was rung is still a sale of the day it is for (the day's report)."""

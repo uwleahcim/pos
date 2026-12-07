@@ -79,7 +79,8 @@ def test_what_the_pages_say_is_what_they_said():
     assert c.get("/reports/adjustments", headers=manager).json()["voids"] == []
     assert c.get("/events/photos/nope", headers=manager).status_code == 404
     opened = {"op_id": "a", "order_id": "o1", "hlc": "1700000000000-0000-t1", "device": "t1", "kind": "create"}
-    assert c.post("/orders/o1/ops", json=[{**opened, "data": {"table": 4, "customer": "Linda"}}]).status_code == 202
+    said = {"table": 4, "customer_name": "Linda"}
+    assert c.post("/orders/o1/ops", json=[{**opened, "data": said}]).status_code == 202
     log = c.get("/ops", headers=manager).json()
     assert [op["op_id"] for op in log["ops"]] == ["a"] and log["cursor"] == 1
 

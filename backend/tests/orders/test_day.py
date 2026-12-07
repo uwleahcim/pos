@@ -493,10 +493,18 @@ def test_money_on_a_check_voided_since_is_said():
     assert report["voided_checks"]["count"] == 1
 
 
+def left_the_menu(h: Hub) -> dict:
+    """What the log holds of a dish sold while it was on the menu and on none since: the menu's whole
+    snapshot of a dish (the wings', which are at hand) under a code and a name no menu has now."""
+    was = h.c.app.state.menu.priced(WINGS)
+    gone = {"item": "GONE", "variant_id": "GONE:1", "entry_id": None}
+    return {**was, **gone, "name": "Last year's special", "unit_price": "11.00"}
+
+
 def test_a_dish_that_left_the_menu_is_still_a_sale():
     h = Hub(now=at(18))
     h.table("o1", at(18))
-    gone = {"unit_price": "11.00", "tax_class": "prepared_food", "name": "Last year's special", "item": "GONE"}
+    gone = left_the_menu(h)
     h.op("o1", "add_line", at(18, 1), line_id="L1", item="Special", qty=1, priced=gone, by="Amy", by_id="s1")
     report = h.report()
     assert report["sales"]["gross"] == "11.00"
