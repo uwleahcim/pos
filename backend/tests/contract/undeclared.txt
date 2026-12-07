@@ -78,12 +78,9 @@ POST /online/push
 POST /online/seen
 GET /online/status
 GET /ops
-GET /orders
 GET /orders/ahead
 GET /orders/ahead/prep
 POST /orders/ahead/prep/print
-GET /orders/last
-GET /orders/{order_id}
 GET /orders/{order_id}/again
 POST /orders/{order_id}/bag-labels
 POST /orders/{order_id}/bill

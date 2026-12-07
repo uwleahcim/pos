@@ -28,9 +28,14 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from pos.api.answers import Money, declared, gives
+from pos.api.answers.order import OrderFields
+from pos.sync.oplog import ORDER_FIELDS
 
 from ..answers import READ, wrong
+from ..conftest import T0
 from ..orders.test_adjustments import payload
+from ..orders.test_counter import HOUR, takeout
+from ..orders.test_counter import client as counter
 from ..orders.test_menu_orders import GTC_QUART, client
 from .test_routes import hub
 
@@ -214,7 +219,56 @@ def a_check() -> None:
     assert all("subtotal" not in part for part in check["checks"]) and len(check["checks"]) == 3
 
 
+def an_order() -> None:
+    c, _ = table()
+    order = c.get("/orders/o1").json()
+    assert (order["status"], order["fields"]["table"], order["fields"]["split"]) == ("open", "12", {"by": "seat"})
+    assert list(order["lines"]) == ["L1", "L2", "L3"]  # in check order; the dish the menu refused never came on
+    dish = order["lines"]["L1"]
+    assert dish["request"] == GTC_QUART and (dish["seat"], dish["course"], dish["by"]) == (1, "1", "")
+    # the menu's own snapshot of the dish as it was sold, with nothing of what it costs to make
+    assert (dish["priced"]["item"], dish["priced"]["unit_price"]) == ("GTC", "25.95")
+    assert [m["label"] for m in dish["priced"]["modifiers"]] == ["Extra spicy", "Brown rice"]
+    assert dish["priced"]["kitchen"][0]["station"] == "wok" and "cost" not in dish["priced"]
+    # what was put on the check and taken on it, each under its id
+    assert order["discounts"]["D1"]["active"] and order["charges"]["C1"]["code"] == "auto_gratuity"
+    assert order["payments"]["P1"] == {
+        "method": "cash",
+        "amount": "10.00",
+        "tendered": "20.00",
+        "note": "",
+        "by": "Amy",
+        "check": 1,
+    }
+
+
+def the_orders() -> None:
+    c, _ = table()
+    (whole,) = c.get("/orders").json()["orders"]
+    assert whole == c.get("/orders/o1").json()  # the same order, when the kitchen has said nothing of it
+    # brief: no dish says what it was configured as or priced at, and the order says when it was opened
+    answer = c.get("/orders", params={"brief": True}).json()
+    (brief,) = answer["orders"]
+    assert answer["cursor"] == 8 and brief["opened_ms"] == T0
+    assert {"request", "priced"} & set(brief["lines"]["L1"]) == set()
+    assert {name: line for name, line in brief.items() if name not in ("lines", "opened_ms")} == {
+        name: line for name, line in whole.items() if name != "lines"
+    }
+
+
+def the_last_order() -> None:
+    c = counter()
+    takeout(c, "o1", -2 * HOUR, channel="phone", phone="781 555 1234")
+    answer = c.get("/orders/last", params={"phone": "+1 (781) 555-1234"}).json()
+    assert (answer["phone"], answer["order"]["order_id"]) == ("7815551234", "o1")
+    assert answer["order"]["fields"]["channel"] == "phone"
+    assert c.get("/orders/last", params={"phone": "781 555 9999"}).json()["order"] is None
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
+    "GET /orders": the_orders,
+    "GET /orders/last": the_last_order,
+    "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
 }
@@ -231,6 +285,12 @@ def test_every_declared_answer_is_asked_for_here():
         before = READ.get(name, 0)
         example()
         assert READ.get(name, 0) > before, f"{name}: its example got no answer that was read against it"
+
+
+def test_an_order_declares_every_field_the_log_keeps():
+    """`fields` is whatever an order's operations set of the names in `ORDER_FIELDS`: a new one is declared
+    with it, or the first test that reads an order with it fails far from here."""
+    assert set(OrderFields.__annotations__) == ORDER_FIELDS
 
 
 # --- the calls that say nothing yet ----------------------------------------------------------------------
