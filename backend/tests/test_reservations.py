@@ -5,7 +5,6 @@ ever."""
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 import pytest
@@ -22,13 +21,19 @@ from pos.reservations import (
     MOST_AHEAD_DAYS,
     NOTE_MAX,
     BookStore,
+    PgBookStore,
     Refused,
     Reservations,
 )
 from pos.sync.oplog import OpStore
 from pos.waitlist import MOST_GUESTS, NAME_MAX
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("reservation")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 MINUTE = 60_000
 MON, TUE, SAT = "2026-11-16", "2026-11-17", "2026-11-21"
@@ -52,11 +57,11 @@ class Wall:
 def book_at(now: int = at(15), store: BookStore | None = None) -> tuple[Reservations, Wall]:
     """The book on Monday 16 November 2026, at three in the afternoon unless told otherwise."""
     wall = Wall(now)
-    return Reservations(store, now_ms=wall), wall
+    return Reservations(store if store is not None else both.store(BookStore, PgBookStore), now_ms=wall), wall
 
 
-def hub(now: int = at(15)) -> tuple[TestClient, Wall]:
-    book, wall = book_at(now)
+def hub(now: int = at(15), store: BookStore | None = None) -> tuple[TestClient, Wall]:
+    book, wall = book_at(now, store)
     app = create_app(OpStore(), menu=MenuService(build_example()), printing=PrintService([]), reservations=book)
     return TestClient(app), wall
 
@@ -467,7 +472,7 @@ def test_the_floor_reads_the_same_until_the_book_changes_or_the_day_does():
 
 
 def test_a_day_that_is_over_is_only_read_and_its_names_are_not_kept_for_ever():
-    store = BookStore()
+    store = both.store(BookStore, PgBookStore)
     book, wall = book_at(at(15), store)
     chen = book.add("Chen", 4, MON, "18:30", phone="781 555 0101", note="booth", table="A7", by_id="s4", by="Holly")
     garcia = book.add("Garcia", 2, MON, "19:00", phone="781 555 0102", by_id="s4", by="Holly")
@@ -680,11 +685,9 @@ def test_a_screen_cannot_write_a_reservation_as_the_website_s():
     assert made["online"] == "" and not made["id"].startswith("gf-") and made["by"] == "Holly"
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_book_is_kept_in_postgres():
     import psycopg
-
-    from pos.reservations import PgBookStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS reservation, schema_migrations")

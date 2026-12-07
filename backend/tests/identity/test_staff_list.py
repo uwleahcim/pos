@@ -4,7 +4,6 @@ is the one that signs in. A PIN is kept as a salted hash, as before, and is neve
 
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import replace
 
@@ -23,7 +22,12 @@ from pos.identity.staff_list import (
 )
 from pos.identity.tokens import Tokens
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from .. import both
+
+DSN = both.DSN
+
+kept_in = both.versions("staff_member")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 MIKE = Actor("s3", "Mike")
 AMY = Actor("s1", "Amy")
@@ -54,6 +58,8 @@ def listed(
     clock: list[int] | None = None,
 ) -> StaffList:
     ticks = clock if clock is not None else [1_800_000_000_000]
+    if store is None:
+        store = both.store(StaffStore, PgStaffStore)
     return StaffList(store, own=own() if staff is None else staff, source=source, now=lambda: ticks[0])
 
 
@@ -99,7 +105,7 @@ def test_the_first_change_takes_the_whole_list_over_and_nobody_types_a_pin_again
 
 
 def test_once_the_app_has_the_list_the_hub_s_file_is_not_read_any_more():
-    store = StaffStore()
+    store = both.store(StaffStore, PgStaffStore)
     listed(store=store).remove("s2", by=MIKE)
     # the hub restarts, and its file names Ben still, and somebody new
     later = listed([*own(), Staff.with_pin("x9", "Zed", "manager", "7777")], store=store)
@@ -109,7 +115,7 @@ def test_once_the_app_has_the_list_the_hub_s_file_is_not_read_any_more():
 
 
 def test_a_list_taken_over_at_the_same_moment_on_two_hubs_holds_everybody_once():
-    store = StaffStore()
+    store = both.store(StaffStore, PgStaffStore)
     one, two = listed(store=store), listed(store=store)
     one.add("Kim", "server", "4827", by=MIKE)
     two.add("Lee", "driver", "5310", by=MIKE)
@@ -127,9 +133,11 @@ def test_an_id_is_never_given_twice_not_even_after_its_owner_left():
     staff.remove("s5", by=MIKE)
     assert staff.add("Lee", "driver", "5310", by=MIKE).staff_id == "s6"
     # a hub whose file named its people some other way starts counting at one
+    both.another_hub()
     named = listed([Staff.with_pin("amy", "Amy", "server", "1111"), Staff.with_pin("boss", "Mike", "owner", "9999")])
     assert named.add("Kim", "server", "4827", by=Actor("boss", "Mike")).staff_id == "s1"
     # and one that named somebody s7 goes on after it
+    both.another_hub()
     seven = listed([Staff.with_pin("s7", "Mike", "manager", "9999")])
     assert seven.add("Kim", "server", "4827", by=Actor("s7", "Mike")).staff_id == "s8"
 
@@ -312,6 +320,7 @@ def test_the_first_owner_may_be_the_manager_themselves():
     assert mine() == {"change": True, "role": False, "remove": False, "why": "yourself"}
     assert refusal(lambda: staff.change("s3", role="manager", by=MIKE)).code == "yourself"
     # and where there is an owner, a manager does not make themselves another
+    both.another_hub()
     other = listed([*own(), Staff.with_pin("s5", "Olive", "owner", "8080")])
     assert refusal(lambda: other.change("s3", role="owner", by=MIKE)).code == "yourself"
 
@@ -416,7 +425,7 @@ def test_the_hub_says_where_its_own_list_comes_from(monkeypatch):
 # --- in PostgreSQL -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_list_survives_in_postgres_in_its_order_and_holds_no_pin():
     store = PgStaffStore(DSN)
     try:

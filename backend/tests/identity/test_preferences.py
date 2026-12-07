@@ -2,23 +2,30 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.identity.preferences import DEFAULTS, PreferenceStore, clean
+from pos.identity.preferences import DEFAULTS, PgPreferenceStore, PreferenceStore, clean
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from .. import both
+
+DSN = both.DSN
+
+kept_in = both.versions("staff_preference")
+"""Every test here is run on both versions of the store (tests/both.py)."""
+
+
+def preferences() -> PreferenceStore:
+    return both.store(PreferenceStore, PgPreferenceStore)
 
 
 def test_defaults_merge_and_checks():
-    store = PreferenceStore()
+    store = preferences()
     usual = {"text_scale": 1.0, "high_contrast": False, "locale": "en", "my_tables": False}
     assert store.get("s1") == DEFAULTS == usual
     assert store.put("s1", {"text_scale": 1.3})["text_scale"] == 1.3
@@ -38,7 +45,9 @@ def test_defaults_merge_and_checks():
 
 
 def test_sign_in_brings_the_preferences_along():
-    api = TestClient(create_app(OpStore(), menu=MenuService(build_example()), printing=PrintService([])))
+    api = TestClient(
+        create_app(OpStore(), menu=MenuService(build_example()), printing=PrintService([]), preferences=preferences())
+    )
     r = api.put("/staff/s1/preferences", json={"text_scale": 1.15, "high_contrast": True})
     assert r.status_code == 200 and r.json()["preferences"]["text_scale"] == 1.15
     assert api.put("/staff/s1/preferences", json={"my_tables": True}).json()["preferences"]["my_tables"] is True
@@ -52,11 +61,9 @@ def test_sign_in_brings_the_preferences_along():
     assert kept["text_scale"] == 1.15, "a refused save changes nothing"
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_preferences_survive_in_postgres():
     import psycopg
-
-    from pos.identity.preferences import PgPreferenceStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS staff_preference, schema_migrations")

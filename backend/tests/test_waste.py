@@ -4,7 +4,6 @@ reads the totals by day, by reason and by dish, and none of it is part of the sa
 
 from __future__ import annotations
 
-import os
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -21,9 +20,25 @@ from pos.settings import STANDARD_WASTE_REASONS, WASTE_REASONS_MAX, clean_waste
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
-from pos.waste import MAX_DAYS, MOST_A_DAY, NAME_MAX, NOTE_MAX, QTY_MAX, Refused, WasteLog, WasteStore
+from pos.waste import (
+    MAX_DAYS,
+    MOST_A_DAY,
+    NAME_MAX,
+    NOTE_MAX,
+    QTY_MAX,
+    PgWasteStore,
+    Refused,
+    WasteLog,
+    WasteStore,
+)
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("waste_entry")
+"""Every test here is run on both versions of the store (tests/both.py)."""
+
 DINNER = datetime(2026, 11, 16, 23, 0, tzinfo=UTC)  # the menu's own clock: dinner is on
 
 WINGS = "WINGS:6pc"  # 8.95
@@ -56,6 +71,8 @@ class Hub:
     def __init__(self, now: int = at(18), store: WasteStore | None = None) -> None:
         self.now = now
         self.ops = OpStore(physical=lambda: self.now)
+        if store is None:
+            store = both.store(WasteStore, PgWasteStore)
         self.waste = WasteLog(store, now_ms=lambda: self.now)
         self.c = TestClient(
             create_app(
@@ -400,7 +417,7 @@ def test_what_the_list_of_reasons_refuses():
 
 def test_the_rules_hold_without_the_wire():
     now = [at(18)]
-    log = WasteLog(now_ms=lambda: now[0])
+    log = WasteLog(both.store(WasteStore, PgWasteStore), now_ms=lambda: now[0])
     reasons = ["Dropped", "Burnt"]
     with pytest.raises(Refused) as told:
         log.log(name="Wings", qty=True, reason="Dropped", reasons=reasons, by_id="s1", by="Amy")
@@ -426,11 +443,9 @@ def test_the_rules_hold_without_the_wire():
 # PostgreSQL ------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_log_is_kept_in_postgres():
     import psycopg
-
-    from pos.waste import PgWasteStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS waste_entry, schema_migrations")
@@ -439,7 +454,7 @@ def test_the_log_is_kept_in_postgres():
         h = week(Hub(store=store))
         same = h.log(at(21), variant_id=WINGS)
         h.log(at(21), name="Rice")  # the same instant: they keep the order they were written in
-        mem = week(Hub())
+        mem = week(Hub(store=WasteStore()))
         mem.log(at(21), variant_id=WINGS)
         mem.log(at(21), name="Rice")
 
