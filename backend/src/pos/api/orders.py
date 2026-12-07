@@ -32,6 +32,7 @@ from ..sync.oplog import OpStore, OrderState
 from ..tax import TaxProfile
 from .answers import gives
 from .answers.check import Check
+from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
 from .guests import names_by_check
 from .ops import sellable
@@ -115,7 +116,7 @@ def add_orders(app: FastAPI) -> None:
     word where an order's id goes come first."""
     hub: Needs = app.state
 
-    @app.get("/orders")
+    @app.get("/orders", responses=gives(Orders))
     def list_orders(
         status: str | None = Query(None, pattern="^(open|closed|void)$"),
         hours: float | None = Query(None, gt=0, le=24 * 366, description="only orders changed this recently"),
@@ -182,7 +183,8 @@ def add_orders(app: FastAPI) -> None:
         states = store.views(list(entries.values()))
         return polled(orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing))
 
-    @app.get("/orders/last")  # before /orders/{order_id}, which would take "last" for an id
+    # before /orders/{order_id}, which would take "last" for an id
+    @app.get("/orders/last", responses=gives(LastOrder))
     def read_last_order(phone: str = Query(min_length=1)) -> dict[str, Any]:
         """The order this number opened last today, for the terminal that picks up its call: numbers match by
         their digits, today is the location's day, a voided order does not count. `order` is null when the
@@ -193,7 +195,7 @@ def add_orders(app: FastAPI) -> None:
         order = None if state is None else state.snapshot()
         return {"phone": phone_digits(phone), "day": day.isoformat(), "order": order}
 
-    @app.get("/orders/{order_id}")
+    @app.get("/orders/{order_id}", responses=gives(Order))
     def read_order(order_id: str) -> Response:
         """An order as the log replays it. A dish the kitchen has spoken of carries its word under `kitchen`
         (`pos.printing.made`): the stations that cook it and whether each has `made` its part (`cooks`), when

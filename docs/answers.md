@@ -34,8 +34,18 @@ So a call now says what it answers, one call after another.
   is not added to it: it declares its answer. A call that now declares is taken off
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
-Declared today: the check (`GET /orders/{order_id}/check`) and the answer to appended operations
-(`POST /orders/{order_id}/ops`), the two answers every screen that takes an order reads.
+Declared today, the answers every screen that takes an order reads:
+
+- the check (`GET /orders/{order_id}/check`);
+- the answer to appended operations (`POST /orders/{order_id}/ops`);
+- the order as its log replays it (`GET /orders/{order_id}`, the order in `GET /orders/last`, and each order
+  of `GET /orders`, whole or `brief`).
+
+Not everything in an answer is the hub's own. An order's `fields` and a dish's `request` are what a screen
+wrote, and the hub passes them on: it checks who may write and what a dish costs, not the kind of every
+value. `fields` is declared field by field all the same (`OrderFields`, held to `ORDER_FIELDS` by a test), as
+the hub's own writers and this repository's app write them; `request` is declared as any object, since the
+hub hands it back unread for the screen to reopen the dish's choices.
 
 ## Declaring a call's answer
 
