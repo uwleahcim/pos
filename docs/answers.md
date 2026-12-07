@@ -1,0 +1,67 @@
+# What the hub answers, written down
+
+The screens, `hubctl` and the online ordering site are built against the hub's calls and installed apart
+from it. What a call **takes** has always been written down: a request model on the route, in
+`/openapi.json`, and so in the call's line of `backend/tests/contract/routes.txt`. What a call **answers**
+was not: every handler gives a plain dict, and the app's models were kept in step with it by hand. A field
+renamed in the hub was found on a tablet. (Deep review of 2026-12-06, "The API contract: held by hand".)
+
+So a call now says what it answers, one call after another.
+
+## What there is
+
+- **A type for each answer**, in `backend/src/pos/api/answers/`: a `TypedDict` for the answer and one for
+  each thing inside it, a module for each part of the restaurant. A key that is not always there is
+  `NotRequired`; one that may be `null` says `| None`. Money is `Money` (a string of dollars to the cent,
+  `"8.50"`), a number passed on as it was typed is `Number` (`"6.25"`, `"0"`).
+- **The route names it**: `@app.get("/orders/{order_id}/check", responses=gives(Check))`. For a status other
+  than 200, `gives(Appended, 202)`.
+- **It is in the hub's description of itself.** `/openapi.json` names the answer and writes out every type
+  in it, so the call's line in `routes.txt` changes when its answer's shape does, as it already did for what
+  the call takes.
+- **Nothing is checked while the hub runs.** An answer is still built as a plain dict and written straight to
+  JSON. Having FastAPI validate forty open checks took ten times as long as writing them
+  (`pos.api.conditional.polled`), and a hub that answered 500 during service because a field was new would
+  be worse than the field.
+- **Every test holds it.** The tests' client reads each answer it is handed against what the route declares
+  (`backend/tests/answers.py`, on for every test from `tests/conftest.py`). The answer may hold no key the
+  declaration does not name, must hold every key it names, and each value must be of the declared kind: no
+  number where a string is declared, no `null` where none is allowed, no amount that is not dollars to the
+  cent. A test that gets an answer that does not fit fails at the line that asked, whatever the test is
+  about, and says which key. The check alone is read more than a thousand times in a run of the suite.
+- **The calls still to do are listed, and the list only gets shorter.**
+  `backend/tests/contract/undeclared.txt` names every call that says nothing of its answer yet. A new call
+  is not added to it: it declares its answer. A call that now declares is taken off
+  (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
+
+Declared today: the check (`GET /orders/{order_id}/check`) and the answer to appended operations
+(`POST /orders/{order_id}/ops`), the two answers every screen that takes an order reads.
+
+## Declaring a call's answer
+
+1. Write the answer's type in the module of its part under `pos/api/answers/` (a new part gets a module).
+   Names are the hub's own across all parts, since `/openapi.json` keeps them in one list: `CheckLine`, not
+   `Line`.
+2. Put `responses=gives(TheAnswer)` on the route.
+3. Run the tests of that part. Where the hub answers something the type does not allow, the test that got
+   it says so: a key that is only sometimes there, a `null`, an amount written another way. Say it in the
+   type as the hub really answers it; changing what the hub answers is another piece of work, and the app
+   has to follow it.
+4. Give the call an example in `tests/contract/test_answers.py` (`EXAMPLES`): one request with as much in
+   its answer as a busy table has, so the declaration is read even if every other test of it goes.
+5. `POS_ROUTES_WRITE=1 pytest tests/contract` writes the call's new line in `routes.txt` and takes it off
+   `undeclared.txt`. Read the difference.
+
+## Changing an answer
+
+Add a key, and the first test that reads it fails until the type names it; then `routes.txt` changes a line.
+That line is the reminder: the app reads this answer too (a check in `apps/pos_app/lib/menu.dart`), and the
+app is installed apart from the hub. A new key an older app ignores is safe. A key renamed, removed or changed
+in kind is not, and needs the app's side in the same change or a hub that still gives the old key for a
+while.
+
+## What this does not do yet
+
+- The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
+- The app's models are still written by hand. With the answers in `/openapi.json` they can be held to it by
+  a test, or written from it; that is the next step once the calls the app makes are declared.
