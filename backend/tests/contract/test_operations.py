@@ -9,26 +9,35 @@ what holds the arrangement itself:
 - the reading finds what it is there to find, in both logs, and leaves alone what it is not about;
 - every kind is stored here through the hub, by two tables with an evening behind them, so no declaration
   is one that no test happens to read;
-- what a manager approved is stored with who approved it, never with the token the PIN gave.
+- what a manager approved is stored with who approved it, never with the token the PIN gave;
+- the app has the declarations in a file of its own (`apps/pos_app/test/operations.json`), written from
+  here. The app's pretend hub reads every operation the app's tests send it against that file
+  (`apps/pos_app/test/operations.dart`), so a declaration that changes changes a file in the app, and the
+  app's tests run and say whether the app still writes what is declared.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any, Required, get_origin, get_type_hints
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
-from pos.api.operations import DECLARED, SENT_ONLY, AddLine, Approved, Create, Said, SetField, SetLine
+from pos.api.operations import DECLARED, SENT, AddLine, Approved, Create, Said, SetField, SetLine
 from pos.sync import oplog
-from pos.sync.oplog import KINDS, LINE_FIELDS, ORDER_FIELDS, OpStore, replay
+from pos.sync.hlc import HLC
+from pos.sync.oplog import KINDS, LINE_FIELDS, ORDER_FIELDS, Op, OpStore, replay
 
 from .. import operations
 from ..conftest import T0, make_op, managers_pin
+from ..hub.rig import REPO
 from ..operations import READ, wrong
 from ..orders.test_adjustments import payload
 from ..orders.test_menu_orders import GTC_QUART, client
+from .test_answers import without_words
 
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 NOW = T0 + 100_000  # the logs' clock: after every stamp below
@@ -62,13 +71,41 @@ def test_every_kind_declares_what_it_carries():
 
 def test_the_fields_the_replay_keeps_are_the_fields_declared():
     said, approved = set(Said.__annotations__), set(Approved.__annotations__)
-    assert said == {"offline", "by", "by_id"} and approved == {"approval", "approved_by"}
+    assert said == {"offline", "by", "by_id"} and approved == {"approved_by"}
     assert set(Create.__annotations__) - said == ORDER_FIELDS
     assert set(SetField.__annotations__) - said - approved == ORDER_FIELDS
     assert set(SetLine.__annotations__) - said - {"line_id"} == LINE_FIELDS
     # a new dish says everything a changed one can, but that it is on hold: a dish is put on hold once rung
     assert LINE_FIELDS - set(AddLine.__annotations__) == {oplog.ON_HOLD}
-    assert SENT_ONLY == {"approval"}
+
+
+def test_what_a_screen_sends_is_what_the_log_holds_but_for_three_things_said_in_its_own_words():
+    assert set(SENT) == KINDS
+
+    def keys(declared: Any) -> dict[str, Any]:
+        return TypeAdapter(declared).json_schema().get("properties", {})
+
+    more, other = {}, {}
+    for kind in KINDS:
+        sent, kept = keys(SENT[kind]), keys(DECLARED[kind])
+        assert kept.keys() <= sent.keys(), kind  # a screen may say anything the log holds
+        more[kind] = sent.keys() - kept.keys()
+        other[kind] = {key for key in kept if sent[key] != kept[key]}
+    # the token a manager's PIN gave, with every kind a server may not do alone
+    approved = {"set_field", "void_line", "reopen", "void_order", "discount", "charge", "remove_charge"}
+    assert {kind for kind in KINDS if more[kind]} == approved and all(more[kind] == {"approval"} for kind in approved)
+    assert {kind for kind in KINDS if "approved_by" in keys(DECLARED[kind])} == approved
+    # and two fields of the order: the fee a screen picks, the exemption it asks for
+    fields = {"delivery_fee", "tax_exempt"}
+    assert {kind: other[kind] for kind in KINDS if other[kind]} == {"create": fields, "set_field": fields}
+
+    picked = make_op("set_field", delivery_fee={"up_to": "3", "measured": {"miles": "2.4", "minutes": 9}})
+    typed = make_op("create", delivery_fee={"custom": "15.00"})
+    asked = make_op("set_field", tax_exempt={"organisation": "Winchester PTA", "certificate": "E-1"}, approval="tok")
+    for op in (picked, typed, asked):
+        assert wrong(op, sent=True) == [] and wrong(op) != [], op  # a screen's word, and no word of the log's
+    kept = make_op("set_field", delivery_fee={"by": "miles", "up_to": "3", "amount": "4.00", "taxed": False})
+    assert wrong(kept) == [] and wrong(kept, sent=True) != []  # the hub's word, which no screen says
 
 
 def always(kind: str) -> set[str]:
@@ -138,6 +175,7 @@ def test_an_operation_that_fits_its_declaration_is_stored_and_no_more_is_said(lo
         ("void_line", {"line_id": None}, "line_id"),  # null where it is not allowed
         ("done", {"station": "wok", "line_ids": "L1"}, "line_ids"),  # one where a list of them is declared
         ("reopen", {"approval": "a-token"}, "approval"),  # what a screen sends and no log holds
+        ("set_field", {"delivery_fee": {"up_to": "3"}}, "delivery_fee.amount"),  # a fee picked, not yet priced
     ],
 )
 def test_one_that_does_not_fit_fails_the_test_that_stored_it(log, kind: str, data: dict[str, Any], said: str):
@@ -219,6 +257,9 @@ def test_a_failure_the_hub_took_for_its_own_fails_the_test_all_the_same():
 
 
 def send(c: TestClient, order_id: str, *ops: dict[str, Any]) -> None:
+    for op in ops:  # each as a screen sends it
+        as_sent = Op(op["op_id"], order_id, HLC.parse(op["hlc"]), op["device"], op["kind"], op["data"])
+        assert wrong(as_sent, sent=True) == [], op
     answer = c.post(f"/orders/{order_id}/ops", json=list(ops))
     assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
 
@@ -284,4 +325,57 @@ def test_what_a_manager_approved_is_stored_with_who_and_never_with_the_token():
     for op_id in ("p", "t", "u"):  # the void of a sent dish, the check opened again, the check voided whole
         data = stored[op_id].data
         assert data["approved_by"] == {"staff_id": "s3", "name": "Mike"}, stored[op_id]
-    assert not any(SENT_ONLY & op.data.keys() for op in stored.values())
+    assert not any("approval" in op.data for op in stored.values())
+
+
+# --- the declarations, for the app ------------------------------------------------------------------------
+
+FOR_THE_APP = REPO / "apps" / "pos_app" / "test" / "operations.json"
+
+
+def for_the_app() -> dict[str, Any]:
+    """What the app's tests are given: for each kind the name of its type as a screen sends it (`SENT`), and
+    every type such an operation is made of, written out as `answers.json` writes the answers (JSON Schema,
+    less the words for people)."""
+    kinds: dict[str, str] = {}
+    schemas: dict[str, Any] = {}
+    for kind in sorted(SENT):
+        schema = TypeAdapter(SENT[kind]).json_schema(ref_template="#/schemas/{model}")
+        made_of = {**schema.pop("$defs", {}), SENT[kind].__name__: schema}
+        for name, one in made_of.items():
+            assert schemas.setdefault(name, one) == one, f"two types are called {name}"
+        kinds[kind] = SENT[kind].__name__
+    return {"kinds": kinds, "schemas": {name: without_words(schemas[name]) for name in sorted(schemas)}}
+
+
+def test_the_app_has_the_operations_as_they_are_declared():
+    now = json.dumps(for_the_app(), indent=1, sort_keys=True, ensure_ascii=True) + "\n"
+    if os.environ.get("POS_ROUTES_WRITE"):
+        FOR_THE_APP.write_text(now, encoding="utf-8")
+    assert FOR_THE_APP.exists() and FOR_THE_APP.read_text(encoding="utf-8") == now, (
+        "apps/pos_app/test/operations.json is not what the hub declares an operation carries. "
+        "POS_ROUTES_WRITE=1 pytest tests/contract/test_operations.py writes it; then run the app's tests, "
+        "which say whether the app still writes what is declared."
+    )
+
+
+def test_the_apps_file_names_every_kind_and_all_it_is_made_of():
+    written = for_the_app()
+    assert written["kinds"].keys() == KINDS
+    schemas = written["schemas"]
+
+    def named(node: Any) -> set[str]:
+        if isinstance(node, dict):
+            here = {node["$ref"].rsplit("/", 1)[1]} if isinstance(node.get("$ref"), str) else set()
+            return here.union(*(named(value) for value in node.values()))
+        return set().union(*(named(value) for value in node)) if isinstance(node, list) else set()
+
+    assert named(schemas) | set(written["kinds"].values()) == schemas.keys()  # nothing missing, nothing spare
+    # the keys a kind always has are said, and what may be null says so
+    assert schemas["AddLine"]["required"] == ["line_id", "item"] and "required" not in schemas["Fire"]
+    assert schemas["SetLine"]["properties"]["seat"] == {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+    # a dish's choices and an order's fields are the types the answers have, under the same names
+    assert {"DishRequest", "CheckSplit", "PricedKept", "Approver"} <= schemas.keys()
+    # as a screen sends them: the fee it picks and the exemption it asks for, not the hub's word for either
+    assert {"FeePicked", "ExemptAsked"} <= schemas.keys() and not {"DeliveryFee", "OrderTaxExempt"} & schemas.keys()
+    assert "approval" in schemas["VoidLineSent"]["properties"]

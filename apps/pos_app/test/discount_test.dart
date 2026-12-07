@@ -18,6 +18,8 @@ import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'operations.dart';
+
 /// Discounts, comps and service charges (architecture section 9): the sheet offers the hub's reasons, a
 /// manager's PIN buys the approval a comp carries, and every discount or charge is a row a tap takes off.
 
@@ -151,6 +153,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(
           return json({'approval': 'tok-o1', 'staff_id': 's3', 'name': 'Mike', 'role': 'manager', 'expires': 1});
         case '/orders/o1/ops':
           final ops = (jsonDecode(request.body) as List).cast<Map<String, dynamic>>();
+          readOperations(ops); // each against what its kind declares (test/operations.dart)
           sent.addAll(ops);
           await slow?.future;
           return json({'accepted': ops.map((o) => o['op_id']).toList(), 'cursor': 1}, 202);
