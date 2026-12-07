@@ -1,0 +1,221 @@
+// The app can read what the hub says it answers (docs/answers.md).
+//
+// The hub declares the shape of its main answers (`backend/src/pos/api/answers/`), and its own tests hold it
+// to them. `test/answers.json` is those declarations, written out by the hub's tests
+// (`backend/tests/contract/test_answers.py`); it changes when a declared answer does, and then this test
+// runs. For each answer the app reads, an answer is made up from its declaration and given to the model
+// that reads it, twice:
+//
+// - whole: every key there, nothing null. The model reads it without failing, and asks for no key the
+//   declaration does not name. A key the hub renamed or dropped is one the app still asks for: it fails
+//   here, and not as a blank on a tablet.
+// - bare: only the keys the hub always sends, and null wherever it may say null. The model reads that
+//   without failing too.
+//
+// A key the app asks for on purpose where the declaration names none (an older hub sent it, or one model
+// reads two answers) is listed in [unnamed], with why.
+
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_app/api.dart';
+import 'package:pos_app/floor.dart';
+import 'package:pos_app/menu.dart';
+
+final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
+final Map<String, dynamic> _schemas = _file['schemas'] as Map<String, dynamic>;
+final Map<String, dynamic> _calls = _file['calls'] as Map<String, dynamic>;
+
+/// The model that reads each declared answer, by the answer's name in the hub's declarations.
+final Map<String, void Function(Map<String, dynamic>)> readers = {
+  'Appended': AppendResult.fromJson,
+  'Check': Check.fromJson,
+  'Dish': ItemDetail.fromJson,
+  'Floor': FloorPlan.fromJson,
+  'ListedOrder': Order.fromJson,
+  'OpenMenu': Menu.fromJson,
+  'Order': Order.fromJson,
+};
+
+/// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
+/// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
+/// A call the app never makes has none, and says so.
+const Map<String, List<String>> reads = {
+  'GET /floor': ['Floor'],
+  'GET /menu': ['OpenMenu'],
+  'GET /menu/items/{item_id}': ['Dish'],
+  'GET /orders': ['ListedOrder'], // the app asks for the brief list
+  'GET /orders/last': ['Order'],
+  'GET /orders/{order_id}': ['Order'],
+  'GET /orders/{order_id}/check': ['Check'],
+  'POST /orders/{order_id}/ops': ['Appended'],
+};
+
+/// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
+/// a decision, not a way to get the test to pass; a line the app no longer asks for fails too.
+const Map<String, String> unnamed = {
+  'ListedOrder.lines.*.request': _alsoWhole,
+  'ListedOrder.lines.*.priced': _alsoWhole,
+  'ListedOrder.lines.*.kitchen': _alsoWhole,
+  'Order.opened_ms': _alsoBrief,
+  'Order.due': _alsoBrief,
+  'Order.seated': _alsoBrief,
+};
+
+const _alsoBrief =
+    'Order.fromJson reads an order of the brief list too, and only that list says it; the model takes an '
+    'order without it';
+
+const _alsoWhole =
+    'Order.fromJson reads a whole order too, whose dishes carry it; a brief list leaves it out, and the '
+    'model takes a dish without it';
+
+/// Words a made-up answer needs where any string will not do: the app reads the string as something.
+const Map<String, String> words = {};
+
+Map<String, dynamic> _named(Map<String, dynamic> schema) {
+  var at = schema;
+  while (at[r'$ref'] is String) {
+    at = _schemas[(at[r'$ref'] as String).split('/').last] as Map<String, dynamic>;
+  }
+  return at;
+}
+
+String? _name(Map<String, dynamic> schema) =>
+    schema[r'$ref'] is String ? (schema[r'$ref'] as String).split('/').last : null;
+
+/// A map of an answer that notes each key it is asked for and the declaration does not name.
+class _Told extends MapView<String, dynamic> {
+  _Told(super.map, this.path, this.declared, this.strays);
+
+  final String path;
+  final Set<String>? declared; // null: a map by ids of the restaurant's own, where any key may be asked
+  final Set<String> strays;
+
+  void _asked(Object? key) {
+    if (declared != null && key is String && !declared!.contains(key)) strays.add('$path.$key');
+  }
+
+  @override
+  dynamic operator [](Object? key) {
+    _asked(key);
+    return super[key];
+  }
+
+  @override
+  bool containsKey(Object? key) {
+    _asked(key);
+    return super.containsKey(key);
+  }
+}
+
+/// An answer made up from its declaration. [whole]: every key and nothing null; else only what is always
+/// there, and null wherever null is allowed. A thing that holds its own kind (a section's sections) holds
+/// one, which holds none.
+dynamic _made(
+  Map<String, dynamic> schema,
+  String path,
+  Set<String> strays, {
+  required bool whole,
+  List<String> inside = const [],
+}) {
+  final name = _name(schema);
+  final within = name == null ? inside : [...inside, name];
+  final s = _named(schema);
+  final kinds = (s['anyOf'] as List?)?.cast<Map<String, dynamic>>();
+  if (kinds != null) {
+    if (!whole && kinds.any((kind) => kind['type'] == 'null')) return null;
+    final first = kinds.firstWhere((kind) => kind['type'] != 'null');
+    return _made(first, path, strays, whole: whole, inside: within);
+  }
+  if (s.containsKey('const')) return s['const'];
+  if (s['enum'] is List) return (s['enum'] as List).first;
+  switch (s['type']) {
+    case 'object':
+      final fields = s['properties'] as Map<String, dynamic>?;
+      if (fields != null) {
+        final always = Set<String>.from(s['required'] as List? ?? const []);
+        return _Told(
+          {
+            for (final field in fields.entries)
+              if (whole || always.contains(field.key))
+                field.key: _made(
+                  field.value as Map<String, dynamic>,
+                  '$path.${field.key}',
+                  strays,
+                  whole: whole,
+                  inside: within,
+                ),
+          },
+          path,
+          fields.keys.toSet(),
+          strays,
+        );
+      }
+      final each = s['additionalProperties'];
+      return _Told(
+        {if (whole && each is Map<String, dynamic>) 'k1': _made(each, '$path.*', strays, whole: whole, inside: within)},
+        path,
+        null,
+        strays,
+      );
+    case 'array':
+      final items = s['items'] as Map<String, dynamic>? ?? const {};
+      final again = _name(items) != null && within.where((n) => n == _name(items)).length >= 2;
+      return <dynamic>[if (whole && !again) _made(items, '$path[]', strays, whole: whole, inside: within)];
+    case 'string':
+      return words[path] ?? (s['pattern'] is String ? '1.00' : 'x');
+    case 'integer':
+      return 1;
+    case 'number':
+      return 1.5;
+    case 'boolean':
+      return true;
+  }
+  return null; // anything at all: the hub passes it on unread
+}
+
+void main() {
+  test('every call that declares its answer says here what the app reads of it', () {
+    expect(reads.keys.toSet(), _calls.keys.toSet(), reason: 'a call that declares its answer gets a line in `reads`');
+    for (final read in reads.entries) {
+      for (final name in read.value) {
+        expect(readers, contains(name), reason: '${read.key}: no model in `readers` reads $name');
+        expect(_schemas, contains(name), reason: '${read.key}: the hub declares no $name');
+      }
+    }
+    expect(
+      readers.keys.toSet(),
+      reads.values.expand((names) => names).toSet(),
+      reason: 'a model in `readers` reads an answer no call in `reads` names',
+    );
+  });
+
+  final strays = <String>{};
+  for (final reader in readers.entries) {
+    final schema = {r'$ref': '#/components/schemas/${reader.key}'};
+
+    test('${reader.key}: the app reads the whole answer and asks for nothing the hub does not declare', () {
+      final asked = <String>{};
+      reader.value(_made(schema, reader.key, asked, whole: true) as Map<String, dynamic>);
+      strays.addAll(asked);
+      expect(
+        asked.difference(unnamed.keys.toSet()),
+        isEmpty,
+        reason:
+            'the app asks for keys the hub does not declare for ${reader.key}. If the hub renamed or '
+            'dropped one, follow it in the model; if the app asks for it on purpose, say why in `unnamed`.',
+      );
+    });
+
+    test('${reader.key}: the app reads an answer with only what the hub always sends', () {
+      reader.value(_made(schema, reader.key, <String>{}, whole: false) as Map<String, dynamic>);
+    });
+  }
+
+  test('every key in `unnamed` is one the app still asks for', () {
+    expect(unnamed.keys.toSet().difference(strays), isEmpty, reason: 'take these out of `unnamed`');
+  });
+}

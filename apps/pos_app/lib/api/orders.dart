@@ -128,16 +128,7 @@ mixin _OrdersApi on PosTransport {
   /// Appends operations; returns the op ids the backend had not seen before and the ones it refused
   /// (a line the menu would not sell), each with the reason.
   Future<AppendResult> appendOps(String orderId, List<Map<String, dynamic>> ops) async {
-    final json = await _post('/orders/$orderId/ops', ops);
-    return AppendResult(
-      accepted: List<String>.from(json['accepted'] as List),
-      refused: {
-        for (final r in json['refused'] as List? ?? const [])
-          (r as Map<String, dynamic>)['op_id'] as String: [
-            for (final p in r['problems'] as List? ?? const []) (p as Map<String, dynamic>)['message'] as String? ?? '',
-          ].join('; '),
-      },
-    );
+    return AppendResult.fromJson(await _post('/orders/$orderId/ops', ops));
   }
 
   // A check's history (docs/check-history.md). ---------------------------------------------------------------

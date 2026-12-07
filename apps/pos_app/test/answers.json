@@ -1,0 +1,3694 @@
+{
+ "calls": {
+  "GET /floor": "Floor",
+  "GET /menu": "Menus",
+  "GET /menu/items/{item_id}": "Dish",
+  "GET /orders": "Orders",
+  "GET /orders/last": "LastOrder",
+  "GET /orders/{order_id}": "Order",
+  "GET /orders/{order_id}/check": "Check",
+  "POST /orders/{order_id}/ops": "Appended"
+ },
+ "schemas": {
+  "Appended": {
+   "properties": {
+    "accepted": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "cursor": {
+     "type": "integer"
+    },
+    "print_jobs": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "refused": {
+     "items": {
+      "$ref": "#/components/schemas/RefusedOp"
+     },
+     "type": "array"
+    },
+    "texts": {
+     "items": {
+      "$ref": "#/components/schemas/SentText"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "accepted",
+    "cursor",
+    "print_jobs",
+    "texts",
+    "refused"
+   ],
+   "type": "object"
+  },
+  "Approver": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "Bag": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/BagItem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "type": "object"
+  },
+  "BagItem": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "CarriedFrom": {
+   "properties": {
+    "discount_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "discount_id"
+   ],
+   "type": "object"
+  },
+  "Check": {
+   "properties": {
+    "bags": {
+     "type": "boolean"
+    },
+    "charge_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "charges": {
+     "items": {
+      "$ref": "#/components/schemas/CheckCharge"
+     },
+     "type": "array"
+    },
+    "checks": {
+     "items": {
+      "$ref": "#/components/schemas/CheckPart"
+     },
+     "type": "array"
+    },
+    "discount_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/CheckDiscount"
+     },
+     "type": "array"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "exempts": {
+     "type": "boolean"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/CheckLine"
+     },
+     "type": "array"
+    },
+    "moves": {
+     "type": "boolean"
+    },
+    "on_hold": {
+     "type": "boolean"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "payments": {
+     "items": {
+      "$ref": "#/components/schemas/CheckPayment"
+     },
+     "type": "array"
+    },
+    "split": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CheckSplit"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "subtotal": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax_exempt": {
+     "$ref": "#/components/schemas/TaxExemption"
+    },
+    "tax_lines": {
+     "items": {
+      "$ref": "#/components/schemas/TaxLine"
+     },
+     "type": "array"
+    },
+    "tax_rate_pct": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "tax_table": {
+     "$ref": "#/components/schemas/TaxTable"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unpriced": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order_id",
+    "status",
+    "order_type",
+    "lines",
+    "subtotal",
+    "discounts",
+    "discount_total",
+    "charges",
+    "charge_total",
+    "tax_lines",
+    "tax",
+    "tax_rate_pct",
+    "tax_table",
+    "total",
+    "payments",
+    "paid",
+    "due",
+    "unpriced",
+    "split",
+    "checks",
+    "moves",
+    "exempts",
+    "bags",
+    "on_hold"
+   ],
+   "type": "object"
+  },
+  "CheckCharge": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "automatic": {
+     "type": "boolean"
+    },
+    "charge_id": {
+     "type": "string"
+    },
+    "delivery": {
+     "$ref": "#/components/schemas/FeeBand"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "taxed": {
+     "type": "boolean"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "charge_id",
+    "name",
+    "kind",
+    "value",
+    "amount",
+    "gratuity",
+    "automatic",
+    "taxed",
+    "tax_class"
+   ],
+   "type": "object"
+  },
+  "CheckDiscount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "discount_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "line_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "not_on": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "reward": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "discount_id",
+    "reason",
+    "name",
+    "kind",
+    "value",
+    "line_id",
+    "note",
+    "amount",
+    "applied_by",
+    "approved_by"
+   ],
+   "type": "object"
+  },
+  "CheckLine": {
+   "properties": {
+    "course": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "discount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "modifiers": {
+     "items": {
+      "$ref": "#/components/schemas/CheckModifier"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unit_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "line_id",
+    "name",
+    "qty",
+    "seat",
+    "course",
+    "unit_price",
+    "total",
+    "discount",
+    "modifiers",
+    "tax_class",
+    "net"
+   ],
+   "type": "object"
+  },
+  "CheckModifier": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "label": {
+     "type": "string"
+    },
+    "price": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "label",
+    "price",
+    "amount",
+    "depth"
+   ],
+   "type": "object"
+  },
+  "CheckPart": {
+   "properties": {
+    "charge_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "charges": {
+     "items": {
+      "$ref": "#/components/schemas/PartCharge"
+     },
+     "type": "array"
+    },
+    "check": {
+     "type": "integer"
+    },
+    "discount_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/PartDiscount"
+     },
+     "type": "array"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/PartLine"
+     },
+     "type": "array"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "payments": {
+     "items": {
+      "$ref": "#/components/schemas/CheckPayment"
+     },
+     "type": "array"
+    },
+    "subtotal": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "check",
+    "lines",
+    "total",
+    "payments",
+    "paid",
+    "due"
+   ],
+   "type": "object"
+  },
+  "CheckPayment": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "check": {
+     "type": "integer"
+    },
+    "method": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "payment_id": {
+     "type": "string"
+    },
+    "tendered": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "payment_id",
+    "method",
+    "amount",
+    "tendered",
+    "note",
+    "by"
+   ],
+   "type": "object"
+  },
+  "CheckSplit": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "ways": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "by"
+   ],
+   "type": "object"
+  },
+  "CheckTimer": {
+   "properties": {
+    "since_ms": {
+     "type": "integer"
+    },
+    "stage": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "stage",
+    "since_ms"
+   ],
+   "type": "object"
+  },
+  "DeliveryFee": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "measured": {
+     "$ref": "#/components/schemas/FeeMeasured"
+    },
+    "taxed": {
+     "type": "boolean"
+    },
+    "up_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "up_to",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "Dish": {
+   "properties": {
+    "asks_name": {
+     "type": "boolean"
+    },
+    "asks_price": {
+     "type": "boolean"
+    },
+    "groups": {
+     "items": {
+      "$ref": "#/components/schemas/DishGroup"
+     },
+     "type": "array"
+    },
+    "item": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "second_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "variants": {
+     "items": {
+      "$ref": "#/components/schemas/MenuVariant"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "item",
+    "name",
+    "kind",
+    "variants",
+    "groups",
+    "tax_class",
+    "station",
+    "second_name"
+   ],
+   "type": "object"
+  },
+  "DishGroup": {
+   "properties": {
+    "allow_quantity": {
+     "type": "boolean"
+    },
+    "free_count": {
+     "type": "integer"
+    },
+    "group_id": {
+     "type": "string"
+    },
+    "max_select": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "min_select": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "options": {
+     "items": {
+      "$ref": "#/components/schemas/DishOption"
+     },
+     "type": "array"
+    },
+    "words": {
+     "additionalProperties": {
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "group_id",
+    "name",
+    "min_select",
+    "max_select",
+    "free_count",
+    "allow_quantity",
+    "options",
+    "words"
+   ],
+   "type": "object"
+  },
+  "DishOption": {
+   "properties": {
+    "groups": {
+     "items": {
+      "$ref": "#/components/schemas/DishGroup"
+     },
+     "type": "array"
+    },
+    "is_default": {
+     "type": "boolean"
+    },
+    "kitchen_label": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "linked_item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "linked_variant": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_qty": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "option_id": {
+     "type": "string"
+    },
+    "price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "price_mode": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "option_id",
+    "name",
+    "price",
+    "price_mode",
+    "is_default",
+    "linked_variant",
+    "status",
+    "kitchen_label",
+    "linked_item",
+    "groups",
+    "max_qty"
+   ],
+   "type": "object"
+  },
+  "DishRequest": {
+   "properties": {
+    "components": {
+     "items": {
+      "$ref": "#/components/schemas/RequestComponent"
+     },
+     "type": "array"
+    },
+    "entry_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "selections": {
+     "items": {
+      "$ref": "#/components/schemas/RequestSelection"
+     },
+     "type": "array"
+    },
+    "variant_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "variant_id"
+   ],
+   "type": "object"
+  },
+  "FeeBand": {
+   "properties": {
+    "by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "up_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "by",
+    "up_to"
+   ],
+   "type": "object"
+  },
+  "FeeMeasured": {
+   "properties": {
+    "from": {
+     "type": "string"
+    },
+    "miles": {
+     "type": "string"
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "miles",
+    "minutes"
+   ],
+   "type": "object"
+  },
+  "Floor": {
+   "properties": {
+    "courses": {
+     "items": {
+      "$ref": "#/components/schemas/FloorCourse"
+     },
+     "type": "array"
+    },
+    "cursor": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "number"
+    },
+    "holds": {
+     "additionalProperties": {
+      "items": {
+       "$ref": "#/components/schemas/TableHold"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    },
+    "moves": {
+     "type": "boolean"
+    },
+    "rooms": {
+     "items": {
+      "$ref": "#/components/schemas/FloorRoom"
+     },
+     "type": "array"
+    },
+    "seated": {
+     "additionalProperties": {
+      "items": {
+       "$ref": "#/components/schemas/SeatedParty"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    },
+    "status": {
+     "additionalProperties": {
+      "items": {
+       "$ref": "#/components/schemas/TableCheck"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    },
+    "tables": {
+     "items": {
+      "$ref": "#/components/schemas/FloorTable"
+     },
+     "type": "array"
+    },
+    "timers": {
+     "$ref": "#/components/schemas/TableTimers"
+    },
+    "turn": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "width": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "rooms",
+    "tables",
+    "courses",
+    "timers",
+    "status",
+    "moves",
+    "holds",
+    "turn",
+    "seated",
+    "cursor"
+   ],
+   "type": "object"
+  },
+  "FloorCourse": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "FloorRoom": {
+   "properties": {
+    "h": {
+     "type": "number"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "w": {
+     "type": "number"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "x",
+    "y",
+    "w",
+    "h"
+   ],
+   "type": "object"
+  },
+  "FloorTable": {
+   "properties": {
+    "h": {
+     "type": "number"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "room": {
+     "type": "string"
+    },
+    "rotation": {
+     "type": "number"
+    },
+    "seats": {
+     "type": "integer"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "w": {
+     "type": "number"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "id",
+    "label",
+    "room",
+    "x",
+    "y",
+    "w",
+    "h",
+    "seats",
+    "shape",
+    "rotation",
+    "kind"
+   ],
+   "type": "object"
+  },
+  "LastOrder": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "order": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Order"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "phone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "phone",
+    "day",
+    "order"
+   ],
+   "type": "object"
+  },
+  "LineCook": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "made": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "made"
+   ],
+   "type": "object"
+  },
+  "LineKitchen": {
+   "properties": {
+    "cooks": {
+     "items": {
+      "$ref": "#/components/schemas/LineCook"
+     },
+     "type": "array"
+    },
+    "out_ms": {
+     "type": "integer"
+    },
+    "ready_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "cooks"
+   ],
+   "type": "object"
+  },
+  "LineMovedFrom": {
+   "properties": {
+    "line_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "tab": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "line_id"
+   ],
+   "type": "object"
+  },
+  "LineMovedTo": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "line_id",
+    "by",
+    "by_id",
+    "device",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "LineVoided": {
+   "properties": {
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "reason",
+    "reason_name",
+    "by",
+    "by_id",
+    "approved_by",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "ListedLine": {
+   "properties": {
+    "allergy": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "checks": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "course": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "done": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "fired": {
+     "type": "boolean"
+    },
+    "item": {
+     "type": "string"
+    },
+    "modified_after_fire": {
+     "type": "boolean"
+    },
+    "moved_from": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineMovedFrom"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved_to": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineMovedTo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "on_hold": {
+     "type": "boolean"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "rank": {
+     "type": "number"
+    },
+    "replaces": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sent_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "active",
+      "removed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "void_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "voided": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineVoided"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "went_with": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "item",
+    "qty",
+    "seat",
+    "course",
+    "note",
+    "rank",
+    "status",
+    "void_reason",
+    "voided",
+    "modified_after_fire",
+    "fired",
+    "on_hold",
+    "sent_ms",
+    "replaces",
+    "by",
+    "by_id",
+    "went_with",
+    "checks",
+    "moved_to",
+    "moved_from",
+    "allergy",
+    "done"
+   ],
+   "type": "object"
+  },
+  "ListedOrder": {
+   "properties": {
+    "allergies": {
+     "items": {
+      "$ref": "#/components/schemas/OrderAllergy"
+     },
+     "type": "array"
+    },
+    "charges": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderCharge"
+     },
+     "type": "object"
+    },
+    "discounts": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderDiscount"
+     },
+     "type": "object"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "fields": {
+     "$ref": "#/components/schemas/OrderFields"
+    },
+    "fired": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "lines": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/ListedLine"
+     },
+     "type": "object"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "payments": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderPayment"
+     },
+     "type": "object"
+    },
+    "seated": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "status",
+    "fields",
+    "lines",
+    "allergies",
+    "fired",
+    "discounts",
+    "charges",
+    "payments",
+    "opened_ms"
+   ],
+   "type": "object"
+  },
+  "MenuEntry": {
+   "properties": {
+    "asks_name": {
+     "type": "boolean"
+    },
+    "asks_price": {
+     "type": "boolean"
+    },
+    "contains": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "entry_id": {
+     "type": "string"
+    },
+    "goes_with": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "has_options": {
+     "type": "boolean"
+    },
+    "item": {
+     "type": "string"
+    },
+    "kitchen_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "needs_choice": {
+     "type": "boolean"
+    },
+    "number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "second_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "variants": {
+     "items": {
+      "$ref": "#/components/schemas/MenuVariant"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "entry_id",
+    "number",
+    "item",
+    "name",
+    "second_name",
+    "kitchen_name",
+    "variants",
+    "contains",
+    "tags",
+    "has_options",
+    "needs_choice",
+    "tax_class"
+   ],
+   "type": "object"
+  },
+  "MenuSection": {
+   "properties": {
+    "color": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "entries": {
+     "items": {
+      "$ref": "#/components/schemas/MenuEntry"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "second_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "section_id": {
+     "type": "string"
+    },
+    "sections": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSection"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "section_id",
+    "name",
+    "second_name",
+    "color",
+    "entries",
+    "sections"
+   ],
+   "type": "object"
+  },
+  "MenuVariant": {
+   "properties": {
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "price_source": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "variant_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "variant_id",
+    "name",
+    "price",
+    "price_source",
+    "status",
+    "left"
+   ],
+   "type": "object"
+  },
+  "Menus": {
+   "properties": {
+    "menus": {
+     "items": {
+      "$ref": "#/components/schemas/OpenMenu"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "menus",
+    "revision"
+   ],
+   "type": "object"
+  },
+  "OnlineOrigin": {
+   "properties": {
+    "account": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "payment": {
+     "type": "string"
+    },
+    "source": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "store": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    },
+    "total": {
+     "type": "string"
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "id",
+    "type"
+   ],
+   "type": "object"
+  },
+  "OpenMenu": {
+   "properties": {
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "priority": {
+     "type": "integer"
+    },
+    "sections": {
+     "items": {
+      "$ref": "#/components/schemas/MenuSection"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "menu",
+    "name",
+    "priority",
+    "sections"
+   ],
+   "type": "object"
+  },
+  "Order": {
+   "properties": {
+    "allergies": {
+     "items": {
+      "$ref": "#/components/schemas/OrderAllergy"
+     },
+     "type": "array"
+    },
+    "charges": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderCharge"
+     },
+     "type": "object"
+    },
+    "discounts": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderDiscount"
+     },
+     "type": "object"
+    },
+    "fields": {
+     "$ref": "#/components/schemas/OrderFields"
+    },
+    "fired": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "lines": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderLine"
+     },
+     "type": "object"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "payments": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OrderPayment"
+     },
+     "type": "object"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "status",
+    "fields",
+    "lines",
+    "allergies",
+    "fired",
+    "discounts",
+    "charges",
+    "payments"
+   ],
+   "type": "object"
+  },
+  "OrderAllergy": {
+   "properties": {
+    "allergens": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "seat",
+    "allergens",
+    "note",
+    "by",
+    "by_id"
+   ],
+   "type": "object"
+  },
+  "OrderCharge": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "kind",
+    "value",
+    "tax_class",
+    "gratuity",
+    "applied_by",
+    "approved_by",
+    "active"
+   ],
+   "type": "object"
+  },
+  "OrderDiscount": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "from": {
+     "$ref": "#/components/schemas/CarriedFrom"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "line_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "reward": {
+     "type": "string"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "reason",
+    "kind",
+    "value",
+    "line_id",
+    "note",
+    "applied_by",
+    "approved_by",
+    "active"
+   ],
+   "type": "object"
+  },
+  "OrderFields": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "bag": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Bag"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "bag_names": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "channel": {
+     "type": "string"
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "delivery_fee": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DeliveryFee"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "driver": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "driver_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "email": {
+     "type": "string"
+    },
+    "event_guests": {
+     "type": "integer"
+    },
+    "event_note": {
+     "type": "string"
+    },
+    "for_later": {
+     "type": "boolean"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "handover": {
+     "type": "string"
+    },
+    "locale": {
+     "type": "string"
+    },
+    "merged_into": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "online": {
+     "$ref": "#/components/schemas/OnlineOrigin"
+    },
+    "order_no": {
+     "type": "integer"
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "out_at": {
+     "type": "integer"
+    },
+    "phone": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "promised_at": {
+     "type": "integer"
+    },
+    "quoted_minutes": {
+     "type": "integer"
+    },
+    "server": {
+     "type": "string"
+    },
+    "server_id": {
+     "type": "string"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayState"
+    },
+    "shipday_ready": {
+     "$ref": "#/components/schemas/ShipdayReady"
+    },
+    "shipday_sent": {
+     "$ref": "#/components/schemas/ShipdaySent"
+    },
+    "split": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CheckSplit"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stage": {
+     "type": "string"
+    },
+    "tab": {
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      }
+     ]
+    },
+    "tax_exempt": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/OrderTaxExempt"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ticket_no": {}
+   },
+   "type": "object"
+  },
+  "OrderLine": {
+   "properties": {
+    "allergy": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "checks": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "integer"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "course": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "done": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "fired": {
+     "type": "boolean"
+    },
+    "item": {
+     "type": "string"
+    },
+    "kitchen": {
+     "$ref": "#/components/schemas/LineKitchen"
+    },
+    "modified_after_fire": {
+     "type": "boolean"
+    },
+    "moved_from": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineMovedFrom"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved_to": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineMovedTo"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "on_hold": {
+     "type": "boolean"
+    },
+    "priced": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Priced"
+      },
+      {
+       "$ref": "#/components/schemas/PricedBare"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "rank": {
+     "type": "number"
+    },
+    "replaces": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "request": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DishRequest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sent_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "active",
+      "removed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "void_reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "voided": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LineVoided"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "went_with": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "item",
+    "qty",
+    "seat",
+    "course",
+    "note",
+    "rank",
+    "status",
+    "void_reason",
+    "voided",
+    "modified_after_fire",
+    "fired",
+    "on_hold",
+    "sent_ms",
+    "replaces",
+    "by",
+    "by_id",
+    "went_with",
+    "checks",
+    "moved_to",
+    "moved_from",
+    "allergy",
+    "done",
+    "request",
+    "priced"
+   ],
+   "type": "object"
+  },
+  "OrderPayment": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "check": {
+     "type": "integer"
+    },
+    "method": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "tendered": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "method",
+    "amount",
+    "tendered",
+    "note",
+    "by"
+   ],
+   "type": "object"
+  },
+  "OrderTaxExempt": {
+   "properties": {
+    "approved_by": {
+     "$ref": "#/components/schemas/Approver"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "certificate": {
+     "type": "string"
+    },
+    "organisation": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "organisation",
+    "certificate",
+    "by",
+    "by_id",
+    "at_ms",
+    "approved_by"
+   ],
+   "type": "object"
+  },
+  "Orders": {
+   "properties": {
+    "cursor": {
+     "type": "integer"
+    },
+    "orders": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/Order"
+       },
+       "type": "array"
+      },
+      {
+       "items": {
+        "$ref": "#/components/schemas/ListedOrder"
+       },
+       "type": "array"
+      }
+     ]
+    }
+   },
+   "required": [
+    "orders",
+    "cursor"
+   ],
+   "type": "object"
+  },
+  "PartCharge": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "charge_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "charge_id",
+    "name",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "PartDiscount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discount_id": {
+     "type": "string"
+    },
+    "line_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "discount_id",
+    "name",
+    "line_id",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "PartLine": {
+   "properties": {
+    "discount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "modifiers": {
+     "items": {
+      "$ref": "#/components/schemas/CheckModifier"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "of": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "shared": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "line_id",
+    "name",
+    "qty",
+    "seat",
+    "shared",
+    "of",
+    "total",
+    "discount",
+    "modifiers"
+   ],
+   "type": "object"
+  },
+  "Priced": {
+   "properties": {
+    "contains": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "entry_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kitchen": {
+     "items": {
+      "$ref": "#/components/schemas/PricedKitchenLine"
+     },
+     "type": "array"
+    },
+    "modifiers": {
+     "items": {
+      "$ref": "#/components/schemas/PricedModifier"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "online": {
+     "$ref": "#/components/schemas/PricedOnline"
+    },
+    "problems": {
+     "items": {
+      "$ref": "#/components/schemas/PricedProblem"
+     },
+     "type": "array"
+    },
+    "snapshot": {
+     "$ref": "#/components/schemas/PricedSnapshot"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "typed": {
+     "$ref": "#/components/schemas/PricedTyped"
+    },
+    "unit_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "uses": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "variant_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "variant_names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "item",
+    "variant_id",
+    "entry_id",
+    "names",
+    "variant_names",
+    "name",
+    "unit_price",
+    "tax_class",
+    "modifiers",
+    "kitchen",
+    "contains",
+    "problems"
+   ],
+   "type": "object"
+  },
+  "PricedBare": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "unit_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "unit_price"
+   ],
+   "type": "object"
+  },
+  "PricedKitchenLine": {
+   "properties": {
+    "depths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "header": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "hidden": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "label": {
+     "type": "string"
+    },
+    "labels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "note": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "station",
+    "qty",
+    "text",
+    "label",
+    "labels",
+    "depths",
+    "header",
+    "note"
+   ],
+   "type": "object"
+  },
+  "PricedModifier": {
+   "properties": {
+    "defaulted": {
+     "type": "boolean"
+    },
+    "depth": {
+     "type": "integer"
+    },
+    "group_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kitchen_label": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "note": {
+     "type": "boolean"
+    },
+    "option_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prefix": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "group_id",
+    "option_id",
+    "qty",
+    "label",
+    "kitchen_label",
+    "prefix",
+    "price",
+    "defaulted",
+    "depth"
+   ],
+   "type": "object"
+  },
+  "PricedOnline": {
+   "properties": {
+    "as_written": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "as_written"
+   ],
+   "type": "object"
+  },
+  "PricedProblem": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "component_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "group_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "message": {
+     "type": "string"
+    },
+    "option_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "code",
+    "message",
+    "group_id",
+    "option_id",
+    "component_id"
+   ],
+   "type": "object"
+  },
+  "PricedSnapshot": {
+   "properties": {
+    "engine_version": {
+     "type": "string"
+    },
+    "recipe_version": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "resolved_at": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "recipe_version",
+    "resolved_at",
+    "engine_version"
+   ],
+   "type": "object"
+  },
+  "PricedTyped": {
+   "properties": {
+    "menu_name": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "price": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "price",
+    "menu_name"
+   ],
+   "type": "object"
+  },
+  "RefusalProblem": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "component_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "group_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "message": {
+     "type": "string"
+    },
+    "option_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "code",
+    "message"
+   ],
+   "type": "object"
+  },
+  "RefusedOp": {
+   "properties": {
+    "error": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "problems": {
+     "items": {
+      "$ref": "#/components/schemas/RefusalProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "op_id",
+    "error"
+   ],
+   "type": "object"
+  },
+  "RequestComponent": {
+   "properties": {
+    "component_id": {
+     "type": "string"
+    },
+    "components": {
+     "items": {
+      "$ref": "#/components/schemas/RequestComponent"
+     },
+     "type": "array"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "selections": {
+     "items": {
+      "$ref": "#/components/schemas/RequestSelection"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "component_id"
+   ],
+   "type": "object"
+  },
+  "RequestSelection": {
+   "properties": {
+    "children": {
+     "items": {
+      "$ref": "#/components/schemas/RequestSelection"
+     },
+     "type": "array"
+    },
+    "components": {
+     "items": {
+      "$ref": "#/components/schemas/RequestComponent"
+     },
+     "type": "array"
+    },
+    "group_id": {
+     "type": "string"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "option_id": {
+     "type": "string"
+    },
+    "prefix": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "group_id",
+    "option_id"
+   ],
+   "type": "object"
+  },
+  "SeatedParty": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "tags"
+   ],
+   "type": "object"
+  },
+  "SentText": {
+   "properties": {
+    "body": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "locale": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "to",
+    "body",
+    "locale",
+    "order_id",
+    "kind"
+   ],
+   "type": "object"
+  },
+  "ShipdayReady": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "auto": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "at_ms",
+    "auto"
+   ],
+   "type": "object"
+  },
+  "ShipdaySent": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "found": {
+     "type": "boolean"
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "number": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "at_ms",
+    "found"
+   ],
+   "type": "object"
+  },
+  "ShipdayState": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "integer"
+    },
+    "number": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "state",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "TableCheck": {
+   "properties": {
+    "fired": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "held": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "items": {
+     "type": "integer"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "ready": {
+     "type": "integer"
+    },
+    "ready_ms": {
+     "type": "integer"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "timer": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CheckTimer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "guests",
+    "server",
+    "server_id",
+    "opened_ms",
+    "items",
+    "fired",
+    "held",
+    "total",
+    "timer"
+   ],
+   "type": "object"
+  },
+  "TableHold": {
+   "properties": {
+    "arrived_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "held_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "late_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "size": {
+     "type": "integer"
+    },
+    "soon_ms": {
+     "type": "integer"
+    },
+    "time": {
+     "type": "string"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "size",
+    "at_ms",
+    "time",
+    "arrived_ms",
+    "held_ms",
+    "soon_ms",
+    "late_ms",
+    "until_ms"
+   ],
+   "type": "object"
+  },
+  "TableTimers": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "stages": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/TimerTimes"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "enabled",
+    "stages"
+   ],
+   "type": "object"
+  },
+  "TaxExemption": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "approved_by_id": {
+     "type": "string"
+    },
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "certificate": {
+     "type": "string"
+    },
+    "organisation": {
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "organisation",
+    "certificate",
+    "approved_by",
+    "approved_by_id",
+    "by",
+    "at_ms",
+    "tax"
+   ],
+   "type": "object"
+  },
+  "TaxLine": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "base": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "component": {
+     "type": "string"
+    },
+    "jurisdiction": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "rate_pct": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "component",
+    "name",
+    "jurisdiction",
+    "rate_pct",
+    "base",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "TaxRate": {
+   "properties": {
+    "component": {
+     "type": "string"
+    },
+    "jurisdiction": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "rate_pct": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "component",
+    "name",
+    "jurisdiction",
+    "rate_pct"
+   ],
+   "type": "object"
+  },
+  "TaxTable": {
+   "properties": {
+    "classes": {
+     "additionalProperties": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    },
+    "rates": {
+     "items": {
+      "$ref": "#/components/schemas/TaxRate"
+     },
+     "type": "array"
+    },
+    "rounding": {
+     "enum": [
+      "check",
+      "line"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "rounding",
+    "rates",
+    "classes"
+   ],
+   "type": "object"
+  },
+  "TimerTimes": {
+   "properties": {
+    "late": {
+     "type": "integer"
+    },
+    "warn": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "warn",
+    "late"
+   ],
+   "type": "object"
+  }
+ }
+}
