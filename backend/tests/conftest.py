@@ -17,10 +17,12 @@ from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
 
-from . import answers, both, operations
+from . import answers, both, operations, refusals
 
 # Every answer a test is given is read against what its route declares (tests/answers.py).
 answers.watch()
+# Every refusal a test is given carries a word the hub lists (tests/refusals.py).
+refusals.watch()
 # Every operation a test stores is read against what its kind declares (tests/operations.py).
 operations.watch()
 
