@@ -418,10 +418,10 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       bad = true;
-      words = switch ((err.status, err.detail?['error'])) {
+      words = switch ((err.status, err.word)) {
         (409, _) => 'This hub has no key for Shipday. Nothing was sent.',
-        (404, 'unknown_staff') => 'The hub does not know who is signed in. Nothing was sent.',
-        (404, 'unknown_order') => 'The hub does not know that check. Nothing was sent.',
+        (404, Refusal.unknownStaff) => 'The hub does not know who is signed in. Nothing was sent.',
+        (404, Refusal.unknownOrder) => 'The hub does not know that check. Nothing was sent.',
         (404 || 405, _) => 'This hub is older than sending to Shipday. Update it first (sudo hubctl update).',
         (null, _) => 'The hub did not answer. Look at the list before trying again: it may have been sent.',
         _ => 'Nothing was sent: ${err.message}.',
@@ -586,9 +586,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       bad = true;
-      words = switch ((err.status, err.detail?['error'])) {
+      words = switch ((err.status, err.word)) {
         (409, _) => 'This hub has no key for Shipday. Nothing was changed.',
-        (404, 'unknown_staff') => 'The hub does not know who is signed in. Nothing was changed.',
+        (404, Refusal.unknownStaff) => 'The hub does not know who is signed in. Nothing was changed.',
         (404 || 405, _) => 'This hub only reads Shipday. Update it first (sudo hubctl update).',
         (null, _) => 'The hub did not answer. Look at the list before trying again: it may have been done.',
         _ => 'Nothing was changed: ${err.message}.',

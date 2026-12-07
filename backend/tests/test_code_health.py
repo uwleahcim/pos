@@ -37,7 +37,7 @@ LONG = {
     "backend/src/pos/orders/points.py": 1916,
     "apps/pos_app/lib/screens/order_details.dart": 1718,
     "backend/src/pos/menu/engine.py": 1666,
-    "apps/pos_app/lib/screens/texts_screen.dart": 1626,
+    "apps/pos_app/lib/screens/texts_screen.dart": 1619,
     "backend/src/pos/settings.py": 1591,
     "apps/pos_app/lib/screens/deliveries_screen.dart": 1562,
     "backend/src/pos/api/guests.py": 1517,

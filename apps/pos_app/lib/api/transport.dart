@@ -44,6 +44,14 @@ class ApiException implements Exception {
   /// line of text), or null when the answer had none: then it was not written by the backend's API (a
   /// proxy's page, another server at the address), whatever its status.
   final Object? said;
+
+  /// The one word the hub refused with (`detail.error`), where it said one. The words the app tells apart
+  /// have names ([Refusal]), and the hub lists every word it says (docs/refusals.md).
+  String? get word => switch (detail?['error']) {
+    final String word => word,
+    _ => null,
+  };
+
   @override
   String toString() => status == null ? message : '$message ($status)';
 }
@@ -570,7 +578,7 @@ abstract class PosTransport {
     try {
       final said = jsonDecode(response.body);
       final detail = said is Map ? said['detail'] : null;
-      return detail is Map && detail['error'] == 'read_only';
+      return detail is Map && detail['error'] == Refusal.readOnly;
     } on FormatException {
       return false; // a page that is not the hub's
     }

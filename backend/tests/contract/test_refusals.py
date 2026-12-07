@@ -5,14 +5,20 @@ The list is `pos/api/refusals.py`, and every refusal a test is given is read aga
 
 - every word the source writes beside `"error":` is listed, so a refusal no test happens to meet is listed
   too, and where the source says the status beside the word it is a status the list gives;
+- every word a part of the hub raises its own refusal with (`Refused("last_manager", ...)`), which a route
+  hands on as it came (`{"error": err.code}`), is listed as well, met by a test or not;
 - every listed word is written somewhere in the source, so the list names no word the hub cannot say;
 - the reading finds a word that is not listed and a status that is not, in each of the three places a word
   is said, and leaves alone an answer that says no word;
-- and a hub's refusals are read as any test is given them.
+- a hub's refusals are read as any test is given them;
+- and the list is written out for the app (`apps/pos_app/test/refusals.json`), which holds the words it
+  matches, and the refusals its pretend hub gives, to it.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import re
 from typing import Any
 
@@ -30,6 +36,12 @@ SOURCE = REPO / "backend" / "src" / "pos"
 THE_LIST = SOURCE / "api" / "refusals.py"
 WORD = re.compile(r'"error":\s*"([a-z_]+)"')
 RAISED = re.compile(r'HTTPException\(\s*(?:status_code=)?(\d{3}),\s*(?:detail=)?\{\s*"error":\s*"([a-z_]+)"')
+HANDED_ON = re.compile(r'\bRefused\(\s*"([a-z_]+)"')
+
+NEVER_SAID = {
+    "bad_span": "the waste report answers `bad_value` for it (pos/api/waste.py)",
+}
+"""Words a part of the hub raises its own refusal with that no route hands on, and what is answered instead."""
 
 
 def written() -> dict[str, str]:
@@ -62,10 +74,22 @@ def test_where_the_source_says_the_status_it_is_one_the_list_gives():
     assert other == [], "refusals raised with a status that REFUSALS does not give for the word"
 
 
+def test_every_word_a_part_of_the_hub_refuses_with_is_listed():
+    """About one word in three is not written beside `"error":`. The time clock, the waitlist, bookings,
+    notes, waste, texts and the staff list each raise a refusal of their own with its word
+    (`Refused("last_manager", ...)`), and their routes hand the word on as it came (`{"error": err.code}`).
+    A test that meets such a refusal holds its word and its status. Not every one is met, so the source is
+    read for them all: the first reading found eight that no test of a route had met."""
+    raised = {(word, name) for name, text in written().items() for word in HANDED_ON.findall(text)}
+    assert len(raised) > 60
+    unlisted = sorted((word, name) for word, name in raised if word not in REFUSALS and word not in NEVER_SAID)
+    assert unlisted == [], "words a part of the hub refuses with that REFUSALS does not list"
+    # what is said to be handed on by no route is still raised somewhere, and is not listed after all
+    assert {word for word, _ in raised} >= set(NEVER_SAID) and not set(NEVER_SAID) & set(REFUSALS)
+
+
 def test_every_listed_word_is_written_somewhere():
-    """About one word in three is not written beside `"error":` but handed there by what found the fault
-    (`{"error": err.code}`): those are held by the tests that meet them. But no word is listed that the
-    source does not write at all."""
+    """No word is listed that the source does not write at all."""
     everything = "\n".join(written().values())
     assert sorted(word for word in every_word() if f'"{word}"' not in everything) == []
 
@@ -159,3 +183,28 @@ def test_a_hubs_refusals_are_read_as_a_test_is_given_them(monkeypatch):
     assert "POST /orders/o1/ops refused with a word the hub does not list" in str(failed.value)
     assert "409 'newer_op': REFUSALS does not list the word" in str(failed.value)
     assert "pos/api/refusals.py" in str(failed.value)  # and what to do about it
+
+
+# --- the list, for the app --------------------------------------------------------------------------------
+
+FOR_THE_APP = REPO / "apps" / "pos_app" / "test" / "refusals.json"
+
+
+def for_the_app() -> dict[str, Any]:
+    """What the app's tests are given: the three lists as they are, each word with its statuses."""
+    return {
+        "refusals": {word: list(statuses) for word, statuses in REFUSALS.items()},
+        "refused_operations": sorted(REFUSED_OPERATIONS),
+        "at_the_door": {word: list(statuses) for word, statuses in AT_THE_DOOR.items()},
+    }
+
+
+def test_the_app_has_the_words_as_they_are_listed():
+    now = json.dumps(for_the_app(), indent=1, sort_keys=True, ensure_ascii=True) + "\n"
+    if os.environ.get("POS_ROUTES_WRITE"):
+        FOR_THE_APP.write_text(now, encoding="utf-8")
+    assert FOR_THE_APP.exists() and FOR_THE_APP.read_text(encoding="utf-8") == now, (
+        "apps/pos_app/test/refusals.json is not the words the hub lists. "
+        "POS_ROUTES_WRITE=1 pytest tests/contract/test_refusals.py writes it; then run the app's tests, "
+        "which say whether the app still matches words the hub says (apps/pos_app/test/refusals_test.dart)."
+    )

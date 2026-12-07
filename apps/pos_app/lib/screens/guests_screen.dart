@@ -184,7 +184,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
     } on ApiException catch (err) {
       if (!mounted) return;
       // a guest whose last visit of the year has just left it: the hub says so in its own words
-      final gone = err.status == 404 && err.detail?['error'] == 'no_guest';
+      final gone = err.status == 404 && err.word == Refusal.noGuest;
       setState(
         () => _detailErrors[phone] = gone
             ? (err.detail?['message'] as String?) ?? 'No visit from this number in the last year.'

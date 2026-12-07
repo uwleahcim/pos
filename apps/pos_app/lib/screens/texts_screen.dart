@@ -414,15 +414,8 @@ class _TextsScreenState extends State<TextsScreen> {
       _say(switch (err.message) {
         _ when err.unsure => tookTooLong(err, may: 'The text may still have been sent', again: 'sending')!,
         _ when err.status == null => 'The hub cannot be reached. The text was not sent: $kept.',
-        'stopped' => 'This customer answered STOP: no text goes to them until they text START.',
-        'no_service' => 'This hub has no Twilio account yet. A manager types it under Location › Keys and connections.',
-        'too_long' => 'That is too long for one text. Send it as two.',
-        'no_number' => 'That is not a number a text can go to.',
-        'no_way' => _noPictures,
-        'too_many' => 'That is more pictures than one text carries. Take one off and send it again.',
-        'too_big' => 'Those pictures are too big together for one text. Take one off and send it again.',
-        'bad_picture' => 'One of those is not a picture a text can carry. Take it off and send it again.',
-        _ => err.detail?['message'] as String? ?? 'The text was not sent (${err.message}).',
+        Refusal.noWay => _noPictures,
+        final word => textRefusal(word) ?? err.detail?['message'] as String? ?? 'The text was not sent ($word).',
       }, key: const ValueKey('text-not-sent'));
       unawaited(_reader.now());
     } finally {

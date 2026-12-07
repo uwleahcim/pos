@@ -669,7 +669,7 @@ void main() {
     testWidgets('while the hub does not answer, a tap asks again', (tester) async {
       final (t, _) = await pumpTexts(
         tester,
-        hub: carrying(['text/vcard'], and: (hub) => hub.textCardRefusals['t1/0'] = (500, 'broken', 'broken')),
+        hub: carrying(['text/vcard'], and: (hub) => hub.textCardRefusals['t1/0'] = (500, '', 'Internal Server Error')),
       );
       await tapKey(tester, 'text-thread:$pat');
       expect(find.text('A contact. The hub did not answer. Tap to try again.'), findsOneWidget);

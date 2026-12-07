@@ -257,7 +257,7 @@ class Outbox extends ChangeNotifier {
           _again(const Duration(seconds: 3));
           return;
         }
-        final ahead = status == 422 && err.detail?['error'] == 'clock_drift';
+        final ahead = status == 422 && err.word == Refusal.clockDrift;
         if (ahead && !stampedAgain) {
           // Stamped further ahead than the backend takes: this device's clock was wrong when they were
           // rung in. The answer said the backend's time, so they are stamped again by it, once.

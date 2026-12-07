@@ -132,7 +132,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
       if (_expired(err)) return;
-      if (err.status == 404 && err.detail?['error'] != 'unknown_staff') {
+      if (err.status == 404 && err.word != Refusal.unknownStaff) {
         setState(() => _old = true);
         return;
       }

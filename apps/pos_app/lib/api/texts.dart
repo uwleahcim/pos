@@ -131,7 +131,7 @@ mixin _TextsApi on PosTransport {
       if (response.statusCode >= 400) {
         final refused = _refused(response);
         // busy with other files: that passes, so whoever asks may ask again
-        final busy = refused.detail?['error'] == 'busy';
+        final busy = refused.word == Refusal.busy;
         return TextCard.unread(refused.detail?['message'] as String? ?? '', busy);
       }
       final decoded = jsonDecode(utf8.decode(response.bodyBytes));
