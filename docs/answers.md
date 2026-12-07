@@ -50,7 +50,9 @@ Not everything in an answer is the hub's own. An order's `fields` and a dish's `
 wrote, and the hub passes them on: it checks who may write and what a dish costs, not the kind of every
 value. Both are declared all the same, as the hub's own writers and this repository's app write them:
 `fields` field by field (`OrderFields`, held to `ORDER_FIELDS` by a test), and `request` as the menu reads it
-(`DishRequest`), because the app opens a dish's choices again from it and counts on its shape.
+(`DishRequest`), because the app opens a dish's choices again from it and counts on its shape. Since the
+door a screen can write no value of another kind, and what a log from before it holds of one is left out as
+the order is answered ([A log from before the door](operations.md#a-log-from-before-the-door)).
 
 ## Declaring a call's answer
 

@@ -18,7 +18,8 @@ against its declaration as in any other test (`tests/answers.py`, `tests/operati
 raises fails the test that called it.
 
 The last section is about a log that holds such an operation already, written before there was a door: the
-replay passes over what it cannot read (`pos.sync.oplog.apply`), so the order still reads.
+replay passes over what it cannot read (`pos.sync.oplog.apply`), so the order still reads. What a screen
+is then answered of it is in `test_old_logs.py`.
 """
 
 from __future__ import annotations
