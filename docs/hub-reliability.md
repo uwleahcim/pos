@@ -100,8 +100,9 @@ Shipday's round, the look at the PBX's recordings, and the printers' second chan
 it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
 started again. As the hub stops (`lifespan` in `pos.api.app`):
 
-1. the screens' streams end; the watchers of keys and staff are cancelled and waited for, so none is
-   still on its way to the PBX watcher; then the PBX watcher stops;
+1. the screens' streams end; the watchers of keys and staff, and the look for what is still owed for a
+   stored step (`after-a-step.md`), are cancelled and waited for, so none is still on its way to the PBX
+   watcher; then the PBX watcher stops;
 2. the five loops and the screens' change feed are told together, and each is waited for (the feed's
    look at the database is on a thread, and is over before the database is given up). With the printers'
    second chance the printers' lines are told too (`Lines.stop`): none is started any more, each ends after

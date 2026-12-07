@@ -1119,6 +1119,38 @@ class Views:
                 self._kept.popitem(last=False)
 
 
+@dataclass(frozen=True)
+class Owed:
+    """A batch the log took, and what the hub still owes for it (docs/after-a-step.md).
+
+    A step is stored first and followed after: its tickets are made, its customer is texted. What follows is
+    written down with the batch, in the same step of the database, and struck out once it is done
+    (`OpStore.settled`). A batch still written down a while later was left by a call that failed or a hub
+    that stopped in between, and whoever finds it does what is left (`OpStore.take_up`).
+
+    `batch` is the id of the first operation of it that was new, `op_ids` all that were new, in the order
+    they were stored, `orders` the orders they are of, `parts` what follows (the caller's own words for it),
+    `at_ms` when it was stored by the store's clock, and `tries` how often it has been taken up since."""
+
+    batch: str
+    op_ids: tuple[str, ...]
+    orders: tuple[str, ...]
+    parts: tuple[str, ...]
+    at_ms: int
+    tries: int = 0
+
+
+def owed_for(accepted: Sequence[Op], owes: Sequence[str], now_ms: int) -> Owed:
+    """What is written down for the operations of a batch that were new."""
+    return Owed(
+        batch=accepted[0].op_id,
+        op_ids=tuple(op.op_id for op in accepted),
+        orders=tuple(dict.fromkeys(op.order_id for op in accepted)),
+        parts=tuple(owes),
+        at_ms=now_ms,
+    )
+
+
 class OpStore:
     """An append-only store of operations with a cursor, so peers can pull what they have not seen, and an
     index of its orders (`index`, `entry`) with their replays kept until they change (`view`, `views`), so
@@ -1133,6 +1165,8 @@ class OpStore:
         self._views = Views()
         self._physical = physical or (lambda: int(time.time() * 1000))
         self._lock = threading.RLock()  # one writer at a time, and no reader of the index in between
+        self._owed: dict[str, Owed] = {}  # what is still owed, by batch, in the order the batches were stored
+        self._tried: dict[str, int] = {}  # batch -> when it was last taken up
 
     @property
     def cursor(self) -> int:
@@ -1148,10 +1182,13 @@ class OpStore:
     def __len__(self) -> int:
         return len(self._ops)
 
-    def append(self, ops: Iterable[Op]) -> list[Op]:
+    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
         """Store new operations; duplicates are ignored. Returns the ones that were new. All of a batch or
         none of it, as in PostgreSQL: every operation is looked at before the first is stored, so a batch
-        that is refused for its last operation leaves nothing behind for the screen's next try to trip on."""
+        that is refused for its last operation leaves nothing behind for the screen's next try to trip on.
+
+        `owes` is what the caller will do for the ones that were new (`Owed.parts`): it is written down with
+        them, and stays so until the caller says it is done (`settled`)."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
@@ -1173,7 +1210,35 @@ class OpStore:
                 self._by_order.setdefault(op.order_id, []).append(op)
                 self._versions[op.order_id] = (len(self._ops), op.op_id)
                 accepted.append(op)
+            if accepted and owes:
+                self._owed[accepted[0].op_id] = owed_for(accepted, owes, now)
         return accepted
+
+    def settled(self, batch: str) -> None:
+        """What was owed for a batch is done: it is struck out. Nothing for one that is not written down."""
+        with self._lock:
+            self._owed.pop(batch, None)
+            self._tried.pop(batch, None)
+
+    def owed(self, older_ms: int = 0) -> list[Owed]:
+        """The batches something is still owed for, stored at least `older_ms` ago, oldest first."""
+        before = self._physical() - older_ms
+        with self._lock:
+            return [owed for owed in self._owed.values() if owed.at_ms <= before]
+
+    def take_up(self, batch: str, idle_ms: int) -> Owed | None:
+        """Takes a batch up to do what is owed for it: counted as one more try, and nobody else's for
+        `idle_ms`. None when it is settled, or was taken up less than `idle_ms` ago (by another look, or by
+        this one a moment ago)."""
+        now = self._physical()
+        with self._lock:
+            owed = self._owed.get(batch)
+            tried = self._tried.get(batch)
+            if owed is None or (tried is not None and now - tried < idle_ms):
+                return None
+            owed = self._owed[batch] = replace(owed, tries=owed.tries + 1)
+            self._tried[batch] = now
+            return owed
 
     def since(self, cursor: int, limit: int | None = None) -> list[Op]:
         end = None if limit is None else cursor + limit

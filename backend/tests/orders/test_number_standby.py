@@ -8,7 +8,7 @@ database to the other hub and has it back."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 
 from pos.orders.numbers import OrderNumbers
 from pos.sync.hlc import HLC
@@ -28,10 +28,10 @@ class Shared(OpStore):
 
     role = "primary"
 
-    def append(self, ops: Iterable[Op]) -> list[Op]:
+    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
         if self.role != "primary":
             raise ReadOnlyError("standby database")
-        return super().append(ops)
+        return super().append(ops, owes)
 
     def the_other_hub_numbers(self, *numbers: int, at: int = T0) -> None:
         """Orders the hub in charge took meanwhile, as they reach this one."""
@@ -80,7 +80,7 @@ def test_an_online_order_refused_by_a_standby_does_not_keep_the_count_either():
     assert hub.order(301)["fields"]["order_no"] == 1
     real = hub.store.append
 
-    def standby(ops: Iterable[Op]) -> list[Op]:
+    def standby(ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
         raise ReadOnlyError("standby database")
 
     hub.store.append = standby  # type: ignore[method-assign]

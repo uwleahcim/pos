@@ -34,7 +34,9 @@ from .oplog import (
     Op,
     OrderEntry,
     OrderState,
+    Owed,
     Views,
+    owed_for,
     replay,
 )
 
@@ -65,8 +67,15 @@ _COLUMNS = "op_id, order_id, hlc_wall, hlc_counter, hlc_node, device, kind, data
 the database has the column (`PgOpStore._columns`)."""
 
 _LOOK_AGAIN = 30.0
-"""Seconds between two looks for the column `v` on a database that did not have it: a standby whose primary
-has not been updated yet gets it from there, in its own time."""
+"""Seconds between two looks for the column `v`, or for the table `ops_owed`, on a database that did not
+have it: a standby whose primary has not been updated yet gets it from there, in its own time."""
+
+_OWED = "batch, op_ids, orders, parts, at_ms, tries"
+
+
+def _row_to_owed(row: tuple[Any, ...]) -> Owed:
+    batch, op_ids, orders, parts, at_ms, tries = row
+    return Owed(str(batch), tuple(op_ids), tuple(orders), tuple(parts), int(at_ms), int(tries))
 
 
 def _row_to_op(row: tuple[Any, ...]) -> Op:
@@ -88,6 +97,8 @@ class PgOpStore:
         self._indexed = False  # the orders table is there and level with the log
         self._versioned = False  # the log has the column `v` (migration 7)
         self._looked = float("-inf")  # when it was last looked for, by the monotonic clock
+        self._owing = False  # the database has the table `ops_owed` (migration 8)
+        self._looked_owed = float("-inf")  # when that was last looked for
         if self.role == "primary":
             self._ensure_index()
 
@@ -125,6 +136,17 @@ class PgOpStore:
         self._versioned, self._looked = found is not None, time.monotonic()
         return self._versioned
 
+    def _has_owed(self, conn: Any) -> bool:
+        """Whether the database has the table of what is still owed for a batch (`ops_owed`, migration 8). A
+        database promoted before that step reached it has none: nothing is written down there, and what
+        follows a batch is done by the call that stored it or not at all, as it was before the step. Looked
+        for as the column `v` is (`_has_versions`), on the connection the caller holds."""
+        if self._owing or time.monotonic() - self._looked_owed < _LOOK_AGAIN:
+            return self._owing
+        found = conn.execute("SELECT to_regclass(current_schema() || '.ops_owed')").fetchone()
+        self._owing, self._looked_owed = bool(found and found[0] is not None), time.monotonic()
+        return self._owing
+
     def _columns(self, conn: Any = None) -> str:
         """What a read of the log asks for: an operation's columns and its version, 1 where the log keeps none."""
         return f"{_COLUMNS}, v" if self._has_versions(conn) else f"{_COLUMNS}, 1"
@@ -146,8 +168,10 @@ class PgOpStore:
     def __len__(self) -> int:
         return self.cursor
 
-    def append(self, ops: Iterable[Op]) -> list[Op]:
-        """Store new operations; duplicates are ignored. Returns the ones that were new."""
+    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
+        """Store new operations; duplicates are ignored. Returns the ones that were new. What the caller
+        `owes` for them is written down in the same transaction (`Owed`): there is no moment at which the
+        log has the batch and nothing says what is still to follow it."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
@@ -165,9 +189,55 @@ class PgOpStore:
                 self._ensure_index()  # a standby promoted since this hub started: the index is its to keep now
             with self._pool.connection() as conn, conn.transaction():
                 self._insert(conn, batch, accepted)
+                if accepted and owes and self._has_owed(conn):
+                    owed = owed_for(accepted, owes, now)
+                    conn.execute(
+                        f"INSERT INTO ops_owed ({_OWED}) VALUES (%s, %s, %s, %s, %s, 0) ON CONFLICT (batch) DO NOTHING",
+                        (owed.batch, Jsonb(list(owed.op_ids)), Jsonb(list(owed.orders)), Jsonb(list(owed.parts)), now),
+                    )
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("standby database") from err
         return accepted
+
+    def settled(self, batch: str) -> None:
+        """What was owed for a batch is done: it is struck out. Nothing for one that is not written down.
+        A database that cannot be written right now leaves it written down, and that is said in the log: the
+        batch is taken up again later, and what was done for it already is not done twice (`Owed`)."""
+        try:
+            with self._pool.connection() as conn:
+                conn.execute("DELETE FROM ops_owed WHERE batch = %s", (batch,))
+        except errors.UndefinedTable:
+            return  # a database the step has not reached: nothing was written down
+        except (errors.ReadOnlySqlTransaction, errors.OperationalError) as err:
+            log.warning("what was owed for a batch is done and could not be struck out (%s)", type(err).__name__)
+
+    def owed(self, older_ms: int = 0) -> list[Owed]:
+        """The batches something is still owed for, stored at least `older_ms` ago, oldest first."""
+        before = self._physical() - older_ms
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(
+                    f"SELECT {_OWED} FROM ops_owed WHERE at_ms <= %s ORDER BY at_ms, batch", (before,)
+                ).fetchall()
+        except errors.UndefinedTable:
+            return []  # a database the step has not reached
+        return [_row_to_owed(row) for row in rows]
+
+    def take_up(self, batch: str, idle_ms: int) -> Owed | None:
+        """Takes a batch up to do what is owed for it: counted as one more try, and nobody else's for
+        `idle_ms`. None when it is settled, or was taken up less than `idle_ms` ago (by another look, here
+        or on another program), and on a standby, which takes nothing up: the hub in charge does."""
+        now = self._physical()
+        try:
+            with self._pool.connection() as conn:
+                row = conn.execute(
+                    f"UPDATE ops_owed SET tries = tries + 1, tried_ms = %s WHERE batch = %s "
+                    f"AND (tried_ms IS NULL OR tried_ms <= %s) RETURNING {_OWED}",
+                    (now, batch, now - idle_ms),
+                ).fetchone()
+        except (errors.UndefinedTable, errors.ReadOnlySqlTransaction):
+            return None
+        return None if row is None else _row_to_owed(row)
 
     def _insert(self, conn: Any, batch: list[Op], accepted: list[Op]) -> None:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))

@@ -78,12 +78,13 @@ import logging
 from typing import TYPE_CHECKING, Annotated, Any, Protocol
 from urllib.parse import parse_qsl
 
+import psycopg
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from .. import localtime
+from .. import db, localtime
 from ..identity.powers import holds
 from ..identity.staff import Staff
 from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same, signed
@@ -331,8 +332,8 @@ def add_texts(app: FastAPI) -> None:
     def keep(under: str, n: int, kind: str, data: bytes) -> None:
         try:
             texts().store.keep_picture(under, n, kind, data, hub.store.now_ms())
-        except Exception:  # noqa: BLE001 - a standby keeps nothing: the picture is shown all the same
-            pass
+        except (ReadOnlyError, psycopg.Error, db.Closed):
+            pass  # a standby keeps nothing, nor a database that is away: the picture is shown all the same
 
     def carried(text_id: str, n: int) -> tuple[Text, str]:
         """A text and what its file number `n` is kept under: 404 where there is no such file."""

@@ -849,7 +849,7 @@ def test_a_hub_that_stands_by_takes_no_tap():
     c, _ = hub(to_go(), settings=tapping())
     says(c, "mac1", "o1")
 
-    def standby(ops):
+    def standby(ops, owes=()):
         raise ReadOnlyError("this database is a standby")
 
     c.app.state.store.append = standby

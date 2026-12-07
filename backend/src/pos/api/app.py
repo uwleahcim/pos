@@ -152,6 +152,7 @@ from .notes import add_shift_notes
 from .online import add_online_orders
 from .ops import add_order_log, number_orders
 from .orders import _NO_LATER, Dues, add_orders
+from .owed import watch_owed
 from .phones import add_phones
 from .photos import add_photos
 from .prep import add_prep
@@ -339,14 +340,15 @@ def create_app(
         the orders to try again); the push relay's connection to Apple closes with the API; the screens'
         streams end when the server is told to stop, so it can.
 
-        What runs beside the API ends with it (`_end`, `_ended`): the three watchers (of the keys, the push
-        door and the staff) are told to end and waited for; the five loops (the asking for texts, the online
-        orders' round, Shipday's round, the look at the call recordings, the printers' second chance) and
-        the screens' feed are told to stop together and each is waited for a moment, so that none runs into
-        a database the hub has let go of; then the connections the hub opened to the services it asks are
-        closed, and last its hold on the database. One part that will not end is written to the log, and
-        the rest is stopped all the same. What the hub was handed (a test's, another program's) is stopped
-        with it and left open for whoever handed it in."""
+        What runs beside the API ends with it (`_end`, `_ended`): the four watchers (of the keys, the push
+        door, the staff, and of what is still owed for a stored step) are told to end and waited for; the
+        five loops (the asking for texts, the online orders' round, Shipday's round, the look at the call
+        recordings, the printers' second chance) and the screens' feed are told to stop together and each
+        is waited for a moment, so that none runs into a database the hub has let go of; then the
+        connections the hub opened to the services it asks are closed, and last its hold on the database.
+        One part that will not end is written to the log, and the rest is stopped all the same. What the
+        hub was handed (a test's, another program's) is stopped with it and left open for whoever handed
+        it in."""
         app.state.feed.open()  # a hub that stopped and serves again tells its screens again
         pbx: AmiWatcher | None = app.state.watcher
         if pbx is not None:
@@ -391,12 +393,15 @@ def create_app(
         hearing = asyncio.create_task(watch_door(app)) if online is None else None
         # So is a change of the staff: made on the other hub, or a PIN set with `hubctl staff pin`.
         watching_staff = asyncio.create_task(watch_staff(app)) if staff is None and staff_list is None else None
+        # What a call that failed, or this hub when it last stopped, left undone for a step the log has: the
+        # tickets above all. Looked for now and every few seconds (pos.api.owed, docs/after-a-step.md).
+        settling = asyncio.create_task(watch_owed(app)) if store is None else None
         unhook = end_on_stop(app.state.feed)
         try:
             yield
         finally:
             unhook()
-            told = [task for task in (watching, hearing, watching_staff) if task is not None]
+            told = [task for task in (watching, hearing, watching_staff, settling) if task is not None]
             for task in told:
                 task.cancel()
             # Over, and not only told, before anything else is stopped. (A read of the database one of them
