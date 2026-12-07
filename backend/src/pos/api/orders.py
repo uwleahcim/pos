@@ -35,6 +35,7 @@ from .answers.check import Check
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
 from .guests import names_by_check
+from .old_logs import check_answer, order_answer
 from .ops import sellable
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ def listed(state: OrderState) -> dict[str, Any]:
     """An order as a list of orders needs it: the snapshot without what each line was configured as and
     priced at, which is nine tenths of it and which only the order's own screen reads; and `opened_ms`, when
     it was opened (wall-clock ms), which a list of older checks is read by."""
-    snapshot = state.snapshot()
+    snapshot = order_answer(state)
     snapshot["lines"] = {
         line_id: {k: v for k, v in line.items() if k not in _LIST_LEAVES_OUT}
         for line_id, line in snapshot["lines"].items()
@@ -151,7 +152,7 @@ def add_orders(app: FastAPI) -> None:
                 entries += [entry for entry in store.index(status="open") if entry.order_id not in recent]
         states = sorted(store.views(entries), key=lambda state: state.last or _NEVER, reverse=True)
         if not brief:
-            return polled({"orders": [state.snapshot() for state in states], "cursor": store.cursor})
+            return polled({"orders": [order_answer(state) for state in states], "cursor": store.cursor})
         # whose table it is, where the host seated a party from the book or the waitlist: read, not kept
         named = names_by_check(hub, (state.order_id for state in states))
         orders = []
@@ -192,7 +193,7 @@ def add_orders(app: FastAPI) -> None:
         store: OpStore | PgOpStore = hub.store
         day = hub.today()
         state = last_order(store, phone, day=day)
-        order = None if state is None else state.snapshot()
+        order = None if state is None else order_answer(state)
         return {"phone": phone_digits(phone), "day": day.isoformat(), "order": order}
 
     @app.get("/orders/{order_id}", responses=gives(Order))
@@ -207,7 +208,7 @@ def add_orders(app: FastAPI) -> None:
             raise HTTPException(404, "no such order")
         printing: PrintService = hub.printing
         words = kitchen_words(state, skips=printing.skips, station_names=printing.station_names())
-        return polled(with_kitchen(state.snapshot(), words))
+        return polled(with_kitchen(order_answer(state), words))
 
     @app.get("/orders/{order_id}/again")
     def read_same_again(order_id: str) -> dict[str, Any]:
@@ -234,4 +235,4 @@ def add_orders(app: FastAPI) -> None:
         # order (pos.orders.bags), so a screen may put dishes in them; `on_hold`: it keeps a dish on hold
         # back from a fire (pos.orders.on_hold), so a screen may offer to hold one
         said = {"moves": True, "exempts": True, "bags": True, "on_hold": True}
-        return polled({**check_for(state, hub.taxes, hub.pricing), **said})
+        return polled({**check_answer(check_for(state, hub.taxes, hub.pricing)), **said})

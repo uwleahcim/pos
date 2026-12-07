@@ -13,8 +13,9 @@ description is held to the truth where that costs nothing: every answer the hub 
 read against what its route declares, and may hold nothing more, nothing less and nothing of another kind
 (`tests/answers.py`, on for every test from `tests/conftest.py`).
 
-The types here describe; no code builds an answer from them. A module for each part of the restaurant
-(`check.py`, `appended.py`), and here what several of them say the same way.
+The types here describe; no code builds an answer from them. One module reads them: an order from a log
+older than the door is answered by the kind `OrderFields` gives each field (`pos.api.old_logs`). A module
+for each part of the restaurant (`check.py`, `appended.py`), and here what several of them say the same way.
 """
 
 from __future__ import annotations

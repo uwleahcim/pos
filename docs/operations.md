@@ -102,6 +102,48 @@ Measured when this was written, before the door and after: of 2,070 such operati
 were stored as they came and 12 raised; now none does either. Of 2,022 put straight into a log, 54 stopped
 the replay; now none.
 
+## A log from before the door
+
+The door reads what a screen sends from now on. A log written before it, or by another build, may hold an
+operation with a value of another kind: a note that is a number, a table that is a list. The replay never
+failed on one. But it copies some of them into the order as they came, and the order's answer and its check
+passed them on. The answer was then not what it declares, and a screen might not read it.
+
+The order as the hub holds it is left as it is. The hub goes by what is there, odd or not: a delivery whose
+word of having been sent to Shipday nobody can read is still not sent a second time, and an order promised
+for no time that can be read is still one somebody named a time for. Having the replay leave such a value
+out was tried first, and the tests that hold those two failed (`tests/shipday/test_send.py`,
+`tests/printing/test_restaurants_clock.py`).
+
+So what a screen is answered is made to fit on the way out (`backend/src/pos/api/old_logs.py`), in the
+order's answer (`GET /orders/{id}`, both lists of `GET /orders`, `GET /orders/last`) and in its check:
+
+- **A field of the order** is answered only if it is of the kind its declaration says (`OrderFields`):
+  words, a whole number, yes or no, a thing with keys of its own, and nothing where the field may be
+  cleared that way. A field of another kind is left out, as a field nothing wrote is. A number with a
+  fraction is no whole number, and `true` is no number. The kinds are read off the declaration itself when
+  the hub starts, so there is no second list to keep.
+- **A dish's note** that is no words is answered as no note, and what was asked of a dish (`request`) that
+  is no thing as nothing.
+- **A void's reason** that is no words is answered as none. **Who approved** a void, a discount or a
+  charge is answered only as a staff id and a name in words. Anything else is nobody.
+- **A payment says its amount to the cent on the check.** "7" in the log is "7.00" there, and what is no
+  amount is "0.00". The check adds up as it always did.
+
+Nothing is refused, nothing in the log is rewritten, and no rule, ticket or report reads anything other
+than it did.
+
+A thing with keys of its own is not read inside. A split that names no way to split, or what Shipday said
+with a key missing, is passed on as it came. An older hub may have written less under the same key, and
+dropping the whole of it would lose what it did say.
+
+Measured before and after, with each of ten odd values under each key a kind declares, put straight into
+a log, once stamped after the order's own operations and once before them: of 4,042 such operations, 1,268
+showed in the order's answer or its check as something those do not declare. Now 76 do, and each is a
+thing that is empty or holds something odd inside. `backend/tests/contract/test_old_logs.py` reads both
+answers against their declarations for every one of them, and holds that answering leaves the order as the
+hub holds it untouched.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -152,12 +194,14 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
 
 ## What this does not do yet
 
-- **A log from before the door may hold a value of another kind**, and some answers carry it on as it is:
-  a note that is a number, a table that is a list. The replay does not fail on it, and the order, its
-  check, the list of orders and the floor answer; but the order's answer is then not what it declares, and
-  a screen may not read it. Of the 2,022 odd operations put straight into a log, 644 show in an answer this
-  way. The app in this repository writes none of them (its tests hold it to the declarations), so a log
-  has one only if another build wrote it.
+- **A thing in a log from before the door is not read inside** ("A log from before the door"). One that
+  is empty, or holds a value of another kind under one of its own keys, is passed on as it came, and the
+  order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
+  app in this repository writes none of them (its tests hold it to the declarations), so a log has one
+  only if another build wrote it.
+- **Only the order's answer and its check are fitted.** The kitchen's screens, the floor and the reports
+  build their own answers from the same order, and may still pass on a value of another kind from such a
+  log. No test puts every odd value in front of each of them.
 - **What the hub writes itself comes through no door**: an order from the website, a tip from the guest's
   display, a driver's word from the delivery service. Those are built by the hub from what it has already
   read, and the tests hold what they store.
