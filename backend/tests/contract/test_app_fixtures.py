@@ -3,9 +3,10 @@ API contract: held by hand").
 
 The app's screen tests read a pretend hub's answers from `apps/pos_app/test/fixtures/*.json`: a check, the
 floor, the menu and two dishes. They were written by hand, and nothing held them to the hub: `routes.txt`
-holds what each call takes, and no call says in `/openapi.json` what it gives (every handler answers with
-a plain dict). So a field the hub renamed kept its old name in the fixture, the app's tests went on
-passing against it, and the screen showed a blank on a tablet.
+held what each call takes, and no call said what it gives. So a field the hub renamed kept its old name in
+the fixture, the app's tests went on passing against it, and the screen showed a blank on a tablet. (The
+five calls declare their answers now, `pos/api/answers/`: that holds the hub to what it says it gives, and
+this test holds the app's fixtures to what the hub gives.)
 
 Here a hub with the restaurant's menu is asked each of those calls, and every field a fixture has must be
 in the hub's answer, as the same kind of thing (a string, a number, a list, ...). The hub may say more than

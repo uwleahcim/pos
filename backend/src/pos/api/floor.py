@@ -29,6 +29,8 @@ from ..settings import SettingStore
 from ..sync.oplog import OpStore
 from ..sync.pgstore import ReadOnlyError
 from ..timeclock import TimeClock
+from .answers import gives
+from .answers.floor import Floor
 from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
 from .guests import seated_by_check
@@ -97,7 +99,7 @@ def add_floor(app: FastAPI) -> None:
     """`GET /floor`, `POST /floor/turn`, and `GET`, `PUT` and `DELETE /settings/floor_plan`."""
     hub: Needs = app.state
 
-    @app.get("/floor")
+    @app.get("/floor", responses=gives(Floor))
     def read_floor() -> Response:
         """The floor plan with the open checks on each table, for the floor map. Each check says what its table
         is waiting on and since when (`timer`: a stage and `since_ms`, from the order log), and `timers` holds

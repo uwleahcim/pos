@@ -32,7 +32,7 @@ GET    /events/photos  200  list_photos  f5a935a74ce5
 POST   /events/photos  202  put_photo  4761113170e6
 GET    /events/photos/{photo_id}  200  get_photo  2b4c6d399724
 GET    /faces/status  200  face_status  83621a0077ce
-GET    /floor  200  read_floor  6a7367a49ec3
+GET    /floor  200  read_floor  638e05ca9bb6
 POST   /floor/turn  200  say_turn  def2fca48cf6
 GET    /guest-display  200  read_guest_display  22d5412bde2e
 GET    /guest-display/displays  200  read_displays  0a58e2f30291
@@ -63,12 +63,12 @@ GET    /logbook  200  read_log  ad43a86c0508
 POST   /logbook  200  write_entry  6709f88ac6e6
 POST   /logbook/{entry_id}/strike  200  strike_entry  43c6d4887214
 GET    /maps/status  200  maps_status  f72eb1387419
-GET    /menu  200  read_menu  0da51a34c52c
+GET    /menu  200  read_menu  2643ff0b3a74
 GET    /menu/86  200  eighty_sixed  ba13a7b3ec0c
 POST   /menu/86  200  set_86  5b93e1471e4d
 GET    /menu/allergens  200  read_allergens  644c5a61b98f
 GET    /menu/items  200  read_items  d50e81b134dc
-GET    /menu/items/{item_id}  200  read_item  3c28cd4dc8ae
+GET    /menu/items/{item_id}  200  read_item  d18f9d9c6244
 POST   /menu/price  200  price_line  e1de045565ea
 GET    /menu/revision  200  menu_revision  e1078260303f
 GET    /menu/search  200  search_menu  3eeaa9cf1841

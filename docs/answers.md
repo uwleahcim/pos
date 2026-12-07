@@ -34,12 +34,17 @@ So a call now says what it answers, one call after another.
   is not added to it: it declares its answer. A call that now declares is taken off
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
-Declared today, the answers every screen that takes an order reads:
+Declared today, the answers a screen reads while it takes an order:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
 - the order as its log replays it (`GET /orders/{order_id}`, the order in `GET /orders/last`, and each order
-  of `GET /orders`, whole or `brief`).
+  of `GET /orders`, whole or `brief`);
+- the floor with the open checks on each table (`GET /floor`);
+- the menus open now (`GET /menu`) and a dish with the choices it asks for (`GET /menu/items/{item_id}`).
+
+With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
+declared one.
 
 Not everything in an answer is the hub's own. An order's `fields` and a dish's `request` are what a screen
 wrote, and the hub passes them on: it checks who may write and what a dish costs, not the kind of every
