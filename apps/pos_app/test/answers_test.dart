@@ -22,6 +22,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/floor.dart';
+import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/menu.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
@@ -34,6 +35,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Check': Check.fromJson,
   'Dish': ItemDetail.fromJson,
   'Floor': FloorPlan.fromJson,
+  'FoodCostKept': FoodCostAim.fromJson,
   'ListedOrder': Order.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
@@ -51,6 +53,10 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/check': ['Check'],
   'POST /orders/{order_id}/ops': ['Appended'],
+  'GET /settings/food_cost': ['FoodCostKept'],
+  'PUT /settings/food_cost': ['FoodCostKept'],
+  'PUT /settings/food_cost/category': ['FoodCostKept'],
+  'PUT /settings/food_cost/dish': ['FoodCostKept'],
 };
 
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is

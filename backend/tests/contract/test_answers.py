@@ -39,6 +39,7 @@ from ..answers import READ, wrong
 from ..conftest import T0
 from ..hub.rig import REPO
 from ..orders.test_adjustments import payload
+from ..orders.test_cost_per_dish import hub as costed
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
 from ..orders.test_menu_orders import GTC_QUART, client
@@ -282,6 +283,20 @@ def the_floor() -> None:
     assert "ready" not in check  # the kitchen marked nothing made
 
 
+def the_food_cost() -> None:
+    """The four calls that say what food cost is aimed for: Location's page reads and writes all of it, and
+    Dishes sold gives one category or one dish its own. Each answers all that is kept."""
+    h = costed()
+    manager = h.manager()
+    asked = {"aim_percent": 30, "categories": {"beer": 22}, "dishes": {"DRAFT": 45}}
+    assert h.c.put("/settings/food_cost", json=asked, headers=manager).json() == asked
+    one = h.c.put("/settings/food_cost/category", json={"category": "sides", "aim_percent": 28}, headers=manager)
+    assert one.json() == asked | {"categories": {"beer": 22, "sides": 28}}
+    dish = h.c.put("/settings/food_cost/dish", json={"dish": "WINGS", "aim_percent": 40}, headers=manager)
+    assert dish.json() == one.json() | {"dishes": {"DRAFT": 45, "WINGS": 40}}
+    assert h.c.get("/settings/food_cost", headers=manager).json() == dish.json()
+
+
 def the_menu() -> None:
     answer = client().get("/menu").json()
     (dinner,) = answer["menus"]
@@ -326,6 +341,10 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
+    "GET /settings/food_cost": the_food_cost,
+    "PUT /settings/food_cost": the_food_cost,
+    "PUT /settings/food_cost/category": the_food_cost,
+    "PUT /settings/food_cost/dish": the_food_cost,
 }
 """For each call that declares its answer, a function that asks for it with a good deal in it."""
 

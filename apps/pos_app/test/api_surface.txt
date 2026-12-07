@@ -295,6 +295,7 @@ PosApi.salesSheet: Future<SalesSheet> salesSheet(String token, {String? from, St
 PosApi.saveAddressList: Future<AddressListSetting> saveAddressList(String token, AddressListSetting setting)
 PosApi.saveBagQuestion: Future<BagQuestion> saveBagQuestion(String token, BagQuestion question)
 PosApi.saveBillSettings: Future<BillSettings> saveBillSettings(String token, {required String? printer, List<String>? header, required List<String> footer})
+PosApi.saveCategoryFoodCost: Future<FoodCostAim> saveCategoryFoodCost(String token, String category, int? percent)
 PosApi.saveClockSetting: Future<ClockSetting> saveClockSetting(String token, ClockSetting setting)
 PosApi.saveContests: Future<ContestList> saveContests(String token, List<Contest> contests)
 PosApi.saveCoursing: Future<Coursing> saveCoursing(String token, Coursing coursing)

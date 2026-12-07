@@ -130,7 +130,10 @@ for**, `food-cost-aim.md`), the screen marks what is over it in the days you pic
 - **A category with a number of its own** (Location › **Food cost for each category**): its dishes are
   held to that number and say it ("over your 15%"), the others to the restaurant's. The button then reads
   **Over the aim**, the top names no one number, and the line over the list says "5 over the aim", or
-  the number of the category you picked with the filter ("1 over your 15%").
+  the number of the category you picked with the filter ("1 over your 15%"). The number is typed from
+  here as well (since 7 December 2026): pick the category with the button of the categories, then **Its
+  own food cost** over the list, beside **Food cost week after week**. It asks for a manager's PIN, as a
+  dish's button does (`food-cost-aim.md`, "A category's number from Dishes sold").
 - **A dish with a number of its own** (the same page, under its category: `food-cost-aim.md`, "A dish's
   own"): the dish and its sizes are held to that number before its category's. Over it, the mark says the
   number ("over your 45%"). Within it, the dish says "aims for 85%" at the end of its line under Push or

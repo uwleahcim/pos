@@ -7,7 +7,11 @@
   "GET /orders/last": "LastOrder",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
-  "POST /orders/{order_id}/ops": "Appended"
+  "GET /settings/food_cost": "FoodCostKept",
+  "POST /orders/{order_id}/ops": "Appended",
+  "PUT /settings/food_cost": "FoodCostKept",
+  "PUT /settings/food_cost/category": "FoodCostKept",
+  "PUT /settings/food_cost/dish": "FoodCostKept"
  },
  "schemas": {
   "Appended": {
@@ -1174,6 +1178,38 @@
     "shape",
     "rotation",
     "kind"
+   ],
+   "type": "object"
+  },
+  "FoodCostKept": {
+   "properties": {
+    "aim_percent": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "categories": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "dishes": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "aim_percent",
+    "categories",
+    "dishes"
    ],
    "type": "object"
   },
