@@ -14,7 +14,7 @@ String tooManyTries(ApiException err) {
 /// that gave no words.
 String? guidePinWords(ApiException err) {
   final words = err.detail?['message'];
-  return err.status == 401 && err.detail?['error'] == 'demo_pin' && words is String && words.isNotEmpty ? words : null;
+  return err.status == 401 && err.word == Refusal.demoPin && words is String && words.isNotEmpty ? words : null;
 }
 
 /// What the hub said when it turned a sign-in away for want of this screen's own key (401 `not_enrolled`;
@@ -23,13 +23,13 @@ String? guidePinWords(ApiException err) {
 /// Null for any other answer.
 String? enrollmentWords(ApiException err) {
   if (err.status != 401) return null;
-  final error = err.detail?['error'];
-  if (!const {'not_enrolled', 'screen_revoked', 'screen_expired'}.contains(error)) return null;
+  final error = err.word;
+  if (!const {Refusal.notEnrolled, Refusal.screenRevoked, Refusal.screenExpired}.contains(error)) return null;
   final words = err.detail?['message'];
   if (words is String && words.isNotEmpty) return words;
   return switch (error) {
-    'screen_revoked' => "This screen's key was taken back. A manager enrolls it again: Settings, This screen.",
-    'screen_expired' => "This screen's key ran out. A manager enrolls it again: Settings, This screen.",
+    Refusal.screenRevoked => "This screen's key was taken back. A manager enrolls it again: Settings, This screen.",
+    Refusal.screenExpired => "This screen's key ran out. A manager enrolls it again: Settings, This screen.",
     _ => 'This hub takes calls from enrolled screens only. A manager enrolls this one: Settings, This screen.',
   };
 }

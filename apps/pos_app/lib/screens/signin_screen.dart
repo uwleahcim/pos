@@ -228,7 +228,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
       stand = await widget.session.api.clockPunch(device: widget.settings.device, pin: pin);
     } on ApiException catch (err) {
       message = clockPinRefusal(err);
-      off = err.status == 409 && err.message == 'off';
+      off = err.status == 409 && err.message == Refusal.off;
     }
     if (!mounted) return;
     setState(() {

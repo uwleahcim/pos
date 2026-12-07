@@ -13,7 +13,7 @@ String clockPinRefusal(ApiException err) => switch (err.status) {
   401 => 'Wrong PIN',
   423 => tooManyTries(err),
   null => 'The hub is not answering',
-  _ => err.message == 'off' ? 'The time clock is off' : clockRefusal(err.message, message: _said(err)),
+  _ => err.message == Refusal.off ? 'The time clock is off' : clockRefusal(err.message, message: _said(err)),
 };
 
 String? _said(ApiException err) => err.detail?['message'] as String?;
@@ -127,7 +127,7 @@ class _TimeClockCardState extends State<TimeClockCard> {
       _unanswered.remove(action);
       // The punch did not fit: somebody clocked them in or out since the card came up. Look again.
       ClockStand? now;
-      if (err.status == 409 && err.message != 'off') {
+      if (err.status == 409 && err.message != Refusal.off) {
         try {
           now = await widget.api.clockPunch(device: widget.device, pin: widget.pin);
         } on ApiException {

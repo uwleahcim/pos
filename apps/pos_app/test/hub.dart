@@ -27,15 +27,33 @@ import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'operations.dart';
+import 'refusals.dart';
 
 /// A pretend hub and a terminal talking to it, for the screen tests.
 Map<String, dynamic> fixture(String name) =>
     jsonDecode(File('test/fixtures/$name.json').readAsStringSync()) as Map<String, dynamic>;
 
 /// An answer as the hub sends it: JSON in UTF-8, said to be JSON, so that a name in Chinese or a "·" reads
-/// in the app as it was written.
-http.Response json(Object body, [int status = 200]) =>
-    http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: const {'content-type': 'application/json'});
+/// in the app as it was written. Where it refuses with a word, the word is one the hub lists
+/// (test/refusals.dart).
+http.Response json(Object body, [int status = 200]) {
+  readRefusal(status, body);
+  return http.Response.bytes(
+    utf8.encode(jsonEncode(body)),
+    status,
+    headers: const {'content-type': 'application/json'},
+  );
+}
+
+/// What a hub answers a manager's call it turns away with [status]: its word for who must sign in (401) or
+/// who may not (403), and for anything else its words alone, as a hub's fault or a line of text comes.
+http.Response turnedAway(int status, String? message) => json({
+  'detail': switch (status) {
+    401 => {'error': 'sign_in', 'message': message},
+    403 => {'error': 'not_allowed', 'message': message},
+    _ => message ?? 'Internal Server Error',
+  },
+}, status);
 
 const standard = [
   {'id': 'drinks', 'name': 'Drinks'},
@@ -4385,7 +4403,7 @@ class Hub {
     }
     if (refuseScreens != null) {
       return json({
-        'detail': {'error': 'refused', 'message': refuseScreens},
+        'detail': {'error': 'bad_value', 'message': refuseScreens},
       }, refuseScreensStatus);
     }
     if (path == '/screens' && request.method == 'GET') {
@@ -6435,7 +6453,8 @@ class Hub {
       final refused = textCardRefusals[at];
       if (refused != null) {
         return json({
-          'detail': {'error': refused.$2, 'message': refused.$3},
+          // a fault says no word (test/refusals.dart): the hub's own answer to one is a line of text
+          'detail': refused.$2.isEmpty ? refused.$3 : {'error': refused.$2, 'message': refused.$3},
         }, refused.$1);
       }
       final read = textCards[at];
@@ -6777,7 +6796,7 @@ class Hub {
             if (op['kind'] == 'done')
               {
                 'op_id': op['op_id'],
-                'error': 'invalid_op',
+                'error': 'invalid_operation',
                 'problems': [
                   {'code': 'bad_request', 'message': refuseMarks},
                 ],
@@ -7058,11 +7077,7 @@ class Hub {
     if (path == '/reports/guests') {
       if (guests == null) return json({'detail': 'Not Found'}, 404);
       guestsAuth = request.headers['authorization'];
-      if (refuseGuests != null) {
-        return json({
-          'detail': {'error': 'sign_in', 'message': salesRefusal},
-        }, refuseGuests!);
-      }
+      if (refuseGuests != null) return turnedAway(refuseGuests!, salesRefusal);
       guestsAsks++;
       if (guestsHeld != null) await guestsHeld!.future;
       return json(paidChecks == null ? guests! : {...guests!, 'waiting': _waiting()});
@@ -7090,11 +7105,7 @@ class Hub {
       final phone = path.substring('/reports/guests/'.length);
       guestAsks.add(phone);
       if (guestHeld != null) await guestHeld!.future;
-      if (refuseGuest != null) {
-        return json({
-          'detail': {'error': 'sign_in', 'message': salesRefusal},
-        }, refuseGuest!);
-      }
+      if (refuseGuest != null) return turnedAway(refuseGuest!, salesRefusal);
       final detail = guestDetails[phone];
       if (detail == null) {
         return json({
@@ -7412,7 +7423,7 @@ class Hub {
         floorPlanAuth = request.headers['authorization'];
         if (floorPlanAuth != 'Bearer tok-admin') {
           return json({
-            'detail': {'error': 'forbidden'},
+            'detail': {'error': 'not_allowed'},
           }, 403);
         }
         if (refuseFloorPlan case (final status, final error, final message)) {

@@ -9,6 +9,7 @@ ApiException.said: final Object? said
 ApiException.status: final int? status
 ApiException.toString: String toString()
 ApiException.unsure: final bool unsure
+ApiException.word: String? get word
 AppendResult: class AppendResult
 AppendResult.accepted: final List<String> accepted
 AppendResult.fromJson: factory AppendResult.fromJson(json)
@@ -430,6 +431,34 @@ PosTransport.settings: final Settings settings
 PosTransport.signedInToken: String? signedInToken
 PosTransport.timeout: final Duration timeout
 PosTransport.told: void told(Object? tls)
+Refusal: abstract final class Refusal
+Refusal.alreadyIn: static const alreadyIn
+Refusal.badPicture: static const badPicture
+Refusal.busy: static const busy
+Refusal.clockDrift: static const clockDrift
+Refusal.demoPin: static const demoPin
+Refusal.gone: static const gone
+Refusal.noChange: static const noChange
+Refusal.noGuest: static const noGuest
+Refusal.noNumber: static const noNumber
+Refusal.noService: static const noService
+Refusal.noWay: static const noWay
+Refusal.notEnrolled: static const notEnrolled
+Refusal.notIn: static const notIn
+Refusal.notOnBreak: static const notOnBreak
+Refusal.off: static const off
+Refusal.onBreak: static const onBreak
+Refusal.readOnly: static const readOnly
+Refusal.reasonNeeded: static const reasonNeeded
+Refusal.screenExpired: static const screenExpired
+Refusal.screenRevoked: static const screenRevoked
+Refusal.stopped: static const stopped
+Refusal.tooBig: static const tooBig
+Refusal.tooLong: static const tooLong
+Refusal.tooMany: static const tooMany
+Refusal.unknownId: static const unknownId
+Refusal.unknownOrder: static const unknownOrder
+Refusal.unknownStaff: static const unknownStaff
 checkNumbers: List<int>? checkNumbers(Object? said)
 enrollHeader: const enrollHeader
 enrollmentWords: String? enrollmentWords(ApiException err)

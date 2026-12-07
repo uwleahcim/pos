@@ -142,7 +142,7 @@ class _WasteDialogState extends State<WasteDialog> {
         _busy = false;
         _message = switch (err.status) {
           null => 'The hub is not answering, so this was not written down. Try again.',
-          404 when err.detail?['error'] != 'unknown_staff' => 'This hub is older than the waste log.',
+          404 when err.word != Refusal.unknownStaff => 'This hub is older than the waste log.',
           _ => err.detail?['message'] as String? ?? err.message,
         };
       });

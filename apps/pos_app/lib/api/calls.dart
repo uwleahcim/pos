@@ -101,7 +101,7 @@ mixin _CallsApi on PosTransport {
       recordsCalls = calls.linked;
       return calls;
     } on ApiException catch (err) {
-      if (err.status == 404 && err.detail?['error'] != 'unknown_id') return OrderCalls.none;
+      if (err.status == 404 && err.word != Refusal.unknownId) return OrderCalls.none;
       return null;
     }
   }

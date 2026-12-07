@@ -6,6 +6,8 @@
 /// counted by the hub, so two screens never disagree about somebody's hours.
 library;
 
+import 'api.dart' show Refusal;
+
 /// Whether the location uses the clock, and how its hours are counted.
 class ClockSetting {
   const ClockSetting({this.enabled = false, this.breaksPaid = false, this.weekStarts = 'mon'});
@@ -355,13 +357,13 @@ DateTime firstAfter(DateTime from, int hour, int minute) {
 
 /// What the hub's refusal of a punch or a correction means, for the person looking at the screen.
 String clockRefusal(String code, {String? message}) => switch (code) {
-  'off' => 'The time clock is off at this location.',
-  'already_in' => message ?? 'Already on the clock.',
-  'not_in' => message ?? 'Not on the clock.',
-  'on_break' => message ?? 'Already on a break.',
-  'not_on_break' => message ?? 'Not on a break.',
-  'reason_needed' => 'Say why: the log keeps the reason.',
-  'no_change' => 'Nothing was changed.',
-  'read_only' => 'This hub is standing by and cannot write. Try again in a moment.',
+  Refusal.off => 'The time clock is off at this location.',
+  Refusal.alreadyIn => message ?? 'Already on the clock.',
+  Refusal.notIn => message ?? 'Not on the clock.',
+  Refusal.onBreak => message ?? 'Already on a break.',
+  Refusal.notOnBreak => message ?? 'Not on a break.',
+  Refusal.reasonNeeded => 'Say why: the log keeps the reason.',
+  Refusal.noChange => 'Nothing was changed.',
+  Refusal.readOnly => 'This hub is standing by and cannot write. Try again in a moment.',
   _ => message ?? code,
 };

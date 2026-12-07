@@ -6,6 +6,7 @@
 /// words the screens say about them.
 library;
 
+import 'api.dart' show Refusal;
 import 'phone.dart' show formatPhoneNumber;
 import 'shift_notes.dart' show dayWords;
 import 'takeout.dart' show clockTime;
@@ -488,6 +489,19 @@ String wrapped(TextPage page, String typed, {bool pictures = false}) {
   final from = page.before.trimRight();
   return '${from.endsWith(':') ? from.substring(0, from.length - 1) : from}${page.after}'.trim();
 }
+
+/// What the hub's refusal to send a text means, for whoever wrote it. Null for a word that has no words of
+/// its own here: the hub's are shown then.
+String? textRefusal(String word) => switch (word) {
+  Refusal.stopped => 'This customer answered STOP: no text goes to them until they text START.',
+  Refusal.noService => 'This hub has no Twilio account yet. A manager types it under Location › Keys and connections.',
+  Refusal.tooLong => 'That is too long for one text. Send it as two.',
+  Refusal.noNumber => 'That is not a number a text can go to.',
+  Refusal.tooMany => 'That is more pictures than one text carries. Take one off and send it again.',
+  Refusal.tooBig => 'Those pictures are too big together for one text. Take one off and send it again.',
+  Refusal.badPicture => 'One of those is not a picture a text can carry. Take it off and send it again.',
+  _ => null,
+};
 
 /// What the Texts tile of the home screen's menu says under its name: how many conversations hold something
 /// nobody has read. Nothing while none does.

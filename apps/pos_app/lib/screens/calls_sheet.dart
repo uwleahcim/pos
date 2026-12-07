@@ -174,7 +174,7 @@ class _CallsSheetState extends State<CallsSheet> {
         }
         message = switch (err.status) {
           401 || 403 => 'Only ${widget.api.powers.value.whose('calls')} can listen to recorded calls.',
-          404 when err.detail?['error'] == 'gone' => 'The phone server no longer has that recording.',
+          404 when err.word == Refusal.gone => 'The phone server no longer has that recording.',
           404 => 'That call is not on this order any more.',
           424 => 'The phone server did not answer. Try again in a moment.',
           null => 'The hub is not answering.',

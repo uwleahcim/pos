@@ -79,6 +79,7 @@ part 'api/online.dart';
 part 'api/order.dart';
 part 'api/orders.dart';
 part 'api/printing.dart';
+part 'api/refusals.dart';
 part 'api/reports.dart';
 part 'api/settings.dart';
 part 'api/staff.dart';
