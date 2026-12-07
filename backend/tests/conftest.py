@@ -17,10 +17,16 @@ from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
 
-from . import answers
+from . import answers, both
 
 # Every answer a test is given is read against what its route declares (tests/answers.py).
 answers.watch()
+
+
+def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
+    """A module whose store is written twice runs each of its tests on both versions (tests/both.py)."""
+    both.generate(metafunc)
+
 
 # Keep production's 50,000 PBKDF2 rounds verified explicitly (tests/test_staff_api.py), while avoiding ~300 ms
 # of repeated PBKDF2 work per `create_app()` + manager sign-in across thousands of tests.

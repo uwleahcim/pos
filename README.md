@@ -69,6 +69,7 @@ merges after any disconnect.
   [Versions of an order's operations](docs/op-versions.md),
   [After a step: what the hub still owes for it](docs/after-a-step.md),
   [What the hub answers, written down](docs/answers.md), [The module map](docs/module-map.md),
+  [One test, both stores](docs/both-stores.md),
   [Installing a hub](infra/hub/README.md), [Failover](infra/hub/FAILOVER.md)
 - **Reviews and history:** [Audit of Nov 29, 2026](docs/audit-2026-11-29.md),
   [Competitive review of Nov 1, 2026](docs/competitive-review-2026-11-01.md),

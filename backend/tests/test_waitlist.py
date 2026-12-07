@@ -4,7 +4,6 @@ tonight's, and the names and numbers of the nights before are not kept."""
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 import pytest
@@ -16,9 +15,24 @@ from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
-from pos.waitlist import MOST_GUESTS, MOST_QUOTE, MOST_WAITING, NAME_MAX, NOTE_MAX, Refused, Waitlist, WaitStore
+from pos.waitlist import (
+    MOST_GUESTS,
+    MOST_QUOTE,
+    MOST_WAITING,
+    NAME_MAX,
+    NOTE_MAX,
+    PgWaitStore,
+    Refused,
+    Waitlist,
+    WaitStore,
+)
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("waitlist_party")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 MINUTE = 60_000
 
@@ -40,7 +54,7 @@ class Wall:
 
 def list_at(now: int = at(18), store: WaitStore | None = None) -> tuple[Waitlist, Wall]:
     wall = Wall(now)
-    return Waitlist(store, now_ms=wall), wall
+    return Waitlist(store if store is not None else both.store(WaitStore, PgWaitStore), now_ms=wall), wall
 
 
 def hub(now: int = at(18)) -> tuple[TestClient, Wall]:
@@ -256,7 +270,7 @@ def test_a_party_taken_off_by_mistake_is_put_back_where_it_stood():
 
 
 def test_the_list_is_tonights_and_the_names_of_the_nights_before_are_not_kept():
-    store = WaitStore()
+    store = both.store(WaitStore, PgWaitStore)
     waitlist, wall = list_at(at(21), store)
     chen = waitlist.add("Chen", 4, phone="781 555 0101", note="booth", by_id="s4", by="Holly")
     garcia = waitlist.add("Garcia", 2, phone="781 555 0102", by_id="s4", by="Holly")
@@ -313,11 +327,9 @@ def test_a_party_is_no_check_and_no_sale():
     assert c.get("/floor").json()["status"] == {}
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_list_is_kept_in_postgres():
     import psycopg
-
-    from pos.waitlist import PgWaitStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS waitlist_party, schema_migrations")

@@ -9,6 +9,7 @@ import pytest
 
 from pos.floor import clean_floor_plan, load_floor
 from pos.floor.plan import LABEL_MAX, MARGIN, SEATS_MAX, SIDE_MAX, SIDE_MIN
+from pos.reservations import BookStore
 
 from .orders.test_menu_orders import client, payload
 from .test_reservations import MON, add, at, hub
@@ -200,7 +201,7 @@ def test_a_table_keeps_its_check_when_it_is_moved_or_renamed_and_cannot_be_taken
 
 
 def test_a_table_a_reservation_holds_cannot_be_taken_off_and_a_new_table_can_be_booked():
-    c, _wall = hub(at(15))
+    c, _wall = hub(at(15), BookStore())  # the book's own tests run on both of its stores; this is the floor's
     auth = manager(c)
     add(c, "Chen", 4, "18:30", MON, table="A8")
     assert c.get("/settings/floor_plan").json()["booked"] == ["A8"]

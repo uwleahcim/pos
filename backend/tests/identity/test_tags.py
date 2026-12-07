@@ -3,8 +3,6 @@ switching settings."""
 
 from __future__ import annotations
 
-import os
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +11,16 @@ from pos.identity.staff import Directory, Staff
 from pos.identity.tags import NO_TAG, PgTagStore, TagStore, TagTaken, clean_tag_uid, sign_in_by_tag
 from pos.settings import SettingStore, clean_presence
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from .. import both
+
+DSN = both.DSN
+
+kept_in = both.versions("staff_tag")
+"""Every test here is run on both versions of the store (tests/both.py)."""
+
+
+def tags() -> TagStore:
+    return both.store(TagStore, PgTagStore)
 
 
 def staff() -> Directory:
@@ -35,7 +42,7 @@ def test_a_tag_id_is_kept_as_typed_without_separators():
 
 
 def test_a_tag_is_one_persons_at_a_time():
-    store = TagStore()
+    store = tags()
     tag = store.assign("s1", "04A2B3C4D5E6F7", device="mac1")
     assert (tag.staff_id, tag.uid, tag.device) == ("s1", "04A2B3C4D5E6F7", "mac1")
     assert tag.summary()["ends"] == "E6F7" and tag.summary()["enrolled"] is True
@@ -49,7 +56,7 @@ def test_a_tag_is_one_persons_at_a_time():
 
 
 def test_sign_in_by_tag_knows_enrolled_and_listed_tags():
-    store = TagStore()
+    store = tags()
     directory = staff()
     store.assign("s1", "04A2B3C4D5E6F7")
     store.assign("s9", "99999999")  # no longer on the staff
@@ -63,7 +70,7 @@ def test_sign_in_by_tag_knows_enrolled_and_listed_tags():
 
 
 def client() -> TestClient:
-    return TestClient(create_app(staff=staff(), settings=SettingStore(), tags=TagStore()))
+    return TestClient(create_app(staff=staff(), settings=SettingStore(), tags=tags()))
 
 
 def token(api: TestClient) -> dict[str, str]:
@@ -116,7 +123,7 @@ def test_presence_settings():
     assert bad.status_code == 422 and "3600" in bad.json()["detail"]["message"]
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_tags_survive_in_postgres():
     store = PgTagStore(DSN)
     try:

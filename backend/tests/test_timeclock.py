@@ -4,7 +4,6 @@ the hours only through a log that keeps what they were, who changed them and why
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 import pytest
@@ -17,9 +16,14 @@ from pos.menu.service import MenuService
 from pos.printing.service import PrintService
 from pos.settings import DEFAULTS, SettingStore, clean_time_clock
 from pos.sync.oplog import OpStore
-from pos.timeclock import ClockStore, Refused, TimeClock, night_cutoff_ms
+from pos.timeclock import ClockStore, PgClockStore, Refused, TimeClock, night_cutoff_ms
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("clock_shift", "clock_log")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 MINUTE = 60_000
 HOUR = 60 * MINUTE
@@ -42,7 +46,7 @@ class Wall:
 
 def clock_at(now: int, store: ClockStore | None = None) -> tuple[TimeClock, Wall]:
     wall = Wall(now)
-    return TimeClock(store, now_ms=wall), wall
+    return TimeClock(store if store is not None else both.store(ClockStore, PgClockStore), now_ms=wall), wall
 
 
 def hub(now: int = at(16), *, on: bool = True, breaks_paid: bool = False) -> tuple[TestClient, Wall]:
@@ -502,11 +506,9 @@ def test_a_location_that_pays_breaks_counts_them_as_worked():
 # PostgreSQL ----------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_clock_is_kept_in_postgres():
     import psycopg
-
-    from pos.timeclock import PgClockStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS clock_shift, schema_migrations")

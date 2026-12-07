@@ -4,7 +4,6 @@ managers' own log keeps every entry under a subject and strikes out, never delet
 
 from __future__ import annotations
 
-import os
 from datetime import datetime
 
 import pytest
@@ -14,11 +13,16 @@ from pos import localtime
 from pos.api.app import create_app
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
-from pos.notes import LOG_TEXT_MAX, MOST_NOTES, SUBJECTS, TEXT_MAX, NoteStore, Refused, ShiftNotes
+from pos.notes import LOG_TEXT_MAX, MOST_NOTES, SUBJECTS, TEXT_MAX, NoteStore, PgNoteStore, Refused, ShiftNotes
 from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
+from . import both
+
+DSN = both.DSN
+
+kept_in = both.versions("shift_note", "shift_note_seen", "manager_log")
+"""Every test here is run on both versions of the store (tests/both.py)."""
 
 MINUTE = 60_000
 HOUR = 60 * MINUTE
@@ -44,7 +48,7 @@ class Wall:
 
 def notes_at(now: int = at(16), store: NoteStore | None = None) -> tuple[ShiftNotes, Wall]:
     wall = Wall(now)
-    return ShiftNotes(store, now_ms=wall), wall
+    return ShiftNotes(store if store is not None else both.store(NoteStore, PgNoteStore), now_ms=wall), wall
 
 
 def hub(now: int = at(16)) -> tuple[TestClient, Wall]:
@@ -428,11 +432,9 @@ def test_the_rules_hold_without_the_wire():
 # PostgreSQL ------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_notes_and_the_log_are_kept_in_postgres():
     import psycopg
-
-    from pos.notes import PgNoteStore
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS shift_note, schema_migrations")

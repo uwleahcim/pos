@@ -110,18 +110,28 @@ class PgPushDevices(PushDevices):
         self._pool.close()
 
     def put(self, device: PushDevice) -> PushDevice:
+        # when it was seen is by the clock the store was given, as in memory, and not by the database's own
+        seen_ms = int(self._clock() * 1000)
         try:
             with self._pool.connection() as conn:
                 row = conn.execute(
                     """
-                    INSERT INTO push_device (token, device, platform, kind, extension, env)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO push_device (token, device, platform, kind, extension, env, seen_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, to_timestamp(%s::double precision / 1000))
                     ON CONFLICT (token) DO UPDATE SET device = EXCLUDED.device, platform = EXCLUDED.platform,
                         kind = EXCLUDED.kind, extension = EXCLUDED.extension,
-                        env = COALESCE(EXCLUDED.env, push_device.env), seen_at = now()
+                        env = COALESCE(EXCLUDED.env, push_device.env), seen_at = EXCLUDED.seen_at
                     RETURNING env, (extract(epoch from seen_at) * 1000)::bigint
                     """,
-                    (device.token, device.device, device.platform, device.kind, device.extension, device.env),
+                    (
+                        device.token,
+                        device.device,
+                        device.platform,
+                        device.kind,
+                        device.extension,
+                        device.env,
+                        seen_ms,
+                    ),
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err

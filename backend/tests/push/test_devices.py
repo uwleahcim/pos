@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
+
 import pytest
 
-from pos.push.devices import PushDevice, PushDevices, clean_device, tokens_of
+from pos.push.devices import PgPushDevices, PushDevice, PushDevices, clean_device, tokens_of
 from pos.settings import DEVICE, EXTENSION
+
+from .. import both
 
 A, B, C = "aa" * 8, "bb" * 8, "cc" * 8
 
+kept_in = both.versions("push_device", every=False)
+"""A test that asks for it is run on both versions of the store (tests/both.py)."""
 
-def test_a_screen_registers_its_tokens_and_they_are_found_by_extension_and_by_device():
-    registry = PushDevices(clock=lambda: 1_730_000_000.0)
+
+def registry_at(clock: Callable[[], float] = time.time) -> PushDevices:
+    return both.store(lambda: PushDevices(clock=clock), lambda dsn: PgPushDevices(dsn, clock=clock))
+
+
+def test_a_screen_registers_its_tokens_and_they_are_found_by_extension_and_by_device(kept_in):
+    registry = registry_at(lambda: 1_730_000_000.0)
     voip = registry.put(PushDevice(A, "iphone1", "ios", "voip", "302"))
     registry.put(PushDevice(B, "iphone1", "ios", "alert"))
     registry.put(PushDevice(C, "ipad1", "ios", "alert"))
@@ -37,8 +49,8 @@ def test_a_screen_registers_its_tokens_and_they_are_found_by_extension_and_by_de
     assert registry.counts() == {"voip": 1, "alert": 1}
 
 
-def test_a_token_that_moves_keeps_where_apple_took_it_until_apple_says_otherwise():
-    registry = PushDevices()
+def test_a_token_that_moves_keeps_where_apple_took_it_until_apple_says_otherwise(kept_in):
+    registry = registry_at()
     registry.put(PushDevice(A, "iphone1", "ios", "voip", "302"))
     registry.set_env(A, "sandbox")
     registry.set_env("nobody", "sandbox")  # unknown: nothing happens
@@ -46,6 +58,21 @@ def test_a_token_that_moves_keeps_where_apple_took_it_until_apple_says_otherwise
     assert moved.env == "sandbox" and registry.extensions() == {"303"}
     told = registry.put(PushDevice(A, "iphone1", "ios", "voip", "303", env="production"))
     assert told.env == "production" and registry.all()[0].env == "production"
+
+
+def test_a_token_registered_again_was_seen_then_by_the_clock_the_store_was_given(kept_in):
+    now = [1_730_000_000.0]
+    registry = registry_at(lambda: now[0])
+    first = registry.put(PushDevice(A, "iphone1", "ios", "alert"))
+    registry.put(PushDevice(B, "ipad1", "ios", "alert"))
+    now[0] += 90.25
+    again = registry.put(PushDevice(A, "iphone1", "ios", "alert"))
+    assert (first.seen_ms, again.seen_ms) == (1_730_000_000_000, 1_730_000_090_250)
+    assert {d.token: d.seen_ms for d in registry.all()} == {A: 1_730_000_090_250, B: 1_730_000_000_000}
+    # what Apple said in between does not count as seeing the screen
+    now[0] += 60
+    registry.set_env(B, "sandbox")
+    assert {d.token: (d.env, d.seen_ms) for d in registry.all()}[B] == ("sandbox", 1_730_000_000_000)
 
 
 def test_a_registration_is_tidied():
