@@ -15,7 +15,21 @@ import pytest
 from pos.orders.sales import MAX_DAYS, SaleMemo, comparison, day_sheet, sale_of, sales_report, sales_reports
 from pos.tax import massachusetts
 
-from .test_day import BEER, DSN, EGGROLL, PUPU, WINGS, Hub, added, at, evening, money, prepaid, website
+from .test_day import (
+    BEER,
+    DSN,
+    EGGROLL,
+    PUPU,
+    WINGS,
+    Hub,
+    added,
+    at,
+    evening,
+    left_the_menu,
+    money,
+    prepaid,
+    website,
+)
 
 
 def sales(h: Hub, first: str | None = None, last: str | None = None) -> dict:
@@ -593,7 +607,7 @@ def test_a_dish_that_left_the_menu_has_its_column_so_the_menus_still_add_up():
     h = Hub(now=at(18))
     h.table("o1", at(18))
     h.ring("o1", "L1", WINGS, at(18, 1))
-    gone = {"unit_price": "11.00", "tax_class": "prepared_food", "name": "Last year's special", "item": "GONE"}
+    gone = left_the_menu(h)
     h.op("o1", "add_line", at(18, 2), line_id="L2", item="Special", qty=1, priced=gone, by="Amy", by_id="s1")
     answer = sheet(h)
     assert answer["columns"][3:7] == ["Dinner", "Lunch", "Off the menu now", "Dishes sold"]

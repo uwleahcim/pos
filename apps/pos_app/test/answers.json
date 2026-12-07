@@ -2237,7 +2237,14 @@
      ]
     },
     "promised_at": {
-     "type": "integer"
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "quoted_minutes": {
      "type": "integer"

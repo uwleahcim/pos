@@ -438,6 +438,7 @@ def test_with_no_dish_counted_a_batch_is_not_looked_at():
     assert (kept, refused, taken) == (ops, [], {ROLL_ID: 1})
 
 
+@pytest.mark.any_operation  # a dish that is a code and nothing else: all that is read here
 def test_a_voided_order_holds_nothing():
     store = OpStore(physical=lambda: T0 + 100_000)
     store.append(

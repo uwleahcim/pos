@@ -32,7 +32,7 @@ PICKUP = {
     "phone": "781 555 0101",
     "promised_at": T0 + HOUR,
 }
-DELIVERY = {**PICKUP, "handover": "delivery", "address": "12 Main St, Winchester", "delivery_note": "Ring twice"}
+DELIVERY = {**PICKUP, "handover": "delivery", "address": "12 Main St, Winchester", "event_note": "Ring twice"}
 READY = f"READY BY {datetime.fromtimestamp((T0 + HOUR) / 1000, localtime.zone()):%H:%M}"
 
 

@@ -111,7 +111,7 @@ class OrderFields(TypedDict, total=False):
     phone: str | None
     email: str
     channel: str  # counter | phone | online | delivery | catering
-    promised_at: int  # wall-clock ms
+    promised_at: int | None  # wall-clock ms
     quoted_minutes: int
     for_later: bool
     stage: str  # new | ready | out | picked_up

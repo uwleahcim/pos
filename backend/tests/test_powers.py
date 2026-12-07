@@ -271,7 +271,7 @@ def test_a_bartender_handed_voids_approves_a_void_and_nothing_else():
     token = granted.json()["approval"]
 
     # the approval is for voids on this order alone, like a manager's
-    comp = {"discount_id": "d1", "scope": "check", "reason": "comp", "kind": "comp", "by": "Amy"}
+    comp = {"discount_id": "d1", "reason": "comp", "kind": "comp", "by": "Amy"}
     assert codes(send(c, payload("e", "discount", 4, **comp, approval=token))) == [["needs_approval"]]
     void = payload("f", "void_line", 5, line_id="L2", reason="kitchen-error", by="Amy", by_id="s1", approval=token)
     answer = send(c, void)
@@ -299,7 +299,7 @@ def test_a_power_handed_out_approves_a_comp_and_a_tax_exempt_check():
     c = client()
     supper(c)
     assert hand(c, adjust=["server"], exempt=["cashier"]).status_code == 200
-    comp = {"discount_id": "d1", "scope": "check", "reason": "comp", "kind": "comp", "by": "Amy"}
+    comp = {"discount_id": "d1", "reason": "comp", "kind": "comp", "by": "Amy"}
     token = approval(c, "Amy", "adjust").json()["approval"]
     assert send(c, payload("e", "discount", 4, **comp, approval=token))["refused"] == []
     stored = next(op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "e")["data"]

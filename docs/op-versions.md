@@ -40,7 +40,9 @@ meaning changed, a kind split in two.
 2. Add the function for the version before to `UPGRADES` (`UPGRADES[1]` makes a version-2 operation of a
    version-1 one). It gets an `Op` and returns one; it changes `data`, never the id, the stamp or the order.
    `tests/test_op_versions.py` fails while a version has no upgrade.
-3. Write the kinds and their fields in `KINDS` as they are in the new version.
+3. Write the kinds and what they carry as they are in the new version: the kind's type in
+   `pos/api/operations.py` ([What an operation carries, written down](operations.md)), and its words
+   beside `KINDS`.
 4. Release the hubs. Only then raise `opVersion` in the app (`lib/outbox.dart`), write the new shape there,
    and release it. `tests/test_op_versions.py` fails for an app that says a version its hub does not read.
 

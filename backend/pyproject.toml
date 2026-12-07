@@ -45,6 +45,7 @@ filterwarnings = [
 markers = [
     "as_sent: the test's calls go out as written; no sign-in is added for the person they name (tests/conftest.py)",
     "kept_only_in: the test is about one version of a store, memory or postgres, and runs on that one (tests/both.py)",
+    "any_operation: the test stores operations nobody writes, on purpose; they are not read against the declarations (tests/operations.py)",
 ]
 
 [tool.ruff]
