@@ -540,7 +540,7 @@ class OrderState:
         }
 
     def _fired_before(self, course: str | None) -> bool:
-        return "*" in self.fired or (course is not None and course in self.fired)
+        return "*" in self.fired or (isinstance(course, str) and course in self.fired)
 
     def course_gone(self, course: str | None) -> bool:
         """Whether this course has already been sent to the kitchen: a dish under it that has not been is a
@@ -563,6 +563,17 @@ def current(op: Op) -> Op:
     return op
 
 
+NAMED = {
+    **dict.fromkeys(("add_line", "set_line", "void_line", "move_line"), "line_id"),
+    **dict.fromkeys(("discount", "remove_discount"), "discount_id"),
+    **dict.fromkeys(("charge", "remove_charge"), "charge_id"),
+    "pay": "payment_id",
+}
+"""The key that says which dish, discount, charge or payment an operation is about, for the kinds that are
+about one. An operation that says none in text is about nothing: `apply` passes over it, so a log that holds
+one still reads. The hub's door refuses one before it is stored (docs/operations.md, "At the door")."""
+
+
 def apply(state: OrderState, op: Op) -> None:
     """Apply one operation. Callers apply operations in sort order; `replay` does that."""
     if op.v != OP_VERSION:
@@ -571,6 +582,8 @@ def apply(state: OrderState, op: Op) -> None:
     kind = op.kind
     if kind not in KINDS:
         raise ValueError(f"unknown op kind {kind!r}")
+    if kind in NAMED and not isinstance(data.get(NAMED[kind]), str):
+        return  # about nothing: no check changes, and the operations after it are read all the same
 
     if kind in ("create", "set_field"):
         for name, value in data.items():
@@ -587,10 +600,10 @@ def apply(state: OrderState, op: Op) -> None:
         # still wins, and the dish is off the check; but it is the dish it was, by name, price and how many)
         line = Line(
             line_id=line_id,
-            item=data["item"],
+            item=data["item"] if isinstance(data.get("item"), str) else "",
             qty=_qty(data.get("qty", 1), 1),
-            seat=data.get("seat"),
-            course=data.get("course"),
+            seat=_seat(data.get("seat")),
+            course=data.get("course") if isinstance(data.get("course"), str) else None,
             note=data.get("note", ""),
             request=data.get("request"),
             priced=_priced(data.get("priced")),
@@ -643,6 +656,10 @@ def apply(state: OrderState, op: Op) -> None:
                     value = _checks(value)  # nothing usable puts the dish back where the split places it
                 if value is None and name == "rank":
                     continue  # not a number: the line keeps its place
+                if name == "course" and value is not None and not isinstance(value, str):
+                    continue  # not a course: the line keeps the one it is under
+                if name == "seat" and value is not None and _seat(value) is None:
+                    continue  # nor a seat: it stays at the one it has
                 if name == ON_HOLD:
                     # only a dish the kitchen was not sent is kept back; anything but true takes the hold off
                     value = value is True and line.fired_at is None
@@ -747,6 +764,8 @@ def apply(state: OrderState, op: Op) -> None:
 
     elif kind == "fire":
         course = data.get("course", "*")
+        if not isinstance(course, str):
+            return  # no course it can be read as: it sends nothing, rather than everything
         state.fired.setdefault(course, op.hlc)
         went = False
         for line in state.lines.values():
@@ -791,6 +810,8 @@ def apply(state: OrderState, op: Op) -> None:
 
     elif kind == "discount":
         did = data["discount_id"]
+        if data.get("line_id") is not None and not isinstance(data["line_id"], str):
+            return  # on a dish it cannot be read as: on nothing, rather than on the whole check
         if did not in state.discounts:  # already there, or removed first: a removal always wins
             state.discounts[did] = Discount(
                 discount_id=did,
@@ -871,6 +892,11 @@ def _who(op: Op) -> dict[str, Any]:
         "device": op.device,
         "at_ms": op.hlc.wall_ms,
     }
+
+
+def _seat(value: Any) -> int | None:
+    """A seat (on a to-go order, a bag) as an operation says it: a whole number, else none."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _whole(value: Any) -> int:

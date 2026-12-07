@@ -22,7 +22,8 @@ the same but for three things a screen says in its own words and the hub writes 
 manager's `approval` (the token a PIN gave; the log holds who approved), the fee of a delivery (the band a
 screen picked or the amount it typed; the log holds what that costs here) and a tax exemption (for whom
 and under which certificate; the log holds who marked it and when as well). No stored operation carries a
-screen's word for any of the three, and the tests hold that too.
+screen's word for any of the three, and the tests hold that too. And a screen may leave out the name of a
+dish it rings in (`item`), which the hub writes from its menu: in the log it is always there.
 
 Changing what a kind carries: a key an older reader can pass over is added here, and in the app where a
 screen writes it. A key renamed, or one whose meaning changes, is a new version of the operation
@@ -306,6 +307,13 @@ class SetFieldSent(SetField, Asked, _FieldsSent):  # type: ignore[misc]
     """`set_field` as a screen sends it: the approval is for marking the check exempt."""
 
 
+class AddLineSent(AddLine):  # type: ignore[misc]
+    """`add_line` as a screen sends it: it may leave the dish's name to the hub, which writes it from the
+    menu, or from the dish this one comes from or takes the place of."""
+
+    item: NotRequired[str]
+
+
 class ReopenSent(Reopen, Asked):
     """`reopen` as a screen sends it."""
 
@@ -355,6 +363,7 @@ SENT: dict[str, Any] = {
     **DECLARED,
     "create": CreateSent,
     "set_field": SetFieldSent,
+    "add_line": AddLineSent,
     "void_line": VoidLineSent,
     "reopen": ReopenSent,
     "void_order": VoidOrderSent,
@@ -363,5 +372,7 @@ SENT: dict[str, Any] = {
     "remove_charge": RemoveChargeSent,
 }
 """The type of each kind's `data` as a screen sends it: the same as `DECLARED` but where a screen says in its
-own words what the hub then writes down in the hub's (`Asked`, `FeePicked`, `ExemptAsked`). The app's tests
-are held to these (`apps/pos_app/test/operations.json`)."""
+own words what the hub then writes down in the hub's (`Asked`, `FeePicked`, `ExemptAsked`), and for a
+dish's name, which a screen may leave to the hub. The app's tests are held to these
+(`apps/pos_app/test/operations.json`), and the hub's door reads what it is sent against them
+(`pos.api.door`)."""

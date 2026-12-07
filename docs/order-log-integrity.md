@@ -3,7 +3,9 @@
 An order is a log that is never edited, so the hub checks every operation a screen sends
 (`POST /orders/{order_id}/ops`) before it is written. This page lists the checks that came out of the audit
 of 2026-11-29 (`audit-2026-11-29.md`, workstream 1). The rules for voids are in `voids.md`, for dishes
-changing checks in `moves.md`, for charges in `discounts.md`.
+changing checks in `moves.md`, for charges in `discounts.md`. Before any of them judges it, an operation is
+read against what its kind declares: a value of another kind is left out, or refused where the operation
+would mean something else without it ([At the door](operations.md#at-the-door)).
 
 ## Prices come from the hub
 
