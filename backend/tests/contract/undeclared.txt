@@ -26,7 +26,6 @@ GET /devices
 GET /events/photos
 POST /events/photos
 GET /faces/status
-GET /floor
 POST /floor/turn
 GET /guest-display
 GET /guest-display/displays
@@ -56,12 +55,10 @@ GET /logbook
 POST /logbook
 POST /logbook/{entry_id}/strike
 GET /maps/status
-GET /menu
 GET /menu/86
 POST /menu/86
 GET /menu/allergens
 GET /menu/items
-GET /menu/items/{item_id}
 POST /menu/price
 GET /menu/revision
 GET /menu/search

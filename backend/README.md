@@ -69,7 +69,7 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
 - A call says what it answers with `responses=gives(...)` and a `TypedDict` in `pos/api/answers/`
   (`docs/answers.md`). Nothing is checked while the hub runs; every answer a test is handed is read against
   its route's declaration (`tests/answers.py`), so a key that is new, gone or of another kind fails the test
-  that asked. The order, the check and appended operations declare so far, and
+  that asked. The order, the check, appended operations, the floor and the menu declare so far, and
   `tests/contract/undeclared.txt` lists the rest: a new call is not added there, it declares. For those,
   `routes.txt` holds what a call takes and not what it gives.
 - `tests/contract/test_app_fixtures.py` holds the answers the app's tests are written against

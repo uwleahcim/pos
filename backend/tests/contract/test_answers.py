@@ -265,7 +265,57 @@ def the_last_order() -> None:
     assert c.get("/orders/last", params={"phone": "781 555 9999"}).json()["order"] is None
 
 
+def the_floor() -> None:
+    c, _ = table()
+    floor = c.get("/floor").json()
+    assert {t["room"] for t in floor["tables"]} == {room["id"] for room in floor["rooms"]}
+    assert floor["timers"]["stages"]["unsent"] == {"warn": 5, "late": 10} and floor["moves"] is True
+    # the table's open check: what it comes to, and what it is waiting on since when
+    (check,) = floor["status"]["12"]
+    assert (check["order_id"], check["guests"], check["server"], check["items"]) == ("o1", 2, "Amy", 4)
+    assert (check["total"], check["timer"]) == ("53.38", {"stage": "unsent", "since_ms": T0 + 1})
+    assert "ready" not in check  # the kitchen marked nothing made
+
+
+def the_menu() -> None:
+    answer = client().get("/menu").json()
+    (dinner,) = answer["menus"]
+    sections = {section["section_id"]: section for section in dinner["sections"]}
+    tile = next(entry for entry in sections["dinner/chefs"]["entries"] if entry["item"] == "GTC")
+    assert [(v["variant_id"], v["price"], v["status"]) for v in tile["variants"]] == [
+        ("GTC:pint", "13.95", "available"),
+        ("GTC:quart", "24.95", "available"),
+    ]
+    assert (tile["number"], tile["has_options"], tile["needs_choice"], tile["tax_class"]) == (
+        "87",
+        True,
+        True,
+        "prepared_food",
+    )
+    assert "asks_price" not in tile  # said only of a dish whose price is typed
+
+
+def a_dish() -> None:
+    c = client()
+    dish = c.get("/menu/items/GTC", params={"entry": "dinner:87"}).json()
+    assert (dish["kind"], dish["station"], dish["tax_class"]) == ("standard", "wok", "prepared_food")
+    assert [(g["group_id"], g["min_select"], g["max_select"]) for g in dish["groups"]] == [
+        ("spice", 0, 1),
+        ("rice", 1, 1),
+        ("addons", 0, None),
+    ]
+    assert dish["groups"][0]["words"] == {"extra": "2", "side": "1", "light": "1"}
+    # a combination: a choice that is a dish of its own names it and brings that dish's choices
+    combo = c.get("/menu/items/C5", params={"entry": "dinner:C5"}).json()
+    entree = combo["groups"][0]["options"][0]
+    assert (combo["kind"], entree["linked_item"]) == ("combo", "GTC")
+    assert [g["group_id"] for g in entree["groups"]] == ["spice", "rice", "addons"]
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
+    "GET /floor": the_floor,
+    "GET /menu": the_menu,
+    "GET /menu/items/{item_id}": a_dish,
     "GET /orders": the_orders,
     "GET /orders/last": the_last_order,
     "GET /orders/{order_id}": an_order,

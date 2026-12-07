@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..sync.oplog import without_cost
+from .answers import gives
+from .answers.menu import Dish, Menus
 from .auth import Signing, acting_name, somebody
 from .conditional import polled
 from .ops import COUNTED_OUT
@@ -57,7 +59,7 @@ def add_menu(app: FastAPI) -> None:
     hub: Needs = app.state
 
     # Menu: the apps show it and send choices back; prices and tax come from here --------------------------
-    @app.get("/menu")
+    @app.get("/menu", responses=gives(Menus))
     def read_menu(channel: str = "pos", locale: str = "en") -> Response:
         """The menus open now for a channel. `revision` moves whenever the menu is edited. Every screen with
         a menu open reads this at once when the feed says the menu changed (a save, an 86), so it is written
@@ -90,7 +92,7 @@ def add_menu(app: FastAPI) -> None:
         menu.refresh()
         return {"revision": menu.revision, "items": menu.details(channel, locale)}
 
-    @app.get("/menu/items/{item_id}")
+    @app.get("/menu/items/{item_id}", responses=gives(Dish))
     def read_item(item_id: str, entry: str | None = None, locale: str = "en") -> dict[str, Any]:
         menu: MenuService = hub.menu
         menu.refresh()
