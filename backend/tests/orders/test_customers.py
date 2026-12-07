@@ -4,21 +4,25 @@ menu."""
 
 from __future__ import annotations
 
-import os
-
-import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.customers import NOTE_MAX, CustomerNotes, _why, clean_note
+from pos.customers import NOTE_MAX, CustomerNotes, PgCustomerNotes, _why, clean_note
 from pos.menu.service import MenuService, load_definitions
 from pos.printing.service import PrintService
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
+from .. import both
 from ..conftest import T0, own_dishes, server
 from .test_menu_orders import DINNER, GTC_QUART
+
+DSN = both.DSN
+
+kept_in = both.versions("customer_note", hubs={"default_notes": (CustomerNotes, PgCustomerNotes)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps its notes in the one
+the test is about (tests/both.py)."""
 
 DAY = 24 * 60 * 60_000
 NOW = T0 + 60 * DAY  # the hub's clock: two months after the first stamp, so orders can be weeks apart
@@ -149,7 +153,7 @@ def test_one_line_is_kept_about_a_customer():
 
 
 def test_the_note_records_who_wrote_it_and_when():
-    notes = CustomerNotes()
+    notes = both.store(CustomerNotes, PgCustomerNotes)
     c = client(notes)
     c.put("/customers/7815550101", json={"note": "side door", "by": "Amy"})
     assert notes.get("7815550101") == {"note": "side door", "by": "Amy", "at_ms": NOW}
@@ -210,14 +214,9 @@ def test_why_a_past_dish_is_not_sold_is_said_in_plain_words():
     assert _why([]) == "The menu does not sell it this way now."
 
 
-DSN = os.environ.get("POS_TEST_DATABASE_URL")
-
-
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_notes_are_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.customers import PgCustomerNotes
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS customer_note, schema_migrations")

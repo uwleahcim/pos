@@ -13,8 +13,9 @@ import pytest
 
 from pos import customers_before, guest_details
 from pos.customers_before import Before
-from pos.guest_details import ADDRESS, EMAIL, NAME, GuestDetails, Typed, clean, says, stands
+from pos.guest_details import ADDRESS, EMAIL, NAME, GuestDetails, PgGuestDetails, Typed, clean, says, stands
 
+from .. import both as on_both
 from ..conftest import server
 from .test_day import DSN, EGGROLL, Hub, at
 from .test_guest_tags import NOBODY, keep, kept
@@ -22,6 +23,10 @@ from .test_guests import LINDA, OMAR, SAM, a_year, guest, guests, one, order
 from .test_guests_before import NORA, QUINN, both, from_before
 
 ELM, OAK = "12 Elm St, Winchester, MA 01890", "4 Oak Rd, Winchester, MA 01890"
+
+kept_in = on_both.versions("guest_detail", hubs={"default_guest_details": (GuestDetails, PgGuestDetails)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps what was typed in
+the one the test is about (tests/both.py, here `on_both`: `both` is the year's guests with the list from before)."""
 
 
 def card(h: Hub, phone: str) -> dict:
@@ -92,7 +97,7 @@ def test_what_was_typed_stands_and_an_emptied_box_takes_what_was_known_with_it()
 
 
 def test_what_was_typed_about_a_number_is_kept_each_thing_with_who_typed_it_and_when():
-    details = GuestDetails()
+    details = on_both.store(GuestDetails, PgGuestDetails)
     assert details.of(LINDA) == {} and details.everybody() == {} and not says(details.of(LINDA))
     assert details.put(LINDA, {NAME: "Linda Chen"}, by="Mike", at_ms=5) == {NAME: Typed("Linda Chen", "Mike", 5)}
     details.put(LINDA, {EMAIL: "linda@example.com", ADDRESS: ""}, by="Olive", at_ms=6)
@@ -130,6 +135,7 @@ def test_a_name_typed_is_the_guests_name_everywhere_whatever_their_orders_say():
     order(h, "l6", at(21, 30), LINDA, "L. Park", EGGROLL)
     assert (guest(guests(h), LINDA)["name"], card(h, LINDA)["name"]) == ("Linda Chen", "Linda Chen")
     # and nothing of what the list counts moved by it
+    on_both.another_hub()
     plain = guest(guests(a_year()), LINDA)
     assert {k: v for k, v in row.items() if k not in ("name", "typed")} == {
         k: v for k, v in plain.items() if k != "name"
@@ -141,6 +147,7 @@ def test_a_row_nobody_typed_anything_about_does_not_say_so():
     typed_in(h, LINDA, name="Linda Chen")
     report = guests(h)
     assert all("typed" not in row for row in report["guests"] if row["phone"] != LINDA)
+    on_both.another_hub()
     assert "typed" not in guest(guests(a_year()), LINDA)
 
 
@@ -383,11 +390,9 @@ def test_a_standby_hub_says_so_and_the_terminal_tries_the_other(monkeypatch: pyt
     assert (answer.status_code, answer.json()["detail"]) == (503, {"error": "read_only"})
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@on_both.only("postgres")
 def test_what_was_typed_is_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.guest_details import PgGuestDetails
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS guest_detail, schema_migrations")

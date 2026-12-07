@@ -15,11 +15,12 @@ from decimal import Decimal
 import pytest
 
 from pos.api.guests import note_seated
-from pos.check_guests import KEEP_DAYS, CheckGuest, CheckGuests, guest_of
+from pos.check_guests import KEEP_DAYS, CheckGuest, CheckGuests, PgCheckGuests, guest_of
 from pos.orders.guests import Visit, payer_of, shared_out
 from pos.reservations import Reservations
 from pos.waitlist import Waitlist
 
+from .. import both
 from ..printing.fake_printer import decode
 from .test_day import DSN, EGGROLL, WINGS, Hub
 from .test_guest_tags import HOLLY, NOBODY, book_table, host_stand, kept, seat, seated_at, wait
@@ -27,6 +28,10 @@ from .test_guests import GTC, LINDA, OMAR, PRIYA, a_year, guests, one
 
 NOVAK = NOBODY  # a number that never ordered
 DAY_MS = 24 * 60 * 60 * 1000
+
+kept_in = both.versions("check_guest", hubs={"default_check_guests": (CheckGuests, PgCheckGuests)})
+"""Every test here is run on both versions of the store, and every hub it builds notes who sat down in the
+one the test is about (tests/both.py)."""
 
 
 def check(h: Hub, order_id: str, table: str, *dishes: dict) -> Decimal:
@@ -301,6 +306,7 @@ def test_noting_a_guest_writes_nothing_on_a_check_and_changes_no_sale():
 
 
 @pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("memory")  # the order log is what is in PostgreSQL here: each hub notes who sat down for itself
 def test_the_seated_guests_count_the_same_from_postgres():
     import psycopg
 
@@ -429,14 +435,12 @@ def the_same_way(guests_kept: CheckGuests) -> None:
 
 
 def test_who_sat_on_which_check_is_noted_and_let_go():
-    the_same_way(CheckGuests())
+    the_same_way(both.store(CheckGuests, PgCheckGuests))
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_it_is_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.check_guests import PgCheckGuests
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS check_guest, schema_migrations")

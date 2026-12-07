@@ -24,28 +24,21 @@ tests on `params=["memory", "postgres"]`."""
 
 STILL_MEMORY_ONLY = {
     "PgAsked",
-    "PgCheckGuests",
-    "PgCustomerNotes",
-    "PgCustomersBefore",
     "PgEnrolledScreens",
     "PgFaceStore",
-    "PgGuestDetails",
-    "PgGuestTags",
     "PgHeldTickets",
     "PgJobStore",
     "PgKeyStore",
     "PgOrderNumbers",
     "PgPhotoStore",
-    "PgPointChanges",
     "PgPrintLog",
     "PgRecordingStore",
     "PgSettingStore",
-    "PgTextStore",
 }
 """The stores still to do. Take a name off when its tests run on both; add none."""
 
-MOST_STILL = 18
-"""How many that is. Of the hub's 29 stores, 11 are tested on both versions."""
+MOST_STILL = 11
+"""How many that is. Of the hub's 29 stores, 18 are tested on both versions."""
 
 
 def postgres_stores() -> set[str]:
@@ -58,17 +51,6 @@ def postgres_stores() -> set[str]:
     return found
 
 
-def _is(node: ast.AST, name: str) -> bool:
-    """Whether the call is `both.<name>(...)`."""
-    func = node.func if isinstance(node, ast.Call) else None
-    return (
-        isinstance(func, ast.Attribute)
-        and func.attr == name
-        and isinstance(func.value, ast.Name)
-        and func.value.id == "both"
-    )
-
-
 class Module:
     """One test module that works through tests/both.py, as it is written."""
 
@@ -76,25 +58,56 @@ class Module:
         self.path = path
         self.name = str(path.relative_to(TESTS))
         self.tree = ast.parse(path.read_text())
-        self.through = [node for node in ast.walk(self.tree) if _is(node, "store")]
+        self.both = self._imported()
+        self.through = [node for node in ast.walk(self.tree) if self._is(node, "store")]
 
-    def says_versions(self) -> bool:
-        """`kept_in = both.versions(...)` at the top of the module."""
-        return any(
-            isinstance(node, ast.Assign)
-            and [getattr(target, "id", None) for target in node.targets] == [both.FIXTURE]
-            and _is(node.value, "versions")
-            for node in self.tree.body
+    def _imported(self) -> str | None:
+        """What the module calls tests/both.py: `both`, or the name it imports it as where `both` is taken
+        (`from .. import both as on_both`). None for a module that does not import it."""
+        for node in self.tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module is None and node.level >= 1:
+                for alias in node.names:
+                    if alias.name == "both":
+                        return alias.asname or alias.name
+        return None
+
+    def _is(self, node: ast.AST, name: str) -> bool:
+        """Whether the call is `both.<name>(...)`."""
+        func = node.func if isinstance(node, ast.Call) else None
+        return (
+            self.both is not None
+            and isinstance(func, ast.Attribute)
+            and func.attr == name
+            and isinstance(func.value, ast.Name)
+            and func.value.id == self.both
         )
 
+    def versions(self) -> ast.Call | None:
+        """`kept_in = both.versions(...)` at the top of the module: the call."""
+        for node in self.tree.body:
+            if isinstance(node, ast.Assign) and self._is(node.value, "versions"):
+                if [getattr(target, "id", None) for target in node.targets] == [both.FIXTURE]:
+                    assert isinstance(node.value, ast.Call)
+                    return node.value
+        return None
+
+    def hubs(self) -> set[str]:
+        """The classes of `hubs={...}`: the stores a hub of these tests makes itself, both versions of each."""
+        call = self.versions()
+        said = [] if call is None else [word.value for word in call.keywords if word.arg == "hubs"]
+        return {node.id for value in said for node in ast.walk(value) if isinstance(node, ast.Name)}
+
     def stores(self) -> set[str]:
-        """The classes the module's `both.store(...)` calls make: both versions of each."""
-        return {
+        """The classes the module's tests run on both versions of: what its `both.store(...)` calls make,
+        and what its hubs make themselves."""
+        called = {
             made.func.id
             for call in self.through
             for made in ast.walk(call)
             if isinstance(made, ast.Call) and isinstance(made.func, ast.Name) and made.func.id[:1].isupper()
-        } | {arg.id for call in self.through for arg in call.args if isinstance(arg, ast.Name) and arg.id[:1].isupper()}
+        }
+        named = {arg.id for call in self.through for arg in call.args if isinstance(arg, ast.Name)}
+        return called | {name for name in named if name[:1].isupper()} | self.hubs()
 
     def made_around(self) -> list[str]:
         """Where a store of the module is made without `both.store`, outside a test that is about one version
@@ -105,7 +118,7 @@ class Module:
         for func in ast.walk(self.tree):
             if not isinstance(func, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
-            if any(_is(mark, "only") for mark in func.decorator_list):
+            if any(self._is(mark, "only") for mark in func.decorator_list):
                 continue
             for node in ast.walk(func):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in mine:
@@ -116,11 +129,11 @@ class Module:
 
 def modules() -> list[Module]:
     found = [Module(path) for path in sorted(TESTS.rglob("test_*.py")) if path != Path(__file__)]
-    return [module for module in found if module.through or module.says_versions()]
+    return [module for module in found if module.through or module.versions() is not None]
 
 
 def on_both() -> set[str]:
-    """The PostgreSQL stores some module makes through `both.store`."""
+    """The PostgreSQL stores some module's tests run on, beside the one in memory."""
     return {name for module in modules() for name in module.stores() if name.startswith("Pg")}
 
 
@@ -150,12 +163,13 @@ def test_the_stores_with_a_way_of_their_own_still_run_on_both():
 def test_a_module_of_both_versions_makes_its_store_through_both():
     """A store made by its class in such a module is one version whatever the test's turn says: the test
     would run twice on memory and say it ran on PostgreSQL. A test that is about one version says so
-    (`@both.only`) and makes what it likes."""
+    (`@both.only`) and makes what it likes. The stores a hub makes itself need no making: the module names
+    them (`hubs=`)."""
     found = modules()
-    assert len(found) >= 9
+    assert len(found) >= 17
     for module in found:
-        assert module.says_versions(), f"{module.name} makes a store through both.store but has no kept_in"
-        assert module.through, f"{module.name} says kept_in = both.versions(...) and makes no store through it"
+        assert module.versions() is not None, f"{module.name} makes a store through both.store but has no kept_in"
+        assert module.stores(), f"{module.name} says kept_in = both.versions(...) and names no store"
         assert not module.made_around(), f"{module.name}: made without both.store in {module.made_around()}"
 
 

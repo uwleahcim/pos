@@ -21,6 +21,7 @@ from pos.guest_tags import (
     TAG_MAX,
     TAGS_MOST,
     GuestTags,
+    PgGuestTags,
     clean_name,
     clean_tags,
     offered,
@@ -29,6 +30,7 @@ from pos.guest_tags import (
 from pos.reservations import Reservations
 from pos.waitlist import Waitlist
 
+from .. import both
 from ..conftest import server
 from ..printing.fake_printer import decode
 from .test_day import DSN, Hub
@@ -36,6 +38,10 @@ from .test_guests import GTC, LINDA, OMAR, PRIYA, SAM, TESS, a_year, ago, guest,
 
 NOBODY = "7815550199"
 """A number that never ordered."""
+
+kept_in = both.versions("guest_tag", hubs={"default_guest_tags": (GuestTags, PgGuestTags)})
+"""Every test here is run on both versions of the store, and every hub it builds keeps its tags in the one
+the test is about (tests/both.py)."""
 
 
 def keep(h: Hub, phone: str, headers: dict[str, str] | None = None, **body):
@@ -108,7 +114,7 @@ def test_every_tag_there_is_to_offer_with_how_many_guests_carry_it():
 
 
 def test_the_tags_of_a_number_are_kept_with_who_put_them_on_and_when():
-    tags = GuestTags()
+    tags = both.store(GuestTags, PgGuestTags)
     assert tags.get(LINDA) is None and tags.all() == {}
     assert tags.put(LINDA, ["VIP"], by="Mike", at_ms=5) == {"tags": ["VIP"], "by": "Mike", "at_ms": 5}
     tags.put(OMAR, ["Bar", "VIP"], by="Mike", at_ms=6)
@@ -1079,7 +1085,7 @@ def no_visit(phone: str, name: str, tags: list[str], **more) -> dict:
 
 
 def test_the_name_a_number_was_tagged_by_is_kept_while_it_carries_a_tag():
-    tags = GuestTags()
+    tags = both.store(GuestTags, PgGuestTags)
     assert tags.names() == {}
     # the name comes with the tags, and what is handed back about the tags is as it was
     assert tags.put(NOBODY, ["VIP"], by="Mike", at_ms=5, name="Novak") == {"tags": ["VIP"], "by": "Mike", "at_ms": 5}
@@ -1224,11 +1230,9 @@ def test_listing_tagged_guests_changes_no_order_and_no_figure():
     assert figures() == before
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_tags_are_kept_in_postgresql_the_same_way():
     import psycopg
-
-    from pos.guest_tags import PgGuestTags
 
     with psycopg.connect(DSN) as conn:
         conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")
@@ -1253,11 +1257,9 @@ def test_tags_are_kept_in_postgresql_the_same_way():
         conn.execute("DROP TABLE IF EXISTS guest_tag, schema_migrations")
 
 
-@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+@both.only("postgres")
 def test_the_name_is_kept_in_postgresql_the_same_way_and_a_table_of_before_gets_its_column():
     import psycopg
-
-    from pos.guest_tags import PgGuestTags
 
     with psycopg.connect(DSN) as conn:
         # the table as the hubs before this had it, with a guest tagged then
