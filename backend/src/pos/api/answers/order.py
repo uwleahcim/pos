@@ -226,6 +226,44 @@ class PricedBare(TypedDict):
     tax_class: NotRequired[str]
 
 
+# --- a dish as it was asked for ---------------------------------------------------------------------------
+
+
+class RequestSelection(TypedDict):
+    """A choice made in one of the dish's groups. One that is a dish of its own (a combination's entree)
+    carries that dish's choices under it."""
+
+    group_id: str
+    option_id: str
+    qty: NotRequired[int]
+    prefix: NotRequired[str | None]  # no | extra | side | light
+    notes: NotRequired[str | None]
+    children: NotRequired[list[RequestSelection]]
+    components: NotRequired[list[RequestComponent]]
+
+
+class RequestComponent(TypedDict):
+    component_id: str
+    selections: NotRequired[list[RequestSelection]]
+    components: NotRequired[list[RequestComponent]]
+    notes: NotRequired[str | None]
+
+
+class DishRequest(TypedDict):
+    """The choices as the screen sent them and the menu read them (`pos.menu.service.request_from`), passed
+    back so the screen can open them again. A screen's word: the hub stores it as it came once the menu
+    could price it, which takes a `variant_id` and, of each choice, its group and its option."""
+
+    variant_id: str
+    entry_id: NotRequired[str | None]
+    qty: NotRequired[int]
+    selections: NotRequired[list[RequestSelection]]
+    components: NotRequired[list[RequestComponent]]
+    notes: NotRequired[str | None]
+    price: NotRequired[str | int | float | None]  # typed when rung, for a dish that asks its price
+    name: NotRequired[str | None]  # typed when rung, for an off-menu dish
+
+
 # --- a dish on the order ----------------------------------------------------------------------------------
 
 
@@ -305,7 +343,7 @@ class ListedLine(TypedDict):
 class OrderLine(ListedLine):
     """A dish on the order, whatever became of it: one taken off or voided stays, with its `status`."""
 
-    request: dict[str, Any] | None  # the choices as the screen sent them, passed back so it can reopen them
+    request: DishRequest | None  # null on a dish that came with none: an online dish read as written
     priced: Priced | PricedBare | None
     kitchen: NotRequired[LineKitchen]  # only from `GET /orders/{order_id}`, on a dish the kitchen spoke of
 

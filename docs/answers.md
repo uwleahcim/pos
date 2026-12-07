@@ -48,9 +48,9 @@ declared one.
 
 Not everything in an answer is the hub's own. An order's `fields` and a dish's `request` are what a screen
 wrote, and the hub passes them on: it checks who may write and what a dish costs, not the kind of every
-value. `fields` is declared field by field all the same (`OrderFields`, held to `ORDER_FIELDS` by a test), as
-the hub's own writers and this repository's app write them; `request` is declared as any object, since the
-hub hands it back unread for the screen to reopen the dish's choices.
+value. Both are declared all the same, as the hub's own writers and this repository's app write them:
+`fields` field by field (`OrderFields`, held to `ORDER_FIELDS` by a test), and `request` as the menu reads it
+(`DishRequest`), because the app opens a dish's choices again from it and counts on its shape.
 
 ## Declaring a call's answer
 
@@ -75,8 +75,35 @@ app is installed apart from the hub. A new key an older app ignores is safe. A k
 in kind is not, and needs the app's side in the same change or a hub that still gives the old key for a
 while.
 
+## The app's side
+
+The app's models are written by hand, and a test holds them to the declarations.
+
+- **`apps/pos_app/test/answers.json`** is the declared answers as the hub's description writes them out: for
+  each declaring call the name of its answer, and every type such an answer is made of. The hub's tests write
+  it (`POS_ROUTES_WRITE=1 pytest tests/contract`) and fail when it is out of date. So a declared answer that
+  changes changes a file in the app, and the app's tests run.
+- **`apps/pos_app/test/answers_test.dart`** makes up an answer from each declaration and hands it to the
+  model that reads it (`Check.fromJson`, `Order.fromJson`, `FloorPlan.fromJson`, `Menu.fromJson`,
+  `ItemDetail.fromJson`, `AppendResult.fromJson`), twice. Once whole, every key there and nothing null: the
+  model must read it, and must ask for no key the declaration does not name. Once bare, only the keys the
+  hub always sends and null wherever null is allowed: the model must read that too.
+
+What this catches, before a tablet does:
+
+- the hub renames or drops a key the app reads: the app asks for a key the declaration no longer names;
+- the hub changes the kind of a value: the made-up answer has the new kind, and the model's cast fails;
+- the hub makes a key optional or lets it be null, and the app counted on it: the bare answer fails.
+
+A key the app asks for on purpose where the declaration names none is listed in the test (`unnamed`) with
+why. Today that is one case: `Order.fromJson` reads both a whole order and one of the brief list, and each
+has keys the other leaves out.
+
+A call that newly declares its answer gets a line in the test's `reads` (which of the app's models read
+it), or the test fails; a call the app never makes says so there with an empty list.
+
 ## What this does not do yet
 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
-- The app's models are still written by hand. With the answers in `/openapi.json` they can be held to it by
-  a test, or written from it; that is the next step once the calls the app makes are declared.
+- The app's test makes up one whole answer and one bare one. Where an answer is one of several shapes (a
+  dish's `priced`), it makes the first.

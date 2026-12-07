@@ -467,6 +467,18 @@ class Payment {
 
 class AppendResult {
   const AppendResult({required this.accepted, this.refused = const {}});
+
+  /// What the hub answers to a batch of operations (`POST /orders/{id}/ops`).
+  factory AppendResult.fromJson(Map<String, dynamic> json) => AppendResult(
+    accepted: List<String>.from(json['accepted'] as List),
+    refused: {
+      for (final r in json['refused'] as List? ?? const [])
+        (r as Map<String, dynamic>)['op_id'] as String: [
+          for (final p in r['problems'] as List? ?? const []) (p as Map<String, dynamic>)['message'] as String? ?? '',
+        ].join('; '),
+    },
+  );
+
   final List<String> accepted;
   final Map<String, String> refused; // op id -> why
 }

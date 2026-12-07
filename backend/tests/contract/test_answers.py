@@ -11,11 +11,15 @@ arrangement itself:
 - `undeclared.txt` names the calls that say nothing of their answer yet. The list only gets shorter: a new
   call declares what it answers, and a call that now does is taken off
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py` takes them off);
-- a declared answer stands in `/openapi.json` under its own name, with the keys it always has.
+- a declared answer stands in `/openapi.json` under its own name, with the keys it always has;
+- the app has the declared answers in a file of its own (`apps/pos_app/test/answers.json`), written
+  from here, and its models are tried against it there (`apps/pos_app/test/answers_test.dart`). A declared
+  answer that changes changes that file, so the app's tests run and say whether the app can still read it.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -33,6 +37,7 @@ from pos.sync.oplog import ORDER_FIELDS
 
 from ..answers import READ, wrong
 from ..conftest import T0
+from ..hub.rig import REPO
 from ..orders.test_adjustments import payload
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
@@ -402,3 +407,77 @@ def test_a_declared_answer_stands_in_the_description_under_its_own_name():
             assert set(model.get("required", ())) == always(answer), name
     assert always(Dish) == {"name", "price", "sides"}
     assert document is app.openapi()  # written once, as FastAPI does
+
+
+# --- the declared answers, for the app -------------------------------------------------------------------
+
+FOR_THE_APP = REPO / "apps" / "pos_app" / "test" / "answers.json"
+
+WORDS = frozenset({"title", "description"})
+"""What a schema says for a person: left out of the app's file, so a reworded docstring changes nothing there."""
+
+
+def without_words(node: Any) -> Any:
+    if isinstance(node, dict):
+        return {
+            # the fields of a model by name are kept whatever they are called: a field may be called "title"
+            key: {name: without_words(field) for name, field in value.items()}
+            if key == "properties"
+            else without_words(value)
+            for key, value in node.items()
+            if key not in WORDS
+        }
+    if isinstance(node, list):
+        return [without_words(value) for value in node]
+    return node
+
+
+def named_in(node: Any) -> set[str]:
+    """The models a schema names (`$ref`), at any depth."""
+    if isinstance(node, dict):
+        ref = node.get("$ref")
+        here = {ref.rsplit("/", 1)[1]} if isinstance(ref, str) else set()
+        return here.union(*(named_in(value) for value in node.values()))
+    if isinstance(node, list):
+        return set().union(*(named_in(value) for value in node))
+    return set()
+
+
+def for_the_app(app: FastAPI) -> dict[str, Any]:
+    """What the app's tests are given: for each call that declares its answer, the name of that answer, and
+    every model such an answer is made of, as `/openapi.json` writes them out."""
+    schemas = app.openapi()["components"]["schemas"]
+    answers = {
+        name: answer.__name__ for name, route in calls(app).items() for _status, answer in declared(route).items()
+    }
+    wanted, found = set(answers.values()), set[str]()
+    while wanted:
+        name = wanted.pop()
+        found.add(name)
+        wanted |= named_in(schemas[name]) - found
+    return {"calls": answers, "schemas": {name: without_words(schemas[name]) for name in sorted(found)}}
+
+
+def test_the_app_has_the_answers_as_they_are_declared():
+    now = json.dumps(for_the_app(hub()), indent=1, sort_keys=True, ensure_ascii=True) + "\n"
+    if os.environ.get("POS_ROUTES_WRITE"):
+        FOR_THE_APP.write_text(now, encoding="utf-8")
+    assert FOR_THE_APP.exists() and FOR_THE_APP.read_text(encoding="utf-8") == now, (
+        "apps/pos_app/test/answers.json is not what the hub declares it answers. "
+        "POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py writes it; then run the app's "
+        "test/answers_test.dart, which says whether the app can still read every answer."
+    )
+
+
+def test_the_apps_file_leaves_out_the_words_and_keeps_the_fields():
+    schema = {
+        "title": "Dish",
+        "description": "words",
+        "properties": {"title": {"type": "string", "title": "Title"}, "side": {"$ref": "#/components/schemas/Side"}},
+        "items": [{"$ref": "#/components/schemas/Other", "description": "more words"}],
+    }
+    assert without_words(schema) == {
+        "properties": {"title": {"type": "string"}, "side": {"$ref": "#/components/schemas/Side"}},
+        "items": [{"$ref": "#/components/schemas/Other"}],
+    }
+    assert named_in(schema) == {"Side", "Other"}
