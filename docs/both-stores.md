@@ -10,6 +10,8 @@ two, on PostgreSQL. So the half the restaurant runs on was the half the tests sa
 that PostgreSQL does another way, a clock one half reads and the other does not, a value that comes back
 as another type: none of it would have failed a test.
 
+Every one of the 29 now has its tests run on both halves.
+
 ## How a test runs on both
 
 `backend/tests/both.py` runs each test of a module twice, once on each half. The module says which tables
@@ -46,6 +48,11 @@ are empty when the test begins and the stores it made are closed when it ends.
   in memory, as it always did. Anywhere else, `both.store` outside a test of both versions fails.
 - **A store that takes more than the database's address** is made by two small functions:
   `both.store(lambda: PushDevices(clock=clock), lambda dsn: PgPushDevices(dsn, clock=clock))`.
+- **A store the hub hands something to.** The hub hands the order numbers its order log
+  (`default_numbers(store)`). What it hands over goes to whichever half is made, after the database's
+  address: `hubs={"default_numbers": (OrderNumbers, PgOrderNumbers)}`.
+- **A store that keeps files beside its rows** is given `both.folder()`, a folder of the test's own. The
+  photos' pictures are files: `both.store(PhotoStore, lambda dsn: PgPhotoStore(dsn, both.folder()))`.
 - **A store that asks whether its table was made just now** says `both.versions(..., made_now=True)`. The
   held tickets do: a hub that finds no table of them takes on the orders sent ahead before it kept any
   (`PgHeldTickets.fresh`). For such a module the tables are dropped between tests and not only emptied,
@@ -56,24 +63,18 @@ CI sets it, so there every one of them runs.
 
 ## Which stores are held this way
 
-`backend/tests/test_both_versions.py` keeps the list. It reads the hub for every class named `Pg…` and the
-tests for every store made through `both.store` or named in `hubs=`, and fails for a store that is in
-neither place.
+`backend/tests/test_both_versions.py` holds the rule. It reads the hub for every class named `Pg…` and the
+tests for every store made through `both.store` or named in `hubs=`, and fails for a store whose tests do
+not run on both.
 
 | | Stores |
 |---|---|
-| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences; a customer's note, the customers from before, a guest's tags, what was typed about a guest, points changed by hand, who sat on which check; the texts; the print log, the held tickets, the settings, the keys, the enrolled screens, the faces, the call recordings, the count of what the map services were asked |
+| On both, through `tests/both.py` | the waitlist, the waste log, the reservation book, shift notes and the manager's log, the push devices, the time clock, the staff list, staff tags, staff preferences; a customer's note, the customers from before, a guest's tags, what was typed about a guest, points changed by hand, who sat on which check; the texts; the print log, the held tickets, the settings, the keys, the enrolled screens, the faces, the call recordings, the count of what the map services were asked; the print jobs, the order numbers, the photos |
 | On both, by a fixture of their own from before | the order log (`tests/test_orders_index.py`, `tests/test_owed.py`), the online orders' inbox |
-| Still to do | the 3 named in `STILL_MEMORY_ONLY`: the print jobs, the order numbers and the photos |
 
-The three still to do are the other way round from the rest. Their tests were written for the standby
-(`tests/failover/`) and run on PostgreSQL alone, each in a schema of its own, and the half in memory is
-tested elsewhere or by the way. So for them the work is to bring the half in memory under the tests the
-PostgreSQL half already has.
-
-The list of the ones still to do gets shorter and never longer. Moving a store's tests onto `both.py`
-fails the test until its name is taken off the list and `MOST_STILL` is lowered by one. A new store with
-a PostgreSQL half is not on the list, so it fails the test until its tests run on both.
+There was a list of the stores still to do in that file. It began at 18 names, got shorter with each batch
+and is gone. A new store with a PostgreSQL half fails the test until its tests run on both; there is no
+list to put it on.
 
 The same file holds one more rule. In a module of both versions a store is not made by its class, only
 through `both.store`: a test that wrote `WaitStore()` would run twice on memory and be counted as a test
@@ -100,7 +101,24 @@ faces, the call recordings, the map services' count). No difference between the 
 keys took a key away by reaching into the dictionary of the store in memory, which the PostgreSQL half
 has and never fills; it takes the key away through the store now (`drop`), as the hub does.
 
-The other twenty-two pairs agree in everything their tests ask.
+**The last three** (the print jobs, the order numbers, the photos). No difference between the halves in
+what their tests ask. Most of the work was in the tests of the print jobs. In memory a job is one object
+from first to last, and a test that held it saw it change in its hands when a relay claimed it or a line
+printed it. From PostgreSQL a job is read from its row, and the one the test holds stays as it was. The
+tests look at a job through its store now (`store.get`), which is right for both and is what the hub does.
+
+Three things are different on purpose, and their tests stay on one half:
+
+- **How many photos are kept.** In memory the oldest goes as the next arrives. The hub takes the old ones
+  away on a thread beside the arrival, once a minute at the most, so no screen waits for it. Each half has
+  its own test of that (`tests/failover/test_photos.py` for the hub's).
+- **A standby asked for an order number.** In memory it counts and the order is refused a moment later;
+  the hub's half refuses the number itself. `tests/orders/test_number_standby.py` and
+  `tests/failover/test_order_numbers.py`.
+- **What only a database has**: a hub that starts again, two programs on one database, a standby. Those
+  are the tests of `tests/failover/`, on PostgreSQL alone.
+
+The other twenty-five pairs agree in everything their tests ask.
 
 **Tests that took two hubs for two restaurants.** A handful of tests build a second hub to compare with
 ("a hub where nothing was typed") and found the first hub's rows in it on PostgreSQL. That was the test
@@ -116,5 +134,5 @@ A test on both halves is run twice. The second run costs what the first did, whi
 builds, and 10 to 25 ms more for emptying the tables and taking a hold on the database. The first nine
 stores added 144 tests and about 35 seconds of one processor to a run. The next seven added 264 tests and
 about a minute and a half, most of it the guests' tests, which each build a year of orders. The eight
-after that added 229 tests and about half a minute. It is spread over the eight parts CI runs side by
-side.
+after that added 229 tests and about half a minute, and the last three 57 tests and about ten seconds. It
+is spread over the eight parts CI runs side by side.

@@ -11,9 +11,19 @@ from dataclasses import replace
 
 import pytest
 
-from pos.printing.jobs import FALLBACK_AFTER, JobStore, Lines, PrintJob, send_raw
+from pos.printing.jobs import FALLBACK_AFTER, JobStore, Lines, PgJobStore, PrintJob, send_raw
 from pos.printing.service import Printer, PrintService
 from pos.printing.ticket import DEMO
+
+from .. import both
+
+kept_in = both.versions("print_job")
+"""Every test here is run on both versions of the store (tests/both.py)."""
+
+
+def job_store(**how) -> JobStore:
+    """A hub's jobs, in the version the test is about."""
+    return both.store(lambda: JobStore(**how), lambda dsn: PgJobStore(dsn, **how))
 
 
 def wait_for(predicate, timeout: float = 5.0) -> None:
@@ -60,6 +70,14 @@ class Wires:
 WOK, BAR = "10.0.0.1", "10.0.0.2"
 
 
+def kept(store: JobStore, jobs: list[PrintJob]) -> list[PrintJob]:
+    """The jobs as the store has them now. In memory those are the jobs the test holds; from PostgreSQL
+    they are read again, since what a line did to a job is in its row and not in the test's hands."""
+    found = [store.get(job.job_id) for job in jobs]
+    assert all(job is not None for job in found)
+    return found  # type: ignore[return-value]
+
+
 def queued(store: JobStore, printer: str, *names: str, fallback: str | None = None) -> list[PrintJob]:
     """Jobs for one printer in the order named; each one's paper is its name, and its fallback's says so."""
     fallbacks = lambda name: [(fallback, f"{name} at the fallback".encode())] if fallback else None  # noqa: E731
@@ -72,7 +90,7 @@ def queued(store: JobStore, printer: str, *names: str, fallback: str | None = No
 def test_a_printer_is_handed_one_paper_at_a_time_in_the_order_they_were_queued():
     """What the restaurant's one kitchen printer gets for an order: every station's ticket at the same
     instant. It used to get them on a connection each, all at once."""
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.slow[WOK] = 0.03
     lines = Lines(store, wires)
     names = ["kitchen", "broiler", "sushi", "takeout", "soup", "bill"]
@@ -86,7 +104,7 @@ def test_a_printer_is_handed_one_paper_at_a_time_in_the_order_they_were_queued()
 
 
 def test_a_paper_queued_while_the_line_is_worked_goes_behind_the_others():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.hold.add(WOK)
     lines = Lines(store, wires)
     for job in queued(store, WOK, "first"):
@@ -101,7 +119,7 @@ def test_a_paper_queued_while_the_line_is_worked_goes_behind_the_others():
 
 
 def test_printers_print_side_by_side_and_a_slow_one_keeps_only_its_own_waiting():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.hold.add(WOK)  # the wok's printer has stopped taking anything
     lines = Lines(store, wires)
     for job in [*queued(store, WOK, "wok 1", "wok 2"), *queued(store, BAR, "bar 1", "bar 2")]:
@@ -116,29 +134,42 @@ def test_printers_print_side_by_side_and_a_slow_one_keeps_only_its_own_waiting()
 # A store that takes its time to answer (PR #261, review) -----------------------------------------------------
 
 
-class Asking(JobStore):
+class Asking:
     """A hub's store is its database, and a question to it can take a while. The answer "nothing waits" for
-    the printer at `slow` is held up on its way back until `go` is set; `asked` says one is being held."""
+    the printer at `slow` is held up on its way back until `go` is set; `asked` says one is being held.
+    Laid over either version of the store (`asking`)."""
 
-    def __init__(self) -> None:
-        super().__init__()
+    def __init__(self, *made: str) -> None:
+        super().__init__(*made)
         self.slow: str | None = None
         self.asked = threading.Event()
         self.go = threading.Event()
 
     def pending(self, printers: list[str] | None = None) -> list[PrintJob]:
-        found = super().pending(printers)
+        found = super().pending(printers)  # type: ignore[misc]
         if not found and self.slow is not None and printers == [self.slow]:
             self.asked.set()
             assert self.go.wait(10)
         return found
 
 
+class AskingInMemory(Asking, JobStore):
+    pass
+
+
+class AskingInPostgres(Asking, PgJobStore):
+    pass
+
+
+def asking() -> AskingInMemory:
+    return both.store(AskingInMemory, AskingInPostgres)
+
+
 def test_a_line_that_asks_what_waits_holds_up_no_other_printers_line():
     """The line of a printer that has taken all its papers asks the store whether more came meanwhile. It
     asked with the lock held that `wake` takes, so for as long as the database took over the answer no other
     printer's line could be woken, and every order that was being sent waited with it."""
-    wires, store = Wires(), Asking()
+    wires, store = Wires(), asking()
     store.slow = WOK
     lines = Lines(store, wires)
     for job in queued(store, WOK, "wok 1"):
@@ -159,7 +190,7 @@ def test_a_line_that_asks_what_waits_holds_up_no_other_printers_line():
 def test_a_paper_queued_while_its_line_asks_what_waits_is_not_left_behind():
     """Asked without the lock, "nothing waits" may be old by the time it arrives: a paper queued and woken
     in between is the line's to print before it goes, not the hub's loop's a few seconds later."""
-    wires, store = Wires(), Asking()
+    wires, store = Wires(), asking()
     store.slow = WOK
     lines = Lines(store, wires)
     for job in queued(store, WOK, "first"):
@@ -184,7 +215,7 @@ def test_a_hub_that_stops_waits_for_the_paper_its_printer_is_taking_and_ends_the
     few seconds for the lines that are being worked, and each ends after the paper it is on."""
     wires = Wires()
     wires.hold.add(WOK)
-    service = PrintService([Printer("wok", WOK), Printer("bar", BAR)], send=wires)
+    service = PrintService([Printer("wok", WOK), Printer("bar", BAR)], send=wires, store=job_store())
     service._start = lambda job: None  # queued, and nobody at the lines yet
     service.queue(DEMO, service.printers[0], job_id="first")
     service.queue(DEMO, service.printers[0], job_id="second")
@@ -212,7 +243,7 @@ def test_a_hub_that_stops_waits_for_the_paper_its_printer_is_taking_and_ends_the
 
 
 def test_a_hub_that_stops_does_not_wait_for_good_for_a_printer_that_keeps_its_paper():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.hold.add(WOK)
     lines = Lines(store, wires)
     for job in queued(store, WOK, "long"):
@@ -230,7 +261,7 @@ def test_a_hub_that_stops_does_not_wait_for_good_for_a_printer_that_keeps_its_pa
 def test_a_printer_that_fails_a_paper_has_failed_the_ones_behind_it():
     """Down, it is tried once a round, not once for every paper that waits: they would all meet the same.
     So two tries in all, and everything in its line is on its way to the fallback together."""
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.down.add(WOK)
     lines = Lines(store, wires)
     jobs = queued(store, WOK, "a", "b", "c", fallback=BAR)
@@ -239,69 +270,72 @@ def test_a_printer_that_fails_a_paper_has_failed_the_ones_behind_it():
 
     assert lines.sweep() == 0
     assert wires.tried == [WOK]  # one try at the printer
-    assert [(j.attempts, j.failures, j.last_error, j.printer) for j in jobs] == [(1, 1, "timed out", WOK)] * 3
+    stand = kept(store, jobs)
+    assert [(j.attempts, j.failures, j.last_error, j.printer) for j in stand] == [(1, 1, "timed out", WOK)] * 3
     assert told == [("a", "failed", "timed out"), ("b", "failed", "timed out"), ("c", "failed", "timed out")]
 
     for _ in range(FALLBACK_AFTER - 1):
         assert lines.sweep() == 0
     assert wires.tried == [WOK] * FALLBACK_AFTER
-    assert [(j.printer, j.moved, j.status) for j in jobs] == [(BAR, 1, "queued")] * 3  # all three, together
+    assert [(j.printer, j.moved, j.status) for j in kept(store, jobs)] == [(BAR, 1, "queued")] * 3  # together
     assert lines.sweep() == 3
     assert wires.got == [(BAR, f"{name} at the fallback".encode()) for name in "abc"]
 
 
 def test_a_line_stops_at_a_failure_and_goes_on_from_there_when_woken():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     lines = Lines(store, wires)
     jobs = queued(store, WOK, "a", "b", "c")  # no fallback: they wait for their own printer
     wires.down.add(WOK)
     lines.wake(WOK)
     wait_for(lambda: lines.working() == [] and wires.tried == [WOK])
-    assert [(j.status, j.attempts) for j in jobs] == [("queued", 1)] * 3
+    assert [(j.status, j.attempts) for j in kept(store, jobs)] == [("queued", 1)] * 3
     time.sleep(0.05)
     assert wires.tried == [WOK]  # a line does not go round by itself: the hub's loop wakes it
     wires.down.clear()
     lines.wake_all()
-    wait_for(lambda: all(j.status == "done" for j in jobs))
+    wait_for(lambda: all(j.status == "done" for j in kept(store, jobs)))
     assert [data.decode() for _, data in wires.got] == ["a", "b", "c"]
-    assert [j.attempts for j in jobs] == [2, 2, 2]
+    assert [j.attempts for j in kept(store, jobs)] == [2, 2, 2]
 
 
 def test_papers_that_move_to_a_fallback_wake_its_line():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.down.add(WOK)
     lines = Lines(store, wires)
     jobs = queued(store, WOK, "a", "b", fallback=BAR)
     for _ in range(FALLBACK_AFTER):
         lines.wake_all()  # the hub's loop, every few seconds
         wait_for(lambda: WOK not in lines.working())
-    wait_for(lambda: all(j.status == "done" for j in jobs))  # nobody woke the bar's line but the move itself
+    wait_for(lambda: all(j.status == "done" for j in kept(store, jobs)))  # only the move woke the bar's line
     assert wires.got == [(BAR, b"a at the fallback"), (BAR, b"b at the fallback")]
     assert wires.tried == [WOK] * FALLBACK_AFTER + [BAR, BAR]
 
 
 def test_a_line_passes_over_what_a_relay_is_printing():
     now = [100.0]
-    wires, store = Wires(), JobStore(clock=lambda: now[0])
+    wires, store = Wires(), job_store(clock=lambda: now[0])
     lines = Lines(store, wires)
-    a, b = queued(store, WOK, "a", "b")
-    assert store.claim([WOK], relay="ipad1") == a
+    jobs = queued(store, WOK, "a", "b")
+    claimed = store.claim([WOK], relay="ipad1")
+    assert claimed is not None and claimed.job_id == "a"
     assert lines.sweep() == 1 and wires.got == [(WOK, b"b")]
+    a = kept(store, jobs)[0]
     assert a.status == "leased" and a.leased_to == "ipad1" and a.attempts == 1
     now[0] += 9  # the relay went quiet: the hub's line has it after all
     assert lines.sweep() == 1 and wires.got[-1] == (WOK, b"a")
 
 
 def test_a_sweep_gives_each_paper_one_go_and_what_moves_waits_for_the_next():
-    wires, store = Wires(), JobStore()
+    wires, store = Wires(), job_store()
     wires.down.add(WOK)
     lines = Lines(store, wires)
     wok = queued(store, WOK, "w1", "w2", fallback=BAR)
     bar = queued(store, BAR, "b1")
     assert lines.sweep() == 1 and wires.got == [(BAR, b"b1")]  # the bar's own, while the wok is down
-    assert lines.sweep() == 0 and [j.printer for j in wok] == [BAR, BAR]
+    assert lines.sweep() == 0 and [j.printer for j in kept(store, wok)] == [BAR, BAR]
     assert [address for address, _ in wires.got] == [BAR]  # moved in this sweep: printed in the next
-    assert lines.sweep() == 2 and bar[0].attempts == 1
+    assert lines.sweep() == 2 and kept(store, bar)[0].attempts == 1
 
 
 def test_many_hands_queue_at_once_and_every_paper_still_comes_out_once_and_in_order():
@@ -309,7 +343,7 @@ def test_many_hands_queue_at_once_and_every_paper_still_comes_out_once_and_in_or
     printers fail now and then. Whatever the timing: every paper once, each printer's in the order they
     were queued, and never two at a printer at once."""
     printers = [WOK, BAR, "10.0.0.3"]
-    store, lock = JobStore(), threading.Lock()
+    store, lock = job_store(), threading.Lock()
     got: dict[str, list[str]] = {printer: [] for printer in printers}
     at_once, most, tries = dict.fromkeys(printers, 0), dict.fromkeys(printers, 0), [0]
 
@@ -361,13 +395,13 @@ def test_the_tickets_of_one_send_come_out_one_at_a_time_in_the_order_of_the_stat
     wires.slow[WOK] = 0.02
     stations = ("kitchen", "broiler", "sushi", "takeout")
     printer = Printer("kitchen", WOK, stations=stations, tickets="each")
-    service = PrintService([printer], send=wires)
+    service = PrintService([printer], send=wires, store=job_store())
     jobs = [
         service.queue(replace(DEMO, station=station.upper()), printer, job_id=f"fire:kitchen:{station}")
         for station in stations
     ]
     papers = [service._rendered(replace(DEMO, station=station.upper()), printer, [printer])[0] for station in stations]
-    wait_for(lambda: all(job.status == "done" for job in jobs))
+    wait_for(lambda: all(job.status == "done" for job in kept(service.store, jobs)))
     assert len(set(papers)) == len(jobs)  # each headed with its own station
     assert [data for _, data in wires.got] == papers
     assert wires.most_at_once == {WOK: 1}
@@ -376,7 +410,7 @@ def test_the_tickets_of_one_send_come_out_one_at_a_time_in_the_order_of_the_stat
 def test_the_hubs_loop_wakes_the_lines_and_waits_for_no_printer():
     wires = Wires()
     wires.hold.add(WOK)
-    service = PrintService([Printer("wok", WOK), Printer("bar", BAR)], send=wires)
+    service = PrintService([Printer("wok", WOK), Printer("bar", BAR)], send=wires, store=job_store())
     service._start = lambda job: None  # queued, and nobody at the lines yet
     service.queue(DEMO, service.printers[0], job_id="wok")
     service.queue(DEMO, service.printers[1], job_id="bar")
@@ -387,7 +421,7 @@ def test_the_hubs_loop_wakes_the_lines_and_waits_for_no_printer():
     assert service.store.get("wok").status == "leased"
     wires.go.set()
     wait_for(lambda: service.store.get("wok").status == "done")
-    assert not PrintService([Printer("wok", WOK)], direct=False, send=wires).lines.working()
+    assert not PrintService([Printer("wok", WOK)], direct=False, send=wires, store=job_store()).lines.working()
 
 
 # The wire ---------------------------------------------------------------------------------------------------
@@ -465,6 +499,7 @@ def lan(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", short)
 
 
+@both.only("memory")  # the wire: no store in it
 def test_a_long_job_takes_as_long_as_it_takes_while_the_printer_keeps_taking_it(lan):
     """The time limit is on standing still. A long ticket goes in at the speed of the paper; counted as
     failed for being slow, it would be sent again whole and come out twice."""
@@ -478,6 +513,7 @@ def test_a_long_job_takes_as_long_as_it_takes_while_the_printer_keeps_taking_it(
         printer.close()
 
 
+@both.only("memory")  # the wire: no store in it
 def test_a_printer_that_stops_taking_the_job_is_a_failure(lan):
     printer = Reader(stop_after=100_000)
     try:
@@ -489,6 +525,7 @@ def test_a_printer_that_stops_taking_the_job_is_a_failure(lan):
         printer.close()
 
 
+@both.only("memory")  # the wire: no store in it
 def test_a_printer_that_never_stops_talking_is_not_listened_to_for_good():
     printer = Reader(chatter=True)
     try:

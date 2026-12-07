@@ -8,12 +8,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.identity.photos import EventPhoto, PhotoStore
+from pos.identity.photos import EventPhoto, PgPhotoStore, PhotoStore
 from pos.identity.staff import Directory, Locked, Staff, demo_directory
 
+from .. import both
 from ..conftest import office
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9"
+
+kept_in = both.versions("event_photo", every=False)
+"""The tests of the photos here (the ones that ask for `kept_in`) run on both versions of the store
+(tests/both.py). The hub's version keeps the pictures as files, in a folder of the test's own."""
+
+
+def photos() -> PhotoStore:
+    return both.store(PhotoStore, lambda dsn: PgPhotoStore(dsn, both.folder()))
 
 
 def directory(clock):
@@ -108,18 +117,29 @@ def test_a_staff_list_with_no_manager_or_an_unknown_role_is_said_in_the_log(monk
     assert caplog.text == ""
 
 
-def test_photo_store_dedupes_caps_and_limits_size():
+def test_photo_store_dedupes_and_limits_size(kept_in):
+    store = photos()
+    for i in range(3):
+        store.put(EventPhoto(f"p{i}", "t1", None, "fire", None, float(i), JPEG))
+    assert len(store) == 3 and store.get("p2").jpeg == JPEG and store.get("p9") is None
+    assert [photo.photo_id for photo in store.recent()] == ["p2", "p1", "p0"]
+    assert store.put(EventPhoto("p2", "t1", None, "fire", None, 9.0, JPEG)).taken_at == 2.0
+    assert len(store) == 3
+    with pytest.raises(ValueError):
+        store.put(EventPhoto("big", "t1", None, "fire", None, 0.0, b"\xff\xd8" + b"\x00" * 300_000))
+    assert len(store) == 3 and store.get("big") is None
+
+
+@both.only("memory")  # the hub's version takes the old ones away beside the arrival: tests/failover/test_photos.py
+def test_photo_store_caps(kept_in):
     store = PhotoStore(keep=2)
     for i in range(3):
         store.put(EventPhoto(f"p{i}", "t1", None, "fire", None, float(i), JPEG))
     assert len(store) == 2 and store.get("p0") is None and store.get("p2")
-    assert store.put(EventPhoto("p2", "t1", None, "fire", None, 9.0, JPEG)).taken_at == 2.0
-    with pytest.raises(ValueError):
-        store.put(EventPhoto("big", "t1", None, "fire", None, 0.0, b"\xff\xd8" + b"\x00" * 300_000))
 
 
-def test_api_sign_in_and_photos():
-    client = TestClient(create_app(staff=directory(lambda: 0.0), photos=PhotoStore()))
+def test_api_sign_in_and_photos(kept_in):
+    client = TestClient(create_app(staff=directory(lambda: 0.0), photos=photos()))
     assert client.post("/signin", json={"device": "mac1", "pin": "1111"}).json()["name"] == "Amy"
     assert client.post("/signin", json={"device": "mac1", "pin": "0000"}).status_code == 401
     assert client.post("/signin", json={"device": "mac1"}).status_code == 422

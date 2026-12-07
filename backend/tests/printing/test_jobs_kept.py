@@ -10,9 +10,20 @@ import logging
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app, job_out
-from pos.printing.jobs import DONE_KEPT, DONE_KEPT_SECONDS, FALLBACK_AFTER, JobStore, PrintJob
+from pos.printing.jobs import DONE_KEPT, DONE_KEPT_SECONDS, FALLBACK_AFTER, JobStore, PgJobStore, PrintJob
 from pos.printing.service import Printer, PrintService
 from pos.sync.oplog import OpStore
+
+from .. import both
+
+kept_in = both.versions("print_job")
+"""Every test here is run on both versions of the store (tests/both.py)."""
+
+
+def job_store(**how) -> JobStore:
+    """A hub's jobs, in the version the test is about."""
+    return both.store(lambda: JobStore(**how), lambda dsn: PgJobStore(dsn, **how))
+
 
 PAPER = b"\x1b@" + b"a kitchen ticket, drawn" * 4000
 OTHER = b"\x1b@" + b"the same ticket for the next printer" * 4000
@@ -27,7 +38,7 @@ def takes(printer: str, data: bytes) -> None:
 
 
 def test_a_job_that_printed_lets_go_of_its_paper_and_still_says_how_big_it_was():
-    store = JobStore()
+    store = job_store()
     job = store.create("10.0.0.1", PAPER, job_id="j1", fallbacks=[("10.0.0.2", OTHER)])
     assert store.write(job, send=takes) == "printed"
     kept = store.get("j1")
@@ -35,11 +46,11 @@ def test_a_job_that_printed_lets_go_of_its_paper_and_still_says_how_big_it_was()
     assert kept.data == b"" and kept.fallbacks == [("10.0.0.2", b"")]  # where it could have gone, not the bytes
     assert job_out(kept)["bytes"] == len(PAPER)
     # asked for again, it is the same job: nothing prints twice
-    assert store.create("10.0.0.1", PAPER, job_id="j1") is kept and store.pending() == []
+    assert store.create("10.0.0.1", PAPER, job_id="j1") == kept and store.pending() == []
 
 
 def test_a_job_a_relay_printed_lets_go_of_its_paper_too():
-    store = JobStore()
+    store = job_store()
     store.create("10.0.0.1", PAPER, job_id="j1", fallbacks=[("10.0.0.2", OTHER)])
     claimed = store.claim(["10.0.0.1"], "ipad1")
     assert claimed is not None and claimed.data == PAPER  # the relay is handed the bytes
@@ -50,7 +61,7 @@ def test_a_job_a_relay_printed_lets_go_of_its_paper_too():
 
 def test_a_job_that_has_not_printed_keeps_its_paper_however_long_it_waits():
     clock = [1000.0]
-    store = JobStore(clock=lambda: clock[0])
+    store = job_store(clock=lambda: clock[0])
     job = store.create("10.0.0.1", PAPER, job_id="j1", fallbacks=[("10.0.0.2", OTHER)])
     assert store.write(job, send=refuses) == "failed"
     clock[0] += 30 * 24 * 3600
@@ -62,7 +73,7 @@ def test_a_job_that_has_not_printed_keeps_its_paper_however_long_it_waits():
 
 def test_printed_jobs_are_forgotten_after_a_while():
     clock = [1000.0]
-    store = JobStore(clock=lambda: clock[0])
+    store = job_store(clock=lambda: clock[0])
     for n in range(3):
         store.write(store.create("10.0.0.1", PAPER, job_id=f"old{n}"), send=takes)
     clock[0] += DONE_KEPT_SECONDS - 60
@@ -75,7 +86,7 @@ def test_printed_jobs_are_forgotten_after_a_while():
 
 
 def test_no_more_printed_jobs_are_remembered_than_a_busy_night_makes():
-    store = JobStore()
+    store = job_store()
     waits = store.create("10.0.0.9", PAPER, job_id="waits")
     for n in range(DONE_KEPT + 25):
         store.write(store.create("10.0.0.1", b"t", job_id=f"j{n}"), send=takes)
@@ -87,7 +98,7 @@ def test_no_more_printed_jobs_are_remembered_than_a_busy_night_makes():
 def test_whoever_watches_is_told_of_the_job_as_it_stood_when_it_happened():
     """The print log is told what became of a job after the store's lock is let go, on whichever thread it
     happened: by then the job may have moved on again. It is handed the job as it was, not the job."""
-    store = JobStore()
+    store = job_store()
     told: list[tuple[PrintJob, str, str]] = []
     store.watch = lambda job, what, detail: told.append((job, what, detail))
     job = store.create("10.0.0.1", PAPER, job_id="j1", fallbacks=[("10.0.0.2", OTHER), ("10.0.0.3", OTHER)])
@@ -107,7 +118,7 @@ def test_whoever_watches_is_told_of_the_job_as_it_stood_when_it_happened():
 
 
 def test_the_list_of_jobs_still_shows_a_printed_one_and_its_size():
-    service = PrintService([Printer("kitchen", "10.0.0.1", id="kitchen")], direct=True, send=takes)
+    service = PrintService([Printer("kitchen", "10.0.0.1", id="kitchen")], direct=True, send=takes, store=job_store())
     service._start = lambda job: None  # type: ignore[method-assign] - the test hands the papers over itself
     c = TestClient(create_app(OpStore(), printing=service))
     asked = c.post("/print/test", json={"printer": "kitchen"})
