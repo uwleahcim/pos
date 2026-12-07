@@ -52,7 +52,6 @@ from ..orders.seated import seat_ops
 from ..orders.spend import held as spending
 from ..orders.spend import is_spend, spend_ops
 from ..orders.voids import void_ops
-from ..printing.service import PrintService
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
 from ..sync.oplog import KINDS, MAX_QTY, OP_VERSION, ClockDriftError, Discount, Op, OpStore, OrderState, apply, good_qty
@@ -60,24 +59,25 @@ from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.appended import Appended
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
-from .guests import follow_merges
 from .limits import few_enough
+from .owed import MERGES, TEXTS, TICKETS, follow
 from .shipday import mark_ready
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from threading import Lock
 
-    from ..messaging import Notifier
     from ..settings import SettingStore
     from ..tax.model import TaxProfile
-    from .feed import ChangeFeed
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 
 log = logging.getLogger(__name__)
+
+FOLLOWS = (MERGES, TICKETS, TEXTS)
+"""What follows a step a screen stored (`pos.api.owed`)."""
 
 NAMED_KINDS = frozenset({"add_line", "move_line", "set_line", "void_line", "pay", "allergy", "done"})
 """The kinds whose data says who did it (`by`, `by_id`; `pos.sync.oplog.KINDS`). A `discount` says who put it
@@ -501,15 +501,12 @@ def _standing(state: OrderState, line_id: Any) -> bool:
 class Needs(Signing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
-    feed: ChangeFeed
     holding: Lock
     menu: MenuService
     moving: Lock
-    notifier: Notifier
     numbers: OrderNumbers
     points_of: Callable[..., Any]
     pricing: PricingRules
-    printing: PrintService
     settings: SettingStore
     spending: Lock
     store: OpStore | PgOpStore
@@ -601,7 +598,7 @@ def add_order_log(app: FastAPI) -> None:
                 try:
                     # (the number is taken in the database, so a standby refuses that already)
                     fresh = number_orders(hub.numbers, fresh)
-                    accepted = store.append(fresh)
+                    accepted = store.append(fresh, owes=FOLLOWS)
                 except ClockDriftError as err:
                     raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                 except ReadOnlyError as err:
@@ -609,19 +606,16 @@ def add_order_log(app: FastAPI) -> None:
                     hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
                     raise HTTPException(503, {"error": "read_only"}) from err
                 hub.menu.take(taken)
-        if accepted:
-            # two tables put together: the party seated on the emptied check sits on the one that was kept
-            follow_merges(hub, accepted)
-            hub.feed.poke()  # the other screens hear of it now, before the tickets print
-        printing: PrintService = hub.printing
-        jobs = printing.on_ops(store.for_order, list(accepted))
-        texts = hub.notifier.on_ops(store.for_order, list(accepted))
+        # What follows the step (pos.api.owed): two tables put together, and the party seated on the emptied
+        # check sits on the one that was kept; the other screens hear of it, before the tickets print; the
+        # kitchen's tickets; the text to a customer whose order is ready.
+        followed = follow(app, accepted, FOLLOWS)
         mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
         return {
             "accepted": [op.op_id for op in accepted],
             "cursor": store.cursor,
-            "print_jobs": [j.job_id for j in jobs],
-            "texts": [m.as_json() for m in texts],
+            "print_jobs": [j.job_id for j in followed.jobs],
+            "texts": [m.as_json() for m in followed.texts],
             "refused": refused,
         }
 

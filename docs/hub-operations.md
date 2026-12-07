@@ -266,6 +266,10 @@ update), and on a location's second hub when it takes over.
   two orders taken in the same moment are given two numbers. A number may be left out (the order it was
   meant for was refused); none is given twice.
 - **The event photos**: the next section.
+- **A ticket that was still to be made** (since 7 December 2026, migration 8). The log had a fire and the
+  hub stopped before the fire's ticket was made, or the call failed there: what is owed for a stored step
+  is written down with it, and a hub that starts makes it up before anything else (`after-a-step.md`).
+  Before, such a dish counted as sent and was never printed.
 
 A paper waits for its printer for as long as that takes, and now through a restart too: an update no longer
 empties the line of a printer that is off, and its papers come out when it is on again, whenever that is.

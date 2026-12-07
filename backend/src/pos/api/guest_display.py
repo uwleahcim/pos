@@ -88,11 +88,11 @@ from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
 from .auth import a_manager
+from .owed import TICKETS, follow
 
 if TYPE_CHECKING:
     from ..check_guests import CheckGuests
     from ..orders.adjustments import PricingRules
-    from ..printing.service import PrintService
     from ..sync.oplog import OpStore
     from ..sync.pgstore import PgOpStore
     from ..tax.model import TaxProfile
@@ -156,7 +156,6 @@ class Needs(Protocol):
     devices: DevicesSeen
     feed: ChangeFeed
     pricing: PricingRules
-    printing: PrintService
     settings: SettingStore
     showing: Showing
     store: OpStore | PgOpStore
@@ -200,12 +199,10 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         if not fresh:
             return
         try:
-            accepted = store.append(fresh)
+            accepted = store.append(fresh, owes=(TICKETS,))
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
-        if accepted:
-            hub.feed.poke()
-            hub.printing.on_ops(store.for_order, list(accepted))
+        follow(app, accepted, (TICKETS,))  # the screens hear of it, and the kitchen where it is theirs
 
     def back(state: OrderState, phone: str) -> bool:
         """Whether this number ordered before this order was opened, or sat on another check."""

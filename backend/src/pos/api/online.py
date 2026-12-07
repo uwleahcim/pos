@@ -91,10 +91,10 @@ from ..sync.hlc import Clock
 from ..sync.oplog import is_delivery
 from ..sync.pgstore import ReadOnlyError
 from .auth import Signing, acting_name, somebody
+from .owed import TEXTS, TICKETS, follow
 
 if TYPE_CHECKING:
     from ..menu.service import MenuService
-    from ..messaging import Notifier
     from ..online.wayin import WayIn
     from ..orders.adjustments import PricingRules
     from ..orders.numbers import OrderNumbers
@@ -129,7 +129,6 @@ class Needs(Signing, Protocol):
 
     feed: ChangeFeed
     menu: MenuService
-    notifier: Notifier
     numbers: OrderNumbers
     online: OnlineOrders
     pricing: PricingRules
@@ -181,25 +180,23 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         )
         # Stored and taken off the numbers left as one step, like a screen's order. An online order is
         # never refused for a dish that ran out: it was sold, and somebody accepted it.
+        # One that comes marked ready already goes on as ready, and its customer gets the POS's ready text
+        # like any order made ready (GloriaFood sends no text). Not when that is old news: the hub was off,
+        # and the customer has come and gone.
+        told = order.get("ready") is not True or news(order, store.now_ms())
+        owes = (TICKETS, TEXTS) if told else (TICKETS,)
         with menu.counting():
             try:
-                accepted = store.append(number_orders(hub.numbers, list(placed.ops)))
+                accepted = store.append(number_orders(hub.numbers, list(placed.ops)), owes=owes)
             except ReadOnlyError:
                 hub.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
                 raise
             counted = menu.counts()
             if accepted and counted:
                 menu.take({dish: n for dish, n in holds(store.state(placed.order_id), counted).items() if n})
-        if accepted:
-            hub.feed.poke()  # the screens hear of it now, before the tickets print
-            hub.printing.on_ops(store.for_order, list(accepted))
-            # One that comes marked ready already goes on as ready, and its customer gets the POS's ready
-            # text like any order made ready (GloriaFood sends no text). Not when that is old news: the hub
-            # was off, and the customer has come and gone.
-            if order.get("ready") is not True or news(order, store.now_ms()):
-                hub.notifier.on_ops(store.for_order, list(accepted))
-            else:
-                log.info("online order %s: it came ready too long ago for a text to its customer", ext_id)
+        if accepted and not told:
+            log.info("online order %s: it came ready too long ago for a text to its customer", ext_id)
+        follow(app, accepted, owes)  # the screens hear of it, then its tickets print (pos.api.owed)
         return placed
 
     def book(order: Mapping[str, Any]) -> Booked:
@@ -243,21 +240,20 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         if not after.ops:
             return None
         menu = hub.menu
+        # Ready in GloriaFood's app is ready on the POS, and the customer is told as when Ready is pressed
+        # at the counter: the ready text (none for a delivery, which is brought). Only while it is news.
+        told = news(order, store.now_ms())
+        owes = (TICKETS, TEXTS) if told else (TICKETS,)
         # stored like a screen's operations; a counted dish that is voided goes back on its number
         with menu.counting():
             ops, _, given_back = count_ops(menu, store, list(after.ops))
-            accepted = store.append(ops)
+            accepted = store.append(ops, owes=owes)
             menu.take(given_back)
         if not accepted:
             return None  # it is in the log already: said before
-        hub.feed.poke()  # the screens hear of it now, before the tickets print
-        hub.printing.on_ops(store.for_order, list(accepted))
-        # Ready in GloriaFood's app is ready on the POS, and the customer is told as when Ready is pressed
-        # at the counter: the ready text (none for a delivery, which is brought). Only while it is news.
-        if news(order, store.now_ms()):
-            hub.notifier.on_ops(store.for_order, list(accepted))
-        else:
+        if not told:
             log.info("online order %s: what GloriaFood says of it is too old for a text", arrival.ext_id)
+        follow(app, accepted, owes)  # the screens hear of it, then its tickets print (pos.api.owed)
         return after
 
     def unbook(arrival: Arrival, order: Mapping[str, Any]) -> After | None:

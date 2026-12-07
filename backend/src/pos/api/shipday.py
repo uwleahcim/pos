@@ -152,12 +152,12 @@ from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
+from . import owed
 from .auth import Signing, a_manager, acting
 from .sales import orders_between
 
 if TYPE_CHECKING:
     from ..orders.adjustments import PricingRules
-    from ..printing.service import PrintService
     from ..sync.oplog import OpStore
     from ..sync.pgstore import PgOpStore
     from ..tax.model import TaxProfile
@@ -233,7 +233,6 @@ class Needs(Signing, Protocol):
     keys: HubKeys
     location: str
     pricing: PricingRules
-    printing: PrintService
     settings: SettingStore
     shipday: ShipdayBoard
     shipday_made_with: dict[str, Any]
@@ -314,15 +313,15 @@ def follow(app: FastAPI, clock: Clock) -> int:
         if not fresh:
             continue  # said already: each step of a delivery is written once
         try:
-            accepted = store.append(fresh)
+            accepted = store.append(fresh, owes=(owed.TICKETS,))
         except ReadOnlyError:
             return wrote  # a hub that stands by writes nothing: the one that serves does this
         if not accepted:
             continue
         wrote += 1
-        hub.feed.poke()  # the screens hear of it now
-        hub.printing.on_ops(store.for_order, list(accepted))
-        # and no `notifier.on_ops`: no text goes out for what Shipday moved
+        # the screens hear of it now, and what it changes for the kitchen prints; no text goes out for what
+        # Shipday moved (pos.api.owed)
+        owed.follow(app, accepted, (owed.TICKETS,))
         log.warning("shipday: check #%s %s (its order %s)", on["order_no"] or "?", SAID[what], delivery["id"])
     return wrote
 
@@ -357,15 +356,15 @@ def write_told(
     if state.last is not None:
         clock.observe(state.last)  # after everything a screen wrote on it
     ready = by is not None and marks(state, store.now_ms())
+    owes = (owed.TICKETS,) if ready else ()  # only a check this marks Ready changes anything on paper
     try:
-        accepted = store.append([op_told(order_id, delivery, at_ms, by=by, stamp=clock.now, ready=ready)])
+        told = op_told(order_id, delivery, at_ms, by=by, stamp=clock.now, ready=ready)
+        accepted = store.append([told], owes=owes)
     except ReadOnlyError:
         return False, False  # a hub that stands by writes nothing
     if not accepted:
         return False, False
-    hub.feed.poke()
-    if ready:
-        hub.printing.on_ops(store.for_order, list(accepted))
+    owed.follow(app, accepted, owes)
     return True, ready
 
 
@@ -481,11 +480,11 @@ def write_sent(
     if state.last is not None:
         clock.observe(state.last)  # after everything a screen wrote on it
     try:
-        accepted = store.append([op_sent(order_id, ident, number, at_ms, by=by, stamp=clock.now)])
+        # a note on the check of what Shipday has: nothing of it is the kitchen's or the customer's
+        accepted = store.append([op_sent(order_id, ident, number, at_ms, by=by, stamp=clock.now)], owes=())
     except ReadOnlyError:
         return False  # a hub that stands by writes nothing
-    if accepted:
-        hub.feed.poke()
+    owed.follow(app, accepted, ())  # the screens hear of it
     return bool(accepted)
 
 
