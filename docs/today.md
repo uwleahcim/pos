@@ -185,7 +185,8 @@ shown and not allowed changes nothing.
   `api/sales.py` are the pieces the three reports share.
 - The answer is written down as types (`backend/src/pos/api/answers/today.py`: `Today`), and every test
   that reads it holds it to them (`answers.md`). Its `day` is the day's report's type and its `before` the
-  sales report's span. `food_cost` is declared as anything at all until Dishes sold declares its answer.
+  sales report's span, and its `food_cost` is Dishes sold's own figure, declared with that report
+  (`WeekFoodCost` in `answers/dishes.py`).
 - The food cost (`food_cost` of the same answer, only where there is something to say): the route reads
   the numbers (`food_cost_aims`, and the dishes' own with `food_cost_dishes`) and, where the restaurant
   or a category has any, runs `dishes_report` over the seven whole days

@@ -419,6 +419,12 @@ Reports › **Dishes sold** › tap the dish › **Price**, the last of the butt
   each as `/reports/dishes` says its seven days without `dishes` (`food-cost-aim.md`, "Week after week").
   With `?dish=<code>` each week keeps `dishes`, cut down to that dish's row (see "A dish week after week"
   below).
+- Both answers are written down as types (`backend/src/pos/api/answers/dishes.py`: `DishesSold`,
+  `FoodCostWeeks`), and every test that reads one holds it to them (`answers.md`). What a row may say of
+  its cost, of the days before and of the food cost it is held to is written once there (`_Cost`,
+  `_Costs`, `_Aimed`) and shared by a dish, a size and a category. A key added to any row is named there,
+  or the first test that reads it fails. The week's food cost Today holds (`WeekFoodCost`, built by
+  `food_cost_of`) is declared in the same module.
 - App: `lib/dishes_report.dart` (`DishesReport`, `DishSold`, `SoldRow`, `DishSort`, `sortedDishes`,
   `dishesNamed`), `lib/screens/dishes_screen.dart` (`DishesScreen`), `PosApi.dishesReport` (which waits 90
   seconds). What it shares with Sales is in `lib/screens/span_report.dart`: the day chips, the heading, the
