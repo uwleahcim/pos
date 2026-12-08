@@ -2,60 +2,107 @@ part of '../menu_editor.dart';
 
 final _money = RegExp(r'^\d+(\.\d{0,2})?$');
 
-/// A price box: a change is kept only while the text is a price, and is kept as dollars and cents.
-Widget _price(String key, String value, ValueChanged<String> onChanged, {String label = 'Price'}) => _MoneyBox(
+/// A price box for [field] of [row] (a size's `base_price`, what an option adds): what is typed is kept
+/// only while it is a price, as dollars and cents. [saved] is the row as the menu had it, null for one that
+/// is new: what the row has again while the box holds what is no price ([_MoneyBox]).
+Widget _price(
+  String key,
+  Map<String, dynamic> row,
+  String field, {
+  required Map<String, dynamic>? saved,
+  required VoidCallback onChanged,
+  String label = 'Price',
+}) => _MoneyBox(
   key: ValueKey('money/$key'),
   name: key,
   label: label,
-  value: value,
+  row: row,
+  field: field,
+  saved: saved,
+  value: row[field] as String? ?? '0.00',
   wrong: 'Not a price',
-  fine: _money.hasMatch,
-  onFine: (text) => onChanged(normalizePrice(text)),
+  reads: (text) => _money.hasMatch(text) ? normalizePrice(text) : notAnAmount,
+  onChanged: onChanged,
 );
 
-/// A box for what a size costs to make: empty is "nobody said", and a change is kept only while the text is
-/// empty or an amount, as dollars and cents.
-Widget _cost(String key, String? value, ValueChanged<String?> onChanged) => _MoneyBox(
+/// A box for what a size costs to make, the `cost` of [row]: empty is "nobody said", and what is typed is
+/// kept only while it is empty or an amount, as dollars and cents.
+Widget _cost(
+  String key,
+  Map<String, dynamic> row, {
+  required Map<String, dynamic>? saved,
+  required VoidCallback onChanged,
+}) => _MoneyBox(
   key: ValueKey('money/$key'),
   name: key,
   label: 'Cost to make',
-  value: value ?? '',
+  row: row,
+  field: 'cost',
+  saved: saved,
+  value: row['cost']?.toString() ?? '',
   wrong: 'Not an amount',
-  fine: (text) => text.isEmpty || _money.hasMatch(text),
-  onFine: (text) => onChanged(text.isEmpty ? null : normalizePrice(text)),
+  reads: (text) => text.isEmpty
+      ? null
+      : _money.hasMatch(text)
+      ? normalizePrice(text)
+      : notAnAmount,
+  onChanged: onChanged,
 );
 
 /// A box for what one portion of an option costs to make, in the row of its option: empty is "nobody
-/// said", and a change is kept only while the text is empty or an amount (`costTyped`, as on the page of
+/// said", and what is typed is kept only while it is empty or an amount (`costTyped`, as on the page of
 /// every cost: ".35" is 0.35).
-Widget _optionCost(String id, String? value, ValueChanged<String?> onChanged) => _MoneyBox(
+Widget _optionCost(
+  String id,
+  Map<String, dynamic> row, {
+  required Map<String, dynamic>? saved,
+  required VoidCallback onChanged,
+}) => _MoneyBox(
   key: ValueKey('money/$id/cost'),
   name: '$id/cost',
   label: 'Costs you',
-  value: value ?? '',
+  row: row,
+  field: 'cost',
+  saved: saved,
+  value: row['cost']?.toString() ?? '',
   wrong: 'Not an amount',
-  fine: (text) => !identical(costTyped(text), notAnAmount),
-  onFine: (text) => onChanged(costTyped(text) as String?),
+  reads: costTyped,
+  onChanged: onChanged,
 );
 
-/// A box for dollars and cents in a row of the editor. Once somebody typed in it what is no amount, the box
-/// says so on its own edge, in place of its label, and in the colour of a mistake ([SaysInLabel]): a line
-/// under the box would push every row under this one down, and pull them up again with the next digit
-/// (docs/nothing-shifts.md, "Under a box").
+/// A box for dollars and cents in a row of the editor, which writes [field] of [row] itself. Once somebody
+/// typed in it what is no amount, the box says so on its own edge, in place of its label, and in the colour
+/// of a mistake ([SaysInLabel]): a line under the box would push every row under this one down, and pull
+/// them up again with the next digit (docs/nothing-shifts.md, "Under a box").
+///
+/// What is no amount is not kept, and neither is anything the box held on the way to it: while it says
+/// so, the row has what the menu has for it ([saved]), or what it had as the box was built where the row is
+/// new. A price of $24.95 emptied a key at a time passes "2", and a dish is not saved at two dollars for
+/// that (docs/prices-page.md, "A box that holds no amount").
 class _MoneyBox extends StatefulWidget {
   const _MoneyBox({
     required super.key,
     required this.name,
     required this.label,
+    required this.row,
+    required this.field,
+    required this.saved,
     required this.value,
     required this.wrong,
-    required this.fine,
-    required this.onFine,
+    required this.reads,
+    required this.onChanged,
   });
 
   /// The key of the box that is typed in.
   final String name;
   final String label;
+
+  /// The size or the option, and what of it the box holds and writes.
+  final Map<String, dynamic> row;
+  final String field;
+
+  /// The row as the menu had it when it was read; null for one that is new.
+  final Map<String, dynamic>? saved;
 
   /// What the box starts with.
   final String value;
@@ -63,11 +110,11 @@ class _MoneyBox extends StatefulWidget {
   /// What it says of what is no amount: "Not a price".
   final String wrong;
 
-  /// Whether what is typed, less the spaces around it, can be kept.
-  final bool Function(String text) fine;
+  /// What is typed, less the spaces around it, as the menu keeps it; [notAnAmount] for what is not kept.
+  final Object? Function(String text) reads;
 
-  /// What is typed, less the spaces around it, each time it can be kept.
-  final ValueChanged<String> onFine;
+  /// Called each time the row was given another amount.
+  final VoidCallback onChanged;
 
   @override
   State<_MoneyBox> createState() => _MoneyBoxState();
@@ -76,6 +123,37 @@ class _MoneyBox extends StatefulWidget {
 class _MoneyBoxState extends State<_MoneyBox> {
   /// Whether what stands in the box was typed and cannot be kept. What the box started with is not judged.
   bool _wrong = false;
+
+  /// What the row had as the box was built: what a row that is new goes back to.
+  Object? _first;
+
+  @override
+  void initState() {
+    super.initState();
+    _first = widget.row[widget.field];
+  }
+
+  @override
+  void didUpdateWidget(_MoneyBox old) {
+    super.didUpdateWidget(old);
+    // (the menu read again gives the box another row: it goes by that one)
+    if (!identical(old.row, widget.row)) _first = widget.row[widget.field];
+  }
+
+  void _typed(String typed) {
+    final amount = widget.reads(typed.trim());
+    final wrong = identical(amount, notAnAmount);
+    if (wrong != _wrong) setState(() => _wrong = wrong);
+    final keeps = !wrong
+        ? amount
+        : widget.saved != null
+        ? widget.saved![widget.field]
+        : _first;
+    if (widget.row[widget.field] != keeps) {
+      widget.row[widget.field] = keeps;
+      widget.onChanged();
+    }
+  }
 
   @override
   Widget build(BuildContext context) => TextFormField(
@@ -88,12 +166,7 @@ class _MoneyBoxState extends State<_MoneyBox> {
       border: const OutlineInputBorder(),
     ).saying(_wrong ? widget.wrong : null),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-    onChanged: (typed) {
-      final text = typed.trim();
-      final fine = widget.fine(text);
-      if (fine == _wrong) setState(() => _wrong = !fine);
-      if (fine) widget.onFine(text);
-    },
+    onChanged: _typed,
   );
 }
 

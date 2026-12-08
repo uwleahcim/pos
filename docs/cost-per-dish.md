@@ -21,6 +21,9 @@ sold: "A dish's cost from Dishes sold", below.)
 - **Each size has its own**: a pint and a quart do not cost the same.
 - **Empty means not known.** A dish you have not costed is left out of the figures; it is never counted as
   costing nothing. A dish that really costs you nothing to speak of (hot tea) can say $0.00.
+- What is not an amount ("4.123") is said in the box's own label, "Not an amount", in red, and is **not
+  kept**: the size has the cost the menu has, and nothing typed on the way to the mistake (since December
+  2026: `prices-page.md`, "A box that holds no amount").
 - **Save**, as for any change to the menu.
 
 You do not have to cost the whole menu. Start with the dishes that sell most; the reports say how much of
@@ -51,7 +54,8 @@ price there is a box, **Costs you**. (Or every option at once, on "All the costs
 - An option that is itself a dish (the egg roll of a dinner) has its own box. What that dish costs on the
   menu is not used for it: the portion that goes on a dinner is seldom the dish.
 - What is not an amount ("0.1.2") is said in the box's own label, "Not an amount", in red, and is **not
-  kept**. Nothing on the page moves while you type.
+  kept**: the option has the cost the menu has, and nothing typed on the way to the mistake (since December
+  2026). Nothing on the page moves while you type.
 - **Save**, as for any change to the menu.
 
 What a dish costs, in Sales, in Dishes sold and in Push or fix, is then the dish **and the options it went

@@ -140,10 +140,13 @@ class ItemEditor extends StatelessWidget {
                 SizedBox(width: 200, child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t))),
                 SizedBox(
                   width: 120,
-                  child: _price('${v['id']}/price', v['base_price'] as String, (p) {
-                    v['base_price'] = p;
-                    onChanged();
-                  }),
+                  child: _price(
+                    '${v['id']}/price',
+                    v,
+                    'base_price',
+                    saved: catalog.saved('variant', v['id'] as String),
+                    onChanged: onChanged,
+                  ),
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -180,10 +183,12 @@ class ItemEditor extends StatelessWidget {
                   children: [
                     SizedBox(
                       width: 140,
-                      child: _cost('${v['id']}/cost', v['cost']?.toString(), (cost) {
-                        v['cost'] = cost;
-                        onChanged();
-                      }),
+                      child: _cost(
+                        '${v['id']}/cost',
+                        v,
+                        saved: catalog.saved('variant', v['id'] as String),
+                        onChanged: onChanged,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
