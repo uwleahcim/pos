@@ -86,13 +86,27 @@ each leaves.
 - **The menu on your website and a printed menu are not changed from here.**
 - On a hub from before it kept costs the page is there too, and says nothing of what a price leaves.
 
-## Found on the way: a box that holds no amount
+## A box that holds no amount
 
-On "All the costs on one page", and in the boxes under a dish in Dishes sold, a box that came to hold what
-is no amount used to leave its size at **the last amount typed on the way there**: "4.123" left the cost
-at $4.12, while the line said "Not an amount, so it is not kept". Now the size keeps **the cost the menu
-has**, as that line always said. On this page it matters more: a price box emptied a key at a time passes
-"1", and must not leave the dish at a dollar.
+Every box for dollars and cents in the menu editor goes by one rule: **what is no amount is not kept, and
+neither is anything the box held on the way to it.** While a box says so, its size (or its option) has
+**what the menu has**, and nothing of it waits to be saved. Put the figure right and it counts again.
+
+It was not always so. A box kept the last amount it had held: "4.123" left a cost at $4.12 while the line
+said "Not an amount, so it is not kept", and a price of $24.95 emptied a key at a time passes "2", so the
+dish stood at $2.00 with an empty box, and Save sent that.
+
+- **This page, "All the costs on one page", and the boxes under a dish in Dishes sold**: put right with
+  this page (8 December 2026).
+- **A dish's own page and an option group's page** in the menu editor, the four boxes Price, Cost to make,
+  Adds and Costs you: put right in the change that followed. There the box says "Not a price" (or "Not an
+  amount") on its own edge, as before, and the words now stay on the edge once the box is left: they used
+  to drop into an emptied box and were cut short there ("Not a pr…").
+- **What changes nothing is no change.** What is no amount, and the amount the size already has typed
+  another way ("26" over $26.00), leave the Save button as it is, also the mark of a menu just saved.
+- A size or an option you added and have not saved goes back to what it had when its box came up.
+- **An empty cost box is not a mistake**: it says nobody knows the cost, and that is kept, as always. An
+  empty price box is no price.
 
 ## Not built
 
@@ -126,6 +140,9 @@ has**, as that line always said. On this page it matters more: a price box empti
   `staysWords` say the prices menus have of their own, for the box and the page alike.
 - In the editor: `_prices` in `menu_editor/state.dart`, the tile `prices-tile` in `list.dart`, and the page
   in the place of the lists in `view.dart`, as the page of every cost is.
+- The boxes of a dish's page and an option group's page are `_MoneyBox`
+  (`lib/screens/menu_editor/money_box.dart`), built by `_price`, `_cost` and `_optionCost`. The box writes
+  its row itself and is told `saved`, the row as the menu had it, as `CostRow` is.
 
 ## What is tested
 
@@ -137,3 +154,8 @@ new size; a long menu; that no option is listed or searched for; the food cost a
 filter; that nothing moves while a price is typed, on seven screens; and the page on four phones and a
 tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that
 holds no amount leaves the cost the menu has, also in a line that was built anew.
+`apps/pos_app/test/money_box_test.dart`: the four boxes of a dish's page and an option group's page, each
+left holding what is no amount: a price emptied a key at a time, what is no price after a price was typed,
+after a save, a size that is new, a cost, and what an option adds and costs; a dish or a group left and
+opened again; the mark of a menu just saved; a space beside a price; and the words of an emptied box that
+is left.

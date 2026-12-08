@@ -200,20 +200,26 @@ class GroupEditor extends StatelessWidget {
                   ),
                 SizedBox(
                   width: 110,
-                  child: _price('${o['id']}/price', o['price'] as String? ?? '0.00', (p) {
-                    o['price'] = p;
-                    onChanged();
-                  }, label: 'Adds'),
+                  child: _price(
+                    '${o['id']}/price',
+                    o,
+                    'price',
+                    saved: catalog.saved('option', o['id'] as String),
+                    onChanged: onChanged,
+                    label: 'Adds',
+                  ),
                 ),
                 // what one portion of it costs to make, beside what it adds to the price (docs/cost-per-dish.md,
                 // "What an option costs"); a hub from before it kept one refuses the field, and gets no box
                 if (catalog.keepsOptionCosts)
                   SizedBox(
                     width: 124,
-                    child: _optionCost('${o['id']}', o['cost']?.toString(), (cost) {
-                      o['cost'] = cost;
-                      onChanged();
-                    }),
+                    child: _optionCost(
+                      '${o['id']}',
+                      o,
+                      saved: catalog.saved('option', o['id'] as String),
+                      onChanged: onChanged,
+                    ),
                   ),
                 // lit: a dish comes with this option unless somebody picks otherwise
                 FilterChip(
