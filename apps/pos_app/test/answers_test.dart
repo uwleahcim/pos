@@ -22,6 +22,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/day_report.dart';
+import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/kitchen_screen.dart';
@@ -41,8 +42,10 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Check': Check.fromJson,
   'DayReport': DayReport.fromJson,
   'Dish': ItemDetail.fromJson,
+  'DishesSold': DishesReport.fromJson,
   'Floor': FloorPlan.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
+  'FoodCostWeeks': FoodCostWeeks.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
   'ListedOrder': Order.fromJson,
@@ -72,6 +75,8 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}/check': ['Check'],
   'POST /orders/{order_id}/ops': ['Appended'],
   'GET /reports/day': ['DayReport'],
+  'GET /reports/dishes': ['DishesSold'],
+  'GET /reports/dishes/weeks': ['FoodCostWeeks'],
   'GET /reports/sales': ['Sales'],
   'GET /reports/sales/sheet': ['SalesSheet'],
   'GET /reports/today': ['Today'],
@@ -99,6 +104,12 @@ final Map<String, String> unnamed = {
         for (final key in split.value) '$span.${split.key}[].$key': _alsoEverySplit,
     '$span.tax_exempt.checks': _alsoTheDaysExempt,
   },
+  // a list of dishes sold: the report's own, and each week's of the food cost week after week
+  for (final list in ['DishesSold', 'FoodCostWeeks.weeks[]'])
+    for (final rows in _notOfEveryRow.entries)
+      for (final key in rows.value) '$list.${rows.key}.$key': _alsoEveryRow,
+  'FoodCostWeeks.weeks[].max_days': _alsoTheList,
+  'FoodCostWeeks.weeks[].now_ms': _alsoTheList,
   'Floor.seated.*[].size': _alsoWholeParty,
   'Floor.seated.*[].note': _alsoWholeParty,
   'Floor.seated.*[].from': _alsoWholeParty,
@@ -130,6 +141,47 @@ const Map<String, List<String>> _notOfEverySplit = {
   'discounts': ['menu', 'guests', 'hour'],
   'money.taken': ['menu', 'guests', 'hour'],
 };
+
+/// The rows under a dish sold and the rest of a category, each with what `SoldRow` asks it for and it does
+/// not say.
+const Map<String, List<String>> _notOfEveryRow = {
+  'dishes[].sizes[]': ['group'],
+  'dishes[].typed[]': [
+    'group',
+    'before_count',
+    'before_amount',
+    'cost',
+    'costed_count',
+    'before_cost',
+    'before_costed_count',
+    'over_aim',
+    'aim_each',
+    'each',
+    'variant',
+  ],
+  'dishes[].options[]': [
+    'cost',
+    'costed_count',
+    'before_cost',
+    'before_costed_count',
+    'over_aim',
+    'aim_each',
+    'each',
+    'variant',
+  ],
+  'categories[].rest': ['name', 'group', 'over_aim', 'aim_each', 'each', 'variant'],
+};
+
+const _alsoEveryRow =
+    'SoldRow.fromJson reads a size of a dish, a name typed for one, a choice made on one and the rest of a '
+    'category, and each says only its own: only a choice has a group, a typed name has no days before and '
+    'no cost, a choice no cost, the rest of a category no name, and only a size says what one sold for, is '
+    'held to a food cost or is told apart by its code. The model takes a row without them';
+
+const _alsoTheList =
+    'DishesReport.fromJson reads Dishes sold itself too, which says the most days it reads and its clock; a '
+    'week of the food cost says neither (the answer the weeks come in says the clock once), and the model '
+    'takes a week without them';
 
 const _alsoEverySplit =
     'DayRow.fromJson reads a row of every split of a day\'s sales or a span\'s and of the money taken, and '
@@ -169,7 +221,11 @@ const _alsoWhole =
     'model takes a dish without it';
 
 /// Words a made-up answer needs where any string will not do: the app reads the string as something.
-const Map<String, String> words = {};
+const Map<String, String> words = {
+  // WeekFoodCost.of reads nothing more of a week whose days are no dates
+  'Today.food_cost.first': '2026-03-02',
+  'Today.food_cost.last': '2026-03-08',
+};
 
 Map<String, dynamic> _named(Map<String, dynamic> schema) {
   var at = schema;

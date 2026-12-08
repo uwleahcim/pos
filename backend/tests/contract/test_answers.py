@@ -46,6 +46,8 @@ from ..orders.test_cost_per_dish import type_costs
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
 from ..orders.test_day import Hub, at, evening
+from ..orders.test_dishes import chicken_night
+from ..orders.test_dishes import dishes as dishes_sold
 from ..orders.test_exempt import exempt, supper
 from ..orders.test_food_cost_aim import BAR, aiming, tuesday
 from ..orders.test_menu_orders import GTC_QUART, client
@@ -518,6 +520,87 @@ def the_days_report() -> None:
     assert (clock["people"], clock["worked_ms"], [who["name"] for who in clock["on_now"]]) == (1, 25 * 60_000, ["Amy"])
 
 
+def a_week_held_to_a_food_cost() -> Hub:
+    """A week read on Tuesday the 17th at nine, on a hub that knows what its dishes cost to make. On Monday
+    a table of appetizers and beer (`tests/orders/test_food_cost_aim.py`) and the chicken of
+    `tests/orders/test_dishes.py`, in two sizes with their choices; four pints the Tuesday before. The
+    location aims for a food cost of 30, the appetizers for 20, the beer for 31, and the spring roll, kept
+    cheap on purpose, for 90 of its own."""
+    sold = {"eggroll": 10, "spring": 3, "wings": 6, "pupu": 1, "draft": 4, "beer": 4}
+    costs = APPS | BAR | {"GTC:quart": "9.00", "GTC:pint": "5.00"}
+    h = chicken_night(night(type_costs(costed(clock_on=True), costs), **sold))
+    aiming(h, 30, {"sides": 20, "beer": 31}, {"SPRINGROLL": 90})
+    night(h, "w1", day=10, draft=4)
+    return tuesday(h, 21)
+
+
+def the_dishes_sold() -> None:
+    answer = dishes_sold(a_week_held_to_a_food_cost(), "2026-11-10", "2026-11-16")
+    span, sold = answer["span"], {row["item"]: row for row in answer["dishes"]}
+    assert (answer["aim_percent"], span["count"], span["amount"], span["cost_percent"]) == (30, 36, "285.70", "31.2")
+    assert (answer["before"]["first"], answer["before"]["count"]) == ("2026-11-03", 0)
+    # a dish in two sizes with every choice made on it, over the 30 as a whole and in its quarts
+    chicken = sold["GTC"]
+    assert (chicken["count"], chicken["amount"], chicken["cost_percent"]) == (4, "88.30", "31.7")
+    assert (chicken["over_aim"], chicken["aim_each"], chicken["sold_each"]) == (True, "23.34", "22.08")
+    assert [(size["name"], size["count"], size.get("over_aim")) for size in chicken["sizes"]] == [
+        ("Pint", 2, None),
+        ("Quart", 2, True),
+    ]
+    assert [(row["group"], row["name"], row["count"]) for row in chicken["options"]][-2:] == [
+        ("Add-ons", "EXTRA Add shrimp", 1),
+        ("Add-ons", "SIDE Extra sauce", 1),
+    ]
+    assert chicken["advice_why"] == "nothing_beside"  # the only dish of its category
+    # which of the four each appetizer is, and the one that aims for a food cost of its own
+    advice = {code: sold[code]["advice"] for code in ("EGGROLL", "WINGS", "PUPU", "SPRINGROLL")}
+    assert advice == {"EGGROLL": "raise_price", "WINGS": "keep", "PUPU": "promote", "SPRINGROLL": "rethink"}
+    assert (sold["SPRINGROLL"]["aim_own"], sold["WINGS"]["aim_percent"]) == (90, 20)
+    assert "cost" not in sold["TEA"] and sold["TEA"]["count"] == 0  # on the menu, and nobody ordered it
+    # the appetizers together, without the spring roll: over their 20, and by which dishes
+    sides = next(row for row in answer["categories"] if row["code"] == "sides")
+    assert (sides["aim_own"], sides["apart"], sides["rest"]["cost_percent"]) == (20, 1, "22.7")
+    assert sides["whole"] == {
+        "aim_percent": 20,
+        "over_by": "2.87",
+        "place": 2,
+        "over_from": [
+            {"item": "WINGS", "name": "Chicken wings", "over_by": "4.26"},
+            {"item": "PUPU", "name": "Pu Pu Platter", "over_by": "0.61"},
+        ],
+    }
+    assert (sides["dishes"], sides["often_from"], sides["left_each_from"]) == (4, 4, "4.16")
+
+
+def the_food_cost_by_week() -> None:
+    h = a_week_held_to_a_food_cost()
+    answer = h.c.get("/reports/dishes/weeks", params={"dish": "GTC"}, headers=h.manager()).json()
+    assert answer["dish"] == "GTC"
+    assert answer["sizes"] == [
+        {"variant": "GTC:pint", "name": "Pint"},
+        {"variant": "GTC:quart", "name": "Quart"},
+        {"variant": "GTC:lunch", "name": "Lunch"},
+    ]
+    last, earlier = answer["weeks"][0], answer["weeks"][1]
+    assert len(answer["weeks"]) == 8 and (last["span"]["first"], last["span"]["last"]) == ("2026-11-10", "2026-11-16")
+    assert (last["aim_percent"], last["span"]["cost_percent"]) == (30, "31.2")
+    # the dish in that week, with what one sold for, and each size by itself, also the one nobody ordered
+    (chicken,) = last["dishes"]
+    assert (chicken["count"], chicken["each"]) == (4, "22.08")
+    assert [(size["variant"], size["count"], size.get("each")) for size in chicken["sizes"]] == [
+        ("GTC:pint", 2, "18.20"),
+        ("GTC:quart", 2, "25.95"),
+        ("GTC:lunch", 0, None),
+    ]
+    assert [row["code"] for row in last["categories"] if "whole" in row] == ["sides", "beer", "chefs"]
+    # and a week it did not sell in: its row all the same, with no price to say
+    (unsold,) = earlier["dishes"]
+    assert (unsold["count"], "each" in unsold, earlier["span"]["count"]) == (0, False, 0)
+    # without a dish, the weeks say none
+    weeks = h.c.get("/reports/dishes/weeks", headers=h.manager()).json()
+    assert "dish" not in weeks and "sizes" not in weeks and "dishes" not in weeks["weeks"][0]
+
+
 def the_day_so_far() -> None:
     """Tuesday at nine: forty pints tonight and four the Tuesday before, Amy on the clock since five, and
     the week between held to a food cost (`tests/orders/test_food_cost_aim.py`)."""
@@ -535,7 +618,19 @@ def the_day_so_far() -> None:
     assert answer["hours"] == [{"hour": 18, "now": "280.00", "before": "28.00"}]
     assert answer["pace"] == {"now": "280.00", "before": "28.00", "before_ms": at(21, day=10)}
     assert answer["open"] == {"count": 3, "total": "510.82", "due": "510.82"}  # nobody paid on any night
-    assert (answer["food_cost"]["cost_percent"], answer["food_cost"]["over_count"]) == ("31.0", 2)
+    # the food cost of the seven days before, and the categories over the number they are held to
+    week = answer["food_cost"]
+    assert (week["first"], week["last"], week["cost_percent"], week["held"], week["over_count"]) == (
+        "2026-11-10",
+        "2026-11-16",
+        "31.0",
+        2,
+        2,
+    )
+    assert [(row["code"], row["over_by"], row["aim_percent"], row["cost_percent"]) for row in week["over"]] == [
+        ("sides", "9.17", 20, "27.9"),
+        ("beer", "3.58", 31, "35.4"),
+    ]
 
 
 def two_mondays_with_a_clock() -> Hub:
@@ -604,6 +699,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
     "GET /reports/day": the_days_report,
+    "GET /reports/dishes": the_dishes_sold,
+    "GET /reports/dishes/weeks": the_food_cost_by_week,
     "GET /reports/sales": the_sales,
     "GET /reports/sales/sheet": the_sales_sheet,
     "GET /reports/today": the_day_so_far,

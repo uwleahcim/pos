@@ -12,13 +12,15 @@ The second half is every other reader of an order: the floor, the kitchen, the r
 and what a service does to such an order next. None of them may fall over what a log holds. The kitchen's
 two screens declare what they answer, and so do the list of orders ahead and the prep list, so those are
 read against it as well, each log with a kitchen's worth of order around it. The day's report and the
-sales report declare their answers too, and are read with each log as every kind of check they tell apart.
+sales report declare their answers too, and are read with each log as every kind of check they tell apart;
+and Dishes sold, with a dish of the menu on each log's check.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import timedelta
 from types import NoneType
 from typing import Any
 
@@ -30,29 +32,32 @@ from pos.api import old_logs
 from pos.api.answers.ahead import OrdersAhead, PrepList
 from pos.api.answers.check import Check
 from pos.api.answers.day import DayReport
+from pos.api.answers.dishes import DishesSold, FoodCostWeeks, WeekFoodCost
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen
 from pos.api.answers.order import Order
 from pos.api.answers.sales import SalesSheet, SalesSpan
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
-from pos.menu.service import load_definitions
+from pos.api.ops import sellable
+from pos.menu.service import MenuService, load_definitions
 from pos.orders.adjustments import default_rules
 from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
 from pos.orders.day import day_report
+from pos.orders.dishes import dishes_report, food_cost_of, food_cost_weeks, sizes_said
 from pos.orders.history import history
-from pos.orders.sales import MAX_DAYS, day_sheet, sale_of, sales_reports
+from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
 from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
 from pos.sync.hlc import HLC
-from pos.sync.oplog import KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
+from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
 from pos.tax import massachusetts
 
 from ..answers import wrong
 from ..conftest import T0, managers_pin, office
 from ..orders.test_adjustments import payload
 from ..orders.test_counter import NOW, client
-from ..orders.test_menu_orders import GTC_QUART
+from ..orders.test_menu_orders import DINNER, GTC_QUART
 from .test_door import an_order, held_already, op
 
 SAID_BESIDE = {"moves": True, "exempts": True, "bags": True, "on_hold": True}
@@ -669,6 +674,60 @@ def test_the_sales_by_server_count_a_check_whose_server_is_no_words_with_those_t
     assert sales.status_code == 200, sales.text
     rows = [(row["staff_id"], row["name"], row["checks"], row["gross"]) for row in sales.json()["span"]["servers"]]
     assert rows == [("s1", "Amy", 1, "2.00"), (None, "", 1, "2.00")]
+
+
+def a_quart_of_chicken() -> dict[str, Any]:
+    """A dish of the menu as the hub writes one into the log: a quart of General Tso's chicken, extra spicy
+    with brown rice, priced by the menu, and nine dollars to make."""
+    menu = MenuService(load_definitions("restaurant"), now=lambda: DINNER)
+    priced, problems = sellable(menu, {**GTC_QUART, "qty": 1}, counted_out=False)
+    assert priced is not None, problems
+    return {"item": priced["name"], "priced": {**priced, COST: "9.00"}}
+
+
+@pytest.mark.any_operation
+def test_dishes_sold_and_the_food_cost_answer_as_declared_whatever_a_log_holds():
+    """Every log as a table's check with a dish of the menu beside its tea, next to such a check that holds
+    nothing odd: in front of Dishes sold for the two days from the one that is running, what Today says of
+    their food cost, and that dish week after week. The location aims for a food cost and the dish's
+    category for one of its own, which the dish is over, so that every part of the answers is said.
+
+    Dishes sold reads a check's dishes and the day it counts on, whatever kind of check it is, so each log
+    goes in front of it once."""
+    taxes, rules, defs = massachusetts(), default_rules(), load_definitions("restaurant")
+    chicken = a_quart_of_chicken()
+    code = chicken["priced"]["item"]
+    aims: dict[str, Any] = {"aim": 30, "aims": {defs.items[code].category: 20}}
+    days, now_ms = (localtime.service_day_of(T0), localtime.service_day_of(TOMORROW)), TOMORROW + 100
+
+    def with_the_dish(o: str, *odd: Op) -> list[Op]:
+        ops = on_the_day(o, "an open table", *odd)
+        rung = {"line_id": "L2", "by": "Amy", "by_id": "s1", **chicken}
+        return [*ops[:2], Op(f"{o}-c", o, HLC(T0 + 1, 1, "a"), "a", "add_line", rung), *ops[2:]]
+
+    beside = sale_of(replay(with_the_dish("o0"), "o0"), taxes, rules)
+    assert beside is not None
+    tried = costed = 0
+    for case, ops in held_already():
+        o = ops[0].order_id
+        try:
+            sale = sale_of(replay(with_the_dish(o, ops[-1]), o), taxes, rules)
+            sales = [beside] if sale is None else [sale, beside]
+            report = dishes_report(sales, days, comparison(*days), defs=defs, now_ms=now_ms, **aims)
+            week = food_cost_of(report)
+            after = days[1] + timedelta(days=1)
+            weeks = food_cost_weeks(sales, after, defs=defs, now_ms=now_ms, weeks=1, dish=code, **aims)
+        except Exception as failed:  # noqa: BLE001
+            pytest.fail(f"{case}: {failed!r}")
+        dishes = {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
+        by_week = {"weeks": weeks, "dish": code, "sizes": sizes_said(weeks), "now_ms": now_ms}
+        said = wrong(DishesSold, json.loads(json.dumps(dishes)))
+        said += wrong(FoodCostWeeks, json.loads(json.dumps(by_week)))
+        said += wrong(WeekFoodCost, json.loads(json.dumps(week))) if week is not None else []
+        assert not said, f"{case}: {said}"
+        costed += week is not None
+        tried += 1
+    assert tried > 4000 and costed == tried  # and every one of them has a food cost to say
 
 
 @pytest.mark.any_operation
