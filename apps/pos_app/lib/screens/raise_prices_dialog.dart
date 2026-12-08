@@ -205,6 +205,7 @@ class RaisePricesDialog extends StatefulWidget {
 
 class _RaisePricesDialogState extends State<RaisePricesDialog> {
   final _box = TextEditingController();
+  final _scroll = ScrollController();
   RaiseRound _round = RaiseRound.cent;
   String? _category; // the code of the one category; null is every category
 
@@ -215,6 +216,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
   @override
   void dispose() {
     _box.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -250,92 +252,102 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
     return AlertDialog(
       title: const Text('Raise prices by a percent'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Each price the menu has is raised by the percent you type and rounded as you pick. The '
-                'boxes of the page then show the new prices, and you can type over any of them. Nothing is '
-                'kept until you press Save.',
-                style: small,
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const ValueKey('raise-percent'),
-                controller: _box,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                decoration: InputDecoration(
-                  labelText: 'Raise by',
-                  suffixText: '%',
-                  border: const OutlineInputBorder(),
-                  helperText: _says,
-                  helperMaxLines: 2,
-                  errorText: wrong ? _says : null,
-                  errorMaxLines: 2,
+        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520) + 12,
+        // On a screen too small for all of it the box scrolls, and what the raise comes to is at its foot:
+        // the bar at its side says there is more (it is drawn only when there is more than fits).
+        child: Scrollbar(
+          controller: _scroll,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            key: const ValueKey('raise-scroll'),
+            controller: _scroll,
+            padding: const EdgeInsets.only(right: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Each price the menu has is raised by the percent you type and rounded as you pick. The '
+                  'boxes of the page then show the new prices, and you can type over any of them. Nothing is '
+                  'kept until you press Save.',
+                  style: small,
                 ),
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _show(),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('raise-of'),
-                initialValue: _category ?? '',
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Of', isDense: true, border: OutlineInputBorder()),
-                items: [
-                  const DropdownMenuItem(value: '', child: Text('Every category')),
-                  for (final category in listed)
-                    DropdownMenuItem(
-                      value: category.code,
-                      child: Text(nameOf(category.category), overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (code) => setState(() => _category = code == null || code.isEmpty ? null : code),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final round in RaiseRound.values)
-                    ChoiceChip(
-                      key: ValueKey('raise-round:${round.name}'),
-                      label: Text(raiseRoundNames[round]!),
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      selected: _round == round,
-                      onSelected: (_) => setState(() => _round = round),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // What the rounding picked does, and under it what the raise comes to. Each keeps the room of
-              // the longest it can say from the start, so nothing in the box moves while it is typed in.
-              _Kept(
-                key: const ValueKey('raise-round-room'),
-                longest: raiseRoundSays.values.toList(),
-                style: small,
-                child: Text(raiseRoundSays[_round]!, key: const ValueKey('raise-round-says'), style: small),
-              ),
-              const SizedBox(height: 10),
-              _Kept(
-                key: const ValueKey('raise-says-room'),
-                longest: [longestRaiseSays(widget.categories), raiseAsks],
-                style: theme.textTheme.bodyMedium!,
-                child: Text(says, key: const ValueKey('raise-says'), style: theme.textTheme.bodyMedium),
-              ),
-              const SizedBox(height: 8),
-            ],
+                const SizedBox(height: 14),
+                TextField(
+                  key: const ValueKey('raise-percent'),
+                  controller: _box,
+                  autofocus: true,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: 'Raise by',
+                    suffixText: '%',
+                    border: const OutlineInputBorder(),
+                    helperText: _says,
+                    helperMaxLines: 2,
+                    errorText: wrong ? _says : null,
+                    errorMaxLines: 2,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                  onSubmitted: (_) => _show(),
+                ),
+                // (clear of the line under the percent box, also where large type wraps it)
+                const SizedBox(height: 20),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('raise-of'),
+                  initialValue: _category ?? '',
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Of', isDense: true, border: OutlineInputBorder()),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('Every category')),
+                    for (final category in listed)
+                      DropdownMenuItem(
+                        value: category.code,
+                        child: Text(nameOf(category.category), overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (code) => setState(() => _category = code == null || code.isEmpty ? null : code),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final round in RaiseRound.values)
+                      ChoiceChip(
+                        key: ValueKey('raise-round:${round.name}'),
+                        label: Text(raiseRoundNames[round]!),
+                        showCheckmark: false,
+                        visualDensity: VisualDensity.compact,
+                        selected: _round == round,
+                        onSelected: (_) => setState(() => _round = round),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                // What the rounding picked does, and under it what the raise comes to. Each keeps the room of
+                // the longest it can say from the start, so nothing in the box moves while it is typed in.
+                _Kept(
+                  key: const ValueKey('raise-round-room'),
+                  longest: raiseRoundSays.values.toList(),
+                  style: small,
+                  child: Text(raiseRoundSays[_round]!, key: const ValueKey('raise-round-says'), style: small),
+                ),
+                const SizedBox(height: 10),
+                _Kept(
+                  key: const ValueKey('raise-says-room'),
+                  longest: [longestRaiseSays(widget.categories), raiseAsks],
+                  style: theme.textTheme.bodyMedium!,
+                  child: Text(says, key: const ValueKey('raise-says'), style: theme.textTheme.bodyMedium),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         ),
       ),

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/menu_admin.dart';
 import 'package:pos_app/screens/menu_costs.dart';
+import 'package:pos_app/screens/menu_prices.dart';
 import 'package:pos_app/screens/raise_prices_dialog.dart';
 
 import 'costs_page_test.dart' show CostsHub, costsCatalog, key, pumpCosts, said, stand;
@@ -439,6 +440,107 @@ void main() {
       expect(hub.sent, isEmpty);
       await openRaise(tester);
       expect(key('raise-back'), findsNothing);
+    });
+
+    testWidgets('once a raise is taken back, a price typed is somebody\'s own, also the one the raise had put', (
+      tester,
+    ) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      await raise(tester, '10');
+      await openRaise(tester);
+      await tester.tap(key('raise-back'));
+      await tester.pumpAndSettle();
+      await open(tester, 'apps');
+      await type(tester, 'EGGROLL:regular', '5.45');
+      await openRaise(tester);
+      expect(key('raise-back'), findsNothing);
+      await percent(tester, '20');
+      await show(tester);
+      expect((boxOf(tester, 'EGGROLL:regular'), boxOf(tester, 'WINGS:6pc')), ('5.45', '11.94'));
+    });
+
+    testWidgets('with every raised price typed over, there is no raise left to take back', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      await raise(tester, '10', category: 'Appetizers');
+      await open(tester, 'apps');
+      for (final size in ['EGGROLL:regular', 'WINGS:6pc', 'WINGS:12pc']) {
+        await type(tester, size, '20');
+      }
+      await openRaise(tester);
+      expect(key('raise-back'), findsNothing);
+    });
+
+    testWidgets(
+      'the box opens in the percent box with "To the cent" picked: the one picked is lit, with no check mark',
+      (tester) async {
+        await pumpPrices(tester, CostsHub(costs: costs));
+        await openRaise(tester);
+        final box = find.descendant(of: key('raise-percent'), matching: find.byType(EditableText));
+        expect(tester.widget<EditableText>(box).focusNode.hasFocus, isTrue);
+        ChoiceChip chip(RaiseRound round) => tester.widget<ChoiceChip>(key('raise-round:${round.name}'));
+        for (final picked in [RaiseRound.cent, RaiseRound.same, RaiseRound.dollar, RaiseRound.quarter]) {
+          if (picked != RaiseRound.cent) await round(tester, picked.name);
+          expect(
+            {for (final round in RaiseRound.values) round: chip(round).selected},
+            {for (final round in RaiseRound.values) round: round == picked},
+            reason: picked.name,
+          );
+          expect(said(tester, 'raise-round-says'), raiseRoundSays[picked]);
+        }
+        for (final round in RaiseRound.values) {
+          expect(chip(round).showCheckmark, isFalse);
+          expect(
+            find.descendant(of: key('raise-round:${round.name}'), matching: find.text(raiseRoundNames[round]!)),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets('the categories to pick from are those that have a price to raise', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      await openRaise(tester);
+      await tester.tap(key('raise-of'));
+      await tester.pumpAndSettle();
+      for (final name in ['Every category', 'Appetizers', "Chef's Specials", 'Drinks']) {
+        expect(find.text(name), findsWidgets, reason: name);
+      }
+      expect(find.text('Catering'), findsNothing);
+    });
+
+    testWidgets('a menu read again while the box is open is not raised: nothing of it was shown', (tester) async {
+      var catalog = menu();
+      late StateSetter again;
+      var changed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                again = setState;
+                return PricesPage(catalog: catalog, onChanged: () => changed++, onClose: () {});
+              },
+            ),
+          ),
+        ),
+      );
+      await openRaise(tester);
+      await percent(tester, '10');
+      final before = catalog;
+      again(() => catalog = menu());
+      await tester.pump();
+      await show(tester);
+      expect(key('raise-percent'), findsNothing);
+      expect(changed, 0);
+      for (final read in [before, catalog]) {
+        expect(read.get('variant', 'EGGROLL:regular')!['base_price'], '4.95');
+      }
+      // asked of the menu the page has now, it is raised
+      await openRaise(tester);
+      await percent(tester, '10');
+      await show(tester);
+      expect(changed, 1);
+      expect(catalog.get('variant', 'EGGROLL:regular')!['base_price'], '5.45');
     });
 
     testWidgets('what is no percent shows nothing, and the line under the box says so', (tester) async {

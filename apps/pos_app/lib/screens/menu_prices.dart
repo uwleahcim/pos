@@ -90,7 +90,8 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   /// them. Reckoned from the price the menu has; a price somebody typed is left as typed ([raisePlan]).
   Future<void> _raise(List<CostCategory> categories) async {
     final catalog = widget.catalog;
-    // a raised price that was typed over since is somebody's own
+    // A raised price that was typed over since is somebody's own, and a size that is gone has none: what is
+    // left stands in its box as the raise put it.
     _raised.removeWhere((id, price) => catalog.get('variant', id)?['base_price'] != price);
     final answer = await showDialog<RaiseAnswer>(
       context: context,
@@ -117,11 +118,9 @@ class _PricesPageState extends SizesPageState<PricesPage> {
           }
         }
       case RaiseBack():
-        for (final MapEntry(key: id, value: price) in _raised.entries) {
-          final size = catalog.get('variant', id);
-          if (size != null && size['base_price'] == price) {
-            size['base_price'] = catalog.saved('variant', id)!['base_price'];
-          }
+        // (what is left in [_raised] still stands in its box as the raise put it: see above)
+        for (final id in _raised.keys) {
+          catalog.get('variant', id)!['base_price'] = catalog.saved('variant', id)!['base_price'];
         }
         _raised.clear();
     }
