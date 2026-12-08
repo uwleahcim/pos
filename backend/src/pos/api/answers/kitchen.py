@@ -195,4 +195,11 @@ class KitchenTimes(TypedDict):
     now_ms: int
 
 
-__all__ = ["KitchenPass", "KitchenScreen", "KitchenTimes"]
+class KitchenScreensKept(TypedDict):
+    """`GET` and `PUT /settings/kitchen_screens`: minutes until a ticket turns amber, and red; 0 for never."""
+
+    warn: int
+    late: int
+
+
+__all__ = ["KitchenPass", "KitchenScreen", "KitchenScreensKept", "KitchenTimes"]

@@ -52,7 +52,7 @@ from ..orders.sales import MAX_DAYS, span_ms
 from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.contests import ContestBoard, MyContests
+from .answers.contests import ContestBoard, ContestsKept, MyContests
 from .auth import Signing, a_manager, acting, holder
 from .sales import orders_between
 
@@ -156,12 +156,12 @@ def add_contests(app: FastAPI) -> None:
             {"error": f"unknown_{kind}", "message": f"{contest.name}: that {kind} is not on the menu."},
         )
 
-    @app.get("/settings/contests")
+    @app.get("/settings/contests", responses=gives(ContestsKept))
     def read_contests() -> dict[str, Any]:
         """The contests the location keeps and where each stands in time. No number is in it."""
         return listing()
 
-    @app.put("/settings/contests")
+    @app.put("/settings/contests", responses=gives(ContestsKept))
     def write_contests(body: ContestsIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager or an owner sets the contests: the whole list, a new one without an id. Taking a contest
         out of the list ends it for everybody; no sale is touched either way."""

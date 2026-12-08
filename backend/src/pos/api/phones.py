@@ -25,6 +25,8 @@ from ..push.devices import PushDevices, clean_device
 from ..push.relay import PushRelay
 from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.settings import DeskPhonesKept
 from .auth import a_manager
 from .settings import write_setting
 
@@ -74,13 +76,13 @@ def add_phones(app: FastAPI) -> None:
     """The desk phones' setting, `/phones/*` and `/push/*`."""
     hub: Needs = app.state
 
-    @app.get("/settings/desk_phones")
+    @app.get("/settings/desk_phones", responses=gives(DeskPhonesKept))
     def read_desk_phones() -> dict[str, Any]:
         """Which screen each desk phone is linked to: `links`, a list of `{extension, device}`."""
         settings: SettingStore = hub.settings
         return settings.get("desk_phones")
 
-    @app.put("/settings/desk_phones", dependencies=[Depends(a_manager)])
+    @app.put("/settings/desk_phones", dependencies=[Depends(a_manager)], responses=gives(DeskPhonesKept))
     def write_desk_phones(body: DeskPhonesIn) -> dict[str, Any]:
         """A manager links desk phones to screens; each extension once. The next call answered on a linked
         phone opens the caller's order on that screen."""

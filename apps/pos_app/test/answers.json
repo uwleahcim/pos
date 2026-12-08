@@ -1,5 +1,6 @@
 {
  "calls": {
+  "DELETE /settings/floor_plan": "FloorPlanKept",
   "GET /contests": "MyContests",
   "GET /customers/lookup": "CustomerCard",
   "GET /customers/tags": "CustomerTags",
@@ -40,7 +41,38 @@
   "GET /reports/suggestions": "SuggestionsTaken",
   "GET /reports/today": "Today",
   "GET /reports/waste": "WasteReport",
+  "GET /settings/address_list": "AddressListKept",
+  "GET /settings/bag": "BagKept",
+  "GET /settings/bill": "BillKept",
+  "GET /settings/contests": "ContestsKept",
+  "GET /settings/coursing": "CoursingKept",
+  "GET /settings/delivery_fee": "DeliveryFeeKept",
+  "GET /settings/desk_phones": "DeskPhonesKept",
+  "GET /settings/drive_lookups": "DriveLookupsKept",
+  "GET /settings/faces": "FacesKept",
+  "GET /settings/floor_plan": "FloorPlanKept",
   "GET /settings/food_cost": "FoodCostKept",
+  "GET /settings/guest_display": "GuestDisplayKept",
+  "GET /settings/kitchen_notes": "KitchenNotesKept",
+  "GET /settings/kitchen_screens": "KitchenScreensKept",
+  "GET /settings/live_drive": "LiveDriveKept",
+  "GET /settings/pin_entry": "PinEntryKept",
+  "GET /settings/points": "PointsKept",
+  "GET /settings/powers": "PowersKept",
+  "GET /settings/presence": "PresenceKept",
+  "GET /settings/print_layouts": "PrintLayoutsKept",
+  "GET /settings/printers": "PrintersKept",
+  "GET /settings/quotes": "QuotesKept",
+  "GET /settings/restaurant": "RestaurantKept",
+  "GET /settings/seats": "SeatsKept",
+  "GET /settings/shipday": "ShipdayKept",
+  "GET /settings/table_timers": "TableTimers",
+  "GET /settings/text_previews": "TextPreviewsKept",
+  "GET /settings/ticket_skips": "TicketSkipsKept",
+  "GET /settings/tickets": "TicketsKept",
+  "GET /settings/time_clock": "TimeClockKept",
+  "GET /settings/voids": "VoidsKept",
+  "GET /settings/waste": "WasteReasonsKept",
   "GET /shipday": "ShipdayDeliveries",
   "POST /customers/match": "NumbersMatched",
   "POST /floor/turn": "TurnSaid",
@@ -50,6 +82,7 @@
   "POST /orders/{order_id}/payer": "Seated",
   "POST /reports/guests/payers/{order_id}": "GuestsCheck",
   "POST /reports/guests/{phone}/points": "GuestClosely",
+  "POST /settings/address_list/try": "AddressListTried",
   "POST /shipday/ask": "ShipdayAsked",
   "POST /shipday/orders/{order_id}/driver": "ShipdayDone",
   "POST /shipday/orders/{order_id}/driver/back": "ShipdayDone",
@@ -58,11 +91,188 @@
   "POST /shipday/send": "ShipdaySend",
   "PUT /customers/{phone}": "CustomerNote",
   "PUT /reports/guests/{phone}": "GuestKept",
+  "PUT /settings/address_list": "AddressListKept",
+  "PUT /settings/bag": "BagKept",
+  "PUT /settings/bill": "BillKept",
+  "PUT /settings/contests": "ContestsKept",
+  "PUT /settings/coursing": "CoursingKept",
+  "PUT /settings/delivery_fee": "DeliveryFeeKept",
+  "PUT /settings/desk_phones": "DeskPhonesKept",
+  "PUT /settings/drive_lookups": "DriveLookupsKept",
+  "PUT /settings/faces": "FacesKept",
+  "PUT /settings/floor_plan": "FloorPlanKept",
   "PUT /settings/food_cost": "FoodCostKept",
   "PUT /settings/food_cost/category": "FoodCostKept",
-  "PUT /settings/food_cost/dish": "FoodCostKept"
+  "PUT /settings/food_cost/dish": "FoodCostKept",
+  "PUT /settings/guest_display": "GuestDisplayKept",
+  "PUT /settings/kitchen_notes": "KitchenNotesKept",
+  "PUT /settings/kitchen_screens": "KitchenScreensKept",
+  "PUT /settings/live_drive": "LiveDriveKept",
+  "PUT /settings/pin_entry": "PinEntryKept",
+  "PUT /settings/points": "PointsKept",
+  "PUT /settings/powers": "PowersKept",
+  "PUT /settings/presence": "PresenceKept",
+  "PUT /settings/print_layouts": "PrintLayoutsKept",
+  "PUT /settings/printers": "PrintersKept",
+  "PUT /settings/quotes": "QuotesKept",
+  "PUT /settings/restaurant": "RestaurantKept",
+  "PUT /settings/rush": "QuotesKept",
+  "PUT /settings/seats": "SeatsKept",
+  "PUT /settings/shipday": "ShipdayKept",
+  "PUT /settings/table_timers": "TableTimers",
+  "PUT /settings/text_previews": "TextPreviewsKept",
+  "PUT /settings/ticket_skips": "TicketSkipsKept",
+  "PUT /settings/tickets": "TicketsKept",
+  "PUT /settings/time_clock": "TimeClockKept",
+  "PUT /settings/voids": "VoidsKept",
+  "PUT /settings/waste": "WasteReasonsKept"
  },
  "schemas": {
+  "AddressListKept": {
+   "properties": {
+    "asks": {
+     "type": "boolean"
+    },
+    "azure": {
+     "type": "boolean"
+    },
+    "credit": {
+     "type": "string"
+    },
+    "google": {
+     "type": "boolean"
+    },
+    "mapbox": {
+     "type": "boolean"
+    },
+    "near_miles": {
+     "type": "number"
+    },
+    "order": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "origin_set": {
+     "type": "boolean"
+    },
+    "service": {
+     "type": "boolean"
+    },
+    "services": {
+     "items": {
+      "$ref": "#/components/schemas/AddressService"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "google",
+    "mapbox",
+    "azure",
+    "near_miles",
+    "order",
+    "origin_set",
+    "service",
+    "asks",
+    "credit",
+    "services"
+   ],
+   "type": "object"
+  },
+  "AddressListTried": {
+   "properties": {
+    "found": {
+     "type": "integer"
+    },
+    "left": {
+     "type": "integer"
+    },
+    "message": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "found",
+    "reason",
+    "message",
+    "service",
+    "left"
+   ],
+   "type": "object"
+  },
+  "AddressService": {
+   "properties": {
+    "asks": {
+     "type": "boolean"
+    },
+    "credit": {
+     "type": "string"
+    },
+    "key": {
+     "type": "boolean"
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "monthly_most": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "resting": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "used_up": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "credit",
+    "on",
+    "key",
+    "asks",
+    "left",
+    "monthly_most",
+    "used_up",
+    "resting"
+   ],
+   "type": "object"
+  },
   "AdjustedCharge": {
    "properties": {
     "amount": {
@@ -769,6 +979,89 @@
    ],
    "type": "object"
   },
+  "BagKept": {
+   "properties": {
+    "choices": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "question": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "enabled",
+    "question",
+    "choices"
+   ],
+   "type": "object"
+  },
+  "BillKept": {
+   "properties": {
+    "footer": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "header": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterNamed"
+     },
+     "type": "array"
+    },
+    "prints_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "usual": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "printer",
+    "header",
+    "footer",
+    "printers",
+    "prints_at",
+    "usual"
+   ],
+   "type": "object"
+  },
   "CardBefore": {
    "properties": {
     "first_ms": {
@@ -1406,6 +1699,94 @@
    ],
    "type": "object"
   },
+  "ContestAbout": {
+   "properties": {
+    "board": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counts": {
+     "type": "string"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "set_by": {
+     "type": "string"
+    },
+    "set_ms": {
+     "type": "integer"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "state": {
+     "type": "string"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "note",
+    "counts",
+    "item",
+    "category",
+    "what",
+    "first",
+    "last",
+    "roles",
+    "board",
+    "set_by",
+    "set_ms",
+    "state",
+    "shown",
+    "days"
+   ],
+   "type": "object"
+  },
   "ContestBoard": {
    "properties": {
     "board": {
@@ -1528,6 +1909,52 @@
    ],
    "type": "object"
   },
+  "ContestCategory": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "menu"
+   ],
+   "type": "object"
+  },
+  "ContestLimits": {
+   "properties": {
+    "contests": {
+     "type": "integer"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "integer"
+    },
+    "shown_days": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "contests",
+    "name",
+    "note",
+    "days",
+    "shown_days"
+   ],
+   "type": "object"
+  },
   "ContestRow": {
    "properties": {
     "amount": {
@@ -1583,6 +2010,49 @@
    ],
    "type": "object"
   },
+  "ContestsKept": {
+   "properties": {
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/ContestCategory"
+     },
+     "type": "array"
+    },
+    "contests": {
+     "items": {
+      "$ref": "#/components/schemas/ContestAbout"
+     },
+     "type": "array"
+    },
+    "limits": {
+     "$ref": "#/components/schemas/ContestLimits"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "standard_roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "today": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "contests",
+    "today",
+    "roles",
+    "standard_roles",
+    "categories",
+    "limits"
+   ],
+   "type": "object"
+  },
   "CostOfSold": {
    "properties": {
     "cost": {
@@ -1617,6 +2087,35 @@
     "costed_amount",
     "left",
     "cost_percent"
+   ],
+   "type": "object"
+  },
+  "CoursingKept": {
+   "properties": {
+    "courses": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    },
+    "default": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "default",
+    "courses"
    ],
    "type": "object"
   },
@@ -2436,6 +2935,88 @@
    ],
    "type": "object"
   },
+  "DeliveryFeeKept": {
+   "properties": {
+    "bands": {
+     "items": {
+      "$ref": "#/components/schemas/FeeBandPrice"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "custom": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "lookup": {
+     "type": "boolean"
+    },
+    "maps": {
+     "type": "boolean"
+    },
+    "origin": {
+     "type": "string"
+    },
+    "services": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "taxed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "by",
+    "bands",
+    "taxed",
+    "origin",
+    "custom",
+    "maps",
+    "lookup",
+    "services",
+    "live"
+   ],
+   "type": "object"
+  },
+  "DeskPhoneLink": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "extension": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "extension",
+    "device"
+   ],
+   "type": "object"
+  },
+  "DeskPhonesKept": {
+   "properties": {
+    "links": {
+     "items": {
+      "$ref": "#/components/schemas/DeskPhoneLink"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "links"
+   ],
+   "type": "object"
+  },
   "Dish": {
    "properties": {
     "asks_name": {
@@ -2849,6 +3430,21 @@
    ],
    "type": "object"
   },
+  "DriveLookupsKept": {
+   "properties": {
+    "distance": {
+     "$ref": "#/components/schemas/MapServices"
+    },
+    "traffic": {
+     "$ref": "#/components/schemas/MapServices"
+    }
+   },
+   "required": [
+    "distance",
+    "traffic"
+   ],
+   "type": "object"
+  },
   "DriverRun": {
    "properties": {
     "bags": {
@@ -3154,6 +3750,17 @@
    ],
    "type": "object"
   },
+  "FacesKept": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
   "FeeBand": {
    "properties": {
     "by": {
@@ -3180,6 +3787,23 @@
    "required": [
     "by",
     "up_to"
+   ],
+   "type": "object"
+  },
+  "FeeBandPrice": {
+   "properties": {
+    "fee": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "up_to": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "up_to",
+    "fee"
    ],
    "type": "object"
   },
@@ -3301,6 +3925,61 @@
    "required": [
     "id",
     "name"
+   ],
+   "type": "object"
+  },
+  "FloorPlanKept": {
+   "properties": {
+    "booked": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "busy": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited": {
+     "type": "boolean"
+    },
+    "height": {
+     "type": "number"
+    },
+    "rooms": {
+     "items": {
+      "$ref": "#/components/schemas/FloorRoom"
+     },
+     "type": "array"
+    },
+    "saved_ms": {
+     "type": "integer"
+    },
+    "tables": {
+     "items": {
+      "$ref": "#/components/schemas/FloorTable"
+     },
+     "type": "array"
+    },
+    "width": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "rooms",
+    "tables",
+    "edited",
+    "by",
+    "saved_ms",
+    "busy",
+    "booked"
    ],
    "type": "object"
   },
@@ -3836,6 +4515,56 @@
     "order",
     "guest",
     "left"
+   ],
+   "type": "object"
+  },
+  "GuestDisplayKept": {
+   "properties": {
+    "devices": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/TipRules"
+     },
+     "type": "object"
+    },
+    "no_tip": {
+     "type": "boolean"
+    },
+    "small_amounts": {
+     "items": {
+      "pattern": "^-?\\d+\\.\\d\\d$",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "small_under": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "tip_tap": {
+     "type": "boolean"
+    },
+    "tips": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "tips",
+    "tip_percents",
+    "tip_base",
+    "tip_tap",
+    "no_tip",
+    "small_under",
+    "small_amounts",
+    "devices"
    ],
    "type": "object"
   },
@@ -4983,6 +5712,20 @@
    ],
    "type": "object"
   },
+  "KitchenNotesKept": {
+   "properties": {
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "notes"
+   ],
+   "type": "object"
+  },
   "KitchenPass": {
    "properties": {
     "late": {
@@ -5057,6 +5800,21 @@
     "late",
     "tickets",
     "recent"
+   ],
+   "type": "object"
+  },
+  "KitchenScreensKept": {
+   "properties": {
+    "late": {
+     "type": "integer"
+    },
+    "warn": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "warn",
+    "late"
    ],
    "type": "object"
   },
@@ -5358,6 +6116,1112 @@
     "phone",
     "day",
     "order"
+   ],
+   "type": "object"
+  },
+  "LayoutBarcode": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "caption": {
+     "type": "string"
+    },
+    "data": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "barcode_2d",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "symbology": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "symbology",
+    "data",
+    "caption",
+    "size",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutBox": {
+   "properties": {
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "grid_row": "#/components/schemas/LayoutRowInBox",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutRowInBox"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style",
+    "margin",
+    "padding",
+    "invert",
+    "collapse_empty",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutBoxInRow": {
+   "properties": {
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style",
+    "margin",
+    "padding",
+    "invert",
+    "collapse_empty",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalog": {
+   "properties": {
+    "aligns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "box_styles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "fields": {
+     "$ref": "#/components/schemas/LayoutCatalogFields"
+    },
+    "graphic_sizes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "grid_borders": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "grid_valigns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "paper_widths": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "placeholders": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutPlaceholder"
+     },
+     "type": "array"
+    },
+    "rule_styles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "symbologies": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_scale": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_sizes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_stretches": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "fields",
+    "text_sizes",
+    "text_scale",
+    "text_stretches",
+    "graphic_sizes",
+    "aligns",
+    "rule_styles",
+    "box_styles",
+    "grid_borders",
+    "grid_valigns",
+    "symbologies",
+    "paper_widths",
+    "placeholders"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalogField": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "default_enabled": {
+     "type": "boolean"
+    },
+    "field": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "label": {
+     "type": "string"
+    },
+    "options": {
+     "$ref": "#/components/schemas/LayoutFieldOptions"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "field",
+    "label",
+    "about",
+    "size",
+    "bold",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalogFields": {
+   "properties": {
+    "bill": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "labels": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "pack": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "ticket": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "ticket",
+    "bill",
+    "pack",
+    "labels"
+   ],
+   "type": "object"
+  },
+  "LayoutCell": {
+   "properties": {
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "box": "#/components/schemas/LayoutBoxInRow",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBoxInRow"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "flex": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "flex",
+    "invert",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutCellInBox": {
+   "properties": {
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "flex": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "flex",
+    "invert",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutDivider": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "divider",
+     "type": "string"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style"
+   ],
+   "type": "object"
+  },
+  "LayoutField": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "field": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "field",
+     "type": "string"
+    },
+    "options": {
+     "$ref": "#/components/schemas/LayoutFieldOptions"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "field",
+    "size",
+    "bold",
+    "invert",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutFieldOptions": {
+   "properties": {
+    "all_orders": {
+     "type": "boolean"
+    },
+    "highlight_unpaid": {
+     "type": "boolean"
+    },
+    "mod_size": {
+     "type": "string"
+    },
+    "show_discounts": {
+     "type": "boolean"
+    },
+    "show_label": {
+     "type": "boolean"
+    },
+    "show_modifiers": {
+     "type": "boolean"
+    },
+    "show_notes": {
+     "type": "boolean"
+    },
+    "show_seats": {
+     "type": "boolean"
+    },
+    "style": {
+     "type": "string"
+    },
+    "top_divider": {
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  },
+  "LayoutLogo": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "logo",
+     "type": "string"
+    },
+    "logo_id": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "logo_id",
+    "size",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutLogoKept": {
+   "properties": {
+    "bits_b64": {
+     "type": "string"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "width": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "width",
+    "height",
+    "bits_b64"
+   ],
+   "type": "object"
+  },
+  "LayoutMatch": {
+   "properties": {
+    "bag_copy": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_types": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "payment_state": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "ticket_kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order_types",
+    "stations",
+    "ticket_kinds",
+    "bag_copy",
+    "payment_state"
+   ],
+   "type": "object"
+  },
+  "LayoutPlaceholder": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token",
+    "label",
+    "about"
+   ],
+   "type": "object"
+  },
+  "LayoutProfile": {
+   "properties": {
+    "doc_type": {
+     "type": "string"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "box": "#/components/schemas/LayoutBox",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "grid_row": "#/components/schemas/LayoutRow",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutRow"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBox"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_default": {
+     "type": "boolean"
+    },
+    "match": {
+     "$ref": "#/components/schemas/LayoutMatch"
+    },
+    "name": {
+     "type": "string"
+    },
+    "paper_width": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "doc_type",
+    "enabled",
+    "is_default",
+    "paper_width",
+    "match",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutRow": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCell"
+     },
+     "type": "array"
+    },
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "grid_row",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "border",
+    "valign",
+    "gap",
+    "padding",
+    "collapse_empty",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "LayoutRowInBox": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCellInBox"
+     },
+     "type": "array"
+    },
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "grid_row",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "border",
+    "valign",
+    "gap",
+    "padding",
+    "collapse_empty",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "LayoutSampled": {
+   "properties": {
+    "address": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "email": {
+     "type": "string"
+    },
+    "fax": {
+     "type": "string"
+    },
+    "hours": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "made_up": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "website": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "address",
+    "phone",
+    "fax",
+    "email",
+    "website",
+    "hours",
+    "made_up"
+   ],
+   "type": "object"
+  },
+  "LayoutSpacer": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "spacer",
+     "type": "string"
+    },
+    "lines": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "lines"
+   ],
+   "type": "object"
+  },
+  "LayoutStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name"
+   ],
+   "type": "object"
+  },
+  "LayoutText": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "custom_text",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "text",
+    "size",
+    "bold",
+    "invert",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutTicket": {
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    },
+    "subtitle": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "title",
+    "subtitle",
+    "order_type",
+    "status",
+    "stations"
+   ],
+   "type": "object"
+  },
+  "LayoutTipGuide": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "tip_guide",
+     "type": "string"
+    },
+    "percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "signature_line": {
+     "type": "boolean"
+    },
+    "size": {
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_line": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "percents",
+    "tip_base",
+    "tip_line",
+    "signature_line",
+    "size",
+    "align"
    ],
    "type": "object"
   },
@@ -5784,6 +7648,144 @@
    ],
    "type": "object"
   },
+  "LiveDriveKept": {
+   "properties": {
+    "before": {
+     "type": "integer"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "origin": {
+     "type": "boolean"
+    },
+    "traffic": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "before",
+    "traffic",
+    "origin",
+    "live"
+   ],
+   "type": "object"
+  },
+  "MapService": {
+   "properties": {
+    "asked_today": {
+     "type": "integer"
+    },
+    "asks": {
+     "type": "boolean"
+    },
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "daily_most": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "failing": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "boolean"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "credit",
+    "on",
+    "key",
+    "asks",
+    "asked_today",
+    "failed_today",
+    "daily_most",
+    "left",
+    "last_failure",
+    "failing"
+   ],
+   "type": "object"
+  },
+  "MapServices": {
+   "properties": {
+    "order": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "services": {
+     "items": {
+      "$ref": "#/components/schemas/MapService"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order",
+    "services"
+   ],
+   "type": "object"
+  },
   "MenuEntry": {
    "properties": {
     "asks_name": {
@@ -6136,6 +8138,21 @@
     "contests",
     "today",
     "now_ms"
+   ],
+   "type": "object"
+  },
+  "NamedById": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
    ],
    "type": "object"
   },
@@ -7534,6 +9551,17 @@
    ],
    "type": "object"
   },
+  "PinEntryKept": {
+   "properties": {
+    "auto_confirm": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "auto_confirm"
+   ],
+   "type": "object"
+  },
   "PointsByHand": {
    "properties": {
     "changes": {
@@ -7620,6 +9648,312 @@
    ],
    "type": "object"
   },
+  "PointsEarlier": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "back": {
+     "type": "integer"
+    },
+    "back_days": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/PointsDate"
+     },
+     "type": "array"
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "dine_in": {
+     "type": "boolean"
+    },
+    "first_visit": {
+     "type": "integer"
+    },
+    "from": {
+     "type": "string"
+    },
+    "per_dollar": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "slow": {
+     "items": {
+      "$ref": "#/components/schemas/PointsSlow"
+     },
+     "type": "array"
+    },
+    "takeout": {
+     "type": "boolean"
+    },
+    "until": {
+     "type": "string"
+    },
+    "yearly": {
+     "items": {
+      "$ref": "#/components/schemas/PointsYearly"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "from",
+    "until",
+    "by",
+    "per_dollar",
+    "alcohol",
+    "dine_in",
+    "takeout",
+    "delivery",
+    "catering"
+   ],
+   "type": "object"
+  },
+  "PointsKept": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "ask_number": {
+     "type": "boolean"
+    },
+    "back": {
+     "type": "integer"
+    },
+    "back_days": {
+     "type": "integer"
+    },
+    "back_days_least": {
+     "type": "integer"
+    },
+    "back_days_most": {
+     "type": "integer"
+    },
+    "back_most": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_hand": {
+     "$ref": "#/components/schemas/PointsByHandHeld"
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "date_name_most": {
+     "type": "integer"
+    },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/PointsDate"
+     },
+     "type": "array"
+    },
+    "dates_ahead": {
+     "type": "integer"
+    },
+    "dates_most": {
+     "type": "integer"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "days_least": {
+     "type": "integer"
+    },
+    "days_most": {
+     "type": "integer"
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "dine_in": {
+     "type": "boolean"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/PointsEarlier"
+     },
+     "type": "array"
+    },
+    "ever": {
+     "type": "boolean"
+    },
+    "first_visit": {
+     "type": "integer"
+    },
+    "first_visit_most": {
+     "type": "integer"
+    },
+    "from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "on_bill": {
+     "type": "boolean"
+    },
+    "per_dollar": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "per_dollar_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "reward_points_most": {
+     "type": "integer"
+    },
+    "rewards": {
+     "items": {
+      "$ref": "#/components/schemas/PointsReward"
+     },
+     "type": "array"
+    },
+    "rewards_most": {
+     "type": "integer"
+    },
+    "rewards_on_bill": {
+     "type": "boolean"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "slow": {
+     "items": {
+      "$ref": "#/components/schemas/PointsSlow"
+     },
+     "type": "array"
+    },
+    "slow_most": {
+     "type": "integer"
+    },
+    "slow_name_most": {
+     "type": "integer"
+    },
+    "slow_on_bill": {
+     "type": "boolean"
+    },
+    "spend": {
+     "$ref": "#/components/schemas/PointsSpend"
+    },
+    "spend_by": {
+     "type": "string"
+    },
+    "spend_since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "takeout": {
+     "type": "boolean"
+    },
+    "times_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "today": {
+     "type": "string"
+    },
+    "worth_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "yearly": {
+     "items": {
+      "$ref": "#/components/schemas/PointsYearly"
+     },
+     "type": "array"
+    },
+    "yearly_bill_days": {
+     "type": "integer"
+    },
+    "yearly_most": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "on",
+    "ever",
+    "per_dollar",
+    "alcohol",
+    "dine_in",
+    "takeout",
+    "delivery",
+    "catering",
+    "first_visit",
+    "slow",
+    "back",
+    "back_days",
+    "dates",
+    "yearly",
+    "days",
+    "spend",
+    "on_bill",
+    "ask_number",
+    "rewards_on_bill",
+    "slow_on_bill",
+    "by_hand",
+    "from",
+    "by",
+    "since",
+    "earlier",
+    "today",
+    "per_dollar_most",
+    "days_least",
+    "days_most",
+    "spend_by",
+    "spend_since",
+    "worth_most",
+    "rewards",
+    "rewards_most",
+    "reward_points_most",
+    "first_visit_most",
+    "slow_most",
+    "times_most",
+    "back_most",
+    "back_days_least",
+    "back_days_most",
+    "dates_most",
+    "dates_ahead",
+    "yearly_most",
+    "yearly_bill_days",
+    "date_name_most",
+    "slow_name_most"
+   ],
+   "type": "object"
+  },
   "PointsNext": {
    "properties": {
     "points": {
@@ -7632,6 +9966,45 @@
    "required": [
     "points",
     "until"
+   ],
+   "type": "object"
+  },
+  "PointsReward": {
+   "properties": {
+    "barred": {
+     "type": "boolean"
+    },
+    "gone": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "size": {
+     "type": "string"
+    },
+    "variant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "item",
+    "variant",
+    "points",
+    "name",
+    "size",
+    "gone",
+    "barred"
    ],
    "type": "object"
   },
@@ -7814,6 +10187,63 @@
     "month",
     "day",
     "times"
+   ],
+   "type": "object"
+  },
+  "PowerAbout": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "session": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "about",
+    "session"
+   ],
+   "type": "object"
+  },
+  "PowersKept": {
+   "properties": {
+    "always": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "handed": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "powers": {
+     "items": {
+      "$ref": "#/components/schemas/PowerAbout"
+     },
+     "type": "array"
+    },
+    "roles": {
+     "additionalProperties": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "roles",
+    "powers",
+    "handed",
+    "always"
    ],
    "type": "object"
   },
@@ -8015,6 +10445,21 @@
     "choices",
     "depths",
     "note"
+   ],
+   "type": "object"
+  },
+  "PresenceKept": {
+   "properties": {
+    "away_seconds": {
+     "type": "integer"
+    },
+    "switch": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "switch",
+    "away_seconds"
    ],
    "type": "object"
   },
@@ -8393,6 +10838,266 @@
    ],
    "type": "object"
   },
+  "PrintLayoutsKept": {
+   "properties": {
+    "catalog": {
+     "$ref": "#/components/schemas/LayoutCatalog"
+    },
+    "defaults": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutProfile"
+     },
+     "type": "array"
+    },
+    "existing_tickets": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutTicket"
+     },
+     "type": "array"
+    },
+    "logos": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutLogoKept"
+     },
+     "type": "array"
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterNamed"
+     },
+     "type": "array"
+    },
+    "profiles": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutProfile"
+     },
+     "type": "array"
+    },
+    "restaurant": {
+     "$ref": "#/components/schemas/LayoutSampled"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutStation"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "profiles",
+    "logos",
+    "restaurant",
+    "printers",
+    "stations",
+    "existing_tickets",
+    "catalog",
+    "defaults"
+   ],
+   "type": "object"
+  },
+  "PrinterKept": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "detected": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dialect": {
+     "type": "string"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "groups": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "station": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tickets": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "station",
+    "stations",
+    "address",
+    "dialect",
+    "detected",
+    "fallbacks",
+    "tickets",
+    "groups"
+   ],
+   "type": "object"
+  },
+  "PrinterNamed": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "PrintersKept": {
+   "properties": {
+    "bag_stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterKept"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "takeout_station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "printers",
+    "takeout_station",
+    "bag_stations",
+    "source"
+   ],
+   "type": "object"
+  },
+  "QuoteBigOrders": {
+   "properties": {
+    "dishes": {
+     "type": "integer"
+    },
+    "minutes": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "dishes",
+    "minutes"
+   ],
+   "type": "object"
+  },
+  "QuoteMinutes": {
+   "properties": {
+    "catering": {
+     "type": "integer"
+    },
+    "counter": {
+     "type": "integer"
+    },
+    "delivery": {
+     "type": "integer"
+    },
+    "online": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "counter",
+    "phone",
+    "online",
+    "delivery",
+    "catering"
+   ],
+   "type": "object"
+  },
+  "QuotesKept": {
+   "properties": {
+    "big_orders": {
+     "$ref": "#/components/schemas/QuoteBigOrders"
+    },
+    "delivers": {
+     "type": "boolean"
+    },
+    "emails": {
+     "type": "boolean"
+    },
+    "minutes": {
+     "$ref": "#/components/schemas/QuoteMinutes"
+    },
+    "pay_at_pickup": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "presets": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "rush": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RushNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "minutes",
+    "pay_at_pickup",
+    "big_orders",
+    "presets",
+    "rush",
+    "delivers",
+    "emails"
+   ],
+   "type": "object"
+  },
   "RecordedCall": {
    "properties": {
     "direction": {
@@ -8584,6 +11289,51 @@
    "required": [
     "group_id",
     "option_id"
+   ],
+   "type": "object"
+  },
+  "RestaurantKept": {
+   "properties": {
+    "address": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "email": {
+     "type": "string"
+    },
+    "fax": {
+     "type": "string"
+    },
+    "hours": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "saved": {
+     "type": "boolean"
+    },
+    "website": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "address",
+    "phone",
+    "fax",
+    "email",
+    "website",
+    "hours",
+    "saved"
    ],
    "type": "object"
   },
@@ -8838,6 +11588,25 @@
     "out",
     "no_driver",
     "drivers"
+   ],
+   "type": "object"
+  },
+  "RushNow": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "until": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "minutes",
+    "until",
+    "by"
    ],
    "type": "object"
   },
@@ -9380,6 +12149,17 @@
    "required": [
     "name",
     "tags"
+   ],
+   "type": "object"
+  },
+  "SeatsKept": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
    ],
    "type": "object"
   },
@@ -10102,6 +12882,37 @@
     "ready_ms",
     "can_ready",
     "ended_ms"
+   ],
+   "type": "object"
+  },
+  "ShipdayKept": {
+   "properties": {
+    "moves_checks": {
+     "type": "boolean"
+    },
+    "pickup": {
+     "$ref": "#/components/schemas/ShipdayPickup"
+    },
+    "pickup_address": {
+     "type": "string"
+    },
+    "pickup_default": {
+     "$ref": "#/components/schemas/ShipdayPickup"
+    },
+    "pickup_name": {
+     "type": "string"
+    },
+    "tells_ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "moves_checks",
+    "tells_ready",
+    "pickup_name",
+    "pickup_address",
+    "pickup",
+    "pickup_default"
    ],
    "type": "object"
   },
@@ -14318,6 +17129,80 @@
    ],
    "type": "object"
   },
+  "TextPreviewsKept": {
+   "properties": {
+    "links": {
+     "type": "boolean"
+    },
+    "maps": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "links",
+    "maps"
+   ],
+   "type": "object"
+  },
+  "TicketSkip": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "device",
+    "stations"
+   ],
+   "type": "object"
+  },
+  "TicketSkipsKept": {
+   "properties": {
+    "screens": {
+     "items": {
+      "$ref": "#/components/schemas/TicketSkip"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "screens"
+   ],
+   "type": "object"
+  },
+  "TicketsKept": {
+   "properties": {
+    "also_at": {
+     "type": "boolean"
+    },
+    "moved": {
+     "type": "boolean"
+    },
+    "numbered": {
+     "type": "boolean"
+    },
+    "pack": {
+     "type": "boolean"
+    },
+    "paid": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "numbered",
+    "also_at",
+    "paid",
+    "moved",
+    "pack"
+   ],
+   "type": "object"
+  },
   "TicketsTook": {
    "properties": {
     "avg_ms": {
@@ -14367,6 +17252,25 @@
     "late",
     "open",
     "tickets"
+   ],
+   "type": "object"
+  },
+  "TimeClockKept": {
+   "properties": {
+    "breaks_paid": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "week_starts": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "enabled",
+    "breaks_paid",
+    "week_starts"
    ],
    "type": "object"
   },
@@ -14422,6 +17326,49 @@
    "required": [
     "percent",
     "amount"
+   ],
+   "type": "object"
+  },
+  "TipRules": {
+   "properties": {
+    "no_tip": {
+     "type": "boolean"
+    },
+    "small_amounts": {
+     "items": {
+      "pattern": "^-?\\d+\\.\\d\\d$",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "small_under": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "tip_tap": {
+     "type": "boolean"
+    },
+    "tips": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "tips",
+    "tip_percents",
+    "tip_base",
+    "tip_tap",
+    "no_tip",
+    "small_under",
+    "small_amounts"
    ],
    "type": "object"
   },
@@ -14980,6 +17927,39 @@
    ],
    "type": "object"
   },
+  "VoidsKept": {
+   "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "reasons": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "approval",
+    "reasons"
+   ],
+   "type": "object"
+  },
+  "WasteLimits": {
+   "properties": {
+    "reason": {
+     "type": "integer"
+    },
+    "reasons": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "reasons",
+    "reason"
+   ],
+   "type": "object"
+  },
   "WasteOfDay": {
    "properties": {
     "count": {
@@ -15076,6 +18056,24 @@
     "value",
     "unpriced",
     "name"
+   ],
+   "type": "object"
+  },
+  "WasteReasonsKept": {
+   "properties": {
+    "limits": {
+     "$ref": "#/components/schemas/WasteLimits"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "reasons",
+    "limits"
    ],
    "type": "object"
   },

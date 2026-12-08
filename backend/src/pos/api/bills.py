@@ -26,6 +26,8 @@ from ..printing.bill import SAMPLE, bill_for
 from ..printing.service import Printer, PrintService
 from ..settings import SettingStore, clean_bill
 from ..sync.oplog import OpStore
+from .answers import gives
+from .answers.printing import BillKept
 from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
@@ -146,7 +148,7 @@ def add_bills(app: FastAPI) -> None:
             "usual": usual.id if usual is not None else None,
         }
 
-    @app.get("/settings/bill")
+    @app.get("/settings/bill", responses=gives(BillKept))
     def read_bill() -> dict[str, Any]:
         """The guest's bill: `printer`, the id of the printer the location's bills print at (null: the takeout
         station's, else the first), and `footer`, the lines at its foot (`header`: the lines once typed for
@@ -156,7 +158,7 @@ def add_bills(app: FastAPI) -> None:
         `usual`, the one it would come out of if the location named none."""
         return bill_setting()
 
-    @app.put("/settings/bill", dependencies=[Depends(a_manager)])
+    @app.put("/settings/bill", dependencies=[Depends(a_manager)], responses=gives(BillKept))
     def write_bill(body: BillIn) -> dict[str, Any]:
         """A manager sets where bills print and what stands at their top and foot; one left out of the call
         stays as it is. The next bill prints by it."""

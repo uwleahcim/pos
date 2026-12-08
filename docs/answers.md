@@ -35,8 +35,8 @@ So a call now says what it answers, one call after another.
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
 Declared today, the answers a screen reads while it takes an order, the kitchen's while it makes it, the
-lists of what is still to come, the day and its dishes as a manager reads them, and everything else a
-screen is answered from an order:
+lists of what is still to come, the day and its dishes as a manager reads them, everything else a screen
+is answered from an order, and every setting of the location:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
@@ -88,7 +88,18 @@ screen is answered from an order:
   `GET /guest-display/displays`). Its amounts are written for a guest to read, with a comma in the
   thousands, and are declared as words, not as `Money`;
 - the staff's contests (`GET /contests`, `GET /reports/contests/{contest_id}`), and whose turn it is on
-  the floor (`POST /floor/turn`).
+  the floor (`POST /floor/turn`);
+- every setting of the location, all there is under `/settings/`. A setting answers the same to whoever
+  reads it and to the manager who just saved it, so each is declared once, as what is kept (`BagKept`,
+  `PrintersKept`), and its `GET` and its `PUT` name the same answer. The ones that belong to no one part
+  are in `pos.api.answers.settings`; the others are with their part (`printing`, `layouts`, `delivery`,
+  `points`, `contests`, `shipday`, `display`, `floor`, `kitchen`, `waste`). Several say more than is kept:
+  what this hub can do (whether it has a map service, a printer to print bills at), and what a save is
+  held to;
+- the layouts of the papers (`GET` and `PUT /settings/print_layouts`). A layout is a list of elements, and
+  an element is one of nine kinds told apart by its `kind`, each declared with its own keys. A row of
+  columns and a box hold elements themselves, one inside the other at most, so the two are declared four
+  times: as they stand in a layout, and as each stands inside the other, where it holds a shorter list.
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -105,7 +116,8 @@ the order is answered ([A log from before the door](operations.md#a-log-from-bef
 
 1. Write the answer's type in the module of its part under `pos/api/answers/` (a new part gets a module).
    Names are the hub's own across all parts, since `/openapi.json` keeps them in one list: `CheckLine`, not
-   `Line`.
+   `Line`. Two types of one name are told apart there by where each is written, which renames the first
+   in every call that says it; `test_no_two_declared_types_go_by_one_name` fails for both.
 2. Put `responses=gives(TheAnswer)` on the route.
 3. Run the tests of that part. Where the hub answers something the type does not allow, the test that got
    it says so: a key that is only sometimes there, a `null`, an amount written another way. Say it in the
@@ -179,6 +191,13 @@ guest's own, which also say the last day the points count. `ShipdayOrder.fromJso
 its way and one that ended, `ShipdayChanged.fromJson` every change asked of Shipday and the one that may
 mark the check Ready, and `RewardLine.of` a dish that can be traded for points and one already had.
 
+The settings added five. `Contest.fromJson` reads a contest of the manager's list too, which says only
+what is kept of it. `FloorPlanEdit.fromJson` hands the editor's plan to the model of the floor, which also
+reads the checks on it. `GuestDisplayRules.fromJson` reads the location's rules and one display's own, and
+only the first names displays. `RestaurantDetails.fromJson` reads the details as they are kept and as a
+layout's sample shows them. And `LayoutElement.fromJson` reads an element wherever it stands, asking each
+for what a row and a box say, where the hub keeps no row in a row and no box in a box.
+
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
 in there were not looked at. It follows a model through that now. What it then found is in the list
@@ -187,16 +206,22 @@ hub had renamed or dropped.
 
 A call that newly declares its answer gets a line in the test's `reads` (which of the app's models read
 it), or the test fails; a call the app never makes says so there with an empty list, and so does one whose
-answer the app reads where it asks, with no model (the tags of a check, whose turn it is), or of which it
-reads only whether the hub took it (a tip tapped on the guest's display).
+answer the app reads where it asks, with no model (the tags of a check, whose turn it is, a setting that
+is one switch), or of which it reads only whether the hub took it (a tip tapped on the guest's display).
 
 ## What this does not do yet
 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
 - The app's test makes up one whole answer and one bare one. Where a single value is one of several
   shapes (a dish's `priced`), it makes the first; only a list gets one of each.
-- An answer the app reads where it asks, with no model, is held by nothing on the app's side: five of the
-  calls in `reads` today.
+- An answer the app reads where it asks, with no model, is held by nothing on the app's side: eleven of
+  the calls in `reads` today, six of them the three settings that are one switch (seats, PIN entry,
+  faces).
+- A setting is declared as the hub keeps it today. One kept by an older hub is answered as it was kept
+  then, over today's defaults one level deep (`pos.settings._merged`), and the layouts as their fields
+  are named today (`upgraded_layouts`). No test stores a setting as an older hub left it against these
+  declarations, except where a part's own tests do (the map services in `test_drive_lookups.py`, a printer
+  saved before it could print its stations apart in `test_separate_tickets.py`).
 - A made-up string is `"x"`, or `"1.00"` where money is declared. A model that reads a string as something
   else and stops where it cannot gets one it can read, named in the test (`words`). There is one today: the
   first and last day of the week's food cost the day so far holds, which `WeekFoodCost.of` reads as dates

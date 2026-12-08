@@ -20,17 +20,25 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_app/address_list.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/bag.dart';
 import 'package:pos_app/calls.dart';
 import 'package:pos_app/check_history.dart';
 import 'package:pos_app/contests.dart';
+import 'package:pos_app/coursing.dart';
 import 'package:pos_app/customers.dart';
 import 'package:pos_app/day_report.dart';
+import 'package:pos_app/delivery_fee.dart';
+import 'package:pos_app/desk_phone.dart';
 import 'package:pos_app/dishes_report.dart';
+import 'package:pos_app/drive_lookups.dart';
+import 'package:pos_app/faces.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/guest_display.dart';
 import 'package:pos_app/guests_report.dart';
+import 'package:pos_app/kitchen_notes.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
@@ -38,12 +46,19 @@ import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
 import 'package:pos_app/phone_list.dart';
 import 'package:pos_app/points.dart';
+import 'package:pos_app/powers.dart';
 import 'package:pos_app/prep_list.dart';
+import 'package:pos_app/print_layouts.dart';
+import 'package:pos_app/printers.dart';
+import 'package:pos_app/restaurant.dart';
 import 'package:pos_app/runs.dart';
 import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/seated.dart';
 import 'package:pos_app/shipday.dart';
 import 'package:pos_app/suggestions_report.dart';
+import 'package:pos_app/takeout.dart';
+import 'package:pos_app/text_files.dart';
+import 'package:pos_app/timeclock.dart';
 import 'package:pos_app/today.dart';
 import 'package:pos_app/voids.dart';
 import 'package:pos_app/waste.dart';
@@ -54,27 +69,41 @@ final Map<String, dynamic> _calls = _file['calls'] as Map<String, dynamic>;
 
 /// The model that reads each declared answer, by the answer's name in the hub's declarations.
 final Map<String, void Function(Map<String, dynamic>)> readers = {
+  'AddressListKept': AddressListSetting.fromJson,
+  'AddressListTried': AddressListTry.fromJson,
   'Adjustments': AdjustmentsReport.fromJson,
   'Appended': AppendResult.fromJson,
+  'BagKept': BagQuestion.fromJson,
+  'BillKept': BillSettings.fromJson,
   'Check': Check.fromJson,
   'ContestBoard': Contest.fromJson,
+  'ContestsKept': ContestList.fromJson,
+  'CoursingKept': Coursing.fromJson,
   'CustomerCard': CustomerCard.fromJson,
   'DayReport': DayReport.fromJson,
+  'DeliveryFeeKept': DeliveryFees.fromJson,
+  'DeskPhonesKept': DeskPhoneLinks.fromJson,
   'Dish': ItemDetail.fromJson,
   'DishesSold': DishesReport.fromJson,
+  'DriveLookupsKept': DriveLookups.fromJson,
   'Floor': FloorPlan.fromJson,
+  'FloorPlanKept': FloorPlanEdit.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
   'FoodCostWeeks': FoodCostWeeks.fromJson,
   'GuestClosely': GuestDetail.fromJson,
   'GuestDisplay': GuestDisplay.fromJson,
+  'GuestDisplayKept': GuestDisplayRules.fromJson,
   'GuestKept': GuestKept.fromJson,
   'Guests': GuestsReport.fromJson,
   'GuestsCheck': PaidCheck.fromJson,
   'History': _historyInWords,
+  'KitchenNotesKept': KitchenNotes.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
+  'KitchenScreensKept': KitchenMinutes.fromJson,
   'KitchenTimes': KitchenTimes.fromJson,
   'ListedOrder': Order.fromJson,
+  'LiveDriveKept': LiveDrive.fromJson,
   'MyContests': MyContests.fromJson,
   'NumbersMatched': PhoneMatches.fromJson,
   'OpenMenu': Menu.fromJson,
@@ -82,7 +111,14 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'OrderCalls': OrderCalls.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
   'PointsByHand': HandChanges.fromJson,
+  'PointsKept': PointsRules.fromJson,
+  'PowersKept': Powers.fromJson,
   'PrepList': PrepList.fromJson,
+  'PresenceKept': HandsFree.fromJson,
+  'PrintLayoutsKept': PrintLayoutsSettings.fromJson,
+  'PrintersKept': PrinterSettings.fromJson,
+  'QuotesKept': Quotes.fromJson,
+  'RestaurantKept': RestaurantDetails.fromJson,
   'Runs': RunsReport.fromJson,
   'Sales': SalesReport.fromJson,
   'SalesSheet': SalesSheet.fromJson,
@@ -91,12 +127,20 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'ShipdayAsked': ShipdayAsked.fromJson,
   'ShipdayDeliveries': ShipdayBoard.fromJson,
   'ShipdayDone': ShipdayChanged.fromJson,
+  'ShipdayKept': ShipdaySetting.fromJson,
   'ShipdayReadied': ShipdayChanged.fromJson,
   'ShipdaySend': ShipdaySent.fromJson,
   'Spendable': SpendOffer.fromJson,
   'SuggestionsTaken': SuggestionsReport.fromJson,
+  'TableTimers': TableTimers.fromJson,
   'TagsOffered': TagBox.fromJson,
+  'TextPreviewsKept': TextPreviews.fromJson,
+  'TicketSkipsKept': TicketSkips.fromJson,
+  'TicketsKept': TicketWords.fromJson,
+  'TimeClockKept': ClockSetting.fromJson,
   'Today': TodayReport.fromJson,
+  'VoidsKept': VoidRules.fromJson,
+  'WasteReasonsKept': WasteReasons.fromJson,
   'WasteReport': WasteReport.fromJson,
 };
 
@@ -164,10 +208,75 @@ const Map<String, List<String>> reads = {
   'GET /reports/suggestions': ['SuggestionsTaken'],
   'GET /reports/today': ['Today'],
   'GET /reports/waste': ['WasteReport'],
+  'GET /settings/address_list': ['AddressListKept'],
+  'PUT /settings/address_list': ['AddressListKept'],
+  'POST /settings/address_list/try': ['AddressListTried'],
+  'GET /settings/bag': ['BagKept'],
+  'PUT /settings/bag': ['BagKept'],
+  'GET /settings/bill': ['BillKept'],
+  'PUT /settings/bill': ['BillKept'],
+  'GET /settings/contests': ['ContestsKept'],
+  'PUT /settings/contests': ['ContestsKept'],
+  'GET /settings/coursing': ['CoursingKept'],
+  'PUT /settings/coursing': ['CoursingKept'],
+  'GET /settings/delivery_fee': ['DeliveryFeeKept'],
+  'PUT /settings/delivery_fee': ['DeliveryFeeKept'],
+  'GET /settings/desk_phones': ['DeskPhonesKept'],
+  'PUT /settings/desk_phones': ['DeskPhonesKept'],
+  'GET /settings/drive_lookups': ['DriveLookupsKept'],
+  'PUT /settings/drive_lookups': ['DriveLookupsKept'],
+  'GET /settings/faces': [], // read where it is asked: whether it is on
+  'PUT /settings/faces': [], // read where it is asked: whether it is on
+  'DELETE /settings/floor_plan': ['FloorPlanKept'],
+  'GET /settings/floor_plan': ['FloorPlanKept'],
+  'PUT /settings/floor_plan': ['FloorPlanKept'],
   'GET /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost/category': ['FoodCostKept'],
   'PUT /settings/food_cost/dish': ['FoodCostKept'],
+  'GET /settings/guest_display': ['GuestDisplayKept'],
+  'PUT /settings/guest_display': ['GuestDisplayKept'],
+  'GET /settings/kitchen_notes': ['KitchenNotesKept'],
+  'PUT /settings/kitchen_notes': ['KitchenNotesKept'],
+  'GET /settings/kitchen_screens': ['KitchenScreensKept'],
+  'PUT /settings/kitchen_screens': ['KitchenScreensKept'],
+  'GET /settings/live_drive': ['LiveDriveKept'],
+  'PUT /settings/live_drive': ['LiveDriveKept'],
+  'GET /settings/pin_entry': [], // read where it is asked: whether it is on
+  'PUT /settings/pin_entry': [], // read where it is asked: whether it is on
+  'GET /settings/points': ['PointsKept'],
+  'PUT /settings/points': ['PointsKept'],
+  'GET /settings/powers': ['PowersKept'],
+  'PUT /settings/powers': ['PowersKept'],
+  'GET /settings/presence': ['PresenceKept'],
+  'PUT /settings/presence': ['PresenceKept'],
+  'GET /settings/print_layouts': ['PrintLayoutsKept'],
+  'PUT /settings/print_layouts': ['PrintLayoutsKept'],
+  'GET /settings/printers': ['PrintersKept'],
+  'PUT /settings/printers': ['PrintersKept'],
+  'GET /settings/quotes': ['QuotesKept'],
+  'PUT /settings/quotes': ['QuotesKept'],
+  'GET /settings/restaurant': ['RestaurantKept'],
+  'PUT /settings/restaurant': ['RestaurantKept'],
+  'PUT /settings/rush': ['QuotesKept'],
+  'GET /settings/seats': [], // read where it is asked: whether it is on
+  'PUT /settings/seats': [], // read where it is asked: whether it is on
+  'GET /settings/shipday': ['ShipdayKept'],
+  'PUT /settings/shipday': ['ShipdayKept'],
+  'GET /settings/table_timers': ['TableTimers'],
+  'PUT /settings/table_timers': ['TableTimers'],
+  'GET /settings/text_previews': ['TextPreviewsKept'],
+  'PUT /settings/text_previews': ['TextPreviewsKept'],
+  'GET /settings/ticket_skips': ['TicketSkipsKept'],
+  'PUT /settings/ticket_skips': ['TicketSkipsKept'],
+  'GET /settings/tickets': ['TicketsKept'],
+  'PUT /settings/tickets': ['TicketsKept'],
+  'GET /settings/time_clock': ['TimeClockKept'],
+  'PUT /settings/time_clock': ['TimeClockKept'],
+  'GET /settings/voids': ['VoidsKept'],
+  'PUT /settings/voids': ['VoidsKept'],
+  'GET /settings/waste': ['WasteReasonsKept'],
+  'PUT /settings/waste': ['WasteReasonsKept'],
   'GET /shipday': ['ShipdayDeliveries'],
   'POST /shipday/ask': ['ShipdayAsked'],
   'POST /shipday/orders/{order_id}/driver': ['ShipdayDone'],
@@ -184,6 +293,8 @@ final Map<String, String> unnamed = {
   'Check.tax_table.rates[].amount': _alsoTaxLine,
   'ContestBoard.me': _alsoOwnScreen,
   'ContestBoard.takes_part': _alsoOwnScreen,
+  for (final key in ['me', 'takes_part', 'of', 'front', 'standings', 'total', 'others'])
+    'ContestsKept.contests[].$key': _alsoStanding,
   // the day's report, alone and as Today holds the day that is running
   for (final day in ['DayReport', 'Today.day']) ...{
     for (final split in _notOfEverySplit.entries)
@@ -204,6 +315,8 @@ final Map<String, String> unnamed = {
       for (final key in rows.value) '$list.${rows.key}.$key': _alsoEveryRow,
   'FoodCostWeeks.weeks[].max_days': _alsoTheList,
   'FoodCostWeeks.weeks[].now_ms': _alsoTheList,
+  for (final key in ['courses', 'timers', 'status', 'moves', 'holds', 'turn', 'seated'])
+    'FloorPlanKept.$key': _alsoTheFloor,
   'Floor.seated.*[].size': _alsoWholeParty,
   'Floor.seated.*[].note': _alsoWholeParty,
   'Floor.seated.*[].from': _alsoWholeParty,
@@ -213,6 +326,7 @@ final Map<String, String> unnamed = {
   'Floor.seated.*[].points': _alsoWholeParty,
   'Floor.seated.*[].back_due': _alsoWholeParty,
   'Floor.seated.*[].first_due': _alsoWholeParty,
+  'GuestDisplayKept.devices.*.devices': _alsoTheLocation,
   for (final key in _onlyTheSetting) 'Guests.points.$key': _alsoTheSetting,
   'KitchenScreen.pass': _alsoPass,
   'KitchenScreen.tickets[].lines[].cooks': _alsoPass,
@@ -231,6 +345,16 @@ final Map<String, String> unnamed = {
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
+  // a layout's elements, the kept ones and the ones the hub came with: what stands inside a row or a box
+  for (final profiles in ['profiles', 'defaults']) ...{
+    for (final key in _ofARow) 'PrintLayoutsKept.$profiles[].elements[].cells[].elements[].$key': _alsoAnywhere,
+    for (final key in _ofABox) 'PrintLayoutsKept.$profiles[].elements[].elements[].$key': _alsoAnywhere,
+    for (final inside in ['cells[].elements[].elements[]', 'elements[].cells[].elements[]'])
+      for (final key in [..._ofARow, ..._ofABox, 'collapse_empty', 'padding'])
+        'PrintLayoutsKept.$profiles[].elements[].$inside.$key': _alsoAnywhere,
+  },
+  'PrintLayoutsKept.restaurant.saved': _alsoSavedOrSampled,
+  'RestaurantKept.made_up': _alsoSavedOrSampled,
   'PointsByHand.changes[].gone': _alsoOwnChanges,
   // Shipday's picture: the board's own, and the one that comes back with every change asked for
   for (final board in [
@@ -243,6 +367,34 @@ final Map<String, String> unnamed = {
   'WasteReport.days[].typed': _alsoWastedDish,
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
+
+const _alsoStanding =
+    'Contest.fromJson reads a contest on a person\'s own screen and one with its board too, which say '
+    'where it stands; the manager\'s list of contests says only what is kept of each, and the model takes '
+    'it so';
+
+const _alsoTheFloor =
+    'FloorPlanEdit.fromJson hands the plan to FloorPlan.fromJson, which reads the floor too (`GET /floor`) '
+    'with its checks, its timers and who sits where; the editor\'s plan says the rooms and the tables '
+    'alone, and the model takes it so';
+
+const _alsoTheLocation =
+    'GuestDisplayRules.fromJson reads the location\'s rules and one display\'s own with them; only the '
+    'location\'s name the displays that have their own';
+
+/// What only a row of columns says of itself, and only a box. Both say `collapse_empty` and `padding`.
+const _ofARow = ['border', 'valign', 'gap', 'cells'];
+const _ofABox = ['margin', 'elements'];
+
+const _alsoAnywhere =
+    'LayoutElement.fromJson reads an element wherever it stands, and asks every one for what a row of '
+    'columns and a box say. The hub keeps no row in a row and no box in a box, so in there an element is '
+    'never one; the model takes it without';
+
+const _alsoSavedOrSampled =
+    'RestaurantDetails.fromJson reads the restaurant\'s details as they are kept, which say whether a '
+    'manager saved them, and as a layout\'s sample shows them, which says whether they are made up; '
+    'neither says the other, and the model takes each';
 
 const _alsoOwnScreen =
     'Contest.fromJson reads a contest as a person\'s own screen has it too, which says where they stand '

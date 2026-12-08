@@ -75,4 +75,31 @@ class ContestBoard(ContestAbout):
     now_ms: int
 
 
-__all__ = ["ContestAbout", "ContestBoard", "MyContests"]
+class ContestCategory(TypedDict):
+    """A category of the menu a contest can count."""
+
+    code: str
+    name: str
+    menu: str
+
+
+class ContestLimits(TypedDict):
+    contests: int
+    name: int
+    note: int
+    days: int
+    shown_days: int
+
+
+class ContestsKept(TypedDict):
+    """`GET` and `PUT /settings/contests`: every contest kept, with what the page needs to set one up."""
+
+    contests: list[ContestAbout]
+    today: str
+    roles: list[str]
+    standard_roles: list[str]
+    categories: list[ContestCategory]
+    limits: ContestLimits
+
+
+__all__ = ["ContestAbout", "ContestBoard", "ContestsKept", "MyContests"]

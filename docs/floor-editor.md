@@ -125,6 +125,11 @@ nothing.
     `table_busy` or `table_booked` when a table in use would go.
   - `DELETE /settings/floor_plan` (manager): back to the file.
   - A change tells the change feed `floor`, so every map redraws.
+  - What the three calls answer is written down as types (`backend/src/pos/api/answers/floor.py`:
+    `FloorPlanKept`), and every test that reads one holds it to them (`answers.md`).
+  - `busy` counts a check only where its table is words or a whole number, as the order's own answer says
+    a table. A log from before the door may hold anything there, and what is no table is on no plan: it
+    stopped every plan from being saved (`operations.md`, "The settings that read an order").
 - **App.** `lib/floor_edit.dart` is the editor with no widgets in it: `FloorEditor` (a `ChangeNotifier`)
   holds the rooms and tables being drawn, what is picked, undo and redo, and every change the screen can
   make; `toJson` is what is sent. A table that keeps its name keeps its id; a new or renamed one is sent

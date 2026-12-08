@@ -500,6 +500,11 @@ a to-go order listed by bag.
 
 ## On the wire
 
+What each setting answers is written down as types (`backend/src/pos/api/answers/settings.py`, and with its
+part for a setting of one part of the restaurant), and every test that reads one holds it to them
+(`answers.md`). A setting's `GET` and its `PUT` name the same answer: a key added to what is kept is named
+there first, or the test that reads it fails.
+
 - `GET /settings/coursing`: `{"enabled": true, "default": "1", "courses": [{"id": "drinks", "name":
   "Drinks"}, {"id": "1", "name": "Appetizers"}, ...]}`. The defaults are the standard four (drinks,
   appetizers, entrees, dessert), a new dish going to the appetizers.

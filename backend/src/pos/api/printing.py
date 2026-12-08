@@ -32,6 +32,8 @@ from ..printing.jobs import PrintJob
 from ..printing.service import PrintService, printers_from_env, printers_from_setting
 from ..printing.ticket import DEMO
 from ..settings import SettingStore, clean_printers, clean_ticket_skips, clean_tickets
+from .answers import gives
+from .answers.printing import PrintersKept, TicketsKept, TicketSkipsKept
 from .auth import a_manager
 from .settings import write_setting
 
@@ -158,7 +160,7 @@ def add_printing(app: FastAPI) -> None:
     """The printers' settings and `/print/*` (all but the bill's sample)."""
     hub: Needs = app.state
 
-    @app.get("/settings/printers")
+    @app.get("/settings/printers", responses=gives(PrintersKept))
     def read_printers() -> dict[str, Any]:
         """The kitchen printers: each with its stations, address, language (`dialect`: escpos, star or auto, with
         `detected`) and fallbacks, in the order they stand, and the station a to-go order prints whole at.
@@ -182,7 +184,7 @@ def add_printing(app: FastAPI) -> None:
             "source": "env" if seeded else "none",
         }
 
-    @app.put("/settings/printers", dependencies=[Depends(a_manager)])
+    @app.put("/settings/printers", dependencies=[Depends(a_manager)], responses=gives(PrintersKept))
     def write_printers(body: PrintersIn) -> dict[str, Any]:
         """A manager sets the printers for the location. A printer sent without an id is new and gets one;
         the rest keep theirs, since fallbacks name them. The next ticket prints by the new list. A printer sent
@@ -201,7 +203,7 @@ def add_printing(app: FastAPI) -> None:
                     printer[name] = was.get(name)
         return {**write_setting(app, "printers", asked, clean_printers), "source": "settings"}
 
-    @app.get("/settings/tickets")
+    @app.get("/settings/tickets", responses=gives(TicketsKept))
     def read_tickets() -> dict[str, Any]:
         """What a kitchen ticket says about the other tickets of the same send: `numbered` ("Ticket 2 of 3",
         when more than one station is cooking) and `also_at` ("Also at: Wok 2, Sushi Bar", the other stations
@@ -211,7 +213,7 @@ def add_printing(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("tickets")
 
-    @app.put("/settings/tickets", dependencies=[Depends(a_manager)])
+    @app.put("/settings/tickets", dependencies=[Depends(a_manager)], responses=gives(TicketsKept))
     def write_tickets(body: TicketsIn) -> dict[str, Any]:
         """A manager turns any of the lines on or off; one left out of the call stays as it is. The next
         ticket prints by it."""
@@ -219,7 +221,7 @@ def add_printing(app: FastAPI) -> None:
         asked = body.model_dump(exclude_none=True)
         return write_setting(app, "tickets", {**settings.get("tickets"), **asked}, clean_tickets)
 
-    @app.get("/settings/ticket_skips")
+    @app.get("/settings/ticket_skips", responses=gives(TicketSkipsKept))
     def read_ticket_skips() -> dict[str, Any]:
         """The stations each screen prints no ticket at: `screens`, a list of `{device, stations}`. Dishes sent
         or voided from such a screen print nothing at those stations (the person ringing them in makes them:
@@ -228,7 +230,7 @@ def add_printing(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("ticket_skips")
 
-    @app.put("/settings/ticket_skips", dependencies=[Depends(a_manager)])
+    @app.put("/settings/ticket_skips", dependencies=[Depends(a_manager)], responses=gives(TicketSkipsKept))
     def write_ticket_skips(body: TicketSkipsIn) -> dict[str, Any]:
         """A manager says which stations each screen prints no ticket at; the whole list at once, each screen
         once. A screen sent with no station is dropped from it. The next send prints by it."""
