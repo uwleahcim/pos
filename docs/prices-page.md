@@ -135,6 +135,10 @@ the page fill with the raised prices, you look them over and type over any you l
   - **Not the menu on your website, and not a printed menu.**
 - **Nothing in the box moves while you type**: the sentences have their room from the start, for the
   longest they can come to for your menu.
+- **On a screen too small for all of the box** (a small phone, or large type) the box scrolls, and a bar at
+  its side says there is more: what the raise comes to is at its foot.
+- **The box opens the same each time**: empty, on "Every category" and "To the cent". Nothing of the last
+  time is remembered.
 
 ## A box that holds no amount
 
@@ -204,7 +208,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
   the note at the top of its list; the page of every cost has nothing there.
 - **A `CostRow` follows an amount put into its row from outside the box** (`_has`): its box then says that
-  amount, whatever it held, also what was no amount.
+  amount, whatever it held, also what was no amount, and that amount is what the row goes back to where
+  nobody says what the menu has. Any other rebuild leaves the box as it is.
 - The boxes of a dish's page and an option group's page are `_MoneyBox`
   (`lib/screens/menu_editor/money_box.dart`), built by `_price`, `_cost` and `_optionCost`. The box writes
   its row itself and is told `saved`, the row as the menu had it, as `CostRow` is.
@@ -223,8 +228,10 @@ holds no amount leaves the cost the menu has, also in a line that was built anew
 percent that is one; what a raise does to a menu, one category or all; what the box says; the button; that
 nothing is sent before Save and only raised sizes after; a price typed before and after a raise; a box on
 screen that follows the raise; a raise after a raise; the raise taken back; Cancel and Enter; after a save
-and after Reload; that Search and the filter do not narrow it; a menu's own price; and that nothing in the
-box moves while it is typed in, on seven screens.
+and after Reload; that Search and the filter do not narrow it; a menu's own price; a menu read again while
+the box is open; the bar of a box that scrolls; and that nothing in the box moves while it is typed in, on
+seven screens. `costs_page_test.dart` holds the row by itself: its box follows an amount put into its row,
+and is left as it is by any other rebuild.
 `apps/pos_app/test/money_box_test.dart`: the four boxes of a dish's page and an option group's page, each
 left holding what is no amount: a price emptied a key at a time, what is no price after a price was typed,
 after a save, a size that is new, a cost, and what an option adds and costs; a dish or a group left and

@@ -995,8 +995,9 @@ class _CostRowState extends State<CostRow> {
   /// where nobody said what the menu had ([CostRow.saved]).
   Object? _first;
 
-  /// What the row had when the box last agreed with it. Another amount there since was put by somebody
-  /// other than this box (every price raised by a percent), and the box says that one.
+  /// What the row had when the box last left it: as the line was built, or as the box wrote it since.
+  /// Another amount there was put by somebody other than this box (every price raised by a percent), and
+  /// the box says that one.
   Object? _has;
 
   String get _kept => widget.locked ? '' : widget.row[widget.field]?.toString() ?? '';
@@ -1012,16 +1013,13 @@ class _CostRowState extends State<CostRow> {
   @override
   void didUpdateWidget(CostRow old) {
     super.didUpdateWidget(old);
-    // The menu was read again (after a save, or Reload): the box says what the hub keeps.
-    if (!identical(old.row, widget.row)) {
+    // Another row (the menu was read again, after a save or Reload), or another amount in this one than the
+    // box left there (every price raised by a percent): the box says what the row has, whatever it held, and
+    // that is what the row goes back to where nobody says what the menu has.
+    if (!identical(old.row, widget.row) || widget.row[widget.field] != _has) {
       _box.text = _kept;
       _bad = false;
       _first = _has = widget.row[widget.field];
-    } else if (widget.row[widget.field] != _has) {
-      // The row was given another amount from outside the box: the box says it, whatever it held.
-      _box.text = _kept;
-      _bad = false;
-      _has = widget.row[widget.field];
     }
   }
 

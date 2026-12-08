@@ -246,6 +246,14 @@ void main() {
       );
     });
 
+    test('one price in all is said as one', () {
+      const like = (dish: 'Mai Tai', size: 'Regular', was: '12.00', now: '13.20');
+      expect(
+        raiseSays(const RaisePlan(prices: {'MAITAI:regular': '13.20'}, up: 1, same: 0, typed: 0, like: like)),
+        r'1 of 1 price goes up, like Mai Tai, Regular: $12.00 becomes $13.20.',
+      );
+    });
+
     test('the longest it can say for a menu: every figure a 0, a digit more for a raised price', () {
       // (the longest name of a dish and its size that has a price here: the lobster has none)
       expect(
@@ -408,6 +416,9 @@ void main() {
       expect(boxOf(tester, 'EGGROLL:regular'), '4.95');
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes');
       expect(find.text('Saved'), findsOneWidget);
+      // and with every price the menu's again, there is no raise to take back
+      await openRaise(tester);
+      expect(key('raise-back'), findsNothing);
     });
 
     testWidgets('a raised price typed over is somebody\'s own from then on', (tester) async {
@@ -506,6 +517,67 @@ void main() {
         expect(find.text(name), findsWidgets, reason: name);
       }
       expect(find.text('Catering'), findsNothing);
+    });
+
+    testWidgets('a category whose every dish has its price typed when rung is not one to pick', (tester) async {
+      final hub = CostsHub(costs: costs)
+        ..also = (catalog) {
+          final lobster = (catalog['item'] as List).cast<Map<String, dynamic>>().singleWhere(
+            (dish) => dish['code'] == 'LOBSTER',
+          );
+          lobster['category'] = 'catering';
+        };
+      await pumpPrices(tester, hub);
+      // (the page lists it, with the box that takes nothing)
+      expect(key('prices-category:catering'), findsOneWidget);
+      await openRaise(tester);
+      await tester.tap(key('raise-of'));
+      await tester.pumpAndSettle();
+      expect(find.text("Chef's Specials"), findsWidgets);
+      expect(find.text('Catering'), findsNothing);
+    });
+
+    testWidgets('the percent box takes digits and a point, six of them at the most', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      await openRaise(tester);
+      String holds() => tester.widget<TextField>(key('raise-percent')).controller!.text;
+      await percent(tester, 'x3y');
+      expect(holds(), '3');
+      expect(canShow(tester), isTrue);
+      await percent(tester, '-2,5%');
+      expect(holds(), '25');
+      await percent(tester, '12.3456789');
+      expect(holds(), '12.345');
+      expect(canShow(tester), isFalse);
+    });
+
+    testWidgets('on a screen too small for all of the box, a bar at its side says there is more', (tester) async {
+      Scrollbar bar() =>
+          tester.widget<Scrollbar>(find.ancestor(of: key('raise-scroll'), matching: find.byType(Scrollbar)).first);
+      ScrollPosition list() => tester
+          .state<ScrollableState>(find.descendant(of: key('raise-scroll'), matching: find.byType(Scrollable)).first)
+          .position;
+      await pumpPrices(tester, CostsHub(costs: costs), size: const Size(320, 568));
+      await openRaise(tester);
+      expect(list().maxScrollExtent, greaterThan(0));
+      expect(bar().thumbVisibility, isTrue);
+      expect(bar().controller!.position, same(list()));
+      // what the raise comes to is at its foot, and is reached
+      await percent(tester, '10');
+      list().jumpTo(list().maxScrollExtent);
+      await tester.pumpAndSettle();
+      final room = tester.getRect(key('raise-says-room'));
+      expect(room.bottom, lessThanOrEqualTo(tester.getRect(key('raise-scroll')).bottom));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on a desk all of the box fits, and nothing scrolls', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      await openRaise(tester);
+      final list = tester
+          .state<ScrollableState>(find.descendant(of: key('raise-scroll'), matching: find.byType(Scrollable)).first)
+          .position;
+      expect(list.maxScrollExtent, 0);
     });
 
     testWidgets('a menu read again while the box is open is not raised: nothing of it was shown', (tester) async {
