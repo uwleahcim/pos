@@ -154,7 +154,14 @@ from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
 from . import owed
 from .answers import gives
-from .answers.shipday import ShipdayAsked, ShipdayDeliveries, ShipdayDone, ShipdayReadied, ShipdaySend
+from .answers.shipday import (
+    ShipdayAsked,
+    ShipdayDeliveries,
+    ShipdayDone,
+    ShipdayKept,
+    ShipdayReadied,
+    ShipdaySend,
+)
 from .auth import Signing, a_manager, acting
 from .sales import orders_between
 
@@ -738,7 +745,7 @@ def add_shipday(app: FastAPI) -> None:
         answer = await run_in_threadpool(send_one, app, clock, writing, body.order_id, person.name)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
-    @app.get("/settings/shipday")
+    @app.get("/settings/shipday", responses=gives(ShipdayKept))
     def read_moves() -> dict[str, Any]:
         """Whether what Shipday says of a delivery moves its check on the POS (`moves_checks`), whether a
         check marked Ready tells Shipday its delivery is ready for pickup (`tells_ready`): each on unless a
@@ -747,7 +754,7 @@ def add_shipday(app: FastAPI) -> None:
         (`pickup`), and what stands in for what is left empty (`pickup_default`)."""
         return setting_out(app)
 
-    @app.put("/settings/shipday", dependencies=[Depends(a_manager)])
+    @app.put("/settings/shipday", dependencies=[Depends(a_manager)], responses=gives(ShipdayKept))
     def write_moves(body: MovesIn) -> dict[str, Any]:
         """A manager turns either on or off; one the body does not name stays as it stands.
 

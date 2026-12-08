@@ -28,6 +28,8 @@ from ..customers import saved_trip
 from ..maps import ADDRESS_MAX, PURPOSES, LookupFailed, Lookups, Trip, credit_of, may_keep, origin_mark, turned_on
 from ..orders.delivery_fee import band_for
 from ..settings import SettingStore, clean_delivery_fee, clean_drive_lookups, clean_live_drive
+from .answers import gives
+from .answers.delivery import DeliveryFeeKept, DriveLookupsKept, LiveDriveKept
 from .auth import a_manager
 from .settings import write_setting
 
@@ -163,7 +165,7 @@ def add_delivery(app: FastAPI) -> None:
             for standing in [lookups.standing(purpose, told)]
         }
 
-    @app.get("/settings/drive_lookups")
+    @app.get("/settings/drive_lookups", responses=gives(DriveLookupsKept))
     def read_drive_lookups() -> dict[str, Any]:
         """Which map services are asked how far a delivery goes (`distance`) and how long the drive is right
         now (`traffic`), in the order they are asked: the first that is turned on and has a key, and the next
@@ -172,7 +174,7 @@ def add_delivery(app: FastAPI) -> None:
         does not say what its account has left."""
         return drive_lookups_now()
 
-    @app.put("/settings/drive_lookups", dependencies=[Depends(a_manager)])
+    @app.put("/settings/drive_lookups", dependencies=[Depends(a_manager)], responses=gives(DriveLookupsKept))
     def write_drive_lookups(body: DriveLookupsIn) -> dict[str, Any]:
         """A manager turns a service on or off for the distance or for the drive right now, and puts them in
         the order they are asked. One that is left out stays as it is. The next delivery is looked up by it."""
@@ -198,7 +200,7 @@ def add_delivery(app: FastAPI) -> None:
             "live": told.get("enabled") is True and traffic and origin,
         }
 
-    @app.get("/settings/live_drive")
+    @app.get("/settings/live_drive", responses=gives(LiveDriveKept))
     def read_live_drive() -> dict[str, Any]:
         """Live traffic for deliveries: `enabled`, whether a manager turned it on, and `before`, the minutes
         for the cooking and getting an order out of the door. Where it is on, a delivery for now is promised
@@ -208,13 +210,13 @@ def add_delivery(app: FastAPI) -> None:
         and `live` whether all three hold. The delivery fee never goes by it."""
         return live_drive_now()
 
-    @app.put("/settings/live_drive", dependencies=[Depends(a_manager)])
+    @app.put("/settings/live_drive", dependencies=[Depends(a_manager)], responses=gives(LiveDriveKept))
     def write_live_drive(body: LiveDriveIn) -> dict[str, Any]:
         """A manager turns live traffic on or off and says how long the kitchen needs before the drive. Orders
         already taken keep the time they were promised."""
         return live_drive_now(write_setting(app, "live_drive", body.model_dump(), clean_live_drive))
 
-    @app.get("/settings/delivery_fee")
+    @app.get("/settings/delivery_fee", responses=gives(DeliveryFeeKept))
     def read_delivery_fee() -> dict[str, Any]:
         """What a delivery costs the customer: `enabled`, whether a fee is charged at all; `by`, whether it
         goes by `miles` or by the `minutes` of the drive; `bands`, the prices in order of how far they
@@ -226,7 +228,7 @@ def add_delivery(app: FastAPI) -> None:
         service, and `lookup` whether a form may ask how far an address is (`POST /delivery/distance`)."""
         return delivery_fee_now()
 
-    @app.put("/settings/delivery_fee", dependencies=[Depends(a_manager)])
+    @app.put("/settings/delivery_fee", dependencies=[Depends(a_manager)], responses=gives(DeliveryFeeKept))
     def write_delivery_fee(body: DeliveryFeeIn) -> dict[str, Any]:
         """A manager turns the fee on or off, says what it goes by and lists the prices. Orders already taken
         keep the fee they were given; every screen offers the new prices from its next delivery. An app

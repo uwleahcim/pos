@@ -18,6 +18,9 @@ suggestions taken are read with each log's check holding something for every lis
 history, the guest list, a customer's card, the drivers' runs and Shipday's board declare what they answer
 as well, so the reads through every order hold them to it; the history is read step by step besides, and
 the card and a guest's visits with each log alone, since a hub of thousands shows only the latest few.
+Two settings say something of the orders, the floor editor's plan (the tables in use) and the layouts'
+page (the checks a layout can be tried on): both are among the reads through every order, and each has a
+test of its own.
 """
 
 from __future__ import annotations
@@ -44,11 +47,13 @@ from pos.api.answers.dishes import DishesSold, FoodCostWeeks, WeekFoodCost
 from pos.api.answers.guests import GuestRow, GuestVisit
 from pos.api.answers.history import HistoryStep
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen, KitchenTimes
+from pos.api.answers.layouts import LayoutTicket
 from pos.api.answers.order import Order
 from pos.api.answers.sales import SalesSheet, SalesSpan
 from pos.api.answers.suggestions import SuggestionsTaken
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.api.ops import sellable
+from pos.api.print_layouts import _existing_ticket_summary
 from pos.customers import CustomerNotes, customer_card
 from pos.menu.service import MenuService, load_definitions
 from pos.orders.adjustments import default_rules
@@ -69,6 +74,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
 from pos.tax import massachusetts
 
+from .. import test_floor_plan as floor_plan
 from ..answers import wrong
 from ..conftest import T0, managers_pin, office
 from ..orders.test_adjustments import payload
@@ -284,6 +290,8 @@ LISTS = (
     "/print/jobs",
     "/customers/lookup?phone=7815551234",
     "/contests?staff_id=s1",
+    "/settings/floor_plan",
+    "/settings/print_layouts",
 )
 """The reads that go through every order of the day. (The order's own answer and its check are the first
 half of this file.)"""
@@ -393,6 +401,52 @@ def test_a_customers_card_and_a_guests_visits_say_an_orders_number_only_where_it
         except ValidationError as misfit:
             pytest.fail(f"{case}: {misfit.errors()[:3]}")
     assert read > 3000, "nearly every log is a visit with a dish on it"
+
+
+@pytest.mark.any_operation
+def test_a_ticket_to_try_a_layout_on_is_called_only_by_what_can_be_read():
+    """Every log, as a table's check and as a delivery, as the layouts' page lists it to try a layout on
+    (`GET /settings/print_layouts`, `existing_tickets`): against what is declared, and with nothing of
+    another kind written out in its title or under it. It put a server, an address, a table and a guest
+    count in words whatever the log held ("Server True")."""
+    ticket = TypeAdapter(LayoutTicket)
+    said = 0
+    for case, ops in held_already():
+        for its in (ops, to_go(ops)):
+            log = OpStore(physical=lambda: NOW)
+            log.append(its)
+            summary = _existing_ticket_summary(log.view(its[0].order_id))
+            if summary is None:
+                continue  # voided whole, or no dish on it
+            said += 1
+            try:
+                ticket.validate_python(json.loads(json.dumps(summary)), strict=True, extra="forbid")
+            except ValidationError as misfit:
+                pytest.fail(f"{case}: {misfit.errors()[:3]}")
+            words = f"{summary['title']} {summary['subtitle']}"
+            assert not any(odd in words for odd in ("True", "False", "[", "{")), f"{case}: {words!r}"
+    assert said > 7000, "nearly every log has a dish on it"
+
+
+@pytest.mark.any_operation
+def test_the_floor_editor_is_not_stopped_by_a_check_on_what_is_no_table():
+    """A table in use cannot be taken off the plan, and a table the plan does not have is taken off by
+    every plan. An open check whose log holds no words and no number for its table was busy under what the
+    log holds, written out ("True"), so no plan could be saved while it was open."""
+    log = OpStore(physical=lambda: NOW)
+    log.append(
+        [op("o1", 0, "create", table=True), op("o2", 0, "create", table=["12"]), op("o3", 0, "create", table="A7")]
+    )
+    c = client(store=log)
+    assert c.get("/settings/floor_plan").json()["busy"] == ["A7"]
+    drawn = floor_plan.as_drawn()
+    saved = c.put("/settings/floor_plan", json=drawn, headers=office(c))
+    assert saved.status_code == 200 and saved.json()["edited"] is True, saved.text
+    # the table that is one is held as before
+    drawn["tables"] = [table for table in drawn["tables"] if table["id"] != "A7"]
+    refused = c.put("/settings/floor_plan", json=drawn, headers=office(c))
+    assert refused.status_code == 409 and refused.json()["detail"]["tables"] == ["A7"]
+    assert log.view("o1").fields["table"] is True, "and the order is as the hub holds it"
 
 
 @pytest.mark.any_operation

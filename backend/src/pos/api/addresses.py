@@ -50,6 +50,8 @@ from ..addresses import (
 from ..maps import ADDRESS_MAX, LookupFailed, same_address
 from ..settings import SettingStore, clean_address_list
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.delivery import AddressListKept, AddressListTried
 from .auth import a_manager
 
 if TYPE_CHECKING:
@@ -178,7 +180,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
             "services": services,
         }
 
-    @app.get("/settings/address_list")
+    @app.get("/settings/address_list", responses=gives(AddressListKept))
     def read_address_list() -> dict[str, Any]:
         """The list of addresses under a box that is being typed in: which map services a manager turned on
         for it (`google`, `mapbox`, `azure`), `order` (their names in the order they are asked),
@@ -186,7 +188,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         how each stands, in that order. The restaurant's own earlier deliveries are listed either way."""
         return now()
 
-    @app.put("/settings/address_list", dependencies=[Depends(a_manager)])
+    @app.put("/settings/address_list", dependencies=[Depends(a_manager)], responses=gives(AddressListKept))
     def write_address_list(body: AddressListIn) -> dict[str, Any]:
         """A manager turns a map service on or off for the list, or puts the services in another order
         (`order`: their names, each once, the first asked first). From then on what is typed in an address
@@ -205,7 +207,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
         hub.feed.changed("settings")
         return now(saved)
 
-    @app.post("/settings/address_list/try", dependencies=[Depends(a_manager)])
+    @app.post("/settings/address_list/try", dependencies=[Depends(a_manager)], responses=gives(AddressListTried))
     def try_address_list(body: TryIn | None = None) -> dict[str, Any]:
         """Asks one map service once (`service`; Google unless named), whether the list uses it or not and
         whatever the others do, and says how it went: `ok`, `found` (how many addresses it listed), `left`

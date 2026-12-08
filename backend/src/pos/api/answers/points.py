@@ -87,4 +87,75 @@ class PointsRules(TypedDict):
     by_hand: PointsByHandHeld
 
 
-__all__ = ["PointsRules"]
+PointsEarlier = TypedDict(
+    "PointsEarlier",
+    {
+        "from": str,
+        "until": str,  # its last day
+        "by": str,
+        "per_dollar": Number,
+        "alcohol": bool,
+        "dine_in": bool,
+        "takeout": bool,
+        "delivery": bool,
+        "catering": bool,
+        "first_visit": NotRequired[int],  # each of these not there until somebody set one
+        "slow": NotRequired[list[PointsSlow]],
+        "back": NotRequired[int],
+        "back_days": NotRequired[int],
+        "dates": NotRequired[list[PointsDate]],
+        "yearly": NotRequired[list[PointsYearly]],
+    },
+)
+"""A version of the rules from before today's, as it was kept (`pos.orders.points.Rule.stored`)."""
+
+
+class PointsReward(TypedDict):
+    """A dish that can be had for points, as the menu calls it today (`pos.orders.rewards.named`)."""
+
+    id: str
+    item: str
+    variant: str
+    points: int
+    name: str
+    size: str
+    gone: bool  # it left the menu
+    barred: bool  # an alcoholic drink, which points do not pay for as the rules stand
+
+
+_PointsFrom = TypedDict("_PointsFrom", {"from": str | None})
+
+
+class PointsKept(PointsRules, _PointsFrom):
+    """`GET` and `PUT /settings/points`: the rules in force today, since when (`from`) and who set them,
+    the versions before, the dishes to be had for points, and what a save is held to (every `_most` and
+    `_least`)."""
+
+    by: str
+    since: str | None  # since when anything earned at all
+    earlier: list[PointsEarlier]  # the newest first
+    today: str
+    per_dollar_most: Number
+    days_least: int
+    days_most: int
+    spend_by: str
+    spend_since: str | None
+    worth_most: Number
+    rewards: list[PointsReward]
+    rewards_most: int
+    reward_points_most: int
+    first_visit_most: int
+    slow_most: int
+    times_most: Number
+    back_most: int
+    back_days_least: int
+    back_days_most: int
+    dates_most: int
+    dates_ahead: int
+    yearly_most: int
+    yearly_bill_days: int
+    date_name_most: int
+    slow_name_most: int
+
+
+__all__ = ["PointsKept", "PointsRules"]

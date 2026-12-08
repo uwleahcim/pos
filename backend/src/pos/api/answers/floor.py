@@ -114,4 +114,18 @@ class TurnSaid(TypedDict):
     turn: list[str]
 
 
-__all__ = ["Floor", "TurnSaid"]
+class FloorPlanKept(TypedDict):
+    """`GET`, `PUT` and `DELETE /settings/floor_plan`: the plan as it stands, for the floor editor."""
+
+    width: float
+    height: float
+    rooms: list[FloorRoom]
+    tables: list[FloorTable]
+    edited: bool  # a manager drew it; false for the plan the hub came with
+    by: str
+    saved_ms: int
+    busy: list[str]  # ids of the tables with an open check
+    booked: list[str]  # and of the ones a reservation still to come holds
+
+
+__all__ = ["Floor", "FloorPlanKept", "TurnSaid"]

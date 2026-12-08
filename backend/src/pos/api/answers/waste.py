@@ -49,4 +49,16 @@ WasteReport = TypedDict(
 )
 
 
-__all__ = ["WasteReport"]
+class WasteLimits(TypedDict):
+    reasons: int  # how many
+    reason: int  # how long one may be
+
+
+class WasteReasonsKept(TypedDict):
+    """`GET` and `PUT /settings/waste`: why food goes into the waste log, with what the list is held to."""
+
+    reasons: list[str]
+    limits: WasteLimits
+
+
+__all__ = ["WasteReasonsKept", "WasteReport"]

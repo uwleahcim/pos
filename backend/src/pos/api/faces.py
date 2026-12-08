@@ -34,6 +34,8 @@ from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.settings import FacesKept, PresenceKept
 from .auth import a_manager, sign_in_token
 
 if TYPE_CHECKING:
@@ -209,12 +211,12 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "removed": removed}
 
-    @app.get("/settings/faces")
+    @app.get("/settings/faces", responses=gives(FacesKept))
     def read_faces_setting() -> dict[str, Any]:
         """Whether this location signs staff in by face."""
         return hub.settings.get("faces")
 
-    @app.put("/settings/faces", dependencies=[Depends(a_manager)])
+    @app.put("/settings/faces", dependencies=[Depends(a_manager)], responses=gives(FacesKept))
     def write_faces_setting(body: FacesIn) -> dict[str, Any]:
         """A manager switches face sign-in on or off for every terminal of the location."""
         try:
@@ -228,13 +230,13 @@ def add_face_signin(app: FastAPI) -> None:
         hub.feed.changed("settings")
         return saved
 
-    @app.get("/settings/presence")
+    @app.get("/settings/presence", responses=gives(PresenceKept))
     def read_presence_setting() -> dict[str, Any]:
         """Whether a face or tag seen while someone is signed in switches the screen to that person, and how
         long the camera may miss the signed-in person before the screen signs them out."""
         return hub.settings.get("presence")
 
-    @app.put("/settings/presence", dependencies=[Depends(a_manager)])
+    @app.put("/settings/presence", dependencies=[Depends(a_manager)], responses=gives(PresenceKept))
     def write_presence_setting(body: PresenceIn) -> dict[str, Any]:
         """A manager sets the hands-free switching for every terminal of the location."""
         try:

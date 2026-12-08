@@ -307,6 +307,7 @@ from .answers.guests import (
     TableTags,
     TagsOffered,
 )
+from .answers.points import PointsKept
 from .auth import MANAGERS, Signing, a_manager, acting, address_of, holder, somebody
 from .guests_in import GuestIn, HandPointsIn, PaidIn, PayerIn, PointsIn
 
@@ -823,7 +824,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     hub.bill_points = bill_points
     hub.bill_points_sample = bill_points_sample
 
-    @app.get("/settings/points")
+    @app.get("/settings/points", responses=gives(PointsKept))
     def read_points() -> dict[str, Any]:
         """The rules of the points in force today: whether anybody earns (`on`), how many points a dollar
         earns, what earns, how many days points last, since when and who set them, and the versions before.
@@ -837,7 +838,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         named = rewards_named(held.rewards, hub.menu.defs, alcohol=held.spend.alcohol)
         return {**held.setting(today), "rewards": named}
 
-    @app.put("/settings/points")
+    @app.put("/settings/points", responses=gives(PointsKept))
     def write_points(body: PointsIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager sets the rules of the points. What earns counts from today (the day of service that is
         running): the checks of earlier days keep what they earned under the rules of their day. How long

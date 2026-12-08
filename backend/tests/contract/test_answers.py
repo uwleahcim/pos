@@ -34,12 +34,17 @@ from fastapi.testclient import TestClient
 from pos.api.answers import Money, declared, gives
 from pos.api.answers.order import OrderFields
 from pos.printing.screen import PASS
+from pos.printing.service import printers_from_setting
+from pos.settings import SettingStore
 from pos.sync.oplog import ORDER_FIELDS
 from pos.waste import WasteStore
 
+from .. import test_floor_plan as floor_plan
 from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes
 from ..hub.rig import REPO
+from ..orders import test_address_list as address_list
+from ..orders import test_drive_lookups as drive_lookups
 from ..orders.test_adjustments import approval, payload
 from ..orders.test_ahead import week
 from ..orders.test_contests import board as a_contests_board
@@ -60,16 +65,20 @@ from ..orders.test_dishes import dishes as dishes_sold
 from ..orders.test_exempt import exempt, supper
 from ..orders.test_food_cost_aim import BAR, aiming, tuesday
 from ..orders.test_guest_tags import at_table, kept, tag_box
-from ..orders.test_guests import LINDA, guests
+from ..orders.test_guests import LINDA, TODAY, guests
 from ..orders.test_guests import one as one_guest
 from ..orders.test_history import dinner
 from ..orders.test_history import steps as history_steps
 from ..orders.test_menu_orders import GTC_QUART, client
 from ..orders.test_phone_list import answer as numbers_like
 from ..orders.test_phone_list import evening as an_evening_of_calls
+from ..orders.test_points import a_year_of_points
+from ..orders.test_points import rules as points_rules
+from ..orders.test_points import save as save_points
 from ..orders.test_points_by_hand import change as change_points
 from ..orders.test_points_by_hand import every_change
 from ..orders.test_push_or_fix import APPS, night
+from ..orders.test_rewards import A_QUART, ROLLS
 from ..orders.test_runs import bag, came_back, delivered, leaves, runs
 from ..orders.test_sales import sales, sheet
 from ..orders.test_sales_by_server import two_mondays
@@ -88,6 +97,7 @@ from ..orders.test_who_pays import said as says_who_pays
 from ..orders.test_who_pays import two_at, who_sits
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
+from ..printing.test_other_stations import send as send_to_kitchen
 from ..printing.test_screen import PHONE
 from ..printing.test_ticket_skips import op as rung
 from ..printing.test_took import evening as a_kitchens_evening
@@ -1030,6 +1040,279 @@ def the_turn() -> None:
     assert hosts_word(c, "s2") == ["s1", "s2"]
 
 
+def saved_by_a_manager(c: TestClient, setting: str, /, **change: Any) -> dict[str, Any]:
+    """A manager saves `setting` as it stands with `change` over it, and everybody reads it back as it was
+    saved: the two calls of a setting answer alike."""
+    path = f"/settings/{setting}"
+    saved = c.put(path, json={**c.get(path).json(), **change}, headers=office(c))
+    assert saved.status_code == 200, saved.text
+    assert c.get(path).json() == saved.json()
+    return saved.json()
+
+
+def the_settings_of_no_one_part() -> None:
+    """Location's own page: each setting saved by a manager with something in it, and read back."""
+    c = client()
+    quotes = saved_by_a_manager(c, "quotes", pay_at_pickup=["phone", "online"], presets=[10, 20, 40])
+    assert quotes["minutes"]["delivery"] == 45 and quotes["big_orders"] == {"dishes": 0, "minutes": 0}
+    assert (quotes["rush"], quotes["delivers"], quotes["emails"]) == (None, True, True)
+    rush = c.put("/settings/rush", json={"minutes": 15}, headers=office(c)).json()
+    assert (rush["rush"]["minutes"], rush["rush"]["by"]) == (15, "Mike") and rush["presets"] == [10, 20, 40]
+    assert c.get("/settings/quotes").json() == rush  # the rush is said with the quotes while it is on
+    soup = {"name": "Soup"}  # new on the screen: the hub names it
+    coursing = saved_by_a_manager(c, "coursing", courses=[soup, {"id": "2", "name": "Mains"}], default="2")
+    assert coursing == {
+        "enabled": True,
+        "default": "2",
+        "courses": [{"id": "soup", "name": "Soup"}, coursing["courses"][1]],
+    }
+    assert saved_by_a_manager(c, "seats", enabled=False) == {"enabled": False}
+    assert saved_by_a_manager(c, "pin_entry", auto_confirm=False) == {"auto_confirm": False}
+    assert saved_by_a_manager(c, "text_previews", maps=False) == {"links": True, "maps": False}
+    timers = saved_by_a_manager(c, "table_timers", stages={"sat": {"warn": 3, "late": 8}})
+    assert timers["enabled"] and timers["stages"]["sat"] == {"warn": 3, "late": 8}
+    assert timers["stages"]["fired"] == {"warn": 25, "late": 0}  # a stage left out keeps its minutes
+    voids = saved_by_a_manager(c, "voids", approval="none", reasons=[{"name": "Spilled"}])
+    assert voids == {"approval": "none", "reasons": [{"id": "spilled", "name": "Spilled"}]}
+    clock = saved_by_a_manager(c, "time_clock", enabled=True, week_starts="sun")
+    assert clock == {"enabled": True, "breaks_paid": False, "week_starts": "sun"}
+    bag = saved_by_a_manager(c, "bag", question="Chopsticks, forks or sauce?", choices=[{"name": "Duck sauce"}])
+    assert bag["choices"] == [{"id": "duck-sauce", "name": "Duck sauce"}] and bag["enabled"]
+    assert saved_by_a_manager(c, "kitchen_notes", notes=["Rush", "Cut in half"]) == {"notes": ["Rush", "Cut in half"]}
+    powers = saved_by_a_manager(c, "powers", roles={"void": ["server"], "rush": ["host", "server"]})
+    assert powers["roles"]["void"] == ["server"] and set(powers["roles"]["rush"]) == {"host", "server"}
+    assert powers["roles"]["adjust"] == [] and powers["always"] == ["manager", "owner"]
+    assert {"id": "void", "about": powers["powers"][0]["about"], "session": False} in powers["powers"]
+    assert "driver" in powers["handed"]
+
+
+def the_restaurant_and_who_signs_in() -> None:
+    """The restaurant's own details, and the switches of signing in and of the desk phones."""
+    c = client()
+    assert c.get("/settings/restaurant").json()["saved"] is False
+    details = saved_by_a_manager(
+        c,
+        "restaurant",
+        name="China Sky",
+        address=["1 Main Street", "Winchester, MA 01890"],
+        phone="(781) 555-0100",
+        hours=["Mon-Sat 11:30 AM - 9:30 PM"],
+    )
+    assert (details["name"], details["address"][1], details["saved"]) == ("China Sky", "Winchester, MA 01890", True)
+    assert (details["fax"], details["email"], details["website"]) == ("", "", "")
+    assert saved_by_a_manager(c, "faces", enabled=True) == {"enabled": True}
+    assert saved_by_a_manager(c, "presence", away_seconds=90) == {"switch": True, "away_seconds": 90}
+    phones = saved_by_a_manager(c, "desk_phones", links=[{"extension": "200", "device": "tab1"}])
+    assert phones == {"links": [{"extension": "200", "device": "tab1"}]}
+    minutes = saved_by_a_manager(c, "kitchen_screens", warn=8, late=15)
+    assert minutes == {"warn": 8, "late": 15}
+    waste = saved_by_a_manager(c, "waste", reasons=["Dropped", "Fell off the pass"])
+    assert waste["reasons"] == ["Dropped", "Fell off the pass"] and waste["limits"] == {"reasons": 12, "reason": 24}
+
+
+def the_printing_settings() -> None:
+    """A printer for three stations, saved to print two of them on one ticket; what a ticket says; a bar
+    screen whose drinks print nothing at the bar; and the bill's own printer and foot."""
+    kept = SettingStore()
+    one = {"id": "p1", "station": "wok", "stations": ["wok", "sushi", "bar"], "address": "10.0.0.1"}
+    kept.put("printers", {"printers": [one], "takeout_station": "takeout"})
+    c = cooking("wok", settings=kept)
+    c.app.state.printing.printers = lambda: printers_from_setting(kept.get("printers"))
+    read = c.get("/settings/printers").json()
+    assert (read["source"], read["takeout_station"], read["bag_stations"]) == ("settings", "takeout", [])
+    (printer,) = read["printers"]
+    assert (printer["tickets"], printer["groups"], printer["detected"]) == ("one", [], None)
+    asked = {"printers": [{**printer, "tickets": "each", "groups": [["wok", "sushi"]]}], "bag_stations": ["sushi"]}
+    saved = c.put("/settings/printers", json={**read, **asked}, headers=office(c)).json()
+    assert saved["printers"][0]["groups"] == [["wok", "sushi"]] and saved["bag_stations"] == ["sushi"]
+    assert c.get("/settings/printers").json() == saved
+    assert saved_by_a_manager(c, "tickets", also_at=False)["also_at"] is False
+    skips = saved_by_a_manager(c, "ticket_skips", screens=[{"device": "bar1", "stations": ["bar"]}])
+    assert skips == {"screens": [{"device": "bar1", "stations": ["bar"]}]}
+    bill = saved_by_a_manager(c, "bill", printer="p1", footer=["Thank you!", "See you soon"])
+    assert (bill["printer"], bill["prints_at"], bill["usual"]) == ("p1", "p1", "p1")
+    assert bill["printers"] == [{"id": "p1", "name": bill["printers"][0]["name"]}] and len(bill["footer"]) == 2
+
+
+def the_layouts_of_the_papers() -> None:
+    """The layouts with a bill that carries one of every kind of element: a box around a row of two columns
+    with typed words and a QR code, a logo, a tip guide, a rule and a gap; and a table's ticket of today to
+    try a layout on."""
+    c = cooking("wok1", "bar", "takeout")
+    send_to_kitchen(c, "o1", CHICKEN, BEER, table="15", server="Noah", guests=3, order_type="dine_in")
+    start = c.get("/settings/print_layouts").json()
+    assert start["profiles"] == start["defaults"] and start["logos"] == []
+    assert {"field", "grid_row"} == {
+        element["kind"] for profile in start["profiles"] for element in profile["elements"]
+    }
+    (ticket,) = start["existing_tickets"]
+    assert (ticket["order_id"], ticket["title"], ticket["stations"]) == ("o1", "Table 15 (3 guests)", ["wok", "bar"])
+    assert start["restaurant"]["made_up"] is True and [p["id"] for p in start["printers"]] == ["wok1", "bar", "takeout"]
+    assert set(start["catalog"]["fields"]) == {"ticket", "bill", "pack", "labels"}
+    words = {"id": "pay", "kind": "custom_text", "text": "PLEASE PAY AT REGISTER", "size": "large", "bold": True}
+    code = {"id": "review", "kind": "barcode_2d", "symbology": "qr", "data": "https://review.example/{short_id}"}
+    row = {
+        "id": "row",
+        "kind": "grid_row",
+        "cells": [{"flex": 8, "elements": [words]}, {"flex": 4, "elements": [code]}],
+    }
+    more = [
+        {"id": "frame", "kind": "box", "style": "double", "elements": [row]},
+        {"id": "emblem", "kind": "logo", "logo_id": "dragon", "size": "small"},
+        {"id": "tips", "kind": "tip_guide", "percents": [18, 20], "tip_base": "after_tax"},
+        {"id": "rule", "kind": "divider", "style": "stars"},
+        {"id": "gap", "kind": "spacer", "lines": 2},
+    ]
+    profiles = [
+        {**profile, "elements": [*profile["elements"], *more]} if profile["id"] == "bill-default" else profile
+        for profile in start["profiles"]
+    ]
+    logo = {"id": "dragon", "name": "Dragon", "width": 8, "height": 2, "bits_b64": "/wA="}
+    saved = c.put("/settings/print_layouts", json={"profiles": profiles, "logos": [logo]}, headers=office(c))
+    assert saved.status_code == 200, saved.text
+    saved = saved.json()
+    assert saved["logos"] == [logo] and c.get("/settings/print_layouts").json() == saved
+    bill = next(profile for profile in saved["profiles"] if profile["id"] == "bill-default")
+    frame, emblem, tips, rule, gap = bill["elements"][-5:]
+    assert (frame["kind"], frame["margin"], frame["elements"][0]["cells"][0]["elements"][0]["text"]) == (
+        "box",
+        12,
+        "PLEASE PAY AT REGISTER",
+    )
+    assert frame["elements"][0]["cells"][1]["elements"][0]["caption"] == ""
+    assert (emblem["logo_id"], tips["percents"], tips["tip_line"]) == ("dragon", [18, 20], True)
+    assert (rule["style"], gap["lines"]) == ("stars", 2)
+
+
+def the_delivery_settings() -> None:
+    """A hub with four map services: the fee by the mile, who is asked how far and who the drive right now,
+    and live traffic turned on."""
+    c, *_ = drive_lookups.four()
+    fee = c.get("/settings/delivery_fee").json()
+    assert (
+        fee["bands"][0] == {"up_to": fee["bands"][0]["up_to"], "fee": fee["bands"][0]["fee"]} and fee["by"] == "miles"
+    )
+    assert (fee["maps"], fee["lookup"], fee["services"]) == (True, True, ["geocodio", "google"])
+    saved = saved_by_a_manager(c, "delivery_fee", taxed=True, custom=False)
+    assert (saved["taxed"], saved["custom"], saved["origin"]) == (True, False, fee["origin"])
+    told = c.get("/settings/drive_lookups").json()
+    assert told["distance"]["order"] == ["geocodio", "google", "mapbox", "azure"]
+    assert told["distance"]["services"][0]["credit"] is None and told["traffic"]["services"][0]["left"] == 150
+    turned = drive_lookups.put(c, traffic={"mapbox": True, "order": ["mapbox", "google", "azure"]})
+    assert turned["traffic"]["order"] == ["mapbox", "google", "azure"] and turned["traffic"]["services"][0]["asks"]
+    live = saved_by_a_manager(c, "live_drive", enabled=True, before=30)
+    assert live == {"enabled": True, "before": 30, "traffic": True, "origin": True, "live": True}
+
+
+def the_list_of_addresses() -> None:
+    """Google turned on for the list of addresses and tried once by a manager."""
+    h = address_list.delivered()
+    world = address_list.World(address_list.prediction("1 Restaurant Row, Winchester, MA, USA"))
+    address_list.asking(h, world, on=False)
+    before = h.c.get("/settings/address_list").json()
+    assert (before["google"], before["service"], before["asks"], before["origin_set"]) == (False, True, False, True)
+    assert [one["name"] for one in before["services"]] == before["order"] == ["google", "mapbox", "azure"]
+    on = h.c.put("/settings/address_list", json={"google": True, "near_miles": 2.5}, headers=h.manager()).json()
+    assert (on["google"], on["asks"], on["near_miles"]) == (True, True, 2.5)
+    google = on["services"][0]
+    assert (google["on"], google["key"], google["asks"], google["used_up"]) == (True, True, True, False)
+    assert on["services"][1]["left"] is None  # no key for Mapbox on this hub
+    tried = h.c.post("/settings/address_list/try", headers=h.manager()).json()
+    assert (tried["ok"], tried["found"], tried["reason"], tried["service"]) == (True, 1, None, "google")
+    assert tried["left"] == google["left"] - 1
+
+
+def the_floor_plan() -> None:
+    """A manager redraws the floor with a table open on it, and puts back the plan the hub came with."""
+    c = client()
+    assert c.post("/orders/o1/ops", json=[payload("a", "create", 0, table="A7", guests=2)]).status_code == 202
+    start = c.get("/settings/floor_plan").json()
+    assert (start["edited"], start["by"], start["saved_ms"], start["busy"]) == (False, "", 0, ["A7"])
+    drawn = floor_plan.as_drawn()
+    drawn["tables"].append(floor_plan.table("P1", "#3", x=1500, y=300, shape="round", seats=5))
+    drawn["rooms"].append({"name": "Patio"})
+    saved = c.put("/settings/floor_plan", json=drawn, headers=office(c))
+    assert saved.status_code == 200, saved.text
+    saved = saved.json()
+    assert (saved["edited"], saved["by"]) == (True, "Mike") and saved["rooms"][-1]["name"] == "Patio"
+    assert saved["tables"][-1]["kind"] == "table" and c.get("/settings/floor_plan").json() == saved
+    back = c.delete("/settings/floor_plan", headers=office(c)).json()
+    assert (back["edited"], len(back["tables"])) == (False, len(start["tables"]))
+
+
+def the_guest_displays_rules() -> None:
+    """Tips suggested on every display, and the bar's display with rules of its own."""
+    c = client()
+    bar = {"tips": True, "tip_percents": [20, 25], "small_under": "15.00", "small_amounts": ["2.00", "3.00"]}
+    saved = saved_by_a_manager(c, "guest_display", tips=True, tip_tap=True, devices={"Bar": bar})
+    assert (saved["tips"], saved["tip_percents"], saved["small_under"]) == (True, [18, 20, 25], "10.00")
+    assert saved["devices"]["bar"]["tip_percents"] == [20, 25] and saved["devices"]["bar"]["tip_base"] == "before_tax"
+
+
+def the_word_to_shipday() -> None:
+    """Whether Shipday moves the check, and what it is told of the restaurant."""
+    h = shipday.Hub(key=True)
+    start = h.c.get("/settings/shipday").json()
+    assert (start["moves_checks"], start["tells_ready"], start["pickup_name"]) == (True, True, "")
+    asked = {"moves_checks": False, "pickup_name": "China Sky", "pickup_address": "1 Main St, Winchester, MA 01890"}
+    saved = h.c.put("/settings/shipday", json=asked, headers=h.manager()).json()
+    assert saved["pickup"] == {"name": "China Sky", "address": "1 Main St, Winchester, MA 01890"}
+    assert saved["moves_checks"] is False and set(saved["pickup_default"]) == {"name", "address"}
+    assert h.c.get("/settings/shipday").json() == saved
+
+
+def the_rules_of_the_points() -> None:
+    """A year of points at one a dollar, and today a manager sets everything there is to set: a version
+    before stays in the list, and two dishes can be had for points."""
+    h = a_year_of_points("1")
+    today = TODAY.isoformat()
+    before = points_rules(h)
+    assert (before["on"], before["per_dollar"], before["earlier"], before["rewards"]) == (True, "1", [], [])
+    saved = save_points(
+        h,
+        per_dollar="2",
+        first_visit=50,
+        back=25,
+        back_days=45,
+        slow=[{"days": [0, 1], "times": "2", "from": "14:00", "until": "17:00", "name": "Slow afternoons"}],
+        slow_names=True,
+        dates=[{"date": "2026-11-26", "times": "3", "name": "Thanksgiving"}],
+        yearly=[{"month": 12, "day": 24, "times": "2"}],
+        names=True,
+        worth="5",
+        rewards=[ROLLS, A_QUART],
+    )
+    assert (saved["from"], saved["by"], saved["per_dollar"]) == (today, "Mike", "2") and saved["since"] < today
+    (earlier,) = saved["earlier"]
+    assert (earlier["per_dollar"], earlier["until"] < today, "first_visit" in earlier) == ("1", True, False)
+    assert saved["slow"][0]["name"] == "Slow afternoons" and saved["dates"][0]["name"] == "Thanksgiving"
+    assert saved["yearly"] == [{"month": 12, "day": 24, "times": "2"}]
+    assert (saved["spend"]["on"], saved["spend"]["worth"], saved["spend_by"]) == (True, "5", "Mike")
+    assert [(reward["item"], reward["points"], reward["gone"]) for reward in saved["rewards"]] == [
+        ("SPRINGROLL", 60, False),
+        ("GTC", 90, False),
+    ]
+    assert saved["rewards"][1]["size"] and points_rules(h) == saved
+
+
+def the_contests_kept() -> None:
+    """The manager's page of contests: one on sales and one on a dish, with what the page offers."""
+    h = evening()
+    start = h.c.get("/settings/contests", headers=h.manager()).json()
+    assert start["contests"] == [] and start["limits"]["contests"] > 0 and "server" in start["roles"]
+    assert {"code", "name", "menu"} == set(start["categories"][0])
+    answer = h.c.put(
+        "/settings/contests",
+        json={"contests": [contest(), contest(name="Wings week", counts="dish", item="WINGS")]},
+        headers=h.manager(),
+    )
+    assert answer.status_code == 200, answer.text
+    sales_one, dish_one = answer.json()["contests"]
+    assert (sales_one["what"], sales_one["item"], sales_one["set_by"]) == ("", None, "Mike")
+    assert (dish_one["counts"], dish_one["item"], bool(dish_one["what"])) == ("dish", "WINGS", True)
+    assert h.c.get("/settings/contests", headers=h.manager()).json() == answer.json()
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /contests": the_contests,
     "GET /customers/lookup": a_customers_card,
@@ -1085,6 +1368,71 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "PUT /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost/category": the_food_cost,
     "PUT /settings/food_cost/dish": the_food_cost,
+    "GET /settings/address_list": the_list_of_addresses,
+    "PUT /settings/address_list": the_list_of_addresses,
+    "POST /settings/address_list/try": the_list_of_addresses,
+    "GET /settings/bag": the_settings_of_no_one_part,
+    "PUT /settings/bag": the_settings_of_no_one_part,
+    "GET /settings/bill": the_printing_settings,
+    "PUT /settings/bill": the_printing_settings,
+    "GET /settings/contests": the_contests_kept,
+    "PUT /settings/contests": the_contests_kept,
+    "GET /settings/coursing": the_settings_of_no_one_part,
+    "PUT /settings/coursing": the_settings_of_no_one_part,
+    "GET /settings/delivery_fee": the_delivery_settings,
+    "PUT /settings/delivery_fee": the_delivery_settings,
+    "GET /settings/desk_phones": the_restaurant_and_who_signs_in,
+    "PUT /settings/desk_phones": the_restaurant_and_who_signs_in,
+    "GET /settings/drive_lookups": the_delivery_settings,
+    "PUT /settings/drive_lookups": the_delivery_settings,
+    "GET /settings/faces": the_restaurant_and_who_signs_in,
+    "PUT /settings/faces": the_restaurant_and_who_signs_in,
+    "DELETE /settings/floor_plan": the_floor_plan,
+    "GET /settings/floor_plan": the_floor_plan,
+    "PUT /settings/floor_plan": the_floor_plan,
+    "GET /settings/guest_display": the_guest_displays_rules,
+    "PUT /settings/guest_display": the_guest_displays_rules,
+    "GET /settings/kitchen_notes": the_settings_of_no_one_part,
+    "PUT /settings/kitchen_notes": the_settings_of_no_one_part,
+    "GET /settings/kitchen_screens": the_restaurant_and_who_signs_in,
+    "PUT /settings/kitchen_screens": the_restaurant_and_who_signs_in,
+    "GET /settings/live_drive": the_delivery_settings,
+    "PUT /settings/live_drive": the_delivery_settings,
+    "GET /settings/pin_entry": the_settings_of_no_one_part,
+    "PUT /settings/pin_entry": the_settings_of_no_one_part,
+    "GET /settings/points": the_rules_of_the_points,
+    "PUT /settings/points": the_rules_of_the_points,
+    "GET /settings/powers": the_settings_of_no_one_part,
+    "PUT /settings/powers": the_settings_of_no_one_part,
+    "GET /settings/presence": the_restaurant_and_who_signs_in,
+    "PUT /settings/presence": the_restaurant_and_who_signs_in,
+    "GET /settings/print_layouts": the_layouts_of_the_papers,
+    "PUT /settings/print_layouts": the_layouts_of_the_papers,
+    "GET /settings/printers": the_printing_settings,
+    "PUT /settings/printers": the_printing_settings,
+    "GET /settings/quotes": the_settings_of_no_one_part,
+    "PUT /settings/quotes": the_settings_of_no_one_part,
+    "GET /settings/restaurant": the_restaurant_and_who_signs_in,
+    "PUT /settings/restaurant": the_restaurant_and_who_signs_in,
+    "PUT /settings/rush": the_settings_of_no_one_part,
+    "GET /settings/seats": the_settings_of_no_one_part,
+    "PUT /settings/seats": the_settings_of_no_one_part,
+    "GET /settings/shipday": the_word_to_shipday,
+    "PUT /settings/shipday": the_word_to_shipday,
+    "GET /settings/table_timers": the_settings_of_no_one_part,
+    "PUT /settings/table_timers": the_settings_of_no_one_part,
+    "GET /settings/text_previews": the_settings_of_no_one_part,
+    "PUT /settings/text_previews": the_settings_of_no_one_part,
+    "GET /settings/ticket_skips": the_printing_settings,
+    "PUT /settings/ticket_skips": the_printing_settings,
+    "GET /settings/tickets": the_printing_settings,
+    "PUT /settings/tickets": the_printing_settings,
+    "GET /settings/time_clock": the_settings_of_no_one_part,
+    "PUT /settings/time_clock": the_settings_of_no_one_part,
+    "GET /settings/voids": the_settings_of_no_one_part,
+    "PUT /settings/voids": the_settings_of_no_one_part,
+    "GET /settings/waste": the_restaurant_and_who_signs_in,
+    "PUT /settings/waste": the_restaurant_and_who_signs_in,
     "GET /shipday": the_deliveries_at_shipday,
     "POST /shipday/ask": the_deliveries_at_shipday,
     "POST /shipday/orders/{order_id}/driver": the_deliveries_at_shipday,
@@ -1173,6 +1521,15 @@ def test_a_declared_answer_stands_in_the_description_under_its_own_name():
             assert set(model.get("required", ())) == always(answer), name
     assert always(Dish) == {"name", "price", "sides"}
     assert document is app.openapi()  # written once, as FastAPI does
+
+
+def test_no_two_declared_types_go_by_one_name():
+    """The description keeps every type in one list, by name. Two of one name are told apart there by where
+    each is written (`pos__api__answers__check__FeeBand`), which renames the first in every call that says
+    it: the app's file and `routes.txt` change for calls nobody touched."""
+    schemas = hub().openapi()["components"]["schemas"]
+    twice = sorted(name for name in schemas if "__" in name)
+    assert not twice, f"give one of each pair a name of its own: {twice}"
 
 
 # --- the declared answers, for the app -------------------------------------------------------------------

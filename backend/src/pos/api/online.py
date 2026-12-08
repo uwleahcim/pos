@@ -118,7 +118,7 @@ PUSH_ERRORS = {401: "refused", 404: "not_found", 422: "unreadable", 503: "standb
 """What a push that is turned away is answered, by status: one word, and nothing of why."""
 
 
-class SeenIn(BaseModel):
+class OnlineSeenIn(BaseModel):
     """Who looked at the online orders that need looking at."""
 
     by: str = Field("", max_length=80)
@@ -366,7 +366,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         return status()
 
     @app.post("/online/seen", dependencies=[Depends(somebody)])
-    def online_seen(body: SeenIn) -> dict[str, Any]:
+    def online_seen(body: OnlineSeenIn) -> dict[str, Any]:
         """Somebody looked at the online orders to look at: from now on they are new on no screen."""
         by = acting_name(hub, body.by) or ""  # whoever signed in at the screen
         looked = {"at_ms": online.now_ms(), "by": " ".join(by.split())}

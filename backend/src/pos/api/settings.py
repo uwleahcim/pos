@@ -9,7 +9,8 @@ dish its own and `PUT /settings/food_cost/category` one category, and neither sa
 
 A `PUT` wants a manager's token (`pos.api.auth.manager_from`), answers 422 `bad_value` with the reason for
 something that cannot be, and 503 `read_only` on a standby hub; the screens are told a setting changed
-(`write_setting`).
+(`write_setting`). A setting's `GET` and its `PUT` answer alike, and name one declared answer
+(`pos.api.answers.settings`, docs/answers.md).
 
 The settings of one part of the restaurant are with that part: the floor plan in `pos.api.floor`, the bill in
 `pos.api.bills`, the delivery fee and the map services in `pos.api.delivery`, the desk phones in
@@ -49,7 +50,20 @@ from ..settings import (
 )
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.settings import FoodCostKept
+from .answers.floor import TableTimers
+from .answers.settings import (
+    BagKept,
+    CoursingKept,
+    FoodCostKept,
+    KitchenNotesKept,
+    PinEntryKept,
+    PowersKept,
+    QuotesKept,
+    SeatsKept,
+    TextPreviewsKept,
+    TimeClockKept,
+    VoidsKept,
+)
 from .auth import a_manager, holder, holder_of, powers_of
 
 if TYPE_CHECKING:
@@ -241,7 +255,7 @@ def add_settings(app: FastAPI) -> None:
         # order's details may ask for one.
         return {**settings.get("quotes"), "rush": rush, "delivers": True, "emails": True}
 
-    @app.get("/settings/quotes")
+    @app.get("/settings/quotes", responses=gives(QuotesKept))
     def read_quotes() -> dict[str, Any]:
         """Minutes each channel promises a takeout order, which channels may pay at pickup, the minutes a big
         order adds (`big_orders`), the time buttons a to-go order offers between ASAP and Later (`presets`,
@@ -250,7 +264,7 @@ def add_settings(app: FastAPI) -> None:
         hand may be a delivery (it is quoted the minutes of `delivery`), and this hub prints it as one."""
         return quotes_now()
 
-    @app.put("/settings/quotes", dependencies=[Depends(a_manager)])
+    @app.put("/settings/quotes", dependencies=[Depends(a_manager)], responses=gives(QuotesKept))
     def write_quotes(body: QuotesIn) -> dict[str, Any]:
         """A manager sets the quote times by hand; kitchen pacing takes over in phase 2."""
         data = body.model_dump()
@@ -261,7 +275,7 @@ def add_settings(app: FastAPI) -> None:
         write_setting(app, "quotes", data, clean_quotes)
         return quotes_now()
 
-    @app.put("/settings/rush")
+    @app.put("/settings/rush", responses=gives(QuotesKept))
     def write_rush(body: RushIn, manager: Annotated[Grant, Depends(holder("rush"))]) -> dict[str, Any]:
         """A manager, or whoever holds the power `rush`, says the kitchen is behind: `minutes` more on every
         quote made from now on, on every terminal, until the night is over (four in the morning, the
@@ -273,40 +287,40 @@ def add_settings(app: FastAPI) -> None:
         )
         return quotes_now()
 
-    @app.get("/settings/coursing")
+    @app.get("/settings/coursing", responses=gives(CoursingKept))
     def read_coursing() -> dict[str, Any]:
         """Whether dishes are coursed, the courses by name in kitchen order, and which one a new dish goes to."""
         settings: SettingStore = hub.settings
         return settings.get("coursing")
 
-    @app.put("/settings/coursing", dependencies=[Depends(a_manager)])
+    @app.put("/settings/coursing", dependencies=[Depends(a_manager)], responses=gives(CoursingKept))
     def write_coursing(body: CoursingIn) -> dict[str, Any]:
         """A manager turns coursing on or off and names the courses, as many as the kitchen serves. A course
         sent without an id is new and gets one from its name; the rest keep theirs, since order lines carry
         them. Every terminal follows on its next order."""
         return write_setting(app, "coursing", body.model_dump(), clean_coursing)
 
-    @app.get("/settings/seats")
+    @app.get("/settings/seats", responses=gives(SeatsKept))
     def read_seats() -> dict[str, Any]:
         """Whether a table's dishes are rung in on seats (`enabled`): on unless a manager turned it off."""
         settings: SettingStore = hub.settings
         return settings.get("seats")
 
-    @app.put("/settings/seats", dependencies=[Depends(a_manager)])
+    @app.put("/settings/seats", dependencies=[Depends(a_manager)], responses=gives(SeatsKept))
     def write_seats(body: SeatsIn) -> dict[str, Any]:
         """A manager turns the seats of a table's order on or off. Off, the order screen offers none: a dish
         is the table's, and the party's size is still set there. Every terminal follows on its next order;
         a dish already on a seat keeps it."""
         return write_setting(app, "seats", body.model_dump(), clean_seats)
 
-    @app.get("/settings/pin_entry")
+    @app.get("/settings/pin_entry", responses=gives(PinEntryKept))
     def read_pin_entry() -> dict[str, Any]:
         """How a PIN is taken wherever a screen asks for one: `auto_confirm`, on unless a manager turned it
         off. Any terminal reads it, signed in or not: the sign-in pad follows it too."""
         settings: SettingStore = hub.settings
         return settings.get("pin_entry")
 
-    @app.put("/settings/pin_entry", dependencies=[Depends(a_manager)])
+    @app.put("/settings/pin_entry", dependencies=[Depends(a_manager)], responses=gives(PinEntryKept))
     def write_pin_entry(body: PinEntryIn) -> dict[str, Any]:
         """A manager says whether a PIN is sent the moment its fourth digit is typed (`auto_confirm`), or
         waits for OK. Every terminal follows at once. Nothing changes in how the hub checks a PIN."""
@@ -373,47 +387,47 @@ def add_settings(app: FastAPI) -> None:
         for `PUT /settings/food_cost`."""
         return one_own("categories", body.category, body.aim_percent)
 
-    @app.get("/settings/text_previews")
+    @app.get("/settings/text_previews", responses=gives(TextPreviewsKept))
     def read_text_previews() -> dict[str, Any]:
         """Whether the hub looks at the links in a text for a preview (`links`) and draws a small map for a
         place (`maps`). Both on unless a manager turned them off."""
         settings: SettingStore = hub.settings
         return settings.get("text_previews")
 
-    @app.put("/settings/text_previews", dependencies=[Depends(a_manager)])
+    @app.put("/settings/text_previews", dependencies=[Depends(a_manager)], responses=gives(TextPreviewsKept))
     def write_text_previews(body: TextPreviewsIn) -> dict[str, Any]:
         """A manager says whether the hub looks at the links in a text, and whether it draws a place's small
         map. Every Texts screen follows the next time a conversation is opened."""
         return write_setting(app, "text_previews", body.model_dump(), clean_text_previews)
 
-    @app.get("/settings/table_timers")
+    @app.get("/settings/table_timers", responses=gives(TableTimers))
     def read_table_timers() -> dict[str, Any]:
         """The timer rings on the floor map: `enabled`, and per stage (`sat`, `unsent`, `held`, `fired`) the
         minutes until the ring warns and until it is overdue (0 for never). `GET /floor` carries the same."""
         settings: SettingStore = hub.settings
         return settings.get("table_timers")
 
-    @app.put("/settings/table_timers", dependencies=[Depends(a_manager)])
+    @app.put("/settings/table_timers", dependencies=[Depends(a_manager)], responses=gives(TableTimers))
     def write_table_timers(body: TableTimersIn) -> dict[str, Any]:
         """A manager sets when a table's ring warns and when it is overdue, or turns the rings off. Every
         floor map follows at once (the change feed tells them a setting changed)."""
         return write_setting(app, "table_timers", body.model_dump(exclude_unset=True), clean_table_timers)
 
-    @app.get("/settings/voids")
+    @app.get("/settings/voids", responses=gives(VoidsKept))
     def read_voids() -> dict[str, Any]:
         """What voiding a dish the kitchen already has takes: `approval` (`manager` for a manager's PIN on the
         spot, `none` for the reason alone) and `reasons`, the list the person voiding picks from."""
         settings: SettingStore = hub.settings
         return settings.get("voids")
 
-    @app.put("/settings/voids", dependencies=[Depends(a_manager)])
+    @app.put("/settings/voids", dependencies=[Depends(a_manager)], responses=gives(VoidsKept))
     def write_voids(body: VoidsIn) -> dict[str, Any]:
         """A manager says whether a void of a sent dish needs a manager, and names the reasons. A reason sent
         without an id is new and gets one from its name; the rest keep theirs, since voids in the order log
         carry them. The hub holds every void to this from the next one on."""
         return write_setting(app, "voids", body.model_dump(), clean_voids)
 
-    @app.get("/settings/time_clock")
+    @app.get("/settings/time_clock", responses=gives(TimeClockKept))
     def read_time_clock() -> dict[str, Any]:
         """The time clock: `enabled`, whether the location uses it (off to start: the sign-in pad shows no
         clock until a manager turns it on); `breaks_paid`, whether a break counts as time worked (off: a
@@ -422,7 +436,7 @@ def add_settings(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("time_clock")
 
-    @app.put("/settings/time_clock", dependencies=[Depends(a_manager)])
+    @app.put("/settings/time_clock", dependencies=[Depends(a_manager)], responses=gives(TimeClockKept))
     def write_time_clock(body: TimeClockIn) -> dict[str, Any]:
         """A manager turns the clock on or off and says how breaks and the pay week count. A key left out
         keeps what it was. Hours already on the clock are not touched: `breaks_paid` only changes how they
@@ -431,7 +445,7 @@ def add_settings(app: FastAPI) -> None:
         asked = body.model_dump(exclude_none=True)
         return write_setting(app, "time_clock", {**settings.get("time_clock"), **asked}, clean_time_clock)
 
-    @app.get("/settings/bag")
+    @app.get("/settings/bag", responses=gives(BagKept))
     def read_bag() -> dict[str, Any]:
         """The one question asked before a to-go order is first sent: `enabled`, whether it is asked;
         `question`, its words; `choices`, what the customer may want in the bag, each `{id, name}` in the
@@ -440,14 +454,14 @@ def add_settings(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("bag")
 
-    @app.put("/settings/bag", dependencies=[Depends(a_manager)])
+    @app.put("/settings/bag", dependencies=[Depends(a_manager)], responses=gives(BagKept))
     def write_bag(body: BagIn) -> dict[str, Any]:
         """A manager turns the question on or off, words it and lists its choices. A choice sent without an id
         is new and gets one from its name; the rest keep theirs, since answers on orders carry them. Every
         screen asks by it from its next to-go order."""
         return write_setting(app, "bag", body.model_dump(), clean_bag)
 
-    @app.get("/settings/kitchen_notes")
+    @app.get("/settings/kitchen_notes", responses=gives(KitchenNotesKept))
     def read_kitchen_notes() -> dict[str, Any]:
         """The one-tap notes to the kitchen: `notes`, short words in the order the dish's sheet shows them as
         buttons ("Rush", "Split for 2"). A tap puts the words in the dish's note, which prints under the dish
@@ -455,13 +469,13 @@ def add_settings(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         return settings.get("kitchen_notes")
 
-    @app.put("/settings/kitchen_notes", dependencies=[Depends(a_manager)])
+    @app.put("/settings/kitchen_notes", dependencies=[Depends(a_manager)], responses=gives(KitchenNotesKept))
     def write_kitchen_notes(body: KitchenNotesIn) -> dict[str, Any]:
         """A manager lists the one-tap notes. Orders carry the words themselves, so a note reworded or dropped
         changes nothing on a dish already rung in. An empty list offers none."""
         return write_setting(app, "kitchen_notes", body.model_dump(), clean_kitchen_notes)
 
-    @app.get("/settings/powers")
+    @app.get("/settings/powers", responses=gives(PowersKept))
     def read_powers() -> dict[str, Any]:
         """Who may do what: `roles`, for each power the roles it is handed to; the `powers` in order with what
         each is for; the roles a power can be `handed` to; and the ones that `always` hold every power (the
@@ -469,7 +483,7 @@ def add_settings(app: FastAPI) -> None:
         it to show each person what they may open."""
         return table(powers_of(hub))
 
-    @app.put("/settings/powers", dependencies=[Depends(a_manager)])
+    @app.put("/settings/powers", dependencies=[Depends(a_manager)], responses=gives(PowersKept))
     def write_powers(body: PowersIn) -> dict[str, Any]:
         """A manager or an owner hands powers to the other roles, or takes them back. Only they change this
         table, whatever it says. It holds from the next call on: a session or an approval already given is

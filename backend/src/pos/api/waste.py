@@ -39,7 +39,7 @@ from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
 from .answers import gives
-from .answers.waste import WasteReport
+from .answers.waste import WasteReasonsKept, WasteReport
 from .auth import Signing, a_manager, acting, holder, powers_of, session_of
 
 if TYPE_CHECKING:
@@ -192,13 +192,13 @@ def add_waste_log(app: FastAPI) -> None:
                 raise HTTPException(422, {"error": err.code, "message": err.message, "max_days": MAX_DAYS}) from err
             raise HTTPException(422, {"error": "bad_value", "message": err.message}) from err
 
-    @app.get("/settings/waste")
+    @app.get("/settings/waste", responses=gives(WasteReasonsKept))
     def read_waste_reasons() -> dict[str, Any]:
         """Why food goes into the waste log: `reasons`, the words on the buttons, in their order; and the
         `limits` of the list."""
         return {**hub.settings.get("waste"), "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}
 
-    @app.put("/settings/waste", dependencies=[Depends(a_manager)])
+    @app.put("/settings/waste", dependencies=[Depends(a_manager)], responses=gives(WasteReasonsKept))
     def write_waste_reasons(body: WasteReasonsIn) -> dict[str, Any]:
         """A manager lists the reasons. Entries carry the words themselves, so a reason reworded or dropped
         changes nothing in the log as it stands."""

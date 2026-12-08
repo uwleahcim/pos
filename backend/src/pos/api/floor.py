@@ -30,10 +30,11 @@ from ..sync.oplog import OpStore
 from ..sync.pgstore import ReadOnlyError
 from ..timeclock import TimeClock
 from .answers import gives
-from .answers.floor import Floor, TurnSaid
+from .answers.floor import Floor, FloorPlanKept, TurnSaid
 from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
 from .guests import seated_by_check
+from .old_logs import field
 
 if TYPE_CHECKING:
     from ..floor.plan import FloorPlan
@@ -208,11 +209,14 @@ def add_floor(app: FastAPI) -> None:
             "edited": bool(saved["plan"]),
             "by": saved["by"] if saved["plan"] else "",
             "saved_ms": saved["saved_ms"] if saved["plan"] else 0,
+            # a table as the order's own answer says it: a log from before the door may hold anything
+            # there, and what is no table is on no plan, so it would stop every plan from being saved
+            # (docs/operations.md, "A log from before the door")
             "busy": sorted(
                 {
-                    str(state.fields["table"])
+                    str(table)
                     for state in store.views(store.index(status="open"))
-                    if state.fields.get("table") not in (None, "")
+                    if (table := field(state, "table")) not in (None, "")
                 }
             ),
             "booked": sorted(hub.reservations.holds()),
@@ -241,14 +245,14 @@ def add_floor(app: FastAPI) -> None:
         hub.feed.changed("floor")
         return floor_plan_now()
 
-    @app.get("/settings/floor_plan")
+    @app.get("/settings/floor_plan", responses=gives(FloorPlanKept))
     def read_floor_plan() -> dict[str, Any]:
         """The floor plan as it stands, for the floor editor: `width`, `height`, `rooms` and `tables` as
         `GET /floor` gives them, `edited` (a manager drew it; false for the plan the hub came with), and the
         ids of the tables that cannot be taken off the plan just now (`busy`, `booked`)."""
         return floor_plan_now()
 
-    @app.put("/settings/floor_plan")
+    @app.put("/settings/floor_plan", responses=gives(FloorPlanKept))
     def write_floor_plan(body: FloorPlanIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager saves the floor as the floor editor drew it (`pos.floor.clean_floor_plan`: 422
         `bad_value` with the reason for a plan that cannot be). A table's id is the name orders carry for
@@ -262,7 +266,7 @@ def add_floor(app: FastAPI) -> None:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
         return keep_floor_plan(plan, grant.name)
 
-    @app.delete("/settings/floor_plan", dependencies=[Depends(a_manager)])
+    @app.delete("/settings/floor_plan", dependencies=[Depends(a_manager)], responses=gives(FloorPlanKept))
     def reset_floor_plan() -> dict[str, Any]:
         """A manager puts the floor back to the plan the hub came with. Refused like a save while a table
         that plan does not have is in use."""

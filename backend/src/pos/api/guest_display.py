@@ -88,7 +88,7 @@ from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.display import Displays, GuestDisplay, ShowingSaid, TipTapped
+from .answers.display import Displays, GuestDisplay, GuestDisplayKept, ShowingSaid, TipTapped
 from .auth import a_manager
 from .owed import TICKETS, follow
 
@@ -245,14 +245,14 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             name = None  # several parties at the table and nobody said who pays: no name is the right one
         return host_view(name, back=back(state, payer) if payer else False)
 
-    @app.get("/settings/guest_display")
+    @app.get("/settings/guest_display", responses=gives(GuestDisplayKept))
     def read_guest_display_setting() -> dict[str, Any]:
         """What the guest displays show besides the order: the tip rules of the location, and of each display
         with its own (`devices`); see the module."""
         settings: SettingStore = hub.settings
         return settings.get("guest_display")
 
-    @app.put("/settings/guest_display", dependencies=[Depends(a_manager)])
+    @app.put("/settings/guest_display", dependencies=[Depends(a_manager)], responses=gives(GuestDisplayKept))
     def write_guest_display_setting(body: GuestDisplayIn) -> dict[str, Any]:
         """A manager sets it. Every guest display follows at once."""
         settings: SettingStore = hub.settings
