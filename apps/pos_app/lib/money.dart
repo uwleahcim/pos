@@ -181,6 +181,10 @@ int divided(int a, int b, {int times = 1}) {
   return n.isNegative ? -rounded : rounded;
 }
 
+/// [amount] cents (not below nothing) to the nearest [step] cents, a half going up: 25.70 to the nearest 25
+/// cents is 25.75, and 10.50 to the nearest dollar is 11.00.
+int nearest(int amount, int step) => divided(amount, step) * step;
+
 /// The food cost of what costs [cost] cents to make and sells for [price]: the cost in tenths of a percent
 /// of the price, a half going up, as the hub says it (`pos.orders.sales.percent`): 347 is 34.7%. Null where
 /// it sells for nothing: there is no food cost to say.

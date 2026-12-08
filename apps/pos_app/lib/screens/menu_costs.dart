@@ -342,6 +342,10 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String headCount(CostCategory category);
   String longestHeadCount(CostCategory category);
 
+  /// What stands under the note at the top of the list, for a page that has something to do to all its
+  /// [categories] at once (every price raised by a percent); nothing on a page that has not.
+  Widget? underNote(BuildContext context, List<CostCategory> categories) => null;
+
   /// The line of one [size] of a [dish]: [first] says the dish's name. The dish aims for [own] where it has
   /// a food cost of its own to aim for, and is held to [held]: that, else its category's, else the
   /// location's; null where it is held to nothing.
@@ -530,13 +534,17 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                       },
                       itemBuilder: (context, n) {
                         if (n == 0) {
+                          final words = Text(
+                            note,
+                            key: ValueKey('$keys-page-note'),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          );
+                          final under = underNote(context, categories);
                           return Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                            child: Text(
-                              note,
-                              key: ValueKey('$keys-page-note'),
-                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
+                            child: under == null
+                                ? words
+                                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [words, under]),
                           );
                         }
                         final line = lines[n - 1];
@@ -987,12 +995,16 @@ class _CostRowState extends State<CostRow> {
   /// where nobody said what the menu had ([CostRow.saved]).
   Object? _first;
 
+  /// What the row had when the box last agreed with it. Another amount there since was put by somebody
+  /// other than this box (every price raised by a percent), and the box says that one.
+  Object? _has;
+
   String get _kept => widget.locked ? '' : widget.row[widget.field]?.toString() ?? '';
 
   @override
   void initState() {
     super.initState();
-    _first = widget.row[widget.field];
+    _first = _has = widget.row[widget.field];
     // (A box entered as it comes is not told it was entered: what it holds is selected from the start.)
     if (widget.selects && widget.autofocus) _box.selection = TextSelection(baseOffset: 0, extentOffset: _kept.length);
   }
@@ -1004,7 +1016,12 @@ class _CostRowState extends State<CostRow> {
     if (!identical(old.row, widget.row)) {
       _box.text = _kept;
       _bad = false;
-      _first = widget.row[widget.field];
+      _first = _has = widget.row[widget.field];
+    } else if (widget.row[widget.field] != _has) {
+      // The row was given another amount from outside the box: the box says it, whatever it held.
+      _box.text = _kept;
+      _bad = false;
+      _has = widget.row[widget.field];
     }
   }
 
@@ -1025,7 +1042,7 @@ class _CostRowState extends State<CostRow> {
         ? widget.saved![widget.field]
         : _first;
     if (widget.row[widget.field] != keeps) {
-      widget.row[widget.field] = keeps;
+      widget.row[widget.field] = _has = keeps;
       widget.onChanged();
     }
     if (mounted) setState(() => _bad = bad);

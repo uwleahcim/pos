@@ -94,6 +94,12 @@ void main() {
       expect(divided(7500000000, 15000000000, times: 9000000000), 4500000000);
     });
 
+    test('an amount goes to the nearest step of cents, a half going up', () {
+      expect((nearest(2570, 25), nearest(2562, 25), nearest(2563, 25)), (2575, 2550, 2575));
+      expect((nearest(1050, 100), nearest(1049, 100), nearest(1375, 100), nearest(0, 100)), (1100, 1000, 1400, 0));
+      expect(nearest(2570, 1), 2570);
+    });
+
     test('cents are written back as the hub writes an amount', () {
       expect(money(1795), '17.95');
       expect(money(5), '0.05');
