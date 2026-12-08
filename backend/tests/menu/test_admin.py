@@ -164,6 +164,19 @@ def test_the_editor_reads_changes_and_the_terminals_see_it(client):
     assert stale.status_code == 409 and stale.json()["detail"]["revision"] == rev + 1
 
 
+def test_a_measure_sent_with_an_exponent_is_answered_in_plain_digits(client):
+    """The editor is answered every number of the menu as words in plain digits (`Number`,
+    docs/answers.md). A measure sent as `1E+1` is a number the menu takes, and was answered as it was sent."""
+    auth = signed_in(client)
+    read = client.get("/admin/menu", headers=auth).json()
+    quart = next(v for v in read["catalog"]["variant"] if v["key"] == "GTC:quart")
+    data = {k: v for k, v in quart.items() if k != "key"} | {"recipe_scale": "1E+1"}
+    change = {"changes": [{"kind": "variant", "op": "put", "data": data}], "revision": read["revision"]}
+    assert client.post("/admin/menu/changes", json=change, headers=auth).status_code == 200
+    kept = client.get("/admin/menu", headers=auth).json()["catalog"]["variant"]
+    assert next(v for v in kept if v["key"] == "GTC:quart")["recipe_scale"] == "10"
+
+
 def test_a_save_that_breaks_the_menu_is_refused_whole(client):
     auth = signed_in(client)
     rev = client.get("/admin/menu", headers=auth).json()["revision"]

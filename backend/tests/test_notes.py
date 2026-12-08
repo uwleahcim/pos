@@ -48,7 +48,7 @@ class Wall:
 
 def notes_at(now: int = at(16), store: NoteStore | None = None) -> tuple[ShiftNotes, Wall]:
     wall = Wall(now)
-    return ShiftNotes(store if store is not None else both.store(NoteStore, PgNoteStore), now_ms=wall), wall
+    return ShiftNotes(store if store is not None else both.store(NoteStore, PgNoteStore, lent=True), now_ms=wall), wall
 
 
 def hub(now: int = at(16)) -> tuple[TestClient, Wall]:

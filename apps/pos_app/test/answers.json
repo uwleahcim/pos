@@ -1,16 +1,44 @@
 {
  "calls": {
+  "DELETE /admin/staff/{staff_id}/face": "Forgotten",
+  "DELETE /admin/staff/{staff_id}/tag": "Forgotten",
+  "DELETE /hub/keys/{name}": "HubKeysNow",
+  "DELETE /hub/online/accounts/{account}": "HubKeysNow",
+  "DELETE /hub/staff/{staff_id}": "StaffListNow",
+  "DELETE /hub/texts/way": "HubKeysNow",
+  "DELETE /notes/{note_id}": "NoteTakenDown",
+  "DELETE /push/devices/{token}": "PushRemoved",
+  "DELETE /settings/floor_plan": "FloorPlanKept",
+  "DELETE /timeclock/shifts/{shift_id}": "ClockShift",
+  "GET /admin/menu": "MenuRead",
+  "GET /admin/menu/audit": "MenuAudit",
+  "GET /admin/staff": "StaffEnrollment",
   "GET /contests": "MyContests",
   "GET /customers/lookup": "CustomerCard",
   "GET /customers/tags": "CustomerTags",
   "GET /deliveries/runs": "Runs",
+  "GET /devices": "DevicesHeard",
+  "GET /faces/status": "FacesNow",
   "GET /floor": "Floor",
   "GET /guest-display": "GuestDisplay",
   "GET /guest-display/displays": "Displays",
+  "GET /health": "Health",
+  "GET /hub/keys": "HubKeysNow",
+  "GET /hub/staff": "StaffListNow",
   "GET /kitchen/pass": "KitchenPass",
   "GET /kitchen/screen": "KitchenScreen",
+  "GET /logbook": "Logbook",
   "GET /menu": "Menus",
+  "GET /menu/86": "EightySixBoard",
+  "GET /menu/allergens": "AllergensListed",
+  "GET /menu/items": "DishesOnMenu",
   "GET /menu/items/{item_id}": "Dish",
+  "GET /menu/revision": "MenuRevision",
+  "GET /menu/search": "MenuHits",
+  "GET /messages": "TextsSent",
+  "GET /notes": "NotesUp",
+  "GET /notes/board": "NotesBoard",
+  "GET /ops": "OpsSince",
   "GET /orders": "Orders",
   "GET /orders/ahead": "OrdersAhead",
   "GET /orders/ahead/prep": "PrepList",
@@ -23,6 +51,12 @@
   "GET /orders/{order_id}/points": "Spendable",
   "GET /orders/{order_id}/seated": "Seated",
   "GET /orders/{order_id}/tags": "TableTags",
+  "GET /phones/answered": "CallsAnswered",
+  "GET /phones/calls/{call_id}": "CallStanding",
+  "GET /phones/extensions": "PbxExtensions",
+  "GET /phones/recordings": "RecordingsStanding",
+  "GET /phones/status": "PbxLink",
+  "GET /push/status": "PushStatus",
   "GET /reports/adjustments": "Adjustments",
   "GET /reports/contests/{contest_id}": "ContestBoard",
   "GET /reports/day": "DayReport",
@@ -40,29 +74,306 @@
   "GET /reports/suggestions": "SuggestionsTaken",
   "GET /reports/today": "Today",
   "GET /reports/waste": "WasteReport",
+  "GET /reservations": "DayBook",
+  "GET /reservations/caller": "CallerBookings",
+  "GET /screens": "ScreensNow",
+  "GET /screens/me": "ScreenStanding",
+  "GET /screens/rule": "ScreensRuleKept",
+  "GET /screens/tls": "TlsNow",
+  "GET /settings/address_list": "AddressListKept",
+  "GET /settings/bag": "BagKept",
+  "GET /settings/bill": "BillKept",
+  "GET /settings/contests": "ContestsKept",
+  "GET /settings/coursing": "CoursingKept",
+  "GET /settings/delivery_fee": "DeliveryFeeKept",
+  "GET /settings/desk_phones": "DeskPhonesKept",
+  "GET /settings/drive_lookups": "DriveLookupsKept",
+  "GET /settings/faces": "FacesKept",
+  "GET /settings/floor_plan": "FloorPlanKept",
   "GET /settings/food_cost": "FoodCostKept",
+  "GET /settings/guest_display": "GuestDisplayKept",
+  "GET /settings/kitchen_notes": "KitchenNotesKept",
+  "GET /settings/kitchen_screens": "KitchenScreensKept",
+  "GET /settings/live_drive": "LiveDriveKept",
+  "GET /settings/pin_entry": "PinEntryKept",
+  "GET /settings/points": "PointsKept",
+  "GET /settings/powers": "PowersKept",
+  "GET /settings/presence": "PresenceKept",
+  "GET /settings/print_layouts": "PrintLayoutsKept",
+  "GET /settings/printers": "PrintersKept",
+  "GET /settings/quotes": "QuotesKept",
+  "GET /settings/restaurant": "RestaurantKept",
+  "GET /settings/seats": "SeatsKept",
+  "GET /settings/shipday": "ShipdayKept",
+  "GET /settings/table_timers": "TableTimers",
+  "GET /settings/text_previews": "TextPreviewsKept",
+  "GET /settings/ticket_skips": "TicketSkipsKept",
+  "GET /settings/tickets": "TicketsKept",
+  "GET /settings/time_clock": "TimeClockKept",
+  "GET /settings/voids": "VoidsKept",
+  "GET /settings/waste": "WasteReasonsKept",
   "GET /shipday": "ShipdayDeliveries",
+  "GET /staff": "Roster",
+  "GET /staff/{staff_id}/preferences": "PreferencesOf",
+  "GET /texts": "TextThreads",
+  "GET /texts/card/{text_id}/{n}": "TextCard",
+  "GET /texts/link/{text_id}/{n}": "TextLink",
+  "GET /texts/unread": "TextsUnread",
+  "GET /texts/with/{number}": "TextsWith",
+  "GET /timeclock/report": "ClockReport",
+  "GET /waitlist": "Tonight",
+  "GET /waitlist/suggest": "WaitSuggestions",
+  "GET /waste": "WasteDay",
+  "POST /admin/menu/changes": "MenuSaved",
+  "POST /admin/menu/workbook": "WorkbookRead",
+  "POST /admin/session": "BackOfficeSession",
+  "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
+  "POST /approvals": "Approval",
   "POST /customers/match": "NumbersMatched",
   "POST /floor/turn": "TurnSaid",
   "POST /guest-display/showing": "ShowingSaid",
   "POST /guest-display/tip": "TipTapped",
+  "POST /hub/online/accounts": "OnlineAccountAdded",
+  "POST /hub/online/push/try": "WayInTried",
+  "POST /hub/shipday/try": "ShipdayTried",
+  "POST /hub/staff": "StaffAdded",
+  "POST /hub/texts/try": "TextTried",
+  "POST /hub/texts/way": "HubKeysNow",
+  "POST /hub/texts/way/try": "TextsWayTried",
+  "POST /logbook": "LogEntry",
+  "POST /logbook/{entry_id}/strike": "LogEntry",
+  "POST /menu/86": "EightySixBoard",
+  "POST /menu/price": "Priced",
+  "POST /notes": "Note",
+  "POST /notes/seen": "NotesUp",
   "POST /orders/{order_id}/ops": "Appended",
   "POST /orders/{order_id}/payer": "Seated",
+  "POST /push/test": "PushTried",
   "POST /reports/guests/payers/{order_id}": "GuestsCheck",
   "POST /reports/guests/{phone}/points": "GuestClosely",
+  "POST /reservations": "BookingChanged",
+  "POST /reservations/{booking_id}/arrived": "BookingChanged",
+  "POST /reservations/{booking_id}/back": "BookingChanged",
+  "POST /reservations/{booking_id}/cancel": "BookingChanged",
+  "POST /reservations/{booking_id}/seat": "BookingChanged",
+  "POST /screens/enroll": "ScreenEnrolled",
+  "POST /screens/{screen_id}/revoke": "ScreenRow",
+  "POST /settings/address_list/try": "AddressListTried",
   "POST /shipday/ask": "ShipdayAsked",
   "POST /shipday/orders/{order_id}/driver": "ShipdayDone",
   "POST /shipday/orders/{order_id}/driver/back": "ShipdayDone",
   "POST /shipday/orders/{order_id}/ready": "ShipdayReadied",
   "POST /shipday/orders/{order_id}/status": "ShipdayDone",
   "POST /shipday/send": "ShipdaySend",
+  "POST /signin": "SignedIn",
+  "POST /signin/face": "FaceSeen",
+  "POST /texts/with/{number}": "CustomerText",
+  "POST /texts/with/{number}/read": "TextThread",
+  "POST /timeclock/punch": "ClockStanding",
+  "POST /timeclock/shifts": "ClockShift",
+  "POST /waitlist": "PartyChanged",
+  "POST /waitlist/{party_id}/back": "PartyChanged",
+  "POST /waitlist/{party_id}/called": "PartyChanged",
+  "POST /waitlist/{party_id}/left": "PartyChanged",
+  "POST /waitlist/{party_id}/seat": "PartyChanged",
+  "POST /waste": "WasteEntry",
+  "POST /waste/{entry_id}/strike": "WasteEntry",
+  "PUT /admin/staff/{staff_id}/tag": "TagSet",
   "PUT /customers/{phone}": "CustomerNote",
+  "PUT /hub/keys/{name}": "HubKeysNow",
+  "PUT /hub/online/accounts/{account}": "HubKeysNow",
+  "PUT /hub/online/push/address": "HubKeysNow",
+  "PUT /hub/staff/{staff_id}": "StaffListNow",
+  "PUT /notes/{note_id}": "Note",
+  "PUT /push/devices": "PushRegistered",
   "PUT /reports/guests/{phone}": "GuestKept",
+  "PUT /reservations/{booking_id}": "BookingChanged",
+  "PUT /screens/rule": "ScreensRuleKept",
+  "PUT /settings/address_list": "AddressListKept",
+  "PUT /settings/bag": "BagKept",
+  "PUT /settings/bill": "BillKept",
+  "PUT /settings/contests": "ContestsKept",
+  "PUT /settings/coursing": "CoursingKept",
+  "PUT /settings/delivery_fee": "DeliveryFeeKept",
+  "PUT /settings/desk_phones": "DeskPhonesKept",
+  "PUT /settings/drive_lookups": "DriveLookupsKept",
+  "PUT /settings/faces": "FacesKept",
+  "PUT /settings/floor_plan": "FloorPlanKept",
   "PUT /settings/food_cost": "FoodCostKept",
   "PUT /settings/food_cost/category": "FoodCostKept",
-  "PUT /settings/food_cost/dish": "FoodCostKept"
+  "PUT /settings/food_cost/dish": "FoodCostKept",
+  "PUT /settings/guest_display": "GuestDisplayKept",
+  "PUT /settings/kitchen_notes": "KitchenNotesKept",
+  "PUT /settings/kitchen_screens": "KitchenScreensKept",
+  "PUT /settings/live_drive": "LiveDriveKept",
+  "PUT /settings/pin_entry": "PinEntryKept",
+  "PUT /settings/points": "PointsKept",
+  "PUT /settings/powers": "PowersKept",
+  "PUT /settings/presence": "PresenceKept",
+  "PUT /settings/print_layouts": "PrintLayoutsKept",
+  "PUT /settings/printers": "PrintersKept",
+  "PUT /settings/quotes": "QuotesKept",
+  "PUT /settings/restaurant": "RestaurantKept",
+  "PUT /settings/rush": "QuotesKept",
+  "PUT /settings/seats": "SeatsKept",
+  "PUT /settings/shipday": "ShipdayKept",
+  "PUT /settings/table_timers": "TableTimers",
+  "PUT /settings/text_previews": "TextPreviewsKept",
+  "PUT /settings/ticket_skips": "TicketSkipsKept",
+  "PUT /settings/tickets": "TicketsKept",
+  "PUT /settings/time_clock": "TimeClockKept",
+  "PUT /settings/voids": "VoidsKept",
+  "PUT /settings/waste": "WasteReasonsKept",
+  "PUT /staff/{staff_id}/preferences": "PreferencesOf",
+  "PUT /timeclock/shifts/{shift_id}": "ClockShift",
+  "PUT /waitlist/{party_id}": "PartyChanged"
  },
  "schemas": {
+  "AddressListKept": {
+   "properties": {
+    "asks": {
+     "type": "boolean"
+    },
+    "azure": {
+     "type": "boolean"
+    },
+    "credit": {
+     "type": "string"
+    },
+    "google": {
+     "type": "boolean"
+    },
+    "mapbox": {
+     "type": "boolean"
+    },
+    "near_miles": {
+     "type": "number"
+    },
+    "order": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "origin_set": {
+     "type": "boolean"
+    },
+    "service": {
+     "type": "boolean"
+    },
+    "services": {
+     "items": {
+      "$ref": "#/components/schemas/AddressService"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "google",
+    "mapbox",
+    "azure",
+    "near_miles",
+    "order",
+    "origin_set",
+    "service",
+    "asks",
+    "credit",
+    "services"
+   ],
+   "type": "object"
+  },
+  "AddressListTried": {
+   "properties": {
+    "found": {
+     "type": "integer"
+    },
+    "left": {
+     "type": "integer"
+    },
+    "message": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "found",
+    "reason",
+    "message",
+    "service",
+    "left"
+   ],
+   "type": "object"
+  },
+  "AddressService": {
+   "properties": {
+    "asks": {
+     "type": "boolean"
+    },
+    "credit": {
+     "type": "string"
+    },
+    "key": {
+     "type": "boolean"
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "monthly_most": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "resting": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    },
+    "used_up": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "credit",
+    "on",
+    "key",
+    "asks",
+    "left",
+    "monthly_most",
+    "used_up",
+    "resting"
+   ],
+   "type": "object"
+  },
   "AdjustedCharge": {
    "properties": {
     "amount": {
@@ -682,6 +993,74 @@
    ],
    "type": "object"
   },
+  "AllergenNamed": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name"
+   ],
+   "type": "object"
+  },
+  "AllergensListed": {
+   "properties": {
+    "allergens": {
+     "items": {
+      "$ref": "#/components/schemas/AllergenNamed"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "allergens"
+   ],
+   "type": "object"
+  },
+  "AnsweredCall": {
+   "properties": {
+    "age_ms": {
+     "type": "integer"
+    },
+    "at": {
+     "type": "integer"
+    },
+    "dialed": {
+     "type": "string"
+    },
+    "extension": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    },
+    "seq": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "extension",
+    "number",
+    "name",
+    "dialed",
+    "at",
+    "seq",
+    "age_ms"
+   ],
+   "type": "object"
+  },
   "Appended": {
    "properties": {
     "accepted": {
@@ -721,6 +1100,33 @@
    ],
    "type": "object"
   },
+  "Approval": {
+   "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "approval",
+    "staff_id",
+    "name",
+    "role",
+    "expires"
+   ],
+   "type": "object"
+  },
   "Approver": {
    "properties": {
     "name": {
@@ -733,6 +1139,40 @@
    "required": [
     "staff_id",
     "name"
+   ],
+   "type": "object"
+  },
+  "BackOfficeSession": {
+   "properties": {
+    "expires": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "powers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token",
+    "staff_id",
+    "name",
+    "role",
+    "expires",
+    "powers"
    ],
    "type": "object"
   },
@@ -766,6 +1206,578 @@
     "id",
     "name",
     "qty"
+   ],
+   "type": "object"
+  },
+  "BagKept": {
+   "properties": {
+    "choices": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "question": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "enabled",
+    "question",
+    "choices"
+   ],
+   "type": "object"
+  },
+  "BillKept": {
+   "properties": {
+    "footer": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "header": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterNamed"
+     },
+     "type": "array"
+    },
+    "prints_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "usual": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "printer",
+    "header",
+    "footer",
+    "printers",
+    "prints_at",
+    "usual"
+   ],
+   "type": "object"
+  },
+  "BookAhead": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "parties": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "parties",
+    "guests"
+   ],
+   "type": "object"
+  },
+  "BookCounts": {
+   "properties": {
+    "booked": {
+     "type": "integer"
+    },
+    "cancelled": {
+     "type": "integer"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "no_show": {
+     "type": "integer"
+    },
+    "seated": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "booked",
+    "guests",
+    "seated",
+    "cancelled",
+    "no_show"
+   ],
+   "type": "object"
+  },
+  "Booking": {
+   "properties": {
+    "arrived_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "back_due": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "clash": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/BookingClash"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "ended_by": {
+     "type": "string"
+    },
+    "ended_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "first_due": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "late_ms": {
+     "type": "integer"
+    },
+    "made_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "online": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "seated_label": {
+     "type": "string"
+    },
+    "seated_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seated_table": {
+     "type": "string"
+    },
+    "size": {
+     "type": "integer"
+    },
+    "soon_ms": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "table_label": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "time": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "size",
+    "phone",
+    "note",
+    "at_ms",
+    "day",
+    "time",
+    "table",
+    "table_label",
+    "made_ms",
+    "by",
+    "online",
+    "status",
+    "soon_ms",
+    "late_ms",
+    "arrived_ms",
+    "seated_ms",
+    "seated_table",
+    "seated_label",
+    "order_id",
+    "ended_ms",
+    "ended_by",
+    "tags",
+    "clash"
+   ],
+   "type": "object"
+  },
+  "BookingChanged": {
+   "properties": {
+    "ahead": {
+     "items": {
+      "$ref": "#/components/schemas/BookAhead"
+     },
+     "type": "array"
+    },
+    "booked": {
+     "items": {
+      "$ref": "#/components/schemas/Booking"
+     },
+     "type": "array"
+    },
+    "booking": {
+     "$ref": "#/components/schemas/Booking"
+    },
+    "counts": {
+     "$ref": "#/components/schemas/BookCounts"
+    },
+    "day": {
+     "type": "string"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/Booking"
+     },
+     "type": "array"
+    },
+    "hold_minutes": {
+     "type": "integer"
+    },
+    "most_ahead_days": {
+     "type": "integer"
+    },
+    "most_guests": {
+     "type": "integer"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "today": {
+     "type": "string"
+    },
+    "whys": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "day",
+    "today",
+    "booked",
+    "earlier",
+    "counts",
+    "ahead",
+    "whys",
+    "hold_minutes",
+    "most_guests",
+    "most_ahead_days",
+    "name_max",
+    "note_max",
+    "booking"
+   ],
+   "type": "object"
+  },
+  "BookingClash": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "CallStanding": {
+   "properties": {
+    "answered": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "call": {
+     "type": "string"
+    },
+    "dialed": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "call",
+    "state",
+    "answered",
+    "number",
+    "name",
+    "dialed"
+   ],
+   "type": "object"
+  },
+  "CallerBooking": {
+   "properties": {
+    "arrived_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "ended_by": {
+     "type": "string"
+    },
+    "ended_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "late_ms": {
+     "type": "integer"
+    },
+    "made_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "online": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "seated_label": {
+     "type": "string"
+    },
+    "seated_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seated_table": {
+     "type": "string"
+    },
+    "size": {
+     "type": "integer"
+    },
+    "soon_ms": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "table_label": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "time": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "size",
+    "phone",
+    "note",
+    "at_ms",
+    "day",
+    "time",
+    "table",
+    "table_label",
+    "made_ms",
+    "by",
+    "online",
+    "status",
+    "soon_ms",
+    "late_ms",
+    "arrived_ms",
+    "seated_ms",
+    "seated_table",
+    "seated_label",
+    "order_id",
+    "ended_ms",
+    "ended_by",
+    "tags"
+   ],
+   "type": "object"
+  },
+  "CallerBookings": {
+   "properties": {
+    "booked": {
+     "items": {
+      "$ref": "#/components/schemas/CallerBooking"
+     },
+     "type": "array"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "today": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "phone",
+    "today",
+    "booked"
+   ],
+   "type": "object"
+  },
+  "CallsAnswered": {
+   "properties": {
+    "calls": {
+     "items": {
+      "$ref": "#/components/schemas/AnsweredCall"
+     },
+     "type": "array"
+    },
+    "cursor": {
+     "type": "integer"
+    },
+    "device": {
+     "type": "string"
+    },
+    "linked": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "device",
+    "linked",
+    "calls",
+    "cursor"
    ],
    "type": "object"
   },
@@ -867,6 +1879,21 @@
     "channel",
     "total",
     "items"
+   ],
+   "type": "object"
+  },
+  "CardPhone": {
+   "properties": {
+    "label": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "number",
+    "label"
    ],
    "type": "object"
   },
@@ -1406,6 +2433,341 @@
    ],
    "type": "object"
   },
+  "ClockPerson": {
+   "properties": {
+    "break_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "open": {
+     "type": "integer"
+    },
+    "role": {
+     "type": "string"
+    },
+    "shifts": {
+     "type": "integer"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "unended": {
+     "type": "integer"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "worked_ms",
+    "break_ms",
+    "shifts",
+    "unended",
+    "open"
+   ],
+   "type": "object"
+  },
+  "ClockReport": {
+   "properties": {
+    "break_ms": {
+     "type": "integer"
+    },
+    "breaks_paid": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "on_now": {
+     "items": {
+      "$ref": "#/components/schemas/ClockShift"
+     },
+     "type": "array"
+    },
+    "people": {
+     "items": {
+      "$ref": "#/components/schemas/ClockPerson"
+     },
+     "type": "array"
+    },
+    "shifts": {
+     "items": {
+      "$ref": "#/components/schemas/ShiftWithLog"
+     },
+     "type": "array"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "unended": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    },
+    "week_starts": {
+     "type": "string"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "since_ms",
+    "until_ms",
+    "now_ms",
+    "breaks_paid",
+    "on_now",
+    "people",
+    "worked_ms",
+    "break_ms",
+    "unended",
+    "shifts",
+    "enabled",
+    "week_starts"
+   ],
+   "type": "object"
+  },
+  "ClockShift": {
+   "properties": {
+    "break_ms": {
+     "type": "integer"
+    },
+    "breaks": {
+     "items": {
+      "$ref": "#/components/schemas/ShiftBreak"
+     },
+     "type": "array"
+    },
+    "closed_by": {
+     "type": "string"
+    },
+    "edited": {
+     "type": "boolean"
+    },
+    "in_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "out_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "removed": {
+     "type": "boolean"
+    },
+    "role": {
+     "type": "string"
+    },
+    "shift_id": {
+     "type": "string"
+    },
+    "span_ms": {
+     "type": "integer"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "unended": {
+     "type": "boolean"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "in_ms",
+    "out_ms",
+    "breaks",
+    "shift_id",
+    "staff_id",
+    "name",
+    "role",
+    "state",
+    "closed_by",
+    "edited",
+    "removed",
+    "unended",
+    "span_ms",
+    "break_ms",
+    "worked_ms"
+   ],
+   "type": "object"
+  },
+  "ClockStanding": {
+   "properties": {
+    "breaks_paid": {
+     "type": "boolean"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "punched": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "shift": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ClockShift"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "staff": {
+     "$ref": "#/components/schemas/SignedIn"
+    },
+    "state": {
+     "type": "string"
+    },
+    "unended": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ClockShift"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "staff",
+    "breaks_paid",
+    "state",
+    "since_ms",
+    "now_ms",
+    "shift",
+    "unended",
+    "punched"
+   ],
+   "type": "object"
+  },
+  "ContestAbout": {
+   "properties": {
+    "board": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counts": {
+     "type": "string"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "set_by": {
+     "type": "string"
+    },
+    "set_ms": {
+     "type": "integer"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "state": {
+     "type": "string"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "note",
+    "counts",
+    "item",
+    "category",
+    "what",
+    "first",
+    "last",
+    "roles",
+    "board",
+    "set_by",
+    "set_ms",
+    "state",
+    "shown",
+    "days"
+   ],
+   "type": "object"
+  },
   "ContestBoard": {
    "properties": {
     "board": {
@@ -1528,6 +2890,52 @@
    ],
    "type": "object"
   },
+  "ContestCategory": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "menu"
+   ],
+   "type": "object"
+  },
+  "ContestLimits": {
+   "properties": {
+    "contests": {
+     "type": "integer"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "integer"
+    },
+    "shown_days": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "contests",
+    "name",
+    "note",
+    "days",
+    "shown_days"
+   ],
+   "type": "object"
+  },
   "ContestRow": {
    "properties": {
     "amount": {
@@ -1583,6 +2991,49 @@
    ],
    "type": "object"
   },
+  "ContestsKept": {
+   "properties": {
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/ContestCategory"
+     },
+     "type": "array"
+    },
+    "contests": {
+     "items": {
+      "$ref": "#/components/schemas/ContestAbout"
+     },
+     "type": "array"
+    },
+    "limits": {
+     "$ref": "#/components/schemas/ContestLimits"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "standard_roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "today": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "contests",
+    "today",
+    "roles",
+    "standard_roles",
+    "categories",
+    "limits"
+   ],
+   "type": "object"
+  },
   "CostOfSold": {
    "properties": {
     "cost": {
@@ -1617,6 +3068,35 @@
     "costed_amount",
     "left",
     "cost_percent"
+   ],
+   "type": "object"
+  },
+  "CoursingKept": {
+   "properties": {
+    "courses": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    },
+    "default": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "default",
+    "courses"
    ],
    "type": "object"
   },
@@ -1757,6 +3237,153 @@
    "required": [
     "phone",
     "tags"
+   ],
+   "type": "object"
+  },
+  "CustomerText": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "body": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "channel": {
+     "type": "string"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "inbound": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "links": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "pictures": {
+     "items": {
+      "$ref": "#/components/schemas/TextFile"
+     },
+     "type": "array"
+    },
+    "pictures_n": {
+     "type": "integer"
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "phone",
+    "inbound",
+    "body",
+    "at_ms",
+    "state",
+    "channel",
+    "pictures",
+    "pictures_n",
+    "links",
+    "code",
+    "said",
+    "kind",
+    "order_id",
+    "by"
+   ],
+   "type": "object"
+  },
+  "DayBook": {
+   "properties": {
+    "ahead": {
+     "items": {
+      "$ref": "#/components/schemas/BookAhead"
+     },
+     "type": "array"
+    },
+    "booked": {
+     "items": {
+      "$ref": "#/components/schemas/Booking"
+     },
+     "type": "array"
+    },
+    "counts": {
+     "$ref": "#/components/schemas/BookCounts"
+    },
+    "day": {
+     "type": "string"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/Booking"
+     },
+     "type": "array"
+    },
+    "hold_minutes": {
+     "type": "integer"
+    },
+    "most_ahead_days": {
+     "type": "integer"
+    },
+    "most_guests": {
+     "type": "integer"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "today": {
+     "type": "string"
+    },
+    "whys": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "day",
+    "today",
+    "booked",
+    "earlier",
+    "counts",
+    "ahead",
+    "whys",
+    "hold_minutes",
+    "most_guests",
+    "most_ahead_days",
+    "name_max",
+    "note_max"
    ],
    "type": "object"
   },
@@ -2397,6 +4024,1201 @@
    ],
    "type": "object"
   },
+  "DefAllergen": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "is_major": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "is_major",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefAllergenDecl": {
+   "properties": {
+    "allergen": {
+     "type": "string"
+    },
+    "level": {
+     "type": "string"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "verified": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "allergen",
+    "level",
+    "verified",
+    "source"
+   ],
+   "type": "object"
+  },
+  "DefAllergenOverride": {
+   "properties": {
+    "allergen": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "level": {
+     "type": "string"
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "set_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "owner_kind",
+    "owner",
+    "allergen",
+    "level",
+    "reason",
+    "set_by"
+   ],
+   "type": "object"
+  },
+  "DefAttachment": {
+   "properties": {
+    "excluded": {
+     "type": "boolean"
+    },
+    "group": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "overrides": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "owner_kind",
+    "owner",
+    "group",
+    "overrides",
+    "excluded",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefCategory": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prep_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "parent",
+    "tax_class",
+    "station",
+    "prep_minutes",
+    "sort",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefComponent": {
+   "properties": {
+    "defaults": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "locked": {
+     "type": "boolean"
+    },
+    "optional": {
+     "type": "boolean"
+    },
+    "qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "role": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "scales": {
+     "type": "boolean"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "unit": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "ref",
+    "qty",
+    "unit",
+    "role",
+    "optional",
+    "scales",
+    "sort",
+    "defaults",
+    "locked"
+   ],
+   "type": "object"
+  },
+  "DefComponentOverride": {
+   "properties": {
+    "ingredient": {
+     "type": "string"
+    },
+    "qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "unit": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "role",
+    "ingredient",
+    "qty",
+    "unit"
+   ],
+   "type": "object"
+  },
+  "DefEffect": {
+   "properties": {
+    "factor": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ingredient": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "op": {
+     "type": "string"
+    },
+    "qty": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "role": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "op",
+    "ingredient",
+    "role",
+    "qty",
+    "unit",
+    "factor"
+   ],
+   "type": "object"
+  },
+  "DefEntry": {
+   "properties": {
+    "availability": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "display": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "featured": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price_overrides": {
+     "additionalProperties": {
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "section": {
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "variants": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visible": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "menu",
+    "section",
+    "item",
+    "number",
+    "variants",
+    "price_overrides",
+    "availability",
+    "visible",
+    "featured",
+    "display",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefGroup": {
+   "properties": {
+    "allow_duplicates": {
+     "type": "boolean"
+    },
+    "allow_quantity": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "display": {
+     "type": "string"
+    },
+    "free_count": {
+     "type": "integer"
+    },
+    "hidden_at": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "string"
+    },
+    "max_select": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "min_select": {
+     "type": "integer"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "source_category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "word_factors": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "min_select",
+    "max_select",
+    "free_count",
+    "allow_quantity",
+    "allow_duplicates",
+    "display",
+    "sort",
+    "source_category",
+    "hidden_at",
+    "word_factors"
+   ],
+   "type": "object"
+  },
+  "DefIngredient": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "allergens": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergenDecl"
+     },
+     "type": "array"
+    },
+    "allergens_reviewed_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "base_unit": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost_per_base_unit": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "critical": {
+     "type": "boolean"
+    },
+    "dietary_tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "each_grams": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "grams_per_ml": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "track_stock": {
+     "type": "boolean"
+    },
+    "yield_pct": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "kind",
+    "base_unit",
+    "category",
+    "each_grams",
+    "grams_per_ml",
+    "yield_pct",
+    "cost_per_base_unit",
+    "dietary_tags",
+    "allergens",
+    "allergens_reviewed_at",
+    "track_stock",
+    "critical",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefItem": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "aliases": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "attrs": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "category": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "description": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "key": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "prep_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "category",
+    "names",
+    "kind",
+    "aliases",
+    "description",
+    "tax_class",
+    "station",
+    "prep_minutes",
+    "tags",
+    "attrs",
+    "active",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefMenu": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "channels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "code": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "priority": {
+     "type": "integer"
+    },
+    "schedule": {
+     "additionalProperties": true,
+     "type": "object"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "channels",
+    "schedule",
+    "priority",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefOption": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "child_groups": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "effects": {
+     "items": {
+      "$ref": "#/components/schemas/DefEffect"
+     },
+     "type": "array"
+    },
+    "group": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_default": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "kitchen_label": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "linked_variant": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_qty": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "price_mode": {
+     "type": "string"
+    },
+    "routes_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "group",
+    "code",
+    "names",
+    "kitchen_label",
+    "price_mode",
+    "price",
+    "is_default",
+    "max_qty",
+    "effects",
+    "linked_variant",
+    "child_groups",
+    "station",
+    "routes_to",
+    "sort",
+    "active",
+    "cost"
+   ],
+   "type": "object"
+  },
+  "DefRecipe": {
+   "properties": {
+    "components": {
+     "items": {
+      "$ref": "#/components/schemas/DefComponent"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_current": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    },
+    "yield_qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "yield_unit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "owner_kind",
+    "owner",
+    "version",
+    "components",
+    "yield_qty",
+    "yield_unit",
+    "notes",
+    "is_current"
+   ],
+   "type": "object"
+  },
+  "DefSection": {
+   "properties": {
+    "display": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "menu",
+    "names",
+    "parent",
+    "display",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "cross_contact": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "printers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "printers",
+    "cross_contact"
+   ],
+   "type": "object"
+  },
+  "DefUnit": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "dimension": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "to_base": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "dimension",
+    "to_base"
+   ],
+   "type": "object"
+  },
+  "DefVariant": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "base_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "component_overrides": {
+     "items": {
+      "$ref": "#/components/schemas/DefComponentOverride"
+     },
+     "type": "array"
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "plu": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recipe_scale": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "item",
+    "code",
+    "names",
+    "base_price",
+    "recipe_scale",
+    "component_overrides",
+    "plu",
+    "sort",
+    "active",
+    "cost"
+   ],
+   "type": "object"
+  },
+  "DefWord": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "factor": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "factor"
+   ],
+   "type": "object"
+  },
   "DeliveryFee": {
    "properties": {
     "amount": {
@@ -2433,6 +5255,117 @@
    "required": [
     "up_to",
     "amount"
+   ],
+   "type": "object"
+  },
+  "DeliveryFeeKept": {
+   "properties": {
+    "bands": {
+     "items": {
+      "$ref": "#/components/schemas/FeeBandPrice"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "custom": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "lookup": {
+     "type": "boolean"
+    },
+    "maps": {
+     "type": "boolean"
+    },
+    "origin": {
+     "type": "string"
+    },
+    "services": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "taxed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "by",
+    "bands",
+    "taxed",
+    "origin",
+    "custom",
+    "maps",
+    "lookup",
+    "services",
+    "live"
+   ],
+   "type": "object"
+  },
+  "DeskPhoneLink": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "extension": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "extension",
+    "device"
+   ],
+   "type": "object"
+  },
+  "DeskPhonesKept": {
+   "properties": {
+    "links": {
+     "items": {
+      "$ref": "#/components/schemas/DeskPhoneLink"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "links"
+   ],
+   "type": "object"
+  },
+  "DeviceHeard": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "device",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "DevicesHeard": {
+   "properties": {
+    "devices": {
+     "items": {
+      "$ref": "#/components/schemas/DeviceHeard"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "devices"
    ],
    "type": "object"
   },
@@ -2551,6 +5484,75 @@
     "allow_quantity",
     "options",
     "words"
+   ],
+   "type": "object"
+  },
+  "DishOnMenu": {
+   "properties": {
+    "asks_name": {
+     "type": "boolean"
+    },
+    "asks_price": {
+     "type": "boolean"
+    },
+    "entry_id": {
+     "type": "string"
+    },
+    "groups": {
+     "items": {
+      "$ref": "#/components/schemas/DishGroup"
+     },
+     "type": "array"
+    },
+    "item": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "second_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "variants": {
+     "items": {
+      "$ref": "#/components/schemas/MenuVariant"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "item",
+    "name",
+    "kind",
+    "variants",
+    "groups",
+    "tax_class",
+    "station",
+    "second_name",
+    "entry_id"
    ],
    "type": "object"
   },
@@ -2765,6 +5767,24 @@
    ],
    "type": "object"
   },
+  "DishesOnMenu": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/DishOnMenu"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "revision",
+    "items"
+   ],
+   "type": "object"
+  },
   "DishesSold": {
    "properties": {
     "aim_percent": {
@@ -2846,6 +5866,21 @@
    },
    "required": [
     "displays"
+   ],
+   "type": "object"
+  },
+  "DriveLookupsKept": {
+   "properties": {
+    "distance": {
+     "$ref": "#/components/schemas/MapServices"
+    },
+    "traffic": {
+     "$ref": "#/components/schemas/MapServices"
+    }
+   },
+   "required": [
+    "distance",
+    "traffic"
    ],
    "type": "object"
   },
@@ -3032,6 +6067,73 @@
    ],
    "type": "object"
   },
+  "EightySixBoard": {
+   "properties": {
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/EightySixed"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "items"
+   ],
+   "type": "object"
+  },
+  "EightySixed": {
+   "properties": {
+    "by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "target_id": {
+     "type": "string"
+    },
+    "total": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "until": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "target_id",
+    "name",
+    "status",
+    "by"
+   ],
+   "type": "object"
+  },
   "ExemptCheck": {
    "properties": {
     "approved_by": {
@@ -3154,6 +6256,185 @@
    ],
    "type": "object"
   },
+  "FaceEnrolled": {
+   "properties": {
+    "samples": {
+     "type": "integer"
+    },
+    "stale": {
+     "type": "integer"
+    },
+    "updated_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "samples",
+    "updated_at",
+    "stale"
+   ],
+   "type": "object"
+  },
+  "FaceSample": {
+   "properties": {
+    "accepted": {
+     "type": "boolean"
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "looks_like": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "wanted": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "accepted",
+    "reason",
+    "samples",
+    "wanted",
+    "done",
+    "looks_like"
+   ],
+   "type": "object"
+  },
+  "FaceSeen": {
+   "properties": {
+    "candidate": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "face": {
+     "type": "boolean"
+    },
+    "present": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "score": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "signed_in": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SignedIn"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "face",
+    "reason",
+    "candidate",
+    "score",
+    "present",
+    "signed_in"
+   ],
+   "type": "object"
+  },
+  "FacesKept": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
+  "FacesNow": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "enrolled": {
+     "type": "integer"
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "ready",
+    "active",
+    "enrolled",
+    "model",
+    "error"
+   ],
+   "type": "object"
+  },
   "FeeBand": {
    "properties": {
     "by": {
@@ -3180,6 +6461,23 @@
    "required": [
     "by",
     "up_to"
+   ],
+   "type": "object"
+  },
+  "FeeBandPrice": {
+   "properties": {
+    "fee": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "up_to": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "up_to",
+    "fee"
    ],
    "type": "object"
   },
@@ -3301,6 +6599,61 @@
    "required": [
     "id",
     "name"
+   ],
+   "type": "object"
+  },
+  "FloorPlanKept": {
+   "properties": {
+    "booked": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "busy": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited": {
+     "type": "boolean"
+    },
+    "height": {
+     "type": "number"
+    },
+    "rooms": {
+     "items": {
+      "$ref": "#/components/schemas/FloorRoom"
+     },
+     "type": "array"
+    },
+    "saved_ms": {
+     "type": "integer"
+    },
+    "tables": {
+     "items": {
+      "$ref": "#/components/schemas/FloorTable"
+     },
+     "type": "array"
+    },
+    "width": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "width",
+    "height",
+    "rooms",
+    "tables",
+    "edited",
+    "by",
+    "saved_ms",
+    "busy",
+    "booked"
    ],
    "type": "object"
   },
@@ -3473,6 +6826,21 @@
    "required": [
     "weeks",
     "now_ms"
+   ],
+   "type": "object"
+  },
+  "Forgotten": {
+   "properties": {
+    "removed": {
+     "type": "integer"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "removed"
    ],
    "type": "object"
   },
@@ -3836,6 +7204,56 @@
     "order",
     "guest",
     "left"
+   ],
+   "type": "object"
+  },
+  "GuestDisplayKept": {
+   "properties": {
+    "devices": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/TipRules"
+     },
+     "type": "object"
+    },
+    "no_tip": {
+     "type": "boolean"
+    },
+    "small_amounts": {
+     "items": {
+      "pattern": "^-?\\d+\\.\\d\\d$",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "small_under": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "tip_tap": {
+     "type": "boolean"
+    },
+    "tips": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "tips",
+    "tip_percents",
+    "tip_base",
+    "tip_tap",
+    "no_tip",
+    "small_under",
+    "small_amounts",
+    "devices"
    ],
    "type": "object"
   },
@@ -4516,6 +7934,36 @@
    ],
    "type": "object"
   },
+  "Health": {
+   "properties": {
+    "cursor": {
+     "type": "integer"
+    },
+    "node": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "schema": {
+     "type": "integer"
+    },
+    "screens": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "status",
+    "cursor",
+    "role",
+    "node",
+    "screens"
+   ],
+   "type": "object"
+  },
   "HeldWhole": {
    "properties": {
     "aim_percent": {
@@ -4868,6 +8316,107 @@
    ],
    "type": "object"
   },
+  "HubKeysNow": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday"
+   ],
+   "type": "object"
+  },
+  "KeyHeld": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "ending": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "removed": {
+     "type": "boolean"
+    },
+    "set": {
+     "type": "boolean"
+    },
+    "shown": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unreadable": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "set",
+    "source",
+    "ending",
+    "shown",
+    "by",
+    "at_ms",
+    "removed",
+    "unreadable"
+   ],
+   "type": "object"
+  },
   "KitchenCook": {
    "properties": {
     "code": {
@@ -4983,6 +8532,20 @@
    ],
    "type": "object"
   },
+  "KitchenNotesKept": {
+   "properties": {
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "notes"
+   ],
+   "type": "object"
+  },
   "KitchenPass": {
    "properties": {
     "late": {
@@ -5057,6 +8620,21 @@
     "late",
     "tickets",
     "recent"
+   ],
+   "type": "object"
+  },
+  "KitchenScreensKept": {
+   "properties": {
+    "late": {
+     "type": "integer"
+    },
+    "warn": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "warn",
+    "late"
    ],
    "type": "object"
   },
@@ -5335,6 +8913,39 @@
    ],
    "type": "object"
   },
+  "Knock": {
+   "properties": {
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code"
+   ],
+   "type": "object"
+  },
   "LastOrder": {
    "properties": {
     "day": {
@@ -5358,6 +8969,1112 @@
     "phone",
     "day",
     "order"
+   ],
+   "type": "object"
+  },
+  "LayoutBarcode": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "caption": {
+     "type": "string"
+    },
+    "data": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "barcode_2d",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "symbology": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "symbology",
+    "data",
+    "caption",
+    "size",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutBox": {
+   "properties": {
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "grid_row": "#/components/schemas/LayoutRowInBox",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutRowInBox"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style",
+    "margin",
+    "padding",
+    "invert",
+    "collapse_empty",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutBoxInRow": {
+   "properties": {
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style",
+    "margin",
+    "padding",
+    "invert",
+    "collapse_empty",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalog": {
+   "properties": {
+    "aligns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "box_styles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "fields": {
+     "$ref": "#/components/schemas/LayoutCatalogFields"
+    },
+    "graphic_sizes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "grid_borders": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "grid_valigns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "paper_widths": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "placeholders": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutPlaceholder"
+     },
+     "type": "array"
+    },
+    "rule_styles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "symbologies": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_scale": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_sizes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "text_stretches": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "fields",
+    "text_sizes",
+    "text_scale",
+    "text_stretches",
+    "graphic_sizes",
+    "aligns",
+    "rule_styles",
+    "box_styles",
+    "grid_borders",
+    "grid_valigns",
+    "symbologies",
+    "paper_widths",
+    "placeholders"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalogField": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "default_enabled": {
+     "type": "boolean"
+    },
+    "field": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "label": {
+     "type": "string"
+    },
+    "options": {
+     "$ref": "#/components/schemas/LayoutFieldOptions"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "field",
+    "label",
+    "about",
+    "size",
+    "bold",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutCatalogFields": {
+   "properties": {
+    "bill": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "labels": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "pack": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    },
+    "ticket": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCatalogField"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "ticket",
+    "bill",
+    "pack",
+    "labels"
+   ],
+   "type": "object"
+  },
+  "LayoutCell": {
+   "properties": {
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "box": "#/components/schemas/LayoutBoxInRow",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBoxInRow"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "flex": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "flex",
+    "invert",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutCellInBox": {
+   "properties": {
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "flex": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "flex",
+    "invert",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutDivider": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "divider",
+     "type": "string"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "style"
+   ],
+   "type": "object"
+  },
+  "LayoutField": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "field": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "field",
+     "type": "string"
+    },
+    "options": {
+     "$ref": "#/components/schemas/LayoutFieldOptions"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "field",
+    "size",
+    "bold",
+    "invert",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutFieldOptions": {
+   "properties": {
+    "all_orders": {
+     "type": "boolean"
+    },
+    "highlight_unpaid": {
+     "type": "boolean"
+    },
+    "mod_size": {
+     "type": "string"
+    },
+    "show_discounts": {
+     "type": "boolean"
+    },
+    "show_label": {
+     "type": "boolean"
+    },
+    "show_modifiers": {
+     "type": "boolean"
+    },
+    "show_notes": {
+     "type": "boolean"
+    },
+    "show_seats": {
+     "type": "boolean"
+    },
+    "style": {
+     "type": "string"
+    },
+    "top_divider": {
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  },
+  "LayoutLogo": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "logo",
+     "type": "string"
+    },
+    "logo_id": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "logo_id",
+    "size",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutLogoKept": {
+   "properties": {
+    "bits_b64": {
+     "type": "string"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "width": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "width",
+    "height",
+    "bits_b64"
+   ],
+   "type": "object"
+  },
+  "LayoutMatch": {
+   "properties": {
+    "bag_copy": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_types": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "payment_state": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "ticket_kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order_types",
+    "stations",
+    "ticket_kinds",
+    "bag_copy",
+    "payment_state"
+   ],
+   "type": "object"
+  },
+  "LayoutPlaceholder": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token",
+    "label",
+    "about"
+   ],
+   "type": "object"
+  },
+  "LayoutProfile": {
+   "properties": {
+    "doc_type": {
+     "type": "string"
+    },
+    "elements": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode_2d": "#/components/schemas/LayoutBarcode",
+        "box": "#/components/schemas/LayoutBox",
+        "custom_text": "#/components/schemas/LayoutText",
+        "divider": "#/components/schemas/LayoutDivider",
+        "field": "#/components/schemas/LayoutField",
+        "grid_row": "#/components/schemas/LayoutRow",
+        "logo": "#/components/schemas/LayoutLogo",
+        "spacer": "#/components/schemas/LayoutSpacer",
+        "tip_guide": "#/components/schemas/LayoutTipGuide"
+       },
+       "propertyName": "kind"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/LayoutField"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutLogo"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutText"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutTipGuide"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutDivider"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutSpacer"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutRow"
+       },
+       {
+        "$ref": "#/components/schemas/LayoutBox"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_default": {
+     "type": "boolean"
+    },
+    "match": {
+     "$ref": "#/components/schemas/LayoutMatch"
+    },
+    "name": {
+     "type": "string"
+    },
+    "paper_width": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "doc_type",
+    "enabled",
+    "is_default",
+    "paper_width",
+    "match",
+    "elements"
+   ],
+   "type": "object"
+  },
+  "LayoutRow": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCell"
+     },
+     "type": "array"
+    },
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "grid_row",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "border",
+    "valign",
+    "gap",
+    "padding",
+    "collapse_empty",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "LayoutRowInBox": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutCellInBox"
+     },
+     "type": "array"
+    },
+    "collapse_empty": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "grid_row",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "border",
+    "valign",
+    "gap",
+    "padding",
+    "collapse_empty",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "LayoutSampled": {
+   "properties": {
+    "address": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "email": {
+     "type": "string"
+    },
+    "fax": {
+     "type": "string"
+    },
+    "hours": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "made_up": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "website": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "address",
+    "phone",
+    "fax",
+    "email",
+    "website",
+    "hours",
+    "made_up"
+   ],
+   "type": "object"
+  },
+  "LayoutSpacer": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "spacer",
+     "type": "string"
+    },
+    "lines": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "lines"
+   ],
+   "type": "object"
+  },
+  "LayoutStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name"
+   ],
+   "type": "object"
+  },
+  "LayoutText": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "kind": {
+     "const": "custom_text",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "text",
+    "size",
+    "bold",
+    "invert",
+    "align"
+   ],
+   "type": "object"
+  },
+  "LayoutTicket": {
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    },
+    "subtitle": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "title",
+    "subtitle",
+    "order_type",
+    "status",
+    "stations"
+   ],
+   "type": "object"
+  },
+  "LayoutTipGuide": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "const": "tip_guide",
+     "type": "string"
+    },
+    "percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "signature_line": {
+     "type": "boolean"
+    },
+    "size": {
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_line": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "enabled",
+    "kind",
+    "percents",
+    "tip_base",
+    "tip_line",
+    "signature_line",
+    "size",
+    "align"
    ],
    "type": "object"
   },
@@ -5784,6 +10501,470 @@
    ],
    "type": "object"
   },
+  "LiveDriveKept": {
+   "properties": {
+    "before": {
+     "type": "integer"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "origin": {
+     "type": "boolean"
+    },
+    "traffic": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "before",
+    "traffic",
+    "origin",
+    "live"
+   ],
+   "type": "object"
+  },
+  "LogEntry": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "struck_by": {
+     "type": "string"
+    },
+    "struck_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "subject": {
+     "type": "string"
+    },
+    "subject_name": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "subject",
+    "subject_name",
+    "text",
+    "by",
+    "at_ms",
+    "day",
+    "struck_ms",
+    "struck_by"
+   ],
+   "type": "object"
+  },
+  "LogSubject": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "count"
+   ],
+   "type": "object"
+  },
+  "Logbook": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "entries": {
+     "items": {
+      "$ref": "#/components/schemas/LogEntry"
+     },
+     "type": "array"
+    },
+    "more": {
+     "type": "boolean"
+    },
+    "subjects": {
+     "items": {
+      "$ref": "#/components/schemas/LogSubject"
+     },
+     "type": "array"
+    },
+    "text_max": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "subjects",
+    "count",
+    "entries",
+    "more",
+    "text_max"
+   ],
+   "type": "object"
+  },
+  "LoggedOp": {
+   "properties": {
+    "data": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "device": {
+     "type": "string"
+    },
+    "hlc": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "v": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "op_id",
+    "order_id",
+    "hlc",
+    "device",
+    "kind",
+    "data",
+    "v"
+   ],
+   "type": "object"
+  },
+  "MapService": {
+   "properties": {
+    "asked_today": {
+     "type": "integer"
+    },
+    "asks": {
+     "type": "boolean"
+    },
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "daily_most": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "failing": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "boolean"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "title": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "title",
+    "credit",
+    "on",
+    "key",
+    "asks",
+    "asked_today",
+    "failed_today",
+    "daily_most",
+    "left",
+    "last_failure",
+    "failing"
+   ],
+   "type": "object"
+  },
+  "MapServices": {
+   "properties": {
+    "order": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "services": {
+     "items": {
+      "$ref": "#/components/schemas/MapService"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order",
+    "services"
+   ],
+   "type": "object"
+  },
+  "MenuAudit": {
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "#/components/schemas/MenuAuditRow"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "changes"
+   ],
+   "type": "object"
+  },
+  "MenuAuditRow": {
+   "properties": {
+    "action": {
+     "type": "string"
+    },
+    "actor": {
+     "type": "string"
+    },
+    "after": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "type": "string"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "integer"
+    },
+    "row_id": {
+     "type": "string"
+    },
+    "table_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "at",
+    "actor",
+    "table_name",
+    "row_id",
+    "action",
+    "before",
+    "after"
+   ],
+   "type": "object"
+  },
+  "MenuCatalog": {
+   "properties": {
+    "allergen": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergen"
+     },
+     "type": "array"
+    },
+    "attachment": {
+     "items": {
+      "$ref": "#/components/schemas/DefAttachment"
+     },
+     "type": "array"
+    },
+    "category": {
+     "items": {
+      "$ref": "#/components/schemas/DefCategory"
+     },
+     "type": "array"
+    },
+    "entry": {
+     "items": {
+      "$ref": "#/components/schemas/DefEntry"
+     },
+     "type": "array"
+    },
+    "group": {
+     "items": {
+      "$ref": "#/components/schemas/DefGroup"
+     },
+     "type": "array"
+    },
+    "ingredient": {
+     "items": {
+      "$ref": "#/components/schemas/DefIngredient"
+     },
+     "type": "array"
+    },
+    "item": {
+     "items": {
+      "$ref": "#/components/schemas/DefItem"
+     },
+     "type": "array"
+    },
+    "menu": {
+     "items": {
+      "$ref": "#/components/schemas/DefMenu"
+     },
+     "type": "array"
+    },
+    "option": {
+     "items": {
+      "$ref": "#/components/schemas/DefOption"
+     },
+     "type": "array"
+    },
+    "override": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergenOverride"
+     },
+     "type": "array"
+    },
+    "recipe": {
+     "items": {
+      "$ref": "#/components/schemas/DefRecipe"
+     },
+     "type": "array"
+    },
+    "section": {
+     "items": {
+      "$ref": "#/components/schemas/DefSection"
+     },
+     "type": "array"
+    },
+    "station": {
+     "items": {
+      "$ref": "#/components/schemas/DefStation"
+     },
+     "type": "array"
+    },
+    "unit": {
+     "items": {
+      "$ref": "#/components/schemas/DefUnit"
+     },
+     "type": "array"
+    },
+    "variant": {
+     "items": {
+      "$ref": "#/components/schemas/DefVariant"
+     },
+     "type": "array"
+    },
+    "word": {
+     "items": {
+      "$ref": "#/components/schemas/DefWord"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "unit",
+    "allergen",
+    "station",
+    "category",
+    "item",
+    "variant",
+    "group",
+    "word",
+    "option",
+    "attachment",
+    "menu",
+    "section",
+    "entry",
+    "ingredient",
+    "override",
+    "recipe"
+   ],
+   "type": "object"
+  },
   "MenuEntry": {
    "properties": {
     "asks_name": {
@@ -5878,6 +11059,157 @@
     "has_options",
     "needs_choice",
     "tax_class"
+   ],
+   "type": "object"
+  },
+  "MenuHit": {
+   "properties": {
+    "entry_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "item": {
+     "type": "string"
+    },
+    "matched_on": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "score": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "item",
+    "name",
+    "matched_on",
+    "score",
+    "entry_id",
+    "number"
+   ],
+   "type": "object"
+  },
+  "MenuHits": {
+   "properties": {
+    "hits": {
+     "items": {
+      "$ref": "#/components/schemas/MenuHit"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "hits"
+   ],
+   "type": "object"
+  },
+  "MenuProblem": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "message"
+   ],
+   "type": "object"
+  },
+  "MenuRead": {
+   "properties": {
+    "catalog": {
+     "$ref": "#/components/schemas/MenuCatalog"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "catalog",
+    "errors",
+    "warnings"
+   ],
+   "type": "object"
+  },
+  "MenuRevision": {
+   "properties": {
+    "revision": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "revision"
+   ],
+   "type": "object"
+  },
+  "MenuSaved": {
+   "properties": {
+    "deleted": {
+     "type": "integer"
+    },
+    "dry_run": {
+     "type": "boolean"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "inserted": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "updated": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "errors",
+    "warnings"
    ],
    "type": "object"
   },
@@ -6139,6 +11471,393 @@
    ],
    "type": "object"
   },
+  "NamedById": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "Note": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lasts": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "until_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "text",
+    "by",
+    "at_ms",
+    "until_ms",
+    "lasts",
+    "edited_ms"
+   ],
+   "type": "object"
+  },
+  "NoteEarlier": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ended_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "lasts": {
+     "type": "string"
+    },
+    "removed_by": {
+     "type": "string"
+    },
+    "seen_count": {
+     "type": "integer"
+    },
+    "text": {
+     "type": "string"
+    },
+    "until_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "text",
+    "by",
+    "at_ms",
+    "until_ms",
+    "lasts",
+    "edited_ms",
+    "ended_ms",
+    "removed_by",
+    "seen_count"
+   ],
+   "type": "object"
+  },
+  "NoteOnBoard": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lasts": {
+     "type": "string"
+    },
+    "seen": {
+     "items": {
+      "$ref": "#/components/schemas/NoteSeenBy"
+     },
+     "type": "array"
+    },
+    "text": {
+     "type": "string"
+    },
+    "until_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "waiting": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "text",
+    "by",
+    "at_ms",
+    "until_ms",
+    "lasts",
+    "edited_ms",
+    "seen",
+    "waiting"
+   ],
+   "type": "object"
+  },
+  "NoteSeenBy": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "NoteShown": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lasts": {
+     "type": "string"
+    },
+    "seen": {
+     "type": "boolean"
+    },
+    "text": {
+     "type": "string"
+    },
+    "until_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "text",
+    "by",
+    "at_ms",
+    "until_ms",
+    "lasts",
+    "edited_ms",
+    "seen"
+   ],
+   "type": "object"
+  },
+  "NoteTakenDown": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "edited_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lasts": {
+     "type": "string"
+    },
+    "removed_by": {
+     "type": "string"
+    },
+    "removed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "text": {
+     "type": "string"
+    },
+    "until_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "text",
+    "by",
+    "at_ms",
+    "until_ms",
+    "lasts",
+    "edited_ms",
+    "removed_ms",
+    "removed_by"
+   ],
+   "type": "object"
+  },
+  "NotesBoard": {
+   "properties": {
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/NoteEarlier"
+     },
+     "type": "array"
+    },
+    "earlier_days": {
+     "type": "integer"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "notes": {
+     "items": {
+      "$ref": "#/components/schemas/NoteOnBoard"
+     },
+     "type": "array"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "staff": {
+     "type": "integer"
+    },
+    "text_max": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "notes",
+    "earlier",
+    "staff",
+    "most",
+    "text_max",
+    "earlier_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "NotesUp": {
+   "properties": {
+    "notes": {
+     "items": {
+      "$ref": "#/components/schemas/NoteShown"
+     },
+     "type": "array"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "unseen": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "notes",
+    "unseen",
+    "now_ms"
+   ],
+   "type": "object"
+  },
   "NumberMatch": {
    "properties": {
     "name": {
@@ -6180,6 +11899,37 @@
    ],
    "type": "object"
   },
+  "OnStaff": {
+   "properties": {
+    "assigns_tables": {
+     "type": "boolean"
+    },
+    "delivers": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "takes_tables": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "takes_tables",
+    "assigns_tables",
+    "delivers"
+   ],
+   "type": "object"
+  },
   "OnTheClock": {
    "properties": {
     "in_ms": {
@@ -6204,6 +11954,74 @@
     "role",
     "state",
     "in_ms"
+   ],
+   "type": "object"
+  },
+  "OnlineAccountAdded": {
+   "properties": {
+    "added": {
+     "type": "string"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "added"
+   ],
+   "type": "object"
+  },
+  "OnlineAccountHeld": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "$ref": "#/components/schemas/KeyHeld"
+    },
+    "name": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "test",
+    "key"
    ],
    "type": "object"
   },
@@ -6288,6 +12106,24 @@
     "count",
     "total",
     "due"
+   ],
+   "type": "object"
+  },
+  "OpsSince": {
+   "properties": {
+    "cursor": {
+     "type": "integer"
+    },
+    "ops": {
+     "items": {
+      "$ref": "#/components/schemas/LoggedOp"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "ops",
+    "cursor"
    ],
    "type": "object"
   },
@@ -7257,6 +13093,214 @@
    ],
    "type": "object"
   },
+  "Party": {
+   "properties": {
+    "amber_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "back_due": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "called_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ended_by": {
+     "type": "string"
+    },
+    "first_due": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "left_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left_why": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "quoted_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seated_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "size": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "table_label": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "waited_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "size",
+    "phone",
+    "quoted_minutes",
+    "note",
+    "at_ms",
+    "by",
+    "called_ms",
+    "status",
+    "due_ms",
+    "amber_ms",
+    "seated_ms",
+    "table",
+    "table_label",
+    "order_id",
+    "left_ms",
+    "left_why",
+    "ended_by",
+    "waited_minutes",
+    "tags"
+   ],
+   "type": "object"
+  },
+  "PartyChanged": {
+   "properties": {
+    "counts": {
+     "$ref": "#/components/schemas/WaitCounts"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "most_guests": {
+     "type": "integer"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "party": {
+     "$ref": "#/components/schemas/Party"
+    },
+    "quotes": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "whys": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "earlier",
+    "counts",
+    "quotes",
+    "whys",
+    "most",
+    "most_guests",
+    "name_max",
+    "note_max",
+    "party"
+   ],
+   "type": "object"
+  },
   "PassLine": {
    "properties": {
     "allergy": {
@@ -7534,6 +13578,145 @@
    ],
    "type": "object"
   },
+  "PbxExtension": {
+   "properties": {
+    "extension": {
+     "type": "string"
+    },
+    "online": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "extension",
+    "online"
+   ],
+   "type": "object"
+  },
+  "PbxExtensions": {
+   "properties": {
+    "connected": {
+     "type": "boolean"
+    },
+    "extensions": {
+     "items": {
+      "$ref": "#/components/schemas/PbxExtension"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "extensions",
+    "connected"
+   ],
+   "type": "object"
+  },
+  "PbxLink": {
+   "properties": {
+    "answers": {
+     "type": "integer"
+    },
+    "attempts": {
+     "type": "integer"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "connected": {
+     "type": "boolean"
+    },
+    "connections": {
+     "type": "integer"
+    },
+    "events": {
+     "type": "integer"
+    },
+    "host": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "links": {
+     "type": "integer"
+    },
+    "pops": {
+     "type": "integer"
+    },
+    "port": {
+     "type": "integer"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tls": {
+     "type": "boolean"
+    },
+    "waiting": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "configured",
+    "connected",
+    "answers",
+    "pops",
+    "waiting",
+    "links"
+   ],
+   "type": "object"
+  },
+  "PinEntryKept": {
+   "properties": {
+    "auto_confirm": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "auto_confirm"
+   ],
+   "type": "object"
+  },
+  "PinFrom": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "by",
+    "at_ms"
+   ],
+   "type": "object"
+  },
   "PointsByHand": {
    "properties": {
     "changes": {
@@ -7620,6 +13803,312 @@
    ],
    "type": "object"
   },
+  "PointsEarlier": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "back": {
+     "type": "integer"
+    },
+    "back_days": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/PointsDate"
+     },
+     "type": "array"
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "dine_in": {
+     "type": "boolean"
+    },
+    "first_visit": {
+     "type": "integer"
+    },
+    "from": {
+     "type": "string"
+    },
+    "per_dollar": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "slow": {
+     "items": {
+      "$ref": "#/components/schemas/PointsSlow"
+     },
+     "type": "array"
+    },
+    "takeout": {
+     "type": "boolean"
+    },
+    "until": {
+     "type": "string"
+    },
+    "yearly": {
+     "items": {
+      "$ref": "#/components/schemas/PointsYearly"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "from",
+    "until",
+    "by",
+    "per_dollar",
+    "alcohol",
+    "dine_in",
+    "takeout",
+    "delivery",
+    "catering"
+   ],
+   "type": "object"
+  },
+  "PointsKept": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "ask_number": {
+     "type": "boolean"
+    },
+    "back": {
+     "type": "integer"
+    },
+    "back_days": {
+     "type": "integer"
+    },
+    "back_days_least": {
+     "type": "integer"
+    },
+    "back_days_most": {
+     "type": "integer"
+    },
+    "back_most": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_hand": {
+     "$ref": "#/components/schemas/PointsByHandHeld"
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "date_name_most": {
+     "type": "integer"
+    },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/PointsDate"
+     },
+     "type": "array"
+    },
+    "dates_ahead": {
+     "type": "integer"
+    },
+    "dates_most": {
+     "type": "integer"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "days_least": {
+     "type": "integer"
+    },
+    "days_most": {
+     "type": "integer"
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "dine_in": {
+     "type": "boolean"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/PointsEarlier"
+     },
+     "type": "array"
+    },
+    "ever": {
+     "type": "boolean"
+    },
+    "first_visit": {
+     "type": "integer"
+    },
+    "first_visit_most": {
+     "type": "integer"
+    },
+    "from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "on_bill": {
+     "type": "boolean"
+    },
+    "per_dollar": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "per_dollar_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "reward_points_most": {
+     "type": "integer"
+    },
+    "rewards": {
+     "items": {
+      "$ref": "#/components/schemas/PointsReward"
+     },
+     "type": "array"
+    },
+    "rewards_most": {
+     "type": "integer"
+    },
+    "rewards_on_bill": {
+     "type": "boolean"
+    },
+    "since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "slow": {
+     "items": {
+      "$ref": "#/components/schemas/PointsSlow"
+     },
+     "type": "array"
+    },
+    "slow_most": {
+     "type": "integer"
+    },
+    "slow_name_most": {
+     "type": "integer"
+    },
+    "slow_on_bill": {
+     "type": "boolean"
+    },
+    "spend": {
+     "$ref": "#/components/schemas/PointsSpend"
+    },
+    "spend_by": {
+     "type": "string"
+    },
+    "spend_since": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "takeout": {
+     "type": "boolean"
+    },
+    "times_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "today": {
+     "type": "string"
+    },
+    "worth_most": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "yearly": {
+     "items": {
+      "$ref": "#/components/schemas/PointsYearly"
+     },
+     "type": "array"
+    },
+    "yearly_bill_days": {
+     "type": "integer"
+    },
+    "yearly_most": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "on",
+    "ever",
+    "per_dollar",
+    "alcohol",
+    "dine_in",
+    "takeout",
+    "delivery",
+    "catering",
+    "first_visit",
+    "slow",
+    "back",
+    "back_days",
+    "dates",
+    "yearly",
+    "days",
+    "spend",
+    "on_bill",
+    "ask_number",
+    "rewards_on_bill",
+    "slow_on_bill",
+    "by_hand",
+    "from",
+    "by",
+    "since",
+    "earlier",
+    "today",
+    "per_dollar_most",
+    "days_least",
+    "days_most",
+    "spend_by",
+    "spend_since",
+    "worth_most",
+    "rewards",
+    "rewards_most",
+    "reward_points_most",
+    "first_visit_most",
+    "slow_most",
+    "times_most",
+    "back_most",
+    "back_days_least",
+    "back_days_most",
+    "dates_most",
+    "dates_ahead",
+    "yearly_most",
+    "yearly_bill_days",
+    "date_name_most",
+    "slow_name_most"
+   ],
+   "type": "object"
+  },
   "PointsNext": {
    "properties": {
     "points": {
@@ -7632,6 +14121,45 @@
    "required": [
     "points",
     "until"
+   ],
+   "type": "object"
+  },
+  "PointsReward": {
+   "properties": {
+    "barred": {
+     "type": "boolean"
+    },
+    "gone": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "size": {
+     "type": "string"
+    },
+    "variant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "item",
+    "variant",
+    "points",
+    "name",
+    "size",
+    "gone",
+    "barred"
    ],
    "type": "object"
   },
@@ -7814,6 +14342,101 @@
     "month",
     "day",
     "times"
+   ],
+   "type": "object"
+  },
+  "PowerAbout": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "session": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "about",
+    "session"
+   ],
+   "type": "object"
+  },
+  "PowersKept": {
+   "properties": {
+    "always": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "handed": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "powers": {
+     "items": {
+      "$ref": "#/components/schemas/PowerAbout"
+     },
+     "type": "array"
+    },
+    "roles": {
+     "additionalProperties": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "object"
+    }
+   },
+   "required": [
+    "roles",
+    "powers",
+    "handed",
+    "always"
+   ],
+   "type": "object"
+  },
+  "Preferences": {
+   "properties": {
+    "high_contrast": {
+     "type": "boolean"
+    },
+    "locale": {
+     "type": "string"
+    },
+    "my_tables": {
+     "type": "boolean"
+    },
+    "text_scale": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "text_scale",
+    "high_contrast",
+    "locale",
+    "my_tables"
+   ],
+   "type": "object"
+  },
+  "PreferencesOf": {
+   "properties": {
+    "preferences": {
+     "$ref": "#/components/schemas/Preferences"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "preferences"
    ],
    "type": "object"
   },
@@ -8015,6 +14638,21 @@
     "choices",
     "depths",
     "note"
+   ],
+   "type": "object"
+  },
+  "PresenceKept": {
+   "properties": {
+    "away_seconds": {
+     "type": "integer"
+    },
+    "switch": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "switch",
+    "away_seconds"
    ],
    "type": "object"
   },
@@ -8393,6 +15031,553 @@
    ],
    "type": "object"
   },
+  "PrintLayoutsKept": {
+   "properties": {
+    "catalog": {
+     "$ref": "#/components/schemas/LayoutCatalog"
+    },
+    "defaults": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutProfile"
+     },
+     "type": "array"
+    },
+    "existing_tickets": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutTicket"
+     },
+     "type": "array"
+    },
+    "logos": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutLogoKept"
+     },
+     "type": "array"
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterNamed"
+     },
+     "type": "array"
+    },
+    "profiles": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutProfile"
+     },
+     "type": "array"
+    },
+    "restaurant": {
+     "$ref": "#/components/schemas/LayoutSampled"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/LayoutStation"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "profiles",
+    "logos",
+    "restaurant",
+    "printers",
+    "stations",
+    "existing_tickets",
+    "catalog",
+    "defaults"
+   ],
+   "type": "object"
+  },
+  "PrinterKept": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "detected": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dialect": {
+     "type": "string"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "groups": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "station": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tickets": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "station",
+    "stations",
+    "address",
+    "dialect",
+    "detected",
+    "fallbacks",
+    "tickets",
+    "groups"
+   ],
+   "type": "object"
+  },
+  "PrinterNamed": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "PrintersKept": {
+   "properties": {
+    "bag_stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterKept"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "takeout_station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "printers",
+    "takeout_station",
+    "bag_stations",
+    "source"
+   ],
+   "type": "object"
+  },
+  "PushOutcome": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "platform": {
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "device",
+    "platform",
+    "kind",
+    "ok",
+    "env",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "PushRegistered": {
+   "properties": {
+    "configured": {
+     "type": "boolean"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "extension": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok",
+    "configured",
+    "kind",
+    "extension",
+    "env"
+   ],
+   "type": "object"
+  },
+  "PushRemoved": {
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    },
+    "removed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok",
+    "removed"
+   ],
+   "type": "object"
+  },
+  "PushStatus": {
+   "properties": {
+    "bundle": {
+     "type": "string"
+    },
+    "by_env": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "devices": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "hook_seen": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_sent": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "list": {
+     "items": {
+      "$ref": "#/components/schemas/PushToken"
+     },
+     "type": "array"
+    },
+    "marked_at": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "marks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "marks_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pbx": {
+     "type": "boolean"
+    },
+    "pushes": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "sent": {
+     "type": "integer"
+    },
+    "team_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "configured",
+    "devices",
+    "pushes",
+    "pbx",
+    "marks",
+    "marks_error",
+    "marked_at",
+    "hook_seen",
+    "list"
+   ],
+   "type": "object"
+  },
+  "PushToken": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "extension": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "platform": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "type": "integer"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "device",
+    "platform",
+    "kind",
+    "extension",
+    "env",
+    "token",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "PushTried": {
+   "properties": {
+    "configured": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "results": {
+     "items": {
+      "$ref": "#/components/schemas/PushOutcome"
+     },
+     "type": "array"
+    },
+    "sent": {
+     "type": "integer"
+    },
+    "tokens": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "device",
+    "kind",
+    "configured",
+    "tokens",
+    "sent",
+    "results"
+   ],
+   "type": "object"
+  },
+  "QuoteBigOrders": {
+   "properties": {
+    "dishes": {
+     "type": "integer"
+    },
+    "minutes": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "dishes",
+    "minutes"
+   ],
+   "type": "object"
+  },
+  "QuoteMinutes": {
+   "properties": {
+    "catering": {
+     "type": "integer"
+    },
+    "counter": {
+     "type": "integer"
+    },
+    "delivery": {
+     "type": "integer"
+    },
+    "online": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "counter",
+    "phone",
+    "online",
+    "delivery",
+    "catering"
+   ],
+   "type": "object"
+  },
+  "QuotesKept": {
+   "properties": {
+    "big_orders": {
+     "$ref": "#/components/schemas/QuoteBigOrders"
+    },
+    "delivers": {
+     "type": "boolean"
+    },
+    "emails": {
+     "type": "boolean"
+    },
+    "minutes": {
+     "$ref": "#/components/schemas/QuoteMinutes"
+    },
+    "pay_at_pickup": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "presets": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "rush": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RushNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "minutes",
+    "pay_at_pickup",
+    "big_orders",
+    "presets",
+    "rush",
+    "delivers",
+    "emails"
+   ],
+   "type": "object"
+  },
   "RecordedCall": {
    "properties": {
     "direction": {
@@ -8432,6 +15617,107 @@
     "stereo",
     "extension",
     "opened"
+   ],
+   "type": "object"
+  },
+  "RecordingTools": {
+   "properties": {
+    "ffmpeg": {
+     "type": "boolean"
+    },
+    "lame": {
+     "type": "boolean"
+    },
+    "sox": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "sox",
+    "lame",
+    "ffmpeg"
+   ],
+   "type": "object"
+  },
+  "RecordingsProblem": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "message"
+   ],
+   "type": "object"
+  },
+  "RecordingsStanding": {
+   "properties": {
+    "calls": {
+     "type": "integer"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "looked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pbx": {
+     "type": "string"
+    },
+    "problem": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RecordingsProblem"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "program": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stereo": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tools": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/RecordingTools"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "configured"
    ],
    "type": "object"
   },
@@ -8587,6 +15873,51 @@
    ],
    "type": "object"
   },
+  "RestaurantKept": {
+   "properties": {
+    "address": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "email": {
+     "type": "string"
+    },
+    "fax": {
+     "type": "string"
+    },
+    "hours": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "saved": {
+     "type": "boolean"
+    },
+    "website": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "address",
+    "phone",
+    "fax",
+    "email",
+    "website",
+    "hours",
+    "saved"
+   ],
+   "type": "object"
+  },
   "RewardHad": {
    "properties": {
     "amount": {
@@ -8725,6 +16056,20 @@
    ],
    "type": "object"
   },
+  "Roster": {
+   "properties": {
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/OnStaff"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff"
+   ],
+   "type": "object"
+  },
   "RunBag": {
    "properties": {
     "address": {
@@ -8838,6 +16183,25 @@
     "out",
     "no_driver",
     "drivers"
+   ],
+   "type": "object"
+  },
+  "RushNow": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "until": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "minutes",
+    "until",
+    "by"
    ],
    "type": "object"
   },
@@ -9271,6 +16635,282 @@
    ],
    "type": "object"
   },
+  "ScreenEnrolled": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tls": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TlsNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms",
+    "token",
+    "expires",
+    "kept",
+    "tls"
+   ],
+   "type": "object"
+  },
+  "ScreenListed": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "this": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms",
+    "this"
+   ],
+   "type": "object"
+  },
+  "ScreenRow": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "ScreenStanding": {
+   "properties": {
+    "encrypted": {
+     "type": "boolean"
+    },
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "tls": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TlsNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "enrolled",
+    "key",
+    "enrolled_only",
+    "encrypted_only",
+    "tls",
+    "encrypted"
+   ],
+   "type": "object"
+  },
+  "ScreensNow": {
+   "properties": {
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "screens": {
+     "items": {
+      "$ref": "#/components/schemas/ScreenListed"
+     },
+     "type": "array"
+    },
+    "tls": {
+     "type": "boolean"
+    },
+    "unenrolled": {
+     "items": {
+      "$ref": "#/components/schemas/DeviceHeard"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "enrolled_only",
+    "encrypted_only",
+    "tls",
+    "kept",
+    "screens",
+    "unenrolled"
+   ],
+   "type": "object"
+  },
+  "ScreensRuleKept": {
+   "properties": {
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enrolled_only",
+    "encrypted_only"
+   ],
+   "type": "object"
+  },
   "Seated": {
    "properties": {
     "order_id": {
@@ -9383,6 +17023,17 @@
    ],
    "type": "object"
   },
+  "SeatsKept": {
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled"
+   ],
+   "type": "object"
+  },
   "SentText": {
    "properties": {
     "body": {
@@ -9407,6 +17058,198 @@
     "locale",
     "order_id",
     "kind"
+   ],
+   "type": "object"
+  },
+  "ShiftBreak": {
+   "properties": {
+    "end_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "start_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "start_ms",
+    "end_ms"
+   ],
+   "type": "object"
+  },
+  "ShiftLogEntry": {
+   "properties": {
+    "action": {
+     "type": "string"
+    },
+    "after": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShiftTimes"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShiftTimes"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "type": "string"
+    },
+    "device": {
+     "type": "string"
+    },
+    "entry_id": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "entry_id",
+    "action",
+    "at_ms",
+    "by_id",
+    "by",
+    "device",
+    "reason",
+    "before",
+    "after"
+   ],
+   "type": "object"
+  },
+  "ShiftTimes": {
+   "properties": {
+    "breaks": {
+     "items": {
+      "$ref": "#/components/schemas/ShiftBreak"
+     },
+     "type": "array"
+    },
+    "in_ms": {
+     "type": "integer"
+    },
+    "out_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "in_ms",
+    "out_ms",
+    "breaks"
+   ],
+   "type": "object"
+  },
+  "ShiftWithLog": {
+   "properties": {
+    "break_ms": {
+     "type": "integer"
+    },
+    "breaks": {
+     "items": {
+      "$ref": "#/components/schemas/ShiftBreak"
+     },
+     "type": "array"
+    },
+    "closed_by": {
+     "type": "string"
+    },
+    "edited": {
+     "type": "boolean"
+    },
+    "in_ms": {
+     "type": "integer"
+    },
+    "log": {
+     "items": {
+      "$ref": "#/components/schemas/ShiftLogEntry"
+     },
+     "type": "array"
+    },
+    "name": {
+     "type": "string"
+    },
+    "out_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "removed": {
+     "type": "boolean"
+    },
+    "role": {
+     "type": "string"
+    },
+    "shift_id": {
+     "type": "string"
+    },
+    "span_ms": {
+     "type": "integer"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "unended": {
+     "type": "boolean"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "in_ms",
+    "out_ms",
+    "breaks",
+    "shift_id",
+    "staff_id",
+    "name",
+    "role",
+    "state",
+    "closed_by",
+    "edited",
+    "removed",
+    "unended",
+    "span_ms",
+    "break_ms",
+    "worked_ms",
+    "log"
    ],
    "type": "object"
   },
@@ -9445,6 +17288,70 @@
     "said",
     "soon",
     "shipday"
+   ],
+   "type": "object"
+  },
+  "ShipdayAsking": {
+   "properties": {
+    "answered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "asked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "drivers": {
+     "type": "integer"
+    },
+    "eta": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "on_shift": {
+     "type": "integer"
+    },
+    "orders": {
+     "type": "integer"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "trouble": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayTrouble"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "on",
+    "running",
+    "asked_ms",
+    "answered_ms",
+    "trouble",
+    "eta",
+    "orders",
+    "drivers",
+    "on_shift"
    ],
    "type": "object"
   },
@@ -10105,6 +18012,37 @@
    ],
    "type": "object"
   },
+  "ShipdayKept": {
+   "properties": {
+    "moves_checks": {
+     "type": "boolean"
+    },
+    "pickup": {
+     "$ref": "#/components/schemas/ShipdayPickup"
+    },
+    "pickup_address": {
+     "type": "string"
+    },
+    "pickup_default": {
+     "$ref": "#/components/schemas/ShipdayPickup"
+    },
+    "pickup_name": {
+     "type": "string"
+    },
+    "tells_ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "moves_checks",
+    "tells_ready",
+    "pickup_name",
+    "pickup_address",
+    "pickup",
+    "pickup_default"
+   ],
+   "type": "object"
+  },
   "ShipdayPickup": {
    "properties": {
     "address": {
@@ -10303,6 +18241,51 @@
    ],
    "type": "object"
   },
+  "ShipdayTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "shipday_tried": {
+     "$ref": "#/components/schemas/ShipdayTry"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "shipday_tried"
+   ],
+   "type": "object"
+  },
   "ShipdayTrouble": {
    "properties": {
     "reason": {
@@ -10319,6 +18302,65 @@
     "since_ms",
     "reason",
     "said"
+   ],
+   "type": "object"
+  },
+  "ShipdayTry": {
+   "properties": {
+    "drivers": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "on_shift": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "orders": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "said",
+    "orders",
+    "drivers",
+    "on_shift"
    ],
    "type": "object"
   },
@@ -10582,6 +18624,41 @@
    "required": [
     "label",
     "amount"
+   ],
+   "type": "object"
+  },
+  "SignedIn": {
+   "properties": {
+    "expires": {
+     "type": "number"
+    },
+    "method": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "preferences": {
+     "$ref": "#/components/schemas/Preferences"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "method",
+    "preferences",
+    "token",
+    "expires"
    ],
    "type": "object"
   },
@@ -11363,6 +19440,178 @@
     "spent",
     "why",
     "rewards"
+   ],
+   "type": "object"
+  },
+  "StaffAdded": {
+   "properties": {
+    "added": {
+     "type": "string"
+    },
+    "demo": {
+     "type": "boolean"
+    },
+    "demo_pins": {
+     "type": "integer"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffMember"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff",
+    "source",
+    "roles",
+    "demo_pins",
+    "demo",
+    "added"
+   ],
+   "type": "object"
+  },
+  "StaffEnrolled": {
+   "properties": {
+    "face": {
+     "$ref": "#/components/schemas/FaceEnrolled"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "tag": {
+     "$ref": "#/components/schemas/TagHeld"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "face",
+    "tag"
+   ],
+   "type": "object"
+  },
+  "StaffEnrollment": {
+   "properties": {
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffEnrolled"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff"
+   ],
+   "type": "object"
+  },
+  "StaffListNow": {
+   "properties": {
+    "demo": {
+     "type": "boolean"
+    },
+    "demo_pins": {
+     "type": "integer"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffMember"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff",
+    "source",
+    "roles",
+    "demo_pins",
+    "demo"
+   ],
+   "type": "object"
+  },
+  "StaffMay": {
+   "properties": {
+    "change": {
+     "type": "boolean"
+    },
+    "remove": {
+     "type": "boolean"
+    },
+    "role": {
+     "type": "boolean"
+    },
+    "why": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "change",
+    "role",
+    "remove",
+    "why"
+   ],
+   "type": "object"
+  },
+  "StaffMember": {
+   "properties": {
+    "can": {
+     "$ref": "#/components/schemas/StaffMay"
+    },
+    "name": {
+     "type": "string"
+    },
+    "pin": {
+     "$ref": "#/components/schemas/PinFrom"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "you": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "you",
+    "pin",
+    "can"
    ],
    "type": "object"
   },
@@ -13962,6 +22211,32 @@
    ],
    "type": "object"
   },
+  "TagHeld": {
+   "properties": {
+    "ends": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "enrolled": {
+     "type": "boolean"
+    },
+    "updated_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "enrolled",
+    "ends",
+    "updated_at"
+   ],
+   "type": "object"
+  },
   "TagOffered": {
    "properties": {
     "guests": {
@@ -13974,6 +22249,21 @@
    "required": [
     "tag",
     "guests"
+   ],
+   "type": "object"
+  },
+  "TagSet": {
+   "properties": {
+    "staff_id": {
+     "type": "string"
+    },
+    "tag": {
+     "$ref": "#/components/schemas/TagHeld"
+    }
+   },
+   "required": [
+    "staff_id",
+    "tag"
    ],
    "type": "object"
   },
@@ -14318,6 +22608,885 @@
    ],
    "type": "object"
   },
+  "TextCard": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "address": {
+     "type": "string"
+    },
+    "all_day": {
+     "type": "boolean"
+    },
+    "emails": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "ends_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "is": {
+     "enum": [
+      "sound",
+      "video",
+      "contact",
+      "place",
+      "invite",
+      "words",
+      "pages",
+      "file"
+     ],
+     "type": "string"
+    },
+    "lat": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lng": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "more": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "boolean"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "org": {
+     "type": "string"
+    },
+    "pages": {
+     "type": "integer"
+    },
+    "phones": {
+     "items": {
+      "$ref": "#/components/schemas/CardPhone"
+     },
+     "type": "array"
+    },
+    "seconds": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "starts_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "title": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    },
+    "where": {
+     "type": "string"
+    },
+    "words": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "is"
+   ],
+   "type": "object"
+  },
+  "TextFailed": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "at_ms",
+    "kind",
+    "order_id",
+    "state",
+    "code",
+    "said",
+    "order_no"
+   ],
+   "type": "object"
+  },
+  "TextFile": {
+   "properties": {
+    "image": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "n": {
+     "type": "integer"
+    },
+    "type": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "n",
+    "type",
+    "image",
+    "kind"
+   ],
+   "type": "object"
+  },
+  "TextLink": {
+   "properties": {
+    "about": {
+     "type": "string"
+    },
+    "address": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "host": {
+     "type": "string"
+    },
+    "image": {
+     "type": "boolean"
+    },
+    "is": {
+     "enum": [
+      "video",
+      "place",
+      "page",
+      "none"
+     ],
+     "type": "string"
+    },
+    "lat": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lng": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "site": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "is",
+    "url"
+   ],
+   "type": "object"
+  },
+  "TextPreviewsKept": {
+   "properties": {
+    "links": {
+     "type": "boolean"
+    },
+    "maps": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "links",
+    "maps"
+   ],
+   "type": "object"
+  },
+  "TextThread": {
+   "properties": {
+    "digits": {
+     "type": "string"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ThreadLast"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "read_by": {
+     "type": "string"
+    },
+    "stopped_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unread": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "phone",
+    "digits",
+    "name",
+    "unread",
+    "read_by",
+    "stopped_ms",
+    "last"
+   ],
+   "type": "object"
+  },
+  "TextThreads": {
+   "properties": {
+    "listening": {
+     "$ref": "#/components/schemas/TextsListening"
+    },
+    "number": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "send": {
+     "$ref": "#/components/schemas/TextsCarry"
+    },
+    "threads": {
+     "items": {
+      "$ref": "#/components/schemas/TextThread"
+     },
+     "type": "array"
+    },
+    "unread": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "on",
+    "number",
+    "listening",
+    "send",
+    "unread",
+    "threads"
+   ],
+   "type": "object"
+  },
+  "TextTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "tried": {
+     "$ref": "#/components/schemas/TextTry"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "tried"
+   ],
+   "type": "object"
+  },
+  "TextTry": {
+   "properties": {
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "state",
+    "code",
+    "said"
+   ],
+   "type": "object"
+  },
+  "TextWrap": {
+   "properties": {
+    "after": {
+     "type": "string"
+    },
+    "before": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "before",
+    "after"
+   ],
+   "type": "object"
+  },
+  "TextsCarry": {
+   "properties": {
+    "bytes": {
+     "type": "integer"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "pictures": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "pictures",
+    "most",
+    "bytes"
+   ],
+   "type": "object"
+  },
+  "TextsDay": {
+   "properties": {
+    "delivered": {
+     "type": "integer"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "texts": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "texts",
+    "delivered",
+    "failed"
+   ],
+   "type": "object"
+  },
+  "TextsListening": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "at_ms",
+    "said"
+   ],
+   "type": "object"
+  },
+  "TextsNow": {
+   "properties": {
+    "day": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextsDay"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_failed": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextFailed"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "provider": {
+     "type": "string"
+    },
+    "sender": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "provider",
+    "sender",
+    "day",
+    "last_failed"
+   ],
+   "type": "object"
+  },
+  "TextsSent": {
+   "properties": {
+    "messages": {
+     "items": {
+      "$ref": "#/components/schemas/SentText"
+     },
+     "type": "array"
+    },
+    "provider": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "messages",
+    "provider"
+   ],
+   "type": "object"
+  },
+  "TextsUnread": {
+   "properties": {
+    "on": {
+     "type": "boolean"
+    },
+    "unread": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "on",
+    "unread"
+   ],
+   "type": "object"
+  },
+  "TextsWayKnockOutside": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code",
+    "address"
+   ],
+   "type": "object"
+  },
+  "TextsWayKnocks": {
+   "properties": {
+    "door": {
+     "$ref": "#/components/schemas/Knock"
+    },
+    "outside": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextsWayKnockOutside"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "door",
+    "outside"
+   ],
+   "type": "object"
+  },
+  "TextsWayNow": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "called_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "door": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "on",
+    "address",
+    "url",
+    "door",
+    "called_ms"
+   ],
+   "type": "object"
+  },
+  "TextsWayTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    },
+    "way_tried": {
+     "$ref": "#/components/schemas/TextsWayKnocks"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "way_tried"
+   ],
+   "type": "object"
+  },
+  "TextsWith": {
+   "properties": {
+    "more": {
+     "type": "boolean"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "previews": {
+     "$ref": "#/components/schemas/TextPreviewsKept"
+    },
+    "send": {
+     "$ref": "#/components/schemas/TextsCarry"
+    },
+    "texts": {
+     "items": {
+      "$ref": "#/components/schemas/CustomerText"
+     },
+     "type": "array"
+    },
+    "thread": {
+     "$ref": "#/components/schemas/TextThread"
+    },
+    "wrap": {
+     "$ref": "#/components/schemas/TextWrap"
+    }
+   },
+   "required": [
+    "on",
+    "send",
+    "previews",
+    "thread",
+    "texts",
+    "more",
+    "wrap"
+   ],
+   "type": "object"
+  },
+  "ThreadLast": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "body": {
+     "type": "string"
+    },
+    "inbound": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "pictures_n": {
+     "type": "integer"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "body",
+    "at_ms",
+    "inbound",
+    "state",
+    "pictures_n",
+    "kinds",
+    "kind"
+   ],
+   "type": "object"
+  },
+  "TicketSkip": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "device",
+    "stations"
+   ],
+   "type": "object"
+  },
+  "TicketSkipsKept": {
+   "properties": {
+    "screens": {
+     "items": {
+      "$ref": "#/components/schemas/TicketSkip"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "screens"
+   ],
+   "type": "object"
+  },
+  "TicketsKept": {
+   "properties": {
+    "also_at": {
+     "type": "boolean"
+    },
+    "moved": {
+     "type": "boolean"
+    },
+    "numbered": {
+     "type": "boolean"
+    },
+    "pack": {
+     "type": "boolean"
+    },
+    "paid": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "numbered",
+    "also_at",
+    "paid",
+    "moved",
+    "pack"
+   ],
+   "type": "object"
+  },
   "TicketsTook": {
    "properties": {
     "avg_ms": {
@@ -14367,6 +23536,25 @@
     "late",
     "open",
     "tickets"
+   ],
+   "type": "object"
+  },
+  "TimeClockKept": {
+   "properties": {
+    "breaks_paid": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "week_starts": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "enabled",
+    "breaks_paid",
+    "week_starts"
    ],
    "type": "object"
   },
@@ -14425,6 +23613,49 @@
    ],
    "type": "object"
   },
+  "TipRules": {
+   "properties": {
+    "no_tip": {
+     "type": "boolean"
+    },
+    "small_amounts": {
+     "items": {
+      "pattern": "^-?\\d+\\.\\d\\d$",
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "small_under": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tip_base": {
+     "type": "string"
+    },
+    "tip_percents": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "tip_tap": {
+     "type": "boolean"
+    },
+    "tips": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "tips",
+    "tip_percents",
+    "tip_base",
+    "tip_tap",
+    "no_tip",
+    "small_under",
+    "small_amounts"
+   ],
+   "type": "object"
+  },
   "TipTapped": {
    "properties": {
     "order": {
@@ -14474,6 +23705,36 @@
     "rows",
     "tap",
     "no_tip"
+   ],
+   "type": "object"
+  },
+  "TlsNow": {
+   "properties": {
+    "ca": {
+     "type": "string"
+    },
+    "expires": {
+     "type": "integer"
+    },
+    "fingerprint": {
+     "type": "string"
+    },
+    "names": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "port": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "ca",
+    "fingerprint",
+    "port",
+    "names",
+    "expires"
    ],
    "type": "object"
   },
@@ -14706,6 +23967,106 @@
     "earlier",
     "unsent",
     "clock"
+   ],
+   "type": "object"
+  },
+  "Tonight": {
+   "properties": {
+    "counts": {
+     "$ref": "#/components/schemas/WaitCounts"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "most_guests": {
+     "type": "integer"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "quotes": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "whys": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "earlier",
+    "counts",
+    "quotes",
+    "whys",
+    "most",
+    "most_guests",
+    "name_max",
+    "note_max"
+   ],
+   "type": "object"
+  },
+  "TunnelNow": {
+   "properties": {
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "there": {
+     "type": "boolean"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "there",
+    "state",
+    "since_ms",
+    "reason",
+    "said",
+    "version"
    ],
    "type": "object"
   },
@@ -14980,6 +24341,312 @@
    ],
    "type": "object"
   },
+  "VoidsKept": {
+   "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "reasons": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "approval",
+    "reasons"
+   ],
+   "type": "object"
+  },
+  "WaitCounts": {
+   "properties": {
+    "average_wait_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "left": {
+     "type": "integer"
+    },
+    "seated": {
+     "type": "integer"
+    },
+    "waiting": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "waiting",
+    "guests",
+    "seated",
+    "left",
+    "average_wait_minutes"
+   ],
+   "type": "object"
+  },
+  "WaitSuggested": {
+   "properties": {
+    "about_minutes": {
+     "type": "integer"
+    },
+    "ahead": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "each_minutes": {
+     "type": "integer"
+    },
+    "from": {
+     "type": "integer"
+    },
+    "like": {
+     "type": "boolean"
+    },
+    "longest_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "seated": {
+     "type": "integer"
+    },
+    "to": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "like",
+    "minutes",
+    "about_minutes",
+    "by",
+    "ahead",
+    "each_minutes",
+    "longest_minutes",
+    "seated"
+   ],
+   "type": "object"
+  },
+  "WaitSuggestions": {
+   "properties": {
+    "quotes": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "suggest": {
+     "items": {
+      "$ref": "#/components/schemas/WaitSuggested"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "suggest",
+    "quotes"
+   ],
+   "type": "object"
+  },
+  "WasteDay": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "entries": {
+     "items": {
+      "$ref": "#/components/schemas/WasteEntry"
+     },
+     "type": "array"
+    },
+    "limits": {
+     "$ref": "#/components/schemas/WasteEntryLimits"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "today": {
+     "type": "boolean"
+    },
+    "total": {
+     "$ref": "#/components/schemas/WasteTotal"
+    }
+   },
+   "required": [
+    "day",
+    "today",
+    "entries",
+    "total",
+    "now_ms",
+    "reasons",
+    "limits"
+   ],
+   "type": "object"
+  },
+  "WasteEntry": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "each": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "struck_by": {
+     "type": "string"
+    },
+    "struck_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "value": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "variant_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "at_ms",
+    "day",
+    "name",
+    "qty",
+    "reason",
+    "item",
+    "variant_id",
+    "each",
+    "value",
+    "note",
+    "by_id",
+    "by",
+    "struck_ms",
+    "struck_by"
+   ],
+   "type": "object"
+  },
+  "WasteEntryLimits": {
+   "properties": {
+    "name": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "integer"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "note",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "WasteLimits": {
+   "properties": {
+    "reason": {
+     "type": "integer"
+    },
+    "reasons": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "reasons",
+    "reason"
+   ],
+   "type": "object"
+  },
   "WasteOfDay": {
    "properties": {
     "count": {
@@ -15079,6 +24746,24 @@
    ],
    "type": "object"
   },
+  "WasteReasonsKept": {
+   "properties": {
+    "limits": {
+     "$ref": "#/components/schemas/WasteLimits"
+    },
+    "reasons": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "reasons",
+    "limits"
+   ],
+   "type": "object"
+  },
   "WasteReport": {
    "properties": {
     "days": {
@@ -15155,6 +24840,151 @@
    ],
    "type": "object"
   },
+  "WayInKnockOutside": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code",
+    "address",
+    "url"
+   ],
+   "type": "object"
+  },
+  "WayInKnocks": {
+   "properties": {
+    "door": {
+     "$ref": "#/components/schemas/Knock"
+    },
+    "outside": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WayInKnockOutside"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "door",
+    "outside"
+   ],
+   "type": "object"
+  },
+  "WayInNow": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "door": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tunnel": {
+     "$ref": "#/components/schemas/TunnelNow"
+    },
+    "tunnel_told": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "address",
+    "door",
+    "tunnel_told",
+    "tunnel"
+   ],
+   "type": "object"
+  },
+  "WayInTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "tried": {
+     "$ref": "#/components/schemas/WayInKnocks"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "tried"
+   ],
+   "type": "object"
+  },
   "WeekFoodCost": {
    "properties": {
     "aim_percent": {
@@ -15202,6 +25032,54 @@
     "held",
     "over_count",
     "over"
+   ],
+   "type": "object"
+  },
+  "WorkbookRead": {
+   "properties": {
+    "changes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "deleted": {
+     "type": "integer"
+    },
+    "dry_run": {
+     "type": "boolean"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "inserted": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "summary": {
+     "type": "string"
+    },
+    "updated": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "errors",
+    "warnings",
+    "changes",
+    "summary"
    ],
    "type": "object"
   }

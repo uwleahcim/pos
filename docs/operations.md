@@ -162,7 +162,7 @@ is no note in the answer, whose declaration allows only words, and is printed on
 a note costs more than printing an odd one.
 
 `test_old_logs.py` holds this too: every log's history; every log of each kind in one hub, as a table's
-check and as a delivery, in front of the 23 reads that go through all the orders and the three that are
+check and as a delivery, in front of the 25 reads that go through all the orders and the three that are
 one order's own; and one order with several such operations taken through a service, step by step.
 
 ### The kitchen's screens, once they said what they answer
@@ -328,6 +328,50 @@ answered other than declared.
 `test_old_logs.py` holds the history of every log against its steps, the card and the visits of every log
 alone, and the lists and three of each order's own calls through the hub
 (`test_no_reader_of_orders_falls_over_what_a_log_holds`).
+
+### The settings that read an order
+
+Two of the location's settings say something of the orders, and declared their answers with the rest
+(`pos.api.answers.floor`, `pos.api.answers.layouts`): the floor editor's plan lists the tables with an open
+check (`busy`), and the layouts' page lists the checks of the last days a layout can be tried on
+(`existing_tickets`).
+
+Each of the 4,042 logs was read as a table's check and as a delivery, 8,084 readings. 7,844 of them are a
+ticket to try a layout on. None fell over and none was answered other than declared. Two things were put
+right all the same:
+
+| What | Logs | Why | Now |
+| --- | --- | --- | --- |
+| No floor plan could be saved | 12 | A table with an open check cannot be taken off the plan, and the editor took whatever the log holds for a table, written out: `True`, `2.5`, `[]`, `{}`. No plan has such a table, so every save and the reset were answered 409 `table_busy` ("Table True has an open check") for as long as the check was open. Run with one such log. | A table is one only where the order's own answer would say it (`pos.api.old_logs.field`): words or a whole number. |
+| A ticket was called by what the log holds, written out | 28 | A ticket's name and the line under it put the table, the guest count, the server and the address in words whatever they were ("Server True"): 12 logs for the server, 6 for the address, 6 for the table, 4 for the guests. | Each is read as the order's own answer says it. |
+
+The floor map itself still files such a check under what the log holds, written out
+(`pos.floor.plan.table_status`), where no table is drawn; only the editor counted on it.
+
+`test_old_logs.py` holds both: every log's ticket, a plan saved beside two such checks, and the two
+settings among the reads that go through every log of a kind.
+
+### The text that failed, on Keys and connections
+
+One of the hub's own pages says something of an order. Keys and connections names the last text to a
+customer that failed by its order's number (`GET /hub/keys`, `texts.last_failed.order_no`), and read the
+number off the log as it stands. 32 of the 4,042 logs hold something else for it: a yes or no, a number
+with a fraction, words, a list, a set of keys. The page would have named the text by that. It now reads
+the number as the order's own answer says it (`pos.api.old_logs.field`): a whole number, or none.
+
+`test_old_logs.py` holds it: a text fails for an order with each such number, and the page is read after
+each.
+
+### The bonus in the host's book
+
+The reservation book and the waitlist read no order. Where the host's screen asks, they say the bonus
+that is due a party's number (`?bonus=true`, [Points](points.md)), and that is counted off every order
+the number is on. So the 4,042 logs were put in front of them too: every log of a kind in one hub, each
+as a table's check and as a delivery that carries a number, 8,084 in all, with a table booked and a party
+waiting under that number. The book, the list and the tables the number booked were answered each time,
+and as their calls declare. Nothing had to change.
+
+`test_old_logs.py` holds it, kind by kind.
 
 ## Changing what a kind carries
 

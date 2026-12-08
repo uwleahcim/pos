@@ -58,6 +58,7 @@ from ..sync.oplog import KINDS, MAX_QTY, OP_VERSION, ClockDriftError, Discount, 
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.appended import Appended
+from .answers.system import OpsSince
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
 from .door import fit_ops, screens_words_off
 from .limits import few_enough
@@ -632,7 +633,7 @@ def add_order_log(app: FastAPI) -> None:
             "refused": refused,
         }
 
-    @app.get("/ops", dependencies=[Depends(a_manager)])
+    @app.get("/ops", dependencies=[Depends(a_manager)], responses=gives(OpsSince))
     def pull_ops(
         since: int = Query(0, ge=0),
         limit: int = Query(500, ge=1, le=5000),

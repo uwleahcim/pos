@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Literal, TypedDict
 
+from . import Money
+
 
 class ShownNote(TypedDict):
     text: str
@@ -105,4 +107,23 @@ class ShowingSaid(TypedDict):
     order_id: str | None
 
 
-__all__ = ["Displays", "GuestDisplay", "ShowingSaid", "TipTapped"]
+class TipRules(TypedDict):
+    """What a guest display suggests as a tip (`pos.settings.clean_guest_display`)."""
+
+    tips: bool
+    tip_percents: list[int]
+    tip_base: str  # before_tax | after_tax
+    tip_tap: bool
+    no_tip: bool
+    small_under: Money  # a check under this suggests amounts, not percentages; "0.00" for never
+    small_amounts: list[Money]
+
+
+class GuestDisplayKept(TipRules):
+    """`GET` and `PUT /settings/guest_display`: the location's rules, and the displays with rules of their
+    own, by name."""
+
+    devices: dict[str, TipRules]
+
+
+__all__ = ["Displays", "GuestDisplay", "GuestDisplayKept", "ShowingSaid", "TipTapped"]

@@ -18,6 +18,8 @@ from pydantic import BaseModel, Field
 
 from ..restaurant import Restaurant, carried_over, restaurant_from
 from ..settings import clean_restaurant
+from .answers import gives
+from .answers.settings import RestaurantKept
 from .auth import a_manager
 from .settings import write_setting
 
@@ -77,7 +79,7 @@ def add_restaurant(app: FastAPI) -> None:
     def details() -> dict[str, Any]:
         return {**restaurant_of(app).as_setting(), "saved": bool(hub.settings.get("restaurant").get("saved"))}
 
-    @app.get("/settings/restaurant")
+    @app.get("/settings/restaurant", responses=gives(RestaurantKept))
     def read_restaurant() -> dict[str, Any]:
         """The restaurant's details as its papers print them: `name`, `address` (its lines), `phone`, `fax`,
         `email`, `website` and `hours` (its lines), each empty where nothing was typed. `saved` is false
@@ -86,7 +88,7 @@ def add_restaurant(app: FastAPI) -> None:
         can say where they came from."""
         return details()
 
-    @app.put("/settings/restaurant", dependencies=[Depends(a_manager)])
+    @app.put("/settings/restaurant", dependencies=[Depends(a_manager)], responses=gives(RestaurantKept))
     def write_restaurant(body: RestaurantIn) -> dict[str, Any]:
         """A manager sets the restaurant's details; one left out of the call stays as it is (what was
         carried over from the top of the bill too). The next paper prints by them."""

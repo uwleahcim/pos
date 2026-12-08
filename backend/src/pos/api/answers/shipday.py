@@ -151,4 +151,16 @@ class ShipdaySend(ShipdayDone):
     number: str
 
 
-__all__ = ["ShipdayDeliveries", "ShipdayAsked", "ShipdayDone", "ShipdayReadied", "ShipdaySend"]
+class ShipdayKept(TypedDict):
+    """`GET` and `PUT /settings/shipday`: what is kept, what Shipday would be told of the restaurant as it
+    stands (`pickup`), and what stands in for what is left empty (`pickup_default`)."""
+
+    moves_checks: bool
+    tells_ready: bool
+    pickup_name: str
+    pickup_address: str
+    pickup: ShipdayPickup
+    pickup_default: ShipdayPickup
+
+
+__all__ = ["ShipdayAsked", "ShipdayDeliveries", "ShipdayDone", "ShipdayKept", "ShipdayReadied", "ShipdaySend"]

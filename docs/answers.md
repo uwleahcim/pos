@@ -35,8 +35,9 @@ So a call now says what it answers, one call after another.
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
 Declared today, the answers a screen reads while it takes an order, the kitchen's while it makes it, the
-lists of what is still to come, the day and its dishes as a manager reads them, and everything else a
-screen is answered from an order:
+lists of what is still to come, the day and its dishes as a manager reads them, everything else a screen
+is answered from an order, every setting of the location, and what the hub says of itself, its keys, its
+screens and its people:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
@@ -88,7 +89,57 @@ screen is answered from an order:
   `GET /guest-display/displays`). Its amounts are written for a guest to read, with a comma in the
   thousands, and are declared as words, not as `Money`;
 - the staff's contests (`GET /contests`, `GET /reports/contests/{contest_id}`), and whose turn it is on
-  the floor (`POST /floor/turn`).
+  the floor (`POST /floor/turn`);
+- every setting of the location, all there is under `/settings/`. A setting answers the same to whoever
+  reads it and to the manager who just saved it, so each is declared once, as what is kept (`BagKept`,
+  `PrintersKept`), and its `GET` and its `PUT` name the same answer. The ones that belong to no one part
+  are in `pos.api.answers.settings`; the others are with their part (`printing`, `layouts`, `delivery`,
+  `points`, `contests`, `shipday`, `display`, `floor`, `kitchen`, `waste`). Several say more than is kept:
+  what this hub can do (whether it has a map service, a printer to print bills at), and what a save is
+  held to;
+- the layouts of the papers (`GET` and `PUT /settings/print_layouts`). A layout is a list of elements, and
+  an element is one of nine kinds told apart by its `kind`, each declared with its own keys. A row of
+  columns and a box hold elements themselves, one inside the other at most, so the two are declared four
+  times: as they stand in a layout, and as each stands inside the other, where it holds a shorter list;
+- the page Keys and connections (`pos.api.answers.keys`): every call under `/hub/keys`, `/hub/online`,
+  `/hub/texts` and `/hub/shipday` answers the whole page again, declared once (`HubKeysNow`), and adding
+  an account or trying something answers the page with one key more, declared as the page and that key
+  (`WayInTried`, `TextTried`). Two tries say what came of them under the same key, `tried`: the way in's
+  says how each knock fared, the texts' what became of the one text;
+- the people (`pos.api.answers.staff`): a sign-in by PIN or tag and by face (`POST /signin`,
+  `/signin/face`), a manager's PIN on the spot (`POST /approvals`) and for the back office
+  (`POST /admin/session`), the staff as the screens name them (`GET /staff`), what a person set for
+  themselves (`/staff/{staff_id}/preferences`), the faces and tags a manager enrolls (`/faces/status`,
+  `/admin/staff` and the four under it), and the staff list a manager keeps (`/hub/staff`);
+- the screens of the location (`pos.api.answers.screens`: `/screens` and the six under it, `GET /devices`),
+  the push relay (`pos.api.answers.push`, the four under `/push`), and what the hub says of itself
+  (`pos.api.answers.system`: `GET /health`, `/messages` and `/ops`). `GET /ops` answers the log as it was
+  written, so what an operation carries is declared as anything there;
+- the menu editor's calls (`pos.api.answers.menu_editor`): the whole menu by kind (`GET /admin/menu`), a
+  type for each of the sixteen kinds of definition as `pos.menu.defs` keeps it, what a save and a
+  spreadsheet came to, and the audit log. A number of the menu is words in plain digits (`Number`). A row
+  of the audit log is declared by its own keys, and the changed row before and after as anything: it is
+  the database's row of whichever table changed;
+- the host's two lists (`pos.api.answers.host`): a day's book and tonight's waitlist, each declared once
+  and again as what a change answers, which is the same with the reservation or the party that changed
+  (`BookingChanged`, `PartyChanged`); the tables a caller booked, and the wait to suggest. The bonus that
+  is due a party's number is there only where the screen asked for it, so it is declared as not always
+  there;
+- the shift notes and the manager's log (`pos.api.answers.notes`). A note is declared as it is written,
+  and once more for each place it is shown: to one person, up on the manager's board, and come down;
+- the texts with customers (`pos.api.answers.texts`): the conversations, one of them, a text sent, and
+  what a file or a link in a text is. A file is one of eight things and a link one of four, told apart
+  by `is`; each is declared as one type whose other keys are not always there, since a call names one
+  answer;
+- the desk phones (`pos.api.answers.phones`): the calls picked up, where a call stands, the PBX's
+  extensions, and how the hub stands with the PBX and with its recordings. A hub that was told of no PBX
+  leaves the link's own keys out;
+- what hangs under `/menu` beside the tiles (`pos.api.answers.menu`): the revision, the allergens, every
+  dish in one read, the search and the 86 board. `POST /menu/price` answers a dish as a line of a check
+  carries it, which was declared with the order (`Priced`);
+- the time clock (`pos.api.answers.timeclock`): where the person at the clock stands, a shift as a
+  manager corrects it, and the hours of a stretch of time, where each shift comes with its log;
+- a day of the waste log and an entry of it (`pos.api.answers.waste`), beside the report.
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -105,7 +156,8 @@ the order is answered ([A log from before the door](operations.md#a-log-from-bef
 
 1. Write the answer's type in the module of its part under `pos/api/answers/` (a new part gets a module).
    Names are the hub's own across all parts, since `/openapi.json` keeps them in one list: `CheckLine`, not
-   `Line`.
+   `Line`. Two types of one name are told apart there by where each is written, which renames the first
+   in every call that says it; `test_no_two_declared_types_go_by_one_name` fails for both.
 2. Put `responses=gives(TheAnswer)` on the route.
 3. Run the tests of that part. Where the hub answers something the type does not allow, the test that got
    it says so: a key that is only sometimes there, a `null`, an amount written another way. Say it in the
@@ -179,6 +231,28 @@ guest's own, which also say the last day the points count. `ShipdayOrder.fromJso
 its way and one that ended, `ShipdayChanged.fromJson` every change asked of Shipday and the one that may
 mark the check Ready, and `RewardLine.of` a dish that can be traded for points and one already had.
 
+The settings added five. `Contest.fromJson` reads a contest of the manager's list too, which says only
+what is kept of it. `FloorPlanEdit.fromJson` hands the editor's plan to the model of the floor, which also
+reads the checks on it. `GuestDisplayRules.fromJson` reads the location's rules and one display's own, and
+only the first names displays. `RestaurantDetails.fromJson` reads the details as they are kept and as a
+layout's sample shows them. And `LayoutElement.fromJson` reads an element wherever it stands, asking each
+for what a row and a box say, where the hub keeps no row in a row and no box in a box.
+
+The hub's own pages added three. `HubKeys.fromJson` reads the page Keys and connections as each of its
+calls answers it, and asks every answer for what only some say: which account was added, and what each
+try came to. `EnrolledScreen.fromJson` reads a screen of the list, which says whether it is the one
+asking, and the screen whose key was just taken back. `StaffList.fromJson` reads the staff after every
+change, and only adding somebody says who was added. A sign-in has no model of its own: the session takes
+the answer (`Session.applySignIn`), so the test hands the made-up sign-in to a session, for a PIN and for
+the one a frame off the camera carries.
+
+The front of the house added five. `Book.fromJson` and `Waitlist.fromJson` read the book and the list as
+they are read and as a change answers them, and only a change says what it was made to. `Booking.fromJson`
+reads a reservation of the book and a table a caller booked, which says neither what it clashes with nor
+what bonus is due. `ShiftNote.fromJson` reads a note in each of the four places the hub answers one.
+`ClockShift.fromJson` reads a shift with its log, as the hours list it, and without, as every other answer
+has it.
+
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
 in there were not looked at. It follows a model through that now. What it then found is in the list
@@ -187,16 +261,25 @@ hub had renamed or dropped.
 
 A call that newly declares its answer gets a line in the test's `reads` (which of the app's models read
 it), or the test fails; a call the app never makes says so there with an empty list, and so does one whose
-answer the app reads where it asks, with no model (the tags of a check, whose turn it is), or of which it
-reads only whether the hub took it (a tip tapped on the guest's display).
+answer the app reads where it asks, with no model (the tags of a check, whose turn it is, a setting that
+is one switch), or of which it reads only whether the hub took it (a tip tapped on the guest's display).
 
 ## What this does not do yet
 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
 - The app's test makes up one whole answer and one bare one. Where a single value is one of several
   shapes (a dish's `priced`), it makes the first; only a list gets one of each.
-- An answer the app reads where it asks, with no model, is held by nothing on the app's side: five of the
-  calls in `reads` today.
+- An answer the app reads where it asks, with no model, is held by nothing on the app's side: 26 of the
+  calls in `reads` today. Six are the three settings that are one switch (seats, PIN entry, faces),
+  13 came with the hub's own pages: a manager's approval and back-office session, the screens heard
+  from, a screen's enrollment, a rule turned on, what a push came to, a tag or a face forgotten, a save
+  of the menu and its audit log; and two with the front of the house: the menu's revision, and the hub's
+  link to the PBX.
+- A setting is declared as the hub keeps it today. One kept by an older hub is answered as it was kept
+  then, over today's defaults one level deep (`pos.settings._merged`), and the layouts as their fields
+  are named today (`upgraded_layouts`). No test stores a setting as an older hub left it against these
+  declarations, except where a part's own tests do (the map services in `test_drive_lookups.py`, a printer
+  saved before it could print its stations apart in `test_separate_tickets.py`).
 - A made-up string is `"x"`, or `"1.00"` where money is declared. A model that reads a string as something
   else and stops where it cannot gets one it can read, named in the test (`words`). There is one today: the
   first and last day of the week's food cost the day so far holds, which `WeekFoodCost.of` reads as dates

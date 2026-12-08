@@ -333,6 +333,8 @@ and what the guest wrote as the note.
   under the id it has there (`gf-<GloriaFood's number>`), once; `Booking.online` is that number, sent as
   `online` on every booking (empty for one written on a screen). It is called by the hub alone
   (`pos.api.online`, from `pos.online.book`), never from a call on the wire. `online-orders.md` has the rest.
+- What the calls answer is written down as types (`backend/src/pos/api/answers/host.py`: `DayBook`,
+  `BookingChanged`, `CallerBookings`), and every test that reads one holds it to them (`answers.md`).
 - Hub: `backend/src/pos/reservations.py` (`Reservations`, `Booking`, `BookStore`, `PgBookStore` with the
   table `reservation`; the rules, the limits, `day_of` and `at_of` for the day of service),
   `backend/src/pos/api/reservations.py` (`GET /reservations?day=`, `POST /reservations`,

@@ -39,7 +39,7 @@ from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
 from .answers import gives
-from .answers.waste import WasteReport
+from .answers.waste import WasteDay, WasteEntry, WasteReasonsKept, WasteReport
 from .auth import Signing, a_manager, acting, holder, powers_of, session_of
 
 if TYPE_CHECKING:
@@ -123,7 +123,7 @@ def add_waste_log(app: FastAPI) -> None:
             price = entry.price_overrides[variant_id]
         return name, item.code, None if item.asks_price else price
 
-    @app.get("/waste")
+    @app.get("/waste", responses=gives(WasteDay))
     def read_waste(day: str | None = Query(None, pattern=DAY, description="a day of service")) -> dict[str, Any]:
         """One day of the waste log, the newest entry first, with what stands of it added up."""
         return {
@@ -132,7 +132,7 @@ def add_waste_log(app: FastAPI) -> None:
             "limits": {"name": NAME_MAX, "note": NOTE_MAX, "qty": QTY_MAX},
         }
 
-    @app.post("/waste")
+    @app.post("/waste", responses=gives(WasteEntry))
     def write_waste(body: WastedIn) -> dict[str, Any]:
         """Somebody writes down food that was wasted: a dish of the menu or something typed, how many, and
         why. It is no sale and touches none."""
@@ -158,7 +158,7 @@ def add_waste_log(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return entry.as_json()
 
-    @app.post("/waste/{entry_id}/strike")
+    @app.post("/waste/{entry_id}/strike", responses=gives(WasteEntry))
     def strike_waste(entry_id: str, body: StrikeIn, authorization: str | None = Header(None)) -> dict[str, Any]:
         """Strikes an entry out: the person who wrote it, the same day, or a manager. It stays readable."""
         grant = session_of(hub.tokens, authorization)
@@ -192,13 +192,13 @@ def add_waste_log(app: FastAPI) -> None:
                 raise HTTPException(422, {"error": err.code, "message": err.message, "max_days": MAX_DAYS}) from err
             raise HTTPException(422, {"error": "bad_value", "message": err.message}) from err
 
-    @app.get("/settings/waste")
+    @app.get("/settings/waste", responses=gives(WasteReasonsKept))
     def read_waste_reasons() -> dict[str, Any]:
         """Why food goes into the waste log: `reasons`, the words on the buttons, in their order; and the
         `limits` of the list."""
         return {**hub.settings.get("waste"), "limits": {"reasons": WASTE_REASONS_MAX, "reason": WASTE_REASON_MAX}}
 
-    @app.put("/settings/waste", dependencies=[Depends(a_manager)])
+    @app.put("/settings/waste", dependencies=[Depends(a_manager)], responses=gives(WasteReasonsKept))
     def write_waste_reasons(body: WasteReasonsIn) -> dict[str, Any]:
         """A manager lists the reasons. Entries carry the words themselves, so a reason reworded or dropped
         changes nothing in the log as it stands."""

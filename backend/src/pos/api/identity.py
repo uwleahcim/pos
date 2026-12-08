@@ -26,6 +26,8 @@ from ..identity.staff import Directory, Locked, roster
 from ..identity.tags import sign_in_by_tag
 from ..orders.adjustments import APPROVAL_TTL
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.staff import Approval, PreferencesOf, Roster, SignedIn
 from .auth import Signing, acting, address_of, powers_of, sign_in_token, somebody
 from .conditional import polled
 
@@ -85,7 +87,7 @@ def add_identity(app: FastAPI) -> None:
     """`POST /signin`, `POST /approvals`, `GET /staff` and a person's preferences."""
     hub: Needs = app.state
 
-    @app.post("/approvals")
+    @app.post("/approvals", responses=gives(Approval))
     def approve(body: ApprovalIn, request: Request) -> dict[str, Any]:
         """A PIN on the spot for one thing on one order: a discount or a charge (`adjust`), the void of a sent
         dish (`void`), marking the check tax exempt (`exempt`). A manager's or an owner's always, and that of
@@ -112,7 +114,7 @@ def add_identity(app: FastAPI) -> None:
             "expires": grant.expires,
         }
 
-    @app.post("/signin")
+    @app.post("/signin", responses=gives(SignedIn))
     def sign_in(body: SignInIn, request: Request) -> dict[str, Any]:
         """Who this PIN or tag belongs to. The app shows the name; it never sees the staff list."""
         hub.devices.heard(body.device)
@@ -146,7 +148,7 @@ def add_identity(app: FastAPI) -> None:
             **sign_in_token(hub.tokens, found),
         }
 
-    @app.get("/staff")
+    @app.get("/staff", responses=gives(Roster))
     def read_staff() -> Response:
         """The staff by name and role: who a table can be given to (`takes_tables`: to start the servers,
         bartenders and managers) and who may seat a party for someone else or hand a table over
@@ -155,13 +157,13 @@ def add_identity(app: FastAPI) -> None:
         it; a host picks the server as the party is sat."""
         return polled({"staff": roster(hub.staff, powers_of(hub))})
 
-    @app.get("/staff/{staff_id}/preferences")
+    @app.get("/staff/{staff_id}/preferences", responses=gives(PreferencesOf))
     def read_preferences(staff_id: str) -> dict[str, Any]:
         """Text size, contrast and language as this staff member set them, with defaults filled in."""
         preferences: PreferenceStore = hub.preferences
         return {"staff_id": staff_id, "preferences": preferences.get(staff_id)}
 
-    @app.put("/staff/{staff_id}/preferences", dependencies=[Depends(somebody)])
+    @app.put("/staff/{staff_id}/preferences", dependencies=[Depends(somebody)], responses=gives(PreferencesOf))
     def write_preferences(staff_id: str, body: PreferencesIn) -> dict[str, Any]:
         """Sets the keys given and keeps the rest, so they follow the person to the next device. A person
         sets their own: 403 `not_yours` for anybody else's."""

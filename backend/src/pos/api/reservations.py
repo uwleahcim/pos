@@ -54,6 +54,8 @@ from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..reservations import Booking, ReadOnlyError, Refused, Reservations, day_of
 from ..sync.oplog import phone_digits
+from .answers import gives
+from .answers.host import BookingChanged, CallerBookings, DayBook
 from .auth import Signing, acting
 from .guests import note_guest, with_dues
 
@@ -161,7 +163,7 @@ def add_reservations(app: FastAPI) -> None:
         told = tagged(book().book(booking.day, changed=booking))
         return due(told) if bonus else told
 
-    @app.get("/reservations")
+    @app.get("/reservations", responses=gives(DayBook))
     def read_reservations(day: str | None = None, bonus: bool = False) -> dict[str, Any]:
         """A day's reservations (today's without `day`), and the days ahead that have any. With `bonus`,
         each standing reservation of today's book says the bonus that is due its number."""
@@ -171,7 +173,7 @@ def add_reservations(app: FastAPI) -> None:
             raise refused(err) from err
         return due(told) if bonus else told
 
-    @app.get("/reservations/caller")
+    @app.get("/reservations/caller", responses=gives(CallerBookings))
     def caller_reservations(phone: str = "") -> dict[str, Any]:
         """The standing reservations made with a phone number, for whoever picks up its call."""
         booked = [booking.as_json() for booking in book().of_phone(phone[:200])]
@@ -181,7 +183,7 @@ def add_reservations(app: FastAPI) -> None:
             "booked": with_tags(booked, hub.guest_tags.all()) if booked else [],
         }
 
-    @app.post("/reservations")
+    @app.post("/reservations", responses=gives(BookingChanged))
     def add_booking(body: BookingIn, bonus: bool = False) -> dict[str, Any]:
         """A table is booked for a day and a time."""
         staff = known(body.staff_id)
@@ -202,7 +204,7 @@ def add_reservations(app: FastAPI) -> None:
             bonus,
         )
 
-    @app.put("/reservations/{booking_id}")
+    @app.put("/reservations/{booking_id}", responses=gives(BookingChanged))
     def change_booking(booking_id: str, body: BookingIn, bonus: bool = False) -> dict[str, Any]:
         """A standing reservation is put right."""
         known(body.staff_id)
@@ -222,13 +224,13 @@ def add_reservations(app: FastAPI) -> None:
             bonus,
         )
 
-    @app.post("/reservations/{booking_id}/arrived")
+    @app.post("/reservations/{booking_id}/arrived", responses=gives(BookingChanged))
     def booking_arrived(booking_id: str, body: ArrivedIn, bonus: bool = False) -> dict[str, Any]:
         """The party is here and waits for its table, or is not after all."""
         known(body.staff_id)
         return done(lambda: book().arrive(booking_id, body.on), bonus)
 
-    @app.post("/reservations/{booking_id}/seat")
+    @app.post("/reservations/{booking_id}/seat", responses=gives(BookingChanged))
     def seat_booking(booking_id: str, body: SeatIn, bonus: bool = False) -> dict[str, Any]:
         """The party sat down at a table of the floor plan."""
         staff = known(body.staff_id)
@@ -237,13 +239,13 @@ def add_reservations(app: FastAPI) -> None:
             lambda: book().seat(booking_id, table, table_label=label, order_id=body.order_id, by=staff.name), bonus
         )
 
-    @app.post("/reservations/{booking_id}/cancel")
+    @app.post("/reservations/{booking_id}/cancel", responses=gives(BookingChanged))
     def cancel_booking(booking_id: str, body: CancelIn, bonus: bool = False) -> dict[str, Any]:
         """The reservation ended without a table: it was called off, or nobody came."""
         staff = known(body.staff_id)
         return done(lambda: book().cancel(booking_id, body.why, by=staff.name), bonus)
 
-    @app.post("/reservations/{booking_id}/back")
+    @app.post("/reservations/{booking_id}/back", responses=gives(BookingChanged))
     def booking_back(booking_id: str, body: WhoIn, bonus: bool = False) -> dict[str, Any]:
         """A reservation that ended stands in the book again."""
         known(body.staff_id)

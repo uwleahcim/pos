@@ -73,11 +73,13 @@ class ChangeError(ValueError):
 
 
 def encode(value: Any) -> Any:
-    """A definition as plain JSON: decimals as strings, so a price never passes through a float."""
+    """A definition as plain JSON: decimals as strings, so a price never passes through a float, and in
+    plain digits whatever way the number was sent (`1E+1` is kept as a number and written `10`), as the
+    editor's answer declares them (`pos.api.answers.Number`)."""
     if is_dataclass(value) and not isinstance(value, type):
         return {f.name: encode(getattr(value, f.name)) for f in fields(value)}
     if isinstance(value, Decimal):
-        return str(value)
+        return format(value, "f")
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, Mapping):

@@ -31,6 +31,8 @@ from ..identity.tags import sign_in_by_tag
 from ..identity.tokens import Grant
 from ..settings import SettingStore
 from ..timeclock import PUNCHES, ReadOnlyError, Refused, Shift, TimeClock
+from .answers import gives
+from .answers.timeclock import ClockReport, ClockShift, ClockStanding
 from .auth import address_of, holder, sign_in_token
 
 if TYPE_CHECKING:
@@ -125,7 +127,7 @@ def add_time_clock(app: FastAPI) -> None:
             raise HTTPException(401, {"error": "unknown_credential"})
         return found
 
-    @app.post("/timeclock/punch")
+    @app.post("/timeclock/punch", responses=gives(ClockStanding))
     def punch(body: PunchIn, request: Request) -> dict[str, Any]:
         """A person at the clock: looks at where they stand (`state`), or clocks in or out, or starts or
         ends a break. The time is the hub's, taken when the punch arrives."""
@@ -169,7 +171,7 @@ def add_time_clock(app: FastAPI) -> None:
             **stands,
         }
 
-    @app.get("/timeclock/report", dependencies=[Depends(holder("time_clock"))])
+    @app.get("/timeclock/report", dependencies=[Depends(holder("time_clock"))], responses=gives(ClockReport))
     def report(
         since: int = Query(..., ge=0, description="shifts that began at or after this wall-clock ms"),
         until: int = Query(..., ge=0, description="and before this one"),
@@ -186,7 +188,7 @@ def add_time_clock(app: FastAPI) -> None:
             "week_starts": chosen["week_starts"],
         }
 
-    @app.post("/timeclock/shifts")
+    @app.post("/timeclock/shifts", responses=gives(ClockShift))
     def add_shift(grant: Annotated[Grant, Depends(holder("time_clock"))], body: NewShiftIn) -> dict[str, Any]:
         """A manager writes a shift in for somebody who never clocked in. With no `out_ms` the person is on
         the clock from `in_ms`."""
@@ -214,7 +216,7 @@ def add_time_clock(app: FastAPI) -> None:
         told()
         return out(shift)
 
-    @app.put("/timeclock/shifts/{shift_id}")
+    @app.put("/timeclock/shifts/{shift_id}", responses=gives(ClockShift))
     def edit_shift(
         grant: Annotated[Grant, Depends(holder("time_clock"))], shift_id: str, body: ShiftIn
     ) -> dict[str, Any]:
@@ -237,7 +239,7 @@ def add_time_clock(app: FastAPI) -> None:
         told()
         return out(shift)
 
-    @app.delete("/timeclock/shifts/{shift_id}")
+    @app.delete("/timeclock/shifts/{shift_id}", responses=gives(ClockShift))
     def remove_shift(
         grant: Annotated[Grant, Depends(holder("time_clock"))],
         shift_id: str,

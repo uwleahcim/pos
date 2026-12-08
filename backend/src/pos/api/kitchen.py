@@ -39,7 +39,7 @@ from ..printing.took import kitchen_of, kitchen_times
 from ..settings import STATION, SettingStore, clean_kitchen_screens
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.kitchen import KitchenPass, KitchenScreen, KitchenTimes
+from .answers.kitchen import KitchenPass, KitchenScreen, KitchenScreensKept, KitchenTimes
 from .auth import a_manager, holder
 from .sales import DAY, orders_between, the_span
 
@@ -167,14 +167,14 @@ def add_kitchen(app: FastAPI) -> None:
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/settings/kitchen_screens")
+    @app.get("/settings/kitchen_screens", responses=gives(KitchenScreensKept))
     def read_kitchen_screens() -> dict[str, Any]:
         """The colours of a ticket on a station's screen: the minutes it has been in the kitchen when it turns
         amber (`warn`) and red (`late`); 0 for never."""
         settings: SettingStore = hub.settings
         return settings.get("kitchen_screens")
 
-    @app.put("/settings/kitchen_screens", dependencies=[Depends(a_manager)])
+    @app.put("/settings/kitchen_screens", dependencies=[Depends(a_manager)], responses=gives(KitchenScreensKept))
     def write_kitchen_screens(body: KitchenScreensIn) -> dict[str, Any]:
         """A manager sets when a ticket turns amber and red. Every station's screen follows at once."""
         settings: SettingStore = hub.settings

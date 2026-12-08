@@ -25,6 +25,10 @@ from ..push.devices import PushDevices, clean_device
 from ..push.relay import PushRelay
 from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.phones import CallsAnswered, CallStanding, PbxExtensions, PbxLink
+from .answers.push import PushRegistered, PushRemoved, PushStatus, PushTried
+from .answers.settings import DeskPhonesKept
 from .auth import a_manager
 from .settings import write_setting
 
@@ -74,13 +78,13 @@ def add_phones(app: FastAPI) -> None:
     """The desk phones' setting, `/phones/*` and `/push/*`."""
     hub: Needs = app.state
 
-    @app.get("/settings/desk_phones")
+    @app.get("/settings/desk_phones", responses=gives(DeskPhonesKept))
     def read_desk_phones() -> dict[str, Any]:
         """Which screen each desk phone is linked to: `links`, a list of `{extension, device}`."""
         settings: SettingStore = hub.settings
         return settings.get("desk_phones")
 
-    @app.put("/settings/desk_phones", dependencies=[Depends(a_manager)])
+    @app.put("/settings/desk_phones", dependencies=[Depends(a_manager)], responses=gives(DeskPhonesKept))
     def write_desk_phones(body: DeskPhonesIn) -> dict[str, Any]:
         """A manager links desk phones to screens; each extension once. The next call answered on a linked
         phone opens the caller's order on that screen."""
@@ -89,7 +93,7 @@ def add_phones(app: FastAPI) -> None:
         return saved
 
     # Desk phones: what the screens collect, and how the hub stands with the PBX ---------------------------------
-    @app.get("/phones/answered")
+    @app.get("/phones/answered", responses=gives(CallsAnswered))
     async def read_answered(
         device: str = Query(min_length=1),
         wait: float = Query(0, ge=0, le=30, description="seconds to hold the request for a call newer than `after`"),
@@ -108,7 +112,7 @@ def add_phones(app: FastAPI) -> None:
         linked = await run_in_threadpool(answered.linked, device)
         return {"device": device, "linked": linked, "calls": calls, "cursor": answered.cursor}
 
-    @app.get("/phones/status")
+    @app.get("/phones/status", responses=gives(PbxLink))
     def read_phone_status() -> dict[str, Any]:
         """The hub's link to the PBX: configured (`POS_AMI_HOST`), connected and since when, what it has seen;
         `links` counts the desk phones a manager linked."""
@@ -118,7 +122,7 @@ def add_phones(app: FastAPI) -> None:
         links = hub.settings.get("desk_phones")["links"]
         return {**status, **answered.counts, "links": len(links)}
 
-    @app.get("/phones/extensions")
+    @app.get("/phones/extensions", responses=gives(PbxExtensions))
     async def read_extensions() -> dict[str, Any]:
         """The PBX's extensions, lowest first, each with `online` (a phone is registered on it), for a manager
         linking desk phones to pick from; `connected` says whether the hub reaches the PBX right now (nothing
@@ -128,7 +132,7 @@ def add_phones(app: FastAPI) -> None:
             return {"extensions": [], "connected": False}
         return {"extensions": await pbx.extensions(), "connected": bool(pbx.status().get("connected"))}
 
-    @app.get("/phones/calls/{call_id}")
+    @app.get("/phones/calls/{call_id}", responses=gives(CallStanding))
     def read_call(call_id: str) -> dict[str, Any]:
         """Where a call stands, by the id a push carried (`call`): `ringing`, `answered` (and on which
         extensions), `ended` or `unknown`. A phone woken for a call asks this to take its ringing screen down
@@ -139,7 +143,7 @@ def add_phones(app: FastAPI) -> None:
         return pbx.tracker.state(call_id)
 
     # Push relay: the screens register their tokens, the hub wakes them (docs/push-relay.md) ----------------------
-    @app.put("/push/devices")
+    @app.put("/push/devices", responses=gives(PushRegistered))
     def register_push(body: PushDeviceIn) -> dict[str, Any]:
         """A screen registers a push token, on every start and whenever it changes: `kind` is `voip` for the
         phone in the app (with the `extension` it registers as, which the hub marks on the PBX so the dial
@@ -165,7 +169,7 @@ def add_phones(app: FastAPI) -> None:
             "env": saved.env,
         }
 
-    @app.delete("/push/devices/{token}")
+    @app.delete("/push/devices/{token}", responses=gives(PushRemoved))
     def unregister_push(token: str) -> dict[str, Any]:
         """The phone was turned off in the app, or signed out: no more pushes to this token."""
         registry: PushDevices = hub.push_devices
@@ -176,7 +180,7 @@ def add_phones(app: FastAPI) -> None:
         hub.relay.marks_changed()
         return {"ok": True, "removed": removed}
 
-    @app.get("/push/status")
+    @app.get("/push/status", responses=gives(PushStatus))
     def read_push_status() -> dict[str, Any]:
         """The hub's push relay: whether an Apple key is on it, what went out, the tokens registered (shortened),
         the extensions marked on the PBX (and any trouble marking them), and when the PBX's hook last spoke."""
@@ -184,7 +188,7 @@ def add_phones(app: FastAPI) -> None:
         registry: PushDevices = hub.push_devices
         return {**relay.status(), "list": registry.listed()}
 
-    @app.post("/push/test")
+    @app.post("/push/test", responses=gives(PushTried))
     async def test_push(body: PushTestIn) -> dict[str, Any]:
         """A push to a screen by hand: a notification (`alert`), or a test call (`voip`) the phone shows."""
         if body.kind not in ("alert", "voip"):

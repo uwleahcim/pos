@@ -34,6 +34,9 @@ from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
 from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.settings import FacesKept, PresenceKept
+from .answers.staff import FaceSample, FaceSeen, FacesNow, Forgotten, StaffEnrollment, TagSet
 from .auth import a_manager, sign_in_token
 
 if TYPE_CHECKING:
@@ -120,12 +123,12 @@ def add_face_signin(app: FastAPI) -> None:
     def tags() -> TagStore:
         return hub.tags
 
-    @app.get("/faces/status")
+    @app.get("/faces/status", responses=gives(FacesNow))
     def face_status() -> dict[str, Any]:
         """Whether a sign-in screen should look for faces at all."""
         return faces().status()
 
-    @app.post("/signin/face")
+    @app.post("/signin/face", responses=gives(FaceSeen))
     def sign_in_face(body: FrameIn) -> dict[str, Any]:
         """One frame off a screen's camera. `signed_in` comes once the match is strong on its own or two frames
         in a row agree; with `current`, only for someone other than the person signed in."""
@@ -139,7 +142,7 @@ def add_face_signin(app: FastAPI) -> None:
             out["signed_in"].update(sign_in_token(hub.tokens, result.signed_in))
         return out
 
-    @app.get("/admin/staff", dependencies=[Depends(a_manager)])
+    @app.get("/admin/staff", dependencies=[Depends(a_manager)], responses=gives(StaffEnrollment))
     def list_staff() -> dict[str, Any]:
         """The staff by name, each with how many face views are enrolled and when the last was, and their tag."""
         directory: Directory = hub.staff
@@ -158,7 +161,7 @@ def add_face_signin(app: FastAPI) -> None:
             ]
         }
 
-    @app.put("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)])
+    @app.put("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)], responses=gives(TagSet))
     def set_tag(staff_id: str, body: TagIn) -> dict[str, Any]:
         """The person's tag, as the reader at the manager's screen typed it. Replaces the one they had."""
         directory: Directory = hub.staff
@@ -178,7 +181,7 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "tag": tag.summary()}
 
-    @app.delete("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)])
+    @app.delete("/admin/staff/{staff_id}/tag", dependencies=[Depends(a_manager)], responses=gives(Forgotten))
     def forget_tag(staff_id: str) -> dict[str, Any]:
         """Forgets the person's tag; they sign in by PIN or face until given another."""
         try:
@@ -187,7 +190,7 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "removed": removed}
 
-    @app.post("/admin/staff/{staff_id}/face/samples", dependencies=[Depends(a_manager)])
+    @app.post("/admin/staff/{staff_id}/face/samples", dependencies=[Depends(a_manager)], responses=gives(FaceSample))
     def enroll_face(staff_id: str, body: SampleIn) -> dict[str, Any]:
         """One view of the person from the enrollment screen: kept when it is good and new."""
         directory: Directory = hub.staff
@@ -200,7 +203,7 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return result.as_json()
 
-    @app.delete("/admin/staff/{staff_id}/face", dependencies=[Depends(a_manager)])
+    @app.delete("/admin/staff/{staff_id}/face", dependencies=[Depends(a_manager)], responses=gives(Forgotten))
     def forget_face(staff_id: str) -> dict[str, Any]:
         """Forgets the person's templates; they sign in by PIN until enrolled again."""
         try:
@@ -209,12 +212,12 @@ def add_face_signin(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"staff_id": staff_id, "removed": removed}
 
-    @app.get("/settings/faces")
+    @app.get("/settings/faces", responses=gives(FacesKept))
     def read_faces_setting() -> dict[str, Any]:
         """Whether this location signs staff in by face."""
         return hub.settings.get("faces")
 
-    @app.put("/settings/faces", dependencies=[Depends(a_manager)])
+    @app.put("/settings/faces", dependencies=[Depends(a_manager)], responses=gives(FacesKept))
     def write_faces_setting(body: FacesIn) -> dict[str, Any]:
         """A manager switches face sign-in on or off for every terminal of the location."""
         try:
@@ -228,13 +231,13 @@ def add_face_signin(app: FastAPI) -> None:
         hub.feed.changed("settings")
         return saved
 
-    @app.get("/settings/presence")
+    @app.get("/settings/presence", responses=gives(PresenceKept))
     def read_presence_setting() -> dict[str, Any]:
         """Whether a face or tag seen while someone is signed in switches the screen to that person, and how
         long the camera may miss the signed-in person before the screen signs them out."""
         return hub.settings.get("presence")
 
-    @app.put("/settings/presence", dependencies=[Depends(a_manager)])
+    @app.put("/settings/presence", dependencies=[Depends(a_manager)], responses=gives(PresenceKept))
     def write_presence_setting(body: PresenceIn) -> dict[str, Any]:
         """A manager sets the hands-free switching for every terminal of the location."""
         try:

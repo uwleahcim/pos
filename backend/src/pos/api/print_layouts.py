@@ -43,7 +43,10 @@ from ..printing.service import Printer, PrintService, ticket_for
 from ..printing.ticket import SCRIPT
 from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
+from .answers import gives
+from .answers.layouts import PrintLayoutsKept
 from .auth import a_manager
+from .old_logs import field
 from .printing import job_out
 from .restaurant import restaurant_of
 from .settings import write_setting
@@ -133,12 +136,12 @@ def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
     lines = active or ordered
     if not lines or state.status == "void":
         return None
-    fields = state.fields
+    # each field as the order's own answer says it: a log from before the door may hold anything there
+    # (docs/operations.md, "A log from before the door")
     kind = _order_kind_of(state)
-    table = str(fields.get("table") or "").strip()
-    customer = " ".join(str(fields.get("customer_name") or "").split())
-    order_no = fields.get("order_no") if isinstance(fields.get("order_no"), int) else None
-    guests = fields.get("guests") if isinstance(fields.get("guests"), int) else None
+    table = str(field(state, "table") or "").strip()
+    customer = " ".join(str(field(state, "customer_name") or "").split())
+    order_no, guests = field(state, "order_no"), field(state, "guests")
 
     if state.is_tab:
         title = f"Tab {customer}".strip() if customer else "Bar tab"
@@ -159,10 +162,10 @@ def _existing_ticket_summary(state: OrderState) -> dict[str, Any] | None:
     ]
     if dish_preview:
         parts.append(dish_preview)
-    if kind == "delivery" and fields.get("address"):
-        parts.append(" ".join(str(fields["address"]).split()))
-    elif fields.get("server"):
-        parts.append(f"Server {fields['server']}")
+    if kind == "delivery" and field(state, "address"):
+        parts.append(" ".join(field(state, "address").split()))
+    elif field(state, "server"):
+        parts.append(f"Server {field(state, 'server')}")
 
     stations = list(dict.fromkeys(st for ln in lines for st in _line_stations(ln)))
     return {
@@ -384,7 +387,7 @@ def add_print_layouts(app: FastAPI) -> None:
             points = ()
         return sample_for_profile(profile, scenario=scenario, place=sampled()[0], foot=foot, points=points)
 
-    @app.get("/settings/print_layouts")
+    @app.get("/settings/print_layouts", responses=gives(PrintLayoutsKept))
     def read_print_layouts() -> dict[str, Any]:
         """The location's ticket, bill, receipt, pack sheet and bag label profiles, with the logos, printers,
         stations, recent existing tickets/orders, field catalog and factory defaults. `restaurant` is what a
@@ -392,7 +395,7 @@ def add_print_layouts(app: FastAPI) -> None:
         or, while it has said nothing of itself, a made-up one (`made_up`)."""
         return layouts_payload()
 
-    @app.put("/settings/print_layouts", dependencies=[Depends(a_manager)])
+    @app.put("/settings/print_layouts", dependencies=[Depends(a_manager)], responses=gives(PrintLayoutsKept))
     def write_print_layouts(body: PrintLayoutsIn) -> dict[str, Any]:
         """A manager saves the paper profiles and logos; the next ticket or bill prints by them."""
         current = saved_layouts()

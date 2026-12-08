@@ -526,6 +526,10 @@ the first `sudo hubctl update` is the proof.
 Who may: the roles that hold the power `texts`. Staff have no token: a screen passes who is signed in
 (`staff_id`). 404 `unknown_staff`, 403 `not_allowed`.
 
+What the calls that answer JSON say is written down as types (`backend/src/pos/api/answers/texts.py`), and
+every test that reads one holds it to them (`answers.md`). A file's card and a link's preview are one
+type each: `is` says which of the other keys are there.
+
 | Call | What it does |
 | --- | --- |
 | `GET /texts?staff_id=&q=&limit=` | The conversations, the one with the newest text first: `phone` (+17815550142), `digits`, `name`, `unread`, `stopped_ms`, `last`. Beside them `on` (the hub has a Twilio account), `number` (what the restaurant texts from), `unread` (conversations not read), `listening` (`ok`, `at_ms`, `said`) and `send` (`pictures`: a picture can go now; `most`, `bytes`: how many and how heavy) |
