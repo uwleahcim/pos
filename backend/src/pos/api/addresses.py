@@ -51,7 +51,7 @@ from ..maps import ADDRESS_MAX, LookupFailed, same_address
 from ..settings import SettingStore, clean_address_list
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.delivery import AddressListKept, AddressListTried
+from .answers.delivery import AddressesSuggested, AddressListKept, AddressListTried, AddressWhole
 from .auth import a_manager
 
 if TYPE_CHECKING:
@@ -244,7 +244,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
             "left": suggester.left(name),
         }
 
-    @app.post("/addresses/suggest")
+    @app.post("/addresses/suggest", responses=gives(AddressesSuggested))
     def suggest_addresses(body: TypedIn) -> dict[str, Any]:
         """What the letters typed in an address box could become: `suggestions`, each `{address, main, rest,
         from}`, at most six, in the order a screen lists them. `address` is what a tap puts in the box;
@@ -306,7 +306,7 @@ def add_address_list(app: FastAPI, book: AddressBook | None = None) -> None:
             "monthly_most": suggester.most(answered) if answered else None,
         }
 
-    @app.post("/addresses/whole")
+    @app.post("/addresses/whole", responses=gives(AddressWhole))
     def whole_address(body: WholeIn) -> dict[str, Any]:
         """The parts of one address a map service listed, for the form whose line was tapped: `parts`,
         `{street, unit, city, state, zip}`, or null. A form asks for an address in its parts (docs/

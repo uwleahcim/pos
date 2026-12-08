@@ -491,6 +491,11 @@ or bar from the stations its printer prints for now, which is as near as an old 
   with its `pages`, the steps a screen draws. `POST /print/log/reprint` `{job, printer}` prints it again
   (202 with the new `print`; 404 `no_such_print`, 409 `no_printer`). The change feed says `prints` when the
   log has something new.
+- What these calls answer is written down as types (`backend/src/pos/api/answers/prints.py`; the settings
+  in `printing.py` beside it), and every test that reads one holds it to them (`answers.md`). A job is
+  `PrintJobNow`, a print of the log `PrintLogged`, and a paper a list of pages of steps, one type for each
+  of the twelve kinds of step (`PaperStep`). A call that prints answers the job it queued, or the job's id
+  and the printer that took it.
 
 Code: `backend/src/pos/printing/service.py` (routing, with `Printer.sets` for the tickets of one printer;
 `send` and `cooking` for the two lines above; `_hold` and `release_due` for orders sent ahead), `held.py` (what waits: `HeldTickets` in memory, `PgHeldTickets`

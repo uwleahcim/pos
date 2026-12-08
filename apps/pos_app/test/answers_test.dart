@@ -21,6 +21,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/address_list.dart';
+import 'package:pos_app/address_parts.dart';
 import 'package:pos_app/allergies.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/bag.dart';
@@ -46,6 +47,7 @@ import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/menu_admin.dart';
+import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
 import 'package:pos_app/phone.dart';
@@ -53,7 +55,9 @@ import 'package:pos_app/phone_list.dart';
 import 'package:pos_app/points.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/prep_list.dart';
+import 'package:pos_app/pricing.dart';
 import 'package:pos_app/print_layouts.dart';
+import 'package:pos_app/print_log.dart';
 import 'package:pos_app/printers.dart';
 import 'package:pos_app/reservations.dart';
 import 'package:pos_app/restaurant.dart';
@@ -84,6 +88,8 @@ final Map<String, dynamic> _calls = _file['calls'] as Map<String, dynamic>;
 final Map<String, void Function(Map<String, dynamic>)> readers = {
   'AddressListKept': AddressListSetting.fromJson,
   'AddressListTried': AddressListTry.fromJson,
+  'AddressParts': AddressParts.of,
+  'AddressesSuggested': AddressSuggestions.fromJson,
   'Adjustments': AdjustmentsReport.fromJson,
   'AllergenNamed': Allergen.fromJson,
   'AnsweredCall': _answeredCall,
@@ -109,6 +115,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Dish': ItemDetail.fromJson,
   'DishOnMenu': ItemDetail.fromJson,
   'DishesSold': DishesReport.fromJson,
+  'DistanceFound': FeeLookup.fromJson,
   'DriveLookupsKept': DriveLookups.fromJson,
   'EightySixed': BoardRow.fromJson,
   'FaceSample': EnrollStep.fromJson,
@@ -131,6 +138,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'KitchenScreen': KitchenBoard.fromJson,
   'KitchenScreensKept': KitchenMinutes.fromJson,
   'KitchenTimes': KitchenTimes.fromJson,
+  'LayoutLogoKept': LayoutLogo.fromJson,
+  'LayoutPreviewed': _paperPages,
   'ListedOrder': Order.fromJson,
   'LiveDriveKept': LiveDrive.fromJson,
   'LogEntry': LogEntry.fromJson,
@@ -142,6 +151,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'NotesUp': MyNotes.fromJson,
   'NumbersMatched': PhoneMatches.fromJson,
   'OnlineAccountAdded': HubKeys.fromJson,
+  'OnlineAsked': OnlineAsked.fromJson,
+  'OnlineStatus': OnlineStatus.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
   'OrderCalls': OrderCalls.fromJson,
@@ -154,7 +165,12 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PrepList': PrepList.fromJson,
   'PresenceKept': HandsFree.fromJson,
   'Priced': Priced.fromJson,
+  'PricingRulesNow': PricingRules.fromJson,
   'PrintLayoutsKept': PrintLayoutsSettings.fromJson,
+  'PrintLogPage': PrintLogPage.fromJson,
+  'PrintLogged': PrintEntry.fromJson,
+  'PrintWithPaper': PrintPaper.fromJson,
+  'PrinterIdentity': FoundPrinter.fromJson,
   'PrintersKept': PrinterSettings.fromJson,
   'QuotesKept': Quotes.fromJson,
   'RestaurantKept': RestaurantDetails.fromJson,
@@ -179,6 +195,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'StaffAdded': StaffList.fromJson,
   'StaffEnrolled': StaffEntry.fromJson,
   'StaffListNow': StaffList.fromJson,
+  'StationsPrinting': StationList.fromJson,
   'SuggestionsTaken': SuggestionsReport.fromJson,
   'TableTimers': TableTimers.fromJson,
   'TagsOffered': TagBox.fromJson,
@@ -227,11 +244,22 @@ void _faceSeen(Map<String, dynamic> json) {
 /// A call picked up on a desk phone, read against this device's clock as the screen that pops it does.
 void _answeredCall(Map<String, dynamic> json) => DeskPhoneCall.fromJson(json, now: DateTime(2026, 11, 16, 18));
 
+/// A layout's preview is read where it is asked, step by step, as a print's paper is.
+void _paperPages(Map<String, dynamic> json) {
+  for (final page in json['pages'] as List) {
+    for (final step in page as List) {
+      PaperStep.fromJson((step as Map).cast<String, dynamic>());
+    }
+  }
+}
+
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
 /// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
 /// A call the app never makes has none, and says so; so does one whose answer the app reads with no model
 /// of its own, a word or a list picked out where it is asked for.
 const Map<String, List<String>> reads = {
+  'POST /addresses/suggest': ['AddressesSuggested'],
+  'POST /addresses/whole': ['AddressParts'], // the parts, where the service said them
   'GET /admin/menu': ['MenuRead'],
   'GET /admin/menu/audit': [], // read where it is asked: each change, for the editor's history
   'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
@@ -249,7 +277,10 @@ const Map<String, List<String>> reads = {
   'GET /customers/tags': [], // read where it is asked: the tags, and no more
   'PUT /customers/{phone}': [], // read where it is asked: the note as it was kept
   'GET /deliveries/runs': ['Runs'],
+  'POST /delivery/distance': ['DistanceFound'],
   'GET /devices': [], // read where it is asked: each screen's name
+  'GET /events/photos': [], // the app never asks: it asks for one picture, by the id a check's history names
+  'POST /events/photos': [], // only whether the hub took it
   'GET /faces/status': ['FacesNow'],
   'GET /floor': ['Floor'],
   'POST /floor/turn': [], // read where it is asked: the turn
@@ -280,6 +311,7 @@ const Map<String, List<String>> reads = {
   'GET /logbook': ['Logbook'],
   'POST /logbook': ['LogEntry'],
   'POST /logbook/{entry_id}/strike': ['LogEntry'],
+  'GET /maps/status': [], // the app never asks: `hubctl maps status` reads it at the hub's own terminal
   'GET /menu': ['OpenMenu'],
   'GET /menu/86': ['EightySixed'], // each row of the board
   'POST /menu/86': [], // only whether the hub took it: the board is read again
@@ -296,17 +328,26 @@ const Map<String, List<String>> reads = {
   'POST /notes/seen': ['NotesUp'],
   'DELETE /notes/{note_id}': [], // only whether the hub took it
   'PUT /notes/{note_id}': ['Note'],
+  'POST /online/fetch': ['OnlineAsked'],
+  'GET /online/orders/{ext_id}': [], // the app never asks: `hubctl online` shows it at the hub's own terminal
+  'POST /online/push': [], // the app never asks: the website's service sends it
+  'POST /online/seen': ['OnlineStatus'],
+  'GET /online/status': ['OnlineStatus'],
   'GET /ops': [], // the app never asks: for a person looking into a fault
   'GET /orders': ['ListedOrder'], // the app asks for the brief list
   'GET /orders/ahead': ['OrdersAhead'],
   'GET /orders/ahead/prep': ['PrepList'],
+  'POST /orders/ahead/prep/print': [], // read where it is asked: the printer that took it
   'GET /orders/last': ['Order'],
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/again': ['SameAgain'],
+  'POST /orders/{order_id}/bag-labels': [], // read where it is asked: the printer that took them
+  'POST /orders/{order_id}/bill': [], // read where it is asked: the printer that took it, and how many bills
   'GET /orders/{order_id}/calls': ['OrderCalls'],
   'GET /orders/{order_id}/check': ['Check'],
   'GET /orders/{order_id}/history': ['History'],
   'POST /orders/{order_id}/ops': ['Appended'],
+  'POST /orders/{order_id}/pack-sheet': [], // read where it is asked: the printer that took it
   'POST /orders/{order_id}/payer': ['Seated'],
   'GET /orders/{order_id}/points': ['Spendable'],
   'GET /orders/{order_id}/seated': ['Seated'],
@@ -316,6 +357,23 @@ const Map<String, List<String>> reads = {
   'GET /phones/extensions': ['PbxExtension'], // each extension of the list
   'GET /phones/recordings': [], // the app never asks: a person reads it at the hub's own terminal
   'GET /phones/status': [], // read where it is asked: the link, as the page of the location shows it
+  'GET /pricing/rules': ['PricingRulesNow'],
+  'POST /print/bill-sample': [], // read where it is asked: the printer that took it
+  'POST /print/discover': ['PrinterIdentity'], // each printer that was found
+  'POST /print/identify': ['PrinterIdentity'],
+  'GET /print/jobs': [], // the app never asks: for a person looking into a fault
+  'POST /print/jobs/claim': [], // read where it is asked: the job's id, its printer and its bytes, by the relay
+  'POST /print/jobs/{job_id}/done': [], // only whether the hub took it
+  'POST /print/jobs/{job_id}/failed': [], // only whether the hub took it
+  'POST /print/layouts/logo': ['LayoutLogoKept'],
+  'POST /print/layouts/preview': ['LayoutPreviewed'],
+  'POST /print/layouts/sample': [], // read where it is asked: the printer that took it
+  'GET /print/log': ['PrintLogPage'],
+  'GET /print/log/paper': ['PrintWithPaper'],
+  'POST /print/log/reprint': ['PrintLogged'], // the new print
+  'GET /print/printers': [], // read where it is asked: each printer's name and address
+  'GET /print/stations': ['StationsPrinting'],
+  'POST /print/test': [], // read where it is asked: how many demo tickets were queued
   'PUT /push/devices': [], // read where it is asked: whether the hub can push, and where Apple took the token
   'DELETE /push/devices/{token}': [], // only whether the hub took it
   'GET /push/status': [], // read where it is asked: the relay, as the page of keys shows it
@@ -323,6 +381,7 @@ const Map<String, List<String>> reads = {
   'GET /reports/adjustments': ['Adjustments'],
   'GET /reports/contests/{contest_id}': ['ContestBoard'],
   'GET /reports/day': ['DayReport'],
+  'POST /reports/day/print': [], // read where it is asked: the printer that took it
   'GET /reports/dishes': ['DishesSold'],
   'GET /reports/dishes/weeks': ['FoodCostWeeks'],
   'GET /reports/guests': ['Guests'],
@@ -539,6 +598,15 @@ final Map<String, String> unnamed = {
       for (final key in [..._ofARow, ..._ofABox, 'collapse_empty', 'padding'])
         'PrintLayoutsKept.$profiles[].elements[].$inside.$key': _alsoAnywhere,
   },
+  // a paper's steps, a layout's preview and a print's own: what stands in a box or in a column of a grid
+  for (final paper in ['LayoutPreviewed', 'PrintWithPaper']) ...{
+    for (final key in ['cols', 'margin']) '$paper.pages[][].steps[].$key': _alsoAnyStep,
+    for (final key in _ofAGridOrAPage) '$paper.pages[][].cells[].steps[].$key': _alsoAnyStep,
+    for (final inside in ['cells[].steps[].steps[]', 'steps[].cells[].steps[]'])
+      for (final key in [..._ofAGridOrAPage, 'margin', 'padding']) '$paper.pages[][].$inside.$key': _alsoAnyStep,
+  },
+  'PrintLogged.found': _alsoFound,
+  'PrintWithPaper.found': _alsoFound,
   'PrintLayoutsKept.restaurant.saved': _alsoSavedOrSampled,
   'RestaurantKept.made_up': _alsoSavedOrSampled,
   'PointsByHand.changes[].gone': _alsoOwnChanges,
@@ -579,6 +647,19 @@ const _alsoAnywhere =
     'LayoutElement.fromJson reads an element wherever it stands, and asks every one for what a row of '
     'columns and a box say. The hub keeps no row in a row and no box in a box, so in there an element is '
     'never one; the model takes it without';
+
+/// What only a grid says of itself, and the `cols` only a page's own width says.
+const _ofAGridOrAPage = ['border', 'cols', 'gap', 'valign'];
+
+const _alsoAnyStep =
+    'PaperStep.fromJson reads a step of a paper wherever it stands, and asks every one for what a page\'s '
+    'width, a grid and a box say. The hub says the width only on the page itself and puts no grid in a '
+    'grid and no box in a box, so in there a step is never one; the model takes it without';
+
+const _alsoFound =
+    'PrintEntry.fromJson reads a print as the log lists it, where a search says on which line of the paper '
+    'it found the words, and as its paper and a reprint answer it, which searched for nothing; the model '
+    'takes it without';
 
 const _alsoSavedOrSampled =
     'RestaurantDetails.fromJson reads the restaurant\'s details as they are kept, which say whether a '

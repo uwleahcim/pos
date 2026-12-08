@@ -29,15 +29,18 @@ So a call now says what it answers, one call after another.
   number where a string is declared, no `null` where none is allowed, no amount that is not dollars to the
   cent. A test that gets an answer that does not fit fails at the line that asked, whatever the test is
   about, and says which key. The check alone is read more than a thousand times in a run of the suite.
-- **The calls still to do are listed, and the list only gets shorter.**
-  `backend/tests/contract/undeclared.txt` names every call that says nothing of its answer yet. A new call
-  is not added to it: it declares its answer. A call that now declares is taken off
-  (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
+- **Every call says what it answers.** A new call declares its answer, or
+  `test_every_call_says_what_it_answers` fails (`backend/tests/contract/test_answers.py`). Six calls answer
+  no JSON (the live stream, a photo, the menu's workbook, a recorded call, a picture a customer sent and
+  the picture of a link): the test names them (`NO_JSON`) with what each answers, and holds that none of
+  them declares. There was a list of the calls still to do, `undeclared.txt`, which only got shorter. On
+  2026-12-08 it was empty and went.
 
-Declared today, the answers a screen reads while it takes an order, the kitchen's while it makes it, the
-lists of what is still to come, the day and its dishes as a manager reads them, everything else a screen
-is answered from an order, every setting of the location, and what the hub says of itself, its keys, its
-screens and its people:
+Declared today, every answer the hub gives in JSON: what a screen reads while it takes an order, the
+kitchen's while it makes it, the lists of what is still to come, the day and its dishes as a manager reads
+them, everything else a screen is answered from an order, every setting of the location, what the hub
+says of itself, its keys, its screens and its people, the front of the house, and the papers, the orders
+from the website, the addresses and the photos:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
@@ -139,7 +142,36 @@ screens and its people:
   carries it, which was declared with the order (`Priced`);
 - the time clock (`pos.api.answers.timeclock`): where the person at the clock stands, a shift as a
   manager corrects it, and the hours of a stretch of time, where each shift comes with its log;
-- a day of the waste log and an entry of it (`pos.api.answers.waste`), beside the report.
+- a day of the waste log and an entry of it (`pos.api.answers.waste`), beside the report;
+- the printers and their jobs (`pos.api.answers.prints`): how each printer stands (`GET /print/printers`),
+  which stations print where (`GET /print/stations`), the printers found on the network and one asked
+  what it is (`POST /print/discover`, `/print/identify`), the jobs waiting with what is held back
+  (`GET /print/jobs`), and a job claimed, done or failed by the screen that carries it to its printer. A
+  job is declared once, as it stands now (`PrintJobNow`); the job a relay claims also holds its bytes;
+- what a call answers that puts something on paper. Each answers 202 with the job it queued and says
+  more of its own: a bill how many jobs and bills (`POST /orders/{order_id}/bill`), a sample and a
+  layout's sample the printer that took it (`POST /print/bill-sample`, `/print/layouts/sample`), the
+  demo tickets how many (`POST /print/test`). The day's report, the prep list, a pack sheet and the bag
+  labels answer the job's id and the printer alone, and are declared apart from a job;
+- a paper as the hub wrote it down, step by step (`PaperStep`), in a layout's preview
+  (`POST /print/layouts/preview`) and in the print log. A step is one of twelve kinds told apart by its
+  `k`: the page's width, a line, two columns, a rule, a feed, a cut, a beep, a drawer pulse, a 2D barcode,
+  a bitmap, a grid and a box. A grid and a box hold steps themselves, as a layout's row and box hold
+  elements, and are declared the same way: as each stands on a page, and as each stands inside the other,
+  where it holds neither;
+- the print log (`GET /print/log`, `/print/log/paper`, `POST /print/log/reprint`). A print is declared
+  once as the log has it (`PrintLogged`), and again for each call that says more: in the list a search
+  says on which line of the paper it found the words, and a print read alone comes with its pages;
+- the orders from the website (`pos.api.answers.online`): what the screens are told of them
+  (`GET /online/status`, `POST /online/seen`), what asking the service now came to
+  (`POST /online/fetch`), an order as the hub kept it (`GET /online/orders/{ext_id}`) and what the
+  service's own push is answered (`POST /online/push`). The kept order holds the order as the service
+  sent it, which is declared as anything: it is the service's own;
+- an address as it is typed and one in its parts (`POST /addresses/suggest`, `/addresses/whole`), how far
+  a delivery goes and what the map services were asked today (`POST /delivery/distance`,
+  `GET /maps/status`; `pos.api.answers.delivery`), and the discounts and charges a check may be given
+  (`GET /pricing/rules`);
+- a picture a screen took and the list of those kept (`POST` and `GET /events/photos`).
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -165,8 +197,9 @@ the order is answered ([A log from before the door](operations.md#a-log-from-bef
    has to follow it.
 4. Give the call an example in `tests/contract/test_answers.py` (`EXAMPLES`): one request with as much in
    its answer as a busy table has, so the declaration is read even if every other test of it goes.
-5. `POS_ROUTES_WRITE=1 pytest tests/contract` writes the call's new line in `routes.txt` and takes it off
-   `undeclared.txt`. Read the difference.
+5. `POS_ROUTES_WRITE=1 pytest tests/contract` writes the call's new line in `routes.txt` and the app's
+   file of declared answers. Read the difference.
+6. Give the call its line in the app's test (`reads`, "The app's side" below).
 
 ## Changing an answer
 
@@ -253,6 +286,12 @@ what bonus is due. `ShiftNote.fromJson` reads a note in each of the four places 
 `ClockShift.fromJson` reads a shift with its log, as the hours list it, and without, as every other answer
 has it.
 
+The papers added two. `PaperStep.fromJson` reads a step of a paper wherever it stands, and asks every one
+for what the page's width, a grid and a box say, where the hub says the width only on the page itself and
+puts no grid in a grid and no box in a box. `PrintEntry.fromJson` reads a print of the log's list, where a
+search says on which line of the paper it found the words, and a print with its paper or printed again,
+which searched for nothing.
+
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
 in there were not looked at. It follows a model through that now. What it then found is in the list
@@ -269,12 +308,19 @@ is one switch), or of which it reads only whether the hub took it (a tip tapped 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
 - The app's test makes up one whole answer and one bare one. Where a single value is one of several
   shapes (a dish's `priced`), it makes the first; only a list gets one of each.
-- An answer the app reads where it asks, with no model, is held by nothing on the app's side: 26 of the
+- An answer the app reads where it asks, with no model, is held by nothing on the app's side: 36 of the
   calls in `reads` today. Six are the three settings that are one switch (seats, PIN entry, faces),
   13 came with the hub's own pages: a manager's approval and back-office session, the screens heard
   from, a screen's enrollment, a rule turned on, what a push came to, a tag or a face forgotten, a save
-  of the menu and its audit log; and two with the front of the house: the menu's revision, and the hub's
-  link to the PBX.
+  of the menu and its audit log; two with the front of the house: the menu's revision, and the hub's
+  link to the PBX; and ten with the papers: the eight calls that print, of which the app reads the printer
+  that took the paper or how many were queued, the printers by name and address, and the job a screen
+  claims to carry to its printer.
+- The app never asks 13 of the declared calls: a person asks at the hub's own terminal or from a browser,
+  the website's service does, or the app has the same from another call. Of 11 it reads only whether the
+  hub took what was sent. The hub's tests hold those answers; nothing on the app's side has to.
+- An order from the website is kept as the service sent it, and `GET /online/orders/{ext_id}` passes that
+  on under `order`, declared as anything.
 - A setting is declared as the hub keeps it today. One kept by an older hub is answered as it was kept
   then, over today's defaults one level deep (`pos.settings._merged`), and the layouts as their fields
   are named today (`upgraded_layouts`). No test stores a setting as an older hub left it against these
