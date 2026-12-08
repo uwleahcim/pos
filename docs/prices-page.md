@@ -133,7 +133,7 @@ has**, as that line always said. On this page it matters more: a price box empti
 typed, counted and saved alone; what is no price, a key at a time too; a price typed back; a dish whose
 price is typed when it is rung; Enter and what is selected; Search; one menu with the page of every cost
 and the dish's own page; Reload; a save the hub refuses; leaving with prices typed; a menu's own price; a
-new size; a long menu; the food cost aimed for, its flags and its filter; that nothing moves while a price
-is typed, on seven screens; and the page on four phones and a tablet.
-`apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that holds no
-amount leaves the cost the menu has.
+new size; a long menu; that no option is listed or searched for; the food cost aimed for, its flags and its
+filter; that nothing moves while a price is typed, on seven screens; and the page on four phones and a
+tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that
+holds no amount leaves the cost the menu has, also in a line that was built anew.

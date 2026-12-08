@@ -626,6 +626,13 @@ void main() {
       await sizes.typeByKey(tester, 'costs-option/addons:sauce', '0.8.');
       expect(said(tester, 'costs-group-count:addons'), '1 with a cost');
       expect(find.text('Saved'), findsOneWidget);
+      // a line built anew (its group closed and opened) with a cost typed goes back to what the menu has too
+      await type(tester, 'addons:shrimp', '1.23');
+      expect(find.text('Save 1'), findsOneWidget);
+      await openGroup(tester, 'addons');
+      await openGroup(tester, 'addons');
+      await sizes.typeByKey(tester, 'costs-option/addons:shrimp', '1.234');
+      expect(find.text('Saved'), findsOneWidget);
       expect(hub.sent, isEmpty);
     });
 

@@ -316,18 +316,23 @@ void main() {
     testWidgets('a hub from before it kept costs has the page all the same, and says nothing of what is left', (
       tester,
     ) async {
-      final hub = CostsHub(older: true);
+      final hub = CostsHub(older: true)..also = menusOfTheirOwn;
       await pumpCosts(tester, hub, page: false);
       expect(key('costs-tile'), findsNothing);
       expect(said(tester, 'prices-tile-count'), 'New price for 0 of 10 sizes');
       await tester.tap(key('prices-tile'));
       await tester.pumpAndSettle();
       await open(tester, 'mains');
-      expect((boxOf(tester, 'GTC:quart'), leaves(tester, 'GTC:quart')), ('24.95', ''));
+      expect((boxOf(tester, 'GTC:lunch'), leaves(tester, 'GTC:lunch')), ('11.95', ''));
+      // what a menu rings a size at of its own is said there too, in room kept for it: the words stand twice,
+      // once unseen
+      expect(leaves(tester, 'GTC:pint'), r'$9.95 on Lunch, $11.95 on Late night stay');
+      expect(find.text(r'$9.95 on Lunch, $11.95 on Late night stay'), findsNWidgets(2));
+      expect((boxOf(tester, 'GTC:quart'), leaves(tester, 'GTC:quart')), ('24.95', r'$14.00 on Late night stays'));
       await type(tester, 'GTC:quart', '26.123');
       expect(leaves(tester, 'GTC:quart'), notAPriceWords);
       await type(tester, 'GTC:quart', '26');
-      expect(leaves(tester, 'GTC:quart'), '');
+      expect(leaves(tester, 'GTC:quart'), r'$14.00 on Late night stays');
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();
       expect(pricesSent(hub.sent.single), [('GTC:quart', '26.00', null)]);
@@ -346,6 +351,9 @@ void main() {
       );
       // (the line at the top has the room of the longest it can say with nothing aimed for, and no more)
       expect(find.text('New price for 00 of 00 sizes'), findsOneWidget);
+      // with nothing aimed for there is no filter, and Search has the row to itself
+      expect(key('prices-missing'), findsNothing);
+      expect(tester.getSize(key('prices-search')).width, 1400 - 32);
     });
 
     testWidgets('what an option adds is not on this page, and a search does not look for one', (tester) async {
@@ -937,6 +945,10 @@ void main() {
       )..prices['LOBSTER:regular'] = '10.00';
       await pumpPrices(tester, hub);
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes · 3 over the aim');
+      await open(tester, 'mains');
+      expect((leaves(tester, 'LOBSTER:regular'), meets(tester, 'LOBSTER:regular')), (priceTypedWhenRung, ''));
+      expect(boxOf(tester, 'LOBSTER:regular'), '');
+      await open(tester, 'mains');
       await tester.tap(key('prices-missing'));
       await tester.pumpAndSettle();
       expect(key('prices-category:mains'), findsNothing);
@@ -948,6 +960,29 @@ void main() {
       expect(key('prices/TSINGTAO:pitcher'), findsOneWidget);
       expect(key('prices/TSINGTAO:bottle'), findsNothing);
       expect(meets(tester, 'MAITAI:regular'), r'$15.00 would meet your 20%');
+    });
+
+    testWidgets('a heading with its own number keeps the room of a new price for every size', (tester) async {
+      final hub = CostsHub(costs: aimed, aim: 30, aims: {'apps': 45})
+        ..also = (catalog) {
+          final sizes = catalog['variant'] as List;
+          final one = (sizes.first as Map).cast<String, dynamic>();
+          expect(one['id'], 'EGGROLL:regular');
+          for (var n = 1; n <= 9; n++) {
+            sizes.add({
+              ...one,
+              'key': 'EGGROLL:box$n',
+              'id': 'EGGROLL:box$n',
+              'code': 'box$n',
+              'names': {'en': 'Box of $n'},
+              'sort': n,
+            });
+          }
+        };
+      await pumpPrices(tester, hub);
+      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 12 · aims for 45%');
+      // (two figures of two digits: "new price for 12 of 12" is the longest it comes to say)
+      expect(find.text('new price for 00 of 00 · aims for 00%'), findsOneWidget);
     });
 
     testWidgets('where only dishes aim for a number, the others are held to nothing', (tester) async {

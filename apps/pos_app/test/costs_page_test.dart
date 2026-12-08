@@ -688,7 +688,62 @@ void main() {
       expect(said(tester, 'costs-category-count:mains'), 'cost for 1 of 5');
       expect(said(tester, 'costs-count'), 'Cost typed for 3 of 11 sizes');
       expect(find.text('Saved'), findsOneWidget);
+      // a line built anew (its category closed and opened) with a cost typed still goes back to what the menu
+      // has, and not to what its box held as it was built
+      await type(tester, 'GTC:quart', '4.12');
+      expect(find.text('Save 1'), findsOneWidget);
+      await open(tester, 'mains');
+      await open(tester, 'mains');
+      await typeByKey(tester, 'costs/GTC:quart', '4.123');
+      expect(find.text('Saved'), findsOneWidget);
       expect(hub.sent, isEmpty);
+    });
+
+    testWidgets('the row of an amount, by itself: it tells of a change only when its row changed, and goes by '
+        'the row it is given', (tester) async {
+      var changes = 0;
+      Widget line(Map<String, dynamic> row) => MaterialApp(
+        home: Scaffold(
+          body: CostRow(
+            row: row,
+            boxKey: const ValueKey('box'),
+            saidKey: const ValueKey('said'),
+            name: 'A dish',
+            struck: false,
+            what: 'Regular',
+            price: r'$9.00',
+            leaves: (row) => 'costs ${row['cost']}',
+            longest: notAnAmountWords,
+            wide: true,
+            onChanged: () => changes++,
+          ),
+        ),
+      );
+      final first = <String, dynamic>{'id': 'A:regular', 'base_price': '9.00', 'cost': '2.00'};
+      await tester.pumpWidget(line(first));
+      await tester.enterText(key('box'), '2.5');
+      await tester.pump();
+      expect((first['cost'], changes), ('2.50', 1));
+      // the same amount written another way is no change, and nobody is told of one
+      await tester.enterText(key('box'), '2.50');
+      await tester.pump();
+      expect((first['cost'], changes), ('2.50', 1));
+      // what is no amount puts back what the row had as its line was built, where nobody said what the menu has
+      await tester.enterText(key('box'), '2.505');
+      await tester.pump();
+      expect((first['cost'], changes, said(tester, 'said')), ('2.00', 2, notAnAmountWords));
+      await tester.enterText(key('box'), '2.5055');
+      await tester.pump();
+      expect((first['cost'], changes), ('2.00', 2));
+      // given another row (the menu read again), it goes by what that one has
+      final second = <String, dynamic>{'id': 'A:regular', 'base_price': '9.00', 'cost': '3.00'};
+      await tester.pumpWidget(line(second));
+      expect(tester.widget<TextField>(key('box')).controller!.text, '3.00');
+      await tester.enterText(key('box'), '3.5');
+      await tester.pump();
+      await tester.enterText(key('box'), '3.5.');
+      await tester.pump();
+      expect((second['cost'], first['cost'], changes), ('3.00', '2.00', 4));
     });
 
     testWidgets('a search shows the dishes it finds with their category open, and gives the page back', (tester) async {

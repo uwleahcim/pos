@@ -152,7 +152,8 @@ class _PricesPageState extends SizesPageState<PricesPage> {
     final id = size['id'] as String;
     final was = catalog.saved('variant', id);
     // what a menu rings the size at of its own, which no box here changes: said after what the price leaves
-    final theirs = asks ? const <String>[] : ownPrices(catalog, item['code'] as String, id);
+    // (a dish whose price is typed when it is rung has its own words, and says none of it)
+    final theirs = ownPrices(catalog, item['code'] as String, id);
     final stays = theirs.isEmpty ? '' : ' · ${staysWords(theirs)}';
     // (a hub from before it kept costs says none: the line has nothing to reckon, and says nothing of it)
     final costs = catalog.keepsCosts;
