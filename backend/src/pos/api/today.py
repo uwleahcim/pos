@@ -23,8 +23,8 @@
 Reading it changes nothing and nothing is written down. It is one call so that a phone on the restaurant's
 Wi-Fi asks once, and asks again every half minute while somebody looks at it.
 
-What it answers is written down in `pos.api.answers.day` (docs/answers.md). `before` and `food_cost` are
-the sales report's and Dishes sold's own, and are declared there as anything until those declare theirs.
+What it answers is written down in `pos.api.answers.today` (docs/answers.md). `food_cost` is Dishes
+sold's own, and is declared there as anything until that report declares its answer.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from ..orders.sales import comparison, sales_reports, span_ms
 from ..orders.today import RungMemo, rung_by, same_time
 from ..settings import food_cost_aims, food_cost_dishes
 from .answers import gives
-from .answers.day import Today
+from .answers.today import Today
 from .auth import holder
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between

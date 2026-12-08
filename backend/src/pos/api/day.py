@@ -8,8 +8,8 @@
   asked for, else where the location's bills print. 409 `no_printer` when the location has none.
 
 Reading a day changes nothing, and no day is closed: the report is reckoned again each time it is asked.
-What it answers is written down in `pos.api.answers.day`, beside the day so far, and every test that reads
-it holds it to that (docs/answers.md).
+What it answers is written down in `pos.api.answers.day`, and every test that reads it holds it to that
+(docs/answers.md).
 """
 
 from __future__ import annotations

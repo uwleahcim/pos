@@ -125,8 +125,6 @@ GET /reports/guests/{phone}
 PUT /reports/guests/{phone}
 POST /reports/guests/{phone}/points
 GET /reports/kitchen
-GET /reports/sales
-GET /reports/sales/sheet
 GET /reports/suggestions
 GET /reports/waste
 GET /reservations

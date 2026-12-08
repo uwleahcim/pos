@@ -12,6 +12,8 @@
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
   "GET /reports/day": "DayReport",
+  "GET /reports/sales": "Sales",
+  "GET /reports/sales/sheet": "SalesSheet",
   "GET /reports/today": "Today",
   "GET /settings/food_cost": "FoodCostKept",
   "POST /orders/{order_id}/ops": "Appended",
@@ -829,6 +831,43 @@
    "required": [
     "stage",
     "since_ms"
+   ],
+   "type": "object"
+  },
+  "CostOfSold": {
+   "properties": {
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "cost",
+    "costed_count",
+    "costed_amount",
+    "left",
+    "cost_percent"
    ],
    "type": "object"
   },
@@ -5165,6 +5204,411 @@
    ],
    "type": "object"
   },
+  "Sales": {
+   "properties": {
+    "before": {
+     "$ref": "#/components/schemas/SalesSpan"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "span": {
+     "$ref": "#/components/schemas/SalesSpan"
+    }
+   },
+   "required": [
+    "span",
+    "before",
+    "max_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "SalesClock": {
+   "properties": {
+    "net_per_hour": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "people": {
+     "type": "integer"
+    },
+    "unended": {
+     "type": "integer"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "worked_ms",
+    "people",
+    "unended",
+    "net_per_hour"
+   ],
+   "type": "object"
+  },
+  "SalesDay": {
+   "properties": {
+    "checks": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "food_cost": {
+     "$ref": "#/components/schemas/CostOfSold"
+    },
+    "gross": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "day",
+    "checks",
+    "guests",
+    "gross",
+    "net",
+    "total"
+   ],
+   "type": "object"
+  },
+  "SalesExempt": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "sales": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "sales",
+    "tax"
+   ],
+   "type": "object"
+  },
+  "SalesMoney": {
+   "properties": {
+    "taken": {
+     "items": {
+      "$ref": "#/components/schemas/DayTaken"
+     },
+     "type": "array"
+    },
+    "taken_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "taken",
+    "taken_total"
+   ],
+   "type": "object"
+  },
+  "SalesServer": {
+   "properties": {
+    "checks": {
+     "type": "integer"
+    },
+    "discount_count": {
+     "type": "integer"
+    },
+    "discounts": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "gross": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "per_check": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "per_guest": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rang": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "staff_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "voided_checks": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "voids": {
+     "$ref": "#/components/schemas/DayCount"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "checks",
+    "guests",
+    "gross",
+    "discounts",
+    "discount_count",
+    "net",
+    "per_check",
+    "per_guest",
+    "voids",
+    "voided_checks",
+    "rang"
+   ],
+   "type": "object"
+  },
+  "SalesSheet": {
+   "properties": {
+    "columns": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "first": {
+     "type": "string"
+    },
+    "last": {
+     "type": "string"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "rows": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "total": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "running",
+    "columns",
+    "rows",
+    "total",
+    "max_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "SalesSpan": {
+   "properties": {
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/DayCategory"
+     },
+     "type": "array"
+    },
+    "checks": {
+     "type": "integer"
+    },
+    "clock": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SalesClock"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/SalesDay"
+     },
+     "type": "array"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/DayDiscount"
+     },
+     "type": "array"
+    },
+    "first": {
+     "type": "string"
+    },
+    "food_cost": {
+     "$ref": "#/components/schemas/CostOfSold"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "hours": {
+     "items": {
+      "$ref": "#/components/schemas/DayHour"
+     },
+     "type": "array"
+    },
+    "kinds": {
+     "items": {
+      "$ref": "#/components/schemas/DayKind"
+     },
+     "type": "array"
+    },
+    "last": {
+     "type": "string"
+    },
+    "menus": {
+     "items": {
+      "$ref": "#/components/schemas/DayMenu"
+     },
+     "type": "array"
+    },
+    "money": {
+     "$ref": "#/components/schemas/SalesMoney"
+    },
+    "per_check": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "per_guest": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "sales": {
+     "$ref": "#/components/schemas/DaySales"
+    },
+    "servers": {
+     "items": {
+      "$ref": "#/components/schemas/SalesServer"
+     },
+     "type": "array"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "tax_exempt": {
+     "$ref": "#/components/schemas/SalesExempt"
+    },
+    "turn": {
+     "$ref": "#/components/schemas/Turn"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "since_ms",
+    "until_ms",
+    "running",
+    "checks",
+    "guests",
+    "sales",
+    "tax_exempt",
+    "per_check",
+    "per_guest",
+    "turn",
+    "days",
+    "hours",
+    "menus",
+    "categories",
+    "kinds",
+    "discounts",
+    "servers",
+    "money",
+    "clock"
+   ],
+   "type": "object"
+  },
   "SeatedParty": {
    "properties": {
     "name": {
@@ -5607,8 +6051,7 @@
   "Today": {
    "properties": {
     "before": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/components/schemas/SalesSpan"
     },
     "day": {
      "$ref": "#/components/schemas/TodaysReport"
@@ -5835,6 +6278,28 @@
     "earlier",
     "unsent",
     "clock"
+   ],
+   "type": "object"
+  },
+  "Turn": {
+   "properties": {
+    "minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tables": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "tables",
+    "minutes"
    ],
    "type": "object"
   }

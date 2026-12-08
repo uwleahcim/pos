@@ -1,5 +1,6 @@
-"""`GET /reports/day` and `GET /reports/today`: a day of service as `pos.orders.day.day_report` reckons it,
-and the day that is running beside the same weekday a week ago (`pos.api.today`).
+"""`GET /reports/day`: a day of service as `pos.orders.day.day_report` reckons it. The day so far holds the
+same figures for the day that is running (`today.py`), and a span of days splits its sales into the same
+rows (`sales.py`).
 
 Every amount is `Money`. The figures add up as `pos.orders.day` says; nothing here says how, only what is
 there.
@@ -7,7 +8,7 @@ there.
 
 from __future__ import annotations
 
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from . import Money
 
@@ -151,11 +152,7 @@ class DayClock(TypedDict):
     on_now: list[OnTheClock]  # for the day that is running; none for any other
 
 
-class TodayClock(DayClock):
-    net_per_hour: Money | None  # net sales for each hour worked; null while nobody has worked any
-
-
-class _Day(TypedDict):
+class DayFigures(TypedDict):
     """A day of service, all but the time clock's part of it."""
 
     day: str  # YYYY-MM-DD
@@ -185,47 +182,8 @@ class _Day(TypedDict):
     unsent: int
 
 
-class DayReport(_Day):
+class DayReport(DayFigures):
     clock: DayClock | None  # null where the location does not use the time clock
 
 
-class TodaysReport(_Day):
-    clock: TodayClock | None
-
-
-class HourBeside(TypedDict):
-    hour: int | None
-    now: Money
-    before: Money
-
-
-class OpenNow(TypedDict):
-    """The checks open at this moment, tonight's and any left open from an earlier day, added up."""
-
-    count: int
-    total: Money
-    due: Money
-
-
-class Pace(TypedDict):
-    """The dishes rung in by this time of day, today and a week ago."""
-
-    now: Money
-    before: Money
-    before_ms: int  # the moment a week ago they are held against
-
-
-class Today(TypedDict):
-    now_ms: int
-    day: TodaysReport
-    # The same weekday a week earlier, as `GET /reports/sales` answers a span, and the week's food cost, as
-    # Dishes sold reckons it. Both are those reports' own and are declared with them: until then, anything.
-    before: dict[str, Any]
-    food_cost: NotRequired[dict[str, Any]]  # only where the location aims for a food cost
-    per_check: Money | None  # today's net sales for each check; null before the first
-    hours: list[HourBeside]  # in the order a night runs
-    open: OpenNow
-    pace: Pace
-
-
-__all__ = ["DayReport", "Today"]
+__all__ = ["DayFigures", "DayReport"]

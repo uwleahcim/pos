@@ -231,7 +231,12 @@ def sale_of(
     )
     voids = tuple((row["at_ms"], Decimal(row["amount"])) for row in void_rows(state))
     check = check_for(state, taxes, rules)
-    whose = {name: intern(" ".join(str(state.fields.get(name) or "").split())) for name in ("server_id", "server")}
+    # whose check it is, where the log holds words for that: anything else a log from before the door holds
+    # there names nobody (docs/operations.md, "A log from before the door")
+    whose = {
+        name: intern(" ".join(said.split())) if isinstance(said := state.fields.get(name), str) else ""
+        for name in ("server_id", "server")
+    }
     if state.status == "void":
         return Sale(its_day, True, payments, voids=voids, voided=Decimal(check["subtotal"]), **whose)
     kind = kind_of(state, check)

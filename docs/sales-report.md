@@ -239,6 +239,10 @@ finished.
   manager's token answers `{span, before, max_days, now_ms}`; neither day is the running one, one of them
   is that one day; 422 `bad_value` or `too_long`. Each of the two carries `clock` (`worked_ms`, `people`,
   `unended`, `net_per_hour`), null where the location does not use the time clock.
+- Both answers are written down as types (`backend/src/pos/api/answers/sales.py`: `Sales`, `SalesSheet`),
+  and every test that reads one holds it to them (`answers.md`). A key added to a span, a day or a
+  server's row is named there, or the first test that reads it fails. Whose check it is, is read only
+  where the log holds words for it (`operations.md`, "The sales report").
 - App: `lib/sales_report.dart` (`SalesReport`, `SalesSpan`, `changeWords`, `spanOf`),
   `lib/screens/sales_screen.dart` (`SalesScreen`), its row in `lib/screens/location_settings/view.dart`,
   `PosApi.salesReport` (which waits 90 seconds, not 2). The day chips, the heading, the calendar and the

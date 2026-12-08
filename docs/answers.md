@@ -51,7 +51,10 @@ lists of what is still to come, and the day as a manager reads it:
   made, station by station (`GET /orders/ahead/prep`);
 - the day's report (`GET /reports/day`) and the day so far beside the same weekday a week ago
   (`GET /reports/today`), which holds that report as its `day`. The two days are declared apart for one
-  key: the time clock's part of the day so far also says the net sales for each hour worked.
+  key: the time clock's part of the day so far also says the net sales for each hour worked;
+- the sales of a span of days beside the days before (`GET /reports/sales`), and the same days as a table
+  for a spreadsheet (`GET /reports/sales/sheet`). A span splits its sales into the rows the day's report
+  has, so those are declared once; the day so far holds a span as its `before`.
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -98,10 +101,10 @@ The app's models are written by hand, and a test holds them to the declarations.
 - **`apps/pos_app/test/answers_test.dart`** makes up an answer from each declaration and hands it to the
   model that reads it (`Check.fromJson`, `Order.fromJson`, `FloorPlan.fromJson`, `Menu.fromJson`,
   `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`, `OrdersAhead.fromJson`,
-  `PrepList.fromJson`, `DayReport.fromJson`, `TodayReport.fromJson`), twice. Once whole, every key there
-  and nothing null: the model must read it, and must ask for no key the declaration does not name, at any
-  depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the model must
-  read that too.
+  `PrepList.fromJson`, `DayReport.fromJson`, `TodayReport.fromJson`, `SalesReport.fromJson`,
+  `SalesSheet.fromJson`), twice. Once whole, every key there and nothing null: the model must read it, and
+  must ask for no key the declaration does not name, at any depth. Once bare, only the keys the hub always
+  sends and null wherever null is allowed: the model must read that too.
 
 What this catches, before a tablet does:
 
@@ -115,10 +118,12 @@ why. Each one today is a model that reads two answers, one of which says more th
 screen and the pass; `SeatedParty.fromJson` reads a party as the floor names it (a name and its tags) and
 as one check's own list says all of it; `TaxLine.fromJson` reads a rate of the check's tax table and a line
 of its tax, which also says what it came to. The day's report has three such models: `DayRow.fromJson`
-reads a row of every split of the sales and of the money taken, and each split says only its own (a menu
-has no hour, an hour no name); `DayCheck.fromJson` reads a check of every list, and only the checks left
-from an earlier day say which day; `DayClock.fromJson` reads the time clock's part of the day's report and
-of the day so far, and only the second says the net sales for each hour worked.
+reads a row of every split of the sales and of the money taken, a day's or a span's, and each split says
+only its own (a menu has no hour, an hour no name); `DayCheck.fromJson` reads a check of every list, and
+only the checks left from an earlier day say which day; `DayClock.fromJson` reads the time clock's part of
+the day's report and of the day so far, and only the second says the net sales for each hour worked. And
+`TaxExempts.fromJson` reads the checks charged no tax of a day and of a span: the day's report lists
+them, and a span only adds them up.
 
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
@@ -132,10 +137,9 @@ it), or the test fails; a call the app never makes says so there with an empty l
 ## What this does not do yet
 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
-- Two parts of the day so far are declared as anything at all: `before`, which is a span as
-  `GET /reports/sales` answers one, and `food_cost`, which is Dishes sold's own figures
-  (`pos.orders.dishes.food_cost_of`). Each belongs to a report that declares nothing yet, and is to be
-  declared with it. Until then no test reads either against anything, and the app's test hands
-  `SalesSpan.fromJson` and `WeekFoodCost.of` an empty one.
+- One part of the day so far is declared as anything at all: `food_cost`, which is Dishes sold's own
+  figures (`pos.orders.dishes.food_cost_of`). It belongs to a report that declares nothing yet, and is to
+  be declared with it. Until then no test reads it against anything, and the app's test hands
+  `WeekFoodCost.of` an empty one.
 - The app's test makes up one whole answer and one bare one. Where an answer is one of several shapes (a
   dish's `priced`), it makes the first.

@@ -150,10 +150,10 @@ GET    /reports/guests/{phone}  200  read_guest  a77df4b56e65
 PUT    /reports/guests/{phone}  200  write_guest  3705acbf1afc
 POST   /reports/guests/{phone}/points  200  change_by_hand  1fc061b8e18f
 GET    /reports/kitchen  200  read_kitchen_times  5f6fe1a982e5
-GET    /reports/sales  200  read_sales  80c6ef2d47e6
-GET    /reports/sales/sheet  200  read_sales_sheet  7631fded0eca
+GET    /reports/sales  200  read_sales  65a11f6f6854
+GET    /reports/sales/sheet  200  read_sales_sheet  b39afdaa7fa3
 GET    /reports/suggestions  200  read_suggestions  eec98f36f771
-GET    /reports/today  200  read_today  3c944e18542b
+GET    /reports/today  200  read_today  c28b26559753
 GET    /reports/waste  200  read_waste_report  eab06bee4e3e
 GET    /reservations  200  read_reservations  a0609bdf929c
 POST   /reservations  200  add_booking  5f806df549e4
