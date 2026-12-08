@@ -124,20 +124,14 @@ class _MoneyBoxState extends State<_MoneyBox> {
   /// Whether what stands in the box was typed and cannot be kept. What the box started with is not judged.
   bool _wrong = false;
 
-  /// What the row had as the box was built: what a row that is new goes back to.
+  /// What the row had as the box was built: what a row that is new goes back to. (The box is keyed by its
+  /// row, and a row that is new is gone with the menu read again: a box never gets another such row.)
   Object? _first;
 
   @override
   void initState() {
     super.initState();
     _first = widget.row[widget.field];
-  }
-
-  @override
-  void didUpdateWidget(_MoneyBox old) {
-    super.didUpdateWidget(old);
-    // (the menu read again gives the box another row: it goes by that one)
-    if (!identical(old.row, widget.row)) _first = widget.row[widget.field];
   }
 
   void _typed(String typed) {

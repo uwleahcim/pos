@@ -45,6 +45,15 @@ Future<void> openDish(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+/// Leaves the dish or the group that is open for [other] of the list and comes back to [name]: its boxes
+/// are built anew, with what the rows have by then.
+Future<void> awayAndBack(WidgetTester tester, String other, String name) async {
+  await tester.tap(find.text(other).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name).first);
+  await tester.pumpAndSettle();
+}
+
 /// The changes of a save as (id, price, cost), in the order they were sent: `base_price` of a size, `price`
 /// of an option.
 List<(String, String?, String?)> sent(Map<String, dynamic> body) => [
@@ -113,6 +122,74 @@ void main() {
       expect(hub.sent, hasLength(1));
     });
 
+    testWidgets('what changes nothing is no change: the mark of a menu just saved stays', (tester) async {
+      final hub = CostsHub();
+      await pumpCosts(tester, hub, page: false);
+      await openDish(tester, "General Tso's Chicken");
+      await put(tester, 'GTC:quart/price', '26');
+      await tester.tap(find.text('Save 1'));
+      await tester.pumpAndSettle();
+      await openDish(tester, "General Tso's Chicken");
+      expect(key('menu-saved'), findsOneWidget);
+      // what is no price leaves the size as it is, and so does the price it has, typed another way
+      await put(tester, 'GTC:quart/price', '');
+      expect(label(tester, 'GTC:quart/price'), ('Not a price', true));
+      expect(key('menu-saved'), findsOneWidget);
+      await put(tester, 'GTC:quart/price', '26');
+      expect(label(tester, 'GTC:quart/price'), ('Price', false));
+      expect(key('menu-saved'), findsOneWidget);
+      // another price is a change
+      await put(tester, 'GTC:quart/price', '27');
+      expect(key('menu-saved'), findsNothing);
+      expect(find.text('Save 1'), findsOneWidget);
+    });
+
+    testWidgets('typed, the dish left and opened again: what is no price leaves the menu\'s, not the typed one', (
+      tester,
+    ) async {
+      final hub = CostsHub();
+      await pumpCosts(tester, hub, page: false);
+      await openDish(tester, "General Tso's Chicken");
+      await put(tester, 'GTC:quart/price', '26');
+      expect(find.text('Save 1'), findsOneWidget);
+      // the box is built anew, and holds the price that was typed
+      await awayAndBack(tester, 'Egg Roll (2)', "General Tso's Chicken");
+      expect(typedIn(tester, 'GTC:quart/price'), '26.00');
+      await put(tester, 'GTC:quart/price', '');
+      expect(label(tester, 'GTC:quart/price'), ('Not a price', true));
+      expect(find.text('Saved'), findsOneWidget);
+      expect(said(tester, 'GTC:quart/leaves'), r'Leaves $20.85 · food cost 16.4%');
+      expect(hub.sent, isEmpty);
+    });
+
+    testWidgets('a space beside a price is no part of it', (tester) async {
+      final hub = CostsHub();
+      await pumpCosts(tester, hub, page: false);
+      await openDish(tester, "General Tso's Chicken");
+      await put(tester, 'GTC:quart/price', ' 26 ');
+      expect(label(tester, 'GTC:quart/price'), ('Price', false));
+      await tester.tap(find.text('Save 1'));
+      await tester.pumpAndSettle();
+      expect(sent(hub.sent.single), [('GTC:quart', '26.00', '4.10')]);
+    });
+
+    testWidgets('an emptied box that is left still says so on its own edge', (tester) async {
+      await pumpCosts(tester, CostsHub(), page: false);
+      await openDish(tester, "General Tso's Chicken");
+      await empty(tester, 'GTC:quart/price');
+      // (the words of a box's label go into an empty box that is left, at the size of what is typed: there
+      // "Not a price" does not fit a box as narrow as this one)
+      final words = find.descendant(of: key('GTC:quart/price'), matching: find.text('Not a price'));
+      final stood = tester.getRect(words);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      // (the outline of a box that is entered is a pixel thicker, and its label stands half of that lower)
+      final stands = tester.getRect(words);
+      expect((stands.size, stands.left), (stood.size, stood.left));
+      expect(stands.top, closeTo(stood.top, 0.5));
+      expect(label(tester, 'GTC:quart/price'), ('Not a price', true));
+    });
+
     testWidgets('a size that is new goes back to the price it was added with', (tester) async {
       final hub = CostsHub();
       await pumpCosts(tester, hub, page: false);
@@ -161,6 +238,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent(hub.sent.single), [('GTC:quart', '24.95', null)]);
     });
+
+    testWidgets('typed, the dish left and opened again: what is no amount leaves the menu\'s cost', (tester) async {
+      final hub = CostsHub();
+      await pumpCosts(tester, hub, page: false);
+      await openDish(tester, "General Tso's Chicken");
+      await put(tester, 'GTC:quart/cost', '5');
+      expect(find.text('Save 1'), findsOneWidget);
+      await awayAndBack(tester, 'Egg Roll (2)', "General Tso's Chicken");
+      expect(typedIn(tester, 'GTC:quart/cost'), '5.00');
+      await put(tester, 'GTC:quart/cost', '5.123');
+      expect(label(tester, 'GTC:quart/cost'), ('Not an amount', true));
+      expect(find.text('Saved'), findsOneWidget);
+      expect(said(tester, 'GTC:quart/leaves'), r'Leaves $20.85 · food cost 16.4%');
+      expect(hub.sent, isEmpty);
+    });
   });
 
   group('an option on its group\'s page', () {
@@ -192,6 +284,28 @@ void main() {
       // an option that had no cost has none
       await keys(tester, 'addons:sauce/cost', '0.8.');
       expect(label(tester, 'addons:sauce/cost'), ('Not an amount', true));
+      expect(find.text('Saved'), findsOneWidget);
+      expect(hub.sent, isEmpty);
+    });
+
+    testWidgets('typed, the group left and opened again: what is no amount leaves what the menu has', (tester) async {
+      final hub = OptionsHub();
+      await pumpCosts(tester, hub, page: false);
+      await openGroupPage(tester, 'Add-ons');
+      await put(tester, 'addons:sauce/price', '0.75');
+      expect(find.text('Save 1'), findsOneWidget);
+      await awayAndBack(tester, 'Choice of side', 'Add-ons');
+      expect(typedIn(tester, 'addons:sauce/price'), '0.75');
+      await put(tester, 'addons:sauce/price', '');
+      expect(label(tester, 'addons:sauce/price'), ('Not a price', true));
+      expect(find.text('Saved'), findsOneWidget);
+      // and what the option costs
+      await put(tester, 'addons:shrimp/cost', '2');
+      expect(find.text('Save 1'), findsOneWidget);
+      await awayAndBack(tester, 'Choice of side', 'Add-ons');
+      expect(typedIn(tester, 'addons:shrimp/cost'), '2.00');
+      await put(tester, 'addons:shrimp/cost', '2.345');
+      expect(label(tester, 'addons:shrimp/cost'), ('Not an amount', true));
       expect(find.text('Saved'), findsOneWidget);
       expect(hub.sent, isEmpty);
     });

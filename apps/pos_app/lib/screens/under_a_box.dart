@@ -25,10 +25,16 @@ extension SaysInLabel on InputDecoration {
   /// Only for a box whose label can be done without for a moment: what is wrong stands in its place. And
   /// only for an outlined box, as all of the app's are (`PosTheme`): words on the edge of an outline take
   /// no room, while a box with a line under it alone would put them inside and grow by them.
+  ///
+  /// The words stay on the edge when the box is left, also where it is empty and that is what is wrong (a
+  /// price box that was emptied): a label goes into an empty box that is left, at the size of what is
+  /// typed, and there "Not a price" is cut short in a box made for a price.
   InputDecoration saying(String? wrong) =>
       // (an error of no size puts the box in the colour of a mistake and takes no room: Flutter gives the
       // line under a box room only where it has a height)
-      wrong == null ? this : copyWith(labelText: wrong, error: const SizedBox.shrink());
+      wrong == null
+      ? this
+      : copyWith(labelText: wrong, error: const SizedBox.shrink(), floatingLabelBehavior: FloatingLabelBehavior.always);
 }
 
 /// Room for lines that come by themselves under what was typed: who the hub says is at a number, their

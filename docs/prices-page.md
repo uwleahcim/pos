@@ -100,7 +100,10 @@ dish stood at $2.00 with an empty box, and Save sent that.
   this page (8 December 2026).
 - **A dish's own page and an option group's page** in the menu editor, the four boxes Price, Cost to make,
   Adds and Costs you: put right in the change that followed. There the box says "Not a price" (or "Not an
-  amount") on its own edge, as before.
+  amount") on its own edge, as before, and the words now stay on the edge once the box is left: they used
+  to drop into an emptied box and were cut short there ("Not a pr…").
+- **What changes nothing is no change.** What is no amount, and the amount the size already has typed
+  another way ("26" over $26.00), leave the Save button as it is, also the mark of a menu just saved.
 - A size or an option you added and have not saved goes back to what it had when its box came up.
 - **An empty cost box is not a mistake**: it says nobody knows the cost, and that is kept, as always. An
   empty price box is no price.
@@ -153,4 +156,6 @@ tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share,
 holds no amount leaves the cost the menu has, also in a line that was built anew.
 `apps/pos_app/test/money_box_test.dart`: the four boxes of a dish's page and an option group's page, each
 left holding what is no amount: a price emptied a key at a time, what is no price after a price was typed,
-after a save, a size that is new, a cost, and what an option adds and costs.
+after a save, a size that is new, a cost, and what an option adds and costs; a dish or a group left and
+opened again; the mark of a menu just saved; a space beside a price; and the words of an emptied box that
+is left.
