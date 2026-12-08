@@ -187,6 +187,8 @@ void main() {
       final stands = tester.getRect(words);
       expect((stands.size, stands.left), (stood.size, stood.left));
       expect(stands.top, closeTo(stood.top, 0.5));
+      // and that is the box's own edge: the outline runs through the middle of the words
+      expect(stands.center.dy, closeTo(tester.getRect(key('GTC:quart/price')).top, 1));
       expect(label(tester, 'GTC:quart/price'), ('Not a price', true));
     });
 
