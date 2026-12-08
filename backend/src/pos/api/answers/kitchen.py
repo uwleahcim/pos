@@ -4,6 +4,9 @@
 The two answer the same things with three differences, and each is said here so that neither can drift into
 the other: the pass says it is one (`pass`), each of its dishes says where it is cooked (`cooks`), and the
 `stations` of a dish there is the pass's own name, not a station's.
+
+And `GET /reports/kitchen`: how long the kitchen took over a span of days, by what those screens marked, as
+`pos.printing.took.kitchen_times` adds it up (docs/kitchen-times.md).
 """
 
 from __future__ import annotations
@@ -108,4 +111,88 @@ KitchenPass = TypedDict(
 )
 
 
-__all__ = ["KitchenPass", "KitchenScreen"]
+class _Took(TypedDict):
+    """How long some tickets took. The three times are null where none of them was timed."""
+
+    avg_ms: int | None
+    median_ms: int | None
+    longest_ms: int | None
+    late: int  # how many took the location's red minutes or more; 0 where it has none
+    open: int  # how many beside them were sent and not marked through
+
+
+class TicketsTook(_Took):
+    tickets: int  # how many were timed
+
+
+class StationTook(TicketsTook):
+    code: str
+    name: str  # what the location calls it; its code where it gave it no name
+
+
+class SilentStation(TypedDict):
+    """A station that finished marking no ticket in the span: it is in none of the figures."""
+
+    code: str
+    name: str
+    open: int  # how many tickets it was sent
+
+
+class HourTook(TicketsTook):
+    hour: int  # the hour of the day its tickets were sent in
+
+
+class DayTook(TicketsTook):
+    day: str  # "2026-11-16"
+
+
+class DishTook(_Took):
+    name: str
+    count: int  # how many times it was timed
+
+
+class SlowTicket(TypedDict):
+    """One of the longest tickets, with whose it was."""
+
+    order_id: str
+    table: str  # "" for a check with none
+    tab: str  # the name on a bar tab; "" for any other check
+    order_no: int | None
+    customer: str  # of a to-go order; "" for any other
+    to_go: bool
+    station: str
+    station_name: str
+    sent_ms: int
+    took_ms: int
+
+
+class KitchenTotals(TypedDict):
+    """The days of a span and what all their tickets come to."""
+
+    first: str
+    last: str
+    since_ms: int
+    until_ms: int
+    running: bool
+    made: TicketsTook  # the tickets of every station that marks
+    out: TicketsTook  # the sends that went out
+
+
+class KitchenSpan(KitchenTotals):
+    stations: list[StationTook]  # the most tickets first
+    silent: list[SilentStation]
+    hours: list[HourTook]  # in the order a night runs
+    days: list[DayTook]  # every day of the span
+    dishes: list[DishTook]  # the slowest first, a hundred at the most
+    slowest: list[SlowTicket]  # the ten longest
+
+
+class KitchenTimes(TypedDict):
+    span: KitchenSpan
+    before: KitchenTotals  # as many days the fewest whole weeks earlier
+    late_min: int  # the minutes from which a ticket counts as late; 0: none do
+    max_days: int
+    now_ms: int
+
+
+__all__ = ["KitchenPass", "KitchenScreen", "KitchenTimes"]

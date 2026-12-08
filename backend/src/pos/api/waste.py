@@ -19,6 +19,9 @@
   them.
 
 Nothing here reads or writes an order: the waste log is words beside the sales, never part of them.
+
+What the report answers is written down in `pos.api.answers.waste`, and every test that reads it holds it
+to that (docs/answers.md). The other calls here say nothing of theirs yet.
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ from ..identity.powers import holds
 from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_waste
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
+from .answers import gives
+from .answers.waste import WasteReport
 from .auth import Signing, a_manager, acting, holder, powers_of, session_of
 
 if TYPE_CHECKING:
@@ -169,7 +174,7 @@ def add_waste_log(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return entry.as_json()
 
-    @app.get("/reports/waste", dependencies=[Depends(holder("waste"))])
+    @app.get("/reports/waste", dependencies=[Depends(holder("waste"))], responses=gives(WasteReport))
     def read_waste_report(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),

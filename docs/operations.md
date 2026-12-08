@@ -260,6 +260,36 @@ words before any report reads them (`pos.orders.sales.sale_of`).
 as Dishes sold, as the week's food cost and as one week of the dish. All eight kinds of check with eight
 weeks each took two and a half minutes, and are not in the suite.
 
+### The adjustments, the kitchen's times and the suggestions
+
+The other reports that read an order declared their answers last (`pos.api.answers.adjustments`,
+`pos.api.answers.kitchen`, `pos.api.answers.suggestions`). Each of the 4,042 logs went in front of them
+twice, as a table's check and as a phone order, each time with something for every list of the
+adjustments on it: a discount a manager approved, a charge, a dish taken off before it was sent, one sold
+at a typed price, one voided after the kitchen had it, and a dish taken from another's suggestions. Each
+stood beside such a check that holds nothing odd. That is 8,084 readings of each report. None fell over.
+The kitchen's times and the suggestions were answered as declared every time: the first says a table
+and a customer in words whatever the log holds and a number only where it is one, as the kitchen's
+screens do, and the second says nothing of a check at all.
+
+93 logs were answered other than declared, all by the adjustments, for two reasons:
+
+| What | Logs | Why | Now |
+| --- | --- | --- | --- |
+| Every list of the adjustments called a check by what the log holds | 84 | A row says its check's table, its number and the customer's name, and passed each on as it came: 32 logs for the number, 28 for the name, 24 for the table. | A row says each only where it is of the kind an order's own answer declares (`pos.api.old_logs.field`), and none otherwise. A table by a whole number is a table there, and stays one here. |
+| A void said why and who approved it as the log holds them | 9 | The list of voids passed on a reason that is no words (7 logs) and an approver that is no somebody by id and name (2). | The reason is its id in words or none, and who approved it somebody by id and name or nobody, as the order's own answer says both. |
+
+The app's model reads a row's number as a whole number or none and fails on anything else
+(`AdjustmentsReport.fromJson`, tried with a number in words, with a fraction, yes, a list and a thing, in
+each of the four lists that say one). So one such check among those read kept a manager's screen from
+showing the report at all. It put the table and the name in words whatever they were.
+
+The waste of a span of days declared its answer with these (`pos.api.answers.waste`). It reads no order,
+so no log was put in front of it.
+
+`test_old_logs.py` holds the whole of this sweep (9 seconds), and a named test reads such a check through
+the hub.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -316,12 +346,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
 - **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead,
-  the prep list, the day's report, the sales report and Dishes sold are fitted.** The other reports and
-  the drivers' runs build their own answers from the same order. None of them fell over such a log in the
+  the prep list and the reports named above are fitted.** The guests' reports, a check's history and the
+  drivers' runs build their own answers from the same order. None of them fell over such a log in the
   reads above, but one may still pass on a value of another kind: their answers are not declared yet, so
   nothing reads them against anything. (The paper tickets read an order number with the test the
-  kitchen's screens used, which takes `true` for a number: `pos.printing.service`. Several reports pass
-  the number on as the log holds it.)
+  kitchen's screens used, which takes `true` for a number: `pos.printing.service`. The drivers' runs, a
+  check's history and the guests' reports pass the number on as the log holds it.)
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

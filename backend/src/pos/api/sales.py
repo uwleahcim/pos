@@ -41,7 +41,7 @@ first reading of a long span takes a few seconds and the next ones do not, which
 
 What the sales and their sheet answer is written down in `pos.api.answers.sales`, what the dishes sold and
 the food cost week after week answer in `pos.api.answers.dishes`, and every test that reads one holds it to
-that (docs/answers.md). The suggestions say nothing of theirs yet.
+that (docs/answers.md). So are the suggestions taken, in `pos.api.answers.suggestions`.
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ from ..sync.oplog import OrderEntry
 from .answers import gives
 from .answers.dishes import DishesSold, FoodCostWeeks
 from .answers.sales import Sales, SalesSheet
+from .answers.suggestions import SuggestionsTaken
 from .auth import holder
 
 if TYPE_CHECKING:
@@ -245,7 +246,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         of_dish = {"dish": dish, "sizes": sizes_said(weeks)} if dish is not None else {}
         return {"weeks": weeks, **of_dish, "now_ms": now_ms}
 
-    @app.get("/reports/suggestions", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/suggestions", dependencies=[Depends(holder("reports"))], responses=gives(SuggestionsTaken))
     def read_suggestions(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),

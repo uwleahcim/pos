@@ -110,7 +110,6 @@ PUT /push/devices
 DELETE /push/devices/{token}
 GET /push/status
 POST /push/test
-GET /reports/adjustments
 GET /reports/contests/{contest_id}
 POST /reports/day/print
 GET /reports/guests
@@ -122,9 +121,6 @@ GET /reports/guests/tags
 GET /reports/guests/{phone}
 PUT /reports/guests/{phone}
 POST /reports/guests/{phone}/points
-GET /reports/kitchen
-GET /reports/suggestions
-GET /reports/waste
 GET /reservations
 POST /reservations
 GET /reservations/caller

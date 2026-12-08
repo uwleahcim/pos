@@ -26,11 +26,15 @@ import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/kitchen_screen.dart';
+import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/prep_list.dart';
 import 'package:pos_app/sales_report.dart';
+import 'package:pos_app/suggestions_report.dart';
 import 'package:pos_app/today.dart';
+import 'package:pos_app/voids.dart';
+import 'package:pos_app/waste.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
 final Map<String, dynamic> _schemas = _file['schemas'] as Map<String, dynamic>;
@@ -38,6 +42,7 @@ final Map<String, dynamic> _calls = _file['calls'] as Map<String, dynamic>;
 
 /// The model that reads each declared answer, by the answer's name in the hub's declarations.
 final Map<String, void Function(Map<String, dynamic>)> readers = {
+  'Adjustments': AdjustmentsReport.fromJson,
   'Appended': AppendResult.fromJson,
   'Check': Check.fromJson,
   'DayReport': DayReport.fromJson,
@@ -48,6 +53,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'FoodCostWeeks': FoodCostWeeks.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
+  'KitchenTimes': KitchenTimes.fromJson,
   'ListedOrder': Order.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
@@ -55,7 +61,9 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PrepList': PrepList.fromJson,
   'Sales': SalesReport.fromJson,
   'SalesSheet': SalesSheet.fromJson,
+  'SuggestionsTaken': SuggestionsReport.fromJson,
   'Today': TodayReport.fromJson,
+  'WasteReport': WasteReport.fromJson,
 };
 
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
@@ -74,12 +82,16 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/check': ['Check'],
   'POST /orders/{order_id}/ops': ['Appended'],
+  'GET /reports/adjustments': ['Adjustments'],
   'GET /reports/day': ['DayReport'],
   'GET /reports/dishes': ['DishesSold'],
   'GET /reports/dishes/weeks': ['FoodCostWeeks'],
+  'GET /reports/kitchen': ['KitchenTimes'],
   'GET /reports/sales': ['Sales'],
   'GET /reports/sales/sheet': ['SalesSheet'],
+  'GET /reports/suggestions': ['SuggestionsTaken'],
   'GET /reports/today': ['Today'],
+  'GET /reports/waste': ['WasteReport'],
   'GET /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost/category': ['FoodCostKept'],
@@ -89,6 +101,7 @@ const Map<String, List<String>> reads = {
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
 /// a decision, not a way to get the test to pass; a line the app no longer asks for fails too.
 final Map<String, String> unnamed = {
+  for (final by in ['by_reason', 'by_staff', 'by_approver']) 'Adjustments.$by[].count': _alsoCounted,
   'Check.tax_table.rates[].amount': _alsoTaxLine,
   // the day's report, alone and as Today holds the day that is running
   for (final day in ['DayReport', 'Today.day']) ...{
@@ -122,13 +135,47 @@ final Map<String, String> unnamed = {
   'KitchenScreen.pass': _alsoPass,
   'KitchenScreen.tickets[].lines[].cooks': _alsoPass,
   'KitchenScreen.recent[].lines[].cooks': _alsoPass,
+  // the kitchen's times: a row of every list of the span, and the days before with no list at all
+  for (final rows in _notOfEveryTime.entries)
+    for (final key in rows.value) 'KitchenTimes.span.${rows.key}[].$key': _alsoEveryTime,
+  for (final list in ['stations', 'silent', 'hours', 'days', 'dishes', 'slowest'])
+    'KitchenTimes.before.$list': _alsoTheSpan,
   'ListedOrder.lines.*.request': _alsoWhole,
   'ListedOrder.lines.*.priced': _alsoWhole,
   'ListedOrder.lines.*.kitchen': _alsoWhole,
   'Order.opened_ms': _alsoBrief,
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
+  'WasteReport.days[].typed': _alsoWastedDish,
+  'WasteReport.reasons[].typed': _alsoWastedDish,
 };
+
+/// The lists of the kitchen's times, each with what `TookRow` asks its rows for and they do not say.
+const Map<String, List<String>> _notOfEveryTime = {
+  'stations': ['hour', 'day'],
+  'silent': ['hour', 'day', 'tickets', 'count', 'avg_ms', 'median_ms', 'longest_ms', 'late'],
+  'hours': ['code', 'name', 'day'],
+  'days': ['code', 'name', 'hour'],
+  'dishes': ['code', 'hour', 'day', 'tickets'],
+};
+
+const _alsoEveryTime =
+    'TookRow.fromJson reads a row of every list of the kitchen\'s times, and each says only its own: a '
+    'station has no hour and no day, an hour no name, a dish is counted and not in tickets, and a station '
+    'that marked nothing says only how many it was sent. The model takes a row without them';
+
+const _alsoTheSpan =
+    'KitchenTimesSpan.fromJson reads the days before too, which say only what all their tickets come to; '
+    'the model takes them with no list';
+
+const _alsoCounted =
+    'ReportTotal.fromJson reads a total of the voids, of the dishes taken off and of the typed ones too, '
+    'which says how many rows it adds up; a total of the discounts says only what they take off, and the '
+    'model takes it without a count';
+
+const _alsoWastedDish =
+    'WasteRow.fromJson reads a dish of the waste too, and only a dish says whether it was typed; the model '
+    'takes a day or a reason without it';
 
 /// The splits of a day's sales, each with what `DayRow` asks its rows for and they do not say. A span of
 /// sales has them all but the one by who rang a dish in.

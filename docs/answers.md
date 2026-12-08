@@ -59,7 +59,12 @@ lists of what is still to come, and the day and its dishes as a manager reads th
   after week (`GET /reports/dishes/weeks`), each week of which is that report for its seven days. What a
   row may say of its cost, of the days before and of the food cost it is held to is declared once and
   shared by a dish, a size and a category. The week's food cost the day so far holds (`food_cost`) is
-  Dishes sold's own figure and is declared here with it.
+  Dishes sold's own figure and is declared here with it;
+- what came off the register and why (`GET /reports/adjustments`): the discounts and charges as their
+  checks say them, and the voids, the dishes taken off and the dishes sold at a typed price, each row with
+  the check it is on;
+- how long the kitchen took (`GET /reports/kitchen`), the suggestions taken (`GET /reports/suggestions`)
+  and the waste of a span of days (`GET /reports/waste`).
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -107,10 +112,11 @@ The app's models are written by hand, and a test holds them to the declarations.
   model that reads it (`Check.fromJson`, `Order.fromJson`, `FloorPlan.fromJson`, `Menu.fromJson`,
   `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`, `OrdersAhead.fromJson`,
   `PrepList.fromJson`, `DayReport.fromJson`, `TodayReport.fromJson`, `SalesReport.fromJson`,
-  `SalesSheet.fromJson`, `DishesReport.fromJson`, `FoodCostWeeks.fromJson`), twice. Once whole, every key
-  there and nothing null: the model must read it, and must ask for no key the declaration does not name,
-  at any depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the model
-  must read that too.
+  `SalesSheet.fromJson`, `DishesReport.fromJson`, `FoodCostWeeks.fromJson`, `AdjustmentsReport.fromJson`,
+  `KitchenTimes.fromJson`, `SuggestionsReport.fromJson`, `WasteReport.fromJson`), twice. Once whole, every
+  key there and nothing null: the model must read it, and must ask for no key the declaration does not
+  name, at any depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the
+  model must read that too.
 
 What this catches, before a tablet does:
 
@@ -132,7 +138,12 @@ the day's report and of the day so far, and only the second says the net sales f
 them, and a span only adds them up. Dishes sold has two: `SoldRow.fromJson` reads a size of a dish, a name
 typed for one, a choice made on one and the rest of a category, and each says only its own (only a choice
 has a group, a typed name has no days before and no cost); `DishesReport.fromJson` reads Dishes sold and
-a week of the food cost, and only the first says the most days it reads and its clock.
+a week of the food cost, and only the first says the most days it reads and its clock. The kitchen's times
+have two as well: `TookRow.fromJson` reads a station, an hour, a day and a dish, and
+`KitchenTimesSpan.fromJson` reads the days asked for and the days before, which say only their totals.
+`ReportTotal.fromJson` reads every total of the adjustments, and only those of the voids, the dishes taken
+off and the typed ones say how many rows they add up. `WasteRow.fromJson` reads a day, a reason and a dish
+of the waste, and only a dish says whether it was typed.
 
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
