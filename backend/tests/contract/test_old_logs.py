@@ -11,7 +11,8 @@ was before: the hub's own readers go by it (`tests/shipday/test_send.py`,
 The second half is every other reader of an order: the floor, the kitchen, the reports, a check's history,
 and what a service does to such an order next. None of them may fall over what a log holds. The kitchen's
 two screens declare what they answer, and so do the list of orders ahead and the prep list, so those are
-read against it as well, each log with a kitchen's worth of order around it.
+read against it as well, each log with a kitchen's worth of order around it. The day's report declares
+its answer too, and is read with each log as every kind of check it tells apart.
 """
 
 from __future__ import annotations
@@ -28,12 +29,15 @@ from pos import localtime
 from pos.api import old_logs
 from pos.api.answers.ahead import OrdersAhead, PrepList
 from pos.api.answers.check import Check
+from pos.api.answers.day import DayReport
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen
 from pos.api.answers.order import Order
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
+from pos.menu.service import load_definitions
 from pos.orders.adjustments import default_rules
 from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
+from pos.orders.day import day_report
 from pos.orders.history import history
 from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
@@ -545,6 +549,82 @@ def test_a_number_nobody_can_read_is_no_number_on_the_lists_of_what_is_to_come()
     assert [(order["order_id"], order["order_no"]) for order in prep.json()["orders"]] == numbers
     (day,) = c.get("/orders/ahead").json()["days"]
     assert [(order["order_id"], order["order_no"]) for order in day["orders"]] == numbers
+
+
+PTA = {"organisation": "Winchester PTA", "certificate": "E-1", "approved_by": MIKE, "by": "Amy"}
+"""The mark of a check that is charged no tax, as the hub writes one after a manager's PIN
+(`pos.orders.exempt`)."""
+
+ON_THE_DAY = {
+    "an open table": {"table": "12", "guests": 2},
+    "closed with something due": {"table": "12", "guests": 2},
+    "charged no tax": {"table": "12", "guests": 2},
+    "a bar tab": {"tab": True, "customer_name": "Ana"},
+    "a phone order": {"order_type": "takeout", "channel": "phone", "customer_name": "Ana", "order_no": 7},
+    "voided whole": {"table": "12", "guests": 2},
+    "rung in for tomorrow": FOR_TOMORROW,
+    "left open from the day before": {"table": "12", "guests": 2},
+}
+"""Every kind of check the day's report tells apart, and what such a check is opened with."""
+
+
+def on_the_day(o: str, kind: str, *odd: Op) -> list[Op]:
+    """A check of one of the kinds in `ON_THE_DAY` with `odd` among its operations: a dish somebody rang
+    in, a discount, sent, and a dollar paid."""
+    return [
+        op(o, 0, "create", server="Amy", **ON_THE_DAY[kind]),
+        op(o, 1, "add_line", line_id="L1", by="Amy", by_id="s1", **TEA),
+        op(o, 2, "discount", discount_id="D0", reason="loyalty", kind="percent", value="10"),
+        *([op(o, 3, "set_field", tax_exempt=PTA)] if kind == "charged no tax" else []),
+        op(o, 4, "fire", course="*"),
+        op(o, 5, "pay", payment_id="P0", method="cash", amount="1.00"),
+        *odd,
+        *([op(o, 30, "close")] if kind == "closed with something due" else []),
+        *([op(o, 30, "void_order")] if kind == "voided whole" else []),
+    ]
+
+
+@pytest.mark.any_operation
+def test_the_days_report_answers_as_declared_whatever_a_log_holds():
+    """Every log as each kind of check the day's report tells apart, beside a check of that kind that holds
+    nothing odd, since the report puts the two in order. The check left open from the day before is read
+    in the report of the day after, where it is listed as an earlier one."""
+    taxes, rules, defs = massachusetts(), default_rules(), load_definitions("restaurant")
+    days = {kind: (localtime.service_day_of(T0), T0 + 100) for kind in ON_THE_DAY}
+    days["left open from the day before"] = (localtime.service_day_of(TOMORROW), TOMORROW + 100)
+    beside = {kind: replay(on_the_day("o0", kind), "o0") for kind in ON_THE_DAY}
+    tried = named = 0
+    for case, ops in held_already():
+        o = ops[0].order_id
+        for kind, (day, now_ms) in days.items():
+            states = [replay(on_the_day(o, kind, ops[-1]), o), beside[kind]]
+            try:
+                report = day_report(states, day, taxes=taxes, rules=rules, defs=defs, now_ms=now_ms)
+            except Exception as failed:  # noqa: BLE001
+                pytest.fail(f"{case}, {kind}: {failed!r}")
+            said = wrong(DayReport, json.loads(json.dumps({**report, "clock": None})))
+            assert not said, f"{case}, {kind}: {said}"
+            lists = (report["open"], report["unpaid"], report["earlier"], report["tax_exempt"]["checks"])
+            named += any(row["order_id"] == o for rows in lists for row in rows)
+        tried += 1
+    assert tried > 4000 and named > 5.5 * tried  # and nearly every one is named on a list, as six of the kinds
+
+
+@pytest.mark.any_operation
+def test_the_days_lists_call_a_check_only_by_what_can_be_read():
+    """Two open checks: one whose table, number, name and server are no words and no number, one as a
+    screen rings it."""
+    log = OpStore(physical=lambda: NOW)
+    log.append([op("o1", 0, "create", table=["12"], order_no=True, customer_name=7, server={"name": "Amy"})])
+    log.append([op("o2", 0, "create", table="14", order_no=12, customer_name="Ana", server="Amy")])
+    c = client(store=log)
+    report = c.get("/reports/day", headers=office(c))
+    assert report.status_code == 200, report.text
+    called = [
+        [row[key] for key in ("order_id", "table", "order_no", "customer_name", "server")]
+        for row in report.json()["open"]
+    ]
+    assert called == [["o1", None, None, None, None], ["o2", "14", 12, "Ana", "Amy"]]
 
 
 @pytest.mark.any_operation

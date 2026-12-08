@@ -112,7 +112,6 @@ GET /push/status
 POST /push/test
 GET /reports/adjustments
 GET /reports/contests/{contest_id}
-GET /reports/day
 POST /reports/day/print
 GET /reports/dishes
 GET /reports/dishes/weeks
@@ -129,7 +128,6 @@ GET /reports/kitchen
 GET /reports/sales
 GET /reports/sales/sheet
 GET /reports/suggestions
-GET /reports/today
 GET /reports/waste
 GET /reservations
 POST /reservations

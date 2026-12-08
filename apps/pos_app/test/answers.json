@@ -11,6 +11,8 @@
   "GET /orders/last": "LastOrder",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
+  "GET /reports/day": "DayReport",
+  "GET /reports/today": "Today",
   "GET /settings/food_cost": "FoodCostKept",
   "POST /orders/{order_id}/ops": "Appended",
   "PUT /settings/food_cost": "FoodCostKept",
@@ -830,6 +832,587 @@
    ],
    "type": "object"
   },
+  "DayCategory": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "menu",
+    "code",
+    "name",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayCheck": {
+   "properties": {
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms"
+   ],
+   "type": "object"
+  },
+  "DayClock": {
+   "properties": {
+    "on_now": {
+     "items": {
+      "$ref": "#/components/schemas/OnTheClock"
+     },
+     "type": "array"
+    },
+    "people": {
+     "type": "integer"
+    },
+    "unended": {
+     "type": "integer"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "worked_ms",
+    "people",
+    "unended",
+    "on_now"
+   ],
+   "type": "object"
+  },
+  "DayCount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayDiscount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayExempt": {
+   "properties": {
+    "checks": {
+     "items": {
+      "$ref": "#/components/schemas/ExemptCheck"
+     },
+     "type": "array"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "sales": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "sales",
+    "tax",
+    "checks"
+   ],
+   "type": "object"
+  },
+  "DayHour": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "hour": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "hour",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayKind": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "kind": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind",
+    "guests",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayMenu": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "menu",
+    "name",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayMoney": {
+   "properties": {
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "for_other_days": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "on_voided": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "over": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "paid_other_days": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "paid_this_day": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "taken": {
+     "items": {
+      "$ref": "#/components/schemas/DayTaken"
+     },
+     "type": "array"
+    },
+    "taken_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "taken",
+    "taken_total",
+    "for_other_days",
+    "on_voided",
+    "paid_this_day",
+    "paid_other_days",
+    "due",
+    "over"
+   ],
+   "type": "object"
+  },
+  "DayReport": {
+   "properties": {
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/DayCategory"
+     },
+     "type": "array"
+    },
+    "checks": {
+     "type": "integer"
+    },
+    "clock": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DayClock"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/DayDiscount"
+     },
+     "type": "array"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/EarlierCheck"
+     },
+     "type": "array"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "hours": {
+     "items": {
+      "$ref": "#/components/schemas/DayHour"
+     },
+     "type": "array"
+    },
+    "kinds": {
+     "items": {
+      "$ref": "#/components/schemas/DayKind"
+     },
+     "type": "array"
+    },
+    "later": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "menus": {
+     "items": {
+      "$ref": "#/components/schemas/DayMenu"
+     },
+     "type": "array"
+    },
+    "money": {
+     "$ref": "#/components/schemas/DayMoney"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "open": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "sales": {
+     "$ref": "#/components/schemas/DaySales"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/DayStaff"
+     },
+     "type": "array"
+    },
+    "taken_off": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "tax_exempt": {
+     "$ref": "#/components/schemas/DayExempt"
+    },
+    "today": {
+     "type": "boolean"
+    },
+    "typed": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "unpaid": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "unsent": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    },
+    "voided_checks": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "voids": {
+     "$ref": "#/components/schemas/DayCount"
+    }
+   },
+   "required": [
+    "day",
+    "since_ms",
+    "until_ms",
+    "now_ms",
+    "today",
+    "checks",
+    "guests",
+    "sales",
+    "menus",
+    "categories",
+    "kinds",
+    "staff",
+    "hours",
+    "discounts",
+    "voids",
+    "taken_off",
+    "typed",
+    "voided_checks",
+    "later",
+    "money",
+    "tax_exempt",
+    "open",
+    "unpaid",
+    "earlier",
+    "unsent",
+    "clock"
+   ],
+   "type": "object"
+  },
+  "DaySales": {
+   "properties": {
+    "charges": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discounts": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "gratuity": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "gross": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "gross",
+    "discounts",
+    "net",
+    "charges",
+    "gratuity",
+    "tax",
+    "total"
+   ],
+   "type": "object"
+  },
+  "DayStaff": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "staff_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "staff_id",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "DayTaken": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "method": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "method",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
   "DeliveryFee": {
    "properties": {
     "amount": {
@@ -1142,6 +1725,233 @@
    ],
    "type": "object"
   },
+  "EarlierCheck": {
+   "properties": {
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms",
+    "day"
+   ],
+   "type": "object"
+  },
+  "ExemptCheck": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "certificate": {
+     "type": "string"
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "organisation": {
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms",
+    "organisation",
+    "certificate",
+    "approved_by",
+    "by",
+    "tax"
+   ],
+   "type": "object"
+  },
   "FeeBand": {
    "properties": {
     "by": {
@@ -1403,6 +2213,34 @@
     "aim_percent",
     "categories",
     "dishes"
+   ],
+   "type": "object"
+  },
+  "HourBeside": {
+   "properties": {
+    "before": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "hour": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "hour",
+    "now",
+    "before"
    ],
    "type": "object"
   },
@@ -2388,6 +3226,33 @@
    ],
    "type": "object"
   },
+  "OnTheClock": {
+   "properties": {
+    "in_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "state",
+    "in_ms"
+   ],
+   "type": "object"
+  },
   "OnlineOrigin": {
    "properties": {
     "account": {
@@ -2448,6 +3313,27 @@
     "name",
     "priority",
     "sections"
+   ],
+   "type": "object"
+  },
+  "OpenNow": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "total",
+    "due"
    ],
    "type": "object"
   },
@@ -3193,6 +4079,27 @@
    "required": [
     "today",
     "days"
+   ],
+   "type": "object"
+  },
+  "Pace": {
+   "properties": {
+    "before": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_ms": {
+     "type": "integer"
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "now",
+    "before",
+    "before_ms"
    ],
    "type": "object"
   },
@@ -4694,6 +5601,240 @@
    "required": [
     "warn",
     "late"
+   ],
+   "type": "object"
+  },
+  "Today": {
+   "properties": {
+    "before": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "day": {
+     "$ref": "#/components/schemas/TodaysReport"
+    },
+    "food_cost": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "hours": {
+     "items": {
+      "$ref": "#/components/schemas/HourBeside"
+     },
+     "type": "array"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "open": {
+     "$ref": "#/components/schemas/OpenNow"
+    },
+    "pace": {
+     "$ref": "#/components/schemas/Pace"
+    },
+    "per_check": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "now_ms",
+    "day",
+    "before",
+    "per_check",
+    "hours",
+    "open",
+    "pace"
+   ],
+   "type": "object"
+  },
+  "TodayClock": {
+   "properties": {
+    "net_per_hour": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "on_now": {
+     "items": {
+      "$ref": "#/components/schemas/OnTheClock"
+     },
+     "type": "array"
+    },
+    "people": {
+     "type": "integer"
+    },
+    "unended": {
+     "type": "integer"
+    },
+    "worked_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "worked_ms",
+    "people",
+    "unended",
+    "on_now",
+    "net_per_hour"
+   ],
+   "type": "object"
+  },
+  "TodaysReport": {
+   "properties": {
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/DayCategory"
+     },
+     "type": "array"
+    },
+    "checks": {
+     "type": "integer"
+    },
+    "clock": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TodayClock"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/DayDiscount"
+     },
+     "type": "array"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/EarlierCheck"
+     },
+     "type": "array"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "hours": {
+     "items": {
+      "$ref": "#/components/schemas/DayHour"
+     },
+     "type": "array"
+    },
+    "kinds": {
+     "items": {
+      "$ref": "#/components/schemas/DayKind"
+     },
+     "type": "array"
+    },
+    "later": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "menus": {
+     "items": {
+      "$ref": "#/components/schemas/DayMenu"
+     },
+     "type": "array"
+    },
+    "money": {
+     "$ref": "#/components/schemas/DayMoney"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "open": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "sales": {
+     "$ref": "#/components/schemas/DaySales"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/DayStaff"
+     },
+     "type": "array"
+    },
+    "taken_off": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "tax_exempt": {
+     "$ref": "#/components/schemas/DayExempt"
+    },
+    "today": {
+     "type": "boolean"
+    },
+    "typed": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "unpaid": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "unsent": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    },
+    "voided_checks": {
+     "$ref": "#/components/schemas/DayCount"
+    },
+    "voids": {
+     "$ref": "#/components/schemas/DayCount"
+    }
+   },
+   "required": [
+    "day",
+    "since_ms",
+    "until_ms",
+    "now_ms",
+    "today",
+    "checks",
+    "guests",
+    "sales",
+    "menus",
+    "categories",
+    "kinds",
+    "staff",
+    "hours",
+    "discounts",
+    "voids",
+    "taken_off",
+    "typed",
+    "voided_checks",
+    "later",
+    "money",
+    "tax_exempt",
+    "open",
+    "unpaid",
+    "earlier",
+    "unsent",
+    "clock"
    ],
    "type": "object"
   }

@@ -117,16 +117,23 @@ def _guests(state: OrderState) -> int:
     return guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else 0
 
 
+def _words(value: Any) -> str | None:
+    """What a check is called by, where the log holds words for it; none for anything else a log from
+    before the door holds there (docs/operations.md, "A log from before the door")."""
+    return value if isinstance(value, str) else None
+
+
 def _about(state: OrderState, check: Mapping[str, Any]) -> dict[str, Any]:
     """A check as a list of open ones names it."""
     unsent = sum(1 for line in state.lines.values() if line.active and line.fired_at is None and not line.arrived_sent)
+    order_no = state.fields.get("order_no")
     return {
         "order_id": state.order_id,
-        "table": state.fields.get("table"),
-        "order_no": state.fields.get("order_no"),
-        "customer_name": state.fields.get("customer_name"),
+        "table": _words(state.fields.get("table")),
+        "order_no": order_no if type(order_no) is int else None,
+        "customer_name": _words(state.fields.get("customer_name")),
         **({"tab": True} if state.is_tab else {}),  # a bar tab, called by its name
-        "server": state.fields.get("server"),
+        "server": _words(state.fields.get("server")),
         "order_type": check["order_type"],
         "status": state.status,
         "total": check["total"],
