@@ -21,16 +21,28 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/calls.dart';
+import 'package:pos_app/check_history.dart';
+import 'package:pos_app/contests.dart';
+import 'package:pos_app/customers.dart';
 import 'package:pos_app/day_report.dart';
 import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
+import 'package:pos_app/guest_display.dart';
+import 'package:pos_app/guests_report.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/orders_ahead.dart';
+import 'package:pos_app/paid_checks.dart';
+import 'package:pos_app/phone_list.dart';
+import 'package:pos_app/points.dart';
 import 'package:pos_app/prep_list.dart';
+import 'package:pos_app/runs.dart';
 import 'package:pos_app/sales_report.dart';
+import 'package:pos_app/seated.dart';
+import 'package:pos_app/shipday.dart';
 import 'package:pos_app/suggestions_report.dart';
 import 'package:pos_app/today.dart';
 import 'package:pos_app/voids.dart';
@@ -45,32 +57,75 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Adjustments': AdjustmentsReport.fromJson,
   'Appended': AppendResult.fromJson,
   'Check': Check.fromJson,
+  'ContestBoard': Contest.fromJson,
+  'CustomerCard': CustomerCard.fromJson,
   'DayReport': DayReport.fromJson,
   'Dish': ItemDetail.fromJson,
   'DishesSold': DishesReport.fromJson,
   'Floor': FloorPlan.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
   'FoodCostWeeks': FoodCostWeeks.fromJson,
+  'GuestClosely': GuestDetail.fromJson,
+  'GuestDisplay': GuestDisplay.fromJson,
+  'GuestKept': GuestKept.fromJson,
+  'Guests': GuestsReport.fromJson,
+  'GuestsCheck': PaidCheck.fromJson,
+  'History': _historyInWords,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
   'KitchenTimes': KitchenTimes.fromJson,
   'ListedOrder': Order.fromJson,
+  'MyContests': MyContests.fromJson,
+  'NumbersMatched': PhoneMatches.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
+  'OrderCalls': OrderCalls.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
+  'PointsByHand': HandChanges.fromJson,
   'PrepList': PrepList.fromJson,
+  'Runs': RunsReport.fromJson,
   'Sales': SalesReport.fromJson,
   'SalesSheet': SalesSheet.fromJson,
+  'SameAgain': Again.fromJson,
+  'Seated': TableGuests.fromJson,
+  'ShipdayAsked': ShipdayAsked.fromJson,
+  'ShipdayDeliveries': ShipdayBoard.fromJson,
+  'ShipdayDone': ShipdayChanged.fromJson,
+  'ShipdayReadied': ShipdayChanged.fromJson,
+  'ShipdaySend': ShipdaySent.fromJson,
+  'Spendable': SpendOffer.fromJson,
   'SuggestionsTaken': SuggestionsReport.fromJson,
+  'TagsOffered': TagBox.fromJson,
   'Today': TodayReport.fromJson,
   'WasteReport': WasteReport.fromJson,
 };
 
+/// A check's history is read in two steps: the model keeps each step as the hub said it, and the screen
+/// reads what comes with each kind by name when it words the step. Both are done here, so every kind of
+/// step the hub declares is read as the screen reads it.
+void _historyInWords(Map<String, dynamic> json) {
+  for (final step in CheckHistory.fromJson(json).steps) {
+    wordsOf(step, time: (ms) => '$ms');
+  }
+}
+
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
 /// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
-/// A call the app never makes has none, and says so.
+/// A call the app never makes has none, and says so; so does one whose answer the app reads with no model
+/// of its own, a word or a list picked out where it is asked for.
 const Map<String, List<String>> reads = {
+  'GET /contests': ['MyContests'],
+  'GET /customers/lookup': ['CustomerCard'],
+  'POST /customers/match': ['NumbersMatched'],
+  'GET /customers/tags': [], // read where it is asked: the tags, and no more
+  'PUT /customers/{phone}': [], // read where it is asked: the note as it was kept
+  'GET /deliveries/runs': ['Runs'],
   'GET /floor': ['Floor'],
+  'POST /floor/turn': [], // read where it is asked: the turn
+  'GET /guest-display': ['GuestDisplay'],
+  'GET /guest-display/displays': [], // read where it is asked: each display's name, screen and rules
+  'POST /guest-display/showing': [], // only whether the hub took it
+  'POST /guest-display/tip': [], // only whether the hub took it: the display then reads again
   'GET /kitchen/pass': ['KitchenPass'],
   'GET /kitchen/screen': ['KitchenScreen'],
   'GET /menu': ['OpenMenu'],
@@ -80,12 +135,29 @@ const Map<String, List<String>> reads = {
   'GET /orders/ahead/prep': ['PrepList'],
   'GET /orders/last': ['Order'],
   'GET /orders/{order_id}': ['Order'],
+  'GET /orders/{order_id}/again': ['SameAgain'],
+  'GET /orders/{order_id}/calls': ['OrderCalls'],
   'GET /orders/{order_id}/check': ['Check'],
+  'GET /orders/{order_id}/history': ['History'],
   'POST /orders/{order_id}/ops': ['Appended'],
+  'POST /orders/{order_id}/payer': ['Seated'],
+  'GET /orders/{order_id}/points': ['Spendable'],
+  'GET /orders/{order_id}/seated': ['Seated'],
+  'GET /orders/{order_id}/tags': [], // read where it is asked: the tags, and no more
   'GET /reports/adjustments': ['Adjustments'],
+  'GET /reports/contests/{contest_id}': ['ContestBoard'],
   'GET /reports/day': ['DayReport'],
   'GET /reports/dishes': ['DishesSold'],
   'GET /reports/dishes/weeks': ['FoodCostWeeks'],
+  'GET /reports/guests': ['Guests'],
+  'GET /reports/guests/payers': ['GuestsCheck'], // each check of the list
+  'GET /reports/guests/payers/{order_id}': ['GuestsCheck'],
+  'POST /reports/guests/payers/{order_id}': ['GuestsCheck'],
+  'GET /reports/guests/points': ['PointsByHand'],
+  'GET /reports/guests/tags': ['TagsOffered'],
+  'GET /reports/guests/{phone}': ['GuestClosely'],
+  'PUT /reports/guests/{phone}': ['GuestKept'],
+  'POST /reports/guests/{phone}/points': ['GuestClosely'],
   'GET /reports/kitchen': ['KitchenTimes'],
   'GET /reports/sales': ['Sales'],
   'GET /reports/sales/sheet': ['SalesSheet'],
@@ -96,6 +168,13 @@ const Map<String, List<String>> reads = {
   'PUT /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost/category': ['FoodCostKept'],
   'PUT /settings/food_cost/dish': ['FoodCostKept'],
+  'GET /shipday': ['ShipdayDeliveries'],
+  'POST /shipday/ask': ['ShipdayAsked'],
+  'POST /shipday/orders/{order_id}/driver': ['ShipdayDone'],
+  'POST /shipday/orders/{order_id}/driver/back': ['ShipdayDone'],
+  'POST /shipday/orders/{order_id}/ready': ['ShipdayReadied'],
+  'POST /shipday/orders/{order_id}/status': ['ShipdayDone'],
+  'POST /shipday/send': ['ShipdaySend'],
 };
 
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
@@ -103,6 +182,8 @@ const Map<String, List<String>> reads = {
 final Map<String, String> unnamed = {
   for (final by in ['by_reason', 'by_staff', 'by_approver']) 'Adjustments.$by[].count': _alsoCounted,
   'Check.tax_table.rates[].amount': _alsoTaxLine,
+  'ContestBoard.me': _alsoOwnScreen,
+  'ContestBoard.takes_part': _alsoOwnScreen,
   // the day's report, alone and as Today holds the day that is running
   for (final day in ['DayReport', 'Today.day']) ...{
     for (final split in _notOfEverySplit.entries)
@@ -132,6 +213,7 @@ final Map<String, String> unnamed = {
   'Floor.seated.*[].points': _alsoWholeParty,
   'Floor.seated.*[].back_due': _alsoWholeParty,
   'Floor.seated.*[].first_due': _alsoWholeParty,
+  for (final key in _onlyTheSetting) 'Guests.points.$key': _alsoTheSetting,
   'KitchenScreen.pass': _alsoPass,
   'KitchenScreen.tickets[].lines[].cooks': _alsoPass,
   'KitchenScreen.recent[].lines[].cooks': _alsoPass,
@@ -143,12 +225,83 @@ final Map<String, String> unnamed = {
   'ListedOrder.lines.*.request': _alsoWhole,
   'ListedOrder.lines.*.priced': _alsoWhole,
   'ListedOrder.lines.*.kitchen': _alsoWhole,
+  'MyContests.contests[].total': _alsoWholeBoard,
+  'MyContests.contests[].others': _alsoWholeBoard,
   'Order.opened_ms': _alsoBrief,
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
+  'PointsByHand.changes[].until': _alsoOwnChanges,
+  'PointsByHand.changes[].gone': _alsoOwnChanges,
+  // Shipday's picture: the board's own, and the one that comes back with every change asked for
+  for (final board in [
+    'ShipdayDeliveries',
+    for (final a in ['Asked', 'Done', 'Readied', 'Send']) 'Shipday$a.shipday',
+  ])
+    '$board.orders[].ended_ms': _alsoEnded,
+  'ShipdayDone.check': _alsoReadied,
+  'Spendable.rewards.had[].short': _alsoToTrade,
   'WasteReport.days[].typed': _alsoWastedDish,
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
+
+const _alsoOwnScreen =
+    'Contest.fromJson reads a contest as a person\'s own screen has it too, which says where they stand '
+    'and whether they take part; a contest read with its board says neither, and the model takes it so';
+
+const _alsoWholeBoard =
+    'Contest.fromJson reads a contest with its board too, which says what the whole board comes to and '
+    'what those not shown do; a contest on a person\'s own screen says neither, and the model takes it so';
+
+/// What `PointsRules` asks for that only the setting says: what a save is held to, the rewards, who set the
+/// rules and since when, and the rules before them.
+const List<String> _onlyTheSetting = [
+  'back_days_least',
+  'back_days_most',
+  'back_most',
+  'by',
+  'date_name_most',
+  'dates_ahead',
+  'dates_most',
+  'days_least',
+  'days_most',
+  'earlier',
+  'first_visit_most',
+  'from',
+  'per_dollar_most',
+  'reward_points_most',
+  'rewards',
+  'rewards_most',
+  'since',
+  'slow_most',
+  'slow_name_most',
+  'spend_by',
+  'spend_since',
+  'today',
+  'worth_most',
+  'yearly_bill_days',
+  'yearly_most',
+];
+
+const _alsoTheSetting =
+    'PointsRules.fromJson reads the setting too (`GET /settings/points`), which says more than the rules '
+    'the guests\' report shows: what a save is held to, the rewards, who set the rules and since when, and '
+    'the rules before them. The model takes the report\'s rules without';
+
+const _alsoOwnChanges =
+    'HandChange.fromJson reads a guest\'s own changes too, each with the last day its points count and '
+    'whether that day is past; the list of every change says neither, and the model takes a change so';
+
+const _alsoEnded =
+    'ShipdayOrder.fromJson reads a delivery that ended today too, which says when; one still on its way '
+    'has not ended, and the model takes it without';
+
+const _alsoReadied =
+    'ShipdayChanged.fromJson reads the answer to "ready" too, which says whether the check was marked '
+    'Ready; a driver given or a step marked says nothing of the check, and the model takes it as not';
+
+const _alsoToTrade =
+    'RewardLine.of reads a dish that can be traded for points too, which says how many points the guest '
+    'is short of it; a dish already had for points is short of none, and the model takes it without';
 
 /// The lists of the kitchen's times, each with what `TookRow` asks its rows for and they do not say.
 const Map<String, List<String>> _notOfEveryTime = {
@@ -314,20 +467,31 @@ class _Told extends MapView<String, dynamic> {
   Map<RK, RV> cast<RK, RV>() => Map.castFrom<String, dynamic, RK, RV>(this);
 }
 
+/// The shapes a thing is one of, where it is declared as one of several things with keys of their own (a
+/// step of a check's history, by its `what`); null for anything else.
+List<Map<String, dynamic>>? _shapes(Map<String, dynamic> schema) {
+  final s = _named(schema);
+  final kinds = ((s['oneOf'] ?? s['anyOf']) as List?)?.cast<Map<String, dynamic>>();
+  if (kinds == null || kinds.length < 2) return null;
+  return kinds.every((kind) => _named(kind)['properties'] is Map) ? kinds : null;
+}
+
 /// An answer made up from its declaration. [whole]: every key and nothing null; else only what is always
 /// there, and null wherever null is allowed. A thing that holds its own kind (a section's sections) holds
-/// one, which holds none.
+/// one, which holds none. A list of things that are one of several shapes holds one of each; [among] is
+/// then every key any of those shapes names, since one model reads them all and asks each for the others'.
 dynamic _made(
   Map<String, dynamic> schema,
   String path,
   Set<String> strays, {
   required bool whole,
   List<String> inside = const [],
+  Set<String>? among,
 }) {
   final name = _name(schema);
   final within = name == null ? inside : [...inside, name];
   final s = _named(schema);
-  final kinds = (s['anyOf'] as List?)?.cast<Map<String, dynamic>>();
+  final kinds = ((s['anyOf'] ?? s['oneOf']) as List?)?.cast<Map<String, dynamic>>();
   if (kinds != null) {
     if (!whole && kinds.any((kind) => kind['type'] == 'null')) return null;
     final first = kinds.firstWhere((kind) => kind['type'] != 'null');
@@ -353,7 +517,7 @@ dynamic _made(
                 ),
           },
           path,
-          fields.keys.toSet(),
+          {...fields.keys, ...?among},
           strays,
         );
       }
@@ -366,6 +530,14 @@ dynamic _made(
       );
     case 'array':
       final items = s['items'] as Map<String, dynamic>? ?? const {};
+      final shapes = _shapes(items);
+      if (shapes != null) {
+        final named = {for (final shape in shapes) ...(_named(shape)['properties'] as Map<String, dynamic>).keys};
+        return <dynamic>[
+          if (whole)
+            for (final shape in shapes) _made(shape, '$path[]', strays, whole: whole, inside: within, among: named),
+        ];
+      }
       final again = _name(items) != null && within.where((n) => n == _name(items)).length >= 2;
       return <dynamic>[if (whole && !again) _made(items, '$path[]', strays, whole: whole, inside: within)];
     case 'string':

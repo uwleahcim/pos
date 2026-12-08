@@ -232,6 +232,10 @@ The device is still a POS screen.
 
 ## For developers
 
+- What the calls answer is written down as types (`backend/src/pos/api/answers/display.py`:
+  `GuestDisplay`, `Displays`, `ShowingSaid`, `TipTapped`), and every test that reads one holds it to them
+  (`answers.md`). The amounts are words written for the guest, with a comma in the thousands, and are not
+  declared as money.
 - **The linked screen says, the display reads.** Every running app tells the hub which order its order
   screen has open: `POST /guest-display/showing` `{device, order_id | null}` (`Showing` in
   `lib/guest_display.dart`, started by `main.dart`; `OrderScreen` calls `open` and `close`). It is a help

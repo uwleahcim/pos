@@ -1657,6 +1657,9 @@ Drivers:
 
 Runs:
 
+- What the runs answer is written down as types (`backend/src/pos/api/answers/runs.py`: `Runs`), and every
+  test that reads them holds them to it (`answers.md`). A bag says its order's number only where the log
+  holds a whole one.
 - `GET /deliveries/runs?day=YYYY-MM-DD` (`pos.api.runs`; the running day of service without `day`), with
   no token, like `GET /orders`, which says the same names and addresses. It answers `drivers` (each with
   `runs`, `delivered`, `back`, `out` and the `list` of runs), the same counts over everybody, and

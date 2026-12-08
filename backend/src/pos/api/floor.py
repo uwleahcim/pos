@@ -30,7 +30,7 @@ from ..sync.oplog import OpStore
 from ..sync.pgstore import ReadOnlyError
 from ..timeclock import TimeClock
 from .answers import gives
-from .answers.floor import Floor
+from .answers.floor import Floor, TurnSaid
 from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
 from .guests import seated_by_check
@@ -158,7 +158,7 @@ def add_floor(app: FastAPI) -> None:
         takers = [person for person in roster(hub.staff, powers_of(hub)) if person["takes_tables"]]
         return in_turn(takers, words, punches, last_sat(store.views(store.index(opened_since=since)), since))
 
-    @app.post("/floor/turn", dependencies=[Depends(somebody)])
+    @app.post("/floor/turn", dependencies=[Depends(somebody)], responses=gives(TurnSaid))
     def say_turn(body: TurnIn) -> dict[str, Any]:
         """A host's word on tonight's turn for a table: `server_id` is in it (`on`) or out of it. Whoever gives
         tables out says it (`assign_tables`: 403 `not_allowed` from anybody else), of somebody who takes them

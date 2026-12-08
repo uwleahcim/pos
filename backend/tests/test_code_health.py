@@ -40,7 +40,6 @@ LONG = {
     "apps/pos_app/lib/screens/texts_screen.dart": 1619,
     "backend/src/pos/settings.py": 1591,
     "apps/pos_app/lib/screens/deliveries_screen.dart": 1562,
-    "backend/src/pos/api/guests.py": 1517,
     "apps/pos_app/lib/screens/printers_screen.dart": 1515,
 }
 """The files over `MOST` on 2026-12-06, each with the most lines it may have: what it had that day. A file is

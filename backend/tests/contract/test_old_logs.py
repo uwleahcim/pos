@@ -14,7 +14,10 @@ two screens declare what they answer, and so do the list of orders ahead and the
 read against it as well, each log with a kitchen's worth of order around it. The day's report and the
 sales report declare their answers too, and are read with each log as every kind of check they tell apart;
 and Dishes sold, with a dish of the menu on each log's check. The adjustments, the kitchen's times and the
-suggestions taken are read with each log's check holding something for every list they have.
+suggestions taken are read with each log's check holding something for every list they have. A check's
+history, the guest list, a customer's card, the drivers' runs and Shipday's board declare what they answer
+as well, so the reads through every order hold them to it; the history is read step by step besides, and
+the card and a guest's visits with each log alone, since a hub of thousands shows only the latest few.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter, ValidationError
 
 from pos import localtime
 from pos.api import old_logs
@@ -34,21 +38,27 @@ from pos.api.adjustments import adjustments_of
 from pos.api.answers.adjustments import Adjustments
 from pos.api.answers.ahead import OrdersAhead, PrepList
 from pos.api.answers.check import Check
+from pos.api.answers.customers import CardOrder
 from pos.api.answers.day import DayReport
 from pos.api.answers.dishes import DishesSold, FoodCostWeeks, WeekFoodCost
+from pos.api.answers.guests import GuestRow, GuestVisit
+from pos.api.answers.history import HistoryStep
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen, KitchenTimes
 from pos.api.answers.order import Order
 from pos.api.answers.sales import SalesSheet, SalesSpan
 from pos.api.answers.suggestions import SuggestionsTaken
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.api.ops import sellable
+from pos.customers import CustomerNotes, customer_card
 from pos.menu.service import MenuService, load_definitions
 from pos.orders.adjustments import default_rules
 from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
 from pos.orders.day import day_report
 from pos.orders.dishes import dishes_report, food_cost_of, food_cost_weeks, sizes_said
+from pos.orders.guests import guest_report, visit_of
 from pos.orders.history import history
+from pos.orders.points import Points
 from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
 from pos.orders.suggested import suggestions_report
 from pos.printing.prep import prep_list
@@ -73,6 +83,8 @@ THINGS = {name for name, kinds in FIELD_KINDS.items() if dict in kinds} | {"requ
 """The keys under which a log holds a thing with keys of its own. Such a thing is not read inside."""
 
 TEA = {"item": "Tea", "priced": {"name": "Tea", "unit_price": "2.00"}}
+NO_POINTS = Points.of(None)
+"""The rules of the points on a hub where nobody ever set a rate."""
 MIKE = {"staff_id": "s3", "name": "Mike"}
 
 
@@ -266,17 +278,19 @@ LISTS = (
     "/reports/sales/sheet",
     "/reports/suggestions",
     "/reports/today",
+    "/reports/guests/7815551234",
     "/deliveries/runs",
     "/shipday",
     "/print/jobs",
     "/customers/lookup?phone=7815551234",
+    "/contests?staff_id=s1",
 )
 """The reads that go through every order of the day. (The order's own answer and its check are the first
 half of this file.)"""
 
-OWN = ("/orders/{o}/history", "/orders/{o}/again")
-"""And the reads of one order that go by more than its check: what happened on it, and its dishes to ring
-in again."""
+OWN = ("/orders/{o}/history", "/orders/{o}/again", "/orders/{o}/points")
+"""And the reads of one order that go by more than its check: what happened on it, its dishes to ring in
+again, and what points could be spent on it."""
 
 
 def to_go(ops: list[Op]) -> list[Op]:
@@ -303,12 +317,82 @@ def of_kind(kind: str) -> Iterator[tuple[str, list[Op]]]:
 @pytest.mark.any_operation
 def test_a_checks_history_reads_whatever_a_log_holds():
     """Told step by step from the operations themselves (`pos.orders.history`), where the other readers
-    go by the order the replay made of them."""
+    go by the order the replay made of them. Every step is one of the shapes the history declares
+    (`pos.api.answers.history`), each log as a table's check and as a delivery: what a step passes on of the
+    log is declared to be of any kind, and what the hub works out itself is of the kind declared."""
+    steps = TypeAdapter(list[HistoryStep])
     for case, ops in held_already():
+        for each in (ops, to_go(ops)):
+            try:
+                told = history(each, each[0].order_id)
+            except Exception as failed:  # noqa: BLE001
+                pytest.fail(f"{case}: {failed!r}")
+            try:
+                steps.validate_python(json.loads(json.dumps(told)), strict=True, extra="forbid")
+            except ValidationError as misfit:
+                pytest.fail(f"{case}: {misfit.errors()[:3]}")
+
+
+@pytest.mark.any_operation
+def test_a_history_names_its_check_only_by_what_can_be_read():
+    """The check a history is of, where its table, its number, whose it is and where it went are of no kind
+    a screen can read: said as nothing, as a report says them. The steps still say what the log holds."""
+    log = OpStore(physical=lambda: NOW)
+    odd = {"table": ["12"], "order_no": "seven", "customer_name": 7, "server": {"a": 1}, "guests": "two"}
+    log.append([op("o1", 0, "create", **odd, order_type=3, merged_into=True), op("o1", 1, "add_line", **TEA)])
+    log.append([op("o2", 0, "create", table=12, guests=2, server="Amy"), op("o2", 1, "add_line", **TEA)])
+    c = client(store=log)
+    head = office(c)
+    told = c.get("/orders/o1/history", headers=head).json()
+    assert told["order"] == {
+        "order_id": "o1",
+        "status": "open",
+        "table": None,
+        "order_no": None,
+        "customer_name": "",
+        "order_type": "dine_in",
+        "server": "",
+        "guests": None,
+        "opened_ms": T0,
+        "merged_into": None,
+    }
+    assert told["steps"][0]["fields"]["table"] == ["12"], "the step says what the log holds"
+    assert log.view("o1").fields["order_no"] == "seven", "and the order is as the hub holds it"
+    plain = c.get("/orders/o2/history", headers=head).json()["order"]
+    assert (plain["table"], plain["guests"], plain["server"]) == (12, 2, "Amy")
+
+
+@pytest.mark.any_operation
+def test_a_customers_card_and_a_guests_visits_say_an_orders_number_only_where_it_is_one():
+    """Every log as a delivery from one number, alone in a hub: the orders on that customer's card
+    (`GET /customers/lookup`) and the visits of that guest read closely (`GET /reports/guests/{phone}`),
+    each against what it declares. Both said the order's number as the log holds it; a number that is words
+    or a list is now no number, as on the drivers' runs."""
+    taxes, rules, defs = massachusetts(), default_rules(), load_definitions("restaurant")
+    orders, visits, row = TypeAdapter(list[CardOrder]), TypeAdapter(list[GuestVisit]), TypeAdapter(GuestRow)
+    later = NOW + 2 * 24 * 60 * 60 * 1000  # the order is promised for an hour on: read once that day is past
+    read = 0
+    for case, ops in held_already():
+        its = to_go(ops)
+        log = OpStore(physical=lambda: NOW)
+        log.append(its)
+        card = customer_card(log, CustomerNotes(), TO_GO["phone"], total=lambda state: "0.00")
+        visit = visit_of(log.view(its[0].order_id), taxes, rules)
         try:
-            history(ops, ops[0].order_id)
-        except Exception as failed:  # noqa: BLE001
-            pytest.fail(f"{case}: {failed!r}")
+            orders.validate_python(json.loads(json.dumps(card["recent"])), strict=True, extra="forbid")
+            if visit is None:
+                continue
+            assert type(visit.order_no) in (int, NoneType), f"{case}: a visit's number is {visit.order_no!r}"
+            guest = guest_report(
+                visit.phone, [visit], log.index(phone=visit.phone), None, defs=defs, now_ms=later, points=NO_POINTS
+            )
+            assert guest is not None, f"{case}: the guest of the visit is no guest"
+            visits.validate_python(json.loads(json.dumps(guest["latest"])), strict=True, extra="forbid")
+            row.validate_python(json.loads(json.dumps(guest["guest"])), strict=True, extra="forbid")
+            read += 1
+        except ValidationError as misfit:
+            pytest.fail(f"{case}: {misfit.errors()[:3]}")
+    assert read > 3000, "nearly every log is a visit with a dish on it"
 
 
 @pytest.mark.any_operation

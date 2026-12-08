@@ -787,6 +787,11 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
 
 ## For developers
 
+- What the calls answer is written down as types (`backend/src/pos/api/answers/guests.py`: `Guests`,
+  `GuestClosely`, `GuestKept`, `GuestsCheck`, `PayersWaiting`, `PointsByHand`, `TagsOffered`, `Seated`,
+  `TableTags`, `Spendable`), and every test that reads one holds it to them (`answers.md`). A guest's row
+  is `GuestRow` wherever it is said. A key added to an answer is named there first or the test that reads
+  it fails.
 - Figures: `backend/src/pos/orders/guests.py`. `visit_of(state, taxes, rules)` turns one order into a
   `Visit` (phone, day, net, name, kind, dishes) or None; it reads the order's `Sale`
   (`pos/orders/sales.py`), so a visit's day and money are the sales report's. `guests_report(visits,

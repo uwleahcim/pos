@@ -109,6 +109,9 @@ and sets nothing up.
 
 ## For developers
 
+- What the two calls a screen reads answer is written down as types
+  (`backend/src/pos/api/answers/contests.py`: `MyContests`, `ContestBoard`), and every test that reads one
+  holds it to them (`answers.md`).
 - Rules: `backend/src/pos/orders/contest.py` (`Contest`, `clean_contests`, `boards`). The calls:
   `backend/src/pos/api/contests.py`. The setting is `contests` in the location's settings
   (`{"contests": [...]}`), empty by default.

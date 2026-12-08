@@ -733,6 +733,11 @@ app then shows the first switch alone.
 
 ## The calls
 
+What each answers is written down as types (`backend/src/pos/api/answers/shipday.py`), and every test that
+reads one holds it to them (`answers.md`). Every call that asks Shipday for something answers with the
+picture after it (`shipday`), which is the answer of `GET /shipday` and is declared once
+(`ShipdayDeliveries`).
+
 | Call | What it does |
 | --- | --- |
 | `GET /shipday` | The picture: `on`, `read`, `trouble` (null, or `since_ms`, `reason`, `said`), `eta` (`off`, `on`, `plan`), `can` (what this hub changes in Shipday when asked: `driver`, `status`, `ready`, `send`), `moves_checks` (whether what Shipday says moves the checks), `tells_ready` (whether a check marked Ready tells Shipday by itself), `ready_marks` (true: Ready for pickup marks the delivery's check Ready too), `orders`, `done`, `drivers`. Every delivery has Shipday's `id`, `number` and `state`, its `steps` (what it can be marked as from there, in Shipday's words; none on a finished one), `can_ready` (whether it can be said ready for pickup) and `ready_ms` (when Shipday was told so, by a tap or by the hub itself, as the hub remembers or the delivery's check says; or null), the customer's `name`, `address` and `phone`, its `driver` or null, its times in ms, `eta_ms` or `eta_said`, `total`, `fee`, `tip`, `payment`, `items`, `note`, `tracking`, `scheduled`, and `pos`: the check (`order_id`, `order_no`, `status`, `stage`, `by`: `sent`, `number` or `phone`) or null. And `unsent`: the POS's own deliveries that are not in Shipday, each with `order_id`, `order_no`, `name`, `address`, `phone`, `promised_ms`, `total`, `due`, `items` and `why` (null, or what it lacks: `no_phone`, `no_pickup`); and `pickup`: the restaurant's `name` and `address` as Shipday would be told them. `?looking=true` says a screen shows it. Anyone at a terminal reads it, like the list of orders |

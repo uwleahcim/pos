@@ -162,8 +162,8 @@ is no note in the answer, whose declaration allows only words, and is printed on
 a note costs more than printing an odd one.
 
 `test_old_logs.py` holds this too: every log's history; every log of each kind in one hub, as a table's
-check and as a delivery, in front of the 21 reads that go through all the orders and the two that are one
-order's own; and one order with several such operations taken through a service, step by step.
+check and as a delivery, in front of the 23 reads that go through all the orders and the three that are
+one order's own; and one order with several such operations taken through a service, step by step.
 
 ### The kitchen's screens, once they said what they answer
 
@@ -290,6 +290,45 @@ so no log was put in front of it.
 `test_old_logs.py` holds the whole of this sweep (9 seconds), and a named test reads such a check through
 the hub.
 
+### A check's history, the guests, a customer's card and the drivers' runs
+
+The calls left that read an order and answer a screen declared their answers together: a check's history
+(`pos.api.answers.history`), the guests' list with all it holds of one guest and of one check
+(`pos.api.answers.guests`), a customer's card and the same order again (`pos.api.answers.customers`), the
+drivers' runs (`pos.api.answers.runs`), the deliveries at Shipday (`pos.api.answers.shipday`), the guest's
+display (`pos.api.answers.display`) and the staff's contests (`pos.api.answers.contests`). 35 calls.
+
+**A check's history.** Each of the 4,042 logs was read as a table's check and as a delivery: 8,084
+readings. None fell over, and every step of every one fits the shape declared for what it is (`what`). A
+step that says what a field was and is now passes both on as the log holds them, and is declared so: the
+history is where a manager reads what was written. The part that names the check (`order`) is not that, and
+it passed its fields on the same way. 146 logs were answered other than declared there, in 292 of the
+readings: 64 for the guests, 56 for the check it was merged into, 48 for the number, 40 for the server, 30
+for the customer's name, 30 for the kind of order and 24 for the table. The history now names its check
+only by what an order's own answer would say (`pos.api.old_logs.field`). The app reads the check merged
+into as words or nothing and fails on anything else (`CheckHistory.fromJson`, read in the code and not
+run), so such a check's history could not be opened.
+
+**The drivers' runs, a customer's card and a guest read closely.** Each says an order's number, and passed
+it on as the log holds it. 16 logs gave a bag of the runs a number that is no whole number. The card and
+the guest show only a customer's latest few orders, so a hub of thousands hides most of them: each log was
+read again alone in a hub, as a delivery to one phone number, the guest two days later. 3,682 of the 4,042
+are then a visit with a dish on it, and the same 16 gave the card's order and the guest's visit such a
+number. All three now say a number only where it is a whole one, as the order's own answer does
+(`pos.orders.runs`, `pos.customers.customer_card`, `pos.orders.guests`). The app reads the number of a
+bag and of a card's order as a number or nothing and fails on anything else (`lib/runs.dart`,
+`lib/customers.dart`, read in the code and not run).
+
+**Everything else.** With all 35 declared, every log went through the hub once more, the 8,084 of them in
+one hub for each kind of operation: the guests' list, who paid, the points changed by hand, one guest, the
+runs, Shipday, the customer's card and the contests through all of them, then each order's history, same
+again, points, seated parties, tags and guest's display. 48,640 readings. None fell over and none was
+answered other than declared.
+
+`test_old_logs.py` holds the history of every log against its steps, the card and the visits of every log
+alone, and the lists and three of each order's own calls through the hub
+(`test_no_reader_of_orders_falls_over_what_a_log_holds`).
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -345,13 +384,11 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead,
-  the prep list and the reports named above are fitted.** The guests' reports, a check's history and the
-  drivers' runs build their own answers from the same order. None of them fell over such a log in the
-  reads above, but one may still pass on a value of another kind: their answers are not declared yet, so
-  nothing reads them against anything. (The paper tickets read an order number with the test the
-  kitchen's screens used, which takes `true` for a number: `pos.printing.service`. The drivers' runs, a
-  check's history and the guests' reports pass the number on as the log holds it.)
+- **The calls that put an order on paper are not declared yet.** Its bill, its bag labels, its pack sheet
+  and the print queue answer a print job, and stay in `undeclared.txt` with the rest of the printing.
+  (The paper tickets read an order number with the test the kitchen's screens used, which takes `true`
+  for a number: `pos.printing.service`.) Every other call that answers a screen from an order is declared
+  and fitted, as above.
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.
