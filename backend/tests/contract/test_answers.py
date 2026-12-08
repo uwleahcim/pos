@@ -42,10 +42,15 @@ from ..hub.rig import REPO
 from ..orders.test_adjustments import payload
 from ..orders.test_ahead import week
 from ..orders.test_cost_per_dish import hub as costed
+from ..orders.test_cost_per_dish import type_costs
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
-from ..orders.test_day import at
+from ..orders.test_day import Hub, at, evening
+from ..orders.test_exempt import exempt, supper
+from ..orders.test_food_cost_aim import BAR, aiming, tuesday
 from ..orders.test_menu_orders import GTC_QUART, client
+from ..orders.test_push_or_fix import APPS, night
+from ..orders.test_today import today
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
 from ..printing.test_screen import PHONE
@@ -473,6 +478,64 @@ def the_prep_list() -> None:
     assert {row["first_ms"] for row in fryer["rows"]} == {chen["promised_ms"]}  # by when the first of each
 
 
+def the_days_report() -> None:
+    """Monday's evening as `tests/orders/test_day.py` rings it, with a table for the PTA charged no tax and
+    Amy on the clock since nine."""
+    h = evening(Hub(now=at(19, day=15), clock_on=True))
+    supper(h, "o7", table="9")
+    assert exempt(h, "o7", at(21, 5))["refused"] == []
+    assert h.c.post("/timeclock/punch", json={"device": "t1", "pin": "1111", "action": "in"}).status_code == 200
+    h.now = at(21, 30)
+    report = h.report()
+    assert (report["day"], report["today"], report["checks"], report["guests"]) == ("2026-11-16", True, 5, 10)
+    assert (report["sales"]["gross"], report["sales"]["net"], report["sales"]["total"]) == ("74.55", "72.55", "76.51")
+    # every split of the dishes sold has rows in it, and what came off is counted
+    rows = {name: len(report[name]) for name in ("menus", "categories", "kinds", "staff", "hours", "discounts")}
+    assert rows == {"menus": 1, "categories": 3, "kinds": 2, "staff": 2, "hours": 4, "discounts": 1}
+    assert [report[name]["count"] for name in ("voids", "voided_checks", "later")] == [1, 1, 1]
+    # the money by how it was paid, and what of it was for a check of another day
+    assert [(row["method"], row["amount"]) for row in report["money"]["taken"]] == [
+        ("cash", "25.00"),
+        ("card", "8.84"),
+        ("elsewhere", "18.14"),
+    ]
+    assert (report["money"]["for_other_days"], report["money"]["due"]) == ("11.96", "36.49")
+    # the checks still to be settled, each list the oldest first: open, closed and not paid, left from Sunday
+    assert [[row["order_id"] for row in report[name]] for name in ("open", "unpaid", "earlier")] == [
+        ["o7", "o3"],
+        ["o4"],
+        ["y1"],
+    ]
+    assert (report["earlier"][0]["day"], report["unsent"]) == ("2026-11-15", 2)
+    # the check charged no tax, with for whom and the tax that was not charged
+    (pta,) = report["tax_exempt"]["checks"]
+    assert (pta["order_id"], pta["organisation"], pta["approved_by"]) == ("o7", "Winchester PTA", "Mike")
+    assert (pta["by"], pta["tax"], pta["total"]) == ("Amy", "1.12", "15.95")
+    assert (report["tax_exempt"]["count"], report["tax_exempt"]["sales"]) == (1, "15.95")
+    clock = report["clock"]
+    assert (clock["people"], clock["worked_ms"], [who["name"] for who in clock["on_now"]]) == (1, 25 * 60_000, ["Amy"])
+
+
+def the_day_so_far() -> None:
+    """Tuesday at nine: forty pints tonight and four the Tuesday before, Amy on the clock since five, and
+    the week between held to a food cost (`tests/orders/test_food_cost_aim.py`)."""
+    sold = {"eggroll": 10, "spring": 3, "wings": 6, "pupu": 1, "draft": 4, "beer": 4}
+    h = aiming(night(type_costs(costed(clock_on=True), APPS | BAR), **sold), 30, {"sides": 20, "beer": 31})
+    night(h, "w1", day=10, draft=4)
+    h.now = at(17, day=17)
+    assert h.c.post("/timeclock/punch", json={"device": "t1", "pin": "1111", "action": "in"}).status_code == 200
+    night(h, "t1", day=17, draft=40)
+    answer = today(tuesday(h, 21))
+    tonight = answer["day"]
+    assert (tonight["day"], tonight["sales"]["net"], answer["per_check"]) == ("2026-11-17", "280.00", "280.00")
+    assert tonight["clock"]["net_per_hour"] == "70.00"  # four hours worked
+    assert (answer["before"]["first"], answer["before"]["sales"]["net"]) == ("2026-11-10", "28.00")
+    assert answer["hours"] == [{"hour": 18, "now": "280.00", "before": "28.00"}]
+    assert answer["pace"] == {"now": "280.00", "before": "28.00", "before_ms": at(21, day=10)}
+    assert answer["open"] == {"count": 3, "total": "510.82", "due": "510.82"}  # nobody paid on any night
+    assert (answer["food_cost"]["cost_percent"], answer["food_cost"]["over_count"]) == ("31.0", 2)
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /floor": the_floor,
     "GET /kitchen/pass": the_pass,
@@ -486,6 +549,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
+    "GET /reports/day": the_days_report,
+    "GET /reports/today": the_day_so_far,
     "GET /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost/category": the_food_cost,

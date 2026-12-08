@@ -22,6 +22,9 @@
 
 Reading it changes nothing and nothing is written down. It is one call so that a phone on the restaurant's
 Wi-Fi asks once, and asks again every half minute while somebody looks at it.
+
+What it answers is written down in `pos.api.answers.day` (docs/answers.md). `before` and `food_cost` are
+the sales report's and Dishes sold's own, and are declared there as anything until those declare theirs.
 """
 
 from __future__ import annotations
@@ -38,6 +41,8 @@ from ..orders.dishes import dishes_report, food_cost_of
 from ..orders.sales import comparison, sales_reports, span_ms
 from ..orders.today import RungMemo, rung_by, same_time
 from ..settings import food_cost_aims, food_cost_dishes
+from .answers import gives
+from .answers.day import Today
 from .auth import holder
 from .day import report_for
 from .sales import clock_part, net_per_hour, orders_between
@@ -114,7 +119,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         said = food_cost_of(report)
         return {} if said is None else {"food_cost": said}
 
-    @app.get("/reports/today", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/today", dependencies=[Depends(holder("reports"))], responses=gives(Today))
     def read_today() -> dict[str, Any]:
         """The day so far beside the same weekday a week ago: the day's report, that day's sales, and how
         far each had come by this time of day."""

@@ -183,6 +183,9 @@ shown and not allowed changes nothing.
   `{count, total, due}` over `day.open` and `day.earlier`; `pace` is `{now, before, before_ms}`. One call
   reads the week's orders once: `orders_between`, `report_for` and `clock_part` in `api/day.py` and
   `api/sales.py` are the pieces the three reports share.
+- The answer is written down as types (`backend/src/pos/api/answers/day.py`: `Today`), and every test that
+  reads it holds it to them (`answers.md`). `before` and `food_cost` are declared as anything at all until
+  the sales report and Dishes sold declare theirs.
 - The food cost (`food_cost` of the same answer, only where there is something to say): the route reads
   the numbers (`food_cost_aims`, and the dishes' own with `food_cost_dishes`) and, where the restaurant
   or a category has any, runs `dishes_report` over the seven whole days

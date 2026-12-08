@@ -21,12 +21,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/day_report.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/prep_list.dart';
+import 'package:pos_app/today.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
 final Map<String, dynamic> _schemas = _file['schemas'] as Map<String, dynamic>;
@@ -36,6 +38,7 @@ final Map<String, dynamic> _calls = _file['calls'] as Map<String, dynamic>;
 final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Appended': AppendResult.fromJson,
   'Check': Check.fromJson,
+  'DayReport': DayReport.fromJson,
   'Dish': ItemDetail.fromJson,
   'Floor': FloorPlan.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
@@ -46,6 +49,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Order': Order.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
   'PrepList': PrepList.fromJson,
+  'Today': TodayReport.fromJson,
 };
 
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
@@ -64,6 +68,8 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/check': ['Check'],
   'POST /orders/{order_id}/ops': ['Appended'],
+  'GET /reports/day': ['DayReport'],
+  'GET /reports/today': ['Today'],
   'GET /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost/category': ['FoodCostKept'],
@@ -72,8 +78,15 @@ const Map<String, List<String>> reads = {
 
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
 /// a decision, not a way to get the test to pass; a line the app no longer asks for fails too.
-const Map<String, String> unnamed = {
+final Map<String, String> unnamed = {
   'Check.tax_table.rates[].amount': _alsoTaxLine,
+  // the day's report, alone and as Today holds the day that is running
+  for (final day in ['DayReport', 'Today.day']) ...{
+    for (final split in _notOfEverySplit.entries)
+      for (final key in split.value) '$day.${split.key}[].$key': _alsoEverySplit,
+    for (final list in ['open', 'unpaid', 'tax_exempt.checks']) '$day.$list[].day': _alsoEarlier,
+  },
+  'DayReport.clock.net_per_hour': _alsoTodaysClock,
   'Floor.seated.*[].size': _alsoWholeParty,
   'Floor.seated.*[].note': _alsoWholeParty,
   'Floor.seated.*[].from': _alsoWholeParty,
@@ -93,6 +106,29 @@ const Map<String, String> unnamed = {
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
 };
+
+/// The splits of a day's sales, each with what `DayRow` asks its rows for and they do not say.
+const Map<String, List<String>> _notOfEverySplit = {
+  'menus': ['guests', 'hour'],
+  'categories': ['guests', 'hour'],
+  'kinds': ['menu', 'hour'],
+  'staff': ['menu', 'guests', 'hour'],
+  'hours': ['name', 'menu', 'guests'],
+  'discounts': ['menu', 'guests', 'hour'],
+  'money.taken': ['menu', 'guests', 'hour'],
+};
+
+const _alsoEverySplit =
+    'DayRow.fromJson reads a row of every split of the day\'s sales and of the money taken, and each says '
+    'only its own: a menu has no hour and no guests, an hour no name. The model takes a row without them';
+
+const _alsoEarlier =
+    'DayCheck.fromJson reads a check left open from an earlier day too, and only that list says which day; '
+    'the model takes a check without it';
+
+const _alsoTodaysClock =
+    'DayClock.fromJson reads the time clock\'s part of Today too, which says the net sales for each hour '
+    'worked; the day\'s report says none, and the model takes the clock without it';
 
 const _alsoTaxLine =
     'TaxLine.fromJson reads a line of the check\'s tax too, which says what it came to; a rate of the table '

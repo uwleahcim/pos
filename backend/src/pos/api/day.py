@@ -8,6 +8,8 @@
   asked for, else where the location's bills print. 409 `no_printer` when the location has none.
 
 Reading a day changes nothing, and no day is closed: the report is reckoned again each time it is asked.
+What it answers is written down in `pos.api.answers.day`, beside the day so far, and every test that reads
+it holds it to that (docs/answers.md).
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from ..identity.tokens import Grant
 from ..orders.day import day_report
 from ..printing.day import day_paper
 from ..printing.service import PrintService
+from .answers import gives
+from .answers.day import DayReport
 from .auth import holder
 from .restaurant import greeting_of
 
@@ -122,7 +126,7 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
 def add_day_report(app: FastAPI) -> None:
     hub: Needs = app.state
 
-    @app.get("/reports/day", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/day", dependencies=[Depends(holder("reports"))], responses=gives(DayReport))
     def read_day(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
     ) -> dict[str, Any]:

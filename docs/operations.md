@@ -197,6 +197,31 @@ The reads of the section above did not find the first. They asked for the prep l
 running, and their deliveries were for the day after, so that prep list had no order on it and nothing to
 sort.
 
+### The day's report
+
+The day's report and the day so far declared their answers after that (`pos.api.answers.day`). Each of
+the 4,042 logs went in front of the day's report as every kind of check it tells apart: a table still
+open, one closed with something due, one charged no tax, a bar tab, a phone order, a check voided whole,
+an order rung in for tomorrow, and a table left open from the day before, read in the report of the day
+after. Each stood beside a check of the same kind that holds nothing odd, since the report puts the two
+in order. That is 32,336 readings. None fell over. 58 logs were answered other than declared, each of
+them as all six kinds of check a list names, and all for one reason:
+
+| What | Logs | Why | Now |
+| --- | --- | --- | --- |
+| The lists of checks (open, closed and not paid, left from an earlier day, charged no tax) answered what they do not declare | 58 | A list calls a check by its table, its number, the customer's name and the server, and passed each on as the log holds it: 14 logs for the table, 16 for the number, 14 for the name, 14 for the server. | A list says the table, the name and the server only in words, and the number only where it is a whole number, as the order's own answer and the floor do. Anything else is none. |
+
+The app's model already took a name or a server that is no words for none, and a number that is no number
+for none (`DayCheck.fromJson`). It put the table in words whatever the log held, and cut a number that is
+not whole down to one (`2.5` to 2), so those are what a screen showed.
+
+Nothing else in the report misfit. Every figure is added up from the check as `check_for` reckons it, and
+the splits by who rang a dish in, by hour and by how a payment was taken go by what the replay read.
+
+The day so far (`GET /reports/today`) holds this same report as its `day`, and the rest of it is sums.
+It was read with every log of each kind in one hub, as "Everything else that reads an order" describes,
+now against what it declares.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -252,12 +277,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead
-  and the prep list are fitted.** The reports and the drivers' runs build their own answers from the same
-  order. None of them fell over such a log in the reads above, but one may still pass on a value of
-  another kind: their answers are not declared yet, so nothing reads them against anything. (The paper
-  tickets read an order number with the test the kitchen's screens used, which takes `true` for a number:
-  `pos.printing.service`. Several reports pass the number on as the log holds it.)
+- **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead,
+  the prep list and the day's report are fitted.** The other reports and the drivers' runs build their own
+  answers from the same order. None of them fell over such a log in the reads above, but one may still
+  pass on a value of another kind: their answers are not declared yet, so nothing reads them against
+  anything. (The paper tickets read an order number with the test the kitchen's screens used, which takes
+  `true` for a number: `pos.printing.service`. Several reports pass the number on as the log holds it.)
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.
