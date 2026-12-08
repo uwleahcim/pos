@@ -107,6 +107,11 @@ the location's other hub. The step itself, with its name and time, is never lost
 - `GET /orders/{order_id}/history` with a manager's token answers `{order, steps}`; 404 `unknown_id` for a
   check the log has never heard of. The steps are worked out in `backend/src/pos/orders/history.py`, whose
   first lines list what each kind of step carries; nothing is stored.
+- The answer is written down as types (`backend/src/pos/api/answers/history.py`: `History`), and every
+  test that reads it holds it to them (`answers.md`). A step is declared by what it is: a new kind of step,
+  or a new key on one, is named there first or the test that reads it fails. What a step passes on of the
+  log is declared as anything; the check the history is of is named only by what can be read
+  (`operations.md`, "A check's history, the guests, a customer's card and the drivers' runs").
 - The app stamps `by` and `by_id` on every operation that names nobody (`Outbox.who`). A dish brought over
   from another check keeps its ringer as `by` and names the mover as `moved_by`, `moved_by_id`.
 - `PhotoStore.for_op` finds the audit photo of an operation (`PgPhotoStore` on a hub: the row in

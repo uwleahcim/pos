@@ -38,23 +38,43 @@ from pos.sync.oplog import ORDER_FIELDS
 from pos.waste import WasteStore
 
 from ..answers import READ, wrong
-from ..conftest import T0, office
+from ..conftest import T0, office, own_dishes
 from ..hub.rig import REPO
 from ..orders.test_adjustments import approval, payload
 from ..orders.test_ahead import week
+from ..orders.test_contests import board as a_contests_board
+from ..orders.test_contests import contest
+from ..orders.test_contests import mine as my_contests
+from ..orders.test_contests import saved as contests_saved
 from ..orders.test_cost_per_dish import hub as costed
 from ..orders.test_cost_per_dish import type_costs
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
+from ..orders.test_customers import ROLL as A_ROLL
+from ..orders.test_customers import card as customers_card
+from ..orders.test_customers import client as taking_calls
+from ..orders.test_customers import order as phoned_in
 from ..orders.test_day import Hub, at, evening
 from ..orders.test_dishes import chicken_night
 from ..orders.test_dishes import dishes as dishes_sold
 from ..orders.test_exempt import exempt, supper
 from ..orders.test_food_cost_aim import BAR, aiming, tuesday
+from ..orders.test_guest_tags import at_table, kept, tag_box
+from ..orders.test_guests import LINDA, guests
+from ..orders.test_guests import one as one_guest
+from ..orders.test_history import dinner
+from ..orders.test_history import steps as history_steps
 from ..orders.test_menu_orders import GTC_QUART, client
+from ..orders.test_phone_list import answer as numbers_like
+from ..orders.test_phone_list import evening as an_evening_of_calls
+from ..orders.test_points_by_hand import change as change_points
+from ..orders.test_points_by_hand import every_change
 from ..orders.test_push_or_fix import APPS, night
+from ..orders.test_runs import bag, came_back, delivered, leaves, runs
 from ..orders.test_sales import sales, sheet
 from ..orders.test_sales_by_server import two_mondays
+from ..orders.test_spend_points import can as can_spend
+from ..orders.test_spend_points import lindas, spend, spending
 from ..orders.test_suggested import night as a_night_of_suggestions
 from ..orders.test_suggested import report as suggestions
 from ..orders.test_today import today
@@ -63,12 +83,23 @@ from ..orders.test_typed import client as typing_prices
 from ..orders.test_typed import ring as ring_in
 from ..orders.test_typed import table as a_table
 from ..orders.test_voids import approval as to_void
+from ..orders.test_who_paid_after import said_after, the_check, waiting
+from ..orders.test_who_pays import said as says_who_pays
+from ..orders.test_who_pays import two_at, who_sits
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
 from ..printing.test_screen import PHONE
 from ..printing.test_ticket_skips import op as rung
 from ..printing.test_took import evening as a_kitchens_evening
 from ..printing.test_took import times as kitchen_times
+from ..shipday import test_api as shipday
+from ..test_guest_display import hub as showing_guests
+from ..test_guest_display import says as screen_says
+from ..test_guest_display import shown as display_shows
+from ..test_guest_display import tap, tapping
+from ..test_guest_display import to_go as a_to_go_order
+from ..test_turn import hub as host_stand_at_five
+from ..test_turn import word as hosts_word
 from ..test_waste import Hub as WasteHub
 from ..test_waste import week as a_week_of_waste
 from .test_routes import hub
@@ -845,8 +876,173 @@ def the_waste_of_a_week() -> None:
     ]
 
 
+def a_checks_history() -> None:
+    """The dinner of `tests/orders/test_history.py`: table 12 opened, rung, sent, a dish voided, a discount,
+    moved to table 14, handed over, paid twice and closed."""
+    h = dinner()
+    answer = h.c.get("/orders/o1/history", headers=h.manager()).json()
+    assert answer["order"]["table"] == "14" and answer["order"]["status"] == "closed"
+    assert answer["order"]["opened_ms"] == at(17) and answer["order"]["merged_into"] is None
+    kinds = [step["what"] for step in history_steps(h)]
+    assert kinds[0] == "opened" and kinds[-1] == "closed"
+    assert {"added", "sent", "changed", "voided", "discount", "table", "server", "paid"} <= set(kinds)
+
+
+def the_drivers_runs() -> None:
+    """Tom takes two bags out and brings one back; Wei's is still out."""
+    h = Hub(now=at(19))
+    tom, wei = ({"driver": "Tom", "driver_id": "d1"}, {"driver": "Wei", "driver_id": "d2"})
+    for order_id, name in (("b1", "Linda"), ("b2", "Omar"), ("b3", "Priya")):
+        bag(h, order_id, at(18), name=name)
+    leaves(h, "b1", at(18, 20), tom)
+    leaves(h, "b2", at(18, 20), tom)
+    leaves(h, "b3", at(18, 40), wei)
+    delivered(h, "b1", at(18, 35))
+    came_back(h, "b2", at(18, 50))
+    answer = runs(h)
+    assert (answer["runs"], answer["delivered"], answer["back"], answer["out"]) == (2, 1, 1, 1)
+    assert [(row["driver"], len(row["list"][0]["bags"])) for row in answer["drivers"]] == [("Tom", 2), ("Wei", 1)]
+
+
+def the_guest_list() -> None:
+    """The year's guests with their points (`tests/orders/test_spend_points.py`), Linda's reservation and
+    the Novaks off the waitlist on one check: who sits there, who pays it, said at the table and from the
+    list afterwards; a note, a tag and a name typed about Linda, points given her by hand, and what a
+    check with her number on it can spend."""
+    h = spending()
+    _, linda, novak = two_at(h)
+    sat = who_sits(h, "t-1")
+    assert [(party["from"], party["name"], party["listed"]) for party in sat["parties"]] == [
+        ("reservation", "Linda P.", True),
+        ("waitlist", "Novak", True),
+    ]
+    assert [check["order_id"] for check in waiting(h)] == ["t-1"]
+    assert [party["pays"] for party in says_who_pays(h, "t-1", novak)["parties"]] == [False, True]
+    assert the_check(h, "t-1")["waits"] is False
+    after = said_after(h, "t-1", linda)
+    assert [(guest["name"], guest["pays"]) for guest in after["guests"]] == [("Linda P.", True), ("Novak", False)]
+    written = kept(h, LINDA, note="Likes the window", tags=["VIP"], details={"name": "Linda Park"})
+    assert written["tags"] == ["VIP"] and written["typed"]["name"]["said"] == "Linda Park"
+    assert written["guest"]["typed"] is True
+    assert at_table(h, "t-1") == {"order_id": "t-1", "tags": ["VIP"]}
+    box = tag_box(h, LINDA).json()
+    assert box["carried"] == ["VIP"] and {"tag": "VIP", "guests": 1} in box["tags"]
+    closely = change_points(h, LINDA, 50)
+    assert closely["points_changes"][0]["points"] == 50 and closely["latest"]
+    assert every_change(h)["given"] == 50
+    assert one_guest(h, LINDA)["guest"]["name"] == "Linda Park"
+    report = guests(h)
+    assert report["totals"]["guests"] == len(report["guests"]) >= 5 and report["points"]["spend"]["on"] is True
+    lindas(h)
+    spend(h, "w-1", 100)
+    spendable = can_spend(h, "w-1")
+    assert spendable["spent"]["points"] == 100 and spendable["guest"] is True
+
+
+def a_customers_card() -> None:
+    """Linda's card as whoever takes her call reads it, with the line kept about her and her last order; her
+    tags as a ringing phone shows them; and the numbers a few typed digits could become."""
+    c = taking_calls()
+    phoned_in(c, "o1", 0, GTC_QUART, A_ROLL)
+    line = c.put(f"/customers/{LINDA}", json={"note": "side door", "by": "Amy"})
+    assert line.status_code == 200 and line.json()["note"] == "side door"
+    card = customers_card(c, LINDA)
+    assert (card["known"], card["name"], card["note"], card["orders"]) == (True, "Linda", "side door", 1)
+    assert len(card["recent"][0]["items"]) == 2
+    assert c.get("/customers/tags", params={"phone": LINDA}).json() == {"phone": LINDA, "tags": []}
+    listed = numbers_like(an_evening_of_calls(), "781555")
+    assert listed["typed"] == "781555" and len(listed["matches"]) >= 2
+
+
+def the_same_again() -> None:
+    """A past order of two dishes, and one from an older log that never came from the menu."""
+    c = taking_calls()
+    phoned_in(c, "o1", 0, GTC_QUART, A_ROLL)
+    typed = payload(op_id="o1-typed", op_kind="add_line", at=11, order_id="o1", line_id="T1", item="Candle", qty=1)
+    assert own_dishes(c, [typed]) == []  # written into the log as the hub's own
+    again = c.get("/orders/o1/again").json()
+    assert [line["request"] for line in again["lines"]] == [GTC_QUART, A_ROLL]
+    assert [(gone["item"], gone["qty"]) for gone in again["missing"]] == [("Candle", 1)]
+
+
+def an_orders_calls() -> None:
+    """A phone order on a hub that is linked to no phone server: the order's number, and no call."""
+    c = taking_calls()
+    phoned_in(c, "o1", 0, GTC_QUART)
+    answer = c.get("/orders/o1/calls").json()
+    assert answer == {"order_id": "o1", "phone": LINDA, "linked": False, "problem": None, "calls": []}
+
+
+def the_contests() -> None:
+    """A contest on Monday's sales that everybody sees the whole board of, on the evening of
+    `tests/orders/test_day.py`."""
+    h = evening()
+    (kept_contest,) = contests_saved(h, contest(board="all", note="Winner picks the staff meal"))
+    whole = a_contests_board(h, kept_contest["id"])
+    assert whole["of"] == len(whole["standings"]) >= 2 and whole["front"] == [whole["standings"][0]["name"]]
+    (shown_to_amy,) = my_contests(h, "s1")
+    assert shown_to_amy["takes_part"] is True and shown_to_amy["me"]["staff_id"] == "s1"
+    assert shown_to_amy["standings"] == whole["standings"]
+
+
+def a_guest_display() -> None:
+    """A to-go order on a screen's guest display that suggests tips: the guest taps one, and the manager's
+    page lists the display."""
+    c, _ = showing_guests(a_to_go_order(), settings=tapping())
+    assert screen_says(c, "mac1", "o1").json() == {"device": "mac1", "order_id": "o1"}
+    before = display_shows(c, by="ipad1")
+    assert before["showing"] == "o1" and len(before["order"]["lines"]) == 2
+    assert before["order"]["tips"]["rows"] and before["guest"]["name"] == "Linda"
+    tapped = tap(c, percent=before["order"]["tips"]["rows"][0]["percent"])
+    assert tapped.status_code == 200 and tapped.json()["order"]["tip"]["amount"] is not None
+    assert [row["device"] for row in c.get("/guest-display/displays").json()["displays"]] == ["ipad1"]
+
+
+def the_deliveries_at_shipday() -> None:
+    """Raj's delivery, taken at the POS: sent to Shipday, given to Tom and taken back, said ready, marked
+    as picked up; and Shipday asked again by hand."""
+    h = shipday.Hub(key=True)
+    shipday.named(h)
+    shipday.cooking(h)
+    shipday.heard(h)
+    assert [row["order_id"] for row in h.shown()["unsent"]] == ["o-7"]
+    sent = shipday.send(h)
+    assert sent["done"] is True and sent["number"]
+    board = h.shown()
+    (delivery,) = board["orders"]
+    assert delivery["pos"]["order_id"] == "o-7" and board["drivers"] and board["pickup"]["name"] == "China Sky"
+    ident = delivery["id"]
+    assert shipday.give(h, order_id=ident)["done"] is True
+    assert shipday.take_back(h, order_id=ident)["done"] is True
+    assert set(shipday.ready(h, order_id=ident)) >= {"done", "check", "shipday"}
+    assert shipday.give(h, order_id=ident)["done"] is True
+    marked = shipday.mark(h, "PICKED_UP", h.shown()["orders"][0]["state"], order_id=ident)
+    assert set(marked) >= {"done", "sent", "shown", "reason", "shipday"}
+    h.now += 60_000
+    asked = h.c.post("/shipday/ask").json()
+    assert asked["asked"] is True and asked["shipday"]["on"] is True
+
+
+def the_turn() -> None:
+    """The host puts two servers on tonight's turn."""
+    c, _ = host_stand_at_five()
+    hosts_word(c, "s1")
+    assert hosts_word(c, "s2") == ["s1", "s2"]
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
+    "GET /contests": the_contests,
+    "GET /customers/lookup": a_customers_card,
+    "POST /customers/match": a_customers_card,
+    "GET /customers/tags": a_customers_card,
+    "PUT /customers/{phone}": a_customers_card,
+    "GET /deliveries/runs": the_drivers_runs,
     "GET /floor": the_floor,
+    "POST /floor/turn": the_turn,
+    "GET /guest-display": a_guest_display,
+    "GET /guest-display/displays": a_guest_display,
+    "POST /guest-display/showing": a_guest_display,
+    "POST /guest-display/tip": a_guest_display,
     "GET /kitchen/pass": the_pass,
     "GET /kitchen/screen": a_stations_screen,
     "GET /menu": the_menu,
@@ -856,12 +1052,29 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/ahead/prep": the_prep_list,
     "GET /orders/last": the_last_order,
     "GET /orders/{order_id}": an_order,
+    "GET /orders/{order_id}/again": the_same_again,
+    "GET /orders/{order_id}/calls": an_orders_calls,
     "GET /orders/{order_id}/check": a_check,
+    "GET /orders/{order_id}/history": a_checks_history,
     "POST /orders/{order_id}/ops": a_batch,
+    "POST /orders/{order_id}/payer": the_guest_list,
+    "GET /orders/{order_id}/points": the_guest_list,
+    "GET /orders/{order_id}/seated": the_guest_list,
+    "GET /orders/{order_id}/tags": the_guest_list,
     "GET /reports/adjustments": the_adjustments,
+    "GET /reports/contests/{contest_id}": the_contests,
     "GET /reports/day": the_days_report,
     "GET /reports/dishes": the_dishes_sold,
     "GET /reports/dishes/weeks": the_food_cost_by_week,
+    "GET /reports/guests": the_guest_list,
+    "GET /reports/guests/payers": the_guest_list,
+    "GET /reports/guests/payers/{order_id}": the_guest_list,
+    "POST /reports/guests/payers/{order_id}": the_guest_list,
+    "GET /reports/guests/points": the_guest_list,
+    "GET /reports/guests/tags": the_guest_list,
+    "GET /reports/guests/{phone}": the_guest_list,
+    "PUT /reports/guests/{phone}": the_guest_list,
+    "POST /reports/guests/{phone}/points": the_guest_list,
     "GET /reports/kitchen": the_kitchens_times,
     "GET /reports/sales": the_sales,
     "GET /reports/sales/sheet": the_sales_sheet,
@@ -872,6 +1085,13 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "PUT /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost/category": the_food_cost,
     "PUT /settings/food_cost/dish": the_food_cost,
+    "GET /shipday": the_deliveries_at_shipday,
+    "POST /shipday/ask": the_deliveries_at_shipday,
+    "POST /shipday/orders/{order_id}/driver": the_deliveries_at_shipday,
+    "POST /shipday/orders/{order_id}/driver/back": the_deliveries_at_shipday,
+    "POST /shipday/orders/{order_id}/ready": the_deliveries_at_shipday,
+    "POST /shipday/orders/{order_id}/status": the_deliveries_at_shipday,
+    "POST /shipday/send": the_deliveries_at_shipday,
 }
 """For each call that declares its answer, a function that asks for it with a good deal in it."""
 

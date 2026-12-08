@@ -4,7 +4,10 @@
   it is, where it stands, when it was opened), and `steps`, everything that happened to it, oldest first.
   404 for an order the log has never heard of.
 
-Reading a history changes nothing: it is the log of the order, said in steps.
+Reading a history changes nothing: it is the log of the order, said in steps. What it answers is written
+down in `pos.api.answers.history`: a shape for each kind of step, and what a step passes on as the log
+holds it. What the check is called by is said where it can be read (`pos.api.old_logs.field`), as the
+reports say it.
 """
 
 from __future__ import annotations
@@ -17,7 +20,10 @@ from ..identity.photos import PhotoStore
 from ..identity.staff import Directory
 from ..menu.service import MenuService
 from ..orders.history import history
+from .answers import gives
+from .answers.history import History
 from .auth import holder
+from .old_logs import field
 
 if TYPE_CHECKING:
     from ..orders.adjustments import PricingRules
@@ -40,7 +46,7 @@ class Needs(Protocol):
 def add_history(app: FastAPI) -> None:
     hub: Needs = app.state
 
-    @app.get("/orders/{order_id}/history", dependencies=[Depends(holder("history"))])
+    @app.get("/orders/{order_id}/history", dependencies=[Depends(holder("history"))], responses=gives(History))
     def read_history(order_id: str) -> dict[str, Any]:
         """Everything that happened to one check, oldest first: who did what, at which screen and when."""
         store = hub.store
@@ -72,20 +78,19 @@ def add_history(app: FastAPI) -> None:
             name_of=name_of,
             table_of=table_of,
         )
-        fields = state.fields
         return {
             "order": {
                 "order_id": order_id,
                 "status": state.status,
-                "table": fields.get("table"),
-                "order_no": fields.get("order_no"),
-                "customer_name": fields.get("customer_name") or "",
+                "table": field(state, "table"),
+                "order_no": field(state, "order_no"),
+                "customer_name": field(state, "customer_name") or "",
                 **({"tab": True} if state.is_tab else {}),  # a bar tab, called by its name
-                "order_type": fields.get("order_type") or "dine_in",
-                "server": fields.get("server") or "",
-                "guests": fields.get("guests"),
+                "order_type": field(state, "order_type") or "dine_in",
+                "server": field(state, "server") or "",
+                "guests": field(state, "guests"),
                 "opened_ms": state.first.wall_ms if state.first is not None else None,
-                "merged_into": fields.get("merged_into"),
+                "merged_into": field(state, "merged_into"),
             },
             "steps": steps,
         }

@@ -108,4 +108,10 @@ class Floor(TypedDict):
     cursor: int
 
 
-__all__ = ["Floor"]
+class TurnSaid(TypedDict):
+    """`POST /floor/turn`: tonight's turn as it now stands, by staff id, whose turn it is first."""
+
+    turn: list[str]
+
+
+__all__ = ["Floor", "TurnSaid"]

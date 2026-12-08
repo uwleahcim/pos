@@ -125,9 +125,12 @@ def legs_of(ops: Iterable[Op], order_id: str) -> tuple[OrderState, list[Leg], in
 def _bag(state: OrderState, leg: Leg) -> dict[str, Any]:
     fields = state.fields
     took = None if leg.end_ms is None else max(0, (leg.end_ms - leg.left_ms) // 60000)
+    order_no = fields.get("order_no")
     return {
         "order_id": leg.order_id,
-        "order_no": fields.get("order_no"),
+        # only where it is a whole number: a log from before the door may hold anything there
+        # (docs/operations.md, "A log from before the door")
+        "order_no": order_no if type(order_no) is int else None,
         "customer_name": _text(fields.get("customer_name")),
         "address": _text(fields.get("address")),
         "left_ms": leg.left_ms,

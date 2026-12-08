@@ -33,6 +33,7 @@ from ..tax import TaxProfile
 from .answers import gives
 from .answers.ahead import OrdersAhead
 from .answers.check import Check
+from .answers.customers import SameAgain
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
 from .guests import names_by_check
@@ -212,7 +213,7 @@ def add_orders(app: FastAPI) -> None:
         words = kitchen_words(state, skips=printing.skips, station_names=printing.station_names())
         return polled(with_kitchen(order_answer(state), words))
 
-    @app.get("/orders/{order_id}/again")
+    @app.get("/orders/{order_id}/again", responses=gives(SameAgain))
     def read_same_again(order_id: str) -> dict[str, Any]:
         """A past order's dishes for a new order to start from ("same again"): `lines`, each with its
         choices as they were (`request`), what one costs today (`unit_price`) and what it cost then

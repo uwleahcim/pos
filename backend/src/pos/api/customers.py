@@ -28,6 +28,8 @@ from ..orders.callers import phone_digits
 from ..orders.check import check_for
 from ..phone_list import LIST_MOST, TYPED_FROM, PhoneBook, digits_typed, matching
 from ..sync.oplog import OpStore
+from .answers import gives
+from .answers.customers import CustomerCard, CustomerNote, CustomerTags, NumbersMatched
 from .auth import Signing, acting_name, signed_in, signed_out, somebody
 
 if TYPE_CHECKING:
@@ -99,7 +101,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
     hub: Needs = app.state
     hub.phone_book = book if book is not None else PhoneBook()
 
-    @app.get("/customers/lookup")
+    @app.get("/customers/lookup", responses=gives(CustomerCard))
     def read_customer(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
         """The customer at this number, for the screen that takes their call: `name` (from their latest
         order), `orders` (how many, voided ones apart), `first_ms` and `last_ms`, the `note` kept about
@@ -156,7 +158,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         card["first_due"] = first or 0
         return card
 
-    @app.get("/customers/tags")
+    @app.get("/customers/tags", responses=gives(CustomerTags))
     def read_customer_tags(phone: str = Query(min_length=1, max_length=40)) -> dict[str, Any]:
         """The `tags` a manager put on this number in the guest list, and nothing else about it: what a
         screen shows while the number's call still rings, before anybody has picked it up. Numbers match
@@ -166,7 +168,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
         carried = hub.guest_tags.get(digits) if digits else None
         return {"phone": digits, "tags": list(carried["tags"]) if carried else []}
 
-    @app.post("/customers/match")
+    @app.post("/customers/match", responses=gives(NumbersMatched))
     def match_numbers(body: TypedNumberIn) -> dict[str, Any]:
         """The numbers the hub knows that the digits typed in a phone box could become
         (docs/customers.md, "A list of numbers while typing"): `matches`, each `{phone, name}` with the
@@ -209,7 +211,7 @@ def add_customers(app: FastAPI, book: PhoneBook | None = None) -> None:
             answer["matches"] = []
         return answer
 
-    @app.put("/customers/{phone}", dependencies=[Depends(somebody)])
+    @app.put("/customers/{phone}", dependencies=[Depends(somebody)], responses=gives(CustomerNote))
     def save_customer(phone: str, body: CustomerNoteIn) -> dict[str, Any]:
         """Keeps the one line about the customer at this number (an empty one takes it off). Anyone at a
         terminal may write it, as anyone may take the order; it records who did."""

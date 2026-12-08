@@ -344,11 +344,14 @@ def customer_card(
         dishes = _dishes(state)
         if not dishes or len(recent) >= RECENT:
             continue
+        # The order's number only where it is a whole number: a log from before the door may hold one that is
+        # words or a list (docs/operations.md, "A log from before the door"), and the card then says none.
+        order_no = state.fields.get("order_no")
         recent.append(
             {
                 "order_id": state.order_id,
                 "opened_ms": state.first.wall_ms if state.first is not None else None,
-                "order_no": state.fields.get("order_no"),
+                "order_no": order_no if type(order_no) is int else None,
                 "status": state.status,
                 "channel": str(state.fields.get("channel") or ""),
                 "total": total(state),

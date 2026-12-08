@@ -6,6 +6,9 @@
   their orders went, as that list does, and holds no money.
 
 Reading it changes nothing and nothing is written down: it is reckoned from the orders' own logs.
+
+What it answers is written down in `pos.api.answers.runs`, and every test that reads it holds it to that
+(docs/answers.md).
 """
 
 from __future__ import annotations
@@ -17,6 +20,8 @@ from fastapi import FastAPI, Query
 from .. import localtime
 from ..orders.runs import runs_report
 from ..sync.oplog import is_delivery
+from .answers import gives
+from .answers.runs import Runs
 from .day import DAY, the_day
 from .sales import orders_between
 
@@ -49,7 +54,7 @@ def runs_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
 
 
 def add_runs(app: FastAPI) -> None:
-    @app.get("/deliveries/runs")
+    @app.get("/deliveries/runs", responses=gives(Runs))
     def read_runs(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
     ) -> dict[str, Any]:

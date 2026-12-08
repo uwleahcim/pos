@@ -1,6 +1,12 @@
 {
  "calls": {
+  "GET /contests": "MyContests",
+  "GET /customers/lookup": "CustomerCard",
+  "GET /customers/tags": "CustomerTags",
+  "GET /deliveries/runs": "Runs",
   "GET /floor": "Floor",
+  "GET /guest-display": "GuestDisplay",
+  "GET /guest-display/displays": "Displays",
   "GET /kitchen/pass": "KitchenPass",
   "GET /kitchen/screen": "KitchenScreen",
   "GET /menu": "Menus",
@@ -10,11 +16,24 @@
   "GET /orders/ahead/prep": "PrepList",
   "GET /orders/last": "LastOrder",
   "GET /orders/{order_id}": "Order",
+  "GET /orders/{order_id}/again": "SameAgain",
+  "GET /orders/{order_id}/calls": "OrderCalls",
   "GET /orders/{order_id}/check": "Check",
+  "GET /orders/{order_id}/history": "History",
+  "GET /orders/{order_id}/points": "Spendable",
+  "GET /orders/{order_id}/seated": "Seated",
+  "GET /orders/{order_id}/tags": "TableTags",
   "GET /reports/adjustments": "Adjustments",
+  "GET /reports/contests/{contest_id}": "ContestBoard",
   "GET /reports/day": "DayReport",
   "GET /reports/dishes": "DishesSold",
   "GET /reports/dishes/weeks": "FoodCostWeeks",
+  "GET /reports/guests": "Guests",
+  "GET /reports/guests/payers": "PayersWaiting",
+  "GET /reports/guests/payers/{order_id}": "GuestsCheck",
+  "GET /reports/guests/points": "PointsByHand",
+  "GET /reports/guests/tags": "TagsOffered",
+  "GET /reports/guests/{phone}": "GuestClosely",
   "GET /reports/kitchen": "KitchenTimes",
   "GET /reports/sales": "Sales",
   "GET /reports/sales/sheet": "SalesSheet",
@@ -22,7 +41,23 @@
   "GET /reports/today": "Today",
   "GET /reports/waste": "WasteReport",
   "GET /settings/food_cost": "FoodCostKept",
+  "GET /shipday": "ShipdayDeliveries",
+  "POST /customers/match": "NumbersMatched",
+  "POST /floor/turn": "TurnSaid",
+  "POST /guest-display/showing": "ShowingSaid",
+  "POST /guest-display/tip": "TipTapped",
   "POST /orders/{order_id}/ops": "Appended",
+  "POST /orders/{order_id}/payer": "Seated",
+  "POST /reports/guests/payers/{order_id}": "GuestsCheck",
+  "POST /reports/guests/{phone}/points": "GuestClosely",
+  "POST /shipday/ask": "ShipdayAsked",
+  "POST /shipday/orders/{order_id}/driver": "ShipdayDone",
+  "POST /shipday/orders/{order_id}/driver/back": "ShipdayDone",
+  "POST /shipday/orders/{order_id}/ready": "ShipdayReadied",
+  "POST /shipday/orders/{order_id}/status": "ShipdayDone",
+  "POST /shipday/send": "ShipdaySend",
+  "PUT /customers/{phone}": "CustomerNote",
+  "PUT /reports/guests/{phone}": "GuestKept",
   "PUT /settings/food_cost": "FoodCostKept",
   "PUT /settings/food_cost/category": "FoodCostKept",
   "PUT /settings/food_cost/dish": "FoodCostKept"
@@ -399,6 +434,65 @@
    ],
    "type": "object"
   },
+  "AgainLine": {
+   "properties": {
+    "item": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "request": {
+     "$ref": "#/components/schemas/DishRequest"
+    },
+    "unit_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "was": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "item",
+    "qty",
+    "note",
+    "request",
+    "unit_price",
+    "was"
+   ],
+   "type": "object"
+  },
+  "AgainMissing": {
+   "properties": {
+    "item": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "why": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item",
+    "qty",
+    "why"
+   ],
+   "type": "object"
+  },
   "AheadDay": {
    "properties": {
     "count": {
@@ -672,6 +766,107 @@
     "id",
     "name",
     "qty"
+   ],
+   "type": "object"
+  },
+  "CardBefore": {
+   "properties": {
+    "first_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "orders": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "orders",
+    "first_ms",
+    "last_ms"
+   ],
+   "type": "object"
+  },
+  "CardDish": {
+   "properties": {
+    "item": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "qty",
+    "item"
+   ],
+   "type": "object"
+  },
+  "CardOrder": {
+   "properties": {
+    "channel": {
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/CardDish"
+     },
+     "type": "array"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "opened_ms",
+    "order_no",
+    "status",
+    "channel",
+    "total",
+    "items"
    ],
    "type": "object"
   },
@@ -1211,6 +1406,183 @@
    ],
    "type": "object"
   },
+  "ContestBoard": {
+   "properties": {
+    "board": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counts": {
+     "type": "string"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "front": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "of": {
+     "type": "integer"
+    },
+    "others": {
+     "$ref": "#/components/schemas/ContestSum"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "set_by": {
+     "type": "string"
+    },
+    "set_ms": {
+     "type": "integer"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "standings": {
+     "items": {
+      "$ref": "#/components/schemas/ContestRow"
+     },
+     "type": "array"
+    },
+    "state": {
+     "type": "string"
+    },
+    "today": {
+     "type": "string"
+    },
+    "total": {
+     "$ref": "#/components/schemas/ContestSum"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "note",
+    "counts",
+    "item",
+    "category",
+    "what",
+    "first",
+    "last",
+    "roles",
+    "board",
+    "set_by",
+    "set_ms",
+    "state",
+    "shown",
+    "days",
+    "standings",
+    "total",
+    "others",
+    "front",
+    "of",
+    "today",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "ContestRow": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "place": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "count",
+    "amount",
+    "place"
+   ],
+   "type": "object"
+  },
+  "ContestSum": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
   "CostOfSold": {
    "properties": {
     "cost": {
@@ -1245,6 +1617,146 @@
     "costed_amount",
     "left",
     "cost_percent"
+   ],
+   "type": "object"
+  },
+  "CustomerCard": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "address_note": {
+     "type": "string"
+    },
+    "back_away": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "back_due": {
+     "type": "integer"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CardBefore"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "email": {
+     "type": "string"
+    },
+    "first_due": {
+     "type": "integer"
+    },
+    "first_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "known": {
+     "type": "boolean"
+    },
+    "last_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "orders": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recent": {
+     "items": {
+      "$ref": "#/components/schemas/CardOrder"
+     },
+     "type": "array"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "phone",
+    "known",
+    "name",
+    "tags"
+   ],
+   "type": "object"
+  },
+  "CustomerNote": {
+   "properties": {
+    "max": {
+     "type": "integer"
+    },
+    "note": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "phone",
+    "note",
+    "max"
+   ],
+   "type": "object"
+  },
+  "CustomerTags": {
+   "properties": {
+    "phone": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "phone",
+    "tags"
    ],
    "type": "object"
   },
@@ -2293,6 +2805,128 @@
    ],
    "type": "object"
   },
+  "DisplayHeard": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "of": {
+     "type": "string"
+    },
+    "own": {
+     "type": "boolean"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "device",
+    "of",
+    "seen_ms",
+    "own"
+   ],
+   "type": "object"
+  },
+  "Displays": {
+   "properties": {
+    "displays": {
+     "items": {
+      "$ref": "#/components/schemas/DisplayHeard"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "displays"
+   ],
+   "type": "object"
+  },
+  "DriverRun": {
+   "properties": {
+    "bags": {
+     "items": {
+      "$ref": "#/components/schemas/RunBag"
+     },
+     "type": "array"
+    },
+    "ended_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left_ms": {
+     "type": "integer"
+    },
+    "minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "left_ms",
+    "ended_ms",
+    "minutes",
+    "bags"
+   ],
+   "type": "object"
+  },
+  "DriverRuns": {
+   "properties": {
+    "back": {
+     "type": "integer"
+    },
+    "delivered": {
+     "type": "integer"
+    },
+    "driver": {
+     "type": "string"
+    },
+    "driver_id": {
+     "type": "string"
+    },
+    "list": {
+     "items": {
+      "$ref": "#/components/schemas/DriverRun"
+     },
+     "type": "array"
+    },
+    "out": {
+     "type": "integer"
+    },
+    "runs": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "driver_id",
+    "driver",
+    "runs",
+    "delivered",
+    "back",
+    "out",
+    "list"
+   ],
+   "type": "object"
+  },
   "EarlierCheck": {
    "properties": {
     "customer_name": {
@@ -2842,6 +3476,1046 @@
    ],
    "type": "object"
   },
+  "GuestBefore": {
+   "properties": {
+    "back_away": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "back_waits": {
+     "type": "integer"
+    },
+    "favourites": {
+     "items": {
+      "$ref": "#/components/schemas/GuestDish"
+     },
+     "type": "array"
+    },
+    "first": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lapsed": {
+     "type": "boolean"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_before": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lately": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "new": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    },
+    "orders_before": {
+     "type": "integer"
+    },
+    "orders_ever": {
+     "type": "integer"
+    },
+    "paid": {
+     "type": "integer"
+    },
+    "per_visit": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "phone": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "points_spent": {
+     "type": "integer"
+    },
+    "regular": {
+     "type": "boolean"
+    },
+    "since_known": {
+     "type": "boolean"
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spent": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "typed": {
+     "type": "boolean"
+    },
+    "visits": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "phone"
+   ],
+   "type": "object"
+  },
+  "GuestClosely": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "address_max": {
+     "type": "integer"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "email": {
+     "type": "string"
+    },
+    "email_max": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "guest": {
+     "$ref": "#/components/schemas/GuestRow"
+    },
+    "lapsed_days": {
+     "type": "integer"
+    },
+    "last": {
+     "type": "string"
+    },
+    "latest": {
+     "items": {
+      "$ref": "#/components/schemas/GuestVisit"
+     },
+     "type": "array"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "new_days": {
+     "type": "integer"
+    },
+    "note_by": {
+     "type": "string"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "note_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "points": {
+     "$ref": "#/components/schemas/PointsRules"
+    },
+    "points_changes": {
+     "items": {
+      "$ref": "#/components/schemas/GuestHandChange"
+     },
+     "type": "array"
+    },
+    "points_next": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PointsNext"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "regular_days": {
+     "type": "integer"
+    },
+    "regular_visits": {
+     "type": "integer"
+    },
+    "tag_max": {
+     "type": "integer"
+    },
+    "tags_by": {
+     "type": "string"
+    },
+    "tags_most": {
+     "type": "integer"
+    },
+    "tags_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "typed": {
+     "$ref": "#/components/schemas/GuestTyped"
+    }
+   },
+   "required": [
+    "points",
+    "first",
+    "last",
+    "days",
+    "regular_visits",
+    "regular_days",
+    "lapsed_days",
+    "new_days",
+    "now_ms",
+    "note_max",
+    "tag_max",
+    "tags_most",
+    "name_max",
+    "email_max",
+    "address_max",
+    "guest",
+    "points_next",
+    "points_changes",
+    "note_by",
+    "note_ms",
+    "tags_by",
+    "tags_ms",
+    "latest",
+    "email",
+    "address",
+    "typed"
+   ],
+   "type": "object"
+  },
+  "GuestDish": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "item",
+    "name",
+    "count"
+   ],
+   "type": "object"
+  },
+  "GuestDisplay": {
+   "properties": {
+    "guest": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShownGuest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "head": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "known": {
+     "type": "boolean"
+    },
+    "left": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShownLeft"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "of": {
+     "type": "string"
+    },
+    "order": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShownOrder"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "showing": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "of",
+    "known",
+    "head",
+    "showing",
+    "order",
+    "guest",
+    "left"
+   ],
+   "type": "object"
+  },
+  "GuestHandChange": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "gone": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "until": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "phone",
+    "points",
+    "reason",
+    "by",
+    "at_ms",
+    "day",
+    "until",
+    "gone"
+   ],
+   "type": "object"
+  },
+  "GuestKept": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "email": {
+     "type": "string"
+    },
+    "guest": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/GuestRow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "note": {
+     "type": "string"
+    },
+    "note_by": {
+     "type": "string"
+    },
+    "note_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "phone": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tags_by": {
+     "type": "string"
+    },
+    "tags_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "typed": {
+     "$ref": "#/components/schemas/GuestTyped"
+    }
+   },
+   "required": [
+    "phone",
+    "note",
+    "note_by",
+    "note_ms",
+    "tags",
+    "tags_by",
+    "tags_ms"
+   ],
+   "type": "object"
+  },
+  "GuestRow": {
+   "properties": {
+    "back_away": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "back_waits": {
+     "type": "integer"
+    },
+    "favourites": {
+     "items": {
+      "$ref": "#/components/schemas/GuestDish"
+     },
+     "type": "array"
+    },
+    "first": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lapsed": {
+     "type": "boolean"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_before": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lately": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "new": {
+     "type": "boolean"
+    },
+    "note": {
+     "type": "string"
+    },
+    "orders_before": {
+     "type": "integer"
+    },
+    "orders_ever": {
+     "type": "integer"
+    },
+    "paid": {
+     "type": "integer"
+    },
+    "per_visit": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "phone": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "points_spent": {
+     "type": "integer"
+    },
+    "regular": {
+     "type": "boolean"
+    },
+    "since_known": {
+     "type": "boolean"
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "spent": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "typed": {
+     "type": "boolean"
+    },
+    "visits": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "phone",
+    "name",
+    "note",
+    "tags",
+    "visits",
+    "spent",
+    "per_visit",
+    "paid",
+    "last",
+    "first",
+    "since_ms",
+    "orders_ever",
+    "lately",
+    "regular",
+    "lapsed",
+    "new",
+    "favourites",
+    "points",
+    "points_spent",
+    "back_waits",
+    "back_away"
+   ],
+   "type": "object"
+  },
+  "GuestTyped": {
+   "properties": {
+    "address": {
+     "$ref": "#/components/schemas/TypedDetail"
+    },
+    "email": {
+     "$ref": "#/components/schemas/TypedDetail"
+    },
+    "name": {
+     "$ref": "#/components/schemas/TypedDetail"
+    }
+   },
+   "type": "object"
+  },
+  "GuestVisit": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/GuestDish"
+     },
+     "type": "array"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "type": "integer"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "paid": {
+     "type": "boolean"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "points_back": {
+     "type": "integer"
+    },
+    "points_first": {
+     "type": "integer"
+    },
+    "points_spent": {
+     "type": "integer"
+    },
+    "points_times": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "points_why": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "waits": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "day",
+    "opened_ms",
+    "kind",
+    "net",
+    "paid",
+    "waits",
+    "guests",
+    "table",
+    "points",
+    "points_why",
+    "points_first",
+    "points_back",
+    "points_times",
+    "points_spent",
+    "dishes"
+   ],
+   "type": "object"
+  },
+  "Guests": {
+   "properties": {
+    "address_max": {
+     "type": "integer"
+    },
+    "before": {
+     "items": {
+      "$ref": "#/components/schemas/GuestBefore"
+     },
+     "type": "array"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "email_max": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "guests": {
+     "items": {
+      "$ref": "#/components/schemas/GuestRow"
+     },
+     "type": "array"
+    },
+    "lapsed_days": {
+     "type": "integer"
+    },
+    "last": {
+     "type": "string"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "new_days": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "points": {
+     "$ref": "#/components/schemas/PointsRules"
+    },
+    "points_by_hand": {
+     "$ref": "#/components/schemas/GuestsByHand"
+    },
+    "regular_days": {
+     "type": "integer"
+    },
+    "regular_visits": {
+     "type": "integer"
+    },
+    "tag_max": {
+     "type": "integer"
+    },
+    "tagged": {
+     "items": {
+      "$ref": "#/components/schemas/GuestRow"
+     },
+     "type": "array"
+    },
+    "tags": {
+     "items": {
+      "$ref": "#/components/schemas/TagOffered"
+     },
+     "type": "array"
+    },
+    "tags_most": {
+     "type": "integer"
+    },
+    "totals": {
+     "$ref": "#/components/schemas/GuestsTotals"
+    },
+    "waiting": {
+     "$ref": "#/components/schemas/GuestsWaiting"
+    }
+   },
+   "required": [
+    "points",
+    "first",
+    "last",
+    "days",
+    "regular_visits",
+    "regular_days",
+    "lapsed_days",
+    "new_days",
+    "now_ms",
+    "note_max",
+    "tag_max",
+    "tags_most",
+    "name_max",
+    "email_max",
+    "address_max",
+    "guests",
+    "tagged",
+    "before",
+    "tags",
+    "totals",
+    "waiting",
+    "points_by_hand"
+   ],
+   "type": "object"
+  },
+  "GuestsByHand": {
+   "properties": {
+    "changes": {
+     "type": "integer"
+    },
+    "given": {
+     "type": "integer"
+    },
+    "taken": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "changes",
+    "given",
+    "taken"
+   ],
+   "type": "object"
+  },
+  "GuestsCheck": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "guests": {
+     "items": {
+      "$ref": "#/components/schemas/PayingGuest"
+     },
+     "type": "array"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "type": "integer"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said_by": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "waits": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "table",
+    "day",
+    "opened_ms",
+    "kind",
+    "net",
+    "guests",
+    "waits",
+    "said_by"
+   ],
+   "type": "object"
+  },
+  "GuestsTotals": {
+   "properties": {
+    "back_waiting": {
+     "type": "integer"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "lapsed": {
+     "type": "integer"
+    },
+    "new": {
+     "type": "integer"
+    },
+    "paid": {
+     "type": "integer"
+    },
+    "per_visit": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "points": {
+     "type": "integer"
+    },
+    "points_spent": {
+     "type": "integer"
+    },
+    "regulars": {
+     "type": "integer"
+    },
+    "spent": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "visits": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "guests",
+    "visits",
+    "spent",
+    "per_visit",
+    "paid",
+    "regulars",
+    "lapsed",
+    "new",
+    "points",
+    "points_spent",
+    "back_waiting"
+   ],
+   "type": "object"
+  },
+  "GuestsWaiting": {
+   "properties": {
+    "checks": {
+     "type": "integer"
+    },
+    "net": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "checks",
+    "net"
+   ],
+   "type": "object"
+  },
+  "HandChange": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "phone",
+    "points",
+    "reason",
+    "by",
+    "at_ms",
+    "day"
+   ],
+   "type": "object"
+  },
   "HeldWhole": {
    "properties": {
     "aim_percent": {
@@ -2867,6 +4541,246 @@
    "required": [
     "aim_percent",
     "place"
+   ],
+   "type": "object"
+  },
+  "History": {
+   "properties": {
+    "order": {
+     "$ref": "#/components/schemas/HistoryOrder"
+    },
+    "steps": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "added": "#/components/schemas/StepAdded",
+        "allergy": "#/components/schemas/StepAllergy",
+        "allergy_cleared": "#/components/schemas/StepAllergyCleared",
+        "bag": "#/components/schemas/StepBag",
+        "bag_names": "#/components/schemas/StepBagNames",
+        "changed": "#/components/schemas/StepChanged",
+        "charge": "#/components/schemas/StepCharge",
+        "charge_removed": "#/components/schemas/StepChargeRemoved",
+        "closed": "#/components/schemas/StepPlain",
+        "delivery_fee": "#/components/schemas/StepDeliveryFee",
+        "discount": "#/components/schemas/StepDiscount",
+        "discount_removed": "#/components/schemas/StepDiscountRemoved",
+        "driver": "#/components/schemas/StepMoved",
+        "field": "#/components/schemas/StepField",
+        "guests": "#/components/schemas/StepMoved",
+        "merged": "#/components/schemas/StepMerged",
+        "moved_in": "#/components/schemas/StepMovedIn",
+        "moved_out": "#/components/schemas/StepMovedOut",
+        "opened": "#/components/schemas/StepOpened",
+        "paid": "#/components/schemas/StepPaid",
+        "promised": "#/components/schemas/StepMoved",
+        "quoted": "#/components/schemas/StepMoved",
+        "reopened": "#/components/schemas/StepPlain",
+        "sent": "#/components/schemas/StepSent",
+        "server": "#/components/schemas/StepMoved",
+        "shipday": "#/components/schemas/StepShipday",
+        "shipday_ready": "#/components/schemas/StepShipdayReady",
+        "shipday_sent": "#/components/schemas/StepShipdaySent",
+        "split": "#/components/schemas/StepMoved",
+        "stage": "#/components/schemas/StepStage",
+        "table": "#/components/schemas/StepMoved",
+        "taken_off": "#/components/schemas/StepTakenOff",
+        "tax_exempt": "#/components/schemas/StepTaxExempt",
+        "tax_exempt_removed": "#/components/schemas/StepTaxExemptRemoved",
+        "voided": "#/components/schemas/StepVoided",
+        "voided_check": "#/components/schemas/StepVoidedCheck"
+       },
+       "propertyName": "what"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/StepOpened"
+       },
+       {
+        "$ref": "#/components/schemas/StepMoved"
+       },
+       {
+        "$ref": "#/components/schemas/StepStage"
+       },
+       {
+        "$ref": "#/components/schemas/StepMerged"
+       },
+       {
+        "$ref": "#/components/schemas/StepField"
+       },
+       {
+        "$ref": "#/components/schemas/StepTaxExempt"
+       },
+       {
+        "$ref": "#/components/schemas/StepTaxExemptRemoved"
+       },
+       {
+        "$ref": "#/components/schemas/StepBag"
+       },
+       {
+        "$ref": "#/components/schemas/StepBagNames"
+       },
+       {
+        "$ref": "#/components/schemas/StepDeliveryFee"
+       },
+       {
+        "$ref": "#/components/schemas/StepShipday"
+       },
+       {
+        "$ref": "#/components/schemas/StepShipdayReady"
+       },
+       {
+        "$ref": "#/components/schemas/StepShipdaySent"
+       },
+       {
+        "$ref": "#/components/schemas/StepAdded"
+       },
+       {
+        "$ref": "#/components/schemas/StepMovedIn"
+       },
+       {
+        "$ref": "#/components/schemas/StepChanged"
+       },
+       {
+        "$ref": "#/components/schemas/StepVoided"
+       },
+       {
+        "$ref": "#/components/schemas/StepTakenOff"
+       },
+       {
+        "$ref": "#/components/schemas/StepMovedOut"
+       },
+       {
+        "$ref": "#/components/schemas/StepSent"
+       },
+       {
+        "$ref": "#/components/schemas/StepPlain"
+       },
+       {
+        "$ref": "#/components/schemas/StepVoidedCheck"
+       },
+       {
+        "$ref": "#/components/schemas/StepDiscount"
+       },
+       {
+        "$ref": "#/components/schemas/StepDiscountRemoved"
+       },
+       {
+        "$ref": "#/components/schemas/StepCharge"
+       },
+       {
+        "$ref": "#/components/schemas/StepChargeRemoved"
+       },
+       {
+        "$ref": "#/components/schemas/StepPaid"
+       },
+       {
+        "$ref": "#/components/schemas/StepAllergy"
+       },
+       {
+        "$ref": "#/components/schemas/StepAllergyCleared"
+       }
+      ]
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "HistoryOrder": {
+   "properties": {
+    "customer_name": {
+     "type": "string"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "merged_into": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "server": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "status",
+    "table",
+    "order_no",
+    "customer_name",
+    "order_type",
+    "server",
+    "guests",
+    "opened_ms",
+    "merged_into"
    ],
    "type": "object"
   },
@@ -4075,6 +5989,197 @@
    ],
    "type": "object"
   },
+  "MyContest": {
+   "properties": {
+    "board": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "counts": {
+     "type": "string"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "front": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last": {
+     "type": "string"
+    },
+    "me": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ContestRow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "of": {
+     "type": "integer"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "set_by": {
+     "type": "string"
+    },
+    "set_ms": {
+     "type": "integer"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "standings": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/ContestRow"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "takes_part": {
+     "type": "boolean"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "note",
+    "counts",
+    "item",
+    "category",
+    "what",
+    "first",
+    "last",
+    "roles",
+    "board",
+    "set_by",
+    "set_ms",
+    "state",
+    "shown",
+    "days",
+    "takes_part",
+    "me",
+    "of",
+    "front",
+    "standings"
+   ],
+   "type": "object"
+  },
+  "MyContests": {
+   "properties": {
+    "contests": {
+     "items": {
+      "$ref": "#/components/schemas/MyContest"
+     },
+     "type": "array"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "today": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "contests",
+    "today",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "NumberMatch": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "phone",
+    "name"
+   ],
+   "type": "object"
+  },
+  "NumbersMatched": {
+   "properties": {
+    "from": {
+     "type": "integer"
+    },
+    "matches": {
+     "items": {
+      "$ref": "#/components/schemas/NumberMatch"
+     },
+     "type": "array"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "typed": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "typed",
+    "from",
+    "most",
+    "matches"
+   ],
+   "type": "object"
+  },
   "OnTheClock": {
    "properties": {
     "in_ms": {
@@ -4293,6 +6398,43 @@
     "note",
     "by",
     "by_id"
+   ],
+   "type": "object"
+  },
+  "OrderCalls": {
+   "properties": {
+    "calls": {
+     "items": {
+      "$ref": "#/components/schemas/RecordedCall"
+     },
+     "type": "array"
+    },
+    "linked": {
+     "type": "boolean"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "problem": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "phone",
+    "linked",
+    "problem",
+    "calls"
    ],
    "type": "object"
   },
@@ -5339,6 +7481,342 @@
    ],
    "type": "object"
   },
+  "PayersWaiting": {
+   "properties": {
+    "checks": {
+     "items": {
+      "$ref": "#/components/schemas/GuestsCheck"
+     },
+     "type": "array"
+    },
+    "first": {
+     "type": "string"
+    },
+    "last": {
+     "type": "string"
+    },
+    "now_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "now_ms",
+    "checks"
+   ],
+   "type": "object"
+  },
+  "PayingGuest": {
+   "properties": {
+    "key": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "pays": {
+     "type": "boolean"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "typed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "key",
+    "name",
+    "phone",
+    "typed",
+    "pays"
+   ],
+   "type": "object"
+  },
+  "PointsByHand": {
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "#/components/schemas/HandChange"
+     },
+     "type": "array"
+    },
+    "first": {
+     "type": "string"
+    },
+    "given": {
+     "type": "integer"
+    },
+    "last": {
+     "type": "string"
+    },
+    "more": {
+     "type": "boolean"
+    },
+    "most": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "reason_max": {
+     "type": "integer"
+    },
+    "taken": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "now_ms",
+    "changes",
+    "more",
+    "given",
+    "taken",
+    "most",
+    "reason_max"
+   ],
+   "type": "object"
+  },
+  "PointsByHandHeld": {
+   "properties": {
+    "most": {
+     "type": "integer"
+    },
+    "reason_max": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "most",
+    "reason_max"
+   ],
+   "type": "object"
+  },
+  "PointsDate": {
+   "properties": {
+    "date": {
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "times": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "until": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "date",
+    "times"
+   ],
+   "type": "object"
+  },
+  "PointsNext": {
+   "properties": {
+    "points": {
+     "type": "integer"
+    },
+    "until": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "points",
+    "until"
+   ],
+   "type": "object"
+  },
+  "PointsRules": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "ask_number": {
+     "type": "boolean"
+    },
+    "back": {
+     "type": "integer"
+    },
+    "back_days": {
+     "type": "integer"
+    },
+    "by_hand": {
+     "$ref": "#/components/schemas/PointsByHandHeld"
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "dates": {
+     "items": {
+      "$ref": "#/components/schemas/PointsDate"
+     },
+     "type": "array"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "dine_in": {
+     "type": "boolean"
+    },
+    "ever": {
+     "type": "boolean"
+    },
+    "first_visit": {
+     "type": "integer"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "on_bill": {
+     "type": "boolean"
+    },
+    "per_dollar": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "rewards_on_bill": {
+     "type": "boolean"
+    },
+    "slow": {
+     "items": {
+      "$ref": "#/components/schemas/PointsSlow"
+     },
+     "type": "array"
+    },
+    "slow_on_bill": {
+     "type": "boolean"
+    },
+    "spend": {
+     "$ref": "#/components/schemas/PointsSpend"
+    },
+    "takeout": {
+     "type": "boolean"
+    },
+    "yearly": {
+     "items": {
+      "$ref": "#/components/schemas/PointsYearly"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "on",
+    "ever",
+    "per_dollar",
+    "alcohol",
+    "dine_in",
+    "takeout",
+    "delivery",
+    "catering",
+    "first_visit",
+    "slow",
+    "back",
+    "back_days",
+    "dates",
+    "yearly",
+    "days",
+    "spend",
+    "on_bill",
+    "ask_number",
+    "rewards_on_bill",
+    "slow_on_bill",
+    "by_hand"
+   ],
+   "type": "object"
+  },
+  "PointsSlow": {
+   "properties": {
+    "days": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "from": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "times": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "until": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "days",
+    "times"
+   ],
+   "type": "object"
+  },
+  "PointsSpend": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "pin": {
+     "type": "boolean"
+    },
+    "worth": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "on",
+    "worth",
+    "alcohol",
+    "pin"
+   ],
+   "type": "object"
+  },
+  "PointsYearly": {
+   "properties": {
+    "day": {
+     "type": "integer"
+    },
+    "from": {
+     "type": "string"
+    },
+    "month": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "times": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "until": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "month",
+    "day",
+    "times"
+   ],
+   "type": "object"
+  },
   "PrepList": {
    "properties": {
     "count": {
@@ -5915,6 +8393,48 @@
    ],
    "type": "object"
   },
+  "RecordedCall": {
+   "properties": {
+    "direction": {
+     "type": "string"
+    },
+    "extension": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "opened": {
+     "type": "boolean"
+    },
+    "seconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "started_ms": {
+     "type": "integer"
+    },
+    "stereo": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "direction",
+    "started_ms",
+    "seconds",
+    "stereo",
+    "extension",
+    "opened"
+   ],
+   "type": "object"
+  },
   "RefusalProblem": {
    "properties": {
     "code": {
@@ -6064,6 +8584,260 @@
    "required": [
     "group_id",
     "option_id"
+   ],
+   "type": "object"
+  },
+  "RewardHad": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discount_id": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reward": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "discount_id",
+    "reward",
+    "line_id",
+    "name",
+    "points",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "RewardLine": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reward": {
+     "type": "string"
+    },
+    "short": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "reward",
+    "line_id",
+    "name",
+    "points",
+    "amount",
+    "short"
+   ],
+   "type": "object"
+  },
+  "RewardListed": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "size",
+    "points"
+   ],
+   "type": "object"
+  },
+  "RewardOffers": {
+   "properties": {
+    "had": {
+     "items": {
+      "$ref": "#/components/schemas/RewardHad"
+     },
+     "type": "array"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/RewardLine"
+     },
+     "type": "array"
+    },
+    "listed": {
+     "items": {
+      "$ref": "#/components/schemas/RewardListed"
+     },
+     "type": "array"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "pin": {
+     "type": "boolean"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "why": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "on",
+    "pin",
+    "listed",
+    "points",
+    "lines",
+    "had",
+    "why"
+   ],
+   "type": "object"
+  },
+  "RunBag": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "customer_name": {
+     "type": "string"
+    },
+    "left_ms": {
+     "type": "integer"
+    },
+    "minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outcome": {
+     "enum": [
+      "delivered",
+      "back",
+      "out",
+      "handed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "customer_name",
+    "address",
+    "left_ms",
+    "outcome",
+    "at_ms",
+    "minutes"
+   ],
+   "type": "object"
+  },
+  "Runs": {
+   "properties": {
+    "back": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "delivered": {
+     "type": "integer"
+    },
+    "drivers": {
+     "items": {
+      "$ref": "#/components/schemas/DriverRuns"
+     },
+     "type": "array"
+    },
+    "no_driver": {
+     "type": "integer"
+    },
+    "out": {
+     "type": "integer"
+    },
+    "runs": {
+     "type": "integer"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "since_ms",
+    "until_ms",
+    "runs",
+    "delivered",
+    "back",
+    "out",
+    "no_driver",
+    "drivers"
    ],
    "type": "object"
   },
@@ -6472,6 +9246,125 @@
    ],
    "type": "object"
   },
+  "SameAgain": {
+   "properties": {
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/AgainLine"
+     },
+     "type": "array"
+    },
+    "missing": {
+     "items": {
+      "$ref": "#/components/schemas/AgainMissing"
+     },
+     "type": "array"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "lines",
+    "missing"
+   ],
+   "type": "object"
+  },
+  "Seated": {
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "parties": {
+     "items": {
+      "$ref": "#/components/schemas/SeatedOnCheck"
+     },
+     "type": "array"
+    },
+    "payer": {
+     "type": "boolean"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order_id",
+    "parties",
+    "tags",
+    "payer"
+   ],
+   "type": "object"
+  },
+  "SeatedOnCheck": {
+   "properties": {
+    "back_due": {
+     "type": "integer"
+    },
+    "first_due": {
+     "type": "integer"
+    },
+    "from": {
+     "enum": [
+      "reservation",
+      "waitlist"
+     ],
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "pays": {
+     "type": "boolean"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "size": {
+     "type": "integer"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "from",
+    "name",
+    "size",
+    "note",
+    "tags",
+    "key",
+    "listed",
+    "pays",
+    "points",
+    "back_due",
+    "first_due"
+   ],
+   "type": "object"
+  },
   "SeatedParty": {
    "properties": {
     "name": {
@@ -6517,6 +9410,770 @@
    ],
    "type": "object"
   },
+  "ShipdayAsked": {
+   "properties": {
+    "answered": {
+     "type": "boolean"
+    },
+    "asked": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayDeliveries"
+    },
+    "soon": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "asked",
+    "answered",
+    "reason",
+    "said",
+    "soon",
+    "shipday"
+   ],
+   "type": "object"
+  },
+  "ShipdayCheck": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stage": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "status",
+    "stage",
+    "by"
+   ],
+   "type": "object"
+  },
+  "ShipdayDeliveries": {
+   "properties": {
+    "can": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "done": {
+     "items": {
+      "$ref": "#/components/schemas/ShipdayEnded"
+     },
+     "type": "array"
+    },
+    "drivers": {
+     "items": {
+      "$ref": "#/components/schemas/ShipdayDriver"
+     },
+     "type": "array"
+    },
+    "eta": {
+     "type": "string"
+    },
+    "moves_checks": {
+     "type": "boolean"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "orders": {
+     "items": {
+      "$ref": "#/components/schemas/ShipdayDelivery"
+     },
+     "type": "array"
+    },
+    "pickup": {
+     "$ref": "#/components/schemas/ShipdayPickup"
+    },
+    "read": {
+     "type": "boolean"
+    },
+    "ready_marks": {
+     "type": "boolean"
+    },
+    "tells_ready": {
+     "type": "boolean"
+    },
+    "trouble": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayTrouble"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unsent": {
+     "items": {
+      "$ref": "#/components/schemas/ShipdayUnsent"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "on",
+    "read",
+    "trouble",
+    "eta",
+    "can",
+    "orders",
+    "done",
+    "drivers",
+    "moves_checks",
+    "tells_ready",
+    "ready_marks",
+    "unsent",
+    "pickup"
+   ],
+   "type": "object"
+  },
+  "ShipdayDelivery": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "arrived_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "assigned_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "can_ready": {
+     "type": "boolean"
+    },
+    "delivered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "driver": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayDriverOn"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "eta_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "eta_said": {
+     "type": "string"
+    },
+    "fee": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "integer"
+    },
+    "items": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    },
+    "payment": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "picked_up_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "placed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pos": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayCheck"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ready_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "scheduled": {
+     "type": "boolean"
+    },
+    "started_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "steps": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tip": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tracking": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "state",
+    "name",
+    "address",
+    "phone",
+    "driver",
+    "placed_ms",
+    "due_ms",
+    "assigned_ms",
+    "started_ms",
+    "picked_up_ms",
+    "arrived_ms",
+    "delivered_ms",
+    "eta_ms",
+    "eta_said",
+    "total",
+    "fee",
+    "tip",
+    "payment",
+    "items",
+    "note",
+    "tracking",
+    "scheduled",
+    "pos",
+    "steps",
+    "ready_ms",
+    "can_ready"
+   ],
+   "type": "object"
+  },
+  "ShipdayDone": {
+   "properties": {
+    "done": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "sent": {
+     "type": "boolean"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayDeliveries"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "told": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "done",
+    "sent",
+    "shown",
+    "reason",
+    "said",
+    "told",
+    "shipday"
+   ],
+   "type": "object"
+  },
+  "ShipdayDriver": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "on_shift": {
+     "type": "boolean"
+    },
+    "orders": {
+     "type": "integer"
+    },
+    "phone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "phone",
+    "on_shift",
+    "active",
+    "orders"
+   ],
+   "type": "object"
+  },
+  "ShipdayDriverOn": {
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "phone"
+   ],
+   "type": "object"
+  },
+  "ShipdayEnded": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "arrived_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "assigned_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "can_ready": {
+     "type": "boolean"
+    },
+    "delivered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "driver": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayDriverOn"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ended_ms": {
+     "type": "integer"
+    },
+    "eta_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "eta_said": {
+     "type": "string"
+    },
+    "fee": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "integer"
+    },
+    "items": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    },
+    "payment": {
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "picked_up_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "placed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pos": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayCheck"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ready_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "scheduled": {
+     "type": "boolean"
+    },
+    "started_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "steps": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tip": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tracking": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "number",
+    "state",
+    "name",
+    "address",
+    "phone",
+    "driver",
+    "placed_ms",
+    "due_ms",
+    "assigned_ms",
+    "started_ms",
+    "picked_up_ms",
+    "arrived_ms",
+    "delivered_ms",
+    "eta_ms",
+    "eta_said",
+    "total",
+    "fee",
+    "tip",
+    "payment",
+    "items",
+    "note",
+    "tracking",
+    "scheduled",
+    "pos",
+    "steps",
+    "ready_ms",
+    "can_ready",
+    "ended_ms"
+   ],
+   "type": "object"
+  },
+  "ShipdayPickup": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "address"
+   ],
+   "type": "object"
+  },
+  "ShipdayReadied": {
+   "properties": {
+    "check": {
+     "anyOf": [
+      {
+       "const": "ready",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "sent": {
+     "type": "boolean"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayDeliveries"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "told": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "done",
+    "sent",
+    "shown",
+    "reason",
+    "said",
+    "told",
+    "shipday",
+    "check"
+   ],
+   "type": "object"
+  },
   "ShipdayReady": {
    "properties": {
     "at_ms": {
@@ -6533,6 +10190,63 @@
     "id",
     "at_ms",
     "auto"
+   ],
+   "type": "object"
+  },
+  "ShipdaySend": {
+   "properties": {
+    "done": {
+     "type": "boolean"
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "number": {
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "sent": {
+     "type": "boolean"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayDeliveries"
+    },
+    "shown": {
+     "type": "boolean"
+    },
+    "told": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "done",
+    "sent",
+    "shown",
+    "reason",
+    "said",
+    "told",
+    "shipday",
+    "id",
+    "number"
    ],
    "type": "object"
   },
@@ -6586,6 +10300,288 @@
     "number",
     "state",
     "at_ms"
+   ],
+   "type": "object"
+  },
+  "ShipdayTrouble": {
+   "properties": {
+    "reason": {
+     "type": "string"
+    },
+    "said": {
+     "type": "string"
+    },
+    "since_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "since_ms",
+    "reason",
+    "said"
+   ],
+   "type": "object"
+  },
+  "ShipdayUnsent": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "items": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "phone": {
+     "type": "string"
+    },
+    "promised_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "why": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "name",
+    "address",
+    "phone",
+    "promised_ms",
+    "total",
+    "due",
+    "items",
+    "why"
+   ],
+   "type": "object"
+  },
+  "ShowingSaid": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "order_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "device",
+    "order_id"
+   ],
+   "type": "object"
+  },
+  "ShownGuest": {
+   "properties": {
+    "back": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "back"
+   ],
+   "type": "object"
+  },
+  "ShownLeft": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "paid_in_full": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "order_id",
+    "paid_in_full",
+    "name"
+   ],
+   "type": "object"
+  },
+  "ShownLine": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "notes": {
+     "items": {
+      "$ref": "#/components/schemas/ShownNote"
+     },
+     "type": "array"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "qty",
+    "name",
+    "amount",
+    "notes"
+   ],
+   "type": "object"
+  },
+  "ShownNote": {
+   "properties": {
+    "depth": {
+     "type": "integer"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "text",
+    "depth"
+   ],
+   "type": "object"
+  },
+  "ShownOrder": {
+   "properties": {
+    "detail": {
+     "type": "string"
+    },
+    "due": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/ShownLine"
+     },
+     "type": "array"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "paid": {
+     "items": {
+      "$ref": "#/components/schemas/ShownSum"
+     },
+     "type": "array"
+    },
+    "paid_in_full": {
+     "type": "boolean"
+    },
+    "sums": {
+     "items": {
+      "$ref": "#/components/schemas/ShownSum"
+     },
+     "type": "array"
+    },
+    "tip": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TipChosen"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tips": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TipsSuggested"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "type": "string"
+    },
+    "where": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "where",
+    "detail",
+    "lines",
+    "sums",
+    "total",
+    "paid",
+    "due",
+    "paid_in_full",
+    "tips",
+    "tip"
+   ],
+   "type": "object"
+  },
+  "ShownSum": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "label",
+    "amount"
    ],
    "type": "object"
   },
@@ -7268,6 +11264,108 @@
    ],
    "type": "object"
   },
+  "SpendMost": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "points",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "SpendSpent": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "discount_id": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "discount_id",
+    "points",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "Spendable": {
+   "properties": {
+    "alcohol": {
+     "type": "boolean"
+    },
+    "guest": {
+     "type": "boolean"
+    },
+    "most": {
+     "$ref": "#/components/schemas/SpendMost"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "pin": {
+     "type": "boolean"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "rewards": {
+     "$ref": "#/components/schemas/RewardOffers"
+    },
+    "spent": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SpendSpent"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "why": {
+     "type": "string"
+    },
+    "worth": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "on",
+    "worth",
+    "alcohol",
+    "pin",
+    "guest",
+    "points",
+    "most",
+    "spent",
+    "why",
+    "rewards"
+   ],
+   "type": "object"
+  },
   "StationTook": {
    "properties": {
     "avg_ms": {
@@ -7325,6 +11423,2206 @@
     "tickets",
     "code",
     "name"
+   ],
+   "type": "object"
+  },
+  "StepAdded": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "bag": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changed": {
+     "type": "boolean"
+    },
+    "course": {},
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "note": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "options": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit_price": {
+     "type": "string"
+    },
+    "what": {
+     "const": "added",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "line_id",
+    "dish",
+    "options",
+    "qty",
+    "seat",
+    "course",
+    "note",
+    "unit_price",
+    "what",
+    "changed"
+   ],
+   "type": "object"
+  },
+  "StepAllergy": {
+   "properties": {
+    "allergens": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "bag": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "allergy",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "seat",
+    "allergens",
+    "note"
+   ],
+   "type": "object"
+  },
+  "StepAllergyCleared": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "bag": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "allergy_cleared",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "seat"
+   ],
+   "type": "object"
+  },
+  "StepBag": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changed": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/StepBagItem"
+     },
+     "type": "array"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "bag",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "items",
+    "changed"
+   ],
+   "type": "object"
+  },
+  "StepBagItem": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "StepBagNames": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "now": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "what": {
+     "const": "bag_names",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "StepChanged": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changes": {
+     "items": {
+      "$ref": "#/components/schemas/StepLineChange"
+     },
+     "type": "array"
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "changed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "line_id",
+    "dish",
+    "changes"
+   ],
+   "type": "object"
+  },
+  "StepCharge": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "value": {
+     "type": "string"
+    },
+    "what": {
+     "const": "charge",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "name",
+    "kind",
+    "value"
+   ],
+   "type": "object"
+  },
+  "StepChargeRemoved": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "charge_removed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "name"
+   ],
+   "type": "object"
+  },
+  "StepDeliveryFee": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "now": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DeliveryFee"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DeliveryFee"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "delivery_fee",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "now",
+    "was"
+   ],
+   "type": "object"
+  },
+  "StepDiscount": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "carried": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "points": {
+     "type": "integer"
+    },
+    "value": {
+     "type": "string"
+    },
+    "what": {
+     "const": "discount",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "name",
+    "kind",
+    "value",
+    "dish",
+    "note",
+    "carried"
+   ],
+   "type": "object"
+  },
+  "StepDiscountRemoved": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "points": {
+     "type": "integer"
+    },
+    "what": {
+     "const": "discount_removed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "name",
+    "dish"
+   ],
+   "type": "object"
+  },
+  "StepField": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "catering": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "field": {
+     "type": "string"
+    },
+    "now": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {},
+    "what": {
+     "const": "field",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "field",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "StepLineChange": {
+   "properties": {
+    "field": {
+     "type": "string"
+    },
+    "now": {},
+    "was": {}
+   },
+   "required": [
+    "field",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "StepMerged": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "other": {
+     "type": "string"
+    },
+    "other_table": {},
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "merged",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "other",
+    "other_table"
+   ],
+   "type": "object"
+  },
+  "StepMoved": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "now": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {},
+    "what": {
+     "enum": [
+      "table",
+      "server",
+      "guests",
+      "promised",
+      "quoted",
+      "split",
+      "driver"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "StepMovedIn": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "bag": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "course": {},
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "note": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "options": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "other": {},
+    "other_tab": {},
+    "other_table": {},
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "rung_by": {
+     "type": "string"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sent": {
+     "type": "boolean"
+    },
+    "unit_price": {
+     "type": "string"
+    },
+    "what": {
+     "const": "moved_in",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "line_id",
+    "dish",
+    "options",
+    "qty",
+    "seat",
+    "course",
+    "note",
+    "unit_price",
+    "what",
+    "other",
+    "other_table",
+    "sent",
+    "rung_by"
+   ],
+   "type": "object"
+  },
+  "StepMovedOut": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "other": {},
+    "other_table": {},
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "what": {
+     "const": "moved_out",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "line_id",
+    "dish",
+    "qty",
+    "other",
+    "other_table"
+   ],
+   "type": "object"
+  },
+  "StepOpened": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "fields": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "opened",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "fields"
+   ],
+   "type": "object"
+  },
+  "StepPaid": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "check": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "method": {
+     "type": "string"
+    },
+    "note": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tendered": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "paid",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "method",
+    "amount",
+    "tendered",
+    "check",
+    "note"
+   ],
+   "type": "object"
+  },
+  "StepPlain": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "enum": [
+      "closed",
+      "reopened"
+     ],
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what"
+   ],
+   "type": "object"
+  },
+  "StepSent": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "course": {},
+    "device": {
+     "type": "string"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/StepSentDish"
+     },
+     "type": "array"
+    },
+    "held_back": {
+     "items": {
+      "$ref": "#/components/schemas/StepSentDish"
+     },
+     "type": "array"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "sent",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "course",
+    "dishes",
+    "held_back"
+   ],
+   "type": "object"
+  },
+  "StepSentDish": {
+   "properties": {
+    "dish": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "dish",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "StepShipday": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said_ms": {},
+    "state": {
+     "type": "string"
+    },
+    "what": {
+     "const": "shipday",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "state",
+    "said_ms"
+   ],
+   "type": "object"
+  },
+  "StepShipdayReady": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "auto": {
+     "type": "boolean"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "told_ms": {},
+    "what": {
+     "const": "shipday_ready",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "auto",
+    "told_ms"
+   ],
+   "type": "object"
+  },
+  "StepShipdaySent": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "found": {
+     "type": "boolean"
+    },
+    "number": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sent_ms": {},
+    "what": {
+     "const": "shipday_sent",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "number",
+    "sent_ms",
+    "found"
+   ],
+   "type": "object"
+  },
+  "StepStage": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "delivery": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "driver": {},
+    "now": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {},
+    "what": {
+     "const": "stage",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "StepTakenOff": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "what": {
+     "const": "taken_off",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "line_id",
+    "dish",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "StepTaxExempt": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "certificate": {
+     "type": "string"
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "organisation": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "tax_exempt",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "organisation",
+    "certificate"
+   ],
+   "type": "object"
+  },
+  "StepTaxExemptRemoved": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "organisation": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "tax_exempt_removed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "organisation"
+   ],
+   "type": "object"
+  },
+  "StepVoided": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "what": {
+     "const": "voided",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "line_id",
+    "dish",
+    "qty",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "StepVoidedCheck": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "type": "string"
+    },
+    "what": {
+     "const": "voided_check",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "reason"
    ],
    "type": "object"
   },
@@ -7628,6 +13926,24 @@
    ],
    "type": "object"
   },
+  "TableTags": {
+   "properties": {
+    "order_id": {
+     "type": "string"
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "order_id",
+    "tags"
+   ],
+   "type": "object"
+  },
   "TableTimers": {
    "properties": {
     "enabled": {
@@ -7643,6 +13959,69 @@
    "required": [
     "enabled",
     "stages"
+   ],
+   "type": "object"
+  },
+  "TagOffered": {
+   "properties": {
+    "guests": {
+     "type": "integer"
+    },
+    "tag": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "tag",
+    "guests"
+   ],
+   "type": "object"
+  },
+  "TagsOffered": {
+   "properties": {
+    "carried": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "tag_max": {
+     "type": "integer"
+    },
+    "tags": {
+     "items": {
+      "$ref": "#/components/schemas/TagOffered"
+     },
+     "type": "array"
+    },
+    "tags_by": {
+     "type": "string"
+    },
+    "tags_most": {
+     "type": "integer"
+    },
+    "tags_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "tags",
+    "tag_max",
+    "tags_most",
+    "phone",
+    "carried",
+    "tags_by",
+    "tags_ms"
    ],
    "type": "object"
   },
@@ -8006,6 +14385,98 @@
    ],
    "type": "object"
   },
+  "TipChosen": {
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "amount"
+   ],
+   "type": "object"
+  },
+  "TipRow": {
+   "properties": {
+    "amount": {
+     "type": "string"
+    },
+    "percent": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "percent",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "TipTapped": {
+   "properties": {
+    "order": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShownOrder"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order"
+   ],
+   "type": "object"
+  },
+  "TipsSuggested": {
+   "properties": {
+    "base": {
+     "enum": [
+      "before_tax",
+      "after_tax"
+     ],
+     "type": "string"
+    },
+    "no_tip": {
+     "type": "boolean"
+    },
+    "of": {
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/TipRow"
+     },
+     "type": "array"
+    },
+    "tap": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "base",
+    "of",
+    "rows",
+    "tap",
+    "no_tip"
+   ],
+   "type": "object"
+  },
   "Today": {
    "properties": {
     "before": {
@@ -8257,6 +14728,39 @@
    "required": [
     "tables",
     "minutes"
+   ],
+   "type": "object"
+  },
+  "TurnSaid": {
+   "properties": {
+    "turn": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "turn"
+   ],
+   "type": "object"
+  },
+  "TypedDetail": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "said": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "said",
+    "by",
+    "at_ms"
    ],
    "type": "object"
   },

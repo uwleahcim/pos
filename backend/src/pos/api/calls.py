@@ -26,6 +26,8 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from ..identity.tokens import Grant
 from ..phones.recordings import PbxError, Recordings
 from ..sync.oplog import OpStore
+from .answers import gives
+from .answers.customers import OrderCalls
 from .auth import holder
 
 if TYPE_CHECKING:
@@ -50,7 +52,7 @@ def add_calls(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "unknown_id", "message": "There is no such check."})
         return entry
 
-    @app.get("/orders/{order_id}/calls")
+    @app.get("/orders/{order_id}/calls", responses=gives(OrderCalls))
     def read_calls(order_id: str) -> dict[str, Any]:
         """The recorded calls that go with an order: who called whom, when and for how long."""
         entry = order_of(order_id)

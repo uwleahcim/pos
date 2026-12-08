@@ -126,7 +126,7 @@ class Visit(NamedTuple):
 
     phone: str  # digits
     order_id: str
-    order_no: Any
+    order_no: int | None  # the hub's number for a to-go order, where the log holds one that can be read
     day: date  # the day of service it counts on
     opened_ms: int
     net: Decimal
@@ -171,13 +171,16 @@ def _visit(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one
     if sale is None or sale.void or not sale.lines:
         return None
     dishes: dict[tuple[str | None, str], int] = {}
+    # The order's number only where it is a whole number: a log from before the door may hold one that is
+    # words or a list (docs/operations.md, "A log from before the door"), and a visit then has none.
+    order_no = state.fields.get("order_no")
     for line in sale.lines:
         key = (None, line.typed) if line.typed else (line.item, line.name)
         dishes[key] = dishes.get(key, 0) + line.qty
     return Visit(
         phone=phone,
         order_id=state.order_id,
-        order_no=state.fields.get("order_no"),
+        order_no=order_no if type(order_no) is int else None,
         day=sale.day,
         opened_ms=state.first.wall_ms,
         net=sale.gross - sale.off,

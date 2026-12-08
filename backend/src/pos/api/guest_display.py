@@ -87,6 +87,8 @@ from ..settings import SettingStore, clean_guest_display
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, phone_digits
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.display import Displays, GuestDisplay, ShowingSaid, TipTapped
 from .auth import a_manager
 from .owed import TICKETS, follow
 
@@ -265,7 +267,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         hub.feed.changed("settings")
         return saved
 
-    @app.post("/guest-display/showing")
+    @app.post("/guest-display/showing", responses=gives(ShowingSaid))
     def say_showing(body: ShowingIn) -> dict[str, Any]:
         """A screen says which order it has open, or that it has none. Answers what the hub now holds."""
         showing: Showing = hub.showing
@@ -275,7 +277,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             hub.feed.changed("showing")
         return {"device": body.device, "order_id": order_id}
 
-    @app.get("/guest-display/displays")
+    @app.get("/guest-display/displays", responses=gives(Displays))
     def read_displays() -> dict[str, Any]:
         """The guest displays the hub has heard from since it started, and the ones with tip rules of their
         own, by name: `device`, the screen it is linked to (`of`; empty for one not heard from), when it last
@@ -289,7 +291,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             found.setdefault(name, {"device": name, "of": "", "seen_ms": None, "own": True})
         return {"displays": sorted(found.values(), key=lambda row: row["device"].casefold())}
 
-    @app.post("/guest-display/tip")
+    @app.post("/guest-display/tip", responses=gives(TipTapped))
     def tap_tip(body: TipIn) -> dict[str, Any]:
         """A guest tapped one of the tips the display suggests, "No tip", or Change (see the module). Answers
         the order as that display shows it now."""
@@ -327,7 +329,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
             hub.feed.changed("showing")  # the display reads again, whatever the tap changed
             return {"order": seen(store.view(body.order_id), body.by)}
 
-    @app.get("/guest-display")
+    @app.get("/guest-display", responses=gives(GuestDisplay))
     def read_guest_display(
         of: str = Query(min_length=1, max_length=120, description="the screen the display is linked to, by name"),
         by: str = Query("", max_length=120, description="the display's own name: it may have tip rules of its own"),

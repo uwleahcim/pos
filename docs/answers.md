@@ -35,7 +35,8 @@ So a call now says what it answers, one call after another.
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
 Declared today, the answers a screen reads while it takes an order, the kitchen's while it makes it, the
-lists of what is still to come, and the day and its dishes as a manager reads them:
+lists of what is still to come, the day and its dishes as a manager reads them, and everything else a
+screen is answered from an order:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
@@ -64,7 +65,30 @@ lists of what is still to come, and the day and its dishes as a manager reads th
   checks say them, and the voids, the dishes taken off and the dishes sold at a typed price, each row with
   the check it is on;
 - how long the kitchen took (`GET /reports/kitchen`), the suggestions taken (`GET /reports/suggestions`)
-  and the waste of a span of days (`GET /reports/waste`).
+  and the waste of a span of days (`GET /reports/waste`);
+- a check's history (`GET /orders/{order_id}/history`). A step is one of 29 shapes, told apart by its
+  `what`, and each is declared with its own keys, so a step of a new kind fails the tests until it is
+  written down. What a step passes on of the log (what a field was and is now) is declared as anything:
+  the history shows what was written;
+- the guests (`pos.api.answers.guests`): the list (`GET /reports/guests`), one guest read closely and
+  what is kept of them (`GET` and `PUT /reports/guests/{phone}`), points given or taken by hand
+  (`GET /reports/guests/points`, `POST /reports/guests/{phone}/points`), the tags on offer
+  (`GET /reports/guests/tags`), who paid a check (`GET /reports/guests/payers`, and `GET` and `POST` of one
+  check there, `POST /orders/{order_id}/payer`), and for one check the parties seated on it, its tags and
+  what its points can be spent on (`GET /orders/{order_id}/seated`, `/tags`, `/points`). A guest's row is
+  declared once and is the same in the list, read closely and on a check;
+- a customer's card for a number (`GET /customers/lookup`), the numbers a few digits match
+  (`POST /customers/match`), the note kept of one (`PUT /customers/{phone}`), the tags a card may show
+  (`GET /customers/tags`), the same order again (`GET /orders/{order_id}/again`) and the calls recorded
+  for an order (`GET /orders/{order_id}/calls`);
+- the drivers' runs (`GET /deliveries/runs`), and the deliveries at Shipday with what came of each thing
+  asked of it (`GET /shipday`, `POST /shipday/ask`, `/shipday/send` and the four of one order). Every one
+  of those answers with Shipday's picture after it, which is declared once;
+- the guest's display (`GET /guest-display`, with `POST /guest-display/showing`, `/guest-display/tip` and
+  `GET /guest-display/displays`). Its amounts are written for a guest to read, with a comma in the
+  thousands, and are declared as words, not as `Money`;
+- the staff's contests (`GET /contests`, `GET /reports/contests/{contest_id}`), and whose turn it is on
+  the floor (`POST /floor/turn`).
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -113,10 +137,14 @@ The app's models are written by hand, and a test holds them to the declarations.
   `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`, `OrdersAhead.fromJson`,
   `PrepList.fromJson`, `DayReport.fromJson`, `TodayReport.fromJson`, `SalesReport.fromJson`,
   `SalesSheet.fromJson`, `DishesReport.fromJson`, `FoodCostWeeks.fromJson`, `AdjustmentsReport.fromJson`,
-  `KitchenTimes.fromJson`, `SuggestionsReport.fromJson`, `WasteReport.fromJson`), twice. Once whole, every
+  `KitchenTimes.fromJson`, `SuggestionsReport.fromJson`, `WasteReport.fromJson`, `CheckHistory.fromJson`,
+  `GuestsReport.fromJson`, `GuestDetail.fromJson`, `CustomerCard.fromJson`, `RunsReport.fromJson`,
+  `ShipdayBoard.fromJson` and the rest: the test's `readers` is the whole list), twice. Once whole, every
   key there and nothing null: the model must read it, and must ask for no key the declaration does not
   name, at any depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the
-  model must read that too.
+  model must read that too. A list whose things are one of several shapes (the steps of a history) is
+  made with one of each, and the history is then put into words as the screen does it, since that is
+  where a step's keys are read.
 
 What this catches, before a tablet does:
 
@@ -143,7 +171,13 @@ have two as well: `TookRow.fromJson` reads a station, an hour, a day and a dish,
 `KitchenTimesSpan.fromJson` reads the days asked for and the days before, which say only their totals.
 `ReportTotal.fromJson` reads every total of the adjustments, and only those of the voids, the dishes taken
 off and the typed ones say how many rows they add up. `WasteRow.fromJson` reads a day, a reason and a dish
-of the waste, and only a dish says whether it was typed.
+of the waste, and only a dish says whether it was typed. `Contest.fromJson` reads a contest on a person's
+own screen and one with its whole board: only the first says where they stand, only the second what the
+board comes to. `PointsRules.fromJson` reads the rules as the guests' list shows them and the setting,
+which also says what a save is held to. `HandChange.fromJson` reads every change made by hand and one
+guest's own, which also say the last day the points count. `ShipdayOrder.fromJson` reads a delivery on
+its way and one that ended, `ShipdayChanged.fromJson` every change asked of Shipday and the one that may
+mark the check Ready, and `RewardLine.of` a dish that can be traded for points and one already had.
 
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
@@ -152,13 +186,17 @@ above: the last two cases, and a station's dishes being asked where they are coo
 hub had renamed or dropped.
 
 A call that newly declares its answer gets a line in the test's `reads` (which of the app's models read
-it), or the test fails; a call the app never makes says so there with an empty list.
+it), or the test fails; a call the app never makes says so there with an empty list, and so does one whose
+answer the app reads where it asks, with no model (the tags of a check, whose turn it is), or of which it
+reads only whether the hub took it (a tip tapped on the guest's display).
 
 ## What this does not do yet
 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
-- The app's test makes up one whole answer and one bare one. Where an answer is one of several shapes (a
-  dish's `priced`), it makes the first.
+- The app's test makes up one whole answer and one bare one. Where a single value is one of several
+  shapes (a dish's `priced`), it makes the first; only a list gets one of each.
+- An answer the app reads where it asks, with no model, is held by nothing on the app's side: five of the
+  calls in `reads` today.
 - A made-up string is `"x"`, or `"1.00"` where money is declared. A model that reads a string as something
   else and stops where it cannot gets one it can read, named in the test (`words`). There is one today: the
   first and last day of the week's food cost the day so far holds, which `WeekFoodCost.of` reads as dates

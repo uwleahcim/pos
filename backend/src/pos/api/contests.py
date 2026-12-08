@@ -51,6 +51,8 @@ from ..orders.contest import (
 from ..orders.sales import MAX_DAYS, span_ms
 from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.contests import ContestBoard, MyContests
 from .auth import Signing, a_manager, acting, holder
 from .sales import orders_between
 
@@ -190,7 +192,7 @@ def add_contests(app: FastAPI) -> None:
         hub.feed.changed("settings")  # every screen's menu offers the board, or stops offering it
         return listing()
 
-    @app.get("/contests")
+    @app.get("/contests", responses=gives(MyContests))
     def read_my_contests(staff_id: str = Query(min_length=1, max_length=120)) -> dict[str, Any]:
         """The contests on the staff's screens, as the person signed in may see each: their own number and
         place, who is in front, and the whole board only where the contest says everybody sees it."""
@@ -208,7 +210,7 @@ def add_contests(app: FastAPI) -> None:
             "now_ms": hub.store.now_ms(),
         }
 
-    @app.get("/reports/contests/{contest_id}", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/contests/{contest_id}", dependencies=[Depends(holder("reports"))], responses=gives(ContestBoard))
     def read_contest(contest_id: str) -> dict[str, Any]:
         """One contest with its whole board: everybody who takes part, the one in front first, what they
         add up to and what everybody else rang of the same."""

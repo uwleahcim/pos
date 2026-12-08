@@ -185,6 +185,10 @@ time. The customer, the note and Same again need a hub, since the past orders ar
 - **The note** is the one thing stored: `customer_note` (the number's digits, the note, who wrote it and
   when), in the hub's database like location settings, so the second hub has it too. A standby hub answers
   503 `read_only` to a save and the terminal moves on to the hub in charge.
+- What the calls answer is written down as types (`backend/src/pos/api/answers/customers.py`:
+  `CustomerCard`, `NumbersMatched`, `CustomerNote`, `CustomerTags`, `SameAgain`, `OrderCalls`), and every
+  test that reads one holds it to them (`answers.md`). A screen nobody is signed in on gets the greeting
+  only, so all of a card but `phone`, `known`, `name` and `tags` is declared as not always there.
 - `GET /customers/lookup?phone=` answers `known`, `name`, `note`, `tags`, `orders`, `first_ms`, `last_ms`
   and `recent` (each with `order_id`, `opened_ms`, `order_no`, `status`, `channel`, `total`, `items`)
   to a screen somebody is signed in on (the sign-in's token, `docs/security.md`, "Who may read what"); to

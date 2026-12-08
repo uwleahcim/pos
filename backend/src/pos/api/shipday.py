@@ -153,6 +153,8 @@ from ..sync.hlc import Clock
 from ..sync.oplog import Op, is_delivery
 from ..sync.pgstore import ReadOnlyError
 from . import owed
+from .answers import gives
+from .answers.shipday import ShipdayAsked, ShipdayDeliveries, ShipdayDone, ShipdayReadied, ShipdaySend
 from .auth import Signing, a_manager, acting
 from .sales import orders_between
 
@@ -648,7 +650,7 @@ def add_shipday(app: FastAPI) -> None:
             "pickup": pickup_of(app),
         }
 
-    @app.get("/shipday")
+    @app.get("/shipday", responses=gives(ShipdayDeliveries))
     def read_shipday(
         looking: bool = Query(False, description="a screen shows the answer: Shipday is asked oftener for a while"),
     ) -> dict[str, Any]:
@@ -661,7 +663,7 @@ def add_shipday(app: FastAPI) -> None:
             board.seen()
         return pictured()
 
-    @app.post("/shipday/ask")
+    @app.post("/shipday/ask", responses=gives(ShipdayAsked))
     async def ask_shipday() -> dict[str, Any]:
         """Asks Shipday now, as the hub does by itself every few seconds while a screen looks."""
         board: ShipdayBoard = hub.shipday
@@ -680,28 +682,28 @@ def add_shipday(app: FastAPI) -> None:
         board.watched()
         return board, person
 
-    @app.post("/shipday/orders/{order_id}/driver")
+    @app.post("/shipday/orders/{order_id}/driver", responses=gives(ShipdayDone))
     async def give_to_driver(order_id: int, body: DriverIn) -> dict[str, Any]:
         """Gives a delivery nobody has to a driver. Shipday tells the driver."""
         board, person = asking(body.staff_id)
         answer = await run_in_threadpool(board.give, order_id, body.driver_id, by=person.name)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
-    @app.post("/shipday/orders/{order_id}/driver/back")
+    @app.post("/shipday/orders/{order_id}/driver/back", responses=gives(ShipdayDone))
     async def take_back_from_driver(order_id: int, body: DriverIn) -> dict[str, Any]:
         """Takes a delivery back from the driver the screen showed it with: nobody has it then."""
         board, person = asking(body.staff_id)
         answer = await run_in_threadpool(board.take_back, order_id, body.driver_id, by=person.name)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
-    @app.post("/shipday/orders/{order_id}/status")
+    @app.post("/shipday/orders/{order_id}/status", responses=gives(ShipdayDone))
     async def mark_delivery(order_id: int, body: MarkIn) -> dict[str, Any]:
         """Marks a delivery as it goes: started, picked up, at the customer's, delivered, failed, incomplete."""
         board, person = asking(body.staff_id)
         answer = await run_in_threadpool(board.mark, order_id, body.status, body.was, by=person.name)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
-    @app.post("/shipday/orders/{order_id}/ready")
+    @app.post("/shipday/orders/{order_id}/ready", responses=gives(ShipdayReadied))
     async def ready_for_pickup(order_id: int, body: ReadyIn) -> dict[str, Any]:
         """Tells Shipday a delivery is made and waits for its driver."""
         board, person = asking(body.staff_id)
@@ -729,7 +731,7 @@ def add_shipday(app: FastAPI) -> None:
         answer = await run_in_threadpool(tell)
         return {**answer, "shipday": await run_in_threadpool(pictured)}
 
-    @app.post("/shipday/send")
+    @app.post("/shipday/send", responses=gives(ShipdaySend))
     async def send_to_shipday(body: SendIn) -> dict[str, Any]:
         """Makes a delivery in Shipday of a check taken at the POS: a real one, for Shipday's drivers."""
         _, person = asking(body.staff_id)

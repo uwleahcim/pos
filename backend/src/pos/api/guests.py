@@ -241,7 +241,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Annotated, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from pydantic import BaseModel, Field, StrictInt
 
 from .. import localtime
 from ..check_guests import CheckGuest, guest_of
@@ -295,7 +294,21 @@ from ..point_changes import ReadOnlyError as ChangesReadOnly
 from ..point_changes import Refused as ChangeRefused
 from ..sync.oplog import OrderState, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
+from .answers import gives
+from .answers.guests import (
+    GuestClosely,
+    GuestKept,
+    Guests,
+    GuestsCheck,
+    PayersWaiting,
+    PointsByHand,
+    Seated,
+    Spendable,
+    TableTags,
+    TagsOffered,
+)
 from .auth import MANAGERS, Signing, a_manager, acting, address_of, holder, somebody
+from .guests_in import GuestIn, HandPointsIn, PaidIn, PayerIn, PointsIn
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -489,129 +502,6 @@ def _seated_on(state: Any, order_ids: Iterable[str]) -> list[Any]:
         return []
     rows = [row for row in (*state.reservations.seated(), *state.waitlist.seated()) if row.order_id in wanted]
     return sorted(rows, key=lambda row: row.seated_ms or 0)
-
-
-class PayerIn(BaseModel):
-    """Who pays a check, as whoever serves the table says it: `party` is the `key` the check's guests were
-    told with (`GET /orders/{id}/seated`), `pays` false takes the word back."""
-
-    staff_id: str = Field(max_length=120)
-    party: str = Field(max_length=200)
-    pays: bool = True
-
-
-class PaidIn(BaseModel):
-    """Who paid a check, as whoever reads the guest list says it afterwards: `guest` is the `key` the
-    check's guests were read with (`GET /reports/guests/payers`), `pays` false takes the word back."""
-
-    guest: str = Field(max_length=200)
-    pays: bool = True
-
-
-class PointsIn(BaseModel):
-    """The rules of the points as a manager sets them (`pos.orders.points`): how many a dollar earns (0 is
-    off), what earns, and how many days points last; and what they are worth when spent (`worth`, 0 is
-    off), whether they take money off alcoholic drinks and whether spending asks for a manager's PIN; and
-    the dishes a guest can trade points for (`rewards`, the whole list: each an `item`, the `variant` meant
-    where the dish has several sizes, and what one costs in `points`); and what a number that is new
-    earns beside its first check's points (`first_visit`, 0 is none); and what a number earns for coming
-    back (`back`, 0 is none) after how many days on no check (`back_days`). One left out stays as it is."""
-
-    per_dollar: str | float | None = Field(None, description="points a dollar, 0 to 100; 0 is off")
-    dine_in: bool | None = None
-    takeout: bool | None = None
-    delivery: bool | None = None
-    catering: bool | None = None
-    alcohol: bool | None = None
-    first_visit: StrictInt | None = Field(
-        None, description="the points a first visit earns beside its check's, a whole number; 0 is none"
-    )
-    slow: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(
-        None,
-        max_length=500,
-        description="the days and hours that earn at another rate, the whole list: each its `days` "
-        "(Monday 0 to Sunday 6), `times` the points, `from` and `until` as HH:MM or neither for all day, and "
-        "the `name` the bill says with its days where it carries one",
-    )
-    slow_names: bool | None = Field(
-        None,
-        description="whether `slow` says the names of its slow times: where true, one that says no `name` "
-        "has none; left out, as by a screen from before those names, it keeps the one its days have",
-    )
-    dates: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(
-        None,
-        max_length=500,
-        description="the single dates that earn at another rate, the whole list: each its `date` as "
-        "YYYY-MM-DD, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` "
-        "the bill says beside its day where it carries one",
-    )
-    yearly: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(
-        None,
-        max_length=500,
-        description="the dates that come back every year, the whole list: each its `month` (1 to 12) and "
-        "`day`, `times` the points, `from` and `until` as HH:MM or neither for all day, and the `name` the "
-        "bill says beside its day where it carries one",
-    )
-    names: bool | None = Field(
-        None,
-        description="whether `dates` and `yearly` say the names of their dates: where true, a date that "
-        "says no `name` has none; left out, as by a screen from before names, it keeps the one its day has",
-    )
-    days: int | None = None
-    worth: str | float | None = Field(None, description="the dollars 100 points take off, 0 to 100; 0 is off")
-    spend_alcohol: bool | None = None
-    spend_pin: bool | None = None
-    on_bill: bool | None = Field(None, description="whether the guest's bill says their points")
-    ask_number: bool | None = Field(None, description="whether the bill of a check with no guest asks for a number")
-    rewards_on_bill: bool | None = Field(
-        None, description="whether the guest's bill names the dishes to be had for their points"
-    )
-    rewards: list[Annotated[dict[str, Any], Field(max_length=50)]] | None = Field(
-        None, max_length=500, description="the dishes to be had for points: item, variant?, points"
-    )
-    slow_on_bill: bool | None = Field(
-        None, description="whether a bill that says what its check earns names the slow times"
-    )
-    back: StrictInt | None = Field(
-        None, description="the points coming back earns beside the check's, a whole number; 0 is none"
-    )
-    back_days: StrictInt | None = Field(
-        None, description="how many days on no check make a guest one who comes back, a whole number"
-    )
-
-
-class HandPointsIn(BaseModel):
-    """Points a manager gives a guest (`points` more than nothing) or takes away (less), by hand, with why.
-    `pin` is the manager's, typed for this one change at the terminal `device`. `id` is what the screen
-    calls the change: sent twice, it is made once."""
-
-    points: int
-    reason: str = Field(max_length=400)
-    pin: str = Field(max_length=20)
-    device: str = Field(max_length=120)
-    id: str | None = Field(None, max_length=80)
-
-
-class DetailsIn(BaseModel):
-    """What a manager types about a guest by hand: their name, their e-mail address and their address. One
-    left out stays as it is; one sent is kept as it was typed, an empty one too (`pos.guest_details`)."""
-
-    name: str | None = Field(None, max_length=400)
-    email: str | None = Field(None, max_length=400)
-    address: str | None = Field(None, max_length=400)
-
-
-class GuestIn(BaseModel):
-    """What the restaurant keeps about a guest, written from the guest list: the note and the tags. One left
-    out stays as it is; an empty one is taken off. `name` is what the guest is called where they are tagged
-    (their reservation, their party): kept only with the tags of a number that carries one. `details` is
-    what a manager types about the guest themselves: the name they go by, their e-mail address and their
-    address."""
-
-    note: str | None = Field(None, max_length=400)
-    tags: list[str] | None = Field(None, max_length=50)
-    name: str | None = Field(None, max_length=200)
-    details: DetailsIn | None = None
 
 
 class Needs(Signing, Protocol):
@@ -977,7 +867,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         hub.feed.changed("settings")
         return setting_now(today)
 
-    @app.get("/orders/{order_id}/points")
+    @app.get("/orders/{order_id}/points", responses=gives(Spendable))
     def read_spendable(order_id: str) -> dict[str, Any]:
         """What a screen asks before it offers to spend points on this check (`pos.orders.spend`): whether
         spending is `on`, what 100 points are `worth`, whether drinks count (`alcohol`) and a manager's PIN
@@ -999,7 +889,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "rewards": reward_offers(state, taxes, pricing, held, hub.menu.defs, points_of),
         }
 
-    @app.get("/reports/guests", dependencies=[Depends(holder("guests"))])
+    @app.get("/reports/guests", dependencies=[Depends(holder("guests"))], responses=gives(Guests))
     def read_guests() -> dict[str, Any]:
         """Every customer who ordered with a phone number in the last year: how often, what they spent,
         when they were last here, what they order most, and who is a regular, new, or stopped coming."""
@@ -1054,7 +944,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return HTTPException(404, {"error": "no_check", "message": words})
 
     # Before `/reports/guests/{phone}`, which would take "payers" for a number.
-    @app.get("/reports/guests/payers", dependencies=[Depends(holder("guests"))])
+    @app.get("/reports/guests/payers", dependencies=[Depends(holder("guests"))], responses=gives(PayersWaiting))
     def read_waiting() -> dict[str, Any]:
         """The checks of the year that wait for who paid: several guests sat on them, no number is typed
         on them and nobody said who pays, so their money counts for no guest. The newest first, each with
@@ -1069,7 +959,9 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "checks": [row for row in checks_paid_by(sat_on(noted, now_ms), noted, now_ms) if row["waits"]],
         }
 
-    @app.get("/reports/guests/payers/{order_id}", dependencies=[Depends(holder("guests"))])
+    @app.get(
+        "/reports/guests/payers/{order_id}", dependencies=[Depends(holder("guests"))], responses=gives(GuestsCheck)
+    )
     def read_paid(order_id: str) -> dict[str, Any]:
         """One check with every guest of it and which of them its money counts for, whether it waits or
         somebody was said: what a guest's visit at a table of several guests opens."""
@@ -1078,7 +970,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             raise no_check()
         return found[0]
 
-    @app.post("/reports/guests/payers/{order_id}")
+    @app.post("/reports/guests/payers/{order_id}", responses=gives(GuestsCheck))
     def say_paid(order_id: str, body: PaidIn, grant: Annotated[Grant, Depends(holder("guests"))]) -> dict[str, Any]:
         """Whoever may read the guest list says who paid this check, afterwards (`pays` false takes the
         word back): the word a tap on the check says, kept the same way, with the name behind the token.
@@ -1134,7 +1026,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         return now[0]
 
     # Before `/reports/guests/{phone}`, which would take "tags" for a number.
-    @app.get("/reports/guests/tags", dependencies=[Depends(holder("guests"))])
+    @app.get("/reports/guests/tags", dependencies=[Depends(holder("guests"))], responses=gives(TagsOffered))
     def read_tags_offered(phone: str | None = Query(None, max_length=40)) -> dict[str, Any]:
         """What the box that tags a guest needs where the list was not read: the tags on offer, what they
         are held to, and the tags this number carries now. The number need not have ordered."""
@@ -1202,7 +1094,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         }
 
     # Before `/reports/guests/{phone}`, which would take "points" for a number.
-    @app.get("/reports/guests/points", dependencies=[Depends(holder("guests"))])
+    @app.get("/reports/guests/points", dependencies=[Depends(holder("guests"))], responses=gives(PointsByHand))
     def read_by_hand() -> dict[str, Any]:
         """Every change a manager made to a guest's points by hand in the year the list reads, the newest
         first: whose (`phone`), how many (`points`, less than nothing taken), why, who made it and when;
@@ -1224,12 +1116,12 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "reason_max": HAND_REASON_MAX,
         }
 
-    @app.get("/reports/guests/{phone}", dependencies=[Depends(holder("guests"))])
+    @app.get("/reports/guests/{phone}", dependencies=[Depends(holder("guests"))], responses=gives(GuestClosely))
     def read_guest(phone: str) -> dict[str, Any]:
         """One guest of the list read closely: more of their favourite dishes and their latest visits."""
         return closely(phone_digits(phone), hub.store.now_ms())
 
-    @app.post("/reports/guests/{phone}/points")
+    @app.post("/reports/guests/{phone}/points", responses=gives(GuestClosely))
     def change_by_hand(phone: str, body: HandPointsIn, request: Request) -> dict[str, Any]:
         """A manager gives the guest at this number points, or takes some away, by hand: for a complaint,
         for a visit rung on the wrong number, for a mistake. Their PIN is typed for this one change, and it
@@ -1296,7 +1188,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             hub.feed.changed(topic)
         return closely(digits, hub.store.now_ms())
 
-    @app.put("/reports/guests/{phone}")
+    @app.put("/reports/guests/{phone}", responses=gives(GuestKept))
     def write_guest(phone: str, body: GuestIn, grant: Annotated[Grant, Depends(holder("guests"))]) -> dict[str, Any]:
         """Whoever may read the guest list keeps the note and the tags of the guest at this number: either
         or both, and only what is not as it was is written, so each keeps who wrote it last. Under
@@ -1372,7 +1264,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             _log.exception("a guest was kept and could not be read again")
         return answer
 
-    @app.get("/orders/{order_id}/tags")
+    @app.get("/orders/{order_id}/tags", responses=gives(TableTags))
     def read_table_tags(order_id: str) -> dict[str, Any]:
         """The `tags` of the guests who were seated on this check, and nothing else about them: what the
         screen with a table's check open shows the server. The guests are the reservation's or the waitlist
@@ -1407,7 +1299,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         nothing of the guest."""
         return f"{where}:{id_of(where, row)}"
 
-    @app.get("/orders/{order_id}/seated")
+    @app.get("/orders/{order_id}/seated", responses=gives(Seated))
     def read_seated(order_id: str) -> dict[str, Any]:
         """Who was seated on this check: each reservation's and each waitlist party the host sat down on
         it, the first to sit first, with its name, how many they are, the note written on the reservation
@@ -1476,7 +1368,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
             "payer": True,
         }
 
-    @app.post("/orders/{order_id}/payer", dependencies=[Depends(somebody)])
+    @app.post("/orders/{order_id}/payer", dependencies=[Depends(somebody)], responses=gives(Seated))
     def say_payer(order_id: str, body: PayerIn) -> dict[str, Any]:
         """Whoever serves the table says which guest of this check pays it (`pays` false takes the word
         back): the check's money counts for that guest in the guest list, and for no other
