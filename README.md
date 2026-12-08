@@ -59,7 +59,8 @@ merges after any disconnect.
   [Screens, each with its own key](docs/screens.md), [The screen a device opens on](docs/opening-screen.md),
   [The home screen](docs/home-screen.md), [A terminal that finds its hub](docs/finding-hubs.md),
   [Which backend a screen talks to](docs/which-backend.md),
-  [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md)
+  [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md),
+  [One tap, one check](docs/one-tap-one-check.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),
   [Nothing shifts by itself](docs/nothing-shifts.md), [How much fits](docs/how-much-fits.md)
 - **The hub:** [Keeping a hub](docs/hub-operations.md), [A hub that runs for months](docs/hub-reliability.md),

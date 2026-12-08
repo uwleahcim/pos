@@ -5,6 +5,37 @@ part of '../orders_screen.dart';
 mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking {
   bool _ordering = false; // a new to-go order is open with nothing on it yet: a call brings up no second one
 
+  /// Sees to one tap that opens a check ([does]), and to no other until its check is on the screen or
+  /// nothing came of it (docs/one-tap-one-check.md). A check on its way up asks the hub a few things
+  /// first, and a hub that is slow to answer leaves the map and the list as they were for a second or two:
+  /// the same table tapped again meanwhile opened a second check for it, and another screen over the
+  /// first. A tap that comes meanwhile does nothing; the map outlines the [table] that was tapped, so the
+  /// person sees theirs was taken.
+  ///
+  /// Only taps wait their turn. A call that is picked up opens its order whatever else is opening
+  /// (`calls.dart`).
+  Future<void> _oneTap(Future<void> Function() does, {String? table}) async {
+    if (_tap != null) return;
+    final tap = _tap = Object();
+    if (table != null) setState(() => _openingAt = table);
+    try {
+      await does();
+    } finally {
+      if (identical(_tap, tap)) _tapSeenTo();
+    }
+  }
+
+  /// The tap was seen to: its check is going up on the screen, or nothing came of it. The next one counts.
+  void _tapSeenTo() {
+    _tap = null;
+    if (_openingAt == null) return;
+    if (mounted) {
+      setState(() => _openingAt = null);
+    } else {
+      _openingAt = null;
+    }
+  }
+
   /// **To go**, tapped or brought up by a call: the order's screen opens at once, and nothing is asked
   /// first (docs/order-details.md). The name, the number, the channel, when it is for and how it leaves are
   /// said on the order, at any time; the name may stay empty. The order is for now and for the counter
@@ -48,7 +79,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// found again in the list of checks (the Tabs chip, or its name in the search) and is on no floor map
   /// until the party sits down and it is given a table ([_seatAt]). One that is left with nothing rung in
   /// and no name never was a tab.
-  Future<void> _newTab() async {
+  Future<void> _newTab() => _oneTap(() async {
     final staff = widget.session.staff;
     await _open(
       widget.outbox.newId(),
@@ -58,7 +89,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
         if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
       },
     );
-  }
+  });
 
   /// Ready sends the customer their text (the hub does, once); picked up closes the check. An order a
   /// deposit was taken on is asked for the rest as it is handed over (docs/catering.md): cash or paid
@@ -153,6 +184,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     // what the list already knows of the check, so its screen offers the seats and the courses, or neither,
     // from its first moment: a to-go order and a bar tab have no seats and are not coursed
     final known = _orders.where((order) => order.orderId == orderId).firstOrNull;
+    _tapSeenTo(); // the check is on the screen from here on: nothing behind it can be tapped
     final left = await Navigator.of(context).push<Object?>(
       PosPageRoute(
         settings: const RouteSettings(name: SessionWatcher.orderRoute),

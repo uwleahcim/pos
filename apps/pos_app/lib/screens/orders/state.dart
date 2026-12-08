@@ -28,4 +28,12 @@ abstract class _OrdersCore extends State<OrdersScreen> {
   /// The party being seated, off the waitlist or out of the reservation book: the next table tapped on the
   /// floor map is where it sits down.
   ArrivingParty? _seatingParty;
+
+  /// The tap that is being seen to: a table, a check in the list or a button that opens a check was
+  /// tapped, and its check is not on the screen yet (the hub is being asked whose table it is, whether
+  /// tables have seats, the courses). Null while none is; [_oneTap] (`checks.dart`) keeps it.
+  Object? _tap;
+
+  /// The table that tap was on, for the map to outline until its check is up; null for a tap elsewhere.
+  String? _openingAt;
 }
