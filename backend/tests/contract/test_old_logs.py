@@ -7,15 +7,20 @@ the same four thousand logs), and the order's answer and its check are read agai
 declare, as `tests/answers.py` reads every answer of every test. And the order as the hub holds it is what it
 was before: the hub's own readers go by it (`tests/shipday/test_send.py`,
 `tests/printing/test_restaurants_clock.py`).
+
+The second half is every other reader of an order: the floor, the kitchen, the reports, a check's history,
+and what a service does to such an order next. None of them may fall over what a log holds.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from types import NoneType
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from pos.api import old_logs
 from pos.api.answers.check import Check
@@ -23,13 +28,18 @@ from pos.api.answers.order import Order
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
-from pos.sync.oplog import ORDER_FIELDS, OpStore, OrderState, replay
+from pos.orders.history import history
+from pos.printing.service import Printer, PrintService
+from pos.sync.hlc import HLC
+from pos.sync.oplog import KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
 from pos.tax import massachusetts
 
 from ..answers import wrong
+from ..conftest import T0, managers_pin, office
+from ..orders.test_adjustments import payload
 from ..orders.test_counter import NOW, client
 from ..orders.test_menu_orders import GTC_QUART
-from .test_door import held_already, op
+from .test_door import an_order, held_already, op
 
 SAID_BESIDE = {"moves": True, "exempts": True, "bags": True, "on_hold": True}
 """What `GET /orders/{id}/check` says beside the check: what this hub can do (`pos.api.orders`)."""
@@ -192,3 +202,232 @@ def test_every_route_that_answers_an_order_answers_an_old_one_as_declared():
     check = c.get("/orders/o1/check").json()
     assert [p["amount"] for p in check["payments"]] == ["1.00"]
     assert [row["approved_by"] for row in check["discounts"]] == [None]
+
+
+# --- every other reader of an order -----------------------------------------------------------------------
+
+TO_GO = {
+    "order_type": "delivery",
+    "channel": "phone",
+    "phone": "781 555 1234",
+    "customer_name": "Ana",
+    "promised_at": T0 + 3_600_000,
+    "for_later": True,
+    "address": "1 Main St",
+    "handover": "delivery",
+    "driver": "Dan",
+    "driver_id": "s5",
+    "stage": "new",
+    "order_no": 7,
+}
+"""What makes a delivery for later of the table in `an_order`: the lists of what is still to come, the
+drivers' runs and the pack sheet read no table's check."""
+
+LISTS = (
+    "/floor",
+    "/kitchen/pass",
+    "/kitchen/screen?stations=wok",
+    "/orders/ahead",
+    "/orders/ahead/prep",
+    "/reports/adjustments",
+    "/reports/day",
+    "/reports/dishes",
+    "/reports/dishes/weeks",
+    "/reports/guests",
+    "/reports/guests/payers",
+    "/reports/guests/points",
+    "/reports/kitchen",
+    "/reports/sales",
+    "/reports/sales/sheet",
+    "/reports/suggestions",
+    "/reports/today",
+    "/deliveries/runs",
+    "/shipday",
+    "/print/jobs",
+    "/customers/lookup?phone=7815551234",
+)
+"""The reads that go through every order of the day. (The order's own answer and its check are the first
+half of this file.)"""
+
+OWN = ("/orders/{o}/history", "/orders/{o}/again")
+"""And the reads of one order that go by more than its check: what happened on it, and its dishes to ring
+in again."""
+
+
+def to_go(ops: list[Op]) -> list[Op]:
+    """The same log as a delivery's, under an id of its own."""
+    o = f"{ops[0].order_id}g"
+    its = [Op(f"{each.op_id}g", o, each.hlc, each.device, each.kind, each.data) for each in ops]
+    return [its[0], Op(f"{o}-d", o, HLC(T0, 1, "a"), "a", "set_field", TO_GO), *its[1:]]
+
+
+def falls(c: TestClient, path: str, head: dict[str, str]) -> str | None:
+    """What reading `path` fell over, or None: the hub answered. (An answer that is not what its route
+    declares fails here too, as in any test: `tests/answers.py`.)"""
+    try:
+        answer = c.get(path, headers=head)
+    except Exception as failed:  # noqa: BLE001
+        return repr(failed)
+    return f"{answer.status_code} {answer.text[:200]}" if answer.status_code >= 500 else None
+
+
+def of_kind(kind: str) -> Iterator[tuple[str, list[Op]]]:
+    return ((case, ops) for case, ops in held_already() if case.startswith(f"{kind}."))
+
+
+@pytest.mark.any_operation
+def test_a_checks_history_reads_whatever_a_log_holds():
+    """Told step by step from the operations themselves (`pos.orders.history`), where the other readers
+    go by the order the replay made of them."""
+    for case, ops in held_already():
+        try:
+            history(ops, ops[0].order_id)
+        except Exception as failed:  # noqa: BLE001
+            pytest.fail(f"{case}: {failed!r}")
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_no_reader_of_orders_falls_over_what_a_log_holds(kind: str):
+    """Every log of one kind in one hub, each as a table's check and as a delivery: the reads that go
+    through all of them, and then each table's own. When a list falls, the logs are read one hub each to say
+    which did it."""
+    held = [(case, each) for case, ops in of_kind(kind) for each in (ops, to_go(ops))]
+    log = OpStore(physical=lambda: NOW)
+    for _, ops in held:
+        log.append(ops)
+    c = client(store=log)
+    head = office(c)
+    for path in LISTS:
+        fell = falls(c, path, head)
+        if fell is None:
+            continue
+        alone = []
+        for case, ops in held:
+            one = OpStore(physical=lambda: NOW)
+            one.append(ops)
+            each = client(store=one)
+            if falls(each, path, office(each)) is not None:
+                alone.append(f"{case} ({ops[0].order_id})")
+            if len(alone) == 3:
+                break
+        pytest.fail(f"GET {path} fell over a log that holds something odd: {fell}\nAlone, over: {alone or 'none'}")
+    read = set()
+    for case, ops in held:
+        if case in read or ops[0].order_id.endswith("g"):
+            continue  # each case once, stamped after the order's own: that is some four thousand reads already
+        read.add(case)
+        for path in OWN:
+            fell = falls(c, path.replace("{o}", ops[0].order_id), head)
+            assert fell is None, f"GET {path} of a log with {case}: {fell}"
+
+
+@pytest.mark.any_operation
+def test_a_dish_whose_note_is_no_words_still_goes_to_the_kitchen():
+    """A ticket is printed as the operation that sends it is stored: one that fell over a note would answer
+    the screen 500, and a screen that is told 500 asks again for as long as it takes."""
+    log = OpStore(physical=lambda: NOW)
+    log.append([*an_order("o1"), op("o1", 10, "add_line", line_id="L9", item="Tea", note=7)])
+    c = client(store=log, printing=PrintService([Printer("kitchen", "10.0.0.11", id="k")], direct=False))
+    sent = c.post("/orders/o1/ops", json=[payload("o1-f", "fire", 20, "o1", course="*")])
+    assert sent.status_code == 202 and sent.json()["accepted"] == ["o1-f"], sent.text
+    assert sent.json()["print_jobs"] == ["o1-f:k"]
+    notes = {line["line_id"]: line["note"] for t in c.get("/kitchen/pass").json()["tickets"] for line in t["lines"]}
+    assert notes == {"L1": "", "L9": "7"}  # in words, as the prep sheet says it: the kitchen loses no note
+
+
+@pytest.mark.any_operation
+def test_the_history_passes_over_what_the_replay_passes_over():
+    odd = [
+        op("o1", 10, "add_line", line_id=["x"], item="Tea"),  # no dish
+        op("o1", 11, "discount", discount_id="D1", reason="loyalty", kind="percent", value="10", line_id=True),
+        op("o1", 12, "charge", charge_id=2.5, code="auto_gratuity"),
+        op("o1", 13, "pay", method="cash", amount="1.00"),  # no payment: it names none
+        op("o1", 14, "pay", payment_id={"a": 1}, method="cash", amount="1.00"),
+    ]
+    after = op("o1", 20, "pay", payment_id="P1", method="cash", amount="1.00")
+    plain = history([*an_order("o1"), after], "o1")
+    assert history([*an_order("o1"), *odd, after], "o1") == plain
+    assert [step["what"] for step in plain] == ["opened", "added", "discount", "sent", "paid"]
+
+
+@pytest.mark.any_operation
+def test_the_report_of_adjustments_names_nobody_where_nobody_can_be_read():
+    log = OpStore(physical=lambda: NOW)
+    discount = {"reason": "loyalty", "kind": "percent", "value": "10"}
+    log.append(
+        [
+            op("o1", 0, "create", table="12"),
+            op("o1", 1, "add_line", line_id="L1", **TEA),
+            op("o1", 2, "discount", discount_id="D1", approved_by="Mike", **discount),  # a word, not who
+            op("o2", 0, "create", table="14"),
+            op("o2", 1, "add_line", line_id="L1", **TEA),
+            op("o2", 2, "discount", discount_id="D1", approved_by=MIKE, **discount),
+        ]
+    )
+    c = client(store=log)
+    report = c.get("/reports/adjustments", headers=office(c)).json()
+    assert {row["order_id"]: row["approved_by"] for row in report["discounts"]} == {"o1": None, "o2": MIKE}
+    assert {row["key"]: row["amount"] for row in report["by_approver"]} == {"": "0.20", "Mike": "0.20"}
+
+
+@pytest.mark.any_operation
+def test_the_floor_says_how_many_and_whose_only_where_it_can_be_read():
+    log = OpStore(physical=lambda: NOW)
+    log.append(
+        [
+            op("o1", 0, "create", table="12", guests=True, server=7, server_id=["s1"]),
+            op("o2", 0, "create", table="14", guests=4, server="Amy", server_id="s1"),
+        ]
+    )
+    status = client(store=log).get("/floor").json()["status"]
+    assert [(t["guests"], t["server"], t["server_id"]) for t in status["12"]] == [(None, None, None)]
+    assert [(t["guests"], t["server"], t["server_id"]) for t in status["14"]] == [(4, "Amy", "s1")]
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("delivery", [False, True], ids=["a table", "a delivery"])
+def test_a_service_goes_on_with_an_order_whose_log_holds_what_nobody_can_read(delivery: bool):
+    """Rung in on, sent, discounted, voided, printed, paid, closed, opened again and voided: every step is
+    stored or refused in words, and none falls."""
+    old = [
+        *an_order("o1"),
+        op("o1", 10, "set_field", guests=True, note=7, server=["Amy"], promised_at="soon"),
+        op("o1", 11, "add_line", line_id="L9", item="Tea", note=7, request="no ice", seat="2"),
+        op("o1", 12, "set_line", line_id="L1", note=["cold"]),
+        op("o1", 13, "add_line", line_id=7, item="Tea"),
+        op("o1", 14, "discount", discount_id="D7", reason="loyalty", kind="percent", value="10", line_id=True),
+        op("o1", 15, "charge", charge_id="C7", code="auto_gratuity", approved_by="Mike"),
+        op("o1", 16, "allergy", seat="1", allergens="peanut", note=7),
+    ]
+    log = OpStore(physical=lambda: NOW)
+    log.append(to_go(old) if delivery else old)
+    o = "o1g" if delivery else "o1"
+    printers = [Printer("wok", "10.0.0.9", id="wok"), Printer("takeout", "10.0.0.10", id="bag")]
+    c = client(store=log, printing=PrintService(printers, direct=False))
+    head = office(c)
+    steps: list[tuple[str, dict[str, Any]]] = [
+        ("set_field", {"note": "by the window"}),
+        ("add_line", {"line_id": "N2", "item": "?", "request": GTC_QUART, "qty": 1}),
+        ("set_line", {"line_id": "L9", "seat": 1}),
+        ("allergy", {"seat": 1, "allergens": ["peanut"], "note": "carries a pen"}),
+        ("fire", {"course": "*"}),
+        ("done", {"station": "wok", "line_ids": ["N2"], "done": True}),
+        ("remove_discount", {"discount_id": "D0"}),
+        ("discount", {"discount_id": "N1", "reason": "loyalty", "kind": "percent", "value": "10"}),
+        ("remove_charge", {"charge_id": "C7"}),
+        ("void_line", {"line_id": "L9", "reason": "rung-in-wrong", **managers_pin(c, o)}),
+        ("pay", {"payment_id": "NP1", "method": "cash", "amount": "1.00"}),
+        ("close", {}),
+        ("reopen", managers_pin(c, o)),
+        ("void_order", {"reason": "rung-in-wrong", **managers_pin(c, o)}),
+    ]
+    for at, (kind, data) in enumerate(steps, start=40):
+        went = c.post(f"/orders/{o}/ops", json=[payload(f"{o}-n{at}", kind, at, o, **data)])
+        assert went.status_code == 202, f"{kind}: {went.text}"
+        assert went.json()["accepted"] == [f"{o}-n{at}"], f"{kind}: {went.text}"
+        for path in ("/kitchen/pass", "/floor", "/reports/adjustments", f"/orders/{o}/history"):
+            assert falls(c, path, head) is None, f"GET {path} after {kind}"
+        if kind == "void_line":  # while it is open: the bill, and a delivery's pack sheet
+            assert c.post(f"/orders/{o}/bill", json={}).status_code == 202
+            assert c.post(f"/orders/{o}/pack-sheet", json={}).status_code == (202 if delivery else 409)

@@ -130,8 +130,7 @@ order's answer (`GET /orders/{id}`, both lists of `GET /orders`, `GET /orders/la
 - **A payment says its amount to the cent on the check.** "7" in the log is "7.00" there, and what is no
   amount is "0.00". The check adds up as it always did.
 
-Nothing is refused, nothing in the log is rewritten, and no rule, ticket or report reads anything other
-than it did.
+Nothing is refused and nothing in the log is rewritten.
 
 A thing with keys of its own is not read inside. A split that names no way to split, or what Shipday said
 with a key missing, is passed on as it came. An older hub may have written less under the same key, and
@@ -143,6 +142,28 @@ showed in the order's answer or its check as something those do not declare. Now
 thing that is empty or holds something odd inside. `backend/tests/contract/test_old_logs.py` reads both
 answers against their declarations for every one of them, and holds that answering leaves the order as the
 hub holds it untouched.
+
+### Everything else that reads an order
+
+The same 4,042 logs were then put in front of every other reader, each once as a table's check and once
+as a delivery for later: 38 reads (the floor, the kitchen's screens, the orders still to come, every
+report, a check's history), and what a service does to such an order next, 18 steps from ringing a dish in
+to voiding the check, with the prints. Four things were wrong, and each is put right where it read:
+
+| What | Logs | Why | Now |
+| --- | --- | --- | --- |
+| Sending to the kitchen, an allergy told after, the pack sheet and the kitchen's pass fell over | 20 | A ticket joined a dish's note to the menu's own, and a note that is no words cannot be joined. The send itself was answered 500, and a screen that is told 500 asks again for as long as it takes. | A ticket says the note in words whatever it is, as the prep sheet already did: `7` prints as 7. |
+| A check's history fell over | 76 | It walks the operations themselves, and read one the replay passes over: a dish, a discount, a charge or a payment with no id that can be read, a discount on a dish that cannot be. | It passes over what the replay passes over. |
+| The report of adjustments fell over | 10 | It read who approved a discount as somebody with a name. | It reads the check as a screen is answered it: somebody by id and name, or nobody. |
+| The floor answered what it does not declare | 88 | It passed on a guest count that is no number, and a server that is no words. | It says how many only where that is a whole number, and whose table only in words. |
+
+The kitchen's paper and the order's answer differ on one point, on purpose. A dish's note that is a number
+is no note in the answer, whose declaration allows only words, and is printed on the ticket, where losing
+a note costs more than printing an odd one.
+
+`test_old_logs.py` holds this too: every log's history; every log of each kind in one hub, as a table's
+check and as a delivery, in front of the 21 reads that go through all the orders and the two that are one
+order's own; and one order with several such operations taken through a service, step by step.
 
 ## Changing what a kind carries
 
@@ -199,9 +220,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **Only the order's answer and its check are fitted.** The kitchen's screens, the floor and the reports
-  build their own answers from the same order, and may still pass on a value of another kind from such a
-  log. No test puts every odd value in front of each of them.
+- **Only the order's answer, its check and the floor are fitted.** The kitchen's screens and the reports
+  build their own answers from the same order. None of them falls over such a log, but one may still pass
+  on a value of another kind: their answers are not declared yet, so nothing reads them against anything.
+- **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
+  inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
+  not held by them.
 - **What the hub writes itself comes through no door**: an order from the website, a tip from the guest's
   display, a driver's word from the delivery service. Those are built by the hub from what it has already
   read, and the tests hold what they store.

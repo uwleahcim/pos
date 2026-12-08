@@ -77,7 +77,7 @@ from typing import Any
 from ..shipday.follow import FIELD as SHIPDAY
 from ..shipday.follow import READY_FIELD as SHIPDAY_READY
 from ..shipday.follow import SENT_FIELD as SHIPDAY_SENT
-from ..sync.oplog import LINE_FIELDS, Line, Op, OrderState, apply, is_delivery, is_to_go
+from ..sync.oplog import LINE_FIELDS, NAMED, Line, Op, OrderState, apply, is_delivery, is_to_go
 from .adjustments import PricingRules
 from .bag import FIELD as BAG
 from .bag import bag_of
@@ -182,6 +182,10 @@ def history(
 
     for op in sorted(unique.values(), key=lambda o: o.sort_key):
         data = op.data
+        if op.kind in NAMED and not isinstance(data.get(NAMED[op.kind]), str):
+            # about nothing (a dish with no id that can be read): the replay passes over it, and it is no
+            # step. A log from before the door may hold one (docs/operations.md, "A log from before the door")
+            continue
         photo = photo_of(op.op_id) if photo_of is not None else None
         by, by_id = str(data.get("by") or data.get("applied_by") or ""), data.get("by_id")
         if op.kind == "add_line" and isinstance(data.get("from"), dict):
@@ -405,8 +409,9 @@ def history(
                 step("voided_check", reason=str(data.get("reason") or ""))
 
         elif kind == "discount":
-            if new_discount:
-                made = state.discounts[data["discount_id"]]
+            # none: on a dish nobody can read, which the replay put on nothing rather than on the whole check
+            made = state.discounts.get(data["discount_id"]) if new_discount else None
+            if made is not None:
                 on = state.lines.get(made.line_id) if made.line_id else None
                 step(
                     "discount",
