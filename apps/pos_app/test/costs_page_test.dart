@@ -746,6 +746,61 @@ void main() {
       expect((second['cost'], first['cost'], changes), ('3.00', '2.00', 4));
     });
 
+    testWidgets('the row of an amount, by itself: its box follows an amount put into its row by another, and is '
+        'left as it is by any other rebuild', (tester) async {
+      Widget line(Map<String, dynamic> row, {String name = 'A dish'}) => MaterialApp(
+        home: Scaffold(
+          body: CostRow(
+            row: row,
+            boxKey: const ValueKey('box'),
+            saidKey: const ValueKey('said'),
+            name: name,
+            struck: false,
+            what: 'Regular',
+            price: r'$9.00',
+            leaves: (row) => 'costs ${row['cost']}',
+            longest: notAnAmountWords,
+            wide: true,
+            onChanged: () {},
+          ),
+        ),
+      );
+      String box() => tester.widget<TextField>(key('box')).controller!.text;
+      Future<void> typed(String text) async {
+        await tester.enterText(key('box'), text);
+        await tester.pump();
+      }
+
+      final first = <String, dynamic>{'id': 'A:regular', 'base_price': '9.00', 'cost': '2.00'};
+      await tester.pumpWidget(line(first));
+      // what is no amount, typed before the line was ever built again: built again, the box still holds it
+      await typed('2.5.');
+      await tester.pumpWidget(line(first, name: 'Another name'));
+      expect((box(), said(tester, 'said'), first['cost']), ('2.5.', notAnAmountWords, '2.00'));
+      // an amount stays as it was typed, too: "2.5", not "2.50"
+      await typed('2.5');
+      await tester.pumpWidget(line(first));
+      expect((box(), first['cost']), ('2.5', '2.50'));
+      // another amount put into the row from outside the box: the box says it
+      first['cost'] = '4.00';
+      await tester.pumpWidget(line(first, name: 'Another name'));
+      expect((box(), said(tester, 'said')), ('4.00', 'costs 4.00'));
+      // what is no amount then goes back to that one, where nobody said what the menu has
+      await typed('4.0.0');
+      expect((first['cost'], said(tester, 'said')), ('4.00', notAnAmountWords));
+      // and an amount put in over what was no amount is said as well, with nothing wrong left to say
+      first['cost'] = '5.00';
+      await tester.pumpWidget(line(first));
+      expect((box(), said(tester, 'said')), ('5.00', 'costs 5.00'));
+      // given another row, then what is no amount, then built again: the box still holds it
+      final second = <String, dynamic>{'id': 'A:regular', 'base_price': '9.00', 'cost': '3.00'};
+      await tester.pumpWidget(line(second));
+      expect(box(), '3.00');
+      await typed('3.0.0');
+      await tester.pumpWidget(line(second, name: 'Another name'));
+      expect((box(), said(tester, 'said'), second['cost']), ('3.0.0', notAnAmountWords, '3.00'));
+    });
+
     testWidgets('a search shows the dishes it finds with their category open, and gives the page back', (tester) async {
       await pumpCosts(tester, CostsHub());
       await open(tester, 'drinks');

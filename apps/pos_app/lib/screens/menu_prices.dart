@@ -6,6 +6,7 @@ import '../money.dart' show cents;
 import 'dish_price_dialog.dart';
 import 'menu_costs.dart';
 import 'menu_editor.dart' show asksPrice, meetsAimWords;
+import 'raise_prices_dialog.dart';
 
 /// Every price on one page (docs/prices-page.md): each dish and size of the menu
 /// with a box that holds what it sells for, so prices are raised down the list in one sitting and not a
@@ -13,8 +14,8 @@ import 'menu_editor.dart' show asksPrice, meetsAimWords;
 /// what a price differs in: the box is never empty, the line beside it says what the price in it would
 /// leave after the size's cost, and where the size is held to a food cost, the price that would meet it.
 /// It is a part of the menu editor and edits the editor's own catalog, so the editor's Save, Check and
-/// History are this page's too. Nothing here fills a price in: it is typed, and kept only once Save is
-/// pressed.
+/// History are this page's too. A price is typed, or every price is raised by a percent where somebody
+/// asks for that ([RaisePricesDialog]); either way it is kept only once Save is pressed.
 
 /// The sizes that have a price to type here, in menu order: every size but those of a dish whose price is
 /// typed each time it is rung.
@@ -74,6 +75,72 @@ class PricesPage extends SizesPage {
 }
 
 class _PricesPageState extends SizesPageState<PricesPage> {
+  /// The prices a raise by a percent put in the boxes, by size, while they stand there: the next raise
+  /// replaces them and no others, and they are what "Take the raise back" takes back.
+  final _raised = <String, String>{};
+
+  @override
+  void didUpdateWidget(PricesPage old) {
+    super.didUpdateWidget(old);
+    // (the menu read again, after a save or Reload, has no raise standing in it)
+    if (!identical(old.catalog, widget.catalog)) _raised.clear();
+  }
+
+  /// Asks for a percent, and writes the raised prices into the menu the page edits: the boxes then say
+  /// them. Reckoned from the price the menu has; a price somebody typed is left as typed ([raisePlan]).
+  Future<void> _raise(List<CostCategory> categories) async {
+    final catalog = widget.catalog;
+    // A raised price that was typed over since is somebody's own, and a size that is gone has none: what is
+    // left stands in its box as the raise put it.
+    _raised.removeWhere((id, price) => catalog.get('variant', id)?['base_price'] != price);
+    final answer = await showDialog<RaiseAnswer>(
+      context: context,
+      builder: (_) => RaisePricesDialog(catalog: catalog, categories: categories, raised: Map.of(_raised)),
+    );
+    // (a menu read again meanwhile is another menu: what was asked of the one before is not done to it)
+    if (answer == null || !mounted || !identical(catalog, widget.catalog)) return;
+    switch (answer) {
+      case RaiseBy(:final percent, :final round, :final category):
+        final plan = raisePlan(
+          catalog,
+          costCategories(catalog),
+          percent: percent,
+          round: round,
+          category: category,
+          raised: _raised,
+        );
+        for (final MapEntry(key: id, value: price) in plan.prices.entries) {
+          catalog.get('variant', id)!['base_price'] = price;
+          if (price == catalog.saved('variant', id)!['base_price']) {
+            _raised.remove(id);
+          } else {
+            _raised[id] = price;
+          }
+        }
+      case RaiseBack():
+        // (what is left in [_raised] still stands in its box as the raise put it: see above)
+        for (final id in _raised.keys) {
+          catalog.get('variant', id)!['base_price'] = catalog.saved('variant', id)!['base_price'];
+        }
+        _raised.clear();
+    }
+    widget.onChanged();
+  }
+
+  @override
+  Widget? underNote(BuildContext context, List<CostCategory> categories) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: TextButton.icon(
+        key: const ValueKey('prices-raise'),
+        onPressed: () => _raise(categories),
+        icon: const Icon(Icons.trending_up),
+        label: const Text('Raise prices by a percent'),
+      ),
+    ),
+  );
+
   @override
   String get keys => 'prices';
 

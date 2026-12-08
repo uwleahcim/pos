@@ -185,7 +185,10 @@ this page is where a feature is described in a breath. Paths are from the top of
 - All the prices on one page (in the menu editor, every dish and size with a box that holds its price, to
   raise prices down the list and save them in one go; each line says what the price in its box leaves
   after the size's cost, and where a food cost is aimed for, the price that would meet it, with a filter
-  for the sizes that are over; nothing fills a price in): `docs/prices-page.md`
+  for the sizes that are over; and every price raised by a percent when a manager asks for it there, for
+  the whole menu or one category, rounded to the cent, to 25 cents, to the dollar or to the cents a price
+  has now: the boxes show the raised prices to look over and type over, a price typed by hand stays, and
+  nothing is kept before Save): `docs/prices-page.md`
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

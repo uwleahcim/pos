@@ -1,7 +1,8 @@
 # All the prices on one page
 
 To raise prices down the whole menu in one sitting, and not a dish at a time. Every dish and every size has
-a line with a box that holds its price. You type the new ones and press Save once.
+a line with a box that holds its price. You type the new ones, or raise them all by a percent and look them
+over, and press Save once.
 
 Since 8 December 2026 (the Toast comparison). It is the page of every cost over again
 (`cost-per-dish.md`, "All the costs on one page"), for the price. **The app only: the hub needs no update
@@ -63,8 +64,8 @@ find the prices to raise:
 - **The filter beside Search lists only the sizes that are over**: "Over your 30%", or "Over the aim". A
   size **stays on the list after you type its price**, so nothing moves under your hands; turn the filter
   off and on and it reads anew. With nothing over it says "No size is over the food cost you aim for."
-- **Nothing fills a price in.** The line says what would meet your number, and you type it or not. No price
-  changes by itself.
+- **Nothing here fills a price in.** The line says what would meet your number, and you type it or not. No
+  price changes by itself.
 
 With nothing aimed for, the page has no flag, no filter and no amber: it is the list of prices with what
 each leaves.
@@ -85,6 +86,59 @@ each leaves.
   what a size leaves goes under its name with the box beside them.
 - **The menu on your website and a printed menu are not changed from here.**
 - On a hub from before it kept costs the page is there too, and says nothing of what a price leaves.
+
+## Every price raised by a percent
+
+Since 8 December 2026. For the day everything goes up: you say the percent and how to round, the boxes of
+the page fill with the raised prices, you look them over and type over any you like, and you press Save.
+**Nothing is raised by itself, and nothing is kept before Save.**
+
+- **Raise prices by a percent** is the button under the note at the top of the page. It opens a box that
+  asks three things.
+  - **Raise by**: the percent, over 0 and up to 100, with two places at the most: "3", "2.5". It only
+    raises. What is no such percent says so in red, and shows nothing.
+  - **Of**: "Every category", or the one category you pick. What the page is searched for or filtered to
+    does not narrow it: the box says what it raises.
+  - **How to round.** Picked like any other choice in the app:
+    - **To the cent**: the price it comes to. $24.95 raised 3% is $25.70.
+    - **To 25¢**: to the nearest 25 cents. $25.70 becomes $25.75.
+    - **To the dollar**: to the nearest dollar. $25.70 becomes $26.00.
+    - **Keep the cents**: to the nearest price that ends as it does now. $24.95 becomes $25.95, and a
+      price of $18.00 stays on whole dollars.
+    A half goes up. **Rounding never takes a price under the one it has**: such a price stays as it is.
+- **The box says what it comes to before you agree**, as you type: "10 of 10 prices go up, like Egg Roll
+  (2), Regular: $4.95 becomes $5.45." Where rounding leaves some as they are, it says how many: "6 stay as
+  they are after rounding." Where it leaves all of them, "No price goes up: rounded, each is the price it
+  has now."
+- **Show the new prices** closes the box and writes the raised prices into the boxes of the page. From
+  there it is the page as you know it: each line has the menu's price and what the new one leaves, the
+  categories say how many prices are new, and the filter for sizes over your food cost reads anew when you
+  turn it on. Type over any price you like.
+- **A raise is always reckoned from the price the menu has.** 3% asked twice is 3%, not 6.09%, and 5% asked
+  after 3% is 5%: the second takes the place of the first. So you can try one percent or one rounding
+  after another and see each.
+- **A price you typed yourself stays as typed.** The raise goes around it, and the box says how many it
+  leaves: "1 you typed yourself stays as typed." A raised price you typed over is yours from then on.
+- **A raise of one category leaves the others as they are**, also where an earlier raise stands in them.
+- **Take the raise back** is in the box while a raise stands in the page: every price still as the raise
+  left it is the menu's again, and what you typed stays.
+- **Save keeps what the boxes hold**, as always, and sends only the sizes whose price changed. Once it is
+  saved, the raised prices are the menu's, and the next raise is reckoned from them. Reload, or leaving
+  without saving, drops the raise with everything else that was not saved.
+- **What is raised and what is not:**
+  - Every size that has a price in the menu, **also a dish or a size that is off sale**: it comes back on
+    sale at a price in step with the rest.
+  - **Not** a dish whose price is typed when it is rung, and **not** a size you added and have not saved:
+    it has no price in the menu to raise.
+  - **Not what an option adds**, and **not a price a menu has of its own for a size** (a lunch price): the
+    line still says that one stays.
+  - **Not the menu on your website, and not a printed menu.**
+- **Nothing in the box moves while you type**: the sentences have their room from the start, for the
+  longest they can come to for your menu.
+- **On a screen too small for all of the box** (a small phone, or large type) the box scrolls, and a bar at
+  its side says there is more: what the raise comes to is at its foot.
+- **The box opens the same each time**: empty, on "Every category" and "To the cent". Nothing of the last
+  time is remembered.
 
 ## A box that holds no amount
 
@@ -113,8 +167,12 @@ dish stood at $2.00 with an empty box, and Save sent that.
 - **What an option adds**, on this page: it is typed on the option group's own page, where a dish can
   charge its own for it.
 - **A price a menu has of its own for a size**, typed here: the line says it and leaves it.
-- **A price filled in for you**, for one size or for all that are over, or rounded to one you would print.
-- **Every price raised by a percent at once.**
+- **A price filled in for you to meet your food cost**, for one size or for all that are over.
+- **Prices lowered by a percent**, or raised by an amount ("50 cents on everything"), or raised for one
+  dish, for several categories picked together, or for the sizes over your food cost alone.
+- **What options add raised by a percent**, or a menu's own prices.
+- **A raise remembered** from one opening of the box to the next, or a list of the raises that were made:
+  the menu's History says each price that changed.
 - **A new price that comes on at a date**, or by the clock.
 - The dishes that sell most first, or the sizes with a new price listed alone.
 - **Printing the list**, or sending it.
@@ -140,6 +198,18 @@ dish stood at $2.00 with an empty box, and Save sent that.
   `staysWords` say the prices menus have of their own, for the box and the page alike.
 - In the editor: `_prices` in `menu_editor/state.dart`, the tile `prices-tile` in `list.dart`, and the page
   in the place of the lists in `view.dart`, as the page of every cost is.
+- **Every price raised by a percent** is `lib/screens/raise_prices_dialog.dart`: `raisedPrice` (one price),
+  `raiseTyped` (the percent), `raisePlan` (what a raise does to the menu: the price of each size it
+  touches, and how many go up, stay, or were typed), `raiseSays` with `longestRaiseSays` (the box's
+  sentence and the room for it), and `RaisePricesDialog`, which only asks: it closes with `RaiseBy` or
+  `RaiseBack` and changes nothing. The page (`_raise` in `menu_prices.dart`) writes the plan into the
+  catalog and remembers in `_raised` which prices a raise put there, so the next raise replaces those and
+  leaves what was typed; a catalog read again forgets them. `nearest` (`lib/money.dart`) is the rounding.
+- **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
+  the note at the top of its list; the page of every cost has nothing there.
+- **A `CostRow` follows an amount put into its row from outside the box** (`_has`): its box then says that
+  amount, whatever it held, also what was no amount, and that amount is what the row goes back to where
+  nobody says what the menu has. Any other rebuild leaves the box as it is.
 - The boxes of a dish's page and an option group's page are `_MoneyBox`
   (`lib/screens/menu_editor/money_box.dart`), built by `_price`, `_cost` and `_optionCost`. The box writes
   its row itself and is told `saved`, the row as the menu had it, as `CostRow` is.
@@ -154,6 +224,14 @@ new size; a long menu; that no option is listed or searched for; the food cost a
 filter; that nothing moves while a price is typed, on seven screens; and the page on four phones and a
 tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that
 holds no amount leaves the cost the menu has, also in a line that was built anew.
+`apps/pos_app/test/raise_prices_test.dart`: what a raise comes to for one price, each way of rounding; the
+percent that is one; what a raise does to a menu, one category or all; what the box says; the button; that
+nothing is sent before Save and only raised sizes after; a price typed before and after a raise; a box on
+screen that follows the raise; a raise after a raise; the raise taken back; Cancel and Enter; after a save
+and after Reload; that Search and the filter do not narrow it; a menu's own price; a menu read again while
+the box is open; the bar of a box that scrolls; and that nothing in the box moves while it is typed in, on
+seven screens. `costs_page_test.dart` holds the row by itself: its box follows an amount put into its row,
+and is left as it is by any other rebuild.
 `apps/pos_app/test/money_box_test.dart`: the four boxes of a dish's page and an option group's page, each
 left holding what is no amount: a price emptied a key at a time, what is no price after a price was typed,
 after a save, a size that is new, a cost, and what an option adds and costs; a dish or a group left and
