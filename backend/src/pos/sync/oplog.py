@@ -422,6 +422,34 @@ def is_delivery(fields: Mapping[str, Any]) -> bool:
     return is_to_go(fields) and fields.get("handover") == "delivery"
 
 
+def in_words(fields: Mapping[str, Any], name: str) -> str:
+    """What an order with these fields says under `name`, where that is words; "" where it is anything else
+    or nothing. For what an order is called by on paper and on the kitchen's screens (`pos.printing`): its
+    server, its customer, its channel, the address it goes to.
+
+    Two things are no words to print. A screen clears a customer's name or number with null, and that is
+    not somebody called "None". And a log from before the door (`pos.api.door`) may hold a list or a yes
+    where a name belongs (docs/operations.md, "A log from before the door"); the order's own answer leaves
+    such a field out (`pos.api.old_logs`), and a paper says nothing of it either. What the hub decides by
+    (`is_to_go`, `is_delivery`, `is_tab`) still goes by what the log holds."""
+    value = fields.get(name)
+    return value if isinstance(value, str) else ""
+
+
+def whole_number(fields: Mapping[str, Any], name: str) -> int | None:
+    """What an order with these fields says under `name`, where that is a whole number; none where it is
+    anything else. Yes and no are no numbers, though Python counts with them: an order is never "#True"."""
+    value = fields.get(name)
+    return value if type(value) is int else None
+
+
+def table_in_words(fields: Mapping[str, Any]) -> str:
+    """The table an order with these fields is at, as a paper and a kitchen's screen call it: the words a
+    screen sent, or the number an older screen did. "" at no table, and for anything else under `table`."""
+    value = fields.get("table")
+    return str(value) if value and type(value) in (str, int) else ""
+
+
 @dataclass
 class OrderState:
     order_id: str
@@ -455,7 +483,7 @@ class OrderState:
     @property
     def tab_name(self) -> str:
         """The name on the tab while this check is one, in one line; empty for any other check."""
-        return " ".join(str(self.fields.get("customer_name") or "").split()) if self.is_tab else ""
+        return " ".join(in_words(self.fields, "customer_name").split()) if self.is_tab else ""
 
     def ordered_lines(self) -> list[Line]:
         """The lines as the check shows them: by rank (the order they were added, until a drag moves one)."""

@@ -29,7 +29,7 @@ carrying a party's number.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import timedelta
 from types import NoneType
 from typing import Any
@@ -1137,3 +1137,113 @@ def test_a_service_goes_on_with_an_order_whose_log_holds_what_nobody_can_read(de
         if kind == "void_line":  # while it is open: the bill, and a delivery's pack sheet
             assert c.post(f"/orders/{o}/bill", json={}).status_code == 202
             assert c.post(f"/orders/{o}/pack-sheet", json={}).status_code == (202 if delivery else 409)
+
+
+UNREADABLE: tuple[tuple[Any, str], ...] = (
+    (None, "none"),
+    (True, "true"),
+    (77177, "77177"),
+    (2.71717, "2.71717"),
+    (["zqv"], "zqv"),
+    ({"zqk": 1}, "zqk"),
+    ("zqw", "zqw"),
+)
+"""A value of each kind JSON has, and the letters to look for on a paper to know it got onto one: each
+written out in letters or digits that nothing of these orders says of itself."""
+
+CALLED_BY = {
+    "a table": [{"table": "12", "guests": 2, "server": "Amy"}],
+    "a delivery": [{"server": "Amy"}, {**TO_GO, "promised_at": None, "for_later": False}],
+    "a tab": [{"tab": True, "customer_name": "Ana", "server": "Amy"}],
+    "catering": [{"server": "Amy"}, {**FOR_TOMORROW, "promised_at": None, "for_later": False}],
+}
+"""The four orders a paper calls differently, each made now so that its tickets print when it is sent."""
+
+PAPERS = {
+    "a table": {"bill", "ticket"},
+    "a delivery": {"bill", "ticket", "pack", "labels"},
+    "a tab": {"bill", "ticket"},
+    "catering": {"bill", "ticket", "pack", "labels"},
+}
+
+
+def said_on(step: Mapping[str, Any]) -> Iterator[str]:
+    """Every word a step of a paper prints, with those of the steps it holds."""
+    yield from (step[key] for key in ("text", "left", "right", "data") if isinstance(step.get(key), str))
+    for inner in (*step.get("steps", ()), *(each for cell in step.get("cells", ()) for each in cell["steps"])):
+        yield from said_on(inner)
+
+
+def words_in(value: Any) -> Iterator[str]:
+    """Every string in an answer, at any depth."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        yield from (word for each in value.values() for word in words_in(each))
+    elif isinstance(value, list):
+        yield from (word for each in value for word in words_in(each))
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("form", sorted(CALLED_BY))
+def test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words(form: str):
+    """Each field of an order holds, in an order of its own, each value that is not of its kind
+    (`FIELD_KINDS`), and null even where a screen may clear the field that way: a name cleared is nobody
+    called None. The order is sent to the kitchen, and its bill, its pack sheet and its labels are printed.
+    No paper says the value, in its name in the print log or on itself, and neither does a ticket of the
+    kitchen's screen or the pass."""
+    log = OpStore(physical=lambda: NOW)
+    looked_for: dict[str, tuple[str, str]] = {}
+    for name, kinds in sorted(FIELD_KINDS.items()):
+        for value, letters in UNREADABLE:
+            if value is not None and type(value) in kinds:
+                continue  # of its kind: a paper may well say it
+            o = f"w{len(looked_for)}"
+            first, *more = CALLED_BY[form]
+            log.append(
+                [
+                    op(o, 0, "create", **first),
+                    *(Op(f"{o}-s{n}", o, HLC(T0, 1 + n, "a"), "a", "set_field", each) for n, each in enumerate(more)),
+                    op(o, 1, "add_line", line_id="L1", item="Tea", priced=WOK_TEA, seat=1, note="cold"),
+                    op(o, 2, "set_field", **{name: value}),
+                ]
+            )
+            looked_for[o] = (letters, f"{name} = {value!r}")
+    printers = [Printer("wok", "10.0.0.9", id="wok"), Printer("takeout", "10.0.0.10", id="bag")]
+    c = client(store=log, printing=PrintService(printers, direct=False))
+    head = office(c)
+    for o in looked_for:
+        sent = c.post(f"/orders/{o}/ops", json=[payload(f"{o}-f", "fire", 20, o, course="*")])
+        assert sent.status_code == 202, f"{looked_for[o][1]}: {sent.text}"
+        for path, body in (
+            (f"/orders/{o}/bill", {}),
+            (f"/orders/{o}/pack-sheet", {}),
+            (f"/orders/{o}/bag-labels", {"bags": 2}),
+        ):
+            went = c.post(path, json=body, headers=head)
+            nothing = went.status_code == 409 and went.json()["detail"]["error"] in NO_PAPER
+            assert went.status_code == 202 or nothing, f"POST {path} with {looked_for[o][1]}: {went.text}"
+    sorts, before = set(), None
+    while True:
+        page = c.get("/print/log", params={"limit": 200, **({"before": before} if before else {})}, headers=head).json()
+        for entry in page["prints"]:
+            letters, case = looked_for[entry["order_id"]]
+            paper = c.get("/print/log/paper", params={"job": entry["job_id"]}, headers=head).json()
+            on_paper = (word for steps in paper["pages"] for step in steps for word in said_on(step))
+            said = [entry["title"], entry["head"], *on_paper]
+            found = [word for word in said if letters in word.lower()]
+            assert not found, f"a {entry['sort']} of {form} with {case}: {said}"
+            sorts.add(entry["sort"])
+        before = page["next"]
+        if before is None:
+            break
+    assert sorts >= PAPERS[form]  # (and a table's pack sheet, where what it holds for a kind makes it leave in a bag)
+    listed = 0
+    for path in ("/kitchen/screen?stations=wok", "/kitchen/pass"):
+        for ticket in c.get(path, headers=head).json()["tickets"]:
+            letters, case = looked_for[ticket["order_id"]]
+            said = list(words_in({key: value for key, value in ticket.items() if key != "lines"}))
+            found = [word for word in said if letters in word.lower()]
+            assert not found, f"{path} of {form} with {case}: {said}"
+            listed += 1
+    assert listed > len(looked_for)  # nearly every one of them is on both

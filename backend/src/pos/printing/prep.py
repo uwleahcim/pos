@@ -24,7 +24,7 @@ from typing import Any
 
 from .. import localtime
 from ..orders.ahead import HANDOVERS, is_ahead
-from ..sync.oplog import Line, OrderState, promised_ms
+from ..sync.oplog import Line, OrderState, in_words, promised_ms, whole_number
 from .day import long_day
 from .escpos import Builder
 from .ticket import builder
@@ -39,8 +39,7 @@ def _text(value: Any) -> str:
 def _number(state: OrderState) -> int | None:
     """The order's number of the day: a whole number, or none, whatever a log from before the door holds
     under it (the list is sorted by it, and words do not sort among numbers)."""
-    number = state.fields.get("order_no")
-    return number if type(number) is int else None
+    return whole_number(state.fields, "order_no")
 
 
 def _cooked(line: Line, takeout: str | None) -> list[Mapping[str, Any]]:
@@ -99,8 +98,8 @@ def prep_list(
             {
                 "order_id": state.order_id,
                 "order_no": _number(state),
-                "customer_name": _text(fields.get("customer_name")),
-                "channel": _text(fields.get("channel")),
+                "customer_name": _text(in_words(fields, "customer_name")),
+                "channel": _text(in_words(fields, "channel")),
                 "promised_ms": promised,
                 "guests": guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else None,
                 "handover": fields.get("handover") if fields.get("handover") in HANDOVERS else None,

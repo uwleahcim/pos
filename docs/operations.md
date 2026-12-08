@@ -393,19 +393,47 @@ declared. And each of the 4,042 logs was made a catering order for the next day,
 one hub, and that day's prep list printed and read back from the log: 16 printed, and the hub of the
 logs that void an order answered 409 `nothing_to_prep`, no dish being on an order ahead there.
 
-Nothing in the hub had to change. One thing was found and left as it is: 12 of the 7,644 bills are called
+Nothing in the hub had to change for the answers. One thing was found: 12 of the 7,644 bills were called
 "Table True", "Table ['x']" or "Table {'a': 1}" in the print log. They are the bills of logs whose table
-is no words. The name is words, as declared, so no answer is wrong; it is the same thing the layouts'
-page showed for a ticket before it was put right (above). A bill and a ticket read the order's fields as
-the log holds them (`pos.printing.bill`, `pos.printing.service`), where the order's own answer reads each
-by its kind (`pos.api.old_logs.field`), and the printing may not import `pos.api`
-([module map](module-map.md)). Reading by kind there means moving that reading below both.
+is no words. The name is words, as declared, so no answer was wrong; it is the same thing the layouts'
+page showed for a ticket before it was put right (above).
 
 `test_old_logs.py` holds the papers
 (`test_the_papers_of_an_order_print_and_read_back_as_declared_whatever_its_log_holds`): every case of a
 kind in one hub, once as a table's check and once as a delivery, the table's bill, the delivery's pack
 sheet and labels, a refusal only in the hub's three words for it, and every print read back with its
 paper.
+
+### What a paper calls an order by
+
+A bill, a ticket, a pack sheet, a label and a ticket of the kitchen's screens each said the order's table,
+server, customer and the rest as the log holds them, written out: `str(fields.get("table") or "")`. The
+order's own answer reads each field by its kind (`pos.api.old_logs.field`), and the printing may not
+import `pos.api` ([module map](module-map.md)). So the reading a paper needs stands beside the log, with
+the other readers of an order's fields (`pos.sync.oplog`): `in_words` gives a field where it is words and
+"" otherwise, `whole_number` a whole number or none (and `true` is no number), `table_in_words` the
+table as a screen's word or an older screen's number. Wherever `pos.printing` puts one of those fields
+into words, on paper or on a kitchen's screen, it reads it through one of the three. What it reads
+another way (the time an order is promised for, its note, the guests of an event) already said nothing
+where it could not be read.
+
+Measured before and after, with each field of an order holding each kind of value that is not its own,
+and null, in an order of its own: 812 orders, as a table's check, a delivery, a bar tab and a catering
+order, each sent to the kitchen and printed as a bill, a pack sheet and labels, 3,062 prints. 132 of the
+orders showed the value on at least one paper or on the kitchen's screen, for ten fields: the table, the
+server, the customer's name and number, the channel, the kind of order, the order's number, the guests,
+the address and the delivery's note. "Order #True", "Server ['zqv']", "Table 2.71717". Now none does.
+
+One of those is not only an old log's. A screen may clear a customer's name with null, and the door
+takes it (`customer_name: str | None`). A ticket and a pack sheet of a to-go order then called the
+customer "NONE", and the print log named them "#7 None". The app in this repository clears a name that
+way only on a table's check (`lib/screens/order/customer.dart`, read in the code), where no paper says
+the name, so no way was found to print it from today's app. A paper now says no name.
+
+A dish's note is still printed whatever it is, as said above: that is a line's and not the order's.
+
+`test_old_logs.py` holds it (`test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words`):
+the same 812 orders, every paper of each read back from the print log, and both kitchen calls.
 
 ## Changing what a kind carries
 
@@ -462,11 +490,11 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **A paper says an order's fields as the log holds them.** Every call that answers a screen from an
-  order is declared and fitted, as above, and so are the calls that put it on paper. What is printed on
-  the paper is not read by kind: a bill for a table that is no words is called "Table True" in the print
-  log ("The papers of an order"), and the paper tickets read an order number with the test the kitchen's
-  screens used, which takes `true` for a number (`pos.printing.service`).
+- **The hub decides by what the log holds.** Every call that answers a screen from an order is declared
+  and fitted, as above, and a paper calls an order only by what can be read ("What a paper calls an order
+  by"). Whether an order leaves in a bag, is a delivery or is a tab is still read off the log as it
+  stands (`is_to_go`, `is_delivery`, `is_tab` in `pos.sync.oplog`): a check whose kind of order is `true`
+  leaves in a bag as far as the hub goes, and its ticket says no kind.
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

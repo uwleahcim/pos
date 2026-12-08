@@ -58,7 +58,7 @@ from ..orders.coursed import is_coursed
 from ..orders.seated import says_seat
 from ..restaurant import Restaurant
 from ..sync.hlc import wall_clock_ms
-from ..sync.oplog import Line, Op, OrderState, is_delivery, replay
+from ..sync.oplog import Line, Op, OrderState, in_words, is_delivery, replay, table_in_words, whole_number
 from .bill import Bill
 from .day import DayPaper, render_day
 from .escpos import find_font
@@ -70,7 +70,7 @@ from .log import DAY_MS, KEEP_DAYS, Event, Print, PrintLog
 from .pack import PackSheet
 from .prep import PrepPaper, render_prep
 from .script import Script, carried, pages, play, reprinted
-from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, bag_tickets, builder
+from .ticket import AUTO, DIALECTS, EACH, ONE, SCRIPT, Money, Ticket, TicketLine, bag_tickets, builder, kind_in_words
 
 log = logging.getLogger(__name__)
 
@@ -241,18 +241,18 @@ def table_changes(before: OrderState, after: OrderState, now_ms: int) -> list[tu
     ticket, by the table they were sent for: the check moved to another table, or dishes came onto it from a
     check at another table. Only dishes sent in the last `MOVED_SLIP_MS`; nothing for a check that is not open
     or has no table."""
-    table = after.fields.get("table")
-    if after.status != "open" or table in (None, ""):
+    table = table_in_words(after.fields)
+    if after.status != "open" or not table:
         return []
     out: dict[str, list[Line]] = {}
-    was = before.fields.get("table")
+    was = table_in_words(before.fields)
     for line in _still_cooking(after, now_ms):
         if line.line_id in before.lines:
             sent_for = was  # on the check before: its ticket names the table the check stood at
         else:
-            sent_for = (line.moved_from or {}).get("table") if line.arrived_sent else None
-        if sent_for not in (None, "") and str(sent_for) != str(table):
-            out.setdefault(str(sent_for), []).append(line)
+            sent_for = table_in_words(line.moved_from or {}) if line.arrived_sent else ""
+        if sent_for and sent_for != table:
+            out.setdefault(sent_for, []).append(line)
     return list(out.items())
 
 
@@ -260,7 +260,7 @@ def tab_changes(before: OrderState, after: OrderState, now_ms: int) -> list[tupl
     """The same for a bar tab that sat down: the drinks and dishes sent in the last `MOVED_SLIP_MS` whose
     tickets are headed with the name on a tab and that now go to a table, by that name. The tab was given a
     table, or its dishes went onto a table's check. Nothing for a check that is not open or has no table."""
-    if after.status != "open" or after.fields.get("table") in (None, ""):
+    if after.status != "open" or not table_in_words(after.fields):
         return []
     out: dict[str, list[Line]] = {}
     for line in _still_cooking(after, now_ms):
@@ -381,7 +381,7 @@ def allergy_lines(state: OrderState, names: Mapping[str, str]) -> tuple[str, ...
     """The allergies told on the order, one a line, the whole table's first ("Table: Peanuts", "Seat 2:
     Sesame"; "Tab:" on a bar tab, "Order:" on any other order with no table). A to-go order has bags where a
     table has seats (`pos.orders.bags`): "Bag 2: Sesame"."""
-    whole = "Table" if state.fields.get("table") else "Tab" if state.is_tab else "Order"
+    whole = "Table" if table_in_words(state.fields) else "Tab" if state.is_tab else "Order"
     part = "Bag" if is_to_go(state) else "Seat"
     return tuple(
         f"{f'{part} {told["seat"]}' if told.get('seat') else whole}: {allergy_words(told, names)}"
@@ -504,17 +504,17 @@ def ticket_for(
         kind=kind,
         order_id=state.order_id,
         ticket_no=ticket_no,
-        table=str(fields.get("table", "")),
+        table=table_in_words(fields),
         lines=tuple(lines),
-        server=str(fields.get("server", "")),
+        server=in_words(fields, "server"),
         # an order that is brought to the customer says so on every station's ticket: it is packed to travel
-        order_type="delivery" if is_delivery(fields) else str(fields.get("order_type", "dine in")),
-        guests=fields.get("guests"),
+        order_type="delivery" if is_delivery(fields) else kind_in_words(fields),
+        guests=whole_number(fields, "guests"),
         course=course,
         late=late,
-        order_no=fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
-        customer=str(fields.get("customer_name", "")),
-        channel=str(fields.get("channel", "")),
+        order_no=whole_number(fields, "order_no"),
+        customer=in_words(fields, "customer_name"),
+        channel=in_words(fields, "channel"),
         promised=_local(fields.get("promised_at")),
         allergies=allergy_lines(state, names),
         was_at=was_at,
@@ -524,9 +524,9 @@ def ticket_for(
         store=online_store(state)[0],
         test=online_store(state)[1],
         bags=bags_on_paper(state, [*(voided or ()), *sent]),
-        address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
-        phone=" ".join(str(fields.get("phone") or "").split()),
-        delivery_note=" ".join(str(fields.get("event_note") or "").split()) if is_delivery(fields) else "",
+        address=" ".join(in_words(fields, "address").split()) if is_delivery(fields) else "",
+        phone=" ".join(in_words(fields, "phone").split()),
+        delivery_note=" ".join(in_words(fields, "event_note").split()) if is_delivery(fields) else "",
     )
 
 
@@ -1189,15 +1189,15 @@ class PrintService:
             lines=tuple(_ticket_lines(sent, reads, void=False, allergies=by_seat)),
             unsent=tuple(_ticket_lines(unsent, reads, void=False, allergies=by_seat)),
             count=sum(line.qty for line in lines),
-            order_no=fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
-            customer=str(fields.get("customer_name", "")),
-            phone=" ".join(str(fields.get("phone") or "").split()),
-            channel=str(fields.get("channel", "")),
+            order_no=whole_number(fields, "order_no"),
+            customer=in_words(fields, "customer_name"),
+            phone=" ".join(in_words(fields, "phone").split()),
+            channel=in_words(fields, "channel"),
             promised=_local(fields.get("promised_at")),
             guests=guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else None,
-            handover=str(fields.get("handover") or ""),
-            address=" ".join(str(fields.get("address") or "").split()),
-            note=" ".join(str(fields.get("event_note") or "").split()),
+            handover=in_words(fields, "handover"),
+            address=" ".join(in_words(fields, "address").split()),
+            note=" ".join(in_words(fields, "event_note").split()),
             said=order_note(state),
             allergies=allergy_lines(state, names),
             money=self.money(state),
@@ -1236,14 +1236,14 @@ class PrintService:
         return BagLabels(
             order_id=state.order_id,
             bags=bags,
-            order_no=fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
-            customer=" ".join(str(fields.get("customer_name") or "").split()),
+            order_no=whole_number(fields, "order_no"),
+            customer=" ".join(in_words(fields, "customer_name").split()),
             delivery=is_delivery(fields),
             promised=_local(fields.get("promised_at")),
             at=self._at(),
             names=tuple(sorted(bag_names(fields).items())) if each else (),
-            address=" ".join(str(fields.get("address") or "").split()) if is_delivery(fields) else "",
-            phone=" ".join(str(fields.get("phone") or "").split()),
+            address=" ".join(in_words(fields, "address").split()) if is_delivery(fields) else "",
+            phone=" ".join(in_words(fields, "phone").split()),
             total=total,
             subtotal=subtotal,
         )
