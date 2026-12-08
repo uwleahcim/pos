@@ -65,6 +65,8 @@ and the calls go as they always did.
 
 ## How it works
 
+- What the calls under `/screens` answer is written down as types (`backend/src/pos/api/answers/screens.py`),
+  and every test that reads one holds it to them (`answers.md`).
 - A screen's key is a token like the staff's (`pos.identity.tokens`): the screen's id and name, signed with a
   key made from the hub's secret for this alone (`pos.keys.signing_key`, purpose `screens`;
   `docs/security.md`, "Keys"). Every hub of the location and the cloud take the same keys, since they share

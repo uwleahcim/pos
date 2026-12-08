@@ -21,6 +21,9 @@ from starlette.types import Receive, Scope, Send
 
 from ..devices import DevicesSeen
 from ..messaging import LogMessenger, Messenger
+from .answers import gives
+from .answers.screens import DevicesHeard
+from .answers.system import Health, TextsSent
 from .auth import a_manager
 from .feed import ChangeFeed
 
@@ -74,7 +77,7 @@ def add_system(app: FastAPI) -> None:
     """`GET /health`, `/live`, `/devices` and `/messages`."""
     hub: Needs = app.state
 
-    @app.get("/health")
+    @app.get("/health", responses=gives(Health))
     def health() -> dict[str, Any]:
         """`role` is primary (takes orders), replica (reads only, a standby hub) or memory (no database);
         `screens` counts the terminals holding the change feed open (`/live`) on this process; `schema`,
@@ -116,7 +119,7 @@ def add_system(app: FastAPI) -> None:
         }
         return Live(hub.feed, hello)
 
-    @app.get("/devices")
+    @app.get("/devices", responses=gives(DevicesHeard))
     def read_devices() -> dict[str, Any]:
         """The screens this hub hears from (every running app asks it for desk-phone answers; a sign-in counts
         too), by name with when each was last heard, for a manager to pick a screen from."""
@@ -124,7 +127,7 @@ def add_system(app: FastAPI) -> None:
         return {"devices": devices.listed()}
 
     # Counter mode and takeout: the texts that went out -----------------------------------------------------
-    @app.get("/messages", dependencies=[Depends(a_manager)])
+    @app.get("/messages", dependencies=[Depends(a_manager)], responses=gives(TextsSent))
     def read_messages(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
         """The texts this backend sent (or would have: the log messenger keeps them), newest first. They name
         customers and their numbers: a manager's session reads them, and nobody else's."""

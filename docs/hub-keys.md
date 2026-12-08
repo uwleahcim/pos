@@ -200,6 +200,12 @@ in `shipday.md`.
 The code is `backend/src/pos/keys.py` (what is kept and how) and `backend/src/pos/api/keys.py` (the calls,
 and putting a key to work without a restart); the page is `apps/pos_app/lib/screens/hub_keys_screen.dart`.
 
+What the calls answer is written down as types (`backend/src/pos/api/answers/keys.py`: `HubKeysNow`, and
+the page with what a try or a new account adds to it), and every test that reads one holds it to them
+(`answers.md`). The last text that failed is named by its order's number as the order's own answer says
+it: a log from before the door may hold anything for the number, and what is no whole number is none
+(`operations.md`, "The text that failed, on Keys and connections").
+
 ## An older hub, an older app
 
 A hub from before this has no such calls: the row under Location says "This hub is older than keys typed in

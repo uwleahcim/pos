@@ -44,6 +44,8 @@ from ..identity.staff_list import Actor, Refused, StaffList
 from ..identity.tags import TagStore
 from ..identity.tokens import Grant
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.staff import StaffAdded, StaffListNow
 from .auth import a_manager
 
 if TYPE_CHECKING:
@@ -197,12 +199,12 @@ def add_staff_list(app: FastAPI) -> None:
         hub.feed.changed("settings")  # the screens that list the staff read them again
         return made
 
-    @app.get("/hub/staff")
+    @app.get("/hub/staff", responses=gives(StaffListNow))
     def read_staff_list(grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Everybody on the staff, and what the person asking may do to each. Never a PIN."""
         return said(grant)
 
-    @app.post("/hub/staff")
+    @app.post("/hub/staff", responses=gives(StaffAdded))
     def add_person(body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody new on the staff, who signs in with that PIN at once."""
         boxes = typed(body)
@@ -210,7 +212,7 @@ def add_staff_list(app: FastAPI) -> None:
         made = changed(lambda: staff.add(boxes["name"] or "", boxes["role"] or "", boxes["pin"] or "", by=actor(grant)))
         return said(grant, added=made.staff_id)
 
-    @app.put("/hub/staff/{staff_id}")
+    @app.put("/hub/staff/{staff_id}", responses=gives(StaffListNow))
     def change_person(staff_id: str, body: PersonIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A name, a role or a PIN changed, each only when it is given: in force at once."""
         boxes = typed(body)
@@ -218,7 +220,7 @@ def add_staff_list(app: FastAPI) -> None:
         changed(lambda: staff.change(staff_id, **boxes, by=actor(grant)))
         return said(grant)
 
-    @app.delete("/hub/staff/{staff_id}")
+    @app.delete("/hub/staff/{staff_id}", responses=gives(StaffListNow))
     def remove_person(staff_id: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Somebody left: they sign in no more, and their tag and face are forgotten."""
         staff: StaffList = hub.staff_list

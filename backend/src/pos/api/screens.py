@@ -68,6 +68,8 @@ from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, Scr
 from ..identity.tokens import Grant
 from ..settings import SettingStore, clean_screens
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.screens import ScreenEnrolled, ScreenRow, ScreensNow, ScreensRuleKept, ScreenStanding, TlsNow
 from .auth import a_manager
 from .settings import write_setting
 
@@ -314,7 +316,7 @@ def add_screens(app: FastAPI) -> None:
     `/screens/me`."""
     hub: Needs = app.state
 
-    @app.post("/screens/enroll")
+    @app.post("/screens/enroll", responses=gives(ScreenEnrolled))
     def enroll_screen(body: EnrollIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A key for this screen, in return for a manager's session (the PIN was typed on this screen). The
         answer carries the `token` the screen sends with every call from now on (`x-pos-screen`), the
@@ -333,7 +335,7 @@ def add_screens(app: FastAPI) -> None:
         tls = getattr(hub, "tls", None)
         return {**row.listed(), "token": token, "expires": made.expires, "kept": keys.kept, "tls": tls}
 
-    @app.get("/screens", dependencies=[Depends(a_manager)])
+    @app.get("/screens", dependencies=[Depends(a_manager)], responses=gives(ScreensNow))
     def read_screens() -> dict[str, Any]:
         """The screens that were enrolled, the live ones first, each with `this` where it is the screen
         asking; `unenrolled`, the names the hub hears from without a key; `enrolled_only`, the rule; and
@@ -356,7 +358,7 @@ def add_screens(app: FastAPI) -> None:
             "unenrolled": heard,
         }
 
-    @app.post("/screens/{screen_id}/revoke")
+    @app.post("/screens/{screen_id}/revoke", responses=gives(ScreenRow))
     def revoke_screen(screen_id: str, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Takes a screen's key back: that screen is turned away from its next call on, rule or no rule. 404
         `unknown_screen` for an id that is on no line; 409 `this_screen` for the screen asking (enroll it
@@ -378,14 +380,14 @@ def add_screens(app: FastAPI) -> None:
         log.info("screen %s (%s) revoked by %s", screen_id, row.name, grant.name)
         return row.listed()
 
-    @app.get("/screens/rule", dependencies=[Depends(a_manager)])
+    @app.get("/screens/rule", dependencies=[Depends(a_manager)], responses=gives(ScreensRuleKept))
     def read_rule() -> dict[str, Any]:
         """The rules: `enrolled_only`, whether a call from a screen without a key is turned away, and
         `encrypted_only`, whether a screen's call in plain http is."""
         settings: SettingStore = hub.settings
         return settings.get("screens")
 
-    @app.put("/screens/rule")
+    @app.put("/screens/rule", responses=gives(ScreensRuleKept))
     def write_rule(request: Request, body: RuleIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """A manager turns a rule on or off; what the body leaves out stays as it is. `enrolled_only` on only
         from a screen that is enrolled itself, or from the terminal (409 `this_screen_first` otherwise);
@@ -421,7 +423,7 @@ def add_screens(app: FastAPI) -> None:
         )
         return saved
 
-    @app.get("/screens/tls")
+    @app.get("/screens/tls", responses=gives(TlsNow))
     def read_tls() -> dict[str, Any]:
         """The location's authority, which a screen trusts from then on, its `fingerprint`, the https `port`,
         the `names` the hub's certificate is good for and when it `expires` (docs/tls.md). 404 `no_tls` from a
@@ -431,7 +433,7 @@ def add_screens(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "no_tls", "message": "This hub serves no https."})
         return tls
 
-    @app.get("/screens/me")
+    @app.get("/screens/me", responses=gives(ScreenStanding))
     def read_me(request: Request) -> dict[str, Any]:
         """What the hub makes of this screen's key: `enrolled`, and the `screen_id`, `name` and `expires` of
         a good one, with `listed`, whether this hub has the screen on its list (where it does not, the key is

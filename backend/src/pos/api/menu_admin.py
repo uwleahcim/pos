@@ -25,6 +25,9 @@ from ..menu import admin
 from ..menu.defs import Definitions, ReadOnlyError, StaleMenu
 from ..menu.service import MenuService
 from ..menu.sheet import export_workbook, import_workbook
+from .answers import gives
+from .answers.menu_editor import MenuAudit, MenuRead, MenuSaved, WorkbookRead
+from .answers.staff import BackOfficeSession
 from .auth import address_of, holder, powers_of
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -139,7 +142,7 @@ def add_menu_admin(app: FastAPI) -> None:
             ) from err
         return {**saved, **checked}
 
-    @app.post("/admin/session")
+    @app.post("/admin/session", responses=gives(BackOfficeSession))
     def start_session(body: SessionIn, request: Request) -> dict[str, Any]:
         """A PIN for a token the back office sends with each call. Lasts an hour. A manager's or an owner's
         always; anyone else's when their role holds `power` at this location (`GET /settings/powers`), or,
@@ -166,14 +169,14 @@ def add_menu_admin(app: FastAPI) -> None:
             "powers": held(powers, grant.role),
         }
 
-    @app.get("/admin/menu", dependencies=[Depends(holder("menu"))])
+    @app.get("/admin/menu", dependencies=[Depends(holder("menu"))], responses=gives(MenuRead))
     def read_catalog() -> dict[str, Any]:
         """Every definition by kind, the revision to send back with a save, and what `menu check` finds."""
         menu: MenuService = hub.menu
         menu.refresh(force=True)
         return {"revision": menu.revision, "catalog": admin.catalog(menu.defs), **_checked(menu.defs)}
 
-    @app.post("/admin/menu/changes")
+    @app.post("/admin/menu/changes", responses=gives(MenuSaved))
     def change_menu(grant: Annotated[Grant, Depends(holder("menu"))], body: ChangesIn) -> dict[str, Any]:
         """Apply a list of changes. `dry_run` reports what `menu check` would say without saving."""
         menu: MenuService = hub.menu
@@ -188,7 +191,7 @@ def add_menu_admin(app: FastAPI) -> None:
             return {"revision": menu.revision, "dry_run": True, **_checked(new)}
         return save(menu, new, grant, body.revision)
 
-    @app.get("/admin/menu/audit", dependencies=[Depends(holder("menu"))])
+    @app.get("/admin/menu/audit", dependencies=[Depends(holder("menu"))], responses=gives(MenuAudit))
     def read_audit(limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
         """Who changed what, newest first, with each row before and after."""
         menu: MenuService = hub.menu
@@ -210,7 +213,7 @@ def add_menu_admin(app: FastAPI) -> None:
             },
         )
 
-    @app.post("/admin/menu/workbook")
+    @app.post("/admin/menu/workbook", responses=gives(WorkbookRead))
     async def upload_workbook(
         request: Request,
         grant: Annotated[Grant, Depends(holder("menu"))],

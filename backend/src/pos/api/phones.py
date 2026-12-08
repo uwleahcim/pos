@@ -26,6 +26,7 @@ from ..push.relay import PushRelay
 from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
+from .answers.push import PushRegistered, PushRemoved, PushStatus, PushTried
 from .answers.settings import DeskPhonesKept
 from .auth import a_manager
 from .settings import write_setting
@@ -141,7 +142,7 @@ def add_phones(app: FastAPI) -> None:
         return pbx.tracker.state(call_id)
 
     # Push relay: the screens register their tokens, the hub wakes them (docs/push-relay.md) ----------------------
-    @app.put("/push/devices")
+    @app.put("/push/devices", responses=gives(PushRegistered))
     def register_push(body: PushDeviceIn) -> dict[str, Any]:
         """A screen registers a push token, on every start and whenever it changes: `kind` is `voip` for the
         phone in the app (with the `extension` it registers as, which the hub marks on the PBX so the dial
@@ -167,7 +168,7 @@ def add_phones(app: FastAPI) -> None:
             "env": saved.env,
         }
 
-    @app.delete("/push/devices/{token}")
+    @app.delete("/push/devices/{token}", responses=gives(PushRemoved))
     def unregister_push(token: str) -> dict[str, Any]:
         """The phone was turned off in the app, or signed out: no more pushes to this token."""
         registry: PushDevices = hub.push_devices
@@ -178,7 +179,7 @@ def add_phones(app: FastAPI) -> None:
         hub.relay.marks_changed()
         return {"ok": True, "removed": removed}
 
-    @app.get("/push/status")
+    @app.get("/push/status", responses=gives(PushStatus))
     def read_push_status() -> dict[str, Any]:
         """The hub's push relay: whether an Apple key is on it, what went out, the tokens registered (shortened),
         the extensions marked on the PBX (and any trouble marking them), and when the PBX's hook last spoke."""
@@ -186,7 +187,7 @@ def add_phones(app: FastAPI) -> None:
         registry: PushDevices = hub.push_devices
         return {**relay.status(), "list": registry.listed()}
 
-    @app.post("/push/test")
+    @app.post("/push/test", responses=gives(PushTried))
     async def test_push(body: PushTestIn) -> dict[str, Any]:
         """A push to a screen by hand: a notification (`alert`), or a test call (`voip`) the phone shows."""
         if body.kind not in ("alert", "voip"):

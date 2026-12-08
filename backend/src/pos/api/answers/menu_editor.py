@@ -1,0 +1,322 @@
+"""The menu editor's calls (`pos.api.menu_admin`, docs/menus.md): the whole menu as the hub keeps it, what
+a save or a spreadsheet came to, and who changed what.
+
+The catalog is every definition of `pos.menu.defs` by kind, written out as it is kept (`pos.menu.admin.encode`):
+a number is words, so a price never passes through a float, a set of names is a thing keyed by locale, and
+each definition says the `key` a change names it by. The parts of a definition that are free-form in the
+menu itself (a dish's `attrs`, a menu's `schedule`, what an attachment overrides) are free-form here."""
+
+from __future__ import annotations
+
+from typing import Any, NotRequired, TypedDict
+
+from . import Number
+
+
+class MenuProblem(TypedDict):
+    code: str
+    message: str
+
+
+class DefUnit(TypedDict):
+    key: str
+    code: str
+    dimension: str  # mass | volume | count
+    to_base: Number
+
+
+class DefAllergen(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    is_major: bool
+    sort: int
+
+
+class DefStation(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    printers: list[str]
+    cross_contact: list[str]
+
+
+class DefCategory(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    parent: str | None
+    tax_class: str | None
+    station: str | None
+    prep_minutes: int | None
+    sort: int
+    active: bool
+
+
+class DefItem(TypedDict):
+    key: str
+    code: str
+    category: str
+    names: dict[str, str]
+    kind: str  # standard | combo
+    aliases: list[str]
+    description: dict[str, Any]
+    tax_class: str | None
+    station: str | None
+    prep_minutes: int | None
+    tags: list[str]
+    attrs: dict[str, Any]
+    active: bool
+    sort: int
+
+
+class DefComponentOverride(TypedDict):
+    role: str
+    ingredient: str
+    qty: Number
+    unit: str
+
+
+class DefVariant(TypedDict):
+    key: str
+    id: str
+    item: str
+    code: str
+    names: dict[str, str]
+    base_price: Number
+    recipe_scale: Number
+    component_overrides: list[DefComponentOverride]
+    plu: str | None
+    sort: int
+    active: bool
+    cost: Number | None
+
+
+class DefEffect(TypedDict):
+    op: str  # add | remove | substitute | scale | note
+    ingredient: str | None
+    role: str | None
+    qty: Number | None
+    unit: str | None
+    factor: Number | None
+
+
+class DefOption(TypedDict):
+    key: str
+    id: str
+    group: str
+    code: str
+    names: dict[str, str]
+    kitchen_label: str | None
+    price_mode: str  # delta | absolute | free | linked
+    price: Number
+    is_default: bool
+    max_qty: int | None
+    effects: list[DefEffect]
+    linked_variant: str | None
+    child_groups: list[str]
+    station: str | None
+    routes_to: str | None
+    sort: int
+    active: bool
+    cost: Number | None
+
+
+class DefWord(TypedDict):
+    key: str
+    code: str  # extra | side | light
+    factor: Number
+
+
+class DefGroup(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    min_select: int
+    max_select: int | None
+    free_count: int
+    allow_quantity: bool
+    allow_duplicates: bool
+    display: str
+    sort: int
+    source_category: str | None
+    hidden_at: list[str] | None
+    word_factors: dict[str, Number] | None
+
+
+class DefAttachment(TypedDict):
+    key: str
+    owner_kind: str  # item | category
+    owner: str
+    group: str
+    overrides: dict[str, Any]
+    excluded: bool
+    sort: int
+
+
+class DefMenu(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    channels: list[str]
+    schedule: dict[str, Any]
+    priority: int
+    active: bool
+
+
+class DefSection(TypedDict):
+    key: str
+    id: str
+    menu: str
+    names: dict[str, str]
+    parent: str | None
+    display: dict[str, Any]
+    sort: int
+
+
+class DefEntry(TypedDict):
+    key: str
+    id: str
+    menu: str
+    section: str
+    item: str
+    number: str | None
+    variants: list[str] | None  # null: every size on sale
+    price_overrides: dict[str, Number]
+    availability: dict[str, Any]
+    visible: bool
+    featured: bool
+    display: dict[str, Any]
+    sort: int
+
+
+class DefAllergenDecl(TypedDict):
+    allergen: str
+    level: str  # contains | may_contain
+    verified: bool
+    source: str | None
+
+
+class DefIngredient(TypedDict):
+    key: str
+    code: str
+    names: dict[str, str]
+    kind: str  # stock | prep
+    base_unit: str
+    category: str | None
+    each_grams: Number | None
+    grams_per_ml: Number | None
+    yield_pct: Number
+    cost_per_base_unit: Number
+    dietary_tags: list[str]
+    allergens: list[DefAllergenDecl]
+    allergens_reviewed_at: str | None
+    track_stock: bool
+    critical: bool
+    active: bool
+
+
+class DefAllergenOverride(TypedDict):
+    key: str
+    owner_kind: str  # item | variant
+    owner: str
+    allergen: str
+    level: str  # contains | may_contain | free
+    reason: str
+    set_by: str | None
+
+
+class DefComponent(TypedDict):
+    id: str
+    kind: str  # ingredient | variant
+    ref: str
+    qty: Number
+    unit: str
+    role: str | None
+    optional: bool
+    scales: bool
+    sort: int
+    defaults: dict[str, str]
+    locked: bool
+
+
+class DefRecipe(TypedDict):
+    key: str
+    id: str
+    owner_kind: str  # item | variant | ingredient
+    owner: str
+    version: int
+    components: list[DefComponent]
+    yield_qty: Number
+    yield_unit: str | None
+    notes: str | None
+    is_current: bool
+
+
+class MenuCatalog(TypedDict):
+    """Every definition by kind, in the order the editor shows the kinds (`pos.menu.admin.KINDS`)."""
+
+    unit: list[DefUnit]
+    allergen: list[DefAllergen]
+    station: list[DefStation]
+    category: list[DefCategory]
+    item: list[DefItem]
+    variant: list[DefVariant]
+    group: list[DefGroup]
+    word: list[DefWord]
+    option: list[DefOption]
+    attachment: list[DefAttachment]
+    menu: list[DefMenu]
+    section: list[DefSection]
+    entry: list[DefEntry]
+    ingredient: list[DefIngredient]
+    override: list[DefAllergenOverride]
+    recipe: list[DefRecipe]
+
+
+class MenuRead(TypedDict):
+    revision: int  # to send back with a save
+    catalog: MenuCatalog
+    errors: list[MenuProblem]
+    warnings: list[MenuProblem]
+
+
+class MenuSaved(TypedDict):
+    """What a list of changes came to. A dry run says so and counts nothing; a save into a database counts
+    the rows it wrote."""
+
+    revision: int
+    errors: list[MenuProblem]
+    warnings: list[MenuProblem]
+    dry_run: NotRequired[bool]
+    inserted: NotRequired[int]
+    updated: NotRequired[int]
+    deleted: NotRequired[int]
+
+
+class WorkbookRead(MenuSaved):
+    """What an edited spreadsheet would change, or did: each change in words."""
+
+    changes: list[str]
+    summary: str
+
+
+class MenuAuditRow(TypedDict):
+    """One row of the audit log as the database keeps it, the changed row before and after as it stood
+    there."""
+
+    id: int
+    at: str
+    actor: str
+    table_name: str
+    row_id: str
+    action: str  # insert | update | delete
+    before: dict[str, Any] | None
+    after: dict[str, Any] | None
+
+
+class MenuAudit(TypedDict):
+    changes: list[MenuAuditRow]
+
+
+__all__ = ["MenuAudit", "MenuRead", "MenuSaved", "WorkbookRead"]
