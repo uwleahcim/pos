@@ -73,6 +73,14 @@ def approver(value: Any) -> dict[str, str] | None:
     return None
 
 
+def field(state: OrderState, name: str) -> Any:
+    """One field of `state` as `order_answer` says it: what the log holds where that is of the kind
+    `OrderFields` declares, and None where it is of another, as for a field nothing wrote. For a report that
+    calls a check by its table, its number or its customer."""
+    value = state.fields.get(name)
+    return value if type(value) in FIELD_KINDS.get(name, (type(value),)) else None
+
+
 def order_answer(state: OrderState) -> dict[str, Any]:
     """`state` as a screen is answered it (`answers.order.Order`): its snapshot, with what is of another
     kind than declared left out. The state itself is not touched."""

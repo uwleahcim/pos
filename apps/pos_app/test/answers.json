@@ -11,12 +11,16 @@
   "GET /orders/last": "LastOrder",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
+  "GET /reports/adjustments": "Adjustments",
   "GET /reports/day": "DayReport",
   "GET /reports/dishes": "DishesSold",
   "GET /reports/dishes/weeks": "FoodCostWeeks",
+  "GET /reports/kitchen": "KitchenTimes",
   "GET /reports/sales": "Sales",
   "GET /reports/sales/sheet": "SalesSheet",
+  "GET /reports/suggestions": "SuggestionsTaken",
   "GET /reports/today": "Today",
+  "GET /reports/waste": "WasteReport",
   "GET /settings/food_cost": "FoodCostKept",
   "POST /orders/{order_id}/ops": "Appended",
   "PUT /settings/food_cost": "FoodCostKept",
@@ -24,6 +28,377 @@
   "PUT /settings/food_cost/dish": "FoodCostKept"
  },
  "schemas": {
+  "AdjustedCharge": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "automatic": {
+     "type": "boolean"
+    },
+    "charge_id": {
+     "type": "string"
+    },
+    "delivery": {
+     "$ref": "#/components/schemas/FeeBand"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "taxed": {
+     "type": "boolean"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "charge_id",
+    "name",
+    "kind",
+    "value",
+    "amount",
+    "gratuity",
+    "automatic",
+    "taxed",
+    "tax_class",
+    "order_id",
+    "table",
+    "status"
+   ],
+   "type": "object"
+  },
+  "AdjustedCount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "amount",
+    "count"
+   ],
+   "type": "object"
+  },
+  "AdjustedDiscount": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "applied_by": {
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "discount_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "line_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "not_on": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "points": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "reward": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "discount_id",
+    "reason",
+    "name",
+    "kind",
+    "value",
+    "line_id",
+    "note",
+    "amount",
+    "applied_by",
+    "approved_by",
+    "order_id",
+    "table",
+    "status"
+   ],
+   "type": "object"
+  },
+  "AdjustedTotal": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "Adjustments": {
+   "properties": {
+    "by_approver": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedTotal"
+     },
+     "type": "array"
+    },
+    "by_reason": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedTotal"
+     },
+     "type": "array"
+    },
+    "by_staff": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedTotal"
+     },
+     "type": "array"
+    },
+    "charge_total": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "charges": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCharge"
+     },
+     "type": "array"
+    },
+    "cursor": {
+     "type": "integer"
+    },
+    "discount_total": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedDiscount"
+     },
+     "type": "array"
+    },
+    "removed": {
+     "type": "integer"
+    },
+    "taken_off": {
+     "items": {
+      "$ref": "#/components/schemas/TakenOffDish"
+     },
+     "type": "array"
+    },
+    "taken_off_by_check": {
+     "items": {
+      "$ref": "#/components/schemas/TakenOffCheck"
+     },
+     "type": "array"
+    },
+    "taken_off_by_staff": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCount"
+     },
+     "type": "array"
+    },
+    "taken_off_count": {
+     "type": "integer"
+    },
+    "taken_off_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "typed": {
+     "items": {
+      "$ref": "#/components/schemas/TypedDish"
+     },
+     "type": "array"
+    },
+    "typed_by_staff": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCount"
+     },
+     "type": "array"
+    },
+    "typed_count": {
+     "type": "integer"
+    },
+    "typed_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "void_count": {
+     "type": "integer"
+    },
+    "void_total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "voids": {
+     "items": {
+      "$ref": "#/components/schemas/VoidedDish"
+     },
+     "type": "array"
+    },
+    "voids_by_approver": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCount"
+     },
+     "type": "array"
+    },
+    "voids_by_reason": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCount"
+     },
+     "type": "array"
+    },
+    "voids_by_staff": {
+     "items": {
+      "$ref": "#/components/schemas/AdjustedCount"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "typed",
+    "typed_total",
+    "typed_count",
+    "typed_by_staff",
+    "taken_off",
+    "taken_off_total",
+    "taken_off_count",
+    "taken_off_by_staff",
+    "taken_off_by_check",
+    "voids",
+    "void_total",
+    "void_count",
+    "voids_by_reason",
+    "voids_by_staff",
+    "voids_by_approver",
+    "discounts",
+    "charges",
+    "discount_total",
+    "charge_total",
+    "by_reason",
+    "by_staff",
+    "by_approver",
+    "removed",
+    "cursor"
+   ],
+   "type": "object"
+  },
   "AheadDay": {
    "properties": {
     "count": {
@@ -1454,6 +1829,62 @@
    ],
    "type": "object"
   },
+  "DayTook": {
+   "properties": {
+    "avg_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "longest_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "median_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "open": {
+     "type": "integer"
+    },
+    "tickets": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "avg_ms",
+    "median_ms",
+    "longest_ms",
+    "late",
+    "open",
+    "tickets",
+    "day"
+   ],
+   "type": "object"
+  },
   "DeliveryFee": {
    "properties": {
     "amount": {
@@ -1763,6 +2194,62 @@
    },
    "required": [
     "variant_id"
+   ],
+   "type": "object"
+  },
+  "DishTook": {
+   "properties": {
+    "avg_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "count": {
+     "type": "integer"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "longest_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "median_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "open": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "avg_ms",
+    "median_ms",
+    "longest_ms",
+    "late",
+    "open",
+    "name",
+    "count"
    ],
    "type": "object"
   },
@@ -2411,6 +2898,62 @@
    ],
    "type": "object"
   },
+  "HourTook": {
+   "properties": {
+    "avg_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "hour": {
+     "type": "integer"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "longest_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "median_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "open": {
+     "type": "integer"
+    },
+    "tickets": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "avg_ms",
+    "median_ms",
+    "longest_ms",
+    "late",
+    "open",
+    "tickets",
+    "hour"
+   ],
+   "type": "object"
+  },
   "KitchenCook": {
    "properties": {
     "code": {
@@ -2603,6 +3146,83 @@
    ],
    "type": "object"
   },
+  "KitchenSpan": {
+   "properties": {
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/DayTook"
+     },
+     "type": "array"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/DishTook"
+     },
+     "type": "array"
+    },
+    "first": {
+     "type": "string"
+    },
+    "hours": {
+     "items": {
+      "$ref": "#/components/schemas/HourTook"
+     },
+     "type": "array"
+    },
+    "last": {
+     "type": "string"
+    },
+    "made": {
+     "$ref": "#/components/schemas/TicketsTook"
+    },
+    "out": {
+     "$ref": "#/components/schemas/TicketsTook"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "silent": {
+     "items": {
+      "$ref": "#/components/schemas/SilentStation"
+     },
+     "type": "array"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "slowest": {
+     "items": {
+      "$ref": "#/components/schemas/SlowTicket"
+     },
+     "type": "array"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/StationTook"
+     },
+     "type": "array"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "since_ms",
+    "until_ms",
+    "running",
+    "made",
+    "out",
+    "stations",
+    "silent",
+    "hours",
+    "days",
+    "dishes",
+    "slowest"
+   ],
+   "type": "object"
+  },
   "KitchenStation": {
    "properties": {
     "code": {
@@ -2736,6 +3356,68 @@
     "note",
     "also_at",
     "lines"
+   ],
+   "type": "object"
+  },
+  "KitchenTimes": {
+   "properties": {
+    "before": {
+     "$ref": "#/components/schemas/KitchenTotals"
+    },
+    "late_min": {
+     "type": "integer"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "span": {
+     "$ref": "#/components/schemas/KitchenSpan"
+    }
+   },
+   "required": [
+    "span",
+    "before",
+    "late_min",
+    "max_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "KitchenTotals": {
+   "properties": {
+    "first": {
+     "type": "string"
+    },
+    "last": {
+     "type": "string"
+    },
+    "made": {
+     "$ref": "#/components/schemas/TicketsTook"
+    },
+    "out": {
+     "$ref": "#/components/schemas/TicketsTook"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "since_ms",
+    "until_ms",
+    "running",
+    "made",
+    "out"
    ],
    "type": "object"
   },
@@ -5907,6 +6589,25 @@
    ],
    "type": "object"
   },
+  "SilentStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "open": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "open"
+   ],
+   "type": "object"
+  },
   "SizeTold": {
    "properties": {
     "name": {
@@ -5919,6 +6620,60 @@
    "required": [
     "variant",
     "name"
+   ],
+   "type": "object"
+  },
+  "SlowTicket": {
+   "properties": {
+    "customer": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sent_ms": {
+     "type": "integer"
+    },
+    "station": {
+     "type": "string"
+    },
+    "station_name": {
+     "type": "string"
+    },
+    "tab": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "to_go": {
+     "type": "boolean"
+    },
+    "took_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "tab",
+    "order_no",
+    "customer",
+    "to_go",
+    "station",
+    "station_name",
+    "sent_ms",
+    "took_ms"
    ],
    "type": "object"
   },
@@ -6513,6 +7268,210 @@
    ],
    "type": "object"
   },
+  "StationTook": {
+   "properties": {
+    "avg_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "late": {
+     "type": "integer"
+    },
+    "longest_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "median_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "open": {
+     "type": "integer"
+    },
+    "tickets": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "avg_ms",
+    "median_ms",
+    "longest_ms",
+    "late",
+    "open",
+    "tickets",
+    "code",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SuggestingDish": {
+   "properties": {
+    "added": {
+     "items": {
+      "$ref": "#/components/schemas/SuggestionAdded"
+     },
+     "type": "array"
+    },
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "sold": {
+     "type": "integer"
+    },
+    "taken": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "taken",
+    "amount",
+    "item",
+    "name",
+    "sold",
+    "added"
+   ],
+   "type": "object"
+  },
+  "SuggestionAdded": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "taken": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "taken",
+    "amount",
+    "item",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SuggestionStaff": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "staff_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "taken": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "taken",
+    "amount",
+    "staff_id",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SuggestionsTaken": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "days": {
+     "type": "integer"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/SuggestingDish"
+     },
+     "type": "array"
+    },
+    "from": {
+     "type": "string"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/SuggestionStaff"
+     },
+     "type": "array"
+    },
+    "taken": {
+     "type": "integer"
+    },
+    "to": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "days",
+    "running",
+    "taken",
+    "amount",
+    "dishes",
+    "staff",
+    "now_ms",
+    "max_days"
+   ],
+   "type": "object"
+  },
   "TableCheck": {
    "properties": {
     "fired": {
@@ -6687,6 +7646,166 @@
    ],
    "type": "object"
   },
+  "TakenOffCheck": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "amount",
+    "count"
+   ],
+   "type": "object"
+  },
+  "TakenOffDish": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "on_check_ms": {
+     "type": "integer"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "rung_by": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "status",
+    "line_id",
+    "item",
+    "qty",
+    "amount",
+    "by",
+    "by_id",
+    "rung_by",
+    "device",
+    "at_ms",
+    "on_check_ms"
+   ],
+   "type": "object"
+  },
   "TaxExemption": {
    "properties": {
     "approved_by": {
@@ -6817,6 +7936,58 @@
     "rounding",
     "rates",
     "classes"
+   ],
+   "type": "object"
+  },
+  "TicketsTook": {
+   "properties": {
+    "avg_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "late": {
+     "type": "integer"
+    },
+    "longest_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "median_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "open": {
+     "type": "integer"
+    },
+    "tickets": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "avg_ms",
+    "median_ms",
+    "longest_ms",
+    "late",
+    "open",
+    "tickets"
    ],
    "type": "object"
   },
@@ -7086,6 +8257,397 @@
    "required": [
     "tables",
     "minutes"
+   ],
+   "type": "object"
+  },
+  "TypedDish": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "item": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "menu_name": {
+     "type": "string"
+    },
+    "named": {
+     "type": "boolean"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit_price": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "voided": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "status",
+    "line_id",
+    "item",
+    "menu_name",
+    "named",
+    "qty",
+    "unit_price",
+    "amount",
+    "voided",
+    "by",
+    "by_id",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "VoidedDish": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "item": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason_name": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed",
+      "void"
+     ],
+     "type": "string"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "status",
+    "line_id",
+    "item",
+    "qty",
+    "amount",
+    "reason",
+    "reason_name",
+    "by",
+    "by_id",
+    "approved_by",
+    "at_ms"
+   ],
+   "type": "object"
+  },
+  "WasteOfDay": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "entries": {
+     "type": "integer"
+    },
+    "unpriced": {
+     "type": "integer"
+    },
+    "value": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "entries",
+    "count",
+    "value",
+    "unpriced",
+    "day"
+   ],
+   "type": "object"
+  },
+  "WasteOfDish": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "entries": {
+     "type": "integer"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "typed": {
+     "type": "boolean"
+    },
+    "unpriced": {
+     "type": "integer"
+    },
+    "value": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "entries",
+    "count",
+    "value",
+    "unpriced",
+    "name",
+    "item",
+    "typed"
+   ],
+   "type": "object"
+  },
+  "WasteOfReason": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "entries": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "unpriced": {
+     "type": "integer"
+    },
+    "value": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "entries",
+    "count",
+    "value",
+    "unpriced",
+    "name"
+   ],
+   "type": "object"
+  },
+  "WasteReport": {
+   "properties": {
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/WasteOfDay"
+     },
+     "type": "array"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/WasteOfDish"
+     },
+     "type": "array"
+    },
+    "from": {
+     "type": "string"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "reasons": {
+     "items": {
+      "$ref": "#/components/schemas/WasteOfReason"
+     },
+     "type": "array"
+    },
+    "struck": {
+     "type": "integer"
+    },
+    "to": {
+     "type": "string"
+    },
+    "total": {
+     "$ref": "#/components/schemas/WasteTotal"
+    }
+   },
+   "required": [
+    "from",
+    "to",
+    "total",
+    "struck",
+    "days",
+    "reasons",
+    "dishes",
+    "max_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "WasteTotal": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "entries": {
+     "type": "integer"
+    },
+    "unpriced": {
+     "type": "integer"
+    },
+    "value": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "entries",
+    "count",
+    "value",
+    "unpriced"
    ],
    "type": "object"
   },

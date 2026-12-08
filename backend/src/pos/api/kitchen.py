@@ -19,8 +19,8 @@ the calls.
 A cook marks a dish made with a `done` operation on the order, through `POST /orders/{id}/ops` like every
 other change to an order (`pos.sync.oplog`): there is no call of its own for it.
 
-What the two screens answer is written down in `pos.api.answers.kitchen`, and every test that reads one
-holds it to that (docs/answers.md).
+What the two screens and the kitchen's times answer is written down in `pos.api.answers.kitchen`, and
+every test that reads one holds it to that (docs/answers.md).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ from ..printing.took import kitchen_of, kitchen_times
 from ..settings import STATION, SettingStore, clean_kitchen_screens
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
-from .answers.kitchen import KitchenPass, KitchenScreen
+from .answers.kitchen import KitchenPass, KitchenScreen, KitchenTimes
 from .auth import a_manager, holder
 from .sales import DAY, orders_between, the_span
 
@@ -139,7 +139,7 @@ def add_kitchen(app: FastAPI) -> None:
         it (`cooks`), and is `done` once the pass sent it out; `recent` is the last tickets that went out."""
         return answer(listed(stations, PASS_MAX, "Name the stations by their codes.", none=True), passing=True)
 
-    @app.get("/reports/kitchen", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/kitchen", dependencies=[Depends(holder("reports"))], responses=gives(KitchenTimes))
     def read_kitchen_times(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),

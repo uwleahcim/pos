@@ -13,7 +13,8 @@ and what a service does to such an order next. None of them may fall over what a
 two screens declare what they answer, and so do the list of orders ahead and the prep list, so those are
 read against it as well, each log with a kitchen's worth of order around it. The day's report and the
 sales report declare their answers too, and are read with each log as every kind of check they tell apart;
-and Dishes sold, with a dish of the menu on each log's check.
+and Dishes sold, with a dish of the menu on each log's check. The adjustments, the kitchen's times and the
+suggestions taken are read with each log's check holding something for every list they have.
 """
 
 from __future__ import annotations
@@ -29,13 +30,16 @@ from fastapi.testclient import TestClient
 
 from pos import localtime
 from pos.api import old_logs
+from pos.api.adjustments import adjustments_of
+from pos.api.answers.adjustments import Adjustments
 from pos.api.answers.ahead import OrdersAhead, PrepList
 from pos.api.answers.check import Check
 from pos.api.answers.day import DayReport
 from pos.api.answers.dishes import DishesSold, FoodCostWeeks, WeekFoodCost
-from pos.api.answers.kitchen import KitchenPass, KitchenScreen
+from pos.api.answers.kitchen import KitchenPass, KitchenScreen, KitchenTimes
 from pos.api.answers.order import Order
 from pos.api.answers.sales import SalesSheet, SalesSpan
+from pos.api.answers.suggestions import SuggestionsTaken
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.api.ops import sellable
 from pos.menu.service import MenuService, load_definitions
@@ -46,9 +50,11 @@ from pos.orders.day import day_report
 from pos.orders.dishes import dishes_report, food_cost_of, food_cost_weeks, sizes_said
 from pos.orders.history import history
 from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
+from pos.orders.suggested import suggestions_report
 from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
+from pos.printing.took import kitchen_of, kitchen_times
 from pos.sync.hlc import HLC
 from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
 from pos.tax import massachusetts
@@ -728,6 +734,120 @@ def test_dishes_sold_and_the_food_cost_answer_as_declared_whatever_a_log_holds()
         costed += week is not None
         tried += 1
     assert tried > 4000 and costed == tried  # and every one of them has a food cost to say
+
+
+HALIBUT = {
+    "item": "Halibut",
+    "priced": {"name": "Halibut", "unit_price": "28.00", "typed": {"menu_name": "Market fish", "name": "Halibut"}},
+}
+"""A dish sold at a typed price, as the hub writes one into the log (`pos.orders.typed`)."""
+
+CALLED = {
+    "a table": {"table": "12", "guests": 2},
+    "a phone order": {"order_type": "takeout", "channel": "phone", "customer_name": "Ana", "order_no": 7},
+}
+"""The two ways a list of what came off calls a check: by its table, or by its number and whose it is."""
+
+
+def with_something_off(o: str, kind: str, chicken: dict[str, Any], *odd: Op) -> list[Op]:
+    """A check of one of the kinds in `CALLED` with something for every list of the adjustments and `odd`
+    among its operations: a discount a manager approved, a charge, a dish taken off before it was sent, one
+    sold at a typed price, one voided after the kitchen had it with a reason and a manager's word, and a
+    tea taken with the chicken from what it suggests."""
+
+    def then(at: int, n: int, kind: str, **data: Any) -> Op:
+        return Op(f"{o}-{at}.{n}", o, HLC(T0 + at, n, "a"), "a", kind, data)
+
+    amy = {"by": "Amy", "by_id": "s1"}
+    return [
+        op(o, 0, "create", server="Amy", **CALLED[kind]),
+        op(o, 1, "add_line", line_id="L1", **amy, **TEA),
+        op(o, 2, "discount", discount_id="D0", reason="loyalty", kind="percent", value="10", approved_by=MIKE),
+        then(2, 1, "add_line", line_id="L2", **amy, **TEA),
+        then(2, 2, "void_line", line_id="L2", by="Bo", by_id="s2"),
+        then(2, 3, "add_line", line_id="L3", **amy, **HALIBUT),
+        then(2, 4, "charge", charge_id="C0", code="auto_gratuity"),
+        then(2, 5, "add_line", line_id="L5", **amy, **chicken),
+        then(2, 6, "add_line", line_id="L6", **amy, went_with=chicken["priced"]["item"], **TEA),
+        op(o, 3, "fire", course="*"),
+        op(o, 4, "add_line", line_id="L4", **amy, **TEA),
+        op(o, 5, "fire", course="*"),
+        op(
+            o, 6, "void_line", line_id="L4", reason="mistake", reason_name="Rung in by mistake", approved_by=MIKE, **amy
+        ),
+        *odd,
+    ]
+
+
+@pytest.mark.any_operation
+def test_the_adjustments_the_kitchens_times_and_the_suggestions_answer_as_declared_whatever_a_log_holds():
+    """Every log as a table's check and as a phone order, each with something for every list of the
+    adjustments, next to such a check that holds nothing odd: in front of the adjustments, the suggestions
+    taken in the two days from the one that is running, and the kitchen's times of those days, which also
+    read the log with a kitchen's worth of order around it (`in_the_kitchen`)."""
+    taxes, rules, defs = massachusetts(), default_rules(), load_definitions("restaurant")
+    chicken = a_quart_of_chicken()
+    days, now_ms = (localtime.service_day_of(T0), localtime.service_day_of(TOMORROW)), TOMORROW + 100
+    beside = {kind: replay(with_something_off("o0", kind, chicken), "o0") for kind in CALLED}
+    listed = dict.fromkeys(("discounts", "charges", "voids", "taken_off", "typed", "taken", "tickets"), 0)
+    tried = 0
+    for case, ops in held_already():
+        o = ops[0].order_id
+        for kind in CALLED:
+            try:
+                state = replay(with_something_off(o, kind, chicken, ops[-1]), o)
+                adjusted = {**adjustments_of([state, beside[kind]], taxes, rules), "cursor": 1}
+                sales = [sale for each in (state, beside[kind]) if (sale := sale_of(each, taxes, rules)) is not None]
+                taken = {**suggestions_report(sales, days, defs=defs, now_ms=now_ms), "max_days": MAX_DAYS}
+                cooked = replay(in_the_kitchen(ops[-1], to_go=kind != "a table"), o)
+                kitchens = [kitchen for each in (cooked, state) if (kitchen := kitchen_of(each)) is not None]
+                times = kitchen_times(kitchens, days, comparison(*days), now_ms=now_ms, takeout="takeout", late_min=10)
+            except Exception as failed:  # noqa: BLE001
+                pytest.fail(f"{case}, {kind}: {failed!r}")
+            said = wrong(Adjustments, json.loads(json.dumps(adjusted)))
+            said += wrong(SuggestionsTaken, json.loads(json.dumps(taken)))
+            said += wrong(KitchenTimes, json.loads(json.dumps({**times, "max_days": MAX_DAYS, "now_ms": now_ms})))
+            assert not said, f"{case}, {kind}: {said}"
+            for name in ("discounts", "charges", "voids", "taken_off", "typed"):
+                listed[name] += any(row["order_id"] == o for row in adjusted[name])
+            listed["taken"] += taken["taken"] > 0
+            listed["tickets"] += times["span"]["made"]["tickets"] > 0
+            tried += 1
+    # nearly every reading has the log's own check on every list (an odd one may take a dish off it again)
+    assert tried > 8000 and all(count > tried * 0.9 for count in listed.values()), (tried, listed)
+
+
+@pytest.mark.any_operation
+def test_the_adjustments_call_a_check_only_by_what_can_be_read():
+    """A void, a dish taken off and a dish sold at a typed price on a check whose table, number and
+    customer no screen can read, the void for a reason and with a manager's word that are no words either."""
+    log = OpStore(physical=lambda: NOW)
+    log.append(
+        [
+            op("o1", 0, "create", table=["12"], order_no="seven", customer_name=7),
+            op("o1", 1, "add_line", line_id="L1", by="Amy", **TEA),
+            op("o1", 2, "add_line", line_id="L2", by="Amy", **TEA),
+            op("o1", 3, "void_line", line_id="L2", by="Amy"),  # before it was sent: taken off
+            op("o1", 4, "add_line", line_id="L3", by="Amy", **HALIBUT),
+            op("o1", 5, "fire", course="*"),
+            op("o1", 6, "void_line", line_id="L1", reason=7, reason_name="Mistake", by="Amy", approved_by={"name": 7}),
+            op("o2", 0, "create", table=12),  # a table by a number is a table, as on the order itself
+            op("o2", 1, "add_line", line_id="L1", by="Amy", **TEA),
+            op("o2", 2, "discount", discount_id="D1", reason="loyalty", kind="percent", value="10"),
+        ]
+    )
+    c = client(store=log)
+    report = c.get("/reports/adjustments", headers=office(c)).json()
+    nothing = {"table": None, "order_no": None, "customer_name": None}
+    (void,), (off,), (typed,), (check,) = (
+        report[name] for name in ("voids", "taken_off", "typed", "taken_off_by_check")
+    )
+    assert {name: void[name] for name in ("table", "order_no")} == {"table": None, "order_no": None}
+    assert (void["reason"], void["reason_name"], void["approved_by"]) == (None, "Mistake", None)
+    assert report["voids_by_approver"] == [{"key": "", "amount": "2.00", "count": 1}]
+    for row in (off, typed, check):
+        assert {name: row[name] for name in nothing} == nothing
+    assert [(row["order_id"], row["table"]) for row in report["discounts"]] == [("o2", 12)]
 
 
 @pytest.mark.any_operation

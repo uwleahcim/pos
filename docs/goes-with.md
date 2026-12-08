@@ -149,7 +149,9 @@ says the hub is older.
   `orders/suggested.py` (`suggestions_report`) adds it up over the same remembered sales as the sales
   report: `GET /reports/suggestions?from=&to=` (the `reports` power) answers `taken`, `amount`, `dishes`
   (each with `sold`, `taken`, `amount` and `added`), `staff` and `running`. A dish that suggests something
-  on the menu as it stands and sold with nothing taken is among `dishes` with `taken` 0. App:
+  on the menu as it stands and sold with nothing taken is among `dishes` with `taken` 0. The answer is
+  written down as types (`backend/src/pos/api/answers/suggestions.py`: `SuggestionsTaken`), and every test
+  that reads it holds it to them (`answers.md`). App:
   `lib/suggestions_report.dart`, `lib/screens/suggestions_screen.dart`, the row in
   `lib/screens/location_settings/view.dart`. Tests: `backend/tests/orders/test_suggested.py`,
   `apps/pos_app/test/suggestions_test.dart`.

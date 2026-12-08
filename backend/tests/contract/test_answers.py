@@ -35,11 +35,12 @@ from pos.api.answers import Money, declared, gives
 from pos.api.answers.order import OrderFields
 from pos.printing.screen import PASS
 from pos.sync.oplog import ORDER_FIELDS
+from pos.waste import WasteStore
 
 from ..answers import READ, wrong
-from ..conftest import T0
+from ..conftest import T0, office
 from ..hub.rig import REPO
-from ..orders.test_adjustments import payload
+from ..orders.test_adjustments import approval, payload
 from ..orders.test_ahead import week
 from ..orders.test_cost_per_dish import hub as costed
 from ..orders.test_cost_per_dish import type_costs
@@ -54,11 +55,22 @@ from ..orders.test_menu_orders import GTC_QUART, client
 from ..orders.test_push_or_fix import APPS, night
 from ..orders.test_sales import sales, sheet
 from ..orders.test_sales_by_server import two_mondays
+from ..orders.test_suggested import night as a_night_of_suggestions
+from ..orders.test_suggested import report as suggestions
 from ..orders.test_today import today
+from ..orders.test_typed import LOBSTER, OPEN, WINGS
+from ..orders.test_typed import client as typing_prices
+from ..orders.test_typed import ring as ring_in
+from ..orders.test_typed import table as a_table
+from ..orders.test_voids import approval as to_void
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
 from ..printing.test_screen import PHONE
 from ..printing.test_ticket_skips import op as rung
+from ..printing.test_took import evening as a_kitchens_evening
+from ..printing.test_took import times as kitchen_times
+from ..test_waste import Hub as WasteHub
+from ..test_waste import week as a_week_of_waste
 from .test_routes import hub
 
 UNDECLARED = Path(__file__).with_name("undeclared.txt")
@@ -685,6 +697,154 @@ def the_sales_sheet() -> None:
     assert answer["total"][:3] == ["Total", "6", "11"]
 
 
+def the_adjustments() -> None:
+    """A table with something on every list. Two dishes are sold at a typed price: one is voided after the
+    kitchen had it, with a reason and a manager's PIN, and the other is comped with one. A third typed dish
+    and one of two orders of wings come off before anything was sent. A loyalty discount is put on and taken
+    off again, and a gratuity is added by hand."""
+    c = typing_prices()
+    a_table(c)
+    ring_in(c, "L1", {**OPEN, "price": "18.50", "name": "Lobster ginger scallion"}, 1000)
+    ring_in(c, "L2", {**OPEN, "price": "9", "name": "Side of greens"}, 2000)
+    ring_in(c, "L3", {**LOBSTER, "price": "42"}, 3000, by="Ben", by_id="s2")
+    ring_in(c, "L4", WINGS, 3500, qty=2)
+    ops = [
+        payload("fewer", "set_line", 3800, line_id="L4", qty=1, by="Ben", by_id="s2"),
+        payload("off", "void_line", 4000, line_id="L1", by="Amy", by_id="s1"),
+        payload("fire", "fire", 5000, course="*"),
+        payload("void", "void_line", 6000, line_id="L2", reason="kitchen-error", by="Amy", approval=to_void(c)),
+        payload("loyal", "discount", 7000, discount_id="D2", reason="loyalty", kind="percent", value="10"),
+        payload("gone", "remove_discount", 7100, discount_id="D2"),
+        payload("comp", "discount", 7200, discount_id="D1", reason="comp", kind="comp", line_id="L3", applied_by="Amy"),
+        payload("tip", "charge", 8000, charge_id="C1", code="auto_gratuity", applied_by="Amy"),
+    ]
+    ops[-2]["data"]["approval"] = approval(c)
+    for one in ops:
+        assert c.post("/orders/o1/ops", json=[one]).json()["refused"] == [], one
+    answer = c.get("/reports/adjustments", headers=office(c)).json()
+    mike = {"staff_id": "s3", "name": "Mike"}
+    # the dishes sold at a typed price: the one voided since is listed and counts for nothing
+    assert [
+        (t["line_id"], t["item"], t["menu_name"], t["named"], t["voided"], t["amount"]) for t in answer["typed"]
+    ] == [
+        ("L2", "Side of greens", "Open Food", True, True, "0.00"),
+        ("L3", "Twin Lobsters", "Twin Lobsters", False, False, "42.00"),
+    ]
+    assert (answer["typed_total"], answer["typed_count"]) == ("42.00", 1)
+    assert answer["typed_by_staff"] == [{"key": "Ben", "amount": "42.00", "count": 1}]
+    # what came off before it was sent: one of the two wings, and the dish taken off whole
+    assert [
+        (t["line_id"], t["item"], t["qty"], t["amount"], t["by"], t["rung_by"], t["on_check_ms"])
+        for t in answer["taken_off"]
+    ] == [
+        ("L4", "Chicken wings", 1, "8.95", "Ben", "Amy", 300),
+        ("L1", "Lobster ginger scallion", 1, "18.50", "Amy", "Amy", 3000),
+    ]
+    assert (answer["taken_off_total"], answer["taken_off_count"]) == ("27.45", 2)
+    assert [(row["key"], row["amount"]) for row in answer["taken_off_by_staff"]] == [("Amy", "18.50"), ("Ben", "8.95")]
+    called = {"order_id": "o1", "table": "12", "order_no": None, "customer_name": None}
+    assert answer["taken_off_by_check"] == [{**called, "amount": "27.45", "count": 2}]
+    # the void, with why and who approved it
+    (void,) = answer["voids"]
+    assert (void["line_id"], void["item"], void["amount"], void["status"]) == ("L2", "Side of greens", "9.00", "open")
+    assert (void["reason"], void["reason_name"], void["by"], void["approved_by"]) == (
+        "kitchen-error",
+        "Kitchen error",
+        "Amy",
+        mike,
+    )
+    assert (answer["void_total"], answer["void_count"]) == ("9.00", 1)
+    assert answer["voids_by_approver"] == [{"key": "Mike", "amount": "9.00", "count": 1}]
+    # the comp as the check says it, with the check it is on; the discount taken off again is only counted
+    (comp,) = answer["discounts"]
+    assert (comp["order_id"], comp["table"], comp["discount_id"], comp["line_id"]) == ("o1", "12", "D1", "L3")
+    assert (comp["amount"], comp["applied_by"], comp["approved_by"]) == ("42.00", "Amy", mike)
+    assert (answer["discount_total"], answer["removed"]) == ("42.00", 1)
+    assert answer["by_approver"] == [{"key": "Mike", "amount": "42.00"}]
+    (tip,) = answer["charges"]
+    assert (tip["charge_id"], tip["amount"], tip["gratuity"], tip["applied_by"]) == ("C1", "1.61", True, "Amy")
+    assert answer["charge_total"] == "1.61"
+
+
+def the_kitchens_times() -> None:
+    """Monday's two tables of `tests/printing/test_took.py`, read at nine: the fryer and the wok marked
+    their dishes, the bar has no screen, and nobody marked anything gone out."""
+    answer = kitchen_times(a_kitchens_evening())
+    span, minute = answer["span"], 60_000
+    made = span["made"]
+    assert (made["tickets"], made["avg_ms"], made["longest_ms"], made["late"]) == (4, 765_000, 22 * minute, 1)
+    assert (span["out"]["tickets"], span["out"]["avg_ms"], span["out"]["open"]) == (0, None, 2)
+    assert [(row["name"], row["tickets"], row["median_ms"]) for row in span["stations"]] == [
+        ("Fryer", 2, 450_000),
+        ("Wok", 2, 18 * minute),
+    ]
+    assert span["silent"] == [{"code": "bar", "name": "Bar", "open": 1}]
+    assert [(row["hour"], row["tickets"]) for row in span["hours"]] == [(18, 4)]
+    assert [(row["day"], row["tickets"]) for row in span["days"]] == [("2026-11-16", 4)]
+    assert [(row["name"], row["count"]) for row in span["dishes"]] == [
+        ("General Tso's Chicken", 2),
+        ("Egg roll", 1),
+        ("Chicken wings", 2),
+    ]
+    slowest = span["slowest"][0]
+    assert (slowest["order_id"], slowest["table"], slowest["station_name"]) == ("o2", "7", "Wok")
+    assert (slowest["took_ms"], slowest["to_go"], slowest["order_no"]) == (22 * minute, False, None)
+    before = answer["before"]
+    assert (before["first"], before["made"]["tickets"], before["made"]["avg_ms"]) == ("2026-11-09", 0, None)
+    assert (answer["late_min"], span["running"]) == (20, True)
+
+
+def the_suggestions_taken() -> None:
+    """Monday's night of `tests/orders/test_suggested.py`: three beers taken with a pu pu platter and a
+    soda with wings, by two people."""
+    answer = suggestions(a_night_of_suggestions())
+    assert (answer["from"], answer["to"], answer["days"], answer["running"]) == ("2026-11-16", "2026-11-16", 1, True)
+    assert (answer["taken"], answer["amount"]) == (4, "22.45")
+    assert answer["dishes"] == [
+        {
+            "item": "PUPU",
+            "name": "Pu Pu Platter",
+            "sold": 2,
+            "taken": 3,
+            "amount": "19.50",
+            "added": [{"item": "TSINGTAO", "name": "Tsingtao", "taken": 3, "amount": "19.50"}],
+        },
+        {
+            "item": "WINGS",
+            "name": "Chicken wings",
+            "sold": 1,
+            "taken": 1,
+            "amount": "2.95",
+            "added": [{"item": "SODA", "name": "Soda", "taken": 1, "amount": "2.95"}],
+        },
+    ]
+    assert answer["staff"] == [
+        {"staff_id": "s1", "name": "Amy", "taken": 3, "amount": "19.50"},
+        {"staff_id": "s2", "name": "Ben", "taken": 1, "amount": "2.95"},
+    ]
+
+
+def the_waste_of_a_week() -> None:
+    """The three days of `tests/test_waste.py` and the day before them: dishes of the menu and a tray of
+    rice somebody typed, with one entry struck out."""
+    answer = a_week_of_waste(WasteHub(store=WasteStore())).report("2026-11-13", "2026-11-16")
+    assert (answer["from"], answer["to"], answer["struck"]) == ("2026-11-13", "2026-11-16", 1)
+    assert answer["total"] == {"entries": 7, "count": 11, "value": "124.60", "unpriced": 3}
+    assert [(row["day"], row["entries"], row["value"]) for row in answer["days"]] == [
+        ("2026-11-13", 0, "0.00"),
+        ("2026-11-14", 3, "58.85"),
+        ("2026-11-15", 3, "38.90"),
+        ("2026-11-16", 1, "26.85"),
+    ]
+    assert answer["reasons"][0] == {"name": "Burnt", "entries": 2, "count": 3, "value": "63.85", "unpriced": 0}
+    assert [(row["name"], row["item"], row["typed"], row["unpriced"]) for row in answer["dishes"]] == [
+        ("General Tso's Chicken (Quart)", "GTC", False, 0),
+        ("Chicken wings", "WINGS", False, 0),
+        ("General Tso's Chicken (Pint)", "GTC", False, 0),
+        ("tray of white rice", None, True, 3),
+    ]
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /floor": the_floor,
     "GET /kitchen/pass": the_pass,
@@ -698,12 +858,16 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
+    "GET /reports/adjustments": the_adjustments,
     "GET /reports/day": the_days_report,
     "GET /reports/dishes": the_dishes_sold,
     "GET /reports/dishes/weeks": the_food_cost_by_week,
+    "GET /reports/kitchen": the_kitchens_times,
     "GET /reports/sales": the_sales,
     "GET /reports/sales/sheet": the_sales_sheet,
+    "GET /reports/suggestions": the_suggestions_taken,
     "GET /reports/today": the_day_so_far,
+    "GET /reports/waste": the_waste_of_a_week,
     "GET /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost/category": the_food_cost,

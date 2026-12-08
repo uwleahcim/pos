@@ -125,6 +125,9 @@ sent, and how long it took.
   `dishes` and `slowest`; `before` has `made` and `out` only. Each figure is `{tickets, avg_ms, median_ms,
   longest_ms, late, open}` (a dish says `count` for `tickets`). The hub remembers each order's `Kitchen`
   while its log stays as it was (`OrderMemo`, as the sales reports do).
+- The answer is written down as types (`backend/src/pos/api/answers/kitchen.py`: `KitchenTimes`), and
+  every test that reads it holds it to them (`answers.md`). A key added to a figure or a row is named
+  there, or the first test that reads it fails.
 - App: `lib/kitchen_times.dart` (`KitchenTimes`, `KitchenTimesSpan`, `Took`, `TookRow`, `SlowTicket`,
   `tookWords`, `tookChange`), `lib/screens/kitchen_times_screen.dart` (`KitchenTimesScreen`),
   `PosApi.kitchenTimes` (which waits 90 seconds). The day chips, the heading, the calendar and `ReportLine`

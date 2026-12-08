@@ -99,6 +99,12 @@ reads what the log's replay keeps on each line: `removed` (who took an unsent li
 and on every `set_line` that changes a quantity; the hub takes them as said, as it does for who rang a dish
 in. The older key `removed` of the same report is something else: discounts taken off a check.
 
+What the report answers is written down as types (`backend/src/pos/api/answers/adjustments.py`:
+`Adjustments`), and every test that reads it holds it to them (`answers.md`). A row calls its check by its
+table, its number and the customer's name only where each is of the kind an order's own answer declares.
+A void says its reason in words or none, and who approved it by id and name or nobody (`operations.md`,
+"The adjustments, the kitchen's times and the suggestions").
+
 ## How the hub checks a void
 
 `pos/orders/voids.py`, called for every batch a terminal appends, before anything is stored:
