@@ -10,6 +10,7 @@ import 'package:pos_app/screens/menu_prices.dart';
 import 'costs_page_test.dart' show CostsHub, costsCatalog, key, pumpCosts, said, stand;
 import 'food_cost_aim_test.dart' show aimed, amber;
 import 'menu_editor_test.dart' show row;
+import 'option_cost_test.dart' show OptionsHub;
 
 /// All the prices on one page (docs/prices-page.md): the menu editor lists every dish and size with a box that
 /// holds its price, so prices are raised down the list in one sitting. It is the page of every cost over
@@ -335,6 +336,37 @@ void main() {
   });
 
   group('the page', () {
+    testWidgets('the note over the lines says what a new price changes and what it does not', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      expect(
+        said(tester, 'prices-page-note'),
+        'Type what one of each size sells for, then press Save. A new price counts for what is rung from then '
+        'on: what is rung already keeps its price. The menu on your website and a printed menu are not changed '
+        'from here.',
+      );
+      // (the line at the top has the room of the longest it can say with nothing aimed for, and no more)
+      expect(find.text('New price for 00 of 00 sizes'), findsOneWidget);
+    });
+
+    testWidgets('what an option adds is not on this page, and a search does not look for one', (tester) async {
+      await pumpPrices(tester, OptionsHub());
+      expect(said(tester, 'prices-count'), 'New price for 0 of 11 sizes');
+      expect(tester.widget<TextField>(key('prices-search')).decoration!.hintText, 'Search dishes');
+      for (final category in ['apps', 'mains', 'drinks', 'rice']) {
+        await open(tester, category);
+      }
+      final list = find.descendant(of: key('prices-list'), matching: find.byType(Scrollable)).first;
+      tester.state<ScrollableState>(list).position.jumpTo(tester.state<ScrollableState>(list).position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(key('prices/PFR:regular'), findsOneWidget); // the last line of the last category, and nothing after
+      expect(key('prices-options'), findsNothing);
+      expect(key('prices-group:addons'), findsNothing);
+      await tester.enterText(key('prices-search'), 'shrimp');
+      await tester.pumpAndSettle();
+      expect(said(tester, 'prices-none'), 'No dish matches "shrimp".');
+      expect(find.byIcon(Icons.search_off), findsOneWidget);
+    });
+
     testWidgets('a category opens in place and closes again', (tester) async {
       await pumpPrices(tester, CostsHub(costs: costs));
       expect(key('prices/EGGROLL:regular'), findsNothing);
@@ -760,6 +792,8 @@ void main() {
       final hub = CostsHub(costs: aimed, aim: 30);
       await pumpPrices(tester, hub);
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes · 3 over your 30%');
+      // (the room it keeps is that of every size over)
+      expect(find.text('New price for 00 of 00 sizes · 00 over your 00%'), findsOneWidget);
       expect(said(tester, 'prices-page-note'), startsWith(pricesNote));
       expect(said(tester, 'prices-page-note'), contains('You aim for a food cost of 30%'));
       expect(said(tester, 'prices-page-note'), endsWith('No price changes by itself.'));
@@ -829,6 +863,7 @@ void main() {
       await tester.enterText(key('prices-search'), 'tso');
       await tester.pumpAndSettle();
       expect(said(tester, 'prices-none'), 'No dish matches "tso" among the sizes over the food cost you aim for.');
+      expect(find.byIcon(Icons.search_off), findsOneWidget);
       await tester.enterText(key('prices-search'), '');
       await tester.pumpAndSettle();
       // turned off, the page lists every size again; turned on, it reads anew
@@ -850,6 +885,8 @@ void main() {
       await tester.tap(key('prices-missing'));
       await tester.pumpAndSettle();
       expect(said(tester, 'prices-none'), 'No size is over the food cost you aim for.');
+      expect(find.byIcon(Icons.sell_outlined), findsOneWidget); // (the page's own picture: nothing was searched for)
+      expect(find.byIcon(Icons.search_off), findsNothing);
       await tester.tap(find.text('Save 3'));
       await tester.pumpAndSettle();
       expect(pricesSent(hub.sent.single), [
@@ -864,6 +901,8 @@ void main() {
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes · 1 over the aim');
       expect((tester.widget<FilterChip>(key('prices-missing')).label as Text).data, 'Over the aim');
       expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · aims for 45%');
+      // (with its number the count keeps the room of the longest it can come to say)
+      expect(find.text('new price for 0 of 0 · aims for 00%'), findsOneWidget);
       expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3');
       expect((flag(tester, 'apps'), flag(tester, 'mains'), flag(tester, 'drinks')), (null, null, '1'));
       await open(tester, 'apps');
@@ -884,6 +923,31 @@ void main() {
       expect(key('prices/TSINGTAO:pitcher'), findsOneWidget);
       expect(key('prices/EGGROLL:regular'), findsOneWidget); // over since its price was typed, and read as it is
       expect(key('prices/TSINGTAO:bottle'), findsNothing);
+    });
+
+    testWidgets('the filter holds a dish to its own number, and lists no dish whose price is typed when it is rung', (
+      tester,
+    ) async {
+      // the egg roll (40.4%) is within the 45% it aims for; the mai tai (25.0%) is over its 20%; the lobster
+      // costs 18.00 and the menu has a price for it all the same, which nothing is rung at
+      final hub = CostsHub(
+        costs: {...aimed, 'MAITAI:regular': '3.00'},
+        aim: 30,
+        dishAims: {'EGGROLL': 45, 'MAITAI': 20},
+      )..prices['LOBSTER:regular'] = '10.00';
+      await pumpPrices(tester, hub);
+      expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes · 3 over the aim');
+      await tester.tap(key('prices-missing'));
+      await tester.pumpAndSettle();
+      expect(key('prices-category:mains'), findsNothing);
+      await open(tester, 'apps');
+      await open(tester, 'drinks');
+      expect(key('prices/EGGROLL:regular'), findsNothing);
+      expect(key('prices/WINGS:12pc'), findsOneWidget);
+      expect(key('prices/MAITAI:regular'), findsOneWidget);
+      expect(key('prices/TSINGTAO:pitcher'), findsOneWidget);
+      expect(key('prices/TSINGTAO:bottle'), findsNothing);
+      expect(meets(tester, 'MAITAI:regular'), r'$15.00 would meet your 20%');
     });
 
     testWidgets('where only dishes aim for a number, the others are held to nothing', (tester) async {
