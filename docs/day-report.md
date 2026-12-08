@@ -176,6 +176,11 @@ The first line of the bill's own heading, when the location has one, prints abov
   day (the orders index keeps each order's `promised_ms` for this: `index(promised=(since, until))`), and
   every open order.
   `clock` is the time clock's part, null where the location does not use it.
+- The answer is written down as types (`backend/src/pos/api/answers/day.py`: `DayReport`), and every test
+  that reads it holds it to them (`answers.md`). A key added to the report, a row or a check is named
+  there, or the first test that reads it fails. A list calls a check by its table, its number, the
+  customer's name and the server only where the log holds words, or a whole number, for it
+  (`operations.md`, "The day's report").
 - Paper: `backend/src/pos/printing/day.py` (`DayPaper`, `day_paper`, `render_day`); `PrintService.queue`
   takes it like a bill.
 - App: `lib/day_report.dart` (`DayReport`, `dollars`, `serviceDay`), `lib/screens/day_report_screen.dart`
