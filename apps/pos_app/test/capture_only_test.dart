@@ -89,12 +89,30 @@ Future<(FakeBackends, PosApi, Outbox, ReadCache)> harness({
   if (folder == null) {
     folder = await Directory.systemTemp.createTemp('pos_read_cache');
     final made = folder;
-    addTearDown(() => made.delete(recursive: true));
+    addTearDown(() => removed(made));
   }
   final cache = await ReadCache.open(folder);
   final api = PosApi(settings, client: backends.client(), timeout: const Duration(milliseconds: 200), cache: cache);
   final outbox = Outbox(api, settings, store: MemoryStore());
   return (backends, api, outbox, cache);
+}
+
+/// Removes a terminal's [folder] when its test is over. A file that lands in it while it is being emptied
+/// leaves it "not empty" and fails the test from its tear-down, as CI once did to a test whose body had
+/// passed (`Directory not empty, errno = 39`). These tests do not wait for a screen's read to finish: they
+/// go on once the pretend hub was asked, and the save of its answer (`ReadCache.putText`) may still be in
+/// hand at the end. So the folder is emptied again a moment later, a few times. Nothing is let go in
+/// between: what was being written lands, and no new write can start.
+void removed(Directory folder) {
+  for (var left = 5; ; left--) {
+    try {
+      if (folder.existsSync()) folder.deleteSync(recursive: true);
+      return;
+    } on FileSystemException {
+      if (left == 0) rethrow;
+      sleep(const Duration(milliseconds: 100));
+    }
+  }
 }
 
 /// Lets real work (files, a worker isolate) finish: a pause, then a frame, until [done] or a few seconds pass.
@@ -262,7 +280,7 @@ void main() {
         'tax_table': table(['ma_meals']),
       };
     final folder = await Directory.systemTemp.createTemp('pos_read_cache');
-    addTearDown(() => folder.delete(recursive: true));
+    addTearDown(() => removed(folder));
     final (_, api, _, _) = await harness(backends: backends, folder: folder);
     await api.check('o5'); // a takeout check
     await api.check('o1'); // then a dine-in check, the last one read before the hub went
