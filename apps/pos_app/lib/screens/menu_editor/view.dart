@@ -1,7 +1,8 @@
 part of '../menu_editor.dart';
 
 /// What the menu editor draws: the bar with History, Reload, Check and Save, the list and the editor side
-/// by side (or the page of every cost in their place), and the button for a new dish or option group.
+/// by side (or the page of every cost or of every price in their place), and the button for a new dish or
+/// option group.
 mixin _MenuEditorView
     on
         _MenuEditorCore,
@@ -16,6 +17,8 @@ mixin _MenuEditorView
     final catalog = _catalog;
     final count = catalog?.changes().length ?? 0;
     final costs = _costs && (catalog?.keepsCosts ?? false);
+    final prices = _prices && !costs;
+    final page = costs || prices; // a page of every size stands in the place of the lists and the editors
     final small = compact(context);
     final width = MediaQuery.sizeOf(context).width;
     final split = width >= 720;
@@ -29,13 +32,18 @@ mixin _MenuEditorView
     final saved = _justSaved && count == 0;
     final colors = PosColors.of(context);
     final revision = catalog == null ? '' : 'revision ${catalog.revision}';
-    final name = costs ? 'All the costs' : 'Menu editor';
+    final name = costs
+        ? 'All the costs'
+        : prices
+        ? 'All the prices'
+        : 'Menu editor';
     return PopScope(
-      canPop: count == 0 && !costs && !(!split && hasDetail),
+      canPop: count == 0 && !page && !(!split && hasDetail),
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (costs) {
-          setState(() => _costs = false); // back from the page of every cost is back to the dishes
+        if (page) {
+          // back from the page of every cost, or of every price, is back to the dishes
+          setState(() => _costs = _prices = false);
           return;
         }
         if (!split && hasDetail) {
@@ -160,6 +168,13 @@ mixin _MenuEditorView
                             onChanged: _changed,
                             onClose: () => setState(() => _costs = false),
                           )
+                        : prices
+                        ? PricesPage(
+                            catalog: catalog,
+                            aim: _aim,
+                            onChanged: _changed,
+                            onClose: () => setState(() => _prices = false),
+                          )
                         : split
                         ? Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -201,7 +216,7 @@ mixin _MenuEditorView
               ),
         // beside an editor the button stands at the foot of the list it adds to, never over the editor
         floatingActionButtonLocation: split ? const _InListPane(_listPane) : null,
-        floatingActionButton: catalog == null || costs || (!split && hasDetail)
+        floatingActionButton: catalog == null || page || (!split && hasDetail)
             ? null
             : FloatingActionButton.extended(
                 onPressed: _pane == _Pane.dishes ? _newDish : _newGroup,

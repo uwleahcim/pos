@@ -12,7 +12,7 @@ import 'package:pos_app/settings.dart';
 
 import 'cost_per_dish_test.dart' show costedDishes;
 import 'costs_page_test.dart' show CostsHub, bring, costsAtFirst, costsCatalog, costsSent, key, open, pumpCosts, said;
-import 'costs_page_test.dart' as sizes show type;
+import 'costs_page_test.dart' as sizes show type, typeByKey;
 import 'dishes_report_test.dart' as dishes;
 import 'menu_editor_test.dart' show row;
 
@@ -609,6 +609,31 @@ void main() {
       expect((boxOf(tester, 'rice:brown'), boxOf(tester, 'rice:none')), ('0.30', '0.00'));
       await bring(tester, 'costs-option/addons:shrimp');
       expect(boxOf(tester, 'addons:shrimp'), '');
+    });
+
+    testWidgets('what is typed on the way to what is no amount is not kept for an option either', (tester) async {
+      final hub = OptionsHub();
+      await pumpCosts(tester, hub);
+      await openGroup(tester, 'addons');
+      final had = boxOf(tester, 'addons:shrimp');
+      expect(had, isNotEmpty);
+      // "1.23" of "1.234" is an amount: the option keeps the cost the menu has, and not that
+      await sizes.typeByKey(tester, 'costs-option/addons:shrimp', '1.234');
+      expect(said(tester, 'costs-option-leaves/addons:shrimp'), notAnAmountWords);
+      expect(find.text('Saved'), findsOneWidget);
+      // and an option that had no cost has none
+      expect(boxOf(tester, 'addons:sauce'), '');
+      await sizes.typeByKey(tester, 'costs-option/addons:sauce', '0.8.');
+      expect(said(tester, 'costs-group-count:addons'), '1 with a cost');
+      expect(find.text('Saved'), findsOneWidget);
+      // a line built anew (its group closed and opened) with a cost typed goes back to what the menu has too
+      await type(tester, 'addons:shrimp', '1.23');
+      expect(find.text('Save 1'), findsOneWidget);
+      await openGroup(tester, 'addons');
+      await openGroup(tester, 'addons');
+      await sizes.typeByKey(tester, 'costs-option/addons:shrimp', '1.234');
+      expect(find.text('Saved'), findsOneWidget);
+      expect(hub.sent, isEmpty);
     });
 
     // (the phone is as wide as one and taller, so every line asked about is on it and built)

@@ -18,8 +18,9 @@ This is how it is laid out and how it answers, and nothing else.
 - **The one that is open beside the list is lit**, on the theme's second colour, and is no larger for it.
 - **A category's name stands over its dishes**, in capitals in the theme's colour, with the sign of
   settings at its end. A tap opens the category itself, and its name is lit while it is open.
-- **The two pages that stand ahead of the rows** (all the costs on one page; what Extra, On the side and
-  Light charge) are rows of the same make with a sign at their front.
+- **The pages that stand ahead of the rows** (all the costs on one page and all the prices on one page,
+  ahead of the dishes; what Extra, On the side and Light charge, ahead of the option groups) are rows of
+  the same make with a sign at their front.
 - **Dishes and Option groups are the app's buttons for one of several**, as the order screen has them for
   its menus (`ExpressiveButtonGroup`): the picked one is filled, and neither has a tick (`one-look.md`).
 - **Search has a cross that clears it.** A search that finds nothing says so in the middle of the list:
@@ -99,8 +100,8 @@ Each of its parts is on a card with its name at the top, the card and the headin
 
 ## Not done
 
-- **All the costs on one page** keeps the look it had. It is a table to type down, with rules of its own
-  (`cost-per-dish.md`).
+- **All the costs on one page** keeps the look it had, and **All the prices on one page** has the same.
+  Each is a table to type down, with rules of its own (`cost-per-dish.md`, `prices-page.md`).
 - **History**, the box of what a check found, and the boxes that pick a station or a dish are as they were.
 - Dragging a dish to another place in its category. The editor did not have it.
 - Three columns on a very wide screen.

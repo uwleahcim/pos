@@ -182,6 +182,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   the extra shrimp; Sales and Dishes sold then say what the dishes and each day cost and leave, with the
   food cost, the options a dish went out with counted in; no ordering screen is told, and a dish with no
   cost is left out, never counted as free): `docs/cost-per-dish.md`
+- All the prices on one page (in the menu editor, every dish and size with a box that holds its price, to
+  raise prices down the list and save them in one go; each line says what the price in its box leaves
+  after the size's cost, and where a food cost is aimed for, the price that would meet it, with a filter
+  for the sizes that are over; nothing fills a price in): `docs/prices-page.md`
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

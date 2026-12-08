@@ -10,6 +10,7 @@ import 'comes_over.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'menu_costs.dart';
+import 'menu_prices.dart';
 import 'middle_words.dart';
 import 'moment.dart';
 import 'pin_prompt.dart';

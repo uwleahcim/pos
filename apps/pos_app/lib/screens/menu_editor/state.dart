@@ -2,8 +2,8 @@ part of '../menu_editor.dart';
 
 /// What the menu editor holds that more than one of its parts reads: the session's token, the menu as it
 /// is being edited, the stations and the food cost aimed for, whether the hub is being asked, which list is
-/// up and what is picked in it, whether the page of every cost stands in their place, and [_changed], which
-/// every editor calls after it changed the menu.
+/// up and what is picked in it, whether the page of every cost or the page of every price stands in their
+/// place, and [_changed], which every editor calls after it changed the menu.
 abstract class _MenuEditorCore extends State<MenuEditorScreen> {
   String? _token;
   MenuCatalog? _catalog;
@@ -14,6 +14,7 @@ abstract class _MenuEditorCore extends State<MenuEditorScreen> {
   _Pane _pane = _Pane.dishes;
   _Selection? _selected;
   bool _costs = false; // the page of every cost takes the place of the lists and the editors
+  bool _prices = false; // or the page of every price does
 
   void _changed() => setState(() {});
 }

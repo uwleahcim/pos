@@ -637,9 +637,11 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - A price rounded to one you would print ($6.95 for $6.67).
 - Options held against it by themselves.
 - A dish that sold none, in Dishes sold: the page of every cost holds its menu price against the aim.
-- A button on the page of every cost that lists only the sizes that are over.
+- A button on the page of every cost that lists only the sizes that are over. (The page of every price
+  has one, where the price that would meet the number is typed: `prices-page.md`.)
 - A price changed for you. It never will be without your say. (You type it yourself where the list says
-  what would meet your number: `dishes-sold.md`, "A dish's price from Dishes sold".)
+  what would meet your number: `dishes-sold.md`, "A dish's price from Dishes sold", and for many dishes in
+  one sitting `prices-page.md`.)
 
 ## For developers
 

@@ -303,7 +303,8 @@ along.
 ## A dish's price from Dishes sold
 
 A dish's price is changed where you see it sold, and where the list says what price would meet the food
-cost you aim for, without a trip to the menu editor. Since 7 December 2026.
+cost you aim for, without a trip to the menu editor. Since 7 December 2026. (To raise many prices in one
+sitting, the menu editor has every price on one page: `prices-page.md`.)
 
 Reports › **Dishes sold** › tap the dish › **Price**, the last of the buttons under it.
 
