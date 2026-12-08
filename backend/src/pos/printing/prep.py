@@ -36,6 +36,13 @@ def _text(value: Any) -> str:
     return " ".join(str(value or "").split())
 
 
+def _number(state: OrderState) -> int | None:
+    """The order's number of the day: a whole number, or none, whatever a log from before the door holds
+    under it (the list is sorted by it, and words do not sort among numbers)."""
+    number = state.fields.get("order_no")
+    return number if type(number) is int else None
+
+
 def _cooked(line: Line, takeout: str | None) -> list[Mapping[str, Any]]:
     """The line as the stations cook it: its kitchen lines, less the takeout station's copies of a dish some
     other station makes."""
@@ -80,7 +87,7 @@ def prep_list(
         if promised is None or not is_ahead(state, now_ms) or localtime.service_day_of(promised) != day:
             continue
         picked.append((promised, state))
-    picked.sort(key=lambda pair: (pair[0], pair[1].fields.get("order_no") or 0, pair[1].order_id))
+    picked.sort(key=lambda pair: (pair[0], _number(pair[1]) or 0, pair[1].order_id))
 
     orders = []
     by_station: dict[str | None, dict[tuple[str, str], dict[str, Any]]] = {}
@@ -91,7 +98,7 @@ def prep_list(
         orders.append(
             {
                 "order_id": state.order_id,
-                "order_no": fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
+                "order_no": _number(state),
                 "customer_name": _text(fields.get("customer_name")),
                 "channel": _text(fields.get("channel")),
                 "promised_ms": promised,

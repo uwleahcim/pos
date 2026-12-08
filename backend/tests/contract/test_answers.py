@@ -40,9 +40,11 @@ from ..answers import READ, wrong
 from ..conftest import T0
 from ..hub.rig import REPO
 from ..orders.test_adjustments import payload
+from ..orders.test_ahead import week
 from ..orders.test_cost_per_dish import hub as costed
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
+from ..orders.test_day import at
 from ..orders.test_menu_orders import GTC_QUART, client
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
@@ -424,6 +426,53 @@ def the_pass() -> None:
     assert [line["line_id"] for line in wok["tickets"][0]["lines"]] == ["L1"]
 
 
+def the_orders_ahead() -> None:
+    answer = week().c.get("/orders/ahead").json()
+    tonight, saturday = answer["days"]
+    assert (answer["today"], tonight["day"], saturday["day"]) == ("2026-11-16", "2026-11-16", "2026-11-21")
+    # a catering order for Saturday noon: who, how it leaves, what is on it and what is still to collect
+    chen, park = saturday["orders"]
+    assert (chen["customer_name"], chen["phone"], chen["channel"]) == ("Chen", "781 555 0101", "catering")
+    assert (chen["handover"], chen["address"], chen["guests"]) == ("delivery", "12 Main St, Winchester", 30)
+    assert chen["items"] == [{"name": "Pu Pu Platter", "qty": 2}, {"name": "Chicken wings", "qty": 3}]
+    assert (chen["total"], chen["paid"], chen["due"], chen["unsent"]) == ("65.01", "20.00", "45.01", 0)
+    # one paid in full and closed is still Saturday's food
+    assert (park["status"], park["handover"], park["due"]) == ("closed", "pickup", "0.00")
+    assert (saturday["count"], saturday["guests"]) == (2, 38)
+    assert (saturday["total"], saturday["paid"], saturday["due"]) == ("83.15", "38.14", "45.01")
+    # and tonight's phone order, which nobody sent yet and no event goes with
+    (lee,) = tonight["orders"]
+    assert (lee["order_no"], lee["guests"], lee["handover"], lee["unsent"], tonight["unsent"]) == (3, None, None, 1, 1)
+
+
+def the_prep_list() -> None:
+    h = week()
+    h.ring("c1", "L3", GTC_QUART, at(17, 24), qty=2)  # extra spicy, brown rice: not the plain dish, and not sent
+    saturday = h.c.get("/orders/ahead/prep", params={"day": "2026-11-21"}).json()
+    assert (saturday["day"], saturday["today"]) == ("2026-11-21", "2026-11-16")
+    chen, park = saturday["orders"]
+    assert (chen["customer_name"], chen["guests"], chen["handover"], chen["dishes"], chen["unsent"]) == (
+        "Chen",
+        30,
+        "delivery",
+        7,
+        2,
+    )
+    assert (saturday["count"], saturday["guests"], saturday["dishes"], saturday["unsent"]) == (2, 38, 8, 2)
+    # a station a dish it makes: the chicken both ways it is wanted, the platters with their parts
+    wok, fryer = saturday["stations"]
+    assert (wok["station"], wok["name"], fryer["station"]) == ("wok", "Wok", "fryer")
+    (chicken,) = wok["rows"]
+    assert chicken["ways"] == [{"qty": 2, "choices": ["加辣", "糙米"], "depths": [0, 0], "note": ""}]
+    assert [(row["qty"], row["label"], row["header"]) for row in fryer["rows"]] == [
+        (3, "宝宝盘", ""),
+        (3, "蛋卷", "4 宝宝盘"),
+        (3, "鸡翅", ""),
+        (3, "鸡翅", "4 宝宝盘"),
+    ]
+    assert {row["first_ms"] for row in fryer["rows"]} == {chen["promised_ms"]}  # by when the first of each
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /floor": the_floor,
     "GET /kitchen/pass": the_pass,
@@ -431,6 +480,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /menu": the_menu,
     "GET /menu/items/{item_id}": a_dish,
     "GET /orders": the_orders,
+    "GET /orders/ahead": the_orders_ahead,
+    "GET /orders/ahead/prep": the_prep_list,
     "GET /orders/last": the_last_order,
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/check": a_check,

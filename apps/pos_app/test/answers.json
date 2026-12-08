@@ -6,6 +6,8 @@
   "GET /menu": "Menus",
   "GET /menu/items/{item_id}": "Dish",
   "GET /orders": "Orders",
+  "GET /orders/ahead": "OrdersAhead",
+  "GET /orders/ahead/prep": "PrepList",
   "GET /orders/last": "LastOrder",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
@@ -16,6 +18,195 @@
   "PUT /settings/food_cost/dish": "FoodCostKept"
  },
  "schemas": {
+  "AheadDay": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "orders": {
+     "items": {
+      "$ref": "#/components/schemas/AheadOrder"
+     },
+     "type": "array"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "orders",
+    "count",
+    "guests",
+    "unsent",
+    "total",
+    "paid",
+    "due"
+   ],
+   "type": "object"
+  },
+  "AheadItem": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "qty"
+   ],
+   "type": "object"
+  },
+  "AheadOrder": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "channel": {
+     "type": "string"
+    },
+    "customer_name": {
+     "type": "string"
+    },
+    "dishes": {
+     "type": "integer"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "event_note": {
+     "type": "string"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "handover": {
+     "anyOf": [
+      {
+       "enum": [
+        "pickup",
+        "delivery"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "items": {
+     "items": {
+      "$ref": "#/components/schemas/AheadItem"
+     },
+     "type": "array"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "phone": {
+     "type": "string"
+    },
+    "promised_ms": {
+     "type": "integer"
+    },
+    "quoted_minutes": {
+     "type": "integer"
+    },
+    "stage": {
+     "type": "string"
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "customer_name",
+    "phone",
+    "channel",
+    "promised_ms",
+    "quoted_minutes",
+    "guests",
+    "handover",
+    "address",
+    "event_note",
+    "status",
+    "stage",
+    "dishes",
+    "unsent",
+    "items",
+    "total",
+    "paid",
+    "due",
+    "opened_ms"
+   ],
+   "type": "object"
+  },
   "Appended": {
    "properties": {
     "accepted": {
@@ -2987,6 +3178,24 @@
    ],
    "type": "object"
   },
+  "OrdersAhead": {
+   "properties": {
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/AheadDay"
+     },
+     "type": "array"
+    },
+    "today": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "today",
+    "days"
+   ],
+   "type": "object"
+  },
   "PartCharge": {
    "properties": {
     "amount": {
@@ -3318,6 +3527,207 @@
     "note",
     "also_at",
     "lines"
+   ],
+   "type": "object"
+  },
+  "PrepList": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "dishes": {
+     "type": "integer"
+    },
+    "guests": {
+     "type": "integer"
+    },
+    "orders": {
+     "items": {
+      "$ref": "#/components/schemas/PrepOrder"
+     },
+     "type": "array"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/PrepStation"
+     },
+     "type": "array"
+    },
+    "today": {
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "today",
+    "orders",
+    "count",
+    "guests",
+    "dishes",
+    "unsent",
+    "stations"
+   ],
+   "type": "object"
+  },
+  "PrepOrder": {
+   "properties": {
+    "channel": {
+     "type": "string"
+    },
+    "customer_name": {
+     "type": "string"
+    },
+    "dishes": {
+     "type": "integer"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "handover": {
+     "anyOf": [
+      {
+       "enum": [
+        "pickup",
+        "delivery"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "promised_ms": {
+     "type": "integer"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "order_no",
+    "customer_name",
+    "channel",
+    "promised_ms",
+    "guests",
+    "handover",
+    "dishes",
+    "unsent"
+   ],
+   "type": "object"
+  },
+  "PrepRow": {
+   "properties": {
+    "first_ms": {
+     "type": "integer"
+    },
+    "header": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "ways": {
+     "items": {
+      "$ref": "#/components/schemas/PrepWay"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "label",
+    "header",
+    "qty",
+    "first_ms",
+    "ways"
+   ],
+   "type": "object"
+  },
+  "PrepStation": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/PrepRow"
+     },
+     "type": "array"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "station",
+    "name",
+    "rows"
+   ],
+   "type": "object"
+  },
+  "PrepWay": {
+   "properties": {
+    "choices": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "depths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "qty",
+    "choices",
+    "depths",
+    "note"
    ],
    "type": "object"
   },

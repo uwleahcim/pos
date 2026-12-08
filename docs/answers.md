@@ -34,7 +34,8 @@ So a call now says what it answers, one call after another.
   is not added to it: it declares its answer. A call that now declares is taken off
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
-Declared today, the answers a screen reads while it takes an order, and the kitchen's while it makes it:
+Declared today, the answers a screen reads while it takes an order, the kitchen's while it makes it, and
+the lists of what is still to come:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
@@ -45,7 +46,9 @@ Declared today, the answers a screen reads while it takes an order, and the kitc
 - what a station's screen has to make (`GET /kitchen/screen`) and the pass (`GET /kitchen/pass`). The two
   answer nearly the same and are declared apart, so that neither drifts into the other: the pass says that
   it is one (`pass`), and each of its dishes says where it is cooked (`cooks`); a station's screen says
-  neither.
+  neither;
+- the orders still to come by the day each is for (`GET /orders/ahead`), and what a day of them needs
+  made, station by station (`GET /orders/ahead/prep`).
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -91,10 +94,10 @@ The app's models are written by hand, and a test holds them to the declarations.
   changes changes a file in the app, and the app's tests run.
 - **`apps/pos_app/test/answers_test.dart`** makes up an answer from each declaration and hands it to the
   model that reads it (`Check.fromJson`, `Order.fromJson`, `FloorPlan.fromJson`, `Menu.fromJson`,
-  `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`), twice. Once whole, every key
-  there and nothing null: the model must read it, and must ask for no key the declaration does not name,
-  at any depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the model
-  must read that too.
+  `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`, `OrdersAhead.fromJson`,
+  `PrepList.fromJson`), twice. Once whole, every key there and nothing null: the model must read it, and
+  must ask for no key the declaration does not name, at any depth. Once bare, only the keys the hub always
+  sends and null wherever null is allowed: the model must read that too.
 
 What this catches, before a tablet does:
 

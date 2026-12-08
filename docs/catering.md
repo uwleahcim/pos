@@ -238,5 +238,8 @@ charge goes by it.
   service.
 - App: `lib/prep_list.dart`, `lib/screens/prep_list_screen.dart`, `_WhenStrip` in
   `lib/screens/order/strips.dart` (the pack sheet button), `PosApi.prepList`, `printPrep`, `printPackSheet`.
+- Both lists are written down as types (`backend/src/pos/api/answers/ahead.py`: `OrdersAhead`,
+  `PrepList`), and every test that reads one holds it to them (`answers.md`). A key added to an order, a
+  day or a row is named there, or the first test that reads it fails.
 - Tests: `backend/tests/orders/test_ahead.py`, `test_prep.py`, `backend/tests/printing/test_pack.py`,
   `apps/pos_app/test/catering_test.dart`, `prep_test.dart`.

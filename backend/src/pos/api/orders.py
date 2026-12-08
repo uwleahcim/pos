@@ -31,6 +31,7 @@ from ..sync.hlc import HLC
 from ..sync.oplog import OpStore, OrderState
 from ..tax import TaxProfile
 from .answers import gives
+from .answers.ahead import OrdersAhead
 from .answers.check import Check
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
@@ -167,7 +168,8 @@ def add_orders(app: FastAPI) -> None:
             orders.append(order)
         return polled({"orders": orders, "cursor": store.cursor})
 
-    @app.get("/orders/ahead")  # before /orders/{order_id}, which would take "ahead" for an id
+    # before /orders/{order_id}, which would take "ahead" for an id
+    @app.get("/orders/ahead", responses=gives(OrdersAhead))
     def read_orders_ahead() -> Response:
         """The orders still to come, by the day each is for (`pos.orders.ahead`): every to-go order the
         customer named a time for that was not voided or handed over, an open one however late it is, a
