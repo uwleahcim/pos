@@ -56,8 +56,8 @@ POST   /hub/texts/try  200  try_texts  524e36cf2675
 DELETE /hub/texts/way  200  turn_off_texts_way  18b515252502
 POST   /hub/texts/way  200  turn_on_texts_way  75296001e882
 POST   /hub/texts/way/try  200  try_texts_way  65dd1c835d95
-GET    /kitchen/pass  200  read_kitchen_pass  9d95d3b98848
-GET    /kitchen/screen  200  read_kitchen_screen  b510fb540247
+GET    /kitchen/pass  200  read_kitchen_pass  5dea9fb0a45b
+GET    /kitchen/screen  200  read_kitchen_screen  f012b05b4bad
 GET    /live  200  live  1cc7f3821abd
 GET    /logbook  200  read_log  ad43a86c0508
 POST   /logbook  200  write_entry  6709f88ac6e6

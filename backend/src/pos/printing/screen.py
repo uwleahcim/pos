@@ -219,22 +219,21 @@ def kitchen_screen(
             # (only a table's check is coursed, pos.orders.coursed: a to-go order's ticket and a tab's say none)
             course_ids = {line.course for line in lines if line.active} if is_coursed(fields) else set()
             course = course_ids.pop() if len(course_ids) == 1 else None
-            promised = fields.get("promised_at")
+            promised, order_no, guests = (fields.get(name) for name in ("promised_at", "order_no", "guests"))
             ticket = {
                 "id": f"{state.order_id}:{since}",
                 "order_id": state.order_id,
                 "since_ms": since,
                 "table": str(fields.get("table") or ""),
                 "tab": state.tab_name,
-                "order_no": fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
+                # (a whole number or none, whatever a log from before the door holds: `true` is no number)
+                "order_no": order_no if type(order_no) is int else None,
                 "customer": str(fields.get("customer_name") or "") if to_go else "",
                 "to_go": to_go,
                 "channel": str(fields.get("channel") or "") if to_go else "",
-                "promised_ms": promised
-                if to_go and isinstance(promised, int) and not isinstance(promised, bool)
-                else None,
+                "promised_ms": promised if to_go and type(promised) is int else None,
                 "server": str(fields.get("server") or ""),
-                "guests": fields.get("guests") if isinstance(fields.get("guests"), int) else None,
+                "guests": guests if type(guests) is int else None,
                 "course": (courses.get(course) or course) if course else "",
                 "allergies": list(allergy_lines(state, allergens or {})),
                 # what the customer wrote for the whole order (an online order's instructions)

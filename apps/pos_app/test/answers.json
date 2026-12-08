@@ -1,6 +1,8 @@
 {
  "calls": {
   "GET /floor": "Floor",
+  "GET /kitchen/pass": "KitchenPass",
+  "GET /kitchen/screen": "KitchenScreen",
   "GET /menu": "Menus",
   "GET /menu/items/{item_id}": "Dish",
   "GET /orders": "Orders",
@@ -1210,6 +1212,334 @@
     "aim_percent",
     "categories",
     "dishes"
+   ],
+   "type": "object"
+  },
+  "KitchenCook": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "made": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "made"
+   ],
+   "type": "object"
+  },
+  "KitchenLine": {
+   "properties": {
+    "allergy": {
+     "type": "string"
+    },
+    "bag": {
+     "type": "integer"
+    },
+    "changed": {
+     "type": "boolean"
+    },
+    "depths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "done_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "header": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "made": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "modifiers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "void": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "line_id",
+    "stations",
+    "made",
+    "qty",
+    "label",
+    "modifiers",
+    "depths",
+    "note",
+    "seat",
+    "header",
+    "allergy",
+    "void",
+    "changed",
+    "done",
+    "done_ms"
+   ],
+   "type": "object"
+  },
+  "KitchenPass": {
+   "properties": {
+    "late": {
+     "type": "integer"
+    },
+    "pass": {
+     "const": true,
+     "type": "boolean"
+    },
+    "recent": {
+     "items": {
+      "$ref": "#/components/schemas/PassTicket"
+     },
+     "type": "array"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenStation"
+     },
+     "type": "array"
+    },
+    "tickets": {
+     "items": {
+      "$ref": "#/components/schemas/PassTicket"
+     },
+     "type": "array"
+    },
+    "warn": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pass",
+    "stations",
+    "warn",
+    "late",
+    "tickets",
+    "recent"
+   ],
+   "type": "object"
+  },
+  "KitchenScreen": {
+   "properties": {
+    "late": {
+     "type": "integer"
+    },
+    "recent": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenTicket"
+     },
+     "type": "array"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenStation"
+     },
+     "type": "array"
+    },
+    "tickets": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenTicket"
+     },
+     "type": "array"
+    },
+    "warn": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "stations",
+    "warn",
+    "late",
+    "tickets",
+    "recent"
+   ],
+   "type": "object"
+  },
+  "KitchenStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name"
+   ],
+   "type": "object"
+  },
+  "KitchenTicket": {
+   "properties": {
+    "allergies": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "also_at": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "bag_names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "channel": {
+     "type": "string"
+    },
+    "course": {
+     "type": "string"
+    },
+    "customer": {
+     "type": "string"
+    },
+    "done_ms": {
+     "type": "integer"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenLine"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "promised_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server": {
+     "type": "string"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "store": {
+     "type": "string"
+    },
+    "tab": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "test": {
+     "const": true,
+     "type": "boolean"
+    },
+    "to_go": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "order_id",
+    "since_ms",
+    "table",
+    "tab",
+    "order_no",
+    "customer",
+    "to_go",
+    "channel",
+    "promised_ms",
+    "server",
+    "guests",
+    "course",
+    "allergies",
+    "note",
+    "also_at",
+    "lines"
    ],
    "type": "object"
   },
@@ -2764,6 +3094,230 @@
     "total",
     "discount",
     "modifiers"
+   ],
+   "type": "object"
+  },
+  "PassLine": {
+   "properties": {
+    "allergy": {
+     "type": "string"
+    },
+    "bag": {
+     "type": "integer"
+    },
+    "changed": {
+     "type": "boolean"
+    },
+    "cooks": {
+     "items": {
+      "$ref": "#/components/schemas/KitchenCook"
+     },
+     "type": "array"
+    },
+    "depths": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "done_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "header": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "line_id": {
+     "type": "string"
+    },
+    "made": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "modifiers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "seat": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "void": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "line_id",
+    "stations",
+    "made",
+    "qty",
+    "label",
+    "modifiers",
+    "depths",
+    "note",
+    "seat",
+    "header",
+    "allergy",
+    "void",
+    "changed",
+    "done",
+    "done_ms",
+    "cooks"
+   ],
+   "type": "object"
+  },
+  "PassTicket": {
+   "properties": {
+    "allergies": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "also_at": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "bag_names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "channel": {
+     "type": "string"
+    },
+    "course": {
+     "type": "string"
+    },
+    "customer": {
+     "type": "string"
+    },
+    "done_ms": {
+     "type": "integer"
+    },
+    "guests": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/PassLine"
+     },
+     "type": "array"
+    },
+    "note": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "promised_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "server": {
+     "type": "string"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "store": {
+     "type": "string"
+    },
+    "tab": {
+     "type": "string"
+    },
+    "table": {
+     "type": "string"
+    },
+    "test": {
+     "const": true,
+     "type": "boolean"
+    },
+    "to_go": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "order_id",
+    "since_ms",
+    "table",
+    "tab",
+    "order_no",
+    "customer",
+    "to_go",
+    "channel",
+    "promised_ms",
+    "server",
+    "guests",
+    "course",
+    "allergies",
+    "note",
+    "also_at",
+    "lines"
    ],
    "type": "object"
   },

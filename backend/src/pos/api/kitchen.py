@@ -18,6 +18,9 @@ the calls.
 
 A cook marks a dish made with a `done` operation on the order, through `POST /orders/{id}/ops` like every
 other change to an order (`pos.sync.oplog`): there is no call of its own for it.
+
+What the two screens answer is written down in `pos.api.answers.kitchen`, and every test that reads one
+holds it to that (docs/answers.md).
 """
 
 from __future__ import annotations
@@ -35,6 +38,8 @@ from ..printing.service import PrintService
 from ..printing.took import kitchen_of, kitchen_times
 from ..settings import STATION, SettingStore, clean_kitchen_screens
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.kitchen import KitchenPass, KitchenScreen
 from .auth import a_manager, holder
 from .sales import DAY, orders_between, the_span
 
@@ -116,7 +121,7 @@ def add_kitchen(app: FastAPI) -> None:
         body = json.dumps(screen, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
         return Response(body.encode("utf-8"), media_type="application/json")
 
-    @app.get("/kitchen/screen")
+    @app.get("/kitchen/screen", responses=gives(KitchenScreen))
     def read_kitchen_screen(
         stations: str = Query(max_length=300, description="the screen's stations by code, with commas between"),
     ) -> Response:
@@ -125,7 +130,7 @@ def add_kitchen(app: FastAPI) -> None:
         it finished; and `warn` and `late`, the minutes after which a ticket turns amber and red."""
         return answer(listed(stations, STATIONS_MAX, "Name one to eight stations by their codes."), passing=False)
 
-    @app.get("/kitchen/pass")
+    @app.get("/kitchen/pass", responses=gives(KitchenPass))
     def read_kitchen_pass(
         stations: str = Query("", max_length=1200, description="the stations the pass watches; none: all of them"),
     ) -> Response:

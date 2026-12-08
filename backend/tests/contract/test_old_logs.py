@@ -9,7 +9,9 @@ was before: the hub's own readers go by it (`tests/shipday/test_send.py`,
 `tests/printing/test_restaurants_clock.py`).
 
 The second half is every other reader of an order: the floor, the kitchen, the reports, a check's history,
-and what a service does to such an order next. None of them may fall over what a log holds.
+and what a service does to such an order next. None of them may fall over what a log holds. The kitchen's
+two screens declare what they answer, so those are read against it as well, each log with a kitchen's worth
+of order around it.
 """
 
 from __future__ import annotations
@@ -24,11 +26,13 @@ from fastapi.testclient import TestClient
 
 from pos.api import old_logs
 from pos.api.answers.check import Check
+from pos.api.answers.kitchen import KitchenPass, KitchenScreen
 from pos.api.answers.order import Order
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.orders.history import history
+from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
 from pos.sync.hlc import HLC
 from pos.sync.oplog import KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
@@ -383,6 +387,87 @@ def test_the_floor_says_how_many_and_whose_only_where_it_can_be_read():
     status = client(store=log).get("/floor").json()["status"]
     assert [(t["guests"], t["server"], t["server_id"]) for t in status["12"]] == [(None, None, None)]
     assert [(t["guests"], t["server"], t["server_id"]) for t in status["14"]] == [(4, "Amy", "s1")]
+
+
+WOK_TEA = {
+    "name": "Tea",
+    "unit_price": "2.00",
+    "kitchen": [
+        {
+            "station": "wok",
+            "qty": 1,
+            "label": "Tea",
+            "labels": ["hot", "no sugar"],
+            "depths": [0, 1],
+            "header": "Tea set",
+            "note": "quick",
+        }
+    ],
+}
+"""A dish as the menu prices one the wok cooks, with the words its ticket says."""
+
+BEING_MADE = {
+    "order_type": "takeout",
+    "channel": "phone",
+    "customer_name": "Ana",
+    "order_no": 7,
+    "promised_at": T0 + 1_200_000,
+    "quoted_minutes": 20,
+    "bag_names": {"1": "Mom"},
+    "online": {"store": "Main St", "test": True},
+}
+"""What makes of a table's check a phone order the kitchen is making now, with all a ticket says of one."""
+
+
+def in_the_kitchen(odd: Op, *, to_go: bool) -> list[Op]:
+    """An order with a kitchen's worth on it and `odd` among its operations: a dish the wok cooks, with
+    choices, a note, a seat and an allergy told for it, sent; whatever `odd` rang in sent after it; and the
+    first dish made."""
+    o = odd.order_id
+    return [
+        op(o, 0, "create", table="12", guests=2, server="Amy"),
+        *([Op(f"{o}-m", o, HLC(T0, 1, "a"), "a", "set_field", BEING_MADE)] if to_go else []),
+        op(o, 1, "add_line", line_id="L1", item="Tea", priced=WOK_TEA, seat=1, course="1", note="cold"),
+        op(o, 2, "allergy", seat=1, allergens=["peanut"], note="carries a pen"),
+        op(o, 3, "fire", course="*"),
+        odd,
+        op(o, 20, "fire", course="*"),
+        op(o, 21, "done", station="wok", line_ids=["L1"], done=True),
+    ]
+
+
+SCREENS = (
+    (KitchenScreen, ("wok",), False),  # a station's
+    (KitchenScreen, ("takeout", "wok"), False),  # the packer's, where a to-go order stands whole
+    (KitchenPass, (), True),
+)
+
+
+@pytest.mark.any_operation
+def test_the_kitchens_screens_answer_as_declared_whatever_a_log_holds():
+    """Every log as a table's check and as a phone order being made, in front of a station's screen, the
+    packer's and the pass, as `kitchen_screen` lists them for the two calls."""
+    tried = listed = 0
+    for case, ops in held_already():
+        for to_go in (False, True):
+            state = replay(in_the_kitchen(ops[-1], to_go=to_go), ops[0].order_id)
+            for answer, stations, passing in SCREENS:
+                screen = kitchen_screen([state], stations, now_ms=T0 + 100, takeout="takeout", passing=passing)
+                said = wrong(answer, json.loads(json.dumps(screen)))
+                assert not said, f"{case}, {'a phone order' if to_go else 'a table'}, {stations or 'the pass'}: {said}"
+                listed += bool(screen["tickets"] or screen["recent"])
+            tried += 1
+    assert tried > 8000 and listed > 2.5 * tried  # and nearly every one of them is on all three
+
+
+@pytest.mark.any_operation
+def test_a_ticket_says_how_many_and_which_number_only_where_that_is_a_whole_number():
+    log = OpStore(physical=lambda: NOW)
+    log.append([*an_order("o1"), op("o1", 10, "set_field", guests=True, order_no=True)])
+    log.append([*an_order("o2"), op("o2", 10, "set_field", guests=4, order_no=12)])
+    tickets = {ticket["order_id"]: ticket for ticket in client(store=log).get("/kitchen/pass").json()["tickets"]}
+    assert (tickets["o1"]["guests"], tickets["o1"]["order_no"]) == (None, None)
+    assert (tickets["o2"]["guests"], tickets["o2"]["order_no"]) == (4, 12)
 
 
 @pytest.mark.any_operation
