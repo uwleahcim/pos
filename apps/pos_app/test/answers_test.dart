@@ -25,6 +25,8 @@ import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/menu.dart';
+import 'package:pos_app/orders_ahead.dart';
+import 'package:pos_app/prep_list.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
 final Map<String, dynamic> _schemas = _file['schemas'] as Map<String, dynamic>;
@@ -42,6 +44,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'ListedOrder': Order.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
+  'OrdersAhead': OrdersAhead.fromJson,
+  'PrepList': PrepList.fromJson,
 };
 
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
@@ -54,6 +58,8 @@ const Map<String, List<String>> reads = {
   'GET /menu': ['OpenMenu'],
   'GET /menu/items/{item_id}': ['Dish'],
   'GET /orders': ['ListedOrder'], // the app asks for the brief list
+  'GET /orders/ahead': ['OrdersAhead'],
+  'GET /orders/ahead/prep': ['PrepList'],
   'GET /orders/last': ['Order'],
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/check': ['Check'],

@@ -181,6 +181,22 @@ ticket, and neither passes a value on as it came.
 A ticket says a table, a server and a customer in words whatever the log holds, as the paper does
 (`str`): a server that an old log holds as a list is on the screen as that list is written.
 
+### The orders ahead and the prep list
+
+The list of orders still to come and the prep list declared their answers next (`pos.api.answers.ahead`),
+and each of the 4,042 logs went in front of both as a catering order for tomorrow: a dish the wok cooks, a
+deposit paid, sent. Each was read alone and beside a second order for the same minute, because both lists
+then sort the two by their numbers. Two things were wrong, both about an order's number:
+
+| What | Logs | Why | Now |
+| --- | --- | --- | --- |
+| The prep list fell over, once another order was for the same minute | 6 | It sorted by the number as the log holds it, and words, a list or a thing do not sort among numbers. | It sorts by the number where that is a whole number, and by none otherwise. |
+| Both lists answered what they do not declare | 2 | They passed on a number of `true`, which the code took for a whole number. | They say a number only where it is one. |
+
+The reads of the section above did not find the first. They asked for the prep list of the day that was
+running, and their deliveries were for the day after, so that prep list had no order on it and nothing to
+sort.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -236,12 +252,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **Only the order's answer, its check, the floor and the kitchen's two screens are fitted.** The reports
-  and the lists of what is still to come build their own answers from the same order. None of them falls
-  over such a log, but one may still pass on a value of another kind: their answers are not declared yet,
-  so nothing reads them against anything. (The prep list and the paper tickets read an order number with
-  the test the kitchen's screens used, which takes `true` for a number: `pos.printing.prep`,
-  `pos.printing.service`.)
+- **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead
+  and the prep list are fitted.** The reports and the drivers' runs build their own answers from the same
+  order. None of them fell over such a log in the reads above, but one may still pass on a value of
+  another kind: their answers are not declared yet, so nothing reads them against anything. (The paper
+  tickets read an order number with the test the kitchen's screens used, which takes `true` for a number:
+  `pos.printing.service`. Several reports pass the number on as the log holds it.)
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

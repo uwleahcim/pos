@@ -57,10 +57,11 @@ def ahead_row(state: OrderState, taxes: TaxProfile, rules: PricingRules | None) 
     for line in lines:
         name = str((line.priced or {}).get("name") or line.item or "")
         items[name] = items.get(name, 0) + line.qty
-    quoted = fields.get("quoted_minutes")
+    quoted, order_no = fields.get("quoted_minutes"), fields.get("order_no")
     return {
         "order_id": state.order_id,
-        "order_no": fields.get("order_no") if isinstance(fields.get("order_no"), int) else None,
+        # (a whole number or none, whatever a log from before the door holds: `true` is no number)
+        "order_no": order_no if type(order_no) is int else None,
         "customer_name": _text(fields.get("customer_name")),
         "phone": _text(fields.get("phone")),
         "channel": _text(fields.get("channel")),

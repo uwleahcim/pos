@@ -10,8 +10,8 @@ was before: the hub's own readers go by it (`tests/shipday/test_send.py`,
 
 The second half is every other reader of an order: the floor, the kitchen, the reports, a check's history,
 and what a service does to such an order next. None of them may fall over what a log holds. The kitchen's
-two screens declare what they answer, so those are read against it as well, each log with a kitchen's worth
-of order around it.
+two screens declare what they answer, and so do the list of orders ahead and the prep list, so those are
+read against it as well, each log with a kitchen's worth of order around it.
 """
 
 from __future__ import annotations
@@ -24,14 +24,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api import old_logs
+from pos.api.answers.ahead import OrdersAhead, PrepList
 from pos.api.answers.check import Check
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen
 from pos.api.answers.order import Order
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.orders.adjustments import default_rules
+from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
 from pos.orders.history import history
+from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
 from pos.sync.hlc import HLC
@@ -468,6 +472,79 @@ def test_a_ticket_says_how_many_and_which_number_only_where_that_is_a_whole_numb
     tickets = {ticket["order_id"]: ticket for ticket in client(store=log).get("/kitchen/pass").json()["tickets"]}
     assert (tickets["o1"]["guests"], tickets["o1"]["order_no"]) == (None, None)
     assert (tickets["o2"]["guests"], tickets["o2"]["order_no"]) == (4, 12)
+
+
+TOMORROW = T0 + 24 * 60 * 60 * 1000
+
+FOR_TOMORROW = {
+    "order_type": "takeout",
+    "channel": "catering",
+    "phone": "781 555 1234",
+    "customer_name": "Ana",
+    "promised_at": TOMORROW,
+    "for_later": True,
+    "quoted_minutes": 90,
+    "handover": "delivery",
+    "address": "1 Main St",
+    "event_guests": 40,
+    "event_note": "side door",
+    "order_no": 7,
+}
+"""What makes of a table's check a catering order for tomorrow, with all the list of orders ahead says of
+one."""
+
+
+def still_to_come(o: str, *odd: Op) -> list[Op]:
+    """A catering order for tomorrow with `odd` among its operations: a dish the wok cooks, with choices
+    and a note, a deposit paid, and sent."""
+    return [
+        op(o, 0, "create", table="12", guests=2, server="Amy"),
+        Op(f"{o}-t", o, HLC(T0, 1, "a"), "a", "set_field", FOR_TOMORROW),
+        op(o, 1, "add_line", line_id="L1", item="Tea", priced=WOK_TEA, seat=1, note="cold"),
+        op(o, 2, "pay", payment_id="P0", method="cash", amount="1.00"),
+        op(o, 3, "fire", course="*"),
+        *odd,
+    ]
+
+
+@pytest.mark.any_operation
+def test_the_orders_ahead_and_the_prep_list_answer_as_declared_whatever_a_log_holds():
+    """Every log as a catering order for tomorrow, in front of the list of orders ahead and that day's prep
+    list: alone, and beside another order for the same minute, since both lists sort the two by their
+    numbers."""
+    taxes, rules = massachusetts(), default_rules()
+    day = localtime.service_day_of(TOMORROW)
+    beside = replay(still_to_come("o0"), "o0")
+    tried = listed = 0
+    for case, ops in held_already():
+        state = replay(still_to_come(ops[0].order_id, ops[-1]), ops[0].order_id)
+        for states in ([state, beside], [state]):
+            try:
+                ahead = orders_ahead(states, now_ms=T0 + 100, taxes=taxes, rules=rules)
+                prep = prep_list(states, day, now_ms=T0 + 100, takeout="takeout", station_names={"wok": "Wok"})
+            except Exception as failed:  # noqa: BLE001
+                pytest.fail(f"{case}: {failed!r}")
+            said = wrong(OrdersAhead, json.loads(json.dumps(ahead))) + wrong(PrepList, json.loads(json.dumps(prep)))
+            assert not said, f"{case}: {said}"
+        listed += bool(ahead["days"]) + bool(prep["orders"])
+        tried += 1
+    assert tried > 4000 and listed > 1.8 * tried  # and nearly every one of them is on both
+
+
+@pytest.mark.any_operation
+def test_a_number_nobody_can_read_is_no_number_on_the_lists_of_what_is_to_come():
+    """Three orders for the same minute, which the lists then put in the order of their numbers: one whose
+    number is words, one whose number is `true`, one with a number."""
+    log = OpStore(physical=lambda: NOW)
+    for o, number in (("o1", "x"), ("o2", True), ("o3", 12)):
+        log.append(still_to_come(o, op(o, 10, "set_field", order_no=number)))
+    c = client(store=log)
+    numbers = [("o1", None), ("o2", None), ("o3", 12)]
+    prep = c.get("/orders/ahead/prep", params={"day": localtime.service_day_of(TOMORROW).isoformat()})
+    assert prep.status_code == 200, prep.text
+    assert [(order["order_id"], order["order_no"]) for order in prep.json()["orders"]] == numbers
+    (day,) = c.get("/orders/ahead").json()["days"]
+    assert [(order["order_id"], order["order_no"]) for order in day["orders"]] == numbers
 
 
 @pytest.mark.any_operation
