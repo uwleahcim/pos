@@ -27,7 +27,7 @@ class _TableTile extends StatelessWidget {
     this.holds = const [],
     this.guests = const [],
     this.faded = false,
-    this.moving = false,
+    this.picked = false,
     this.onHeld,
   });
 
@@ -42,8 +42,9 @@ class _TableTile extends StatelessWidget {
   /// The reservations of today that hold this table, the earliest first (docs/reservations.md).
   final List<TableHold> holds;
 
-  /// The table is being moved: it is outlined until the table it goes to is tapped.
-  final bool moving;
+  /// The table is being moved, or was tapped and its check is on its way up: it is outlined until the table
+  /// it goes to is tapped, or until the check is on the screen.
+  final bool picked;
 
   /// Another server's table while "Mine" is on: it stays where it is and opens on a tap, only fainter.
   final bool faded;
@@ -68,7 +69,7 @@ class _TableTile extends StatelessWidget {
     final check = checks.firstOrNull;
     final (fill, border, textColor) = _stageStyle(posColors, check?.stage);
     final radius = BorderRadius.circular(place.corner);
-    final side = moving
+    final side = picked
         ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 4)
         : BorderSide(
             color: ringed ? border.withValues(alpha: 0.28) : border,

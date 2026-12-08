@@ -188,7 +188,7 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
                       const Icon(Icons.chevron_right),
                     ],
                   )),
-        onTap: () => _open(order.orderId),
+        onTap: () => _oneTap(() => _open(order.orderId)),
       ),
     );
   }

@@ -64,6 +64,7 @@ class FloorView extends StatefulWidget {
     this.mine = false,
     this.onMine,
     this.moving,
+    this.opening,
   });
 
   final PosApi api;
@@ -88,6 +89,11 @@ class FloorView extends StatefulWidget {
 
   /// The table being moved, by id: it stands out until the table it goes to is tapped. Null for none.
   final String? moving;
+
+  /// The table that was tapped and whose check is on its way onto the screen, by id: it stands out the same
+  /// way until the check is up, so whoever tapped sees the tap was taken while the hub is slow to answer
+  /// (docs/one-tap-one-check.md). Null for none.
+  final String? opening;
 
   @override
   State<FloorView> createState() => FloorViewState();

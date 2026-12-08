@@ -7,9 +7,13 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
   /// hand it to another server, alone or with every other table its server has (a shift change). Every
   /// check on the table goes, since the table is the server's; the log keeps who handed it over.
   ///
-  /// A free table held down by a host or manager seats a party there for a server they pick ([_onTable]
+  /// A free table held down by a host or manager seats a party there for a server they pick ([_tapped]
   /// with the box that asks whose table it is).
-  Future<void> _onTableHeld(FloorPlan plan, TableSpot table) async {
+  ///
+  /// One at a time, like a tap ([_onTable]): the hub is asked who gives tables out before anything shows.
+  Future<void> _onTableHeld(FloorPlan plan, TableSpot table) => _oneTap(() => _held(plan, table), table: table.id);
+
+  Future<void> _held(FloorPlan plan, TableSpot table) async {
     final staff = widget.session.staff;
     final checks = plan.checksAt(table.id);
     final roster = await _rosterNow();
@@ -17,7 +21,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     if (checks.isEmpty) {
       // A free table held down by somebody who gives tables out: the party is seated for another server
       // (a tap would make the table their own). Anyone else has nothing to do with a free table held.
-      if (roster.assigns(staff?.staffId)) await _onTable(plan, table, give: true);
+      if (roster.assigns(staff?.staffId)) await _tapped(plan, table, give: true);
       return;
     }
     if (!roster.assigns(staff?.staffId)) {
@@ -122,9 +126,13 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(what)));
   }
 
+  /// A table on the map was tapped. One tap is seen to at a time ([_oneTap]): until this one's check is on
+  /// the screen, the table tapped again, or another, does nothing, and the map outlines this one.
+  Future<void> _onTable(FloorPlan plan, TableSpot table) => _oneTap(() => _tapped(plan, table), table: table.id);
+
   /// A free table seats a party; a busy one opens its check, or asks which one when it has several. [give]
   /// is a free table held down by a host or manager: the party is seated for a server they pick.
-  Future<void> _onTable(FloorPlan plan, TableSpot table, {bool give = false}) async {
+  Future<void> _tapped(FloorPlan plan, TableSpot table, {bool give = false}) async {
     if (_seatingParty != null) return _seatPartyAt(plan, table, give: give);
     if (_seating != null) return _seatAt(plan, table, give: give);
     if (_moving != null) return _moveTo(plan, table);

@@ -33,7 +33,7 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
       clock: _clock,
       ringed: !leaves && rings.has(place.table.id),
       faded: faded(place.table.id),
-      moving: place.table.id == widget.moving,
+      picked: place.table.id == widget.moving || place.table.id == widget.opening,
       onTap: () => widget.onTable(plan, place.table),
       onHeld: widget.onTableHeld == null ? null : () => widget.onTableHeld!(plan, place.table),
     );

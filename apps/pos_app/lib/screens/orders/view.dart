@@ -351,6 +351,7 @@ mixin _OrdersView
                       onTable: _onTable,
                       onTableHeld: _onTableHeld,
                       moving: _moving?.id,
+                      opening: _openingAt,
                       me: _me,
                       mine: widget.session.prefs.myTables,
                       onMine: _setMine,
@@ -447,7 +448,7 @@ mixin _OrdersView
                             key: const ValueKey('to-go'),
                             heroTag: 'to-go',
                             tooltip: runs ? 'Kitchen is busy: new quotes +${rush.minutes} min' : null,
-                            onPressed: () => _newOrder(),
+                            onPressed: () => _oneTap(_newOrder),
                             icon: const Icon(Icons.shopping_bag_outlined),
                             label: Text(switch (widget.phone?.callerForOrder) {
                               null => 'To go',
