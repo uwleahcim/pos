@@ -1,5 +1,6 @@
-"""`GET /reports/waste`: the waste log of a span of days added up, as `pos.waste.WasteLog.report` does it
-(docs/waste-log.md). It reads no order: the waste log is words beside the sales.
+"""The waste log (`pos.api.waste`, `pos.waste`, docs/waste-log.md): a day of it as the screens write and
+read it, and `GET /reports/waste`, a span of days added up as `pos.waste.WasteLog.report` does it. It reads
+no order: the waste log is words beside the sales.
 """
 
 from __future__ import annotations
@@ -61,4 +62,45 @@ class WasteReasonsKept(TypedDict):
     limits: WasteLimits
 
 
-__all__ = ["WasteReasonsKept", "WasteReport"]
+class WasteEntry(TypedDict):
+    """Food that was wasted, as somebody wrote it down (`pos.waste.Entry`): what `POST /waste` and `POST
+    /waste/{entry_id}/strike` answer."""
+
+    id: str
+    at_ms: int
+    day: str  # the day of service
+    name: str
+    qty: int
+    reason: str
+    item: str | None  # its code on the menu; null for something typed
+    variant_id: str | None
+    each: Money | None  # the menu's price of one then; null for something typed or a dish with no price
+    value: Money | None
+    note: str
+    by_id: str
+    by: str
+    struck_ms: int | None
+    struck_by: str
+
+
+class WasteEntryLimits(TypedDict):
+    """What an entry is held to."""
+
+    name: int  # how long
+    note: int
+    qty: int  # how many at most
+
+
+class WasteDay(TypedDict):
+    """`GET /waste`: one day of the waste log."""
+
+    day: str
+    today: bool
+    entries: list[WasteEntry]  # the newest first, the struck ones among them
+    total: WasteTotal  # what the ones that stand come to
+    now_ms: int
+    reasons: list[str]
+    limits: WasteEntryLimits
+
+
+__all__ = ["WasteDay", "WasteEntry", "WasteReasonsKept", "WasteReport"]

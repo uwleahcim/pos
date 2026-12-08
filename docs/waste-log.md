@@ -122,9 +122,9 @@ is in the day's figures with its reason.
   /waste` (`staff_id`, and `variant_id` with `entry_id` for a dish, which the hub names and prices from the
   menu, or `name` for something typed), `POST /waste/{id}/strike` (`staff_id`, or a manager's token), `GET
   /reports/waste?from=&to=` (manager token), `GET` and `PUT /settings/waste`. Staff have no token: a screen
-  says who is signed in, as for the notes. No topic of the change feed. What the report answers is
-  written down as types (`backend/src/pos/api/answers/waste.py`: `WasteReport`), and every test that reads
-  it holds it to them (`answers.md`); the other calls of the waste log declare nothing yet.
+  says who is signed in, as for the notes. No topic of the change feed. What the calls answer is
+  written down as types (`backend/src/pos/api/answers/waste.py`: `WasteDay`, `WasteEntry`,
+  `WasteReport`), and every test that reads one holds it to them (`answers.md`).
 - App: `lib/waste.dart` (`WasteDay`, `WasteEntry`, `WasteReport`, `wasteSummary`),
   `lib/screens/waste_screen.dart` (`WasteScreen`; with a `token` it has the totals and the earlier days),
   `waste_dialog.dart` (`WasteDialog`, which searches the menu with `MenuSearch`),

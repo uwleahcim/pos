@@ -119,6 +119,8 @@ from ..texts import (
     number_of,
 )
 from ..twilio import SERVICE_SID, TEXT_SID, TwilioMessenger
+from .answers import gives
+from .answers.texts import CustomerText, TextCard, TextLink, TextsUnread, TextsWith, TextThread, TextThreads
 from .auth import Signing, acting, powers_of
 
 if TYPE_CHECKING:
@@ -232,7 +234,7 @@ def add_texts(app: FastAPI) -> None:
             return ""
         return messenger.config.sender
 
-    @app.get("/texts")
+    @app.get("/texts", responses=gives(TextThreads))
     def read_texts(
         staff_id: str = Query(..., max_length=120),
         q: str = Query("", max_length=120),
@@ -248,13 +250,13 @@ def add_texts(app: FastAPI) -> None:
             **texts().threads(q=q, limit=limit),
         }
 
-    @app.get("/texts/unread")
+    @app.get("/texts/unread", responses=gives(TextsUnread))
     def read_unread(staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
         """How many conversations hold a text nobody has opened: the number on a screen's button."""
         reader(staff_id)
         return {"on": twilio() is not None, "unread": texts().store.unread()}
 
-    @app.get("/texts/with/{number}")
+    @app.get("/texts/with/{number}", responses=gives(TextsWith))
     def read_thread(
         number: str,
         staff_id: str = Query(..., max_length=120),
@@ -267,7 +269,7 @@ def add_texts(app: FastAPI) -> None:
         answer = texts().thread(phone, before_ms=before_ms, limit=limit)
         return {"on": twilio() is not None, "send": sends(), "previews": previews_on(), **answer}
 
-    @app.post("/texts/with/{number}")
+    @app.post("/texts/with/{number}", responses=gives(CustomerText))
     def send_text(number: str, body: TextIn) -> dict[str, Any]:
         """A person's text to a customer: written down in the conversation and handed to Twilio. Its
         pictures are kept on the hub, and Twilio is told where to fetch each."""
@@ -311,7 +313,7 @@ def add_texts(app: FastAPI) -> None:
             messenger.deliver(text.text_id, text.phone, text.body, media)
         return text.as_json()
 
-    @app.post("/texts/with/{number}/read")
+    @app.post("/texts/with/{number}/read", responses=gives(TextThread))
     def mark_read(number: str, body: ReadIn) -> dict[str, Any]:
         """Somebody opened the conversation: what the customer wrote in it is read, for everybody."""
         person = reader(body.staff_id)
@@ -429,7 +431,7 @@ def add_texts(app: FastAPI) -> None:
         kind, data = made(under, n, f"page{page}" if as_ == "page" else as_, make)
         return Response(data, media_type=kind, headers=headers)
 
-    @app.get("/texts/card/{text_id}/{n}")
+    @app.get("/texts/card/{text_id}/{n}", responses=gives(TextCard))
     def read_card(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
         """What a file that is no picture is, read by the hub: a sound or a video and how long, a contact,
         a place, an invitation, words, a PDF's pages; `file` for what the hub cannot read."""
@@ -485,7 +487,7 @@ def add_texts(app: FastAPI) -> None:
                 keep(f"{under}~image", n, "image/jpeg", image)
             return found
 
-    @app.get("/texts/link/{text_id}/{n}")
+    @app.get("/texts/link/{text_id}/{n}", responses=gives(TextLink))
     def read_link(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
         """What a link in a text leads to: a video, a place or a page; `none` for one the hub cannot show."""
         reader(staff_id)

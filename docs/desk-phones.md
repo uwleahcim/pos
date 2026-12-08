@@ -88,6 +88,9 @@ answers from whichever hub it talks to, and the same call is one call on both.
 
 ## On the wire
 
+What the four calls under `/phones` here answer is written down as types
+(`backend/src/pos/api/answers/phones.py`), and every test that reads one holds it to them (`answers.md`).
+
 - `GET /settings/desk_phones`: `{"links": [{"extension": "200", "device": "tab1"}, ...]}`; nothing linked
   until a manager links a phone.
 - `PUT /settings/desk_phones` with the manager Bearer token (`POST /admin/session`): the same shape. An

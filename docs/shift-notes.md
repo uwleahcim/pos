@@ -100,7 +100,8 @@ Orders screen › **Location** (manager PIN) › **Manager's log**. Only a manag
 - Rules and stores: `backend/src/pos/notes.py`. `ShiftNotes` over a `NoteStore` (memory) or `PgNoteStore`
   (tables `shift_note`, `shift_note_seen`, `manager_log`; created when the database is not a standby).
   `create_app(notes=...)` takes one; `app.state.notes` holds it.
-- Calls: `backend/src/pos/api/notes.py` (`add_shift_notes`).
+- Calls: `backend/src/pos/api/notes.py` (`add_shift_notes`). What each answers is written down as types
+  (`backend/src/pos/api/answers/notes.py`), and every test that reads one holds it to them (`answers.md`).
   - `GET /notes?staff_id=`: the notes that are up, each with `seen` for that person, and `unseen`. No
     token: staff have none, as for their display settings. 404 `unknown_staff`.
   - `POST /notes/seen` `{staff_id, note_ids}`.

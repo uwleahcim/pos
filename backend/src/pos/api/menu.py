@@ -22,7 +22,8 @@ from ..menu.defs import ReadOnlyError as MenuReadOnly
 from ..menu.service import MenuService
 from ..sync.oplog import without_cost
 from .answers import gives
-from .answers.menu import Dish, Menus
+from .answers.menu import AllergensListed, Dish, DishesOnMenu, EightySixBoard, MenuHits, MenuRevision, Menus
+from .answers.order import Priced
 from .auth import Signing, acting_name, somebody
 from .conditional import polled
 from .ops import COUNTED_OUT
@@ -68,14 +69,14 @@ def add_menu(app: FastAPI) -> None:
         menu.refresh()
         return polled({"menus": menu.menus(channel, locale), "revision": menu.revision})
 
-    @app.get("/menu/revision")
+    @app.get("/menu/revision", responses=gives(MenuRevision))
     def menu_revision() -> dict[str, Any]:
         """What a terminal polls to know when to reload its menu: the revision moves on every save."""
         menu: MenuService = hub.menu
         menu.refresh()
         return {"revision": menu.revision}
 
-    @app.get("/menu/allergens")
+    @app.get("/menu/allergens", responses=gives(AllergensListed))
     def read_allergens(locale: str = "en") -> dict[str, Any]:
         """The allergens the menu lists, in its order: what a server picks from when a guest tells of an
         allergy (an `allergy` operation on the order names them by `code`)."""
@@ -84,7 +85,7 @@ def add_menu(app: FastAPI) -> None:
         listed = sorted(menu.defs.allergens.values(), key=lambda a: (a.sort, a.code))
         return {"allergens": [{"code": a.code, "name": menu.defs.localizer.text(a.names, locale)} for a in listed]}
 
-    @app.get("/menu/items")
+    @app.get("/menu/items", responses=gives(DishesOnMenu))
     def read_items(channel: str = "pos", locale: str = "en") -> dict[str, Any]:
         """Every dish on the menus open now with its sizes and choices, in one read. A terminal saves them
         with the menu, so it can still take orders when no backend answers (ADR 6, capture-only mode)."""
@@ -103,12 +104,12 @@ def add_menu(app: FastAPI) -> None:
         except KeyError:  # taken off the menu by a save that landed between the look above and this one
             raise HTTPException(404, "no such item") from None
 
-    @app.get("/menu/search")
+    @app.get("/menu/search", responses=gives(MenuHits))
     def search_menu(q: str, channel: str = "pos", locale: str = "en") -> dict[str, Any]:
         menu: MenuService = hub.menu
         return {"hits": menu.search(q, channel, locale)}
 
-    @app.get("/menu/86")
+    @app.get("/menu/86", responses=gives(EightySixBoard))
     def eighty_sixed() -> dict[str, Any]:
         """The 86 board: what the kitchen is out of right now (`status` sold_out), and every dish with a
         number left (`left` of the `total` typed; `status` available while any is left), the ones that are
@@ -116,7 +117,7 @@ def add_menu(app: FastAPI) -> None:
         menu: MenuService = hub.menu
         return {"items": menu.eighty_sixed()}
 
-    @app.post("/menu/86", dependencies=[Depends(somebody)])
+    @app.post("/menu/86", dependencies=[Depends(somebody)], responses=gives(EightySixBoard))
     def set_86(body: AvailabilityIn) -> dict[str, Any]:
         """86 a size or an option (`sold_out`), or bring it back (`available`). Stored with the menu, so a
         restart keeps the board. `available` with `remaining` puts a number left on a size instead: every
@@ -138,7 +139,7 @@ def add_menu(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return {"items": menu.eighty_sixed()}
 
-    @app.post("/menu/price")
+    @app.post("/menu/price", responses=gives(Priced))
     def price_line(body: PriceIn) -> dict[str, Any]:
         """A preview of one configured line, so the screen can show the price before adding it. It does
         not say that a counted dish has none left: the dish being previewed may be the last one, already on

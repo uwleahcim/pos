@@ -46,7 +46,7 @@ class Wall:
 
 def clock_at(now: int, store: ClockStore | None = None) -> tuple[TimeClock, Wall]:
     wall = Wall(now)
-    return TimeClock(store if store is not None else both.store(ClockStore, PgClockStore), now_ms=wall), wall
+    return TimeClock(store if store is not None else both.store(ClockStore, PgClockStore, lent=True), now_ms=wall), wall
 
 
 def hub(now: int = at(16), *, on: bool = True, breaks_paid: bool = False) -> tuple[TestClient, Wall]:

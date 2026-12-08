@@ -23,6 +23,7 @@ import io
 import json
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict, get_origin, get_type_hints
@@ -47,10 +48,15 @@ from pos.waste import WasteStore
 
 from .. import test_floor_plan as floor_plan
 from .. import test_keys as hub_keys
+from .. import test_notes as shift_notes
 from .. import test_screens as screens
 from .. import test_staff_api as staff_list
+from .. import test_text_attachments as text_files
+from .. import test_text_inbox as inbox
 from .. import test_text_way as texts_way
 from .. import test_texts as texts
+from .. import test_timeclock as time_clock
+from .. import test_wait_suggest as wait_list
 from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
@@ -77,7 +83,7 @@ from ..orders.test_dishes import chicken_night
 from ..orders.test_dishes import dishes as dishes_sold
 from ..orders.test_exempt import exempt, supper
 from ..orders.test_food_cost_aim import BAR, aiming, tuesday
-from ..orders.test_guest_tags import at_table, kept, tag_box
+from ..orders.test_guest_tags import HOLLY, MONDAY, at_table, book_table, host_stand, kept, seat, tag_box
 from ..orders.test_guests import LINDA, TODAY, guests
 from ..orders.test_guests import one as one_guest
 from ..orders.test_history import dinner
@@ -108,6 +114,8 @@ from ..orders.test_voids import approval as to_void
 from ..orders.test_who_paid_after import said_after, the_check, waiting
 from ..orders.test_who_pays import said as says_who_pays
 from ..orders.test_who_pays import two_at, who_sits
+from ..phones import test_deskphones as desk_phones
+from ..phones import test_recordings as recordings
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
 from ..printing.test_other_stations import send as send_to_kitchen
@@ -1546,6 +1554,236 @@ def the_menu_editor() -> None:
     assert c.get("/admin/menu/audit", headers=auth).json() == {"changes": []}
 
 
+def the_hosts_book() -> None:
+    """The host books two tables close together, puts one right, marks its party here and sits it down,
+    writes the other off as a no-show and puts it back; and whoever picks up Linda's call is told the table
+    her number booked."""
+    h = host_stand()
+    chen = book_table(h, "Chen", LINDA, table="A7")["booking"]
+    assert (chen["status"], chen["table_label"], chen["by"], chen["time"]) == ("booked", "A7", "Holly", "21:30")
+    garcia = book_table(h, "Garcia", time="21:45", table="A7")["booking"]
+    book = h.c.get("/reservations", params={"bonus": "true"}).json()
+    assert [(row["name"], row["clash"] and row["clash"]["name"]) for row in book["booked"]] == [
+        ("Chen", "Garcia"),
+        ("Garcia", "Chen"),
+    ]
+    assert book["counts"]["guests"] == 4 and book["ahead"] == [{"day": MONDAY, "parties": 2, "guests": 4}]
+    assert all((row["back_due"], row["first_due"]) == (0, 0) for row in book["booked"])
+    calling = h.c.get("/reservations/caller", params={"phone": "(781) 555-0101"}).json()
+    assert calling["phone"] == LINDA and [row["name"] for row in calling["booked"]] == ["Chen"]
+    five = {**HOLLY, "name": "Chen", "size": 5, "day": MONDAY, "time": "21:30", "phone": LINDA, "table": "A7"}
+    assert h.c.put(f"/reservations/{chen['id']}", json=five).json()["booking"]["size"] == 5
+    here = h.c.post(f"/reservations/{chen['id']}/arrived", json=HOLLY).json()
+    assert here["booking"]["arrived_ms"] == h.now
+    sat = seat(h, chen, "t1")
+    assert (sat["booking"]["status"], sat["booking"]["order_id"], sat["counts"]["seated"]) == ("seated", "t1", 1)
+    gone = h.c.post(f"/reservations/{garcia['id']}/cancel", json={**HOLLY, "why": "no_show"}).json()
+    assert (gone["booking"]["status"], gone["booking"]["ended_by"], gone["counts"]["no_show"]) == (
+        "no_show",
+        "Holly",
+        1,
+    )
+    back = h.c.post(f"/reservations/{garcia['id']}/back", json=HOLLY).json()
+    assert back["booking"]["status"] == "booked" and [row["name"] for row in back["earlier"]] == ["Chen"]
+
+
+def the_waitlist() -> None:
+    """The host puts three parties on the list, puts one right, calls and seats two of them, and the hub
+    suggests the wait for the next; the third leaves and is put back."""
+    c, wall = wait_list.hub()
+    chen = wait_list.add(c, "Chen", 4, phone="781 555 0101", quoted_minutes=15, note="booth")
+    wall.now = wait_list.at(18, 2)
+    okafor = wait_list.add(c, "Okafor", 4)
+    told = c.put(f"/waitlist/{okafor}", json={**HOLLY, "name": "Okafor", "size": 3, "quoted_minutes": 20}).json()
+    assert (told["party"]["size"], told["party"]["due_ms"]) == (3, wait_list.at(18, 22))
+    wall.now = wait_list.at(18, 8)
+    assert c.post(f"/waitlist/{chen}/called", json=HOLLY).json()["party"]["called_ms"] == wall.now
+    sat = c.post(f"/waitlist/{chen}/seat", json={**HOLLY, "table": "A1", "order_id": "t1"}).json()
+    assert (sat["party"]["status"], sat["party"]["table_label"], sat["party"]["waited_minutes"]) == ("seated", "A1", 8)
+    wall.now = wait_list.at(18, 14)
+    wait_list.seat(c, okafor, "A2")
+    wall.now = wait_list.at(18, 20)
+    silva = wait_list.add(c, "Silva", 2)
+    suggested = c.get("/waitlist/suggest").json()
+    assert [(row["from"], row["to"]) for row in suggested["suggest"]] == [(1, 2), (3, 4), (5, 6), (7, 60)]
+    assert {(row["minutes"], row["by"], row["ahead"], row["seated"]) for row in suggested["suggest"]} == {
+        (15, "pace", 1, 2)
+    }
+    left = c.post(f"/waitlist/{silva}/left", json={**HOLLY, "why": "no_show"}).json()
+    assert (left["party"]["status"], left["party"]["left_why"], left["counts"]["left"]) == ("left", "no_show", 1)
+    assert c.post(f"/waitlist/{silva}/back", json=HOLLY).json()["party"]["status"] == "waiting"
+    tonight = c.get("/waitlist", params={"bonus": "true"}).json()
+    assert [row["name"] for row in tonight["waiting"]] == ["Silva"] and tonight["waiting"][0]["back_due"] == 0
+    assert tonight["counts"] == {"waiting": 1, "guests": 2, "seated": 2, "left": 0, "average_wait_minutes": 10}
+
+
+def the_shift_notes() -> None:
+    """A manager puts up two notes, changes one and takes the other down; a server reads hers and says she
+    saw it; and the manager writes two entries in the log and strikes one out."""
+    c, _ = shift_notes.hub()
+    boss = shift_notes.manager(c)
+    lobster = shift_notes.put_up(c)
+    squid = shift_notes.put_up(c, "Specials: salt and pepper squid", lasts="stays")
+    assert (lobster["lasts"], squid["lasts"], squid["until_ms"]) == ("tonight", "stays", None)
+    changed = c.put(f"/notes/{lobster['id']}", json={"text": "Out tonight: lobster, crab"}, headers=boss).json()
+    assert changed["edited_ms"] == shift_notes.at(16)
+    assert sorted(shift_notes.unseen(c)) == ["Out tonight: lobster, crab", "Specials: salt and pepper squid"]
+    assert shift_notes.saw(c, "s1", lobster["id"])["unseen"] == 1
+    listed = shift_notes.board(c)
+    by_text = {note["text"]: note for note in listed["notes"]}
+    assert [who["name"] for who in by_text["Out tonight: lobster, crab"]["seen"]] == ["Mike", "Amy"]
+    down = c.delete(f"/notes/{squid['id']}", headers=boss).json()
+    assert (down["removed_ms"], down["removed_by"]) == (shift_notes.at(16), "Mike")
+    assert [note["removed_by"] for note in shift_notes.board(c)["earlier"]] == ["Mike"]
+    freezer = shift_notes.write(c, "repairs", "Walk-in freezer door does not seal")
+    shift_notes.write(c, "guests", "Table of twelve on Friday wants the back room")
+    struck = c.post(f"/logbook/{freezer['id']}/strike", headers=boss).json()
+    assert (struck["struck_by"], struck["subject_name"]) == ("Mike", "Repairs")
+    log = shift_notes.log(c)
+    assert log["count"] == 1 and sorted(entry["subject"] for entry in log["entries"]) == ["guests", "repairs"]
+
+
+def a_conversation_by_text() -> None:
+    """A customer texts a contact, an invitation and a link; a server reads the conversation and what each
+    of them is, answers, and marks it read."""
+    api, twilio, text = text_files.hub(
+        ("text/x-vcard", text_files.CONTACT),
+        ("text/calendar", text_files.INVITE),
+        body="See https://youtu.be/dQw4w9WgXcQ",
+    )
+    net = text_files.Net()
+    api.app.state.text_previews = net.previews()
+    text_files.youtube(net)
+    amy = inbox.AMY
+    assert api.get("/texts/unread", params=amy).json() == {"on": True, "unread": 1}
+    listed = api.get("/texts", params=amy).json()
+    assert (listed["number"], listed["threads"][0]["last"]["kinds"]) == (inbox.FROM, ["card", "invite"])
+    contact = api.get(f"/texts/card/{text['id']}/0", params=amy).json()
+    assert (contact["is"], contact["name"], contact["phones"][0]["label"]) == ("contact", "Dana Lee", "mobile")
+    invite = api.get(f"/texts/card/{text['id']}/1", params=amy).json()
+    assert (invite["is"], invite["title"], invite["all_day"]) == ("invite", "Rehearsal dinner, 40 guests", False)
+    video = api.get(f"/texts/link/{text['id']}/0", params=amy).json()
+    assert (video["is"], video["site"], video["image"]) == ("video", "YouTube", True)
+    sent = api.post(f"/texts/with/{inbox.PAT}", json={**amy, "body": "We can do that.", "id": "ipad1-0000-0001"}).json()
+    assert (sent["state"], sent["by"], sent["inbound"]) == ("waiting", "Amy", False)
+    assert api.post(f"/texts/with/{inbox.PAT}/read", json=amy).json()["read_by"] == "Amy"
+    opened = api.get(f"/texts/with/{inbox.PAT}", params=amy).json()
+    assert [one["inbound"] for one in opened["texts"]] == [True, False] and opened["thread"]["unread"] == 0
+    assert opened["previews"] == {"links": True, "maps": True} and opened["wrap"] == {"before": "", "after": ""}
+
+
+def the_desk_phones() -> None:
+    """A manager links a desk phone to a tablet, somebody picks an outside call up on it, and a phone that
+    was woken for the call asks where it stands; then how the hub stands with the PBX and its recordings."""
+
+    class Idle(desk_phones.AmiWatcher):
+        def start(self) -> None:
+            pass
+
+        async def stop(self) -> None:
+            pass
+
+        async def extensions(self) -> list[dict[str, Any]]:
+            return [{"extension": "200", "online": True}, {"extension": "201", "online": False}]
+
+    tracker = desk_phones.CallTracker(clock=lambda: 1_730_000_000.0)
+    answered = desk_phones.AnsweredCalls(lambda: {"200": "tab1"})
+    watcher = Idle("pbx", 5038, "pos", "x", answered, tracker=tracker)
+    with TestClient(create_app(OpStore(), watcher=watcher, answered=answered)) as c:
+        for event in desk_phones.ring_group_answer():
+            tracker.feed(event)
+        stands = c.get(f"/phones/calls/{desk_phones.LINKED}").json()
+        assert (stands["state"], stands["answered"], stands["name"]) == ("answered", ["200"], "LINDA CHEN")
+        answered.record(desk_phones.answered("200", at_ms=int(time.time() * 1000)))
+        seen = c.get("/phones/answered", params={"device": "tab1"}).json()
+        assert seen["linked"] is True and [call["id"] for call in seen["calls"]] == [f"{desk_phones.LINKED}:200"]
+        link = c.get("/phones/status").json()
+        assert (link["configured"], link["host"], link["port"], link["connected"], link["pops"]) == (
+            True,
+            "pbx",
+            5038,
+            False,
+            1,
+        )
+        assert [row["extension"] for row in c.get("/phones/extensions").json()["extensions"]] == ["200", "201"]
+    with tempfile.TemporaryDirectory() as folder:
+        h = recordings.Hub(Path(folder))
+        began = recordings.at(18, 30)
+        h.pbx.put(recordings.own_name(began), 9000, mtime=began / 1000 + 20)
+        h.recordings.sweep()
+        told = h.c.get("/phones/recordings").json()
+        assert (told["calls"], told["program"], told["tools"]["sox"], told["stereo"]) == (1, "1", True, False)
+
+
+def the_menu_beside_its_tiles() -> None:
+    """A terminal reads every dish and the allergens to keep, finds a dish by its number and prices it; a
+    server 86s the roll and counts the quarts down to three."""
+    c = client()
+    revision = c.get("/menu/revision").json()["revision"]
+    dishes = c.get("/menu/items").json()
+    assert dishes["revision"] == revision and all(dish["entry_id"] and dish["variants"] for dish in dishes["items"])
+    assert {"code": "soy", "name": "Soybeans"} in c.get("/menu/allergens").json()["allergens"]
+    (hit,) = c.get("/menu/search", params={"q": "87"}).json()["hits"]
+    assert (hit["item"], hit["matched_on"], hit["number"]) == ("GTC", "number", "87")
+    priced = c.post("/menu/price", json=GTC_QUART).json()
+    assert (priced["name"], priced["unit_price"], priced["problems"]) == ("General Tso's Chicken (Quart)", "25.95", [])
+    amy = server(c)
+    out = c.post("/menu/86", json={"target_id": "CALROLL:roll", "status": "sold_out", "by": "s1"}, headers=amy)
+    assert out.json()["items"] == [
+        {"target_id": "CALROLL:roll", "name": "California roll", "status": "sold_out", "by": "Amy"}
+    ]
+    three = {"target_id": "GTC:quart", "status": "available", "remaining": 3, "by": "s1"}
+    assert c.post("/menu/86", json=three, headers=amy).status_code == 200
+    board = c.get("/menu/86").json()["items"]
+    assert [(row["target_id"], row["status"], row.get("left")) for row in board] == [
+        ("CALROLL:roll", "sold_out", None),
+        ("GTC:quart", "available", 3),
+    ]
+    assert board[1]["total"] == 3 and board[1]["until"]
+
+
+def the_time_clock() -> None:
+    """Amy works four to ten with half an hour off, a manager corrects when she came in, writes a shift in
+    for Ben and takes it off again, and reads the hours of the day."""
+    c, wall = time_clock.hub()
+    shift_id = time_clock.worked_shift(c, wall)
+    stands = time_clock.punch(c)
+    assert (stands["staff"]["name"], stands["state"], stands["punched"], stands["shift"]) == ("Amy", "out", None, None)
+    wall.now = time_clock.at(23)
+    boss = time_clock.manager(c)
+    half_past_three = time_clock.at(15, 30)
+    times = {"in_ms": half_past_three, "out_ms": time_clock.at(22), "breaks": [], "reason": "Came in to set up"}
+    fixed = c.put(f"/timeclock/shifts/{shift_id}", json=times, headers=boss).json()
+    assert (fixed["in_ms"], fixed["edited"], fixed["break_ms"]) == (half_past_three, True, 0)
+    bens = {"staff_id": "s2", "in_ms": time_clock.at(17), "out_ms": time_clock.at(21), "reason": "Forgot to clock in"}
+    written = c.post("/timeclock/shifts", json=bens, headers=boss).json()
+    assert (written["name"], written["closed_by"], written["worked_ms"]) == ("Ben", "manager", 4 * time_clock.HOUR)
+    off = c.delete(f"/timeclock/shifts/{written['shift_id']}", params={"reason": "Wrong day"}, headers=boss).json()
+    assert (off["state"], off["removed"]) == ("removed", True)
+    hours = time_clock.report(c)
+    assert [(person["name"], person["shifts"]) for person in hours["people"]] == [("Amy", 1)]
+    amys = next(shift for shift in hours["shifts"] if shift["shift_id"] == shift_id)
+    assert [entry["action"] for entry in amys["log"]] == ["in", "break_start", "break_end", "out", "edit"]
+    assert amys["log"][-1]["before"]["breaks"] == [{"start_ms": time_clock.at(19), "end_ms": time_clock.at(19, 30)}]
+    assert (hours["enabled"], hours["week_starts"], hours["on_now"]) == (True, "mon", [])
+
+
+def a_day_of_the_waste_log() -> None:
+    """A cook writes down wings that fell and a tray of rice he typed, and strikes the wings out again."""
+    h = WasteHub(store=WasteStore())
+    wings = h.log(variant_id="WINGS:6pc", qty=2, reason="Dropped", note="off the pass")
+    assert (wings["name"], wings["item"], wings["each"], wings["value"]) == ("Chicken wings", "WINGS", "8.95", "17.90")
+    rice = h.log(h.now + 60_000, name="Tray of rice", qty=1, reason="Expired")
+    assert (rice["item"], rice["each"], rice["value"]) == (None, None, None)
+    struck = h.strike(wings["id"]).json()
+    assert (struck["struck_by"], struck["struck_ms"]) == ("Amy", h.now)
+    day = h.day()
+    assert (day["day"], day["today"]) == ("2026-11-16", True)
+    assert [entry["name"] for entry in day["entries"]] == ["Tray of rice", "Chicken wings"]
+    assert day["total"] == {"entries": 1, "count": 1, "value": "0.00", "unpriced": 1}
+    assert "Dropped" in day["reasons"] and day["limits"]["qty"] > 1
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /admin/menu": the_menu_editor,
     "GET /admin/menu/audit": the_menu_editor,
@@ -1592,9 +1830,25 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /hub/texts/way/try": twilios_way_in,
     "GET /kitchen/pass": the_pass,
     "GET /kitchen/screen": a_stations_screen,
+    "GET /logbook": the_shift_notes,
+    "POST /logbook": the_shift_notes,
+    "POST /logbook/{entry_id}/strike": the_shift_notes,
     "GET /menu": the_menu,
+    "GET /menu/86": the_menu_beside_its_tiles,
+    "POST /menu/86": the_menu_beside_its_tiles,
+    "GET /menu/allergens": the_menu_beside_its_tiles,
+    "GET /menu/items": the_menu_beside_its_tiles,
     "GET /menu/items/{item_id}": a_dish,
+    "POST /menu/price": the_menu_beside_its_tiles,
+    "GET /menu/revision": the_menu_beside_its_tiles,
+    "GET /menu/search": the_menu_beside_its_tiles,
     "GET /messages": the_hub_itself,
+    "GET /notes": the_shift_notes,
+    "POST /notes": the_shift_notes,
+    "GET /notes/board": the_shift_notes,
+    "POST /notes/seen": the_shift_notes,
+    "DELETE /notes/{note_id}": the_shift_notes,
+    "PUT /notes/{note_id}": the_shift_notes,
     "GET /ops": the_hub_itself,
     "GET /orders": the_orders,
     "GET /orders/ahead": the_orders_ahead,
@@ -1610,6 +1864,11 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}/points": the_guest_list,
     "GET /orders/{order_id}/seated": the_guest_list,
     "GET /orders/{order_id}/tags": the_guest_list,
+    "GET /phones/answered": the_desk_phones,
+    "GET /phones/calls/{call_id}": the_desk_phones,
+    "GET /phones/extensions": the_desk_phones,
+    "GET /phones/recordings": the_desk_phones,
+    "GET /phones/status": the_desk_phones,
     "PUT /push/devices": the_push_relay,
     "DELETE /push/devices/{token}": the_push_relay,
     "GET /push/status": the_push_relay,
@@ -1634,6 +1893,14 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /reports/suggestions": the_suggestions_taken,
     "GET /reports/today": the_day_so_far,
     "GET /reports/waste": the_waste_of_a_week,
+    "GET /reservations": the_hosts_book,
+    "POST /reservations": the_hosts_book,
+    "GET /reservations/caller": the_hosts_book,
+    "PUT /reservations/{booking_id}": the_hosts_book,
+    "POST /reservations/{booking_id}/arrived": the_hosts_book,
+    "POST /reservations/{booking_id}/back": the_hosts_book,
+    "POST /reservations/{booking_id}/cancel": the_hosts_book,
+    "POST /reservations/{booking_id}/seat": the_hosts_book,
     "GET /screens": the_screens,
     "POST /screens/enroll": the_screens,
     "GET /screens/me": the_screens,
@@ -1722,6 +1989,29 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /staff": who_signs_in,
     "GET /staff/{staff_id}/preferences": who_signs_in,
     "PUT /staff/{staff_id}/preferences": who_signs_in,
+    "GET /texts": a_conversation_by_text,
+    "GET /texts/card/{text_id}/{n}": a_conversation_by_text,
+    "GET /texts/link/{text_id}/{n}": a_conversation_by_text,
+    "GET /texts/unread": a_conversation_by_text,
+    "GET /texts/with/{number}": a_conversation_by_text,
+    "POST /texts/with/{number}": a_conversation_by_text,
+    "POST /texts/with/{number}/read": a_conversation_by_text,
+    "POST /timeclock/punch": the_time_clock,
+    "GET /timeclock/report": the_time_clock,
+    "POST /timeclock/shifts": the_time_clock,
+    "DELETE /timeclock/shifts/{shift_id}": the_time_clock,
+    "PUT /timeclock/shifts/{shift_id}": the_time_clock,
+    "GET /waitlist": the_waitlist,
+    "POST /waitlist": the_waitlist,
+    "GET /waitlist/suggest": the_waitlist,
+    "PUT /waitlist/{party_id}": the_waitlist,
+    "POST /waitlist/{party_id}/back": the_waitlist,
+    "POST /waitlist/{party_id}/called": the_waitlist,
+    "POST /waitlist/{party_id}/left": the_waitlist,
+    "POST /waitlist/{party_id}/seat": the_waitlist,
+    "GET /waste": a_day_of_the_waste_log,
+    "POST /waste": a_day_of_the_waste_log,
+    "POST /waste/{entry_id}/strike": a_day_of_the_waste_log,
 }
 """For each call that declares its answer, a function that asks for it with a good deal in it."""
 

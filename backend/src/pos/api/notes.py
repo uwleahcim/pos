@@ -36,6 +36,8 @@ from pydantic import BaseModel, Field
 
 from ..identity.tokens import Grant
 from ..notes import ReadOnlyError, Refused, ShiftNotes
+from .answers import gives
+from .answers.notes import Logbook, LogEntry, Note, NotesBoard, NotesUp, NoteTakenDown
 from .auth import Signing, acting, holder
 from .feed import ChangeFeed
 
@@ -82,12 +84,12 @@ def add_shift_notes(app: FastAPI) -> None:
     def told() -> None:
         hub.feed.changed("notes")
 
-    @app.get("/notes")
+    @app.get("/notes", responses=gives(NotesUp))
     def read_notes(staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
         """The notes that are up, each with whether this person has seen it."""
         return notes().for_staff(known(staff_id))
 
-    @app.post("/notes/seen")
+    @app.post("/notes/seen", responses=gives(NotesUp))
     def see_notes(body: SeenIn) -> dict[str, Any]:
         """This person has seen these notes: they are not shown them again."""
         try:
@@ -95,12 +97,12 @@ def add_shift_notes(app: FastAPI) -> None:
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
 
-    @app.get("/notes/board", dependencies=[Depends(holder("notes"))])
+    @app.get("/notes/board", dependencies=[Depends(holder("notes"))], responses=gives(NotesBoard))
     def read_board() -> dict[str, Any]:
         """A manager's list of the notes: who has seen each one that is up, and the ones that came down."""
         return notes().board(staff())
 
-    @app.post("/notes")
+    @app.post("/notes", responses=gives(Note))
     def write_note(grant: Annotated[Grant, Depends(holder("notes"))], body: NoteIn) -> dict[str, Any]:
         """A manager puts a note up for everybody to see once."""
         try:
@@ -112,7 +114,7 @@ def add_shift_notes(app: FastAPI) -> None:
         told()
         return note.as_json()
 
-    @app.put("/notes/{note_id}")
+    @app.put("/notes/{note_id}", responses=gives(Note))
     def change_note(grant: Annotated[Grant, Depends(holder("notes"))], note_id: str, body: NoteIn) -> dict[str, Any]:
         """A manager changes a note that is up. New words show it to everybody again."""
         try:
@@ -124,7 +126,7 @@ def add_shift_notes(app: FastAPI) -> None:
         told()
         return note.as_json()
 
-    @app.delete("/notes/{note_id}")
+    @app.delete("/notes/{note_id}", responses=gives(NoteTakenDown))
     def take_note_down(grant: Annotated[Grant, Depends(holder("notes"))], note_id: str) -> dict[str, Any]:
         """A manager takes a note down. It is kept, and nobody is shown it any more."""
         try:
@@ -136,7 +138,7 @@ def add_shift_notes(app: FastAPI) -> None:
         told()
         return {**note.as_json(), "removed_ms": note.removed_ms, "removed_by": note.removed_by}
 
-    @app.get("/logbook", dependencies=[Depends(holder("logbook"))])
+    @app.get("/logbook", dependencies=[Depends(holder("logbook"))], responses=gives(Logbook))
     def read_log(
         subject: str | None = Query(None, max_length=40),
         q: str = Query("", max_length=120),
@@ -149,7 +151,7 @@ def add_shift_notes(app: FastAPI) -> None:
         except Refused as err:
             raise refused(err) from err
 
-    @app.post("/logbook")
+    @app.post("/logbook", responses=gives(LogEntry))
     def write_entry(grant: Annotated[Grant, Depends(holder("logbook"))], body: EntryIn) -> dict[str, Any]:
         """A manager writes an entry in the log."""
         try:
@@ -160,7 +162,7 @@ def add_shift_notes(app: FastAPI) -> None:
             raise HTTPException(503, {"error": "read_only"}) from err
         return entry.as_json()
 
-    @app.post("/logbook/{entry_id}/strike")
+    @app.post("/logbook/{entry_id}/strike", responses=gives(LogEntry))
     def strike_entry(grant: Annotated[Grant, Depends(holder("logbook"))], entry_id: str) -> dict[str, Any]:
         """A manager strikes an entry out. It stays in the log, readable."""
         try:

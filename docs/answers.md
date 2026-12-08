@@ -119,7 +119,27 @@ screens and its people:
   type for each of the sixteen kinds of definition as `pos.menu.defs` keeps it, what a save and a
   spreadsheet came to, and the audit log. A number of the menu is words in plain digits (`Number`). A row
   of the audit log is declared by its own keys, and the changed row before and after as anything: it is
-  the database's row of whichever table changed.
+  the database's row of whichever table changed;
+- the host's two lists (`pos.api.answers.host`): a day's book and tonight's waitlist, each declared once
+  and again as what a change answers, which is the same with the reservation or the party that changed
+  (`BookingChanged`, `PartyChanged`); the tables a caller booked, and the wait to suggest. The bonus that
+  is due a party's number is there only where the screen asked for it, so it is declared as not always
+  there;
+- the shift notes and the manager's log (`pos.api.answers.notes`). A note is declared as it is written,
+  and once more for each place it is shown: to one person, up on the manager's board, and come down;
+- the texts with customers (`pos.api.answers.texts`): the conversations, one of them, a text sent, and
+  what a file or a link in a text is. A file is one of eight things and a link one of four, told apart
+  by `is`; each is declared as one type whose other keys are not always there, since a call names one
+  answer;
+- the desk phones (`pos.api.answers.phones`): the calls picked up, where a call stands, the PBX's
+  extensions, and how the hub stands with the PBX and with its recordings. A hub that was told of no PBX
+  leaves the link's own keys out;
+- what hangs under `/menu` beside the tiles (`pos.api.answers.menu`): the revision, the allergens, every
+  dish in one read, the search and the 86 board. `POST /menu/price` answers a dish as a line of a check
+  carries it, which was declared with the order (`Priced`);
+- the time clock (`pos.api.answers.timeclock`): where the person at the clock stands, a shift as a
+  manager corrects it, and the hours of a stretch of time, where each shift comes with its log;
+- a day of the waste log and an entry of it (`pos.api.answers.waste`), beside the report.
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -226,6 +246,13 @@ change, and only adding somebody says who was added. A sign-in has no model of i
 the answer (`Session.applySignIn`), so the test hands the made-up sign-in to a session, for a PIN and for
 the one a frame off the camera carries.
 
+The front of the house added five. `Book.fromJson` and `Waitlist.fromJson` read the book and the list as
+they are read and as a change answers them, and only a change says what it was made to. `Booking.fromJson`
+reads a reservation of the book and a table a caller booked, which says neither what it clashes with nor
+what bonus is due. `ShiftNote.fromJson` reads a note in each of the four places the hub answers one.
+`ClockShift.fromJson` reads a shift with its log, as the hours list it, and without, as every other answer
+has it.
+
 Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
 answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
 in there were not looked at. It follows a model through that now. What it then found is in the list
@@ -242,11 +269,12 @@ is one switch), or of which it reads only whether the hub took it (a tip tapped 
 - The answers of refusals (a 404's or a 409's body) are not declared; only the answer when all is well.
 - The app's test makes up one whole answer and one bare one. Where a single value is one of several
   shapes (a dish's `priced`), it makes the first; only a list gets one of each.
-- An answer the app reads where it asks, with no model, is held by nothing on the app's side: 24 of the
-  calls in `reads` today. Six are the three settings that are one switch (seats, PIN entry, faces), and
+- An answer the app reads where it asks, with no model, is held by nothing on the app's side: 26 of the
+  calls in `reads` today. Six are the three settings that are one switch (seats, PIN entry, faces),
   13 came with the hub's own pages: a manager's approval and back-office session, the screens heard
   from, a screen's enrollment, a rule turned on, what a push came to, a tag or a face forgotten, a save
-  of the menu and its audit log.
+  of the menu and its audit log; and two with the front of the house: the menu's revision, and the hub's
+  link to the PBX.
 - A setting is declared as the hub keeps it today. One kept by an older hub is answered as it was kept
   then, over today's defaults one level deep (`pos.settings._merged`), and the layouts as their fields
   are named today (`upgraded_layouts`). No test stores a setting as an older hub left it against these

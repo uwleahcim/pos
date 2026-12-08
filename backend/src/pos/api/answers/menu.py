@@ -1,5 +1,8 @@
 """`GET /menu`, the menus open now as the screens show them, and `GET /menu/items/{item_id}`, a dish with
-the choices it asks for (`pos.menu.service.MenuService.menus` and `.item`)."""
+the choices it asks for (`pos.menu.service.MenuService.menus` and `.item`); then what hangs under `/menu`
+beside them: the revision, the allergens, every dish in one read, the search and the 86 board
+(docs/eighty-six.md). `POST /menu/price` answers a dish as a line of a check carries it: `Priced`, in
+`order.py`."""
 
 from __future__ import annotations
 
@@ -105,4 +108,76 @@ class Dish(TypedDict):
     asks_name: NotRequired[bool]
 
 
-__all__ = ["Dish", "Menus"]
+class MenuRevision(TypedDict):
+    """`GET /menu/revision`: what a terminal polls to know when to read its menu again."""
+
+    revision: int
+
+
+class AllergenNamed(TypedDict):
+    code: str
+    name: str
+
+
+class AllergensListed(TypedDict):
+    """`GET /menu/allergens`: the allergens the menu lists, in its order."""
+
+    allergens: list[AllergenNamed]
+
+
+class DishOnMenu(Dish):
+    entry_id: str
+
+
+class DishesOnMenu(TypedDict):
+    """`GET /menu/items`: every dish on the menus open now, for a terminal to keep (ADR 6)."""
+
+    revision: int
+    items: list[DishOnMenu]
+
+
+class MenuHit(TypedDict):
+    """A dish a search found (`pos.menu.engine.Hit`)."""
+
+    item: str
+    name: str
+    matched_on: str  # number | name | ...
+    score: int
+    entry_id: str | None
+    number: str | None
+
+
+class MenuHits(TypedDict):
+    """`GET /menu/search`."""
+
+    hits: list[MenuHit]
+
+
+class EightySixed(TypedDict):
+    """A size or an option on the 86 board: out (`sold_out`), or a dish with a number left, which stays
+    `available` while any is."""
+
+    target_id: str
+    name: str
+    status: str
+    by: str | None
+    left: NotRequired[int]  # these three only on a dish with a number left
+    total: NotRequired[int | None]  # the number that was typed
+    until: NotRequired[str | None]  # when the count clears
+
+
+class EightySixBoard(TypedDict):
+    """`GET` and `POST /menu/86`: what is out first, then the fewest left."""
+
+    items: list[EightySixed]
+
+
+__all__ = [
+    "AllergensListed",
+    "Dish",
+    "DishesOnMenu",
+    "EightySixBoard",
+    "MenuHits",
+    "MenuRevision",
+    "Menus",
+]

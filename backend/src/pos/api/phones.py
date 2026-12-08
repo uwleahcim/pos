@@ -26,6 +26,7 @@ from ..push.relay import PushRelay
 from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
+from .answers.phones import CallsAnswered, CallStanding, PbxExtensions, PbxLink
 from .answers.push import PushRegistered, PushRemoved, PushStatus, PushTried
 from .answers.settings import DeskPhonesKept
 from .auth import a_manager
@@ -92,7 +93,7 @@ def add_phones(app: FastAPI) -> None:
         return saved
 
     # Desk phones: what the screens collect, and how the hub stands with the PBX ---------------------------------
-    @app.get("/phones/answered")
+    @app.get("/phones/answered", responses=gives(CallsAnswered))
     async def read_answered(
         device: str = Query(min_length=1),
         wait: float = Query(0, ge=0, le=30, description="seconds to hold the request for a call newer than `after`"),
@@ -111,7 +112,7 @@ def add_phones(app: FastAPI) -> None:
         linked = await run_in_threadpool(answered.linked, device)
         return {"device": device, "linked": linked, "calls": calls, "cursor": answered.cursor}
 
-    @app.get("/phones/status")
+    @app.get("/phones/status", responses=gives(PbxLink))
     def read_phone_status() -> dict[str, Any]:
         """The hub's link to the PBX: configured (`POS_AMI_HOST`), connected and since when, what it has seen;
         `links` counts the desk phones a manager linked."""
@@ -121,7 +122,7 @@ def add_phones(app: FastAPI) -> None:
         links = hub.settings.get("desk_phones")["links"]
         return {**status, **answered.counts, "links": len(links)}
 
-    @app.get("/phones/extensions")
+    @app.get("/phones/extensions", responses=gives(PbxExtensions))
     async def read_extensions() -> dict[str, Any]:
         """The PBX's extensions, lowest first, each with `online` (a phone is registered on it), for a manager
         linking desk phones to pick from; `connected` says whether the hub reaches the PBX right now (nothing
@@ -131,7 +132,7 @@ def add_phones(app: FastAPI) -> None:
             return {"extensions": [], "connected": False}
         return {"extensions": await pbx.extensions(), "connected": bool(pbx.status().get("connected"))}
 
-    @app.get("/phones/calls/{call_id}")
+    @app.get("/phones/calls/{call_id}", responses=gives(CallStanding))
     def read_call(call_id: str) -> dict[str, Any]:
         """Where a call stands, by the id a push carried (`call`): `ringing`, `answered` (and on which
         extensions), `ended` or `unknown`. A phone woken for a call asks this to take its ringing screen down

@@ -362,6 +362,17 @@ the number as the order's own answer says it (`pos.api.old_logs.field`): a whole
 `test_old_logs.py` holds it: a text fails for an order with each such number, and the page is read after
 each.
 
+### The bonus in the host's book
+
+The reservation book and the waitlist read no order. Where the host's screen asks, they say the bonus
+that is due a party's number (`?bonus=true`, [Points](points.md)), and that is counted off every order
+the number is on. So the 4,042 logs were put in front of them too: every log of a kind in one hub, each
+as a table's check and as a delivery that carries a number, 8,084 in all, with a table booked and a party
+waiting under that number. The book, the list and the tables the number booked were answered each time,
+and as their calls declare. Nothing had to change.
+
+`test_old_logs.py` holds it, kind by kind.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
