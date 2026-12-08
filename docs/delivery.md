@@ -1377,6 +1377,10 @@ shows a plain box, and the row under Location says "The hub has not answered abo
 
 ## For developers
 
+What the address and distance calls answer is written down as types
+(`backend/src/pos/api/answers/delivery.py`: `AddressesSuggested`, `AddressWhole`, `DistanceFound`,
+`MapsStatus`), and every test that reads one holds it to them (`answers.md`).
+
 The list of addresses while typing (the notes on live traffic, the second map service, the lookup and
 saved distances are further down):
 

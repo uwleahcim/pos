@@ -8,9 +8,9 @@ arrangement itself:
 - the reading finds what it is there to find, and leaves alone what no declaration speaks of;
 - every declared answer is asked for here, with as much in it as a busy table has, so no declaration is one
   that no test happens to read;
-- `undeclared.txt` names the calls that say nothing of their answer yet. The list only gets shorter: a new
-  call declares what it answers, and a call that now does is taken off
-  (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py` takes them off);
+- every call says what it answers: a new one declares it, or says here that it answers no JSON. (A list,
+  `undeclared.txt`, named the calls from before the declarations that still said nothing. It only got
+  shorter, and on 2026-12-08 it was empty and went.)
 - a declared answer stands in `/openapi.json` under its own name, with the keys it always has;
 - the app has the declared answers in a file of its own (`apps/pos_app/test/answers.json`), written
   from here, and its models are tried against it there (`apps/pos_app/test/answers_test.dart`). A declared
@@ -19,6 +19,7 @@ arrangement itself:
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import os
@@ -34,12 +35,16 @@ from fastapi.responses import PlainTextResponse
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
+from PIL import Image
 
 from pos.api.answers import Money, declared, gives
 from pos.api.answers.order import OrderFields
 from pos.api.app import create_app
+from pos.online.accounts import Account
+from pos.online.gloriafood import FetchFailed
+from pos.printing.discover import Identity
 from pos.printing.screen import PASS
-from pos.printing.service import printers_from_setting
+from pos.printing.service import Printer, printers_from_setting
 from pos.push.devices import PushDevices
 from pos.push.relay import PushRelay
 from pos.settings import SettingStore
@@ -61,6 +66,9 @@ from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
+from ..online import hub as website
+from ..online import orders as website_orders
+from ..online import test_service as online_service
 from ..online import test_wayin as way_in
 from ..orders import test_address_list as address_list
 from ..orders import test_drive_lookups as drive_lookups
@@ -116,6 +124,7 @@ from ..orders.test_who_pays import said as says_who_pays
 from ..orders.test_who_pays import two_at, who_sits
 from ..phones import test_deskphones as desk_phones
 from ..phones import test_recordings as recordings
+from ..printing import test_search_targets as search
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
 from ..printing.test_other_stations import send as send_to_kitchen
@@ -136,15 +145,6 @@ from ..test_turn import word as hosts_word
 from ..test_waste import Hub as WasteHub
 from ..test_waste import week as a_week_of_waste
 from .test_routes import hub
-
-UNDECLARED = Path(__file__).with_name("undeclared.txt")
-
-HEAD = """\
-# The calls that do not say what they answer yet (pos/api/answers/, docs/answers.md). Held by
-# tests/contract/test_answers.py, and it only gets shorter: a new call declares its answer, and
-#   POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py
-# takes off the calls that now do. No line is added here.
-"""
 
 NO_JSON = {
     "GET /live": "the stream of what changed, held open",
@@ -556,6 +556,8 @@ def the_prep_list() -> None:
         (3, "鸡翅", "4 宝宝盘"),
     ]
     assert {row["first_ms"] for row in fryer["rows"]} == {chen["promised_ms"]}  # by when the first of each
+    on_paper = h.c.post("/orders/ahead/prep/print", json={"day": "2026-11-21"}).json()
+    assert (on_paper["day"], on_paper["printed_at"]) == ("2026-11-21", {"id": "front", "name": "takeout"})
 
 
 def the_days_report() -> None:
@@ -594,6 +596,8 @@ def the_days_report() -> None:
     assert (report["tax_exempt"]["count"], report["tax_exempt"]["sales"]) == (1, "15.95")
     clock = report["clock"]
     assert (clock["people"], clock["worked_ms"], [who["name"] for who in clock["on_now"]]) == (1, 25 * 60_000, ["Amy"])
+    on_paper = h.c.post("/reports/day/print", json={}, headers=h.manager()).json()
+    assert (on_paper["day"], on_paper["printed_at"]) == ("2026-11-16", {"id": "front", "name": "takeout"})
 
 
 def a_week_held_to_a_food_cost() -> Hub:
@@ -1205,6 +1209,32 @@ def the_layouts_of_the_papers() -> None:
     assert frame["elements"][0]["cells"][1]["elements"][0]["caption"] == ""
     assert (emblem["logo_id"], tips["percents"], tips["tip_line"]) == ("dragon", [18, 20], True)
     assert (rule["style"], gap["lines"]) == ("stars", 2)
+    # a picture made into a logo, the table's bill drawn under the layout with it, and the same on paper
+    picture = {"name": " Dragon  Emblem ", "image_b64": a_picture(100, 50), "dither": False}
+    drawn = c.post("/print/layouts/logo", json=picture, headers=office(c)).json()
+    assert (drawn["name"], drawn["width"], drawn["height"]) == ("Dragon Emblem", 100, 50)
+    mark = {"id": "mark", "kind": "logo", "logo_id": drawn["id"], "size": "small"}
+    tried = {"profile": {**bill, "elements": [*bill["elements"], mark]}, "logos": [logo, drawn], "order_id": "o1"}
+    preview = c.post("/print/layouts/preview", json=tried, headers=office(c)).json()
+    (sheet,) = preview["pages"]
+    assert preview["columns"] == 48 and {"grid", "box", "bitmap", "rule", "feed", "cut"} <= {
+        step["k"] for step in sheet
+    }
+    (box,) = [step for step in sheet if step["k"] == "box"]
+    (row_in_box,) = box["steps"]
+    assert (box["style"], row_in_box["k"], row_in_box["cells"][1]["steps"][0]["sym"]) == ("double", "grid", "qr")
+    assert [step["w"] for step in sheet if step["k"] == "bitmap"] == [8, 100]
+    sample = c.post("/print/layouts/sample", json={**tried, "printer": "takeout"}, headers=office(c)).json()
+    assert (sample["status"], sample["printed_at"]) == ("queued", {"id": "takeout", "name": "Takeout"})
+
+
+def a_picture(width: int, height: int) -> str:
+    """A PNG of a black box on white, in base64."""
+    drawn = io.BytesIO()
+    picture = Image.new("L", (width, height), 255)
+    picture.paste(0, (8, 8, width - 8, height - 8))
+    picture.save(drawn, format="PNG")
+    return base64.b64encode(drawn.getvalue()).decode("ascii")
 
 
 def the_delivery_settings() -> None:
@@ -1784,7 +1814,274 @@ def a_day_of_the_waste_log() -> None:
     assert "Dropped" in day["reasons"] and day["limits"]["qty"] > 1
 
 
+def the_printers_and_their_jobs() -> None:
+    """A wok printer whose tickets go to the bar's when it does not answer: the printers and the stations as
+    they stand, the two jobs of a send, one of them carried by a relay that fails once and then prints, the
+    demo ticket, and a search of the restaurant's network that finds one printer."""
+    c = cooking(Printer("wok", "10.0.0.1", id="wok", fallbacks=("bar",)), "bar", "takeout")
+    wok, bar, _ = c.get("/print/printers").json()["printers"]
+    assert (wok["station"], wok["address"], wok["fallbacks"], bar["fallbacks"]) == ("wok", "10.0.0.1", ["bar"], [])
+    stations = c.get("/print/stations").json()
+    assert (stations["takeout_station"], stations["missing"]) == ("takeout", ["fryer", "sushi"])
+    assert [(s["code"], s["printer"]) for s in stations["stations"]][:2] == [("wok", "wok"), ("fryer", None)]
+    send_to_kitchen(c, "o1", CHICKEN, BEER)
+    waiting = c.get("/print/jobs").json()
+    assert waiting["held"] == [] and [(job["job_id"], job["status"], job["fallbacks"]) for job in waiting["jobs"]] == [
+        ("o1-0-fire:bar", "queued", []),
+        ("o1-0-fire:wok", "queued", ["10.0.0.2"]),
+    ]
+    relay = {"relay": "ipad1", "printers": ["10.0.0.1"]}
+    carried = c.post("/print/jobs/claim", json=relay).json()["job"]
+    assert (carried["job_id"], carried["status"], carried["leased_to"]) == ("o1-0-fire:wok", "leased", "ipad1")
+    assert len(base64.b64decode(carried["data_b64"])) == carried["bytes"]
+    failed = c.post("/print/jobs/o1-0-fire:wok/failed", json={"by": "ipad1", "error": "no route"}).json()
+    assert (failed["status"], failed["last_error"], failed["leased_to"]) == ("queued", "no route", None)
+    assert c.post("/print/jobs/claim", json=relay).json()["job"]["attempts"] == 2
+    done = c.post("/print/jobs/o1-0-fire:wok/done", json={"by": "ipad1"}).json()
+    assert (done["status"], done["done_by"], done["last_error"]) == ("done", "ipad1", "no route")
+    assert c.post("/print/jobs/claim", json={"relay": "ipad1", "printers": ["10.9.9.9"]}).json() == {"job": None}
+    demo = c.post("/print/test", json={"printer": "wok"}).json()
+    assert (demo["status"], demo["tickets"], demo["fallbacks"]) == ("queued", 1, ["10.0.0.2"])
+    epson = Identity("10.27.1.50", reachable=True, dialect="escpos", model="TM-T88VI", maker="EPSON", kind="receipt")
+
+    async def one_printer(subnets: list[str], **_: Any) -> list[Identity]:
+        return [epson]
+
+    with pytest.MonkeyPatch.context() as patch:
+        search.Asked(patch, own=search.DOCKER)  # nothing is connected to
+        patch.setattr(search.lan, "discover", one_printer)
+        answers = c.post("/print/identify", json={"address": "10.27.1.50"}, headers=office(c)).json()
+        assert (answers["reachable"], answers["dialect"], answers["kind"], answers["model"]) == (
+            True,
+            "escpos",
+            "receipt",
+            None,
+        )
+        looked = c.post("/print/discover", json={"addresses": ["10.27.1.33"]}, headers=office(c)).json()
+        assert looked["subnets"] == ["10.27.1.0/24", "10.0.0.0/24"]
+        assert [(found["address"], found["maker"], found["model"]) for found in looked["found"]] == [
+            ("10.27.1.50", "EPSON", "TM-T88VI")
+        ]
+
+
+def the_papers_of_an_order() -> None:
+    """A table's bill, a pickup's pack sheet and the labels of its two bags, and a bill made up to read the
+    foot on before it is saved: each says the printer that took it."""
+    c = cooking("wok", "bar", "takeout")
+    send_to_kitchen(c, "o1", CHICKEN, BEER)
+    send_to_kitchen(c, "o2", CHICKEN, ROLL, order_type="takeout", customer_name="Wu", phone="781 555 0142")
+    bill = c.post("/orders/o1/bill", json={}).json()
+    assert (bill["bills"], bill["status"], bill["printed_at"]) == (1, "queued", {"id": "takeout", "name": "Takeout"})
+    assert [job["job_id"] for job in bill["jobs"]] == [bill["job_id"]]
+    pack = c.post("/orders/o2/pack-sheet", json={}).json()
+    labels = c.post("/orders/o2/bag-labels", json={"bags": 2}).json()
+    assert pack["printed_at"] == labels["printed_at"] == bill["printed_at"] and labels["bags"] == 2
+    tried = {"printer": "bar", "footer": ["Thank you!"]}
+    sample = c.post("/print/bill-sample", json=tried, headers=office(c)).json()
+    assert (sample["printer"], sample["printed_at"]) == ("10.0.0.2", {"id": "bar", "name": "Bar"})
+
+
+def the_print_log() -> None:
+    """A send's two tickets and the table's bill in the log. A relay fails the bar's ticket once and then
+    prints it: a page of the log and the one after, the prints a word is on, the bar's ticket as it came
+    out, and that ticket printed again at the wok's printer."""
+    c = cooking("wok", "bar", "takeout")
+    head = office(c)
+    send_to_kitchen(c, "o1", CHICKEN, BEER)
+    c.post("/orders/o1/bill", json={})
+    relay = {"relay": "ipad1", "printers": ["10.0.0.2"]}
+    assert c.post("/print/jobs/claim", json=relay).json()["job"]["job_id"] == "o1-0-fire:bar"
+    c.post("/print/jobs/o1-0-fire:bar/failed", json={"by": "ipad1", "error": "no route"})
+    c.post("/print/jobs/claim", json=relay)
+    c.post("/print/jobs/o1-0-fire:bar/done", json={"by": "ipad1"})
+    page = c.get("/print/log", params={"limit": 2}, headers=head).json()
+    assert [(row["sort"], row["title"], row["status"]) for row in page["prints"]] == [
+        ("bill", "Table 12", "waiting"),
+        ("ticket", "Table 12", "printed"),
+    ]
+    assert (page["keeps_days"], page["types"]) == (14, ["kitchen", "bar", "bill", "reprint", "other"])
+    assert page["printers"][0] == {"id": "wok", "name": "Wok", "address": "10.0.0.1"}
+    rest = c.get("/print/log", params={"before": page["next"]}, headers=head).json()
+    assert [row["job_id"] for row in rest["prints"]] == ["o1-0-fire:wok"] and rest["next"] is None
+    beer = c.get("/print/log", params={"q": "tsingtao", "type": "bar"}, headers=head).json()["prints"]
+    assert [(row["job_id"], row["places"], row["found"]) for row in beer] == [
+        ("o1-0-fire:bar", ["bar"], "1 x Tsingtao")
+    ]
+    paper = c.get("/print/log/paper", params={"job": "o1-0-fire:bar"}, headers=head).json()
+    assert (paper["printed_by"], paper["tries"], paper["error"]) == ("ipad1", 1, "no route")
+    assert [(event["what"], event["text"]) for event in paper["events"]] == [("failed", "no route"), ("printed", "")]
+    (ticket,) = paper["pages"]
+    assert ticket[0]["k"] == "beep" and ticket[-1] == {"k": "cut"} and {"k": "rule"} in ticket
+    again = c.post("/print/log/reprint", json={"job": "o1-0-fire:bar", "printer": "wok"}, headers=head).json()
+    assert (again["print"]["reprint_of"], again["print"]["by"]) == ("o1-0-fire:bar", "Mike")
+    assert (again["print"]["first_ms"], again["printed_at"]) == (paper["printed_ms"], {"id": "wok", "name": "Wok"})
+    copy = c.get("/print/log/paper", params={"job": again["print"]["job_id"]}, headers=head).json()
+    assert [step["text"] for step in copy["pages"][0] if step.get("re")][0] == "*** REPRINT ***"
+    assert c.get("/print/log/paper", params={"job": "o1-0-fire:bar"}, headers=head).json()["reprints"] == 1
+
+
+UNREAD = "GloriaFood's answer could not be read"
+
+
+def the_orders_from_the_website() -> None:
+    """A delivery that reached the hub after its time and a pickup that came by a push; a push with the
+    wrong key; somebody looks; a round is asked for out of turn; and the delivery as the website sent it.
+    Then a restaurant with two accounts, one of which answers what nobody can read for half an hour."""
+    chicken = website_orders.row(*online_service.CHICKEN)
+    hub = website.Hub(push=True)
+    hub.clock = website.NOW + 45 * website.MINUTE
+    hub.accept(website_orders.order(301, [chicken], kind="delivery"))
+    assert hub.push(website_orders.order(302, [chicken])).json() == {"received": 1}
+    assert hub.push(website_orders.order(303, [chicken]), key="wrong").status_code == 401
+    status = hub.status()
+    assert [(look["id"], look["via"], look["new"]) for look in status["look"]] == [
+        ("301", "poll", True),
+        ("302", "push", True),
+    ]
+    assert (status["today"]["came"], status["news"], status["seen_ms"]) == (2, 2, 0)
+    assert status["push"]["refused"] == {"at_ms": hub.clock, "reason": "it carried the wrong key", "count": 1}
+    hub.clock += website.MINUTE
+    seen = hub.client.post("/online/seen", json={"by": "Mike"}).json()
+    assert (seen["seen_ms"], seen["news"]) == (hub.clock, 0) and seen == hub.status()
+    hub.clock += 10 * website.MINUTE
+    hub.food.queue.append(website_orders.order(304, [chicken]))
+    asked = hub.client.post("/online/fetch").json()
+    assert (asked["asked"], asked["answered"], asked["came"], asked["placed"], asked["soon"]) == (
+        True,
+        True,
+        1,
+        1,
+        False,
+    )
+    assert asked["status"]["today"]["by_poll"] == 2 and "accounts" not in asked
+    kept = hub.client.get("/online/orders/301").json()
+    assert (kept["id"], kept["kind"], kept["order_id"], kept["order"]["type"]) == (
+        "301",
+        "delivery",
+        "gf-301",
+        "delivery",
+    )
+    sushi = website.FakeFood("s1", key="another-made-up-key")
+    sushi.fail = FetchFailed(UNREAD, "<html>Bad gateway</html>")
+    two = website.Hub(more=(sushi,), accounts=(Account("main", "Chinese site"), Account("s1", "Sushi site")))
+    told = two.client.post("/online/fetch").json()
+    assert (told["answered"], told["reason"]) == (False, f"Sushi site: {UNREAD}")
+    assert told["accounts"] == [
+        {"id": "main", "name": "Chinese site", "answered": True, "reason": None, "came": 0},
+        {"id": "s1", "name": "Sushi site", "answered": False, "reason": UNREAD},
+    ]
+    two.clock += 30 * website.MINUTE
+    two.online.round()
+    (trouble,) = two.status()["trouble"]
+    assert (trouble["code"], trouble["account"], trouble["store"], trouble["urgent"]) == (
+        "not_answering",
+        "s1",
+        "Sushi site",
+        True,
+    )
+    assert two.status()["look"][0]["store"] == "Sushi site"
+
+
+def an_address_being_typed() -> None:
+    """The customer on the phone had a delivery to Elm Street before, and Google lists another Elm Street:
+    the list for the letters typed, the parts of Google's line once it is tapped, and how often the list
+    asked."""
+    h = address_list.delivered()
+    elm = ("12 Elm Street, Winchester, MA, USA", "12 Elm Street", "Winchester, MA, USA")
+    world = address_list.World(address_list.prediction(*elm, place="ChIJ-elm_12"), components=address_list.ELM_PARTS)
+    address_list.asking(h, world, origin="")
+    told = h.c.post("/addresses/suggest", json={"typed": "12 Elm S", "phone": address_list.LINDA}).json()
+    own, googles = told["suggestions"]
+    assert (own["address"], own["from"], "ref" in own) == ("12 Elm St, Winchester", "customer", False)
+    assert (googles["main"], googles["rest"], googles["from"]) == ("12 Elm Street", "Winchester, MA", "google")
+    assert (told["credit"], told["service"], told["left"], told["monthly_most"]) == (
+        "Google Maps",
+        "google",
+        9499,
+        9500,
+    )
+    whole = h.c.post("/addresses/whole", json={"service": "google", "ref": googles["ref"]}).json()
+    assert whole == {"parts": {"street": "12 Elm St", "unit": "", "city": "Winchester", "state": "MA", "zip": "01890"}}
+    status = h.c.get("/maps/status").json()
+    assert (status["suggest"]["service"], status["suggest"]["asked_month"], status["suggest"]["enabled"]) == (
+        "google",
+        2,
+        True,
+    )
+    assert status["suggests"] == [status["suggest"]] and status["configured"] is False
+
+
+def how_far_a_delivery_goes() -> None:
+    """A hub with four map services and live traffic turned on: how far an address is, the band of the fee
+    it falls in and the drive as the roads are now; and how often each service was asked today."""
+    c, *_ = drive_lookups.four()
+    saved_by_a_manager(c, "live_drive", enabled=True, before=30)
+    far = c.post("/delivery/distance", json={"address": "12 Elm St, Winchester", "now": True}).json()
+    assert (far["miles"], far["minutes"], far["by"], far["band"]) == (
+        "3.2",
+        9,
+        "miles",
+        {"up_to": "4.5", "fee": "5.00"},
+    )
+    assert (far["service"], far["credit"], far["keep"], far["saved"], far["left"]) == (
+        "geocodio",
+        None,
+        True,
+        False,
+        499,
+    )
+    assert far["drive_now"] == {
+        "minutes": 14,
+        "before": 30,
+        "credit": "Google Maps",
+        "service": "google",
+        "title": "Google Maps",
+        "left": 149,
+        "daily_most": 150,
+    }
+    status = c.get("/maps/status").json()
+    assert (status["service"], status["asked_today"], status["fallback"]["service"]) == ("geocodio", 1, "google")
+    assert [other["service"] for other in status["others"]] == ["mapbox", "azure"]
+    assert status["traffic"] == status["traffics"][0] and status["traffic"]["asked_today"] == 1
+    assert [one["name"] for one in status["distance"]] == ["geocodio", "google", "mapbox", "azure"]
+    assert (status["live"], status["origin_set"], status["suggest"], status["suggests"]) == (True, True, None, [])
+
+
+def what_may_come_off_a_check() -> None:
+    """The reasons a discount is given for here and the charges that go on a check, as the app reads them
+    before it offers one."""
+    rules = client().get("/pricing/rules").json()
+    assert [rule["code"] for rule in rules["discounts"]][:3] == ["comp", "staff_meal", "loyalty"]
+    loyalty = rules["discounts"][2]
+    assert (loyalty["max_percent"], loyalty["max_amount"], loyalty["approval"]) == ("20", "20", "none")
+    assert rules["discounts"][1]["fixed_percent"] == "50"
+    gratuity, fee = rules["charges"]
+    assert (gratuity["value"], gratuity["min_party"], gratuity["removal"]) == ("18", 6, "manager")
+    assert (fee["code"], fee["value"], fee["min_party"], fee["order_types"]) == (
+        "delivery_fee",
+        "4.00",
+        None,
+        ["delivery"],
+    )
+
+
+def the_pictures_the_screens_take() -> None:
+    """A screen sends the picture it took at a send, and a camera one of a sign-in with nobody named; a
+    manager lists them, the newest first."""
+    c = client()
+    jpeg = base64.b64encode(b"\xff\xd8\xff\xe0" + bytes(40) + b"\xff\xd9").decode("ascii")
+    sent = {"photo_id": "ph1", "device": "ipad1", "event": "fire", "op_id": "op9", "staff_id": "s1"}
+    taken = c.post("/events/photos", json={**sent, "jpeg_b64": jpeg, "taken_at": T0 // 1000}).json()
+    assert taken == {"photo_id": "ph1", "bytes": 46}
+    c.post("/events/photos", json={"photo_id": "ph2", "device": "door", "event": "sign_in", "jpeg_b64": jpeg})
+    camera, screen = c.get("/events/photos", headers=office(c)).json()["photos"]
+    assert (camera["photo_id"], camera["op_id"], camera["staff_id"]) == ("ph2", None, None)
+    assert screen == {**sent, "taken_at": float(T0 // 1000), "bytes": 46}
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
+    "POST /addresses/suggest": an_address_being_typed,
+    "POST /addresses/whole": an_address_being_typed,
     "GET /admin/menu": the_menu_editor,
     "GET /admin/menu/audit": the_menu_editor,
     "POST /admin/menu/changes": the_menu_editor,
@@ -1802,7 +2099,10 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /customers/tags": a_customers_card,
     "PUT /customers/{phone}": a_customers_card,
     "GET /deliveries/runs": the_drivers_runs,
+    "POST /delivery/distance": how_far_a_delivery_goes,
     "GET /devices": the_screens,
+    "GET /events/photos": the_pictures_the_screens_take,
+    "POST /events/photos": the_pictures_the_screens_take,
     "GET /faces/status": faces_and_tags,
     "GET /floor": the_floor,
     "POST /floor/turn": the_turn,
@@ -1833,6 +2133,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /logbook": the_shift_notes,
     "POST /logbook": the_shift_notes,
     "POST /logbook/{entry_id}/strike": the_shift_notes,
+    "GET /maps/status": how_far_a_delivery_goes,
     "GET /menu": the_menu,
     "GET /menu/86": the_menu_beside_its_tiles,
     "POST /menu/86": the_menu_beside_its_tiles,
@@ -1849,17 +2150,26 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /notes/seen": the_shift_notes,
     "DELETE /notes/{note_id}": the_shift_notes,
     "PUT /notes/{note_id}": the_shift_notes,
+    "POST /online/fetch": the_orders_from_the_website,
+    "GET /online/orders/{ext_id}": the_orders_from_the_website,
+    "POST /online/push": the_orders_from_the_website,
+    "POST /online/seen": the_orders_from_the_website,
+    "GET /online/status": the_orders_from_the_website,
     "GET /ops": the_hub_itself,
     "GET /orders": the_orders,
     "GET /orders/ahead": the_orders_ahead,
     "GET /orders/ahead/prep": the_prep_list,
+    "POST /orders/ahead/prep/print": the_prep_list,
     "GET /orders/last": the_last_order,
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/again": the_same_again,
+    "POST /orders/{order_id}/bag-labels": the_papers_of_an_order,
+    "POST /orders/{order_id}/bill": the_papers_of_an_order,
     "GET /orders/{order_id}/calls": an_orders_calls,
     "GET /orders/{order_id}/check": a_check,
     "GET /orders/{order_id}/history": a_checks_history,
     "POST /orders/{order_id}/ops": a_batch,
+    "POST /orders/{order_id}/pack-sheet": the_papers_of_an_order,
     "POST /orders/{order_id}/payer": the_guest_list,
     "GET /orders/{order_id}/points": the_guest_list,
     "GET /orders/{order_id}/seated": the_guest_list,
@@ -1869,6 +2179,23 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /phones/extensions": the_desk_phones,
     "GET /phones/recordings": the_desk_phones,
     "GET /phones/status": the_desk_phones,
+    "GET /pricing/rules": what_may_come_off_a_check,
+    "POST /print/bill-sample": the_papers_of_an_order,
+    "POST /print/discover": the_printers_and_their_jobs,
+    "POST /print/identify": the_printers_and_their_jobs,
+    "GET /print/jobs": the_printers_and_their_jobs,
+    "POST /print/jobs/claim": the_printers_and_their_jobs,
+    "POST /print/jobs/{job_id}/done": the_printers_and_their_jobs,
+    "POST /print/jobs/{job_id}/failed": the_printers_and_their_jobs,
+    "POST /print/layouts/logo": the_layouts_of_the_papers,
+    "POST /print/layouts/preview": the_layouts_of_the_papers,
+    "POST /print/layouts/sample": the_layouts_of_the_papers,
+    "GET /print/log": the_print_log,
+    "GET /print/log/paper": the_print_log,
+    "POST /print/log/reprint": the_print_log,
+    "GET /print/printers": the_printers_and_their_jobs,
+    "GET /print/stations": the_printers_and_their_jobs,
+    "POST /print/test": the_printers_and_their_jobs,
     "PUT /push/devices": the_push_relay,
     "DELETE /push/devices/{token}": the_push_relay,
     "GET /push/status": the_push_relay,
@@ -1876,6 +2203,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /reports/adjustments": the_adjustments,
     "GET /reports/contests/{contest_id}": the_contests,
     "GET /reports/day": the_days_report,
+    "POST /reports/day/print": the_days_report,
     "GET /reports/dishes": the_dishes_sold,
     "GET /reports/dishes/weeks": the_food_cost_by_week,
     "GET /reports/guests": the_guest_list,
@@ -2034,30 +2362,16 @@ def test_an_order_declares_every_field_the_log_keeps():
     assert set(OrderFields.__annotations__) == ORDER_FIELDS
 
 
-# --- the calls that say nothing yet ----------------------------------------------------------------------
+# --- no call says nothing --------------------------------------------------------------------------------
 
 
-def test_no_new_call_answers_without_saying_what():
-    described = calls(hub())
-    silent = [name for name, route in described.items() if not declared(route) and name not in NO_JSON]
-    held = [row for row in UNDECLARED.read_text(encoding="utf-8").splitlines() if row and not row.startswith("#")]
-    if os.environ.get("POS_ROUTES_WRITE"):
-        # only ever shorter: what the list held and what still says nothing
-        held = [row for row in silent if row in held]
-        UNDECLARED.write_text(HEAD + "\n".join(held) + "\n", encoding="utf-8")
-    new = [name for name in silent if name not in held]
-    assert not new, (
-        f"{new} do not say what they answer. A new call declares it: a TypedDict in pos/api/answers/ and "
-        "responses=gives(...) on the route (docs/answers.md). undeclared.txt is for the calls from before "
-        "2026-12-07 and takes no new line; a call that answers no JSON goes into NO_JSON here, with what it "
-        "answers."
+def test_every_call_says_what_it_answers():
+    silent = [name for name, route in calls(hub()).items() if not declared(route) and name not in NO_JSON]
+    assert not silent, (
+        f"{silent} do not say what they answer. A call declares it: a TypedDict in pos/api/answers/ and "
+        "responses=gives(...) on the route (docs/answers.md). A call that answers no JSON goes into NO_JSON "
+        "here, with what it answers."
     )
-    done = [row for row in held if row not in silent]
-    assert not done, (
-        f"{done} are in undeclared.txt and declare their answer now, or are gone: "
-        "POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py takes them off."
-    )
-    assert held == silent, "undeclared.txt is in the order of routes.txt: by path, then by method"
 
 
 def test_what_answers_no_json_declares_nothing():

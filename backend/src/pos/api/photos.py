@@ -20,6 +20,8 @@ from pydantic import BaseModel, Field
 from ..identity.photos import MAX_BYTES as PHOTO_BYTES
 from ..identity.photos import EventPhoto, PhotoStore
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.photos import PhotosKept, PhotoTaken
 from .auth import holder
 
 PHOTO_LETTERS = -(-PHOTO_BYTES // 3) * 4
@@ -46,7 +48,7 @@ def add_photos(app: FastAPI) -> None:
     """`POST` and `GET /events/photos`, and `GET /events/photos/{photo_id}`."""
     hub: Needs = app.state
 
-    @app.post("/events/photos", status_code=202)
+    @app.post("/events/photos", status_code=202, responses=gives(PhotoTaken, 202))
     def put_photo(body: PhotoIn) -> dict[str, Any]:
         if len(body.jpeg_b64) > PHOTO_LETTERS:
             # by its letters, before it is decoded: more than a picture of a screen's may weigh
@@ -83,7 +85,7 @@ def add_photos(app: FastAPI) -> None:
             raise HTTPException(409, {"error": "photos_unavailable"}) from err
         return {"photo_id": photo.photo_id, "bytes": len(jpeg)}
 
-    @app.get("/events/photos", dependencies=[Depends(holder("history"))])
+    @app.get("/events/photos", dependencies=[Depends(holder("history"))], responses=gives(PhotosKept))
     def list_photos(limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:
         """The pictures the screens took, newest first, without the pictures themselves. They are part of a
         check's history: the session of whoever holds `history` reads them."""

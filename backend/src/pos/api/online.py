@@ -90,6 +90,8 @@ from ..reservations import WEBSITE, Refused, Reservations
 from ..sync.hlc import Clock
 from ..sync.oplog import is_delivery
 from ..sync.pgstore import ReadOnlyError
+from .answers import gives
+from .answers.online import OnlineAsked, OnlineOrderKept, OnlinePushTaken, OnlineStatus
 from .auth import Signing, acting_name, somebody
 from .owed import TEXTS, TICKETS, follow
 
@@ -345,7 +347,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     online.notice = notice
     online.news = lambda: hub.feed.changed(TOPIC)  # the screens hear that there is something to look at
 
-    @app.post("/online/push")
+    @app.post("/online/push", responses=gives(OnlinePushTaken))
     async def online_push(request: Request) -> JSONResponse:
         """A push of GloriaFood's. Its key is looked at before a byte of the body is read."""
         try:
@@ -361,11 +363,11 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             return JSONResponse({"error": "not_written"}, 503)
         return JSONResponse({"received": done["received"]})
 
-    @app.get("/online/status")
+    @app.get("/online/status", responses=gives(OnlineStatus))
     def online_status() -> dict[str, Any]:
         return status()
 
-    @app.post("/online/seen", dependencies=[Depends(somebody)])
+    @app.post("/online/seen", dependencies=[Depends(somebody)], responses=gives(OnlineStatus))
     def online_seen(body: OnlineSeenIn) -> dict[str, Any]:
         """Somebody looked at the online orders to look at: from now on they are new on no screen."""
         by = acting_name(hub, body.by) or ""  # whoever signed in at the screen
@@ -377,13 +379,13 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         hub.feed.changed(TOPIC)
         return status()
 
-    @app.post("/online/fetch")
+    @app.post("/online/fetch", responses=gives(OnlineAsked))
     def online_fetch() -> dict[str, Any]:
         if not online.configured:
             raise HTTPException(409, {"error": "no_key", "message": "This hub has no key for online orders."})
         return {**online.ask_now(), "status": status()}
 
-    @app.get("/online/orders/{ext_id}")
+    @app.get("/online/orders/{ext_id}", responses=gives(OnlineOrderKept))
     def online_order(ext_id: str) -> dict[str, Any]:
         arrival = online.inbox.get(online.name, ext_id)
         if arrival is None:

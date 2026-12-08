@@ -28,6 +28,7 @@ from ..settings import SettingStore, clean_bill
 from ..sync.oplog import OpStore
 from .answers import gives
 from .answers.printing import BillKept
+from .answers.prints import BillPrinted, SamplePrinted
 from .auth import a_manager
 from .printing import job_out
 from .restaurant import restaurant_of
@@ -94,7 +95,7 @@ def add_bills(app: FastAPI) -> None:
     """`POST /orders/{order_id}/bill`, `GET` and `PUT /settings/bill`, and `POST /print/bill-sample`."""
     hub: Needs = app.state
 
-    @app.post("/orders/{order_id}/bill", status_code=202)
+    @app.post("/orders/{order_id}/bill", status_code=202, responses=gives(BillPrinted, 202))
     def print_bill(order_id: str, body: PrintBillIn | None = None) -> dict[str, Any]:
         """Prints the guest's bill for the order: its check as `GET /orders/{id}/check` reckons it at this
         moment, under the location's own lines. It prints at the printer asked for, else where the location's
@@ -166,7 +167,9 @@ def add_bills(app: FastAPI) -> None:
         write_setting(app, "bill", {**settings.get("bill"), **body.model_dump(exclude_unset=True)}, clean_bill)
         return bill_setting()
 
-    @app.post("/print/bill-sample", status_code=202, dependencies=[Depends(a_manager)])
+    @app.post(
+        "/print/bill-sample", status_code=202, dependencies=[Depends(a_manager)], responses=gives(SamplePrinted, 202)
+    )
     def print_bill_sample(body: BillIn) -> dict[str, Any]:
         """A made-up bill under the lines given (the saved ones for any left out), at the printer given: what
         the bill settings' sample button prints, so a manager reads the heading on paper before saving it."""

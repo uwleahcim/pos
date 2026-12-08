@@ -42,6 +42,8 @@ from ..menu.defs import Definitions
 from ..orders.sales import ALCOHOL_CLASS
 from ..printing.log import KEEP_DAYS, TYPES, Before, Print
 from ..printing.service import NoPrinter, NoSuchPrint, PrintService
+from .answers import gives
+from .answers.prints import PrintLogPage, PrintWithPaper, Reprinted
 from .auth import a_manager
 
 if TYPE_CHECKING:
@@ -121,7 +123,7 @@ def add_print_log(app: FastAPI) -> None:
     def printers_out() -> list[dict[str, str]]:
         return [{"id": p.id, "name": printing.head(p), "address": p.address} for p in printing.printers]
 
-    @app.get("/print/log", dependencies=[Depends(a_manager)])
+    @app.get("/print/log", dependencies=[Depends(a_manager)], responses=gives(PrintLogPage))
     def read_print_log(
         printer: str | None = Query(None, max_length=64, description="the prints made for this printer, by its id"),
         only: str | None = Query(None, pattern="^trouble$", description="`trouble`: the ones to look at"),
@@ -143,7 +145,7 @@ def add_print_log(app: FastAPI) -> None:
             "types": types_out(),
         }
 
-    @app.get("/print/log/paper", dependencies=[Depends(a_manager)])
+    @app.get("/print/log/paper", dependencies=[Depends(a_manager)], responses=gives(PrintWithPaper))
     def read_paper(job: str = Query(min_length=1, max_length=400)):
         """One print with its paper as it came out, for a screen to draw."""
         found = printing.paper(job)
@@ -152,7 +154,7 @@ def add_print_log(app: FastAPI) -> None:
         entry, script = found
         return {**printing.seen(entry), "pages": script}
 
-    @app.post("/print/log/reprint", status_code=202)
+    @app.post("/print/log/reprint", status_code=202, responses=gives(Reprinted, 202))
     def reprint(body: ReprintIn, grant: Annotated[Grant, Depends(a_manager)]) -> dict[str, Any]:
         """Prints a paper of the log again, headed REPRINT, and writes down who asked."""
         try:

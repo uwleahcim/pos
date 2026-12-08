@@ -373,6 +373,40 @@ and as their calls declare. Nothing had to change.
 
 `test_old_logs.py` holds it, kind by kind.
 
+### The papers of an order
+
+The calls that put an order on paper declared their answers last, with the print log that keeps every
+paper (`pos.api.answers.prints`): an order's bill, its pack sheet and its bag labels, the day's report,
+the prep list, a layout's preview and sample, and the log's own three.
+
+Every log went through them, each as a table's check and as a delivery, 8,084 in all, every log of a kind
+in one hub. A bill was asked of each, and a pack sheet and the labels of two bags. 7,644 bills printed and
+3,838 pack sheets and as many sets of labels; the rest were refused with 409, as an order with nothing on
+it is and a pack sheet for an order that is not to go. The day's report was printed in each hub, 17 of
+them. Then the print log was read page by page, and each of the 15,337 prints with its paper as it came
+out. None fell over and none was answered other than declared.
+
+Two more passes over the same logs. Each of the four layouts the hub comes with was previewed with each
+order, 32,336 previews, and in each hub a sample of each layout was printed for two orders and 40 bills
+were printed again from the log (136 samples, 680 reprints): none fell over, and each answered as
+declared. And each of the 4,042 logs was made a catering order for the next day, every log of a kind in
+one hub, and that day's prep list printed and read back from the log: 16 printed, and the hub of the
+logs that void an order answered 409 `nothing_to_prep`, no dish being on an order ahead there.
+
+Nothing in the hub had to change. One thing was found and left as it is: 12 of the 7,644 bills are called
+"Table True", "Table ['x']" or "Table {'a': 1}" in the print log. They are the bills of logs whose table
+is no words. The name is words, as declared, so no answer is wrong; it is the same thing the layouts'
+page showed for a ticket before it was put right (above). A bill and a ticket read the order's fields as
+the log holds them (`pos.printing.bill`, `pos.printing.service`), where the order's own answer reads each
+by its kind (`pos.api.old_logs.field`), and the printing may not import `pos.api`
+([module map](module-map.md)). Reading by kind there means moving that reading below both.
+
+`test_old_logs.py` holds the papers
+(`test_the_papers_of_an_order_print_and_read_back_as_declared_whatever_its_log_holds`): every case of a
+kind in one hub, once as a table's check and once as a delivery, the table's bill, the delivery's pack
+sheet and labels, a refusal only in the hub's three words for it, and every print read back with its
+paper.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -428,11 +462,11 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **The calls that put an order on paper are not declared yet.** Its bill, its bag labels, its pack sheet
-  and the print queue answer a print job, and stay in `undeclared.txt` with the rest of the printing.
-  (The paper tickets read an order number with the test the kitchen's screens used, which takes `true`
-  for a number: `pos.printing.service`.) Every other call that answers a screen from an order is declared
-  and fitted, as above.
+- **A paper says an order's fields as the log holds them.** Every call that answers a screen from an
+  order is declared and fitted, as above, and so are the calls that put it on paper. What is printed on
+  the paper is not read by kind: a bill for a table that is no words is called "Table True" in the print
+  log ("The papers of an order"), and the paper tickets read an order number with the test the kitchen's
+  screens used, which takes `true` for a number (`pos.printing.service`).
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

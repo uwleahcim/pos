@@ -29,7 +29,7 @@ from ..maps import ADDRESS_MAX, PURPOSES, LookupFailed, Lookups, Trip, credit_of
 from ..orders.delivery_fee import band_for
 from ..settings import SettingStore, clean_delivery_fee, clean_drive_lookups, clean_live_drive
 from .answers import gives
-from .answers.delivery import DeliveryFeeKept, DriveLookupsKept, LiveDriveKept
+from .answers.delivery import DeliveryFeeKept, DistanceFound, DriveLookupsKept, LiveDriveKept, MapsStatus
 from .auth import a_manager
 from .settings import write_setting
 
@@ -242,7 +242,7 @@ def add_delivery(app: FastAPI) -> None:
             data["custom"] = settings.get("delivery_fee").get("custom") is not False
         return delivery_fee_now(write_setting(app, "delivery_fee", data, clean_delivery_fee))
 
-    @app.post("/delivery/distance")
+    @app.post("/delivery/distance", responses=gives(DistanceFound))
     def delivery_distance(body: DistanceIn) -> dict[str, Any]:
         """How far a delivery's address is from the restaurant, asked of the hub's map service
         (`pos.maps`), and the band of the fee it falls in: `miles` (along the road, to a hundredth), `minutes`
@@ -347,7 +347,7 @@ def add_delivery(app: FastAPI) -> None:
             },
         }
 
-    @app.get("/maps/status")
+    @app.get("/maps/status", responses=gives(MapsStatus))
     def maps_status() -> dict[str, Any]:
         """For `hubctl maps status`: whether the hub has a map service, whether the restaurant's own address
         is set, and how often the service was asked today; the same of a second service under `fallback`, and

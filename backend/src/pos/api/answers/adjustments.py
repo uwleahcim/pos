@@ -147,4 +147,40 @@ class Adjustments(TypedDict):
     cursor: int
 
 
-__all__ = ["Adjustments"]
+class DiscountRuleNow(TypedDict):
+    """A reason a discount may be given for (`pos.orders.adjustments.DiscountRule`)."""
+
+    code: str
+    name: str
+    kinds: list[str]  # comp | percent | amount
+    scopes: list[str]  # line | check
+    max_percent: Number | None
+    max_amount: Number | None
+    fixed_percent: Number | None
+    approval: str  # none | manager
+    stacks: bool  # may sit on a check with other discounts
+
+
+class ChargeRuleNow(TypedDict):
+    """A service charge (`pos.orders.adjustments.ChargeRule`)."""
+
+    code: str
+    name: str
+    kind: str  # percent | amount
+    value: Number
+    tax_class: str
+    gratuity: bool
+    order_types: list[str]  # none: any
+    min_party: int | None
+    automatic: bool
+    removal: str  # none | manager: who may take an automatic one off
+
+
+class PricingRulesNow(TypedDict):
+    """`GET /pricing/rules`: the discount reasons and service charges this location allows."""
+
+    discounts: list[DiscountRuleNow]
+    charges: list[ChargeRuleNow]
+
+
+__all__ = ["Adjustments", "PricingRulesNow"]

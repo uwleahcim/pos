@@ -34,6 +34,16 @@ from ..printing.ticket import DEMO
 from ..settings import SettingStore, clean_printers, clean_ticket_skips, clean_tickets
 from .answers import gives
 from .answers.printing import PrintersKept, TicketsKept, TicketSkipsKept
+from .answers.prints import (
+    DemoPrinted,
+    JobClaimed,
+    PrinterIdentity,
+    PrintersFound,
+    PrintersStanding,
+    PrintJobNow,
+    PrintJobs,
+    StationsPrinting,
+)
 from .auth import a_manager
 from .settings import write_setting
 
@@ -237,7 +247,7 @@ def add_printing(app: FastAPI) -> None:
         return write_setting(app, "ticket_skips", body.model_dump(), clean_ticket_skips)
 
     # Printing: the hub prints its own jobs; a terminal in relay mode claims what is left ------------------
-    @app.get("/print/printers")
+    @app.get("/print/printers", responses=gives(PrintersStanding))
     def list_printers() -> dict[str, Any]:
         """The printers as they stand: `name` is the station each prints for (the first of `stations`), `dialect`
         the language its tickets are in (resolved when the setting says auto); a relay prints to `address`."""
@@ -258,7 +268,7 @@ def add_printing(app: FastAPI) -> None:
             "direct": printing.direct,
         }
 
-    @app.get("/print/stations")
+    @app.get("/print/stations", responses=gives(StationsPrinting))
     def list_stations() -> dict[str, Any]:
         """Every station the menu knows, with how many dishes print there (their own or their category's), how
         many choices send a dish there as well, and the id of the printer serving it, if any; `missing` lists
@@ -299,7 +309,7 @@ def add_printing(app: FastAPI) -> None:
         ]
         return {"stations": stations, "takeout_station": takeout, "missing": missing}
 
-    @app.post("/print/discover", dependencies=[Depends(a_manager)])
+    @app.post("/print/discover", dependencies=[Depends(a_manager)], responses=gives(PrintersFound))
     async def discover_printers(body: DiscoverIn) -> dict[str, Any]:
         """Looks for printers (port 9100 open) on the subnets of the addresses given, of the printers already
         set and of this machine, and tells each one's language. A few seconds."""
@@ -321,7 +331,7 @@ def add_printing(app: FastAPI) -> None:
         found = await discover.discover(subnets, port=body.port) if subnets else []
         return {"subnets": subnets, "found": [f.as_json() for f in found]}
 
-    @app.post("/print/identify", dependencies=[Depends(a_manager)])
+    @app.post("/print/identify", dependencies=[Depends(a_manager)], responses=gives(PrinterIdentity))
     async def identify_printer(body: IdentifyIn) -> dict[str, Any]:
         """Whether the printer at an address answers, and which language it speaks, without printing. The
         address is one of the restaurant's own network, on a printer's port (`discover.lan_target`): 422
@@ -332,7 +342,7 @@ def add_printing(app: FastAPI) -> None:
             raise HTTPException(422, {"error": "not_a_printer", "message": NOT_A_PRINTER}) from None
         return (await discover.identify(body.address)).as_json()
 
-    @app.get("/print/jobs")
+    @app.get("/print/jobs", responses=gives(PrintJobs))
     def list_jobs(status: str | None = Query(None, pattern="^(queued|leased|done|failed)$")) -> dict[str, Any]:
         """The newest print jobs, and `held`: the orders sent ahead of their time whose tickets are not made
         yet, each with when they print (`starts_ms`) and how many dishes wait."""
@@ -343,7 +353,7 @@ def add_printing(app: FastAPI) -> None:
         held = [{"order_id": h.order_id, "starts_ms": h.start_ms, "lines": len(h.lines)} for h in printing.held.all()]
         return {"jobs": [job_out(j, due_in=printing.store.due_in(j)) for j in jobs[:200]], "held": held}
 
-    @app.post("/print/jobs/claim")
+    @app.post("/print/jobs/claim", responses=gives(JobClaimed))
     def claim_job(body: ClaimIn) -> dict[str, Any]:
         """A relay asks for one job for a printer it can reach; the bytes come with it. The tickets of orders
         sent ahead whose time has come are made first, so a relay finds them whether or not the hub's own
@@ -353,7 +363,7 @@ def add_printing(app: FastAPI) -> None:
         job = printing.store.claim(body.printers, body.relay)
         return {"job": job_out(job, with_data=True) if job else None}
 
-    @app.post("/print/jobs/{job_id}/done")
+    @app.post("/print/jobs/{job_id}/done", responses=gives(PrintJobNow))
     def job_done(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = hub.printing
         try:
@@ -361,7 +371,7 @@ def add_printing(app: FastAPI) -> None:
         except KeyError:  # never made, or printed so long ago that it is forgotten: one look, under the lock
             raise HTTPException(404, "no such job") from None
 
-    @app.post("/print/jobs/{job_id}/failed")
+    @app.post("/print/jobs/{job_id}/failed", responses=gives(PrintJobNow))
     def job_failed(job_id: str, body: ReportIn) -> dict[str, Any]:
         printing: PrintService = hub.printing
         try:
@@ -369,7 +379,7 @@ def add_printing(app: FastAPI) -> None:
         except KeyError:
             raise HTTPException(404, "no such job") from None
 
-    @app.post("/print/test", status_code=202)
+    @app.post("/print/test", status_code=202, responses=gives(DemoPrinted, 202))
     def test_print(body: TestPrintIn) -> dict[str, Any]:
         """The demo ticket to a configured printer, by id or station: the settings screen's test button. A
         printer that prints a ticket for each station prints the demo once for each, headed as its tickets
