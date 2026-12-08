@@ -754,6 +754,12 @@ minute's round and the push, `door.py` is the push door, `tunnel.py` keeps Cloud
 is what the API hands the two and how it tries them), `backend/src/pos/api/online.py` (the calls, and
 how an order is stored, numbered and printed). Tests: `backend/tests/online/`.
 
+What the calls answer is written down as types (`backend/src/pos/api/answers/online.py`: `OnlineStatus`,
+`OnlineAsked`, `OnlineOrderKept`, `OnlinePushTaken`), and every test that reads one holds it to them
+(`answers.md`). An account, a store and a test order are named only where there is one, so those keys are
+declared as not always there. The order as GloriaFood sent it is passed on under `order` and declared as
+anything.
+
 - **The way in, set in the app.** The API has no hold on the hub's containers and is given none (no Docker
   socket). So the door and the tunnel **run all the time**, idle without their secret, and the API hands
   each what it needs through a folder it shares with that one service (`pos.online.wayin.WayIn.hand`, called

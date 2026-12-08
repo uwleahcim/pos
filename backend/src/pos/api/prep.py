@@ -32,6 +32,7 @@ from ..printing.prep import prep_list, prep_paper
 from ..printing.service import PrintService, is_to_go
 from .answers import gives
 from .answers.ahead import PrepList
+from .answers.prints import BagLabelsPrinted, DayPaperPrinted, PackSheetPrinted
 from .day import DAY, the_day
 
 if TYPE_CHECKING:
@@ -105,7 +106,7 @@ def add_prep(app: FastAPI) -> None:
         how many of those nobody sent to the kitchen yet."""
         return prep_for(app, day)
 
-    @app.post("/orders/ahead/prep/print", status_code=202)
+    @app.post("/orders/ahead/prep/print", status_code=202, responses=gives(DayPaperPrinted, 202))
     def print_prep(body: PrintPrepIn | None = None) -> dict[str, Any]:
         """Prints the day's prep list where the location's bills print (or at `printer`); `printed_at` says
         which printer took it."""
@@ -121,7 +122,7 @@ def add_prep(app: FastAPI) -> None:
         job = printing.queue(prep_paper(prep, at=localtime.now()), printer)
         return {"job_id": job.job_id, "day": prep["day"], "printed_at": printed_at(printing, printer)}
 
-    @app.post("/orders/{order_id}/pack-sheet", status_code=202)
+    @app.post("/orders/{order_id}/pack-sheet", status_code=202, responses=gives(PackSheetPrinted, 202))
     def print_pack_sheet(order_id: str, body: PrintPackIn | None = None) -> dict[str, Any]:
         """Prints the order's pack sheet: every dish on it as the order stands at this moment, with a box to
         tick, who it is for and when, what its event needs, the money and what else goes in the bag. An order
@@ -140,7 +141,7 @@ def add_prep(app: FastAPI) -> None:
         job, printer = made
         return {"job_id": job.job_id, "printed_at": printed_at(printing, printer)}
 
-    @app.post("/orders/{order_id}/bag-labels", status_code=202)
+    @app.post("/orders/{order_id}/bag-labels", status_code=202, responses=gives(BagLabelsPrinted, 202))
     def print_bag_labels(order_id: str, body: PrintLabelsIn) -> dict[str, Any]:
         """Prints a label for each bag of a to-go order, `bags` of them in one job: the order's number and
         name, "BAG 2 OF 3", DELIVERY when it is one, and when it is due. No phone number, no address, no

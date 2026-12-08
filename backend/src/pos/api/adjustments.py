@@ -28,7 +28,7 @@ from ..orders.voids import void_rows
 from ..sync.oplog import OpStore, OrderState
 from ..tax.model import TaxProfile
 from .answers import gives
-from .answers.adjustments import Adjustments
+from .answers.adjustments import Adjustments, PricingRulesNow
 from .auth import holder
 from .old_logs import approver, check_answer, field
 
@@ -145,7 +145,7 @@ def add_adjustments(app: FastAPI) -> None:
     hub: Needs = app.state
 
     # Discounts and charges: the rules are data, a manager approves on the spot, reports say who and why ----
-    @app.get("/pricing/rules")
+    @app.get("/pricing/rules", responses=gives(PricingRulesNow))
     def read_pricing_rules() -> dict[str, Any]:
         """The discount reasons and service charges this location allows, with their limits and who may apply them."""
         return hub.pricing.as_json()

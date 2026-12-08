@@ -133,7 +133,9 @@ on that dish, for one of it, and come off with the line discounts.
 
 The hub reads `POS_PRICING`, a JSON file with `discounts` and `charges` (the shape `GET /pricing/rules`
 returns); without one it uses the defaults above (`backend/src/pos/orders/adjustments.py`). The admin portal
-will edit these in phase 2.
+will edit these in phase 2. What `GET /pricing/rules` answers is written down as a type
+(`backend/src/pos/api/answers/adjustments.py`: `PricingRulesNow`), and every test that reads it holds it to
+that (`answers.md`).
 
 ## Reports
 

@@ -8,7 +8,7 @@ left)."""
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from . import Money, Number
 
@@ -119,3 +119,135 @@ class AddressListTried(TypedDict):
 
 
 __all__ = ["AddressListKept", "AddressListTried", "DeliveryFeeKept", "DriveLookupsKept", "LiveDriveKept"]
+
+
+class AddressParts(TypedDict):
+    """An address in the parts a form asks for (`pos.addresses.Parts`). A part nobody said is empty."""
+
+    street: str
+    unit: str
+    city: str
+    state: str  # by its two letters
+    zip: str
+
+
+AddressSuggestion = TypedDict(
+    "AddressSuggestion",
+    {
+        "address": str,  # what a tap puts in the box
+        "main": str,  # the same in two parts, where they are told apart
+        "rest": str,
+        "from": str,  # customer | orders | the map service that answered
+        "parts": NotRequired[AddressParts],  # where the service said town, state and ZIP each by itself
+        "ref": NotRequired[str],  # the service's own name for the place, where one more asking gives a part
+    },
+)
+"""One line of a list of addresses (`pos.addresses.Suggestion`)."""
+
+
+class AddressesSuggested(TypedDict):
+    """`POST /addresses/suggest`: at most six, in the order a screen lists them. The last five say who
+    answered and how much of its month is left, and are null for a list of the restaurant's own addresses."""
+
+    typed: str
+    suggestions: list[AddressSuggestion]
+    credit: str | None
+    service: str | None
+    title: str | None
+    left: int | None
+    monthly_most: int | None
+
+
+class AddressWhole(TypedDict):
+    """`POST /addresses/whole`: the parts of one address a map service listed, or null: a service that is
+    turned off or does not answer is no error, and the form keeps what the line said."""
+
+    parts: AddressParts | None
+
+
+class DriveNow(TypedDict):
+    """The drive as the roads are at this minute, and who said so."""
+
+    minutes: int
+    before: int  # the minutes the kitchen needs before it
+    credit: str | None
+    service: str
+    title: str | None
+    left: int | None  # of its day's lookups
+    daily_most: int | None
+
+
+DistanceFound = TypedDict(
+    "DistanceFound",
+    {
+        "miles": Number,  # along the road, to a hundredth
+        "minutes": int,  # the usual drive
+        "by": str,  # miles | minutes: what the fee goes by here
+        "band": FeeBandPrice | None,  # the band of the fee it falls in
+        "beyond": bool,  # further than the last band reaches
+        "service": str,  # who measured it
+        "credit": str | None,
+        "keep": bool,  # false for figures of a service whose terms do not let them be kept
+        "from": str,  # the mark of the restaurant's address it was measured from
+        "saved": bool,  # read off an earlier order of the customer's, and nobody was asked
+        "title": str | None,
+        "left": int | None,
+        "daily_most": int | None,
+        "drive_now": DriveNow | None,  # null when the delivery is not for now, or nobody could say
+    },
+)
+"""`POST /delivery/distance`: how far a delivery's address is from the restaurant."""
+
+
+class LookupsToday(TypedDict):
+    """How a map service was asked today for one purpose (`pos.maps._Asked.status`)."""
+
+    service: str
+    asked_today: int
+    failed_today: int
+    daily_most: int
+    left: int
+    last_failure: str | None
+
+
+class TrafficToday(LookupsToday):
+    enabled: bool  # live traffic is turned on
+
+
+class ListingMonth(TypedDict):
+    """A map service as the list of addresses asks it (`pos.addresses.Suggester.statuses`)."""
+
+    service: str
+    asked_month: int
+    monthly_most: int
+    left: int
+    asked_today: int
+    failed_today: int
+    last_failure: str | None
+    placed: bool  # it knows where the restaurant stands
+    resting: bool
+    enabled: bool  # a manager turned it on
+
+
+class MapsStatus(TypedDict):
+    """`GET /maps/status`, for `hubctl maps status`. The first seven say of the first service what
+    `fallback` says of the second and `others` of the ones after; `traffic` is the first of `traffics`,
+    and `suggest` the first of `suggests`. No address is in it."""
+
+    configured: bool
+    service: str | None
+    asked_today: int
+    failed_today: int
+    saved_today: int  # how often a customer's own earlier order spared the asking
+    daily_most: int
+    last_failure: str | None
+    fallback: LookupsToday | None
+    others: list[LookupsToday]
+    traffic: TrafficToday | None
+    traffics: list[TrafficToday]
+    distance: list[MapService]  # every service there is for each, in the order the location asks them
+    drive_now: list[MapService]
+    live: bool
+    origin_set: bool
+    suggest: ListingMonth | None
+    suggests: list[ListingMonth]

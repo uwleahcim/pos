@@ -542,6 +542,52 @@ def test_the_bonus_in_the_hosts_book_is_counted_off_whatever_the_number_s_orders
     assert (table["back_due"], table["first_due"]) == (party["back_due"], party["first_due"]) == (0, 30)
 
 
+NO_PAPER = ("nothing_on_check", "nothing_on_order", "not_to_go")
+"""Why an order prints no bill, no pack sheet or no labels, in the hub's own words for it."""
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_the_papers_of_an_order_print_and_read_back_as_declared_whatever_its_log_holds(kind: str):
+    """Every case of one kind in one hub, as a table's check and as a delivery, each once (stamped after the
+    order's own): the table's bill, the delivery's pack sheet and the labels of its two bags are printed.
+    Then the print log is read page by page, and every print with its paper as it came out."""
+    log = OpStore(physical=lambda: NOW)
+    tables: dict[str, str] = {}
+    for case, ops in of_kind(kind):
+        if case not in tables:
+            tables[case] = ops[0].order_id
+            log.append(ops)
+            log.append(to_go(ops))
+    printers = [Printer("wok", "10.0.0.9", id="wok"), Printer("takeout", "10.0.0.10", id="bag")]
+    c = client(store=log, printing=PrintService(printers, direct=False))
+    head = office(c)
+    printed = 0
+    for case, o in tables.items():
+        papers = (
+            (f"/orders/{o}/bill", {}),
+            (f"/orders/{o}g/pack-sheet", {}),
+            (f"/orders/{o}g/bag-labels", {"bags": 2}),
+        )
+        for path, body in papers:
+            went = c.post(path, json=body)
+            # an order with no dish left on it prints nothing and says so, as one that is no longer to go
+            nothing = went.status_code == 409 and went.json()["detail"]["error"] in NO_PAPER
+            assert went.status_code == 202 or nothing, f"POST {path} of a log with {case}: {went.text}"
+            printed += went.status_code == 202
+    read, before = 0, None
+    while True:
+        page = c.get("/print/log", params={"limit": 200, **({"before": before} if before else {})}, headers=head).json()
+        for entry in page["prints"]:
+            paper = c.get("/print/log/paper", params={"job": entry["job_id"]}, headers=head)
+            assert paper.status_code == 200 and paper.json()["pages"], f"the paper of {entry['title']!r}: {paper.text}"
+            read += 1
+        before = page["next"]
+        if before is None:
+            break
+    assert read == printed
+
+
 @pytest.mark.any_operation
 def test_a_dish_whose_note_is_no_words_still_goes_to_the_kitchen():
     """A ticket is printed as the operation that sends it is stored: one that fell over a note would answer

@@ -27,6 +27,7 @@ from ..printing.day import day_paper
 from ..printing.service import PrintService
 from .answers import gives
 from .answers.day import DayReport
+from .answers.prints import DayPaperPrinted
 from .auth import holder
 from .restaurant import greeting_of
 
@@ -134,7 +135,7 @@ def add_day_report(app: FastAPI) -> None:
         kind of order, by who rang them in and by hour, what came off the checks, and what is still open."""
         return report_for(app, day)
 
-    @app.post("/reports/day/print", status_code=202)
+    @app.post("/reports/day/print", status_code=202, responses=gives(DayPaperPrinted, 202))
     def print_day(
         grant: Annotated[Grant, Depends(holder("reports"))], body: PrintDayIn | None = None
     ) -> dict[str, Any]:

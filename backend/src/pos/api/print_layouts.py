@@ -44,7 +44,8 @@ from ..printing.ticket import SCRIPT
 from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
 from .answers import gives
-from .answers.layouts import PrintLayoutsKept
+from .answers.layouts import LayoutLogoKept, PrintLayoutsKept
+from .answers.prints import LayoutPreviewed, SamplePrinted
 from .auth import a_manager
 from .old_logs import field
 from .printing import job_out
@@ -406,7 +407,7 @@ def add_print_layouts(app: FastAPI) -> None:
         write_setting(app, "print_layouts", asked, clean_print_layouts)
         return layouts_payload()
 
-    @app.post("/print/layouts/logo", dependencies=[Depends(a_manager)])
+    @app.post("/print/layouts/logo", dependencies=[Depends(a_manager)], responses=gives(LayoutLogoKept))
     def encode_layout_logo(body: EncodeLogoIn) -> dict[str, Any]:
         """Turns an uploaded image into a compact 1-bit monochrome thermal bitmap."""
         try:
@@ -432,7 +433,7 @@ def add_print_layouts(app: FastAPI) -> None:
             "bits_b64": bits,
         }
 
-    @app.post("/print/layouts/preview", dependencies=[Depends(a_manager)])
+    @app.post("/print/layouts/preview", dependencies=[Depends(a_manager)], responses=gives(LayoutPreviewed))
     def preview_print_layout(body: PreviewLayoutIn) -> dict[str, Any]:
         """Renders a sample paper or an existing ticket/order under the draft profile as `Script` pages."""
         profile, logos = checked_draft(body.profile, body.logos)
@@ -448,7 +449,9 @@ def add_print_layouts(app: FastAPI) -> None:
         cols = 32 if profile.get("paper_width") == "58mm" else 48
         return {"pages": pages(written), "columns": cols}
 
-    @app.post("/print/layouts/sample", status_code=202, dependencies=[Depends(a_manager)])
+    @app.post(
+        "/print/layouts/sample", status_code=202, dependencies=[Depends(a_manager)], responses=gives(SamplePrinted, 202)
+    )
     def sample_print_layout(body: SampleLayoutIn) -> dict[str, Any]:
         """Prints a sample (or existing ticket/order) under the draft profile before anything is saved."""
         printing: PrintService = hub.printing

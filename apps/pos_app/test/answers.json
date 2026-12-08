@@ -18,6 +18,7 @@
   "GET /customers/tags": "CustomerTags",
   "GET /deliveries/runs": "Runs",
   "GET /devices": "DevicesHeard",
+  "GET /events/photos": "PhotosKept",
   "GET /faces/status": "FacesNow",
   "GET /floor": "Floor",
   "GET /guest-display": "GuestDisplay",
@@ -28,6 +29,7 @@
   "GET /kitchen/pass": "KitchenPass",
   "GET /kitchen/screen": "KitchenScreen",
   "GET /logbook": "Logbook",
+  "GET /maps/status": "MapsStatus",
   "GET /menu": "Menus",
   "GET /menu/86": "EightySixBoard",
   "GET /menu/allergens": "AllergensListed",
@@ -38,6 +40,8 @@
   "GET /messages": "TextsSent",
   "GET /notes": "NotesUp",
   "GET /notes/board": "NotesBoard",
+  "GET /online/orders/{ext_id}": "OnlineOrderKept",
+  "GET /online/status": "OnlineStatus",
   "GET /ops": "OpsSince",
   "GET /orders": "Orders",
   "GET /orders/ahead": "OrdersAhead",
@@ -56,6 +60,12 @@
   "GET /phones/extensions": "PbxExtensions",
   "GET /phones/recordings": "RecordingsStanding",
   "GET /phones/status": "PbxLink",
+  "GET /pricing/rules": "PricingRulesNow",
+  "GET /print/jobs": "PrintJobs",
+  "GET /print/log": "PrintLogPage",
+  "GET /print/log/paper": "PrintWithPaper",
+  "GET /print/printers": "PrintersStanding",
+  "GET /print/stations": "StationsPrinting",
   "GET /push/status": "PushStatus",
   "GET /reports/adjustments": "Adjustments",
   "GET /reports/contests/{contest_id}": "ContestBoard",
@@ -124,12 +134,16 @@
   "GET /waitlist": "Tonight",
   "GET /waitlist/suggest": "WaitSuggestions",
   "GET /waste": "WasteDay",
+  "POST /addresses/suggest": "AddressesSuggested",
+  "POST /addresses/whole": "AddressWhole",
   "POST /admin/menu/changes": "MenuSaved",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
   "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
   "POST /approvals": "Approval",
   "POST /customers/match": "NumbersMatched",
+  "POST /delivery/distance": "DistanceFound",
+  "POST /events/photos": "PhotoTaken",
   "POST /floor/turn": "TurnSaid",
   "POST /guest-display/showing": "ShowingSaid",
   "POST /guest-display/tip": "TipTapped",
@@ -146,9 +160,28 @@
   "POST /menu/price": "Priced",
   "POST /notes": "Note",
   "POST /notes/seen": "NotesUp",
+  "POST /online/fetch": "OnlineAsked",
+  "POST /online/push": "OnlinePushTaken",
+  "POST /online/seen": "OnlineStatus",
+  "POST /orders/ahead/prep/print": "DayPaperPrinted",
+  "POST /orders/{order_id}/bag-labels": "BagLabelsPrinted",
+  "POST /orders/{order_id}/bill": "BillPrinted",
   "POST /orders/{order_id}/ops": "Appended",
+  "POST /orders/{order_id}/pack-sheet": "PackSheetPrinted",
   "POST /orders/{order_id}/payer": "Seated",
+  "POST /print/bill-sample": "SamplePrinted",
+  "POST /print/discover": "PrintersFound",
+  "POST /print/identify": "PrinterIdentity",
+  "POST /print/jobs/claim": "JobClaimed",
+  "POST /print/jobs/{job_id}/done": "PrintJobNow",
+  "POST /print/jobs/{job_id}/failed": "PrintJobNow",
+  "POST /print/layouts/logo": "LayoutLogoKept",
+  "POST /print/layouts/preview": "LayoutPreviewed",
+  "POST /print/layouts/sample": "SamplePrinted",
+  "POST /print/log/reprint": "Reprinted",
+  "POST /print/test": "DemoPrinted",
   "POST /push/test": "PushTried",
+  "POST /reports/day/print": "DayPaperPrinted",
   "POST /reports/guests/payers/{order_id}": "GuestsCheck",
   "POST /reports/guests/{phone}/points": "GuestClosely",
   "POST /reservations": "BookingChanged",
@@ -320,6 +353,33 @@
    ],
    "type": "object"
   },
+  "AddressParts": {
+   "properties": {
+    "city": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "street": {
+     "type": "string"
+    },
+    "unit": {
+     "type": "string"
+    },
+    "zip": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "street",
+    "unit",
+    "city",
+    "state",
+    "zip"
+   ],
+   "type": "object"
+  },
   "AddressService": {
    "properties": {
     "asks": {
@@ -371,6 +431,126 @@
     "monthly_most",
     "used_up",
     "resting"
+   ],
+   "type": "object"
+  },
+  "AddressSuggestion": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    },
+    "main": {
+     "type": "string"
+    },
+    "parts": {
+     "$ref": "#/components/schemas/AddressParts"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "rest": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "address",
+    "main",
+    "rest",
+    "from"
+   ],
+   "type": "object"
+  },
+  "AddressWhole": {
+   "properties": {
+    "parts": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/AddressParts"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "parts"
+   ],
+   "type": "object"
+  },
+  "AddressesSuggested": {
+   "properties": {
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "monthly_most": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "service": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "suggestions": {
+     "items": {
+      "$ref": "#/components/schemas/AddressSuggestion"
+     },
+     "type": "array"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "typed": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "typed",
+    "suggestions",
+    "credit",
+    "service",
+    "title",
+    "left",
+    "monthly_most"
    ],
    "type": "object"
   },
@@ -1231,6 +1411,25 @@
    ],
    "type": "object"
   },
+  "BagLabelsPrinted": {
+   "properties": {
+    "bags": {
+     "type": "integer"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    }
+   },
+   "required": [
+    "job_id",
+    "bags",
+    "printed_at"
+   ],
+   "type": "object"
+  },
   "BillKept": {
    "properties": {
     "footer": {
@@ -1289,6 +1488,96 @@
     "printers",
     "prints_at",
     "usual"
+   ],
+   "type": "object"
+  },
+  "BillPrinted": {
+   "properties": {
+    "attempts": {
+     "type": "integer"
+    },
+    "bills": {
+     "type": "integer"
+    },
+    "bytes": {
+     "type": "integer"
+    },
+    "done_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_in": {
+     "type": "integer"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "jobs": {
+     "items": {
+      "$ref": "#/components/schemas/PrintJobNow"
+     },
+     "type": "array"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "leased_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved": {
+     "type": "integer"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "job_id",
+    "printer",
+    "status",
+    "attempts",
+    "bytes",
+    "leased_to",
+    "done_by",
+    "last_error",
+    "due_in",
+    "fallbacks",
+    "moved",
+    "printed_at",
+    "jobs",
+    "bills"
    ],
    "type": "object"
   },
@@ -1909,6 +2198,64 @@
    "required": [
     "order_id",
     "discount_id"
+   ],
+   "type": "object"
+  },
+  "ChargeRuleNow": {
+   "properties": {
+    "automatic": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "min_party": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_types": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "removal": {
+     "type": "string"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "value": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "kind",
+    "value",
+    "tax_class",
+    "gratuity",
+    "order_types",
+    "min_party",
+    "automatic",
+    "removal"
    ],
    "type": "object"
   },
@@ -3730,6 +4077,25 @@
    ],
    "type": "object"
   },
+  "DayPaperPrinted": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    }
+   },
+   "required": [
+    "job_id",
+    "day",
+    "printed_at"
+   ],
+   "type": "object"
+  },
   "DayReport": {
    "properties": {
     "categories": {
@@ -5311,6 +5677,85 @@
    ],
    "type": "object"
   },
+  "DemoPrinted": {
+   "properties": {
+    "attempts": {
+     "type": "integer"
+    },
+    "bytes": {
+     "type": "integer"
+    },
+    "done_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_in": {
+     "type": "integer"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "leased_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved": {
+     "type": "integer"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "tickets": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "job_id",
+    "printer",
+    "status",
+    "attempts",
+    "bytes",
+    "leased_to",
+    "done_by",
+    "last_error",
+    "due_in",
+    "fallbacks",
+    "moved",
+    "tickets"
+   ],
+   "type": "object"
+  },
   "DeskPhoneLink": {
    "properties": {
     "device": {
@@ -5366,6 +5811,79 @@
    },
    "required": [
     "devices"
+   ],
+   "type": "object"
+  },
+  "DiscountRuleNow": {
+   "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "fixed_percent": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "max_amount": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_percent": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "scopes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "stacks": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "kinds",
+    "scopes",
+    "max_percent",
+    "max_amount",
+    "fixed_percent",
+    "approval",
+    "stacks"
    ],
    "type": "object"
   },
@@ -5869,6 +6387,112 @@
    ],
    "type": "object"
   },
+  "DistanceFound": {
+   "properties": {
+    "band": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/FeeBandPrice"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "beyond": {
+     "type": "boolean"
+    },
+    "by": {
+     "type": "string"
+    },
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "daily_most": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "drive_now": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DriveNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "from": {
+     "type": "string"
+    },
+    "keep": {
+     "type": "boolean"
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "miles": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "saved": {
+     "type": "boolean"
+    },
+    "service": {
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "miles",
+    "minutes",
+    "by",
+    "band",
+    "beyond",
+    "service",
+    "credit",
+    "keep",
+    "from",
+    "saved",
+    "title",
+    "left",
+    "daily_most",
+    "drive_now"
+   ],
+   "type": "object"
+  },
   "DriveLookupsKept": {
    "properties": {
     "distance": {
@@ -5881,6 +6505,69 @@
    "required": [
     "distance",
     "traffic"
+   ],
+   "type": "object"
+  },
+  "DriveNow": {
+   "properties": {
+    "before": {
+     "type": "integer"
+    },
+    "credit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "daily_most": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "minutes": {
+     "type": "integer"
+    },
+    "service": {
+     "type": "string"
+    },
+    "title": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "minutes",
+    "before",
+    "credit",
+    "service",
+    "title",
+    "left",
+    "daily_most"
    ],
    "type": "object"
   },
@@ -8357,6 +9044,122 @@
    ],
    "type": "object"
   },
+  "JobClaimed": {
+   "properties": {
+    "job": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/JobToCarry"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "type": "object"
+  },
+  "JobHeld": {
+   "properties": {
+    "lines": {
+     "type": "integer"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "starts_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "starts_ms",
+    "lines"
+   ],
+   "type": "object"
+  },
+  "JobToCarry": {
+   "properties": {
+    "attempts": {
+     "type": "integer"
+    },
+    "bytes": {
+     "type": "integer"
+    },
+    "data_b64": {
+     "type": "string"
+    },
+    "done_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_in": {
+     "type": "integer"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "leased_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved": {
+     "type": "integer"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "job_id",
+    "printer",
+    "status",
+    "attempts",
+    "bytes",
+    "leased_to",
+    "done_by",
+    "last_error",
+    "due_in",
+    "fallbacks",
+    "moved",
+    "data_b64"
+   ],
+   "type": "object"
+  },
   "KeyHeld": {
    "properties": {
     "at_ms": {
@@ -9695,6 +10498,81 @@
    ],
    "type": "object"
   },
+  "LayoutPreviewed": {
+   "properties": {
+    "columns": {
+     "type": "integer"
+    },
+    "pages": {
+     "items": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "barcode": "#/components/schemas/PaperBarcode",
+         "beep": "#/components/schemas/PaperBeep",
+         "bitmap": "#/components/schemas/PaperBitmap",
+         "box": "#/components/schemas/PaperBox",
+         "cols": "#/components/schemas/PaperCols",
+         "cut": "#/components/schemas/PaperCut",
+         "drawer": "#/components/schemas/PaperDrawer",
+         "feed": "#/components/schemas/PaperFeed",
+         "grid": "#/components/schemas/PaperGrid",
+         "line": "#/components/schemas/PaperLine",
+         "paper": "#/components/schemas/PaperWidth",
+         "rule": "#/components/schemas/PaperRule"
+        },
+        "propertyName": "k"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/PaperWidth"
+        },
+        {
+         "$ref": "#/components/schemas/PaperLine"
+        },
+        {
+         "$ref": "#/components/schemas/PaperCols"
+        },
+        {
+         "$ref": "#/components/schemas/PaperRule"
+        },
+        {
+         "$ref": "#/components/schemas/PaperFeed"
+        },
+        {
+         "$ref": "#/components/schemas/PaperCut"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBeep"
+        },
+        {
+         "$ref": "#/components/schemas/PaperDrawer"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBarcode"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBitmap"
+        },
+        {
+         "$ref": "#/components/schemas/PaperGrid"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBox"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "pages",
+    "columns"
+   ],
+   "type": "object"
+  },
   "LayoutProfile": {
    "properties": {
     "doc_type": {
@@ -10501,6 +11379,60 @@
    ],
    "type": "object"
   },
+  "ListingMonth": {
+   "properties": {
+    "asked_month": {
+     "type": "integer"
+    },
+    "asked_today": {
+     "type": "integer"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": "integer"
+    },
+    "monthly_most": {
+     "type": "integer"
+    },
+    "placed": {
+     "type": "boolean"
+    },
+    "resting": {
+     "type": "boolean"
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "service",
+    "asked_month",
+    "monthly_most",
+    "left",
+    "asked_today",
+    "failed_today",
+    "last_failure",
+    "placed",
+    "resting",
+    "enabled"
+   ],
+   "type": "object"
+  },
   "LiveDriveKept": {
    "properties": {
     "before": {
@@ -10666,6 +11598,44 @@
    ],
    "type": "object"
   },
+  "LookupsToday": {
+   "properties": {
+    "asked_today": {
+     "type": "integer"
+    },
+    "daily_most": {
+     "type": "integer"
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": "integer"
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "service",
+    "asked_today",
+    "failed_today",
+    "daily_most",
+    "left",
+    "last_failure"
+   ],
+   "type": "object"
+  },
   "MapService": {
    "properties": {
     "asked_today": {
@@ -10774,6 +11744,131 @@
    "required": [
     "order",
     "services"
+   ],
+   "type": "object"
+  },
+  "MapsStatus": {
+   "properties": {
+    "asked_today": {
+     "type": "integer"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "daily_most": {
+     "type": "integer"
+    },
+    "distance": {
+     "items": {
+      "$ref": "#/components/schemas/MapService"
+     },
+     "type": "array"
+    },
+    "drive_now": {
+     "items": {
+      "$ref": "#/components/schemas/MapService"
+     },
+     "type": "array"
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "fallback": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/LookupsToday"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "live": {
+     "type": "boolean"
+    },
+    "origin_set": {
+     "type": "boolean"
+    },
+    "others": {
+     "items": {
+      "$ref": "#/components/schemas/LookupsToday"
+     },
+     "type": "array"
+    },
+    "saved_today": {
+     "type": "integer"
+    },
+    "service": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "suggest": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ListingMonth"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "suggests": {
+     "items": {
+      "$ref": "#/components/schemas/ListingMonth"
+     },
+     "type": "array"
+    },
+    "traffic": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TrafficToday"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "traffics": {
+     "items": {
+      "$ref": "#/components/schemas/TrafficToday"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "configured",
+    "service",
+    "asked_today",
+    "failed_today",
+    "saved_today",
+    "daily_most",
+    "last_failure",
+    "fallback",
+    "others",
+    "traffic",
+    "traffics",
+    "distance",
+    "drive_now",
+    "live",
+    "origin_set",
+    "suggest",
+    "suggests"
    ],
    "type": "object"
   },
@@ -12002,6 +13097,38 @@
    ],
    "type": "object"
   },
+  "OnlineAccountAsked": {
+   "properties": {
+    "answered": {
+     "type": "boolean"
+    },
+    "came": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "answered"
+   ],
+   "type": "object"
+  },
   "OnlineAccountHeld": {
    "properties": {
     "id": {
@@ -12022,6 +13149,218 @@
     "name",
     "test",
     "key"
+   ],
+   "type": "object"
+  },
+  "OnlineAccountNow": {
+   "properties": {
+    "answered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "asked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "came": {
+     "type": "integer"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/OnlineFailure"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "test",
+    "configured",
+    "asked_ms",
+    "answered_ms",
+    "last_failure",
+    "came"
+   ],
+   "type": "object"
+  },
+  "OnlineAsked": {
+   "properties": {
+    "accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountAsked"
+     },
+     "type": "array"
+    },
+    "answered": {
+     "type": "boolean"
+    },
+    "asked": {
+     "type": "boolean"
+    },
+    "booked": {
+     "type": "integer"
+    },
+    "came": {
+     "type": "integer"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "kept": {
+     "type": "integer"
+    },
+    "known": {
+     "type": "integer"
+    },
+    "placed": {
+     "type": "integer"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "soon": {
+     "type": "boolean"
+    },
+    "status": {
+     "$ref": "#/components/schemas/OnlineStatus"
+    }
+   },
+   "required": [
+    "asked",
+    "came",
+    "known",
+    "placed",
+    "booked",
+    "kept",
+    "failed",
+    "answered",
+    "reason",
+    "soon",
+    "status"
+   ],
+   "type": "object"
+  },
+  "OnlineFailure": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "at_ms",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "OnlineOrderKept": {
+   "properties": {
+    "account": {
+     "type": "string"
+    },
+    "fetched_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "order": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "order_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "settled_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "store": {
+     "type": "string"
+    },
+    "tries": {
+     "type": "integer"
+    },
+    "via": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "id",
+    "kind",
+    "state",
+    "order_id",
+    "said",
+    "tries",
+    "fetched_ms",
+    "settled_ms",
+    "via",
+    "account",
+    "order"
    ],
    "type": "object"
   },
@@ -12059,6 +13398,311 @@
     "source",
     "id",
     "type"
+   ],
+   "type": "object"
+  },
+  "OnlinePushTaken": {
+   "properties": {
+    "received": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "received"
+   ],
+   "type": "object"
+  },
+  "OnlinePushes": {
+   "properties": {
+    "configured": {
+     "type": "boolean"
+    },
+    "pushed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "refused": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PushRefused"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tunnel": {
+     "$ref": "#/components/schemas/PushTunnel"
+    }
+   },
+   "required": [
+    "configured",
+    "pushed_ms",
+    "refused",
+    "tunnel"
+   ],
+   "type": "object"
+  },
+  "OnlineStatus": {
+   "properties": {
+    "accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountNow"
+     },
+     "type": "array"
+    },
+    "answered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "asked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/OnlineFailure"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "look": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineToLookAt"
+     },
+     "type": "array"
+    },
+    "news": {
+     "type": "integer"
+    },
+    "push": {
+     "$ref": "#/components/schemas/OnlinePushes"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "seen_ms": {
+     "type": "integer"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "today": {
+     "$ref": "#/components/schemas/OnlineToday"
+    },
+    "trouble": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineTrouble"
+     },
+     "type": "array"
+    },
+    "waiting": {
+     "type": "integer"
+    },
+    "writable": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "configured",
+    "source",
+    "running",
+    "writable",
+    "asked_ms",
+    "answered_ms",
+    "last_failure",
+    "accounts",
+    "push",
+    "today",
+    "waiting",
+    "look",
+    "seen_ms",
+    "news",
+    "trouble"
+   ],
+   "type": "object"
+  },
+  "OnlineToLookAt": {
+   "properties": {
+    "account": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "fetched_ms": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "new": {
+     "type": "boolean"
+    },
+    "order_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "settled_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "source": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "store": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    },
+    "tries": {
+     "type": "integer"
+    },
+    "via": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "source",
+    "id",
+    "kind",
+    "state",
+    "order_id",
+    "said",
+    "tries",
+    "fetched_ms",
+    "settled_ms",
+    "via",
+    "account",
+    "at_ms",
+    "new"
+   ],
+   "type": "object"
+  },
+  "OnlineToday": {
+   "properties": {
+    "booked": {
+     "type": "integer"
+    },
+    "by_poll": {
+     "type": "integer"
+    },
+    "by_push": {
+     "type": "integer"
+    },
+    "came": {
+     "type": "integer"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "kept": {
+     "type": "integer"
+    },
+    "placed": {
+     "type": "integer"
+    },
+    "unread": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "came",
+    "by_push",
+    "by_poll",
+    "placed",
+    "booked",
+    "kept",
+    "failed",
+    "unread"
+   ],
+   "type": "object"
+  },
+  "OnlineTrouble": {
+   "properties": {
+    "account": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "store": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    },
+    "urgent": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "code",
+    "since_ms",
+    "reason",
+    "urgent"
    ],
    "type": "object"
   },
@@ -12983,6 +14627,550 @@
    ],
    "type": "object"
   },
+  "PackSheetPrinted": {
+   "properties": {
+    "job_id": {
+     "type": "string"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    }
+   },
+   "required": [
+    "job_id",
+    "printed_at"
+   ],
+   "type": "object"
+  },
+  "PaperBarcode": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bits": {
+     "type": "string"
+    },
+    "data": {
+     "type": "string"
+    },
+    "h": {
+     "type": "integer"
+    },
+    "k": {
+     "const": "barcode",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "sym": {
+     "type": "string"
+    },
+    "w": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "k",
+    "sym",
+    "data",
+    "size",
+    "align",
+    "w",
+    "h",
+    "bits"
+   ],
+   "type": "object"
+  },
+  "PaperBeep": {
+   "properties": {
+    "k": {
+     "const": "beep",
+     "type": "string"
+    },
+    "n": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "k",
+    "n"
+   ],
+   "type": "object"
+  },
+  "PaperBitmap": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "bits": {
+     "type": "string"
+    },
+    "h": {
+     "type": "integer"
+    },
+    "k": {
+     "const": "bitmap",
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "w": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "k",
+    "w",
+    "h",
+    "bits",
+    "size",
+    "align"
+   ],
+   "type": "object"
+  },
+  "PaperBox": {
+   "properties": {
+    "invert": {
+     "type": "boolean"
+    },
+    "k": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "steps": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode": "#/components/schemas/PaperBarcode",
+        "bitmap": "#/components/schemas/PaperBitmap",
+        "cols": "#/components/schemas/PaperCols",
+        "feed": "#/components/schemas/PaperFeed",
+        "grid": "#/components/schemas/PaperGridInBox",
+        "line": "#/components/schemas/PaperLine",
+        "rule": "#/components/schemas/PaperRule"
+       },
+       "propertyName": "k"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PaperLine"
+       },
+       {
+        "$ref": "#/components/schemas/PaperCols"
+       },
+       {
+        "$ref": "#/components/schemas/PaperRule"
+       },
+       {
+        "$ref": "#/components/schemas/PaperFeed"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBitmap"
+       },
+       {
+        "$ref": "#/components/schemas/PaperGridInBox"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "PaperBoxInCell": {
+   "properties": {
+    "invert": {
+     "type": "boolean"
+    },
+    "k": {
+     "const": "box",
+     "type": "string"
+    },
+    "margin": {
+     "type": "integer"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "steps": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode": "#/components/schemas/PaperBarcode",
+        "bitmap": "#/components/schemas/PaperBitmap",
+        "cols": "#/components/schemas/PaperCols",
+        "feed": "#/components/schemas/PaperFeed",
+        "line": "#/components/schemas/PaperLine",
+        "rule": "#/components/schemas/PaperRule"
+       },
+       "propertyName": "k"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PaperLine"
+       },
+       {
+        "$ref": "#/components/schemas/PaperCols"
+       },
+       {
+        "$ref": "#/components/schemas/PaperRule"
+       },
+       {
+        "$ref": "#/components/schemas/PaperFeed"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBitmap"
+       }
+      ]
+     },
+     "type": "array"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "PaperCell": {
+   "properties": {
+    "flex": {
+     "type": "integer"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "steps": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode": "#/components/schemas/PaperBarcode",
+        "bitmap": "#/components/schemas/PaperBitmap",
+        "box": "#/components/schemas/PaperBoxInCell",
+        "cols": "#/components/schemas/PaperCols",
+        "feed": "#/components/schemas/PaperFeed",
+        "line": "#/components/schemas/PaperLine",
+        "rule": "#/components/schemas/PaperRule"
+       },
+       "propertyName": "k"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PaperLine"
+       },
+       {
+        "$ref": "#/components/schemas/PaperCols"
+       },
+       {
+        "$ref": "#/components/schemas/PaperRule"
+       },
+       {
+        "$ref": "#/components/schemas/PaperFeed"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBitmap"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBoxInCell"
+       }
+      ]
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "flex",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "PaperCellInBox": {
+   "properties": {
+    "flex": {
+     "type": "integer"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "steps": {
+     "items": {
+      "discriminator": {
+       "mapping": {
+        "barcode": "#/components/schemas/PaperBarcode",
+        "bitmap": "#/components/schemas/PaperBitmap",
+        "cols": "#/components/schemas/PaperCols",
+        "feed": "#/components/schemas/PaperFeed",
+        "line": "#/components/schemas/PaperLine",
+        "rule": "#/components/schemas/PaperRule"
+       },
+       "propertyName": "k"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/components/schemas/PaperLine"
+       },
+       {
+        "$ref": "#/components/schemas/PaperCols"
+       },
+       {
+        "$ref": "#/components/schemas/PaperRule"
+       },
+       {
+        "$ref": "#/components/schemas/PaperFeed"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBarcode"
+       },
+       {
+        "$ref": "#/components/schemas/PaperBitmap"
+       }
+      ]
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "flex",
+    "steps"
+   ],
+   "type": "object"
+  },
+  "PaperCols": {
+   "properties": {
+    "big": {
+     "type": "boolean"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "hang": {
+     "type": "string"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "k": {
+     "const": "cols",
+     "type": "string"
+    },
+    "left": {
+     "type": "string"
+    },
+    "right": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "left",
+    "right"
+   ],
+   "type": "object"
+  },
+  "PaperCut": {
+   "properties": {
+    "k": {
+     "const": "cut",
+     "type": "string"
+    }
+   },
+   "required": [
+    "k"
+   ],
+   "type": "object"
+  },
+  "PaperDrawer": {
+   "properties": {
+    "k": {
+     "const": "drawer",
+     "type": "string"
+    },
+    "pin": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "k",
+    "pin"
+   ],
+   "type": "object"
+  },
+  "PaperFeed": {
+   "properties": {
+    "k": {
+     "const": "feed",
+     "type": "string"
+    },
+    "n": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "k",
+    "n"
+   ],
+   "type": "object"
+  },
+  "PaperGrid": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/PaperCell"
+     },
+     "type": "array"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "k": {
+     "const": "grid",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "PaperGridInBox": {
+   "properties": {
+    "border": {
+     "type": "string"
+    },
+    "cells": {
+     "items": {
+      "$ref": "#/components/schemas/PaperCellInBox"
+     },
+     "type": "array"
+    },
+    "gap": {
+     "type": "integer"
+    },
+    "k": {
+     "const": "grid",
+     "type": "string"
+    },
+    "padding": {
+     "type": "integer"
+    },
+    "valign": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "cells"
+   ],
+   "type": "object"
+  },
+  "PaperLine": {
+   "properties": {
+    "align": {
+     "type": "string"
+    },
+    "big": {
+     "type": "boolean"
+    },
+    "bold": {
+     "type": "boolean"
+    },
+    "center": {
+     "type": "boolean"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "k": {
+     "const": "line",
+     "type": "string"
+    },
+    "re": {
+     "type": "boolean"
+    },
+    "size": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "text"
+   ],
+   "type": "object"
+  },
+  "PaperRule": {
+   "properties": {
+    "k": {
+     "const": "rule",
+     "type": "string"
+    },
+    "style": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "k"
+   ],
+   "type": "object"
+  },
+  "PaperWidth": {
+   "properties": {
+    "cols": {
+     "type": "integer"
+    },
+    "k": {
+     "const": "paper",
+     "type": "string"
+    }
+   },
+   "required": [
+    "k",
+    "cols"
+   ],
+   "type": "object"
+  },
   "PartCharge": {
    "properties": {
     "amount": {
@@ -13677,6 +15865,84 @@
     "pops",
     "waiting",
     "links"
+   ],
+   "type": "object"
+  },
+  "PhotoKept": {
+   "properties": {
+    "bytes": {
+     "type": "integer"
+    },
+    "device": {
+     "type": "string"
+    },
+    "event": {
+     "type": "string"
+    },
+    "op_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "photo_id": {
+     "type": "string"
+    },
+    "staff_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "taken_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "photo_id",
+    "device",
+    "event",
+    "op_id",
+    "staff_id",
+    "taken_at",
+    "bytes"
+   ],
+   "type": "object"
+  },
+  "PhotoTaken": {
+   "properties": {
+    "bytes": {
+     "type": "integer"
+    },
+    "photo_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "photo_id",
+    "bytes"
+   ],
+   "type": "object"
+  },
+  "PhotosKept": {
+   "properties": {
+    "photos": {
+     "items": {
+      "$ref": "#/components/schemas/PhotoKept"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "photos"
    ],
    "type": "object"
   },
@@ -15031,6 +17297,146 @@
    ],
    "type": "object"
   },
+  "PricingRulesNow": {
+   "properties": {
+    "charges": {
+     "items": {
+      "$ref": "#/components/schemas/ChargeRuleNow"
+     },
+     "type": "array"
+    },
+    "discounts": {
+     "items": {
+      "$ref": "#/components/schemas/DiscountRuleNow"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "discounts",
+    "charges"
+   ],
+   "type": "object"
+  },
+  "PrintEvent": {
+   "properties": {
+    "ms": {
+     "type": "integer"
+    },
+    "text": {
+     "type": "string"
+    },
+    "times": {
+     "type": "integer"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ms",
+    "what",
+    "text",
+    "times"
+   ],
+   "type": "object"
+  },
+  "PrintJobNow": {
+   "properties": {
+    "attempts": {
+     "type": "integer"
+    },
+    "bytes": {
+     "type": "integer"
+    },
+    "done_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_in": {
+     "type": "integer"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "leased_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved": {
+     "type": "integer"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "job_id",
+    "printer",
+    "status",
+    "attempts",
+    "bytes",
+    "leased_to",
+    "done_by",
+    "last_error",
+    "due_in",
+    "fallbacks",
+    "moved"
+   ],
+   "type": "object"
+  },
+  "PrintJobs": {
+   "properties": {
+    "held": {
+     "items": {
+      "$ref": "#/components/schemas/JobHeld"
+     },
+     "type": "array"
+    },
+    "jobs": {
+     "items": {
+      "$ref": "#/components/schemas/PrintJobNow"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "jobs",
+    "held"
+   ],
+   "type": "object"
+  },
   "PrintLayoutsKept": {
    "properties": {
     "catalog": {
@@ -15085,6 +17491,576 @@
     "existing_tickets",
     "catalog",
     "defaults"
+   ],
+   "type": "object"
+  },
+  "PrintListed": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    },
+    "error_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "events": {
+     "items": {
+      "$ref": "#/components/schemas/PrintEvent"
+     },
+     "type": "array"
+    },
+    "first_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "found": {
+     "type": "string"
+    },
+    "head": {
+     "type": "string"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "places": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printed_by": {
+     "type": "string"
+    },
+    "printed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printed_name": {
+     "type": "string"
+    },
+    "printed_on": {
+     "type": "string"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "reprint_of": {
+     "type": "string"
+    },
+    "reprints": {
+     "type": "integer"
+    },
+    "sort": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "tries": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "job_id",
+    "at_ms",
+    "printer",
+    "name",
+    "address",
+    "sort",
+    "kind",
+    "title",
+    "head",
+    "order_id",
+    "printed_ms",
+    "printed_by",
+    "printed_on",
+    "printed_name",
+    "tries",
+    "error",
+    "error_ms",
+    "reprint_of",
+    "first_ms",
+    "by",
+    "reprints",
+    "events",
+    "places",
+    "status"
+   ],
+   "type": "object"
+  },
+  "PrintLogPage": {
+   "properties": {
+    "keeps_days": {
+     "type": "integer"
+    },
+    "next": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterOfLog"
+     },
+     "type": "array"
+    },
+    "prints": {
+     "items": {
+      "$ref": "#/components/schemas/PrintListed"
+     },
+     "type": "array"
+    },
+    "types": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "prints",
+    "next",
+    "printers",
+    "keeps_days",
+    "types"
+   ],
+   "type": "object"
+  },
+  "PrintLogged": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    },
+    "error_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "events": {
+     "items": {
+      "$ref": "#/components/schemas/PrintEvent"
+     },
+     "type": "array"
+    },
+    "first_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "head": {
+     "type": "string"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "places": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printed_by": {
+     "type": "string"
+    },
+    "printed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printed_name": {
+     "type": "string"
+    },
+    "printed_on": {
+     "type": "string"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "reprint_of": {
+     "type": "string"
+    },
+    "reprints": {
+     "type": "integer"
+    },
+    "sort": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "tries": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "job_id",
+    "at_ms",
+    "printer",
+    "name",
+    "address",
+    "sort",
+    "kind",
+    "title",
+    "head",
+    "order_id",
+    "printed_ms",
+    "printed_by",
+    "printed_on",
+    "printed_name",
+    "tries",
+    "error",
+    "error_ms",
+    "reprint_of",
+    "first_ms",
+    "by",
+    "reprints",
+    "events",
+    "places",
+    "status"
+   ],
+   "type": "object"
+  },
+  "PrintWithPaper": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    },
+    "error_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "events": {
+     "items": {
+      "$ref": "#/components/schemas/PrintEvent"
+     },
+     "type": "array"
+    },
+    "first_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "head": {
+     "type": "string"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "pages": {
+     "items": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "barcode": "#/components/schemas/PaperBarcode",
+         "beep": "#/components/schemas/PaperBeep",
+         "bitmap": "#/components/schemas/PaperBitmap",
+         "box": "#/components/schemas/PaperBox",
+         "cols": "#/components/schemas/PaperCols",
+         "cut": "#/components/schemas/PaperCut",
+         "drawer": "#/components/schemas/PaperDrawer",
+         "feed": "#/components/schemas/PaperFeed",
+         "grid": "#/components/schemas/PaperGrid",
+         "line": "#/components/schemas/PaperLine",
+         "paper": "#/components/schemas/PaperWidth",
+         "rule": "#/components/schemas/PaperRule"
+        },
+        "propertyName": "k"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/PaperWidth"
+        },
+        {
+         "$ref": "#/components/schemas/PaperLine"
+        },
+        {
+         "$ref": "#/components/schemas/PaperCols"
+        },
+        {
+         "$ref": "#/components/schemas/PaperRule"
+        },
+        {
+         "$ref": "#/components/schemas/PaperFeed"
+        },
+        {
+         "$ref": "#/components/schemas/PaperCut"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBeep"
+        },
+        {
+         "$ref": "#/components/schemas/PaperDrawer"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBarcode"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBitmap"
+        },
+        {
+         "$ref": "#/components/schemas/PaperGrid"
+        },
+        {
+         "$ref": "#/components/schemas/PaperBox"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "type": "array"
+    },
+    "places": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "printed_by": {
+     "type": "string"
+    },
+    "printed_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "printed_name": {
+     "type": "string"
+    },
+    "printed_on": {
+     "type": "string"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "reprint_of": {
+     "type": "string"
+    },
+    "reprints": {
+     "type": "integer"
+    },
+    "sort": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "tries": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "job_id",
+    "at_ms",
+    "printer",
+    "name",
+    "address",
+    "sort",
+    "kind",
+    "title",
+    "head",
+    "order_id",
+    "printed_ms",
+    "printed_by",
+    "printed_on",
+    "printed_name",
+    "tries",
+    "error",
+    "error_ms",
+    "reprint_of",
+    "first_ms",
+    "by",
+    "reprints",
+    "events",
+    "places",
+    "status",
+    "pages"
+   ],
+   "type": "object"
+  },
+  "PrinterIdentity": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "dialect": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "guessed": {
+     "type": "boolean"
+    },
+    "heard": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "kind": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "maker": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reachable": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "address",
+    "reachable",
+    "dialect",
+    "model",
+    "maker",
+    "kind",
+    "guessed",
+    "heard"
    ],
    "type": "object"
   },
@@ -15165,6 +18141,87 @@
    ],
    "type": "object"
   },
+  "PrinterOfLog": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "address"
+   ],
+   "type": "object"
+  },
+  "PrinterStanding": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "dialect": {
+     "type": "string"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "station": {
+     "type": "string"
+    },
+    "stations": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "station",
+    "stations",
+    "address",
+    "dialect",
+    "fallbacks"
+   ],
+   "type": "object"
+  },
+  "PrintersFound": {
+   "properties": {
+    "found": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterIdentity"
+     },
+     "type": "array"
+    },
+    "subnets": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "subnets",
+    "found"
+   ],
+   "type": "object"
+  },
   "PrintersKept": {
    "properties": {
     "bag_stations": {
@@ -15198,6 +18255,24 @@
     "takeout_station",
     "bag_stations",
     "source"
+   ],
+   "type": "object"
+  },
+  "PrintersStanding": {
+   "properties": {
+    "direct": {
+     "type": "boolean"
+    },
+    "printers": {
+     "items": {
+      "$ref": "#/components/schemas/PrinterStanding"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "printers",
+    "direct"
    ],
    "type": "object"
   },
@@ -15243,6 +18318,25 @@
     "ok",
     "env",
     "reason"
+   ],
+   "type": "object"
+  },
+  "PushRefused": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "at_ms",
+    "reason",
+    "count"
    ],
    "type": "object"
   },
@@ -15485,6 +18579,43 @@
     "tokens",
     "sent",
     "results"
+   ],
+   "type": "object"
+  },
+  "PushTunnel": {
+   "properties": {
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "there": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "there",
+    "state",
+    "since_ms",
+    "reason"
    ],
    "type": "object"
   },
@@ -15787,6 +18918,21 @@
    "required": [
     "op_id",
     "error"
+   ],
+   "type": "object"
+  },
+  "Reprinted": {
+   "properties": {
+    "print": {
+     "$ref": "#/components/schemas/PrintLogged"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    }
+   },
+   "required": [
+    "print",
+    "printed_at"
    ],
    "type": "object"
   },
@@ -16632,6 +19778,85 @@
     "order_id",
     "lines",
     "missing"
+   ],
+   "type": "object"
+  },
+  "SamplePrinted": {
+   "properties": {
+    "attempts": {
+     "type": "integer"
+    },
+    "bytes": {
+     "type": "integer"
+    },
+    "done_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due_in": {
+     "type": "integer"
+    },
+    "fallbacks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "leased_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "moved": {
+     "type": "integer"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    },
+    "printer": {
+     "type": "string"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "job_id",
+    "printer",
+    "status",
+    "attempts",
+    "bytes",
+    "leased_to",
+    "done_by",
+    "last_error",
+    "due_in",
+    "fallbacks",
+    "moved",
+    "printed_at"
    ],
    "type": "object"
   },
@@ -19615,6 +22840,48 @@
    ],
    "type": "object"
   },
+  "StationPrinting": {
+   "properties": {
+    "choices": {
+     "type": "integer"
+    },
+    "code": {
+     "type": "string"
+    },
+    "dishes": {
+     "type": "integer"
+    },
+    "known": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "printer": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "takeout": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "code",
+    "name",
+    "known",
+    "dishes",
+    "choices",
+    "printer",
+    "takeout"
+   ],
+   "type": "object"
+  },
   "StationTook": {
    "properties": {
     "avg_ms": {
@@ -19672,6 +22939,38 @@
     "tickets",
     "code",
     "name"
+   ],
+   "type": "object"
+  },
+  "StationsPrinting": {
+   "properties": {
+    "missing": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "stations": {
+     "items": {
+      "$ref": "#/components/schemas/StationPrinting"
+     },
+     "type": "array"
+    },
+    "takeout_station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "stations",
+    "takeout_station",
+    "missing"
    ],
    "type": "object"
   },
@@ -24022,6 +27321,48 @@
     "most_guests",
     "name_max",
     "note_max"
+   ],
+   "type": "object"
+  },
+  "TrafficToday": {
+   "properties": {
+    "asked_today": {
+     "type": "integer"
+    },
+    "daily_most": {
+     "type": "integer"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "failed_today": {
+     "type": "integer"
+    },
+    "last_failure": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "type": "integer"
+    },
+    "service": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "service",
+    "asked_today",
+    "failed_today",
+    "daily_most",
+    "left",
+    "last_failure",
+    "enabled"
    ],
    "type": "object"
   },
