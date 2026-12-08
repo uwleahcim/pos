@@ -44,21 +44,35 @@ String priceLeavesWords(Map<String, dynamic> size) {
 /// typed, or none is known yet) on a dish held to a food cost of [held] percent (null: to none). The first
 /// is that of a price over the food cost aimed for, then that of a price under the cost, then that of no
 /// cost. An amount counts as no shorter than "10.00", so the room they take is the same for every size at
-/// the usual prices, a size with no cost too, and the same before the menu is read as after.
-List<String> longestPriceWords(int? cost, int? held) {
+/// the usual prices, a size with no cost too, and the same before the menu is read as after. [stays] is
+/// what the line says of the size after what it leaves, whatever is typed (the page of every price: what a
+/// menu rings it at of its own); it stands where the line has it, before the price that would meet.
+List<String> longestPriceWords(int? cost, int? held, [String stays = '']) {
   String wide(int amount) => money(math.max(amount, 1000));
   final costs = cost ?? 0;
   final meet = held == null ? null : aimPrice(costs, held);
   final meets = meet == null ? '' : ' · ${meetsWords(math.max(meet, 1000), held!)}';
   return [
     for (final words in [
-      'Leaves \$${wide((meet ?? costs) - costs)} · food cost 100.0%$meets',
-      'Costs \$${wide(costs)} more than its price$meets',
-      DishPriceDialog.noCost,
+      'Leaves \$${wide((meet ?? costs) - costs)} · food cost 100.0%$stays$meets',
+      'Costs \$${wide(costs)} more than its price$stays$meets',
+      '${DishPriceDialog.noCost}$stays',
     ])
       words.replaceAll(RegExp(r'\d'), '0'),
   ];
 }
+
+/// The prices menus have of their own for a size of a dish (`Entry.price_overrides`), which nothing typed
+/// for the size changes: "$9.95 on Lunch". None for most sizes.
+List<String> ownPrices(MenuCatalog catalog, String dish, String size) => [
+  for (final entry in catalog.entriesOf(dish))
+    if ((entry['price_overrides'] as Map?)?[size] case final price?)
+      '\$$price on ${nameOf(catalog.get('menu', entry['menu'] as String))}',
+];
+
+/// That those stay as they are: "$9.95 on Lunch stays", "$9.95 on Lunch, $11.95 on Late night stay".
+/// Nothing of a size no menu has a price of its own for.
+String staysWords(List<String> own) => own.isEmpty ? '' : '${own.join(', ')} ${own.length == 1 ? 'stays' : 'stay'}';
 
 /// What one dish sells for, typed from under the dish in Dishes sold (docs/dishes-sold.md, "A dish's price
 /// from Dishes sold"): a line for each size the menu has of it, which says the price the menu has, holds
@@ -134,12 +148,11 @@ class _DishPriceDialogState extends DishSizesBoxState<DishPriceDialog> {
   @override
   String priceWords(Map<String, dynamic> size) {
     final id = size['id'] as String;
-    final own = [
-      for (final entry in catalog?.entriesOf(widget.dish) ?? const <Map<String, dynamic>>[])
-        if ((entry['price_overrides'] as Map?)?[id] case final price?)
-          '\$$price on ${nameOf(catalog!.get('menu', entry['menu'] as String))}',
-    ];
-    final stays = own.isEmpty ? '' : ' (${own.join(', ')} ${own.length == 1 ? 'stays' : 'stay'})';
+    final own = switch (catalog) {
+      final catalog? => ownPrices(catalog, widget.dish, id),
+      null => const <String>[],
+    };
+    final stays = own.isEmpty ? '' : ' (${staysWords(own)})';
     return '\$${was[id] ?? size['base_price']}$stays';
   }
 

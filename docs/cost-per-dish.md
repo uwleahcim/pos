@@ -60,7 +60,8 @@ left out of the figures whole.
 
 ## All the costs on one page
 
-To cost the whole menu in one sitting, and not a dish at a time. Since 1 December 2026.
+To cost the whole menu in one sitting, and not a dish at a time. Since 1 December 2026. (The same page for
+the price, to raise prices down the list: `prices-page.md`.)
 
 A manager: the **menu editor** › **All the costs on one page**, the first line of the list of dishes. The
 line says how far along you are: "Cost typed for 12 of 564 sizes", and "and 3 options" once an option has
@@ -72,7 +73,8 @@ a cost.
   what that leaves. A dish off sale is struck through, and a size off sale says "(off sale)".
 - **Type down the list.** Enter (or Next on a phone's keyboard) goes on to the next box.
 - A box takes digits and a point. ".35" is $0.35. What is not an amount ("4.123") is said beside the box in
-  red and is **not kept**; the cost the size had before is still its cost.
+  red and is **not kept**; the cost the size had before is still its cost: the cost the menu has, and
+  nothing typed on the way to the mistake (since 8 December 2026; before, "4.123" left it at $4.12).
 - **Empty means not known**, here as on the dish's own page, and $0.00 is a cost.
 - **After the dishes come the option groups**, under "What the options cost" (since 1 December 2026; "What
   an option costs", above). Each group says how many of its options have a cost: "2 with a cost", and never

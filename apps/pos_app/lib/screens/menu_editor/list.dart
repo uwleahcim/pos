@@ -1,8 +1,8 @@
 part of '../menu_editor.dart';
 
 /// The list on the left: the dishes by category or the option groups, narrowed by what is typed in Search,
-/// with the page of every cost and what the one-tap words charge ahead of them. Its rows are cards of one
-/// make ([_ListRow]), laid out as they come into view.
+/// with the page of every cost, the page of every price and what the one-tap words charge ahead of them.
+/// Its rows are cards of one make ([_ListRow]), laid out as they come into view.
 mixin _MenuEditorList on _MenuEditorCore {
   final _find = TextEditingController();
   String _query = '';
@@ -38,6 +38,21 @@ mixin _MenuEditorList on _MenuEditorCore {
             lines: 2,
             end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
             onTap: () => setState(() => _costs = true),
+          ),
+        );
+      }
+      if (q.isEmpty) {
+        // and every dish's price, to raise prices down the list (docs/prices-page.md)
+        rows.add(
+          _ListRow(
+            key: const ValueKey('prices-tile'),
+            icon: Icons.sell_outlined,
+            title: 'All the prices on one page',
+            subtitle: pricesLine(catalog, costCategories(catalog)),
+            subtitleKey: const ValueKey('prices-tile-count'),
+            lines: 2,
+            end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
+            onTap: () => setState(() => _prices = true),
           ),
         );
       }

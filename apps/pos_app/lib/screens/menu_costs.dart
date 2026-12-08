@@ -149,12 +149,13 @@ String costsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> groups 
   final costed = categories.fold(0, (n, category) => n + category.costed);
   final options = groups.fold(0, (n, group) => n + group.costed);
   final more = options == 0 ? '' : ' and $options ${options == 1 ? 'option' : 'options'}';
-  final over = aim == null ? '' : _overWords(categories.fold(0, (n, category) => n + category.overOf(aim)), aim);
+  final over = aim == null ? '' : sizesOverWords(categories.fold(0, (n, category) => n + category.overOf(aim)), aim);
   return 'Cost typed for $costed of $all ${all == 1 ? 'size' : 'sizes'}$more$over';
 }
 
-/// How [costsLine] ends where [over] sizes are over what [aim] holds them to.
-String _overWords(int over, FoodCostAim aim) =>
+/// How [costsLine] ends where [over] sizes are over what [aim] holds them to, and the line of the page of
+/// every price (menu_prices.dart) as well.
+String sizesOverWords(int over, FoodCostAim aim) =>
     aim.categories.isEmpty && aim.dishes.isEmpty ? ' · $over over your ${aim.percent}%' : ' · $over over the aim';
 
 /// The longest [costsLine] can become for this menu, with a cost typed for every size and every option, and
@@ -164,7 +165,7 @@ String longestCostsLine(Iterable<CostCategory> categories, [Iterable<CostGroup> 
   final all = categories.fold(0, (n, category) => n + category.sizes);
   final options = groups.fold(0, (n, group) => n + group.options.length);
   final more = options == 0 ? '' : ' and $options ${options == 1 ? 'option' : 'options'}';
-  final over = aim == null ? '' : _overWords(all, aim); // (every size over it)
+  final over = aim == null ? '' : sizesOverWords(all, aim); // (every size over it)
   return 'Cost typed for $all of $all ${all == 1 ? 'size' : 'sizes'}$more$over'.replaceAll(RegExp(r'\d'), '0');
 }
 
@@ -218,21 +219,29 @@ String ownAimWords(int aim) => ' · aims for $aim%';
 /// What the line beside a box says while the box holds no amount.
 const notAnAmountWords = 'Not an amount, so it is not kept';
 
-class CostsPage extends StatefulWidget {
-  const CostsPage({super.key, required this.catalog, this.aim, required this.onChanged, required this.onClose});
+/// A page of the menu editor that lists every dish and size of the menu with a box, by category: the page of
+/// every cost ([CostsPage]) and the page of every price (`PricesPage`, menu_prices.dart). What the two share
+/// is in [SizesPageState]: the categories that open in place, Search, the filter, the line at the top and
+/// the room everything keeps from the start. What they differ in is what a state of one says for itself.
+abstract class SizesPage extends StatefulWidget {
+  const SizesPage({super.key, required this.catalog, this.aim, required this.onChanged, required this.onClose});
 
-  /// The editor's own catalog: a cost typed here is changed there, and saved with the editor's Save.
+  /// The editor's own catalog: what is typed here is changed there, and saved with the editor's Save.
   final MenuCatalog catalog;
 
   /// The food cost the location aims for, with the categories' own; null while none is set anywhere, and
   /// then the page holds no cost against anything.
   final FoodCostAim? aim;
 
-  /// Called after a cost changed, so the editor counts what there is to save.
+  /// Called after a box changed the menu, so the editor counts what there is to save.
   final VoidCallback onChanged;
 
   /// Back to the dishes.
   final VoidCallback onClose;
+}
+
+class CostsPage extends SizesPage {
+  const CostsPage({super.key, required super.catalog, super.aim, required super.onChanged, required super.onClose});
 
   @override
   State<CostsPage> createState() => _CostsPageState();
@@ -293,25 +302,66 @@ class _Line {
   /// The line between the dishes and the option groups, which says what an option's cost is.
   final bool options;
 
-  Key get key => options
-      ? const ValueKey('costs-options')
+  /// Its key on a page whose keys begin with [keys].
+  Key key(String keys) => options
+      ? ValueKey('$keys-options')
       : category != null
-      ? ValueKey('costs-category:${category!.code}')
+      ? ValueKey('$keys-category:${category!.code}')
       : group != null
-      ? ValueKey('costs-group:${group!.code}')
+      ? ValueKey('$keys-group:${group!.code}')
       : option != null
-      ? ValueKey('costs-option-row/${option!['id']}')
-      : ValueKey('costs-row/${size!['id']}');
+      ? ValueKey('$keys-option-row/${option!['id']}')
+      : ValueKey('$keys-row/${size!['id']}');
 }
 
-class _CostsPageState extends State<CostsPage> {
+/// What the page of every cost and the page of every price do alike. A page is the state that says the
+/// rest: what its keys begin with ([keys]), the option groups it lists after the dishes ([groupsOf]), the
+/// line at its top ([line], [longestLine]), its filter ([filter], [filtered]), what it says where it has
+/// nothing to list ([none], [noneIcon]), the note over its lines ([note]), what a category's heading counts
+/// ([headCount], [longestHeadCount]) and the line of one size ([sizeRow]).
+abstract class SizesPageState<W extends SizesPage> extends State<W> {
+  String get keys;
+  List<CostGroup> groupsOf(MenuCatalog catalog);
+  String line(List<CostCategory> categories, List<CostGroup> groups);
+  String longestLine(List<CostCategory> categories, List<CostGroup> groups);
+
+  /// What the filter is called; null where the page has none to offer.
+  String? get filter;
+
+  /// The sizes the filter lists, by id, read as it is turned on.
+  Set<String> filtered(List<CostCategory> categories);
+
+  /// What the page says in its middle where it has no line to show: of a search for [query] (nothing where
+  /// none is typed), with the filter on ([filtering]), on a page that lists options too ([options]).
+  String none(String query, {required bool filtering, required bool options});
+  IconData get noneIcon;
+  String get note;
+
+  /// What a category's heading says of its sizes, before the food cost it aims for; and the longest that
+  /// can become, every figure as written.
+  String headCount(CostCategory category);
+  String longestHeadCount(CostCategory category);
+
+  /// The line of one [size] of a [dish]: [first] says the dish's name. The dish aims for [own] where it has
+  /// a food cost of its own to aim for, and is held to [held]: that, else its category's, else the
+  /// location's; null where it is held to nothing.
+  Widget sizeRow({
+    required Key key,
+    required CostDish dish,
+    required Map<String, dynamic> size,
+    required bool first,
+    required bool wide,
+    required int? own,
+    required int? held,
+  });
+
   // The categories opened, by code, and the option groups, as "group:" and their code: the page begins
   // with the categories and the groups alone.
   final _open = <String>{};
   String _query = '';
 
-  /// "No cost yet": the sizes that had no cost when the filter was turned on. A size stays listed once its
-  /// cost is typed, so no row leaves from under the hand that types; the filter turned on again reads anew.
+  /// The filter ("No cost yet"): the sizes it listed when it was turned on. A size stays listed once its box
+  /// is typed in, so no row leaves from under the hand that types; the filter turned on again reads anew.
   Set<String>? _missing;
 
   bool _matches(Map<String, dynamic> item, String q) =>
@@ -368,9 +418,10 @@ class _CostsPageState extends State<CostsPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final categories = costCategories(widget.catalog);
-    final groups = costGroups(widget.catalog);
+    final groups = groupsOf(widget.catalog);
     final lines = _lines(categories, groups);
-    final index = {for (final (n, line) in lines.indexed) line.key: n};
+    final index = {for (final (n, line) in lines.indexed) line.key(keys): n};
+    final filter = this.filter;
     final searching = _query.trim().isNotEmpty;
     final aim = widget.aim;
     final heldTo = {for (final category in categories) category.code: category.aimOf(aim)};
@@ -382,7 +433,7 @@ class _CostsPageState extends State<CostsPage> {
         final stacked = !wide && MediaQuery.textScalerOf(context).scale(16) / 16 > 1.3;
         final count = theme.textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600);
         final search = TextField(
-          key: const ValueKey('costs-search'),
+          key: ValueKey('$keys-search'),
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
             // (a phone has no room for the longer words beside "No cost yet")
@@ -395,20 +446,15 @@ class _CostsPageState extends State<CostsPage> {
           ),
           onChanged: (text) => setState(() => _query = text),
         );
-        final missing = FilterChip(
-          key: const ValueKey('costs-missing'),
-          label: const Text('No cost yet'),
-          showCheckmark: false, // (a tick would widen the chip and push the search box)
-          selected: _missing != null,
-          onSelected: (on) => setState(() {
-            _missing = on
-                ? {
-                    for (final size in widget.catalog.all('variant'))
-                      if (!hasCost(size)) size['id'] as String,
-                  }
-                : null;
-          }),
-        );
+        final missing = filter == null
+            ? null
+            : FilterChip(
+                key: ValueKey('$keys-missing'),
+                label: Text(filter),
+                showCheckmark: false, // (a tick would widen the chip and push the search box)
+                selected: _missing != null,
+                onSelected: (on) => setState(() => _missing = on ? filtered(categories) : null),
+              );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -417,7 +463,7 @@ class _CostsPageState extends State<CostsPage> {
               child: Row(
                 children: [
                   TextButton.icon(
-                    key: const ValueKey('costs-back'),
+                    key: ValueKey('$keys-back'),
                     onPressed: widget.onClose,
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('Dishes'),
@@ -431,13 +477,13 @@ class _CostsPageState extends State<CostsPage> {
                     child: _Room(
                       style: count,
                       lines: 1,
-                      longest: longestCostsLine(categories, groups, aim),
+                      longest: longestLine(categories, groups),
                       longestLines: 3,
                       alignment: Alignment.centerRight,
                       textAlign: TextAlign.end,
                       child: Text(
-                        costsLine(categories, groups, aim),
-                        key: const ValueKey('costs-count'),
+                        line(categories, groups),
+                        key: ValueKey('$keys-count'),
                         textAlign: TextAlign.end,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
@@ -451,7 +497,9 @@ class _CostsPageState extends State<CostsPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
               // side by side; one under the other where large type on a phone leaves no room for both
-              child: stacked
+              child: missing == null
+                  ? search
+                  : stacked
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [search, const SizedBox(height: 8), missing],
@@ -468,18 +516,12 @@ class _CostsPageState extends State<CostsPage> {
             Expanded(
               child: lines.isEmpty
                   ? MiddleWords(
-                      icon: searching ? Icons.search_off : Icons.payments_outlined,
-                      words: searching
-                          ? _missing != null
-                                ? 'No dish matches "${_query.trim()}" among the sizes with no cost.'
-                                : 'No dish${groups.isEmpty ? '' : ' or option'} matches "${_query.trim()}".'
-                          : _missing != null
-                          ? 'Every size has a cost.'
-                          : 'The menu has no dishes yet.',
-                      wordsKey: const ValueKey('costs-none'),
+                      icon: searching ? Icons.search_off : noneIcon,
+                      words: none(_query.trim(), filtering: _missing != null, options: groups.isNotEmpty),
+                      wordsKey: ValueKey('$keys-none'),
                     )
                   : ListView.builder(
-                      key: const ValueKey('costs-list'),
+                      key: ValueKey('$keys-list'),
                       padding: const EdgeInsets.only(bottom: 32),
                       itemCount: lines.length + 1,
                       findChildIndexCallback: (key) {
@@ -491,11 +533,8 @@ class _CostsPageState extends State<CostsPage> {
                           return Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                             child: Text(
-                              'Type what one of each size costs you to make, then press Save. Leave a box empty '
-                              'where you do not know: empty means not known, never free. Only this editor and a '
-                              'manager\'s reports show a cost.'
-                              '${aim == null ? '' : ' ${aimNoteWords(aim)}'}',
-                              key: const ValueKey('costs-page-note'),
+                              note,
+                              key: ValueKey('$keys-page-note'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
                           );
@@ -507,19 +546,19 @@ class _CostsPageState extends State<CostsPage> {
                           // (a category held to a category's own number says the number)
                           final own = held != null && category.ownAim(aim) ? ownAimWords(held) : '';
                           return _HeadRow(
-                            key: line.key,
+                            key: line.key(keys),
                             name: nameOf(category.category),
-                            count: 'cost for ${category.costed} of ${category.sizes}$own',
+                            count: '${headCount(category)}$own',
                             // with the number the count is long: it keeps the room of the longest it can
-                            // come to say, so a cost typed never takes it on to another line
+                            // come to say, so a box typed in never takes it on to another line
                             longestCount: own.isEmpty
                                 ? null
-                                : 'cost for ${category.sizes} of ${category.sizes}$own'.replaceAll(RegExp(r'\d'), '0'),
-                            countKey: ValueKey('costs-category-count:${category.code}'),
+                                : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
+                            countKey: ValueKey('$keys-category-count:${category.code}'),
                             // with an aim anywhere every heading keeps the flag's place, also that of a
                             // category held to nothing: the headings stand in one line
                             over: aim == null ? null : category.overOf(aim),
-                            overKey: ValueKey('costs-category-over:${category.code}'),
+                            overKey: ValueKey('$keys-category-over:${category.code}'),
                             // (no one number to name where a dish of it goes by its own)
                             aim: category.dishOwn(aim) ? null : held,
                             open: line.open,
@@ -530,7 +569,7 @@ class _CostsPageState extends State<CostsPage> {
                         }
                         if (line.options) {
                           return Padding(
-                            key: line.key,
+                            key: line.key(keys),
                             padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -545,7 +584,7 @@ class _CostsPageState extends State<CostsPage> {
                                   'a dish, also where the dish comes with it, twice for Extra and not for No. '
                                   'Leave a box empty where the option is already in the dish\'s own cost, or '
                                   'where you do not know: empty adds nothing.',
-                                  key: const ValueKey('costs-options-note'),
+                                  key: ValueKey('$keys-options-note'),
                                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                                 ),
                               ],
@@ -555,10 +594,10 @@ class _CostsPageState extends State<CostsPage> {
                         final group = line.group;
                         if (group != null) {
                           return _HeadRow(
-                            key: line.key,
+                            key: line.key(keys),
                             name: nameOf(group.group),
                             count: group.costed == 0 ? 'none with a cost' : '${group.costed} with a cost',
-                            countKey: ValueKey('costs-group-count:${group.code}'),
+                            countKey: ValueKey('$keys-group-count:${group.code}'),
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
                             onTap: searching ? null : () => _toggle('group:${group.code}'),
@@ -567,10 +606,11 @@ class _CostsPageState extends State<CostsPage> {
                         final option = line.option;
                         if (option != null) {
                           return CostRow(
-                            key: line.key,
+                            key: line.key(keys),
                             row: option,
-                            boxKey: ValueKey('costs-option/${option['id']}'),
-                            saidKey: ValueKey('costs-option-leaves/${option['id']}'),
+                            saved: widget.catalog.saved('option', option['id'] as String),
+                            boxKey: ValueKey('$keys-option/${option['id']}'),
+                            saidKey: ValueKey('$keys-option-leaves/${option['id']}'),
                             name: optionName(widget.catalog, option),
                             struck: option['active'] == false,
                             what: '',
@@ -581,33 +621,18 @@ class _CostsPageState extends State<CostsPage> {
                             onChanged: widget.onChanged,
                           );
                         }
-                        final item = line.dish!.item, size = line.size!;
-                        final asks = asksPrice(item);
+                        final item = line.dish!.item;
                         // what it is held to: the dish's own number, else what its category is (its own, the
                         // one above it, or the location's)
                         final own = ownTo[item['code']];
-                        final held = own ?? heldTo[item['category']];
-                        return CostRow(
-                          key: line.key,
-                          row: size,
-                          boxKey: ValueKey('costs/${size['id']}'),
-                          saidKey: ValueKey('costs-leaves/${size['id']}'),
-                          name: line.first ? nameOf(item) : null,
-                          nameKey: ValueKey('costs-dish/${item['code']}'),
-                          aims: own == null ? '' : ownAimWords(own),
-                          struck: item['active'] == false,
-                          what: nameOf(size) + (size['active'] == false ? ' (off sale)' : ''),
-                          price: asks ? 'price typed when rung' : '\$${size['base_price']}',
-                          leaves: (size) => leavesWords(size, asks: asks),
-                          // over the food cost aimed for: the price that would meet it, after what it leaves
-                          meets: held == null || asks ? null : (size) => meetsAimWords(size, held),
-                          longest: asks
-                              ? leavesOfAPriceTyped
-                              : held == null
-                              ? notAnAmountWords
-                              : longestLeavesWords(size, held),
+                        return sizeRow(
+                          key: line.key(keys),
+                          dish: line.dish!,
+                          size: line.size!,
+                          first: line.first,
                           wide: wide,
-                          onChanged: widget.onChanged,
+                          own: own,
+                          held: own ?? heldTo[item['category']],
                         );
                       },
                     ),
@@ -615,6 +640,93 @@ class _CostsPageState extends State<CostsPage> {
           ],
         );
       },
+    );
+  }
+}
+
+/// The page of every cost: what [SizesPageState] leaves a page to say for itself.
+class _CostsPageState extends SizesPageState<CostsPage> {
+  @override
+  String get keys => 'costs';
+
+  @override
+  List<CostGroup> groupsOf(MenuCatalog catalog) => costGroups(catalog);
+
+  @override
+  String line(List<CostCategory> categories, List<CostGroup> groups) => costsLine(categories, groups, widget.aim);
+
+  @override
+  String longestLine(List<CostCategory> categories, List<CostGroup> groups) =>
+      longestCostsLine(categories, groups, widget.aim);
+
+  @override
+  String get filter => 'No cost yet';
+
+  @override
+  Set<String> filtered(List<CostCategory> categories) => {
+    for (final size in widget.catalog.all('variant'))
+      if (!hasCost(size)) size['id'] as String,
+  };
+
+  @override
+  String none(String query, {required bool filtering, required bool options}) => query.isNotEmpty
+      ? filtering
+            ? 'No dish matches "$query" among the sizes with no cost.'
+            : 'No dish${options ? ' or option' : ''} matches "$query".'
+      : filtering
+      ? 'Every size has a cost.'
+      : 'The menu has no dishes yet.';
+
+  @override
+  IconData get noneIcon => Icons.payments_outlined;
+
+  @override
+  String get note =>
+      'Type what one of each size costs you to make, then press Save. Leave a box empty '
+      'where you do not know: empty means not known, never free. Only this editor and a '
+      'manager\'s reports show a cost.'
+      '${widget.aim == null ? '' : ' ${aimNoteWords(widget.aim!)}'}';
+
+  @override
+  String headCount(CostCategory category) => 'cost for ${category.costed} of ${category.sizes}';
+
+  @override
+  String longestHeadCount(CostCategory category) => 'cost for ${category.sizes} of ${category.sizes}';
+
+  @override
+  Widget sizeRow({
+    required Key key,
+    required CostDish dish,
+    required Map<String, dynamic> size,
+    required bool first,
+    required bool wide,
+    required int? own,
+    required int? held,
+  }) {
+    final item = dish.item;
+    final asks = asksPrice(item);
+    return CostRow(
+      key: key,
+      row: size,
+      saved: widget.catalog.saved('variant', size['id'] as String),
+      boxKey: ValueKey('costs/${size['id']}'),
+      saidKey: ValueKey('costs-leaves/${size['id']}'),
+      name: first ? nameOf(item) : null,
+      nameKey: ValueKey('costs-dish/${item['code']}'),
+      aims: own == null ? '' : ownAimWords(own),
+      struck: item['active'] == false,
+      what: nameOf(size) + (size['active'] == false ? ' (off sale)' : ''),
+      price: asks ? 'price typed when rung' : '\$${size['base_price']}',
+      leaves: (size) => leavesWords(size, asks: asks),
+      // over the food cost aimed for: the price that would meet it, after what it leaves
+      meets: held == null || asks ? null : (size) => meetsAimWords(size, held),
+      longest: asks
+          ? leavesOfAPriceTyped
+          : held == null
+          ? notAnAmountWords
+          : longestLeavesWords(size, held),
+      wide: wide,
+      onChanged: widget.onChanged,
     );
   }
 }
@@ -787,10 +899,22 @@ class CostRow extends StatefulWidget {
     this.reads = costTyped,
     this.bad = notAnAmountWords,
     this.selects = false,
+    this.saved,
+    this.locked = false,
   });
 
   /// The size or the option: its [field] is what the box holds.
   final Map<String, dynamic> row;
+
+  /// The row as the menu had it when it was read; null for one that is new, and where whoever builds the
+  /// row does not say. While the box holds what is not kept, the row has what this has, and not the last
+  /// amount typed on the way there ("4.12" of "4.123", "1" of a price that was cleared); without it, what
+  /// the row had as its line was built.
+  final Map<String, dynamic>? saved;
+
+  /// The box takes nothing and holds nothing, for a row that has no amount of this kind to type (a price,
+  /// on a dish whose price is typed when it is rung). It stands where a box stands, so the lines are alike.
+  final bool locked;
   final Key boxKey;
   final Key saidKey;
 
@@ -859,11 +983,16 @@ class _CostRowState extends State<CostRow> {
   late final TextEditingController _box = TextEditingController(text: _kept);
   bool _bad = false; // the box holds what is no amount: said in the line beside it, and not kept
 
-  String get _kept => widget.row[widget.field]?.toString() ?? '';
+  /// What the row had when its line was built: what it goes back to while the box holds what is not kept,
+  /// where nobody said what the menu had ([CostRow.saved]).
+  Object? _first;
+
+  String get _kept => widget.locked ? '' : widget.row[widget.field]?.toString() ?? '';
 
   @override
   void initState() {
     super.initState();
+    _first = widget.row[widget.field];
     // (A box entered as it comes is not told it was entered: what it holds is selected from the start.)
     if (widget.selects && widget.autofocus) _box.selection = TextSelection(baseOffset: 0, extentOffset: _kept.length);
   }
@@ -875,6 +1004,7 @@ class _CostRowState extends State<CostRow> {
     if (!identical(old.row, widget.row)) {
       _box.text = _kept;
       _bad = false;
+      _first = widget.row[widget.field];
     }
   }
 
@@ -888,8 +1018,14 @@ class _CostRowState extends State<CostRow> {
     widget.onText?.call(text);
     final amount = widget.reads(text);
     final bad = identical(amount, notAnAmount);
-    if (!bad && widget.row[widget.field] != amount) {
-      widget.row[widget.field] = amount;
+    // (what is no amount is not kept, and nothing typed on the way to it either: the row is as it was)
+    final keeps = !bad
+        ? amount
+        : widget.saved != null
+        ? widget.saved![widget.field]
+        : _first;
+    if (widget.row[widget.field] != keeps) {
+      widget.row[widget.field] = keeps;
       widget.onChanged();
     }
     if (mounted) setState(() => _bad = bad);
@@ -929,10 +1065,11 @@ class _CostRowState extends State<CostRow> {
       child: TextField(
         key: widget.boxKey,
         controller: _box,
+        enabled: !widget.locked,
         autofocus: widget.autofocus,
         selectAllOnFocus: widget.selects ? true : null,
         decoration: InputDecoration(
-          hintText: widget.hint,
+          hintText: widget.locked ? null : widget.hint,
           prefixText: '\$',
           isDense: true,
           border: const OutlineInputBorder(),

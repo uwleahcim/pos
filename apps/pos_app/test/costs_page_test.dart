@@ -147,11 +147,21 @@ class CostsHub {
   int reads = 0;
   int? refuse;
 
+  /// The prices saved since the hub began, by size: the menu read after a save says them.
+  final prices = <String, String>{};
+
+  /// What a test puts into the menu the hub sends beyond the small menu (menus with prices of their own).
+  void Function(Map<String, dynamic> catalog)? also;
+
   Map<String, dynamic> catalog() {
     final json = costsCatalog(revision: revision, costs: costs);
     for (final category in ((json['catalog'] as Map)['category'] as List).cast<Map<String, dynamic>>()) {
       if (above[category['code']] case final parent?) category['parent'] = parent;
     }
+    for (final size in ((json['catalog'] as Map)['variant'] as List).cast<Map<String, dynamic>>()) {
+      if (prices[size['id']] case final price?) size['base_price'] = price;
+    }
+    also?.call((json['catalog'] as Map).cast<String, dynamic>());
     if (older) {
       for (final size in ((json['catalog'] as Map)['variant'] as List).cast<Map<String, dynamic>>()) {
         size.remove('cost');
@@ -200,6 +210,7 @@ class CostsHub {
             if (change['kind'] == 'variant' && change['op'] == 'put') {
               final data = change['data'] as Map<String, dynamic>;
               costs['${data['id']}'] = data['cost'] as String?;
+              prices['${data['id']}'] = '${data['base_price']}';
             }
           }
           revision++;
@@ -294,6 +305,17 @@ Future<void> open(WidgetTester tester, String category) async {
 Future<void> type(WidgetTester tester, String size, String text) async {
   await bring(tester, 'costs/$size');
   await tester.enterText(key('costs/$size'), text);
+  await tester.pumpAndSettle();
+}
+
+/// Types [text] into the box [box] a key at a time, as a hand does, so the box holds every text there is on
+/// the way to it.
+Future<void> typeByKey(WidgetTester tester, String box, String text) async {
+  await bring(tester, box);
+  for (var n = 1; n <= text.length; n++) {
+    await tester.enterText(key(box), text.substring(0, n));
+    await tester.pump();
+  }
   await tester.pumpAndSettle();
 }
 
@@ -647,6 +669,26 @@ void main() {
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();
       expect(costsSent(hub.sent.single), [('GTC:quart', '4.12')]);
+    });
+
+    testWidgets('what is typed on the way to what is no amount is not kept either', (tester) async {
+      final hub = CostsHub();
+      await pumpCosts(tester, hub);
+      await open(tester, 'mains');
+      // a hand that types "4.123" has typed "4.12" on the way, which is an amount: the size keeps the 4.10
+      // the menu has, as the line beside the box says, and not that
+      await typeByKey(tester, 'costs/GTC:quart', '4.12');
+      expect(find.text('Save 1'), findsOneWidget);
+      await typeByKey(tester, 'costs/GTC:quart', '4.123');
+      expect(said(tester, 'costs-leaves/GTC:quart'), 'Not an amount, so it is not kept');
+      expect(find.text('Saved'), findsOneWidget);
+      // and a size that had no cost has none: "1.2" of "1.2.3" is not made its cost
+      await typeByKey(tester, 'costs/GTC:lunch', '1.2.3');
+      expect(said(tester, 'costs-leaves/GTC:lunch'), 'Not an amount, so it is not kept');
+      expect(said(tester, 'costs-category-count:mains'), 'cost for 1 of 5');
+      expect(said(tester, 'costs-count'), 'Cost typed for 3 of 11 sizes');
+      expect(find.text('Saved'), findsOneWidget);
+      expect(hub.sent, isEmpty);
     });
 
     testWidgets('a search shows the dishes it finds with their category open, and gives the page back', (tester) async {

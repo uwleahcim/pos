@@ -1,0 +1,139 @@
+# All the prices on one page
+
+To raise prices down the whole menu in one sitting, and not a dish at a time. Every dish and every size has
+a line with a box that holds its price. You type the new ones and press Save once.
+
+Since 8 December 2026 (the Toast comparison). It is the page of every cost over again
+(`cost-per-dish.md`, "All the costs on one page"), for the price. **The app only: the hub needs no update
+for it.** It is the save the menu editor always made.
+
+## Opening it
+
+A manager: the **menu editor** › **All the prices on one page**, the second line of the list of dishes,
+under "All the costs on one page". The line says how many prices wait to be saved: "New price for 3 of 564
+sizes".
+
+## The page
+
+- The page begins with your **categories**, each saying how many of its sizes have a new price: "new price
+  for 2 of 12". Tap a category and it opens in place; tap it again and it closes.
+- Under a category, **every dish and every size** has a line: its name, **the price the menu has**, a box
+  that holds the price, and what that price leaves. A dish off sale is struck through, and a size off sale
+  says "(off sale)".
+- **The box is never empty.** It holds the price the menu has, and you type the new one over it. Enter (or
+  Next on a phone's keyboard) goes on to the next box, and what stands in that box is selected, so what you
+  type takes its place.
+- **The price the menu has stays on the line** while another stands in the box, so you see both until you
+  save.
+- **What the price in the box leaves** is said beside it, after what the size costs you to make: "Leaves
+  $15.00 · food cost 30.2%". It follows what you type.
+  - A size nobody typed a cost for says "No cost typed: what it leaves is not known". Its price is typed
+    all the same.
+  - A price under what the size costs says "Costs $1.00 more than its price", with no food cost: that is
+    over 100% then, and tells nothing more. Every price is under the cost for a keystroke on the way to it
+    ("1" of "17.00").
+- **A box takes digits and a point.** "15" is $15.00, ".5" is $0.50, and $0.00 is a price.
+- **What is no price is not kept**: an empty box, or "4.123". The line beside the box says so in red, "Not
+  a price, so it is not kept", and **the size keeps the price the menu has**, not something typed on the
+  way there. Put it right and it counts again.
+- **A price typed back to what the menu has** is no change, and is not counted or sent.
+- **Search** finds a dish by its name or its code and shows it with its category open.
+- **Nothing is kept until you press Save**, the same Save as the rest of the menu editor. It says how many
+  things you changed ("Save 14") and sends them in one go, with anything else you changed in the editor.
+  After it, the page is still open where you were, and each line says the new price as the menu's.
+- **Only the sizes whose price you changed are sent**, each with its new price. No cost changes, no name,
+  no other dish.
+- **Dishes**, top left, or Back goes back to the list of dishes. A price typed on this page is the price on
+  the dish's own page, and the other way round: it is one menu.
+- **A new price counts for what is rung from then on.** What is rung already keeps its price. Every screen
+  has the new price within seconds of the save, as after any save of the menu.
+
+## With a food cost to aim for
+
+Once a manager has typed the percent of its price a dish may cost (`food-cost-aim.md`), the page helps you
+find the prices to raise:
+
+- **A size over its number says the price that would meet it**, in amber, after what it leaves: "· $6.67
+  would meet your 30%". A size is held to its dish's own number, else its category's, else the
+  restaurant's, as everywhere.
+- **The line at the top ends with how many sizes are over**: "· 5 over your 30%", or "· 5 over the aim"
+  where a category or a dish goes by a number of its own. It falls as you raise prices.
+- **Each category's heading has a flag** with how many of its sizes are over, and says "· aims for 15%"
+  where it goes by a number of its own. A dish with its own says so after its name.
+- **The filter beside Search lists only the sizes that are over**: "Over your 30%", or "Over the aim". A
+  size **stays on the list after you type its price**, so nothing moves under your hands; turn the filter
+  off and on and it reads anew. With nothing over it says "No size is over the food cost you aim for."
+- **Nothing fills a price in.** The line says what would meet your number, and you type it or not. No price
+  changes by itself.
+
+With nothing aimed for, the page has no flag, no filter and no amber: it is the list of prices with what
+each leaves.
+
+## Good to know
+
+- **A dish whose price is typed when it is rung** (market price) is on the list with a box that takes
+  nothing, and says "Its price is typed when it is rung, so there is none to type here." It is not counted
+  among the sizes.
+- **A price a menu has of its own for a size** (a lunch price set in the menu's spreadsheet) is said after
+  what the size leaves, "· $9.95 on Lunch stays", and is left as it is. The box holds the size's own price.
+- **A size you added and have not saved yet** says "new size" where the menu's price would stand. Its
+  price is typed here like any other, and it is not counted as a new price: it had no other before.
+- **Nothing on the page moves by itself while you type.** The line beside a box has its room before there
+  is anything to say, enough for the tallest of the sentences it can come to say for that size, so a small
+  phone cuts none short. The line at the top has the room of the longest thing it can say for your menu.
+- **It fits a phone**: there the bar keeps only icons, how many changes wait is a red number on Save, and
+  what a size leaves goes under its name with the box beside them.
+- **The menu on your website and a printed menu are not changed from here.**
+- On a hub from before it kept costs the page is there too, and says nothing of what a price leaves.
+
+## Found on the way: a box that holds no amount
+
+On "All the costs on one page", and in the boxes under a dish in Dishes sold, a box that came to hold what
+is no amount used to leave its size at **the last amount typed on the way there**: "4.123" left the cost
+at $4.12, while the line said "Not an amount, so it is not kept". Now the size keeps **the cost the menu
+has**, as that line always said. On this page it matters more: a price box emptied a key at a time passes
+"1", and must not leave the dish at a dollar.
+
+## Not built
+
+- **What an option adds**, on this page: it is typed on the option group's own page, where a dish can
+  charge its own for it.
+- **A price a menu has of its own for a size**, typed here: the line says it and leaves it.
+- **A price filled in for you**, for one size or for all that are over, or rounded to one you would print.
+- **Every price raised by a percent at once.**
+- **A new price that comes on at a date**, or by the clock.
+- The dishes that sell most first, or the sizes with a new price listed alone.
+- **Printing the list**, or sending it.
+
+## For developers
+
+- **App only: no route, no call, no setting, no model and no migration.** The page edits the editor's own
+  `MenuCatalog`, and the editor's Save sends `POST /admin/menu/changes` as it always did.
+- **`SizesPage` and `SizesPageState`** (`lib/screens/menu_costs.dart`) are what the page of every cost did
+  that this page does too: the categories that open in place, Search, the filter, the line at the top, the
+  headings with their flags, and the room everything keeps. A page is the state that says the rest:
+  `keys`, `groupsOf`, `line`, `longestLine`, `filter`, `filtered`, `none`, `noneIcon`, `note`,
+  `headCount`, `longestHeadCount` and `sizeRow`. `CostsPage` is those for a cost, and behaves as it did.
+- **`PricesPage`** (`lib/screens/menu_prices.dart`, new) is those for a price, with `pricedSizes`,
+  `newPrice`, `pricesLine`, `longestPricesLine` and `overFilterWords`.
+- **`CostRow`** has two new optional parameters. `saved` is the row as the menu had it: while the box holds
+  what is not kept, the row has that again (without it, what it had when its line was built). `locked` is
+  a box that takes nothing.
+- **`MenuCatalog.saved(kind, key)`** (`lib/menu_admin.dart`) reads a definition as the hub had it when the
+  menu was read.
+- The words of a price are the box's (`lib/screens/dish_price_dialog.dart`): `priceTyped`,
+  `priceLeavesWords`, and `longestPriceWords`, which takes what stays after it now. `ownPrices` and
+  `staysWords` say the prices menus have of their own, for the box and the page alike.
+- In the editor: `_prices` in `menu_editor/state.dart`, the tile `prices-tile` in `list.dart`, and the page
+  in the place of the lists in `view.dart`, as the page of every cost is.
+
+## What is tested
+
+`apps/pos_app/test/prices_page_test.dart`: what the page reckons; the tile; a line for each size; a price
+typed, counted and saved alone; what is no price, a key at a time too; a price typed back; a dish whose
+price is typed when it is rung; Enter and what is selected; Search; one menu with the page of every cost
+and the dish's own page; Reload; a save the hub refuses; leaving with prices typed; a menu's own price; a
+new size; a long menu; the food cost aimed for, its flags and its filter; that nothing moves while a price
+is typed, on seven screens; and the page on four phones and a tablet.
+`apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that holds no
+amount leaves the cost the menu has.

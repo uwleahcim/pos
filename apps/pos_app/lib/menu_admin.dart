@@ -106,6 +106,10 @@ class MenuCatalog {
 
   void delete(String kind, String key) => _rows[kind]!.remove(key);
 
+  /// A definition as the hub had it when the menu was read, whatever was changed here since; null for one
+  /// that is new. To read, never to change.
+  Map<String, dynamic>? saved(String kind, String key) => _original[kind]?[key];
+
   bool isChanged(String kind, String key) {
     final now = _rows[kind]![key], was = _original[kind]?[key];
     if (now == null || was == null) return now != was;
