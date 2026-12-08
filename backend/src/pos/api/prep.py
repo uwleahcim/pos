@@ -14,7 +14,9 @@
   `BAGS_MOST`), in one job, where pack sheets print. The same refusals; 422 when `bags` is no such number.
   How many bags there were is not kept: asked again, it prints what it is asked for.
 
-Reading or printing changes nothing on an order.
+Reading or printing changes nothing on an order. What the prep list answers is written down in
+`pos.api.answers.ahead`, beside the list of orders ahead, and every test that reads it holds it to that
+(docs/answers.md).
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ from .. import localtime
 from ..printing.labels import BAGS_MOST
 from ..printing.prep import prep_list, prep_paper
 from ..printing.service import PrintService, is_to_go
+from .answers import gives
+from .answers.ahead import PrepList
 from .day import DAY, the_day
 
 if TYPE_CHECKING:
@@ -91,7 +95,7 @@ def add_prep(app: FastAPI) -> None:
     def printed_at(printing: PrintService, printer: Any) -> dict[str, str]:
         return {"id": printer.id, "name": printing.head(printer)}
 
-    @app.get("/orders/ahead/prep")
+    @app.get("/orders/ahead/prep", responses=gives(PrepList))
     def read_prep(
         day: str | None = Query(None, pattern=DAY, description="the day of service; the running one without it"),
     ) -> dict[str, Any]:

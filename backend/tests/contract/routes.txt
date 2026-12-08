@@ -88,8 +88,8 @@ GET    /openapi.json  -  openapi  -
 HEAD   /openapi.json  -  openapi  -
 GET    /ops  200  pull_ops  be58d9e4c868
 GET    /orders  200  list_orders  82776f978847
-GET    /orders/ahead  200  read_orders_ahead  39948e48dd95
-GET    /orders/ahead/prep  200  read_prep  18a7c879df1a
+GET    /orders/ahead  200  read_orders_ahead  f53a648e067f
+GET    /orders/ahead/prep  200  read_prep  7b2b4e1c5579
 POST   /orders/ahead/prep/print  202  print_prep  b6047753e9b8
 GET    /orders/last  200  read_last_order  966c205e6597
 GET    /orders/{order_id}  200  read_order  68a1172386aa
