@@ -11,8 +11,8 @@ was before: the hub's own readers go by it (`tests/shipday/test_send.py`,
 The second half is every other reader of an order: the floor, the kitchen, the reports, a check's history,
 and what a service does to such an order next. None of them may fall over what a log holds. The kitchen's
 two screens declare what they answer, and so do the list of orders ahead and the prep list, so those are
-read against it as well, each log with a kitchen's worth of order around it. The day's report declares
-its answer too, and is read with each log as every kind of check it tells apart.
+read against it as well, each log with a kitchen's worth of order around it. The day's report and the
+sales report declare their answers too, and are read with each log as every kind of check they tell apart.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from pos.api.answers.check import Check
 from pos.api.answers.day import DayReport
 from pos.api.answers.kitchen import KitchenPass, KitchenScreen
 from pos.api.answers.order import Order
+from pos.api.answers.sales import SalesSheet, SalesSpan
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.menu.service import load_definitions
 from pos.orders.adjustments import default_rules
@@ -39,6 +40,7 @@ from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
 from pos.orders.day import day_report
 from pos.orders.history import history
+from pos.orders.sales import MAX_DAYS, day_sheet, sale_of, sales_reports
 from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
@@ -625,6 +627,48 @@ def test_the_days_lists_call_a_check_only_by_what_can_be_read():
         for row in report.json()["open"]
     ]
     assert called == [["o1", None, None, None, None], ["o2", "14", 12, "Ana", "Amy"]]
+
+
+@pytest.mark.any_operation
+def test_the_sales_and_their_sheet_answer_as_declared_whatever_a_log_holds():
+    """Every log as each kind of check of `ON_THE_DAY`, beside a check of that kind that holds nothing odd,
+    in the sales of the two days from the one that is running: as a span of the sales report and as the
+    table for a spreadsheet."""
+    taxes, rules, defs = massachusetts(), default_rules(), load_definitions("restaurant")
+    days, now_ms = (localtime.service_day_of(T0), localtime.service_day_of(TOMORROW)), TOMORROW + 100
+    beside = {kind: sale_of(replay(on_the_day("o0", kind), "o0"), taxes, rules) for kind in ON_THE_DAY}
+    tried = sold = 0
+    for case, ops in held_already():
+        o = ops[0].order_id
+        for kind in ON_THE_DAY:
+            try:
+                sales = [sale_of(replay(on_the_day(o, kind, ops[-1]), o), taxes, rules), beside[kind]]
+                (span,) = sales_reports(sales, [days], defs=defs, now_ms=now_ms)
+                sheet = day_sheet(sales, *days, defs=defs, now_ms=now_ms)
+            except Exception as failed:  # noqa: BLE001
+                pytest.fail(f"{case}, {kind}: {failed!r}")
+            said = wrong(SalesSpan, json.loads(json.dumps({**span, "clock": None})))
+            said += wrong(SalesSheet, json.loads(json.dumps({**sheet, "max_days": MAX_DAYS, "now_ms": now_ms})))
+            assert not said, f"{case}, {kind}: {said}"
+            sold += span["checks"] == 2
+        tried += 1
+    assert tried > 4000 and sold > 6.5 * tried  # and nearly every one is a sale beside the other, as seven kinds
+
+
+@pytest.mark.any_operation
+def test_the_sales_by_server_count_a_check_whose_server_is_no_words_with_those_that_name_nobody():
+    log = OpStore(physical=lambda: NOW)
+    log.append(
+        [op("o1", 0, "create", table="12", server=True, server_id=["s1"]), op("o1", 1, "add_line", line_id="L1", **TEA)]
+    )
+    log.append(
+        [op("o2", 0, "create", table="14", server="Amy", server_id="s1"), op("o2", 1, "add_line", line_id="L1", **TEA)]
+    )
+    c = client(store=log)
+    sales = c.get("/reports/sales", headers=office(c))
+    assert sales.status_code == 200, sales.text
+    rows = [(row["staff_id"], row["name"], row["checks"], row["gross"]) for row in sales.json()["span"]["servers"]]
+    assert rows == [("s1", "Amy", 1, "2.00"), (None, "", 1, "2.00")]
 
 
 @pytest.mark.any_operation

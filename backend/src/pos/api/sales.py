@@ -38,6 +38,9 @@
 Reading any of them changes nothing and nothing is written down: all are reckoned from the log. What each
 check comes to is remembered in memory while its log stays as it was (`pos.orders.sales.SaleMemo`), so the
 first reading of a long span takes a few seconds and the next ones do not, whichever of them is read.
+
+What the sales and their sheet answer is written down in `pos.api.answers.sales`, and every test that reads
+one holds it to that (docs/answers.md). The dishes sold and the suggestions say nothing of theirs yet.
 """
 
 from __future__ import annotations
@@ -55,6 +58,8 @@ from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sale
 from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
+from .answers import gives
+from .answers.sales import Sales, SalesSheet
 from .auth import holder
 
 if TYPE_CHECKING:
@@ -151,7 +156,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         picked = orders_between(app, *span_ms(before[0], span[1]))
         return memo.sales(picked, store.views, taxes=hub.taxes, rules=hub.pricing)
 
-    @app.get("/reports/sales", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/sales", dependencies=[Depends(holder("reports"))], responses=gives(Sales))
     def read_sales(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
@@ -167,7 +172,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
             report["clock"] = clock_part(app, report["since_ms"], report["until_ms"], report["sales"]["net"])
         return {"span": reports[0], "before": reports[1], "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/sales/sheet", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/sales/sheet", dependencies=[Depends(holder("reports"))], responses=gives(SalesSheet))
     def read_sales_sheet(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),

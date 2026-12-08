@@ -50,6 +50,8 @@ from ..orders.test_exempt import exempt, supper
 from ..orders.test_food_cost_aim import BAR, aiming, tuesday
 from ..orders.test_menu_orders import GTC_QUART, client
 from ..orders.test_push_or_fix import APPS, night
+from ..orders.test_sales import sales, sheet
+from ..orders.test_sales_by_server import two_mondays
 from ..orders.test_today import today
 from ..printing.test_other_stations import BEER, CHICKEN, ROLL
 from ..printing.test_other_stations import kitchen as cooking
@@ -536,6 +538,58 @@ def the_day_so_far() -> None:
     assert (answer["food_cost"]["cost_percent"], answer["food_cost"]["over_count"]) == ("31.0", 2)
 
 
+def two_mondays_with_a_clock() -> Hub:
+    """The two Mondays of `tests/orders/test_sales_by_server.py`, each table its server's, on a hub that
+    knows what an appetizer costs to make and uses the time clock: Amy on it since five on the 16th, and
+    two of that night's checks paid."""
+    h = costed(clock_on=True)
+    h.now = at(17)
+    assert h.c.post("/timeclock/punch", json={"device": "t1", "pin": "1111", "action": "in"}).status_code == 200
+    two_mondays(type_costs(h, APPS))
+    h.pay("a1", at(17, 45), "10.00", "card")
+    h.pay("n1", at(19, 15), "21.61", "cash")
+    h.now = at(21)
+    return h
+
+
+def the_sales() -> None:
+    answer = sales(two_mondays_with_a_clock(), "2026-11-16")
+    span, before = answer["span"], answer["before"]
+    assert (span["first"], span["running"], span["checks"], span["guests"]) == ("2026-11-16", True, 5, 8)
+    assert (span["sales"]["net"], span["per_check"], span["per_guest"]) == ("77.05", "15.41", "7.08")
+    assert span["turn"] == {"tables": 3, "minutes": 50}
+    # what the appetizers cost to make, on the span and on its one day
+    assert (span["food_cost"]["cost"], span["food_cost"]["cost_percent"]) == ("14.75", "26.1")
+    assert span["days"][0]["food_cost"] == span["food_cost"]
+    rows = {name: len(span[name]) for name in ("days", "hours", "menus", "categories", "kinds", "discounts")}
+    assert rows == {"days": 1, "hours": 3, "menus": 1, "categories": 3, "kinds": 2, "discounts": 1}
+    # by whose check it was and what each rang in, the website's order under no name
+    assert [(row["name"], row["checks"], row["net"], row["rang"]["amount"]) for row in span["servers"]] == [
+        ("Amy", 3, "53.35", "48.85"),
+        ("Ben", 1, "20.20", "23.45"),
+        ("Mike", 0, "0.00", "3.25"),
+        ("", 1, "3.50", "3.50"),
+    ]
+    assert [(row["method"], row["amount"]) for row in span["money"]["taken"]] == [("cash", "21.61"), ("card", "10.00")]
+    assert span["clock"] == {"worked_ms": 4 * HOUR, "people": 1, "unended": 0, "net_per_hour": "19.26"}
+    # and the Monday before to hold beside it, when nobody was on the clock
+    assert (before["first"], before["checks"], before["sales"]["net"]) == ("2026-11-09", 1, "24.40")
+    assert before["clock"]["net_per_hour"] is None
+    assert answer["max_days"] == 92
+
+
+def the_sales_sheet() -> None:
+    answer = sheet(two_mondays_with_a_clock(), "2026-11-09", "2026-11-16")
+    assert (answer["first"], answer["last"], answer["running"]) == ("2026-11-09", "2026-11-16", True)
+    # a line for each of the eight days and one of totals, each as wide as the names of the columns
+    assert len(answer["rows"]) == 8
+    assert {len(line) for line in (answer["columns"], answer["total"], *answer["rows"])} == {24}
+    monday = dict(zip(answer["columns"], answer["rows"][-1], strict=True))
+    assert (monday["Day"], monday["Checks"], monday["Net sales"]) == ("2026-11-16", "5", "77.05")
+    assert (monday["Cash"], monday["Card"], monday["Money taken"]) == ("21.61", "10.00", "31.61")
+    assert answer["total"][:3] == ["Total", "6", "11"]
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /floor": the_floor,
     "GET /kitchen/pass": the_pass,
@@ -550,6 +604,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}/check": a_check,
     "POST /orders/{order_id}/ops": a_batch,
     "GET /reports/day": the_days_report,
+    "GET /reports/sales": the_sales,
+    "GET /reports/sales/sheet": the_sales_sheet,
     "GET /reports/today": the_day_so_far,
     "GET /settings/food_cost": the_food_cost,
     "PUT /settings/food_cost": the_food_cost,

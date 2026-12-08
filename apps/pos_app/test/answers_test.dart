@@ -28,6 +28,7 @@ import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/prep_list.dart';
+import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/today.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
@@ -49,6 +50,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Order': Order.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
   'PrepList': PrepList.fromJson,
+  'Sales': SalesReport.fromJson,
+  'SalesSheet': SalesSheet.fromJson,
   'Today': TodayReport.fromJson,
 };
 
@@ -69,6 +72,8 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}/check': ['Check'],
   'POST /orders/{order_id}/ops': ['Appended'],
   'GET /reports/day': ['DayReport'],
+  'GET /reports/sales': ['Sales'],
+  'GET /reports/sales/sheet': ['SalesSheet'],
   'GET /reports/today': ['Today'],
   'GET /settings/food_cost': ['FoodCostKept'],
   'PUT /settings/food_cost': ['FoodCostKept'],
@@ -87,6 +92,13 @@ final Map<String, String> unnamed = {
     for (final list in ['open', 'unpaid', 'tax_exempt.checks']) '$day.$list[].day': _alsoEarlier,
   },
   'DayReport.clock.net_per_hour': _alsoTodaysClock,
+  // a span of sales: the two the sales report holds, and the week-ago one of Today
+  for (final span in ['Sales.span', 'Sales.before', 'Today.before']) ...{
+    for (final split in _notOfEverySplit.entries)
+      if (split.key != 'staff')
+        for (final key in split.value) '$span.${split.key}[].$key': _alsoEverySplit,
+    '$span.tax_exempt.checks': _alsoTheDaysExempt,
+  },
   'Floor.seated.*[].size': _alsoWholeParty,
   'Floor.seated.*[].note': _alsoWholeParty,
   'Floor.seated.*[].from': _alsoWholeParty,
@@ -107,7 +119,8 @@ final Map<String, String> unnamed = {
   'Order.seated': _alsoBrief,
 };
 
-/// The splits of a day's sales, each with what `DayRow` asks its rows for and they do not say.
+/// The splits of a day's sales, each with what `DayRow` asks its rows for and they do not say. A span of
+/// sales has them all but the one by who rang a dish in.
 const Map<String, List<String>> _notOfEverySplit = {
   'menus': ['guests', 'hour'],
   'categories': ['guests', 'hour'],
@@ -119,8 +132,13 @@ const Map<String, List<String>> _notOfEverySplit = {
 };
 
 const _alsoEverySplit =
-    'DayRow.fromJson reads a row of every split of the day\'s sales and of the money taken, and each says '
-    'only its own: a menu has no hour and no guests, an hour no name. The model takes a row without them';
+    'DayRow.fromJson reads a row of every split of a day\'s sales or a span\'s and of the money taken, and '
+    'each says only its own: a menu has no hour and no guests, an hour no name. The model takes a row '
+    'without them';
+
+const _alsoTheDaysExempt =
+    'TaxExempts.fromJson reads the checks charged no tax of the day\'s report too, which lists them; a span '
+    'of sales only adds them up, and the model takes it with no list';
 
 const _alsoEarlier =
     'DayCheck.fromJson reads a check left open from an earlier day too, and only that list says which day; '

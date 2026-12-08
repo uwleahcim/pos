@@ -199,7 +199,8 @@ sort.
 
 ### The day's report
 
-The day's report and the day so far declared their answers after that (`pos.api.answers.day`). Each of
+The day's report and the day so far declared their answers after that (`pos.api.answers.day`,
+`pos.api.answers.today`). Each of
 the 4,042 logs went in front of the day's report as every kind of check it tells apart: a table still
 open, one closed with something due, one charged no tax, a bar tab, a phone order, a check voided whole,
 an order rung in for tomorrow, and a table left open from the day before, read in the report of the day
@@ -221,6 +222,22 @@ the splits by who rang a dish in, by hour and by how a payment was taken go by w
 The day so far (`GET /reports/today`) holds this same report as its `day`, and the rest of it is sums.
 It was read with every log of each kind in one hub, as "Everything else that reads an order" describes,
 now against what it declares.
+
+### The sales report
+
+The sales of a span of days and their table for a spreadsheet declared their answers next
+(`pos.api.answers.sales`), and the week-ago span the day so far holds was declared with them. Each of the
+4,042 logs went in front of both as the same eight kinds of check, each beside a check of that kind that
+holds nothing odd, in the sales of the two days from the one that was running: 32,336 readings. None fell
+over, and none was answered other than declared. A span says nothing of a check by its table, its number
+or its customer, and what it says of who rang a dish in and how a payment was taken goes by what the
+replay read.
+
+One thing was put right all the same. The sales by server took whose check it is in words whatever the
+log held (`str`), so a check whose server an old log holds as `true`, a number, a list or a thing was a
+row of its own called as that is written: 30 of the logs, 20 for the server's id and 10 for the name. The
+sales now read a server only where the log holds words, as the day's report does, and such a check is
+with the checks that name nobody.
 
 ## Changing what a kind carries
 
@@ -278,8 +295,8 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
 - **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead,
-  the prep list and the day's report are fitted.** The other reports and the drivers' runs build their own
-  answers from the same order. None of them fell over such a log in the reads above, but one may still
+  the prep list, the day's report and the sales report are fitted.** The other reports and the drivers'
+  runs build their own answers from the same order. None of them fell over such a log in the reads above, but one may still
   pass on a value of another kind: their answers are not declared yet, so nothing reads them against
   anything. (The paper tickets read an order number with the test the kitchen's screens used, which takes
   `true` for a number: `pos.printing.service`. Several reports pass the number on as the log holds it.)
