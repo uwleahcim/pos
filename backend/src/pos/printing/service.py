@@ -674,8 +674,8 @@ def _ticket_lines(
                     label=str(k.get("label") or line.item),
                     modifiers=tuple(text for i, text in enumerate(labels) if i in read),
                     depths=tuple(depth for i, depth in enumerate(depths) if i in read),
-                    # the dish's own note (a slot dish's, from its choice) and the order line's, under every line
-                    note=" · ".join(n for n in (k.get("note"), line.note) if n),
+                    # the dish's own note (from its choice) and the order line's, in words whatever an old log holds
+                    note=" · ".join(str(n) for n in (k.get("note"), line.note) if n),
                     seat=line.seat if seats else None,
                     void=void,
                     changed=not void and line.modified_after_fire,

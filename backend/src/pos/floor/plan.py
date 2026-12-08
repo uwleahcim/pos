@@ -356,12 +356,15 @@ def table_status(
         active = [line for line in state.lines.values() if line.active]
         fired = {line.course or "" for line in active if line.fired_at is not None}
         held = sorted({line.course or "" for line in active if line.fired_at is None})
+        # how many, and whose table: a log from before the door may hold anything there, and the map
+        # says only a number and words (docs/operations.md, "A log from before the door")
+        guests, server, server_id = (state.fields.get(name) for name in ("guests", "server", "server_id"))
         out.setdefault(str(table), []).append(
             {
                 "order_id": state.order_id,
-                "guests": state.fields.get("guests"),
-                "server": state.fields.get("server"),
-                "server_id": state.fields.get("server_id"),
+                "guests": guests if type(guests) is int else None,
+                "server": server if isinstance(server, str) else None,
+                "server_id": server_id if isinstance(server_id, str) else None,
                 "opened_ms": state.first.wall_ms if state.first else None,
                 "items": sum(line.qty for line in active),
                 "fired": sorted(fired),
