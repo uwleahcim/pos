@@ -1,15 +1,16 @@
 """`GET /reports/today`: the day that is running beside the same weekday a week ago (`pos.api.today`).
 
-Its `day` is the day's report (`day.py`) and its `before` a span of the sales report (`sales.py`), each
-with what this call adds. Every amount is `Money`.
+Its `day` is the day's report (`day.py`), its `before` a span of the sales report (`sales.py`) and its
+`food_cost` Dishes sold's own figures (`dishes.py`), each with what this call adds. Every amount is `Money`.
 """
 
 from __future__ import annotations
 
-from typing import Any, NotRequired, TypedDict
+from typing import NotRequired, TypedDict
 
 from . import Money
 from .day import DayClock, DayFigures
+from .dishes import WeekFoodCost
 from .sales import SalesSpan
 
 
@@ -47,9 +48,9 @@ class Today(TypedDict):
     now_ms: int
     day: TodaysReport
     before: SalesSpan  # the same weekday a week earlier, the whole of it, as `GET /reports/sales` answers a span
-    # The week's food cost, as Dishes sold reckons it. It is that report's own and is declared with it:
-    # until then, anything.
-    food_cost: NotRequired[dict[str, Any]]  # only where the location aims for a food cost
+    # the food cost of the seven whole days before today, as Dishes sold reckons it: only where the location
+    # or a category of it aims for one and something sold in those days has a cost
+    food_cost: NotRequired[WeekFoodCost]
     per_check: Money | None  # today's net sales for each check; null before the first
     hours: list[HourBeside]  # in the order a night runs
     open: OpenNow

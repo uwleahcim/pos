@@ -12,6 +12,8 @@
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/check": "Check",
   "GET /reports/day": "DayReport",
+  "GET /reports/dishes": "DishesSold",
+  "GET /reports/dishes/weeks": "FoodCostWeeks",
   "GET /reports/sales": "Sales",
   "GET /reports/sales/sheet": "SalesSheet",
   "GET /reports/today": "Today",
@@ -1764,6 +1766,46 @@
    ],
    "type": "object"
   },
+  "DishesSold": {
+   "properties": {
+    "aim_percent": {
+     "type": "integer"
+    },
+    "before": {
+     "$ref": "#/components/schemas/SoldSpan"
+    },
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/SoldCategory"
+     },
+     "type": "array"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/SoldDish"
+     },
+     "type": "array"
+    },
+    "max_days": {
+     "type": "integer"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "span": {
+     "$ref": "#/components/schemas/SoldSpan"
+    }
+   },
+   "required": [
+    "span",
+    "before",
+    "dishes",
+    "categories",
+    "max_days",
+    "now_ms"
+   ],
+   "type": "object"
+  },
   "EarlierCheck": {
    "properties": {
     "customer_name": {
@@ -2252,6 +2294,92 @@
     "aim_percent",
     "categories",
     "dishes"
+   ],
+   "type": "object"
+  },
+  "FoodCostWeek": {
+   "properties": {
+    "aim_percent": {
+     "type": "integer"
+    },
+    "before": {
+     "$ref": "#/components/schemas/SoldSpan"
+    },
+    "categories": {
+     "items": {
+      "$ref": "#/components/schemas/SoldCategory"
+     },
+     "type": "array"
+    },
+    "dishes": {
+     "items": {
+      "$ref": "#/components/schemas/SoldDish"
+     },
+     "type": "array"
+    },
+    "span": {
+     "$ref": "#/components/schemas/SoldSpan"
+    }
+   },
+   "required": [
+    "span",
+    "before",
+    "categories"
+   ],
+   "type": "object"
+  },
+  "FoodCostWeeks": {
+   "properties": {
+    "dish": {
+     "type": "string"
+    },
+    "now_ms": {
+     "type": "integer"
+    },
+    "sizes": {
+     "items": {
+      "$ref": "#/components/schemas/SizeTold"
+     },
+     "type": "array"
+    },
+    "weeks": {
+     "items": {
+      "$ref": "#/components/schemas/FoodCostWeek"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "weeks",
+    "now_ms"
+   ],
+   "type": "object"
+  },
+  "HeldWhole": {
+   "properties": {
+    "aim_percent": {
+     "type": "integer"
+    },
+    "over_by": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "over_from": {
+     "items": {
+      "$ref": "#/components/schemas/OverDish"
+     },
+     "type": "array"
+    },
+    "over_more": {
+     "type": "integer"
+    },
+    "place": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "aim_percent",
+    "place"
    ],
    "type": "object"
   },
@@ -4121,6 +4249,59 @@
    ],
    "type": "object"
   },
+  "OverCategory": {
+   "properties": {
+    "aim_percent": {
+     "type": "integer"
+    },
+    "before_cost_percent": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost_percent": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "over_by": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "menu",
+    "code",
+    "name",
+    "over_by"
+   ],
+   "type": "object"
+  },
+  "OverDish": {
+   "properties": {
+    "item": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "over_by": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "item",
+    "name",
+    "over_by"
+   ],
+   "type": "object"
+  },
   "Pace": {
    "properties": {
     "before": {
@@ -5726,6 +5907,612 @@
    ],
    "type": "object"
   },
+  "SizeTold": {
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "variant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "variant",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SoldCategory": {
+   "properties": {
+    "aim_above": {
+     "type": "integer"
+    },
+    "aim_own": {
+     "type": "integer"
+    },
+    "aim_percent": {
+     "type": "integer"
+    },
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "apart": {
+     "type": "integer"
+    },
+    "before_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "before_costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_costed_count": {
+     "type": "integer"
+    },
+    "before_count": {
+     "type": "integer"
+    },
+    "before_left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "dishes": {
+     "type": "integer"
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "left_each_from": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "menu_name": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "often_from": {
+     "type": "integer"
+    },
+    "rest": {
+     "$ref": "#/components/schemas/SoldRest"
+    },
+    "whole": {
+     "$ref": "#/components/schemas/HeldWhole"
+    }
+   },
+   "required": [
+    "count",
+    "amount",
+    "before_count",
+    "before_amount",
+    "menu",
+    "menu_name",
+    "code",
+    "name",
+    "dishes"
+   ],
+   "type": "object"
+  },
+  "SoldDish": {
+   "properties": {
+    "advice": {
+     "enum": [
+      "keep",
+      "raise_price",
+      "promote",
+      "rethink"
+     ],
+     "type": "string"
+    },
+    "advice_why": {
+     "enum": [
+      "typed",
+      "no_price",
+      "no_cost",
+      "nothing_beside"
+     ],
+     "type": "string"
+    },
+    "aim_each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "aim_own": {
+     "type": "integer"
+    },
+    "aim_percent": {
+     "type": "integer"
+    },
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "before_costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_costed_count": {
+     "type": "integer"
+    },
+    "before_count": {
+     "type": "integer"
+    },
+    "before_left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "category": {
+     "type": "string"
+    },
+    "category_name": {
+     "type": "string"
+    },
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "item": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "left_each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "menu_name": {
+     "type": "string"
+    },
+    "much": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "often": {
+     "type": "boolean"
+    },
+    "on_menu": {
+     "type": "boolean"
+    },
+    "options": {
+     "items": {
+      "$ref": "#/components/schemas/SoldOption"
+     },
+     "type": "array"
+    },
+    "over_aim": {
+     "const": true,
+     "type": "boolean"
+    },
+    "sizes": {
+     "items": {
+      "$ref": "#/components/schemas/SoldSize"
+     },
+     "type": "array"
+    },
+    "sold_each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "typed": {
+     "items": {
+      "$ref": "#/components/schemas/SoldTyped"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "count",
+    "amount",
+    "before_count",
+    "before_amount",
+    "item",
+    "name",
+    "menu",
+    "menu_name",
+    "category",
+    "category_name",
+    "on_menu",
+    "sizes",
+    "typed",
+    "options"
+   ],
+   "type": "object"
+  },
+  "SoldOption": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "group": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "amount",
+    "before_count",
+    "before_amount",
+    "group",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SoldRest": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "before_costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_costed_count": {
+     "type": "integer"
+    },
+    "before_count": {
+     "type": "integer"
+    },
+    "before_left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "amount",
+    "before_count",
+    "before_amount"
+   ],
+   "type": "object"
+  },
+  "SoldSize": {
+   "properties": {
+    "aim_each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "aim_percent": {
+     "type": "integer"
+    },
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "before_costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "before_costed_count": {
+     "type": "integer"
+    },
+    "before_count": {
+     "type": "integer"
+    },
+    "before_left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "over_aim": {
+     "const": true,
+     "type": "boolean"
+    },
+    "sold_each": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "variant": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "count",
+    "amount",
+    "before_count",
+    "before_amount",
+    "name"
+   ],
+   "type": "object"
+  },
+  "SoldSpan": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costed_amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "costed_count": {
+     "type": "integer"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "first": {
+     "type": "string"
+    },
+    "last": {
+     "type": "string"
+    },
+    "left": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "since_ms": {
+     "type": "integer"
+    },
+    "until_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "since_ms",
+    "until_ms",
+    "running",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
+  "SoldTyped": {
+   "properties": {
+    "amount": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "count",
+    "amount"
+   ],
+   "type": "object"
+  },
   "TableCheck": {
    "properties": {
     "fired": {
@@ -6057,8 +6844,7 @@
      "$ref": "#/components/schemas/TodaysReport"
     },
     "food_cost": {
-     "additionalProperties": true,
-     "type": "object"
+     "$ref": "#/components/schemas/WeekFoodCost"
     },
     "hours": {
      "items": {
@@ -6300,6 +7086,56 @@
    "required": [
     "tables",
     "minutes"
+   ],
+   "type": "object"
+  },
+  "WeekFoodCost": {
+   "properties": {
+    "aim_percent": {
+     "type": "integer"
+    },
+    "before_cost_percent": {
+     "type": "string"
+    },
+    "cost_percent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "first": {
+     "type": "string"
+    },
+    "held": {
+     "type": "integer"
+    },
+    "last": {
+     "type": "string"
+    },
+    "over": {
+     "items": {
+      "$ref": "#/components/schemas/OverCategory"
+     },
+     "type": "array"
+    },
+    "over_count": {
+     "type": "integer"
+    },
+    "over_more": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "first",
+    "last",
+    "cost_percent",
+    "held",
+    "over_count",
+    "over"
    ],
    "type": "object"
   }

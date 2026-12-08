@@ -239,6 +239,27 @@ row of its own called as that is written: 30 of the logs, 20 for the server's id
 sales now read a server only where the log holds words, as the day's report does, and such a check is
 with the checks that name nobody.
 
+### Dishes sold
+
+Dishes sold and the food cost week after week declared their answers after that
+(`pos.api.answers.dishes`), and the week's food cost the day so far holds was declared with them. Each of
+the 4,042 logs went in front of them as the same eight kinds of check, each with a dish of the menu rung
+in on it (a quart of General Tso's chicken with two choices, priced by the menu and costing 9.00 to make)
+and beside a check of that kind that holds nothing odd. A food cost was aimed for by the location and
+another by the dish's category. Each was read three ways: as Dishes sold for the two days from the one
+that was running, as the week's food cost taken from that, and as eight weeks of the food cost asked for
+the dish. That is 32,336 readings. None fell over, none was answered other than declared, and nothing was
+changed. The week's food cost was said in 28,294 of them: in all but those of a check voided whole, where
+nothing sold was left to hold to a number.
+
+Dishes sold says nothing of a check by its table, its number, its customer or its server. A dish is
+counted from the check as `check_for` reckons it, and the sales put its name, its size and its choices in
+words before any report reads them (`pos.orders.sales.sale_of`).
+
+`test_old_logs.py` holds a part of this: each log once, as a table's open check with the dish on it, read
+as Dishes sold, as the week's food cost and as one week of the dish. All eight kinds of check with eight
+weeks each took two and a half minutes, and are not in the suite.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -295,11 +316,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
 - **Only the order's answer, its check, the floor, the kitchen's two screens, the list of orders ahead,
-  the prep list, the day's report and the sales report are fitted.** The other reports and the drivers'
-  runs build their own answers from the same order. None of them fell over such a log in the reads above, but one may still
-  pass on a value of another kind: their answers are not declared yet, so nothing reads them against
-  anything. (The paper tickets read an order number with the test the kitchen's screens used, which takes
-  `true` for a number: `pos.printing.service`. Several reports pass the number on as the log holds it.)
+  the prep list, the day's report, the sales report and Dishes sold are fitted.** The other reports and
+  the drivers' runs build their own answers from the same order. None of them fell over such a log in the
+  reads above, but one may still pass on a value of another kind: their answers are not declared yet, so
+  nothing reads them against anything. (The paper tickets read an order number with the test the
+  kitchen's screens used, which takes `true` for a number: `pos.printing.service`. Several reports pass
+  the number on as the log holds it.)
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

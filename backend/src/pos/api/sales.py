@@ -39,8 +39,9 @@ Reading any of them changes nothing and nothing is written down: all are reckone
 check comes to is remembered in memory while its log stays as it was (`pos.orders.sales.SaleMemo`), so the
 first reading of a long span takes a few seconds and the next ones do not, whichever of them is read.
 
-What the sales and their sheet answer is written down in `pos.api.answers.sales`, and every test that reads
-one holds it to that (docs/answers.md). The dishes sold and the suggestions say nothing of theirs yet.
+What the sales and their sheet answer is written down in `pos.api.answers.sales`, what the dishes sold and
+the food cost week after week answer in `pos.api.answers.dishes`, and every test that reads one holds it to
+that (docs/answers.md). The suggestions say nothing of theirs yet.
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ from ..orders.suggested import suggestions_report
 from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
 from .answers import gives
+from .answers.dishes import DishesSold, FoodCostWeeks
 from .answers.sales import Sales, SalesSheet
 from .auth import holder
 
@@ -186,7 +188,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         sheet = day_sheet(sold_in(span, span), *span, defs=hub.menu.defs, now_ms=now_ms)
         return {**sheet, "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/dishes", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/dishes", dependencies=[Depends(holder("reports"))], responses=gives(DishesSold))
     def read_dishes(
         first: str | None = Query(None, alias="from", pattern=DAY, description="the first day of service"),
         last: str | None = Query(None, alias="to", pattern=DAY, description="the last day of service"),
@@ -212,7 +214,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
-    @app.get("/reports/dishes/weeks", dependencies=[Depends(holder("reports"))])
+    @app.get("/reports/dishes/weeks", dependencies=[Depends(holder("reports"))], responses=gives(FoodCostWeeks))
     def read_dish_weeks(
         dish: str | None = Query(None, min_length=1, max_length=120, description="one dish of the menu, by its code"),
     ) -> dict[str, Any]:

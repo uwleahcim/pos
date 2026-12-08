@@ -113,8 +113,6 @@ POST /push/test
 GET /reports/adjustments
 GET /reports/contests/{contest_id}
 POST /reports/day/print
-GET /reports/dishes
-GET /reports/dishes/weeks
 GET /reports/guests
 GET /reports/guests/payers
 GET /reports/guests/payers/{order_id}
