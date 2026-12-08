@@ -28,6 +28,7 @@ from ..phones.recordings import PbxError, Recordings
 from ..sync.oplog import OpStore
 from .answers import gives
 from .answers.customers import OrderCalls
+from .answers.phones import RecordingsStanding
 from .auth import holder
 
 if TYPE_CHECKING:
@@ -94,7 +95,7 @@ def add_calls(app: FastAPI) -> None:
         log.info("%s (%s) listened to call %s on order %s", grant.name, grant.staff_id, call_id, order_id)
         return Response(content=data, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
-    @app.get("/phones/recordings")
+    @app.get("/phones/recordings", responses=gives(RecordingsStanding))
     def read_recordings_status() -> dict[str, Any]:
         """How the hub stands with the PBX's call recordings."""
         recordings = hub.recordings

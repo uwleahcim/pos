@@ -21,6 +21,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/address_list.dart';
+import 'package:pos_app/allergies.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/bag.dart';
 import 'package:pos_app/calls.dart';
@@ -47,12 +48,14 @@ import 'package:pos_app/menu.dart';
 import 'package:pos_app/menu_admin.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
+import 'package:pos_app/phone.dart';
 import 'package:pos_app/phone_list.dart';
 import 'package:pos_app/points.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/prep_list.dart';
 import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/printers.dart';
+import 'package:pos_app/reservations.dart';
 import 'package:pos_app/restaurant.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/runs.dart';
@@ -60,14 +63,17 @@ import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/seated.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
+import 'package:pos_app/shift_notes.dart';
 import 'package:pos_app/shipday.dart';
 import 'package:pos_app/staff_list.dart';
 import 'package:pos_app/suggestions_report.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:pos_app/text_files.dart';
+import 'package:pos_app/texts.dart';
 import 'package:pos_app/timeclock.dart';
 import 'package:pos_app/today.dart';
 import 'package:pos_app/voids.dart';
+import 'package:pos_app/waitlist.dart';
 import 'package:pos_app/waste.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
@@ -79,20 +85,32 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'AddressListKept': AddressListSetting.fromJson,
   'AddressListTried': AddressListTry.fromJson,
   'Adjustments': AdjustmentsReport.fromJson,
+  'AllergenNamed': Allergen.fromJson,
+  'AnsweredCall': _answeredCall,
   'Appended': AppendResult.fromJson,
   'BagKept': BagQuestion.fromJson,
   'BillKept': BillSettings.fromJson,
+  'BookingChanged': Book.fromJson,
+  'CallStanding': CallOnHub.fromJson,
+  'CallerBooking': Booking.fromJson,
   'Check': Check.fromJson,
+  'ClockReport': ClockReport.fromJson,
+  'ClockShift': ClockShift.fromJson,
+  'ClockStanding': ClockStand.fromJson,
   'ContestBoard': Contest.fromJson,
   'ContestsKept': ContestList.fromJson,
   'CoursingKept': Coursing.fromJson,
   'CustomerCard': CustomerCard.fromJson,
+  'CustomerText': TextMessage.fromJson,
+  'DayBook': Book.fromJson,
   'DayReport': DayReport.fromJson,
   'DeliveryFeeKept': DeliveryFees.fromJson,
   'DeskPhonesKept': DeskPhoneLinks.fromJson,
   'Dish': ItemDetail.fromJson,
+  'DishOnMenu': ItemDetail.fromJson,
   'DishesSold': DishesReport.fromJson,
   'DriveLookupsKept': DriveLookups.fromJson,
+  'EightySixed': BoardRow.fromJson,
   'FaceSample': EnrollStep.fromJson,
   'FaceSeen': _faceSeen,
   'FacesNow': FaceStatus.fromJson,
@@ -115,19 +133,27 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'KitchenTimes': KitchenTimes.fromJson,
   'ListedOrder': Order.fromJson,
   'LiveDriveKept': LiveDrive.fromJson,
+  'LogEntry': LogEntry.fromJson,
+  'Logbook': Logbook.fromJson,
   'MenuRead': MenuCatalog.fromJson,
   'MyContests': MyContests.fromJson,
+  'Note': ShiftNote.fromJson,
+  'NotesBoard': NotesBoard.fromJson,
+  'NotesUp': MyNotes.fromJson,
   'NumbersMatched': PhoneMatches.fromJson,
   'OnlineAccountAdded': HubKeys.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
   'OrderCalls': OrderCalls.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
+  'PartyChanged': Waitlist.fromJson,
+  'PbxExtension': PbxExtension.fromJson,
   'PointsByHand': HandChanges.fromJson,
   'PointsKept': PointsRules.fromJson,
   'PowersKept': Powers.fromJson,
   'PrepList': PrepList.fromJson,
   'PresenceKept': HandsFree.fromJson,
+  'Priced': Priced.fromJson,
   'PrintLayoutsKept': PrintLayoutsSettings.fromJson,
   'PrintersKept': PrinterSettings.fromJson,
   'QuotesKept': Quotes.fromJson,
@@ -156,14 +182,23 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'SuggestionsTaken': SuggestionsReport.fromJson,
   'TableTimers': TableTimers.fromJson,
   'TagsOffered': TagBox.fromJson,
+  'TextCard': TextCard.fromJson,
+  'TextLink': LinkPreview.fromJson,
   'TextPreviewsKept': TextPreviews.fromJson,
+  'TextThreads': TextInbox.fromJson,
   'TextTried': HubKeys.fromJson,
+  'TextsUnread': TextsUnread.fromJson,
   'TextsWayTried': HubKeys.fromJson,
+  'TextsWith': TextPage.fromJson,
   'TicketSkipsKept': TicketSkips.fromJson,
   'TicketsKept': TicketWords.fromJson,
   'TimeClockKept': ClockSetting.fromJson,
   'Today': TodayReport.fromJson,
+  'Tonight': Waitlist.fromJson,
   'VoidsKept': VoidRules.fromJson,
+  'WaitSuggestions': WaitSuggestions.fromJson,
+  'WasteDay': WasteDay.fromJson,
+  'WasteEntry': WasteEntry.fromJson,
   'WasteReasonsKept': WasteReasons.fromJson,
   'WasteReport': WasteReport.fromJson,
   'WayInTried': HubKeys.fromJson,
@@ -188,6 +223,9 @@ void _faceSeen(Map<String, dynamic> json) {
   final signedIn = FaceFrame.fromJson(json).signedIn;
   if (signedIn != null) _signedIn(signedIn);
 }
+
+/// A call picked up on a desk phone, read against this device's clock as the screen that pops it does.
+void _answeredCall(Map<String, dynamic> json) => DeskPhoneCall.fromJson(json, now: DateTime(2026, 11, 16, 18));
 
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
 /// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
@@ -239,9 +277,25 @@ const Map<String, List<String>> reads = {
   'POST /hub/texts/way/try': ['TextsWayTried'],
   'GET /kitchen/pass': ['KitchenPass'],
   'GET /kitchen/screen': ['KitchenScreen'],
+  'GET /logbook': ['Logbook'],
+  'POST /logbook': ['LogEntry'],
+  'POST /logbook/{entry_id}/strike': ['LogEntry'],
   'GET /menu': ['OpenMenu'],
+  'GET /menu/86': ['EightySixed'], // each row of the board
+  'POST /menu/86': [], // only whether the hub took it: the board is read again
+  'GET /menu/allergens': ['AllergenNamed'], // each allergen of the list
+  'GET /menu/items': ['DishOnMenu'], // each dish, kept for when no hub answers
   'GET /menu/items/{item_id}': ['Dish'],
+  'POST /menu/price': ['Priced'],
+  'GET /menu/revision': [], // read where it is asked: the revision
+  'GET /menu/search': [], // the app never asks: it searches the menu it holds
   'GET /messages': [], // the app never asks: a manager reads them from the terminal
+  'GET /notes': ['NotesUp'],
+  'POST /notes': ['Note'],
+  'GET /notes/board': ['NotesBoard'],
+  'POST /notes/seen': ['NotesUp'],
+  'DELETE /notes/{note_id}': [], // only whether the hub took it
+  'PUT /notes/{note_id}': ['Note'],
   'GET /ops': [], // the app never asks: for a person looking into a fault
   'GET /orders': ['ListedOrder'], // the app asks for the brief list
   'GET /orders/ahead': ['OrdersAhead'],
@@ -257,6 +311,11 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}/points': ['Spendable'],
   'GET /orders/{order_id}/seated': ['Seated'],
   'GET /orders/{order_id}/tags': [], // read where it is asked: the tags, and no more
+  'GET /phones/answered': ['AnsweredCall'], // each call; the rest is read where it is asked
+  'GET /phones/calls/{call_id}': ['CallStanding'],
+  'GET /phones/extensions': ['PbxExtension'], // each extension of the list
+  'GET /phones/recordings': [], // the app never asks: a person reads it at the hub's own terminal
+  'GET /phones/status': [], // read where it is asked: the link, as the page of the location shows it
   'PUT /push/devices': [], // read where it is asked: whether the hub can push, and where Apple took the token
   'DELETE /push/devices/{token}': [], // only whether the hub took it
   'GET /push/status': [], // read where it is asked: the relay, as the page of keys shows it
@@ -281,6 +340,14 @@ const Map<String, List<String>> reads = {
   'GET /reports/suggestions': ['SuggestionsTaken'],
   'GET /reports/today': ['Today'],
   'GET /reports/waste': ['WasteReport'],
+  'GET /reservations': ['DayBook'],
+  'POST /reservations': ['BookingChanged'],
+  'GET /reservations/caller': ['CallerBooking'], // each table the number booked
+  'PUT /reservations/{booking_id}': ['BookingChanged'],
+  'POST /reservations/{booking_id}/arrived': ['BookingChanged'],
+  'POST /reservations/{booking_id}/back': ['BookingChanged'],
+  'POST /reservations/{booking_id}/cancel': ['BookingChanged'],
+  'POST /reservations/{booking_id}/seat': ['BookingChanged'],
   'GET /screens': ['ScreensNow'],
   'POST /screens/enroll': [], // read where it is asked: the key, and the hub's certificate
   'GET /screens/me': ['ScreenStanding'],
@@ -369,17 +436,45 @@ const Map<String, List<String>> reads = {
   'GET /staff': ['Roster'],
   'GET /staff/{staff_id}/preferences': [], // the app never asks: they come with a sign-in
   'PUT /staff/{staff_id}/preferences': [], // only whether the hub took it
+  'GET /texts': ['TextThreads'],
+  'GET /texts/card/{text_id}/{n}': ['TextCard'],
+  'GET /texts/link/{text_id}/{n}': ['TextLink'],
+  'GET /texts/unread': ['TextsUnread'],
+  'GET /texts/with/{number}': ['TextsWith'],
+  'POST /texts/with/{number}': ['CustomerText'],
+  'POST /texts/with/{number}/read': [], // only whether the hub took it
+  'POST /timeclock/punch': ['ClockStanding'],
+  'GET /timeclock/report': ['ClockReport'],
+  'POST /timeclock/shifts': ['ClockShift'],
+  'DELETE /timeclock/shifts/{shift_id}': ['ClockShift'],
+  'PUT /timeclock/shifts/{shift_id}': ['ClockShift'],
+  'GET /waitlist': ['Tonight'],
+  'POST /waitlist': ['PartyChanged'],
+  'GET /waitlist/suggest': ['WaitSuggestions'],
+  'PUT /waitlist/{party_id}': ['PartyChanged'],
+  'POST /waitlist/{party_id}/back': ['PartyChanged'],
+  'POST /waitlist/{party_id}/called': ['PartyChanged'],
+  'POST /waitlist/{party_id}/left': ['PartyChanged'],
+  'POST /waitlist/{party_id}/seat': ['PartyChanged'],
+  'GET /waste': ['WasteDay'],
+  'POST /waste': ['WasteEntry'],
+  'POST /waste/{entry_id}/strike': ['WasteEntry'],
 };
 
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
 /// a decision, not a way to get the test to pass; a line the app no longer asks for fails too.
 final Map<String, String> unnamed = {
   for (final by in ['by_reason', 'by_staff', 'by_approver']) 'Adjustments.$by[].count': _alsoCounted,
+  for (final key in ['clash', 'back_due', 'first_due']) 'CallerBooking.$key': _alsoInTheBook,
   'Check.tax_table.rates[].amount': _alsoTaxLine,
+  // a shift wherever an answer holds one without its log
+  for (final shift in ['ClockShift', 'ClockReport.on_now[]', 'ClockStanding.shift', 'ClockStanding.unended'])
+    '$shift.log': _alsoWithItsLog,
   'ContestBoard.me': _alsoOwnScreen,
   'ContestBoard.takes_part': _alsoOwnScreen,
   for (final key in ['me', 'takes_part', 'of', 'front', 'standings', 'total', 'others'])
     'ContestsKept.contests[].$key': _alsoStanding,
+  'DayBook.booking': _alsoTheChange,
   // the day's report, alone and as Today holds the day that is running
   for (final day in ['DayReport', 'Today.day']) ...{
     for (final split in _notOfEverySplit.entries)
@@ -429,6 +524,9 @@ final Map<String, String> unnamed = {
   'ListedOrder.lines.*.kitchen': _alsoWhole,
   'MyContests.contests[].total': _alsoWholeBoard,
   'MyContests.contests[].others': _alsoWholeBoard,
+  // a note: as it was written, as one person is shown it, and up on the manager's board or come down
+  for (final note in _notOfEveryNote.entries)
+    for (final key in note.value) '${note.key}.$key': _alsoEveryNote,
   'Order.opened_ms': _alsoBrief,
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
@@ -454,6 +552,7 @@ final Map<String, String> unnamed = {
   'ShipdayDone.check': _alsoReadied,
   'Spendable.rewards.had[].short': _alsoToTrade,
   'StaffListNow.added': _alsoWhoWasAdded,
+  'Tonight.party': _alsoTheChange,
   'WasteReport.days[].typed': _alsoWastedDish,
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
@@ -507,6 +606,30 @@ const _alsoThisScreen =
 
 const _alsoWhoWasAdded =
     'StaffList.fromJson reads the staff after every change; only adding somebody says who was added';
+
+const _alsoInTheBook =
+    'Booking.fromJson reads a reservation of a day\'s book, which says what it clashes with and the bonus '
+    'that is due its number, and a table a caller booked, which says neither';
+
+const _alsoWithItsLog =
+    'ClockShift.fromJson reads a shift of the report, which comes with its log, and a shift wherever else '
+    'the hub answers one, which comes without';
+
+const _alsoTheChange =
+    'Book.fromJson and Waitlist.fromJson read the book and the list as they are read and as a change '
+    'answers them; only a change says which reservation or party it was made to';
+
+const Map<String, List<String>> _notOfEveryNote = {
+  'Note': ['seen', 'waiting', 'ended_ms', 'removed_by', 'seen_count'],
+  'NotesUp.notes[]': ['waiting', 'ended_ms', 'removed_by', 'seen_count'],
+  'NotesBoard.notes[]': ['ended_ms', 'removed_by', 'seen_count'],
+  'NotesBoard.earlier[]': ['seen', 'waiting'],
+};
+
+const _alsoEveryNote =
+    'ShiftNote.fromJson reads a note as it was written, as one person is shown it (whether they saw it), '
+    'up on the manager\'s board (who saw it and who has not) and come down from it (when, by whom, and '
+    'how many saw it)';
 
 const _alsoOwnScreen =
     'Contest.fromJson reads a contest as a person\'s own screen has it too, which says where they stand '

@@ -21,7 +21,9 @@ the card and a guest's visits with each log alone, since a hub of thousands show
 Two settings say something of the orders, the floor editor's plan (the tables in use) and the layouts'
 page (the checks a layout can be tried on): both are among the reads through every order, and each has a
 test of its own. And the page Keys and connections names the last text that failed by its order's number,
-which has a test of its own too.
+which has a test of its own too. The host's book and the waitlist read no order themselves, but the bonus
+they say is due a party's number is counted off every order the number is on: they are read with every log
+carrying a party's number.
 """
 
 from __future__ import annotations
@@ -72,9 +74,11 @@ from pos.printing.prep import prep_list
 from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
 from pos.printing.took import kitchen_of, kitchen_times
+from pos.reservations import Reservations
 from pos.sync.hlc import HLC
 from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
 from pos.tax import massachusetts
+from pos.waitlist import Waitlist
 
 from .. import test_floor_plan as floor_plan
 from .. import test_texts as texts
@@ -506,6 +510,36 @@ def test_no_reader_of_orders_falls_over_what_a_log_holds(kind: str):
         for path in OWN:
             fell = falls(c, path.replace("{o}", ops[0].order_id), head)
             assert fell is None, f"GET {path} of a log with {case}: {fell}"
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("kind", sorted(KINDS))
+def test_the_bonus_in_the_hosts_book_is_counted_off_whatever_the_number_s_orders_hold(kind: str):
+    """The host's book and the waitlist say the bonus that is due a party's number where the screen asks
+    (`?bonus=true`, docs/points.md), and that is counted off every order the number is on. Every log of
+    one kind in one hub, each as a table's check and as a delivery, which carries the number: the book, the
+    list and the tables the number booked are answered, and as their routes declare."""
+    log = OpStore(physical=lambda: NOW)
+    for _, ops in of_kind(kind):
+        log.append(ops)
+        log.append(to_go(ops))
+    c = client(store=log)
+    head = office(c)
+    c.app.state.reservations = Reservations(now_ms=lambda: NOW)
+    c.app.state.waitlist = Waitlist(now_ms=lambda: NOW)
+    rules = {"per_dollar": "1", "back": 50, "first_visit": 30}
+    assert c.put("/settings/points", json=rules, headers=head).status_code == 200
+    ana = {"staff_id": "s1", "name": "Ana", "size": 2, "phone": TO_GO["phone"]}
+    today = localtime.service_day_of(NOW).isoformat()
+    booked = c.post("/reservations", json={**ana, "day": today, "time": "23:30"}, params={"bonus": "true"})
+    waiting = c.post("/waitlist", json=ana, params={"bonus": "true"})
+    assert (booked.status_code, waiting.status_code) == (200, 200), (booked.text, waiting.text)
+    for path in ("/reservations?bonus=true", "/waitlist?bonus=true", "/reservations/caller?phone=7815551234"):
+        fell = falls(c, path, head)
+        assert fell is None, f"GET {path} fell over a log that holds something odd: {fell}"
+    table, party = booked.json()["booking"], waiting.json()["party"]
+    # every order of hers is of today, so she is not back and has been here on no earlier day: a first visit
+    assert (table["back_due"], table["first_due"]) == (party["back_due"], party["first_due"]) == (0, 30)
 
 
 @pytest.mark.any_operation

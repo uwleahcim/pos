@@ -81,6 +81,8 @@ day with no number. A dish marked **Sold out** by hand does not clear by itself.
 - `POST /menu/86` takes `remaining` (1 to 999) with `status: available` for a variant; `available` without
   it takes the count off; `sold_out` drops it. 422 `bad_count` for a count on an option or with `sold_out`.
 - `GET /menu/86` lists what is sold out and every counted dish: `status`, `left`, `total`, `until`, `by`.
+  The board is written down as a type (`backend/src/pos/api/answers/menu.py`: `EightySixBoard`), which
+  both calls answer, and every test that reads it holds it to that (`answers.md`).
 - Every variant in `GET /menu` and `GET /menu/items/{id}` carries `left` (null when not counted). The app
   takes the key's presence to mean the hub keeps counts, and offers no number box otherwise.
 - The count is two columns on `availability_state` (`remaining`, `total`); a counted row keeps `status`

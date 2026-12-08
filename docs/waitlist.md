@@ -224,6 +224,8 @@ it as any check opened by mistake.
 
 ## For developers
 
+- What the calls answer is written down as types (`backend/src/pos/api/answers/host.py`: `Tonight`,
+  `PartyChanged`, `WaitSuggestions`), and every test that reads one holds it to them (`answers.md`).
 - Hub: `backend/src/pos/waitlist.py` (`Waitlist`, `Party`, `WaitStore`, `PgWaitStore` with the table
   `waitlist_party`; the rules, the limits and `tonight()`), `backend/src/pos/api/waitlist.py`
   (`GET /waitlist`, `POST /waitlist`, `PUT /waitlist/{id}`, `POST /waitlist/{id}/called`, `/seat`, `/left`,

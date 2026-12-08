@@ -49,6 +49,8 @@ from ..floor import plan_of
 from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
+from .answers import gives
+from .answers.host import PartyChanged, Tonight, WaitSuggestions
 from .auth import Signing, acting
 from .guests import note_guest, with_dues
 
@@ -135,19 +137,19 @@ def add_waitlist(app: FastAPI) -> None:
         told = tagged({**waitlist().tonight(), "party": party.as_json()})
         return due(told) if bonus else told
 
-    @app.get("/waitlist")
+    @app.get("/waitlist", responses=gives(Tonight))
     def read_waitlist(bonus: bool = False) -> dict[str, Any]:
         """Tonight's waitlist: who is waiting, in the order they came, and who went off it earlier. With
         `bonus`, each party still waiting says the bonus that is due its number."""
         told = tagged(waitlist().tonight())
         return due(told) if bonus else told
 
-    @app.get("/waitlist/suggest")
+    @app.get("/waitlist/suggest", responses=gives(WaitSuggestions))
     def suggest_wait() -> dict[str, Any]:
         """The wait to tell a party that comes now, by how many they are, from how tonight's parties waited."""
         return waitlist().suggest()
 
-    @app.post("/waitlist")
+    @app.post("/waitlist", responses=gives(PartyChanged))
     def add_party(body: PartyIn, bonus: bool = False) -> dict[str, Any]:
         """A party is put on the list, behind the ones already waiting."""
         staff = known(body.staff_id)
@@ -164,7 +166,7 @@ def add_waitlist(app: FastAPI) -> None:
             bonus,
         )
 
-    @app.put("/waitlist/{party_id}")
+    @app.put("/waitlist/{party_id}", responses=gives(PartyChanged))
     def change_party(party_id: str, body: PartyIn, bonus: bool = False) -> dict[str, Any]:
         """What a waiting party told the host is put right. Its place on the list stays."""
         known(body.staff_id)
@@ -175,13 +177,13 @@ def add_waitlist(app: FastAPI) -> None:
             bonus,
         )
 
-    @app.post("/waitlist/{party_id}/called")
+    @app.post("/waitlist/{party_id}/called", responses=gives(PartyChanged))
     def call_party(party_id: str, body: CalledIn, bonus: bool = False) -> dict[str, Any]:
         """The party was told its table is ready, or was not after all."""
         known(body.staff_id)
         return done(lambda: waitlist().call(party_id, body.on), bonus)
 
-    @app.post("/waitlist/{party_id}/seat")
+    @app.post("/waitlist/{party_id}/seat", responses=gives(PartyChanged))
     def seat_party(party_id: str, body: SeatIn, bonus: bool = False) -> dict[str, Any]:
         """The party sat down at a table of the floor plan."""
         staff = known(body.staff_id)
@@ -194,13 +196,13 @@ def add_waitlist(app: FastAPI) -> None:
             bonus,
         )
 
-    @app.post("/waitlist/{party_id}/left")
+    @app.post("/waitlist/{party_id}/left", responses=gives(PartyChanged))
     def party_left(party_id: str, body: LeftIn, bonus: bool = False) -> dict[str, Any]:
         """The party went off the list without a table: it left, or it did not show when called."""
         staff = known(body.staff_id)
         return done(lambda: waitlist().leave(party_id, body.why, by=staff.name), bonus)
 
-    @app.post("/waitlist/{party_id}/back")
+    @app.post("/waitlist/{party_id}/back", responses=gives(PartyChanged))
     def party_back(party_id: str, body: WhoIn, bonus: bool = False) -> dict[str, Any]:
         """A party that went off the list tonight is put back where it stood."""
         known(body.staff_id)

@@ -148,7 +148,9 @@ Open the shift › **Correct**. Change the day, the clock-in, the clock-out or a
   `on_break`, `not_on_break`; the answer has `staff` in the shape of `POST /signin`);
   `GET /timeclock/report?since=&until=`, `POST /timeclock/shifts`, `PUT` and `DELETE
   /timeclock/shifts/{id}` with a manager's token; `GET` / `PUT /settings/time_clock`
-  `{enabled, breaks_paid, week_starts}`.
+  `{enabled, breaks_paid, week_starts}`. What the calls answer is written down as types
+  (`backend/src/pos/api/answers/timeclock.py`), and every test that reads one holds it to them
+  (`answers.md`).
 - App: `lib/timeclock.dart` (models, `clockDay`, `clockWeek`, `hoursMinutes`, `decimalHours`),
   `lib/screens/time_clock_card.dart` (`TimeClockCard` drawn in place on the sign-in pad, since a locked
   pad has no navigator; `TimeClockDialog` inside the POS), `lib/screens/time_clock_screen.dart`

@@ -266,7 +266,8 @@ Debian 12; recordings mono GSM `.WAV`, named `generic-<line>-<caller>-<date>-<ti
     has the power `calls`. 404 `unknown_call` when the call is not one of the order's, 404 `gone`, 424
     `pbx_unreachable` or `pbx_failed`. Never a 5xx for a PBX that is away: the app takes a 5xx for a hub
     that is down and changes hubs.
-  - `GET /phones/recordings`: where the hub stands, for `hubctl pbx recordings status`.
+  - `GET /phones/recordings`: where the hub stands, for `hubctl pbx recordings status`
+    (`backend/src/pos/api/answers/phones.py`: `RecordingsStanding`).
   - A look that found something new tells the change feed (`GET /live`), topic `calls`, and an open
     order reads its calls again.
 - PBX side: `infra/hub/pbx/pos-recordings`, `pos-stereo`, `pos-stereo.conf`. Settings on the hub:
