@@ -24,6 +24,7 @@ from ..orders.voids import void_rows
 from ..sync.oplog import OpStore
 from ..tax.model import TaxProfile
 from .auth import holder
+from .old_logs import approver, check_answer
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -93,7 +94,9 @@ def add_adjustments(app: FastAPI) -> None:
         by_approver: dict[str, Decimal] = {}
         removed = 0
         for state in store.views(store.index(active_since=since)):  # by order id; only the ones that recent
-            check = check_for(state, hub.taxes, hub.pricing)
+            # fitted, as the check is answered: who approved a discount is somebody by name or nobody,
+            # whatever a log from before the door holds there (`pos.api.old_logs`)
+            check = check_answer(check_for(state, hub.taxes, hub.pricing))
             about = {"order_id": state.order_id, "table": state.fields.get("table"), "status": state.status}
             for row in check["discounts"]:
                 discounts.append({**about, **row})
@@ -125,7 +128,7 @@ def add_adjustments(app: FastAPI) -> None:
             "void_count": len(voids),
             "voids_by_reason": _void_totals(voids, lambda v: v["reason_name"]),
             "voids_by_staff": _void_totals(voids, lambda v: v["by"]),
-            "voids_by_approver": _void_totals(voids, lambda v: (v["approved_by"] or {}).get("name", "")),
+            "voids_by_approver": _void_totals(voids, lambda v: (approver(v["approved_by"]) or {}).get("name", "")),
             "discounts": discounts,
             "charges": charges,
             "discount_total": str(sum(by_reason.values(), Decimal(0))),

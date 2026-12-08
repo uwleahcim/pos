@@ -178,6 +178,12 @@ def test_a_platter_counts_once_among_the_dishes_and_wings_add_up_across_orders()
 
 @pytest.mark.skipif(not DSN, reason="POS_TEST_DATABASE_URL not set")
 def test_the_prep_list_on_postgres():
+    import psycopg
+
+    # on a log of its own: the week rings a dish in on c3 and voids the order, and the week another test
+    # left in the database (tests/orders/test_ahead.py, when it ran before this one) would refuse the dish
+    with psycopg.connect(DSN) as conn:
+        conn.execute("DROP TABLE IF EXISTS ops, orders, schema_migrations CASCADE")
     h = week(Hub(now=at(17), postgres=DSN))
     saturday = prep(h)
     assert (saturday["count"], saturday["dishes"]) == (2, 6)
