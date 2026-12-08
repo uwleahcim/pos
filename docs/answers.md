@@ -34,14 +34,18 @@ So a call now says what it answers, one call after another.
   is not added to it: it declares its answer. A call that now declares is taken off
   (`POS_ROUTES_WRITE=1 pytest tests/contract/test_answers.py`).
 
-Declared today, the answers a screen reads while it takes an order:
+Declared today, the answers a screen reads while it takes an order, and the kitchen's while it makes it:
 
 - the check (`GET /orders/{order_id}/check`);
 - the answer to appended operations (`POST /orders/{order_id}/ops`);
 - the order as its log replays it (`GET /orders/{order_id}`, the order in `GET /orders/last`, and each order
   of `GET /orders`, whole or `brief`);
 - the floor with the open checks on each table (`GET /floor`);
-- the menus open now (`GET /menu`) and a dish with the choices it asks for (`GET /menu/items/{item_id}`).
+- the menus open now (`GET /menu`) and a dish with the choices it asks for (`GET /menu/items/{item_id}`);
+- what a station's screen has to make (`GET /kitchen/screen`) and the pass (`GET /kitchen/pass`). The two
+  answer nearly the same and are declared apart, so that neither drifts into the other: the pass says that
+  it is one (`pass`), and each of its dishes says where it is cooked (`cooks`); a station's screen says
+  neither.
 
 With these, every answer the app's own tests are written against (`apps/pos_app/test/fixtures/`) is a
 declared one.
@@ -87,9 +91,10 @@ The app's models are written by hand, and a test holds them to the declarations.
   changes changes a file in the app, and the app's tests run.
 - **`apps/pos_app/test/answers_test.dart`** makes up an answer from each declaration and hands it to the
   model that reads it (`Check.fromJson`, `Order.fromJson`, `FloorPlan.fromJson`, `Menu.fromJson`,
-  `ItemDetail.fromJson`, `AppendResult.fromJson`), twice. Once whole, every key there and nothing null: the
-  model must read it, and must ask for no key the declaration does not name. Once bare, only the keys the
-  hub always sends and null wherever null is allowed: the model must read that too.
+  `ItemDetail.fromJson`, `AppendResult.fromJson`, `KitchenBoard.fromJson`), twice. Once whole, every key
+  there and nothing null: the model must read it, and must ask for no key the declaration does not name,
+  at any depth. Once bare, only the keys the hub always sends and null wherever null is allowed: the model
+  must read that too.
 
 What this catches, before a tablet does:
 
@@ -98,8 +103,17 @@ What this catches, before a tablet does:
 - the hub makes a key optional or lets it be null, and the app counted on it: the bare answer fails.
 
 A key the app asks for on purpose where the declaration names none is listed in the test (`unnamed`) with
-why. Today that is one case: `Order.fromJson` reads both a whole order and one of the brief list, and each
-has keys the other leaves out.
+why. Each one today is a model that reads two answers, one of which says more than the other:
+`Order.fromJson` reads a whole order and one of the brief list; `KitchenBoard.fromJson` reads a station's
+screen and the pass; `SeatedParty.fromJson` reads a party as the floor names it (a name and its tags) and
+as one check's own list says all of it; `TaxLine.fromJson` reads a rate of the check's tax table and a line
+of its tax, which also says what it came to.
+
+Until the kitchen's screens were declared the test lost track of a model that reads a thing inside an
+answer through `cast` (a ticket's dishes, the floor's parties, the tax table's rates): the keys asked for
+in there were not looked at. It follows a model through that now. What it then found is in the list
+above: the last two cases, and a station's dishes being asked where they are cooked. None was a key the
+hub had renamed or dropped.
 
 A call that newly declares its answer gets a line in the test's `reads` (which of the app's models read
 it), or the test fails; a call the app never makes says so there with an empty list.

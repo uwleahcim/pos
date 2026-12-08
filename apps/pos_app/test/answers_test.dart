@@ -23,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
+import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/menu.dart';
 
 final Map<String, dynamic> _file = jsonDecode(File('test/answers.json').readAsStringSync()) as Map<String, dynamic>;
@@ -36,6 +37,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Dish': ItemDetail.fromJson,
   'Floor': FloorPlan.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
+  'KitchenPass': KitchenBoard.fromJson,
+  'KitchenScreen': KitchenBoard.fromJson,
   'ListedOrder': Order.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
@@ -46,6 +49,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
 /// A call the app never makes has none, and says so.
 const Map<String, List<String>> reads = {
   'GET /floor': ['Floor'],
+  'GET /kitchen/pass': ['KitchenPass'],
+  'GET /kitchen/screen': ['KitchenScreen'],
   'GET /menu': ['OpenMenu'],
   'GET /menu/items/{item_id}': ['Dish'],
   'GET /orders': ['ListedOrder'], // the app asks for the brief list
@@ -62,6 +67,19 @@ const Map<String, List<String>> reads = {
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
 /// a decision, not a way to get the test to pass; a line the app no longer asks for fails too.
 const Map<String, String> unnamed = {
+  'Check.tax_table.rates[].amount': _alsoTaxLine,
+  'Floor.seated.*[].size': _alsoWholeParty,
+  'Floor.seated.*[].note': _alsoWholeParty,
+  'Floor.seated.*[].from': _alsoWholeParty,
+  'Floor.seated.*[].key': _alsoWholeParty,
+  'Floor.seated.*[].listed': _alsoWholeParty,
+  'Floor.seated.*[].pays': _alsoWholeParty,
+  'Floor.seated.*[].points': _alsoWholeParty,
+  'Floor.seated.*[].back_due': _alsoWholeParty,
+  'Floor.seated.*[].first_due': _alsoWholeParty,
+  'KitchenScreen.pass': _alsoPass,
+  'KitchenScreen.tickets[].lines[].cooks': _alsoPass,
+  'KitchenScreen.recent[].lines[].cooks': _alsoPass,
   'ListedOrder.lines.*.request': _alsoWhole,
   'ListedOrder.lines.*.priced': _alsoWhole,
   'ListedOrder.lines.*.kitchen': _alsoWhole,
@@ -69,6 +87,18 @@ const Map<String, String> unnamed = {
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
 };
+
+const _alsoTaxLine =
+    'TaxLine.fromJson reads a line of the check\'s tax too, which says what it came to; a rate of the table '
+    'says none, and the model takes it without';
+
+const _alsoWholeParty =
+    'SeatedParty.fromJson reads who sits at one check too (GET /orders/{id}/seated), which says all of it; '
+    'the map is told only the name and the tags, and the model takes a party with no more';
+
+const _alsoPass =
+    'KitchenBoard.fromJson reads the pass too, and only the pass says that it is one and where each dish '
+    'is cooked; the model takes a screen that says neither for a station\'s';
 
 const _alsoBrief =
     'Order.fromJson reads an order of the brief list too, and only that list says it; the model takes an '
@@ -115,6 +145,10 @@ class _Told extends MapView<String, dynamic> {
     _asked(key);
     return super.containsKey(key);
   }
+
+  /// (A model that reads a thing inside through `cast` is still asking this map, not the plain one in it.)
+  @override
+  Map<RK, RV> cast<RK, RV>() => Map.castFrom<String, dynamic, RK, RV>(this);
 }
 
 /// An answer made up from its declaration. [whole]: every key and nothing null; else only what is always

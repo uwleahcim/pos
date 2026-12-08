@@ -396,6 +396,9 @@ The device is still a POS screen.
   `bag_names`. Nothing in the
   answer moves with the clock, so a screen
   that asks again is answered `304` until an order or a setting changes; the terminal counts the minutes.
+- Both answers are written down as types (`pos.api.answers.kitchen`: `KitchenScreen`, `KitchenPass`), and
+  every test that reads one holds it to them (`answers.md`). A key added to a ticket or a line is named
+  there, or the first test that reads it fails.
 - `GET /settings/kitchen_screens`, `PUT /settings/kitchen_screens` (the manager Bearer token): `{"warn":
   10, "late": 20}`, whole minutes, 0 for never, at most 1440, `late` after `warn`; one left out of a `PUT`
   keeps what it was.

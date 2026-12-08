@@ -49,8 +49,6 @@ POST /hub/texts/try
 DELETE /hub/texts/way
 POST /hub/texts/way
 POST /hub/texts/way/try
-GET /kitchen/pass
-GET /kitchen/screen
 GET /logbook
 POST /logbook
 POST /logbook/{entry_id}/strike

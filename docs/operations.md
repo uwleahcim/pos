@@ -165,6 +165,22 @@ a note costs more than printing an odd one.
 check and as a delivery, in front of the 21 reads that go through all the orders and the two that are one
 order's own; and one order with several such operations taken through a service, step by step.
 
+### The kitchen's screens, once they said what they answer
+
+A station's screen and the pass then declared their answers (`pos.api.answers.kitchen`), and the same
+4,042 logs were put in front of them again, now with something to read them against. Each went with a
+kitchen's worth of order around it (a dish the wok cooks, with choices, a note, a seat and an allergy told
+for it, sent, whatever the odd operation rang in sent after it, and the first dish made), once as a
+table's check and once as a phone order being made, in front of a station's screen, the packer's and the
+pass. Of the 8,084, 10 were answered other than declared (6 as a table, 4 as a phone order), all for one
+reason: a ticket passed on a guest count or an order number of `true`, which the code took for a whole
+number. A ticket now says either only where it is one, as it already did for the promised time. Nothing
+else misfit: what a ticket says of a dish is read by the replay or, for its note, put in words by the
+ticket, and neither passes a value on as it came.
+
+A ticket says a table, a server and a customer in words whatever the log holds, as the paper does
+(`str`): a server that an old log holds as a list is on the screen as that list is written.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -220,9 +236,12 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   order's answer is then not what it declares: 76 of the 4,042 odd operations put straight into a log. The
   app in this repository writes none of them (its tests hold it to the declarations), so a log has one
   only if another build wrote it.
-- **Only the order's answer, its check and the floor are fitted.** The kitchen's screens and the reports
-  build their own answers from the same order. None of them falls over such a log, but one may still pass
-  on a value of another kind: their answers are not declared yet, so nothing reads them against anything.
+- **Only the order's answer, its check, the floor and the kitchen's two screens are fitted.** The reports
+  and the lists of what is still to come build their own answers from the same order. None of them falls
+  over such a log, but one may still pass on a value of another kind: their answers are not declared yet,
+  so nothing reads them against anything. (The prep list and the paper tickets read an order number with
+  the test the kitchen's screens used, which takes `true` for a number: `pos.printing.prep`,
+  `pos.printing.service`.)
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not
   inside a thing under that key, so a reader that goes into one (a dish's `priced`, what Shipday said) is
   not held by them.

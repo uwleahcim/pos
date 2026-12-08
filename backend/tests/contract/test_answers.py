@@ -33,6 +33,7 @@ from fastapi.testclient import TestClient
 
 from pos.api.answers import Money, declared, gives
 from pos.api.answers.order import OrderFields
+from pos.printing.screen import PASS
 from pos.sync.oplog import ORDER_FIELDS
 
 from ..answers import READ, wrong
@@ -43,6 +44,10 @@ from ..orders.test_cost_per_dish import hub as costed
 from ..orders.test_counter import HOUR, takeout
 from ..orders.test_counter import client as counter
 from ..orders.test_menu_orders import GTC_QUART, client
+from ..printing.test_other_stations import BEER, CHICKEN, ROLL
+from ..printing.test_other_stations import kitchen as cooking
+from ..printing.test_screen import PHONE
+from ..printing.test_ticket_skips import op as rung
 from .test_routes import hub
 
 UNDECLARED = Path(__file__).with_name("undeclared.txt")
@@ -332,8 +337,97 @@ def a_dish() -> None:
     assert [g["group_id"] for g in entree["groups"]] == ["spice", "rice", "addons"]
 
 
+def a_service() -> TestClient:
+    """A kitchen in the middle of a service. Table 12: chicken with choices for seat 1, who told of an
+    allergy, a roll for seat 2 and a beer; the wok has made the chicken and the beer went out. And a phone
+    order in two bags, one of them named, that the pass sent out whole."""
+    c = cooking("wok", "sushi", "bar", "takeout")
+
+    def ring(order_id: str, *steps: tuple[str, dict[str, Any]], device: str = "t1", at: int = 0) -> None:
+        ops = [
+            {**rung(device, f"{order_id}-{at + n}", kind, at + n, **data), "order_id": order_id}
+            for n, (kind, data) in enumerate(steps)
+        ]
+        answer = c.post(f"/orders/{order_id}/ops", json=ops)
+        assert answer.status_code == 202 and answer.json()["refused"] == [], answer.text
+
+    ring(
+        "o1",
+        ("create", {"table": "12", "order_type": "dine_in", "server": "Amy", "guests": 4}),
+        ("add_line", {"line_id": "L1", "item": "?", "request": GTC_QUART, "seat": 1, "note": "no onion"}),
+        ("add_line", {"line_id": "L2", "item": "?", "request": ROLL, "seat": 2}),
+        ("add_line", {"line_id": "L3", "item": "?", "request": BEER}),
+        ("allergy", {"seat": 1, "allergens": ["peanut"], "note": "carries a pen"}),
+        ("fire", {"course": "*"}),
+    )
+    ring("o1", ("done", {"station": "wok", "line_ids": ["L1"]}), device="k1", at=60)
+    ring("o1", ("done", {"station": PASS, "line_ids": ["L3"]}), device="p1", at=70)
+    ring(
+        "o2",
+        ("create", {**PHONE, "bag_names": {"1": "Mom"}, "note": "ring the bell"}),
+        ("add_line", {"line_id": "L1", "item": "?", "request": CHICKEN, "seat": 1}),
+        ("add_line", {"line_id": "L2", "item": "?", "request": ROLL, "seat": 2}),
+        ("fire", {"course": "*"}),
+    )
+    ring("o2", ("done", {"station": "wok", "line_ids": ["L1"]}), device="k1", at=60)
+    ring("o2", ("done", {"station": PASS, "line_ids": ["L1", "L2"]}), device="p1", at=80)
+    return c
+
+
+def a_stations_screen() -> None:
+    c = a_service()
+    wok = c.get("/kitchen/screen", params={"stations": "wok"}).json()
+    assert wok["stations"] == [{"code": "wok", "name": "Wok"}] and (wok["warn"], wok["late"]) == (10, 20)
+    assert "pass" not in wok and wok["tickets"] == []  # the wok has made all it had
+    table, phone = wok["recent"]
+    assert (table["order_id"], table["table"], table["server"], table["guests"]) == ("o1", "12", "Amy", 4)
+    assert table["allergies"] == ["Seat 1: Peanuts - carries a pen"] and table["also_at"] == ["Sushi bar", "Bar"]
+    (chicken,) = table["lines"]
+    assert (chicken["modifiers"], chicken["depths"], chicken["note"]) == (["加辣", "糙米"], [0, 0], "no onion")
+    assert (chicken["seat"], chicken["allergy"], chicken["made"]) == (1, "Peanuts - carries a pen", ["wok"])
+    assert chicken["done"] and chicken["done_ms"] == table["done_ms"] == T0 + 60 and "cooks" not in chicken
+    # the phone order: whose it is, and its dishes by the bag where a table's say the seat
+    assert (phone["order_no"], phone["customer"], phone["channel"], phone["to_go"]) == (1, "Linda", "phone", True)
+    assert phone["note"] == "ring the bell" and phone["bag_names"] == {"1": "Mom"}
+    assert (phone["lines"][0]["seat"], phone["lines"][0]["bag"]) == (None, 1)
+    # the screen of two stations: a ticket with dishes still to make, and who else cooks for it
+    two = c.get("/kitchen/screen", params={"stations": "sushi,takeout"}).json()
+    assert [station["code"] for station in two["stations"]] == ["sushi", "takeout"]
+    (waiting,) = two["tickets"]
+    assert [(line["stations"], line["done"], line["done_ms"]) for line in waiting["lines"]] == [
+        (["takeout"], False, None),
+        (["sushi"], False, None),
+    ]
+    assert "done_ms" not in waiting and "bag_names" not in waiting and "bag" not in waiting["lines"][0]
+    assert [line["stations"] for line in two["recent"][0]["lines"]] == [["takeout"], ["sushi", "takeout"]]
+
+
+def the_pass() -> None:
+    answer = a_service().get("/kitchen/pass").json()
+    assert answer["pass"] is True and answer["stations"] == []  # none named: every station
+    (table,) = answer["tickets"]
+    chicken, roll, beer = table["lines"]
+    assert [line["stations"] for line in table["lines"]] == [[PASS]] * 3
+    assert chicken["cooks"] == [
+        {"code": "wok", "name": "Wok", "made": True},
+        {"code": "takeout", "name": "Takeout", "made": False},
+    ]
+    assert (chicken["done"], roll["done"], beer["done"], beer["done_ms"]) == (False, False, True, T0 + 70)
+    assert (beer["made"], beer["cooks"]) == ([PASS], [{"code": "bar", "name": "Bar", "made": False}])
+    # the phone order went out whole
+    (phone,) = answer["recent"]
+    assert (phone["order_id"], phone["done_ms"], phone["bag_names"]) == ("o2", T0 + 80, {"1": "Mom"})
+    assert [(line["bag"], line["done"]) for line in phone["lines"]] == [(1, True), (2, True)]
+    # told its stations, it watches those alone
+    wok = a_service().get("/kitchen/pass", params={"stations": "wok"}).json()
+    assert wok["stations"] == [{"code": "wok", "name": "Wok"}]
+    assert [line["line_id"] for line in wok["tickets"][0]["lines"]] == ["L1"]
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /floor": the_floor,
+    "GET /kitchen/pass": the_pass,
+    "GET /kitchen/screen": a_stations_screen,
     "GET /menu": the_menu,
     "GET /menu/items/{item_id}": a_dish,
     "GET /orders": the_orders,
