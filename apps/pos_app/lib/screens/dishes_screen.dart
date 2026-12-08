@@ -7,6 +7,7 @@ import '../sales_report.dart';
 import 'aim_from_sold.dart';
 import 'dish_aim_dialog.dart';
 import 'dish_cost_dialog.dart';
+import 'dish_price_dialog.dart';
 import 'fold_away.dart';
 import 'grow_in.dart';
 import 'report_cards.dart';
@@ -262,10 +263,10 @@ class _DishesScreenState extends State<DishesScreen> {
   /// Whether a dish opens to the button for what it costs to make: a dish the menu shows, with a cost or not.
   static bool _costed(DishSold dish) => dish.item != null && dish.onMenu;
 
-  /// What the note at the foot says more where a dish has that button.
+  /// What the note at the foot says more where a dish has that button, and the one for its price.
   static const _costButtonNote =
-      ' A dish the menu shows opens to "${DishCostDialog.title}": with a manager\'s PIN what one of it costs '
-      'you is typed right here, for each of its sizes.';
+      ' A dish the menu shows opens to "${DishCostDialog.title}" and "${DishPriceDialog.title}": with a '
+      'manager\'s PIN what one of it costs you, and what it sells for, is typed right here, for each of its sizes.';
 
   /// What the line under a dish says more where the dish aims for a food cost of its own ([DishSold.aimOwn])
   /// and is within it: over it, the mark says the number.
@@ -856,6 +857,7 @@ class _DishesScreenState extends State<DishesScreen> {
     int? aim,
     VoidCallback? onAim,
     VoidCallback? onCost,
+    VoidCallback? onPrice,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -1046,6 +1048,13 @@ class _DishesScreenState extends State<DishesScreen> {
                             onPressed: onCost,
                             child: const Text(DishCostDialog.title),
                           ),
+                        // What it sells for, typed here for each of its sizes ([AimsFromSold.price]).
+                        if (onPrice != null)
+                          TextButton(
+                            key: ValueKey('dish-price:${dish.id}'),
+                            onPressed: onPrice,
+                            child: const Text(DishPriceDialog.title),
+                          ),
                       ],
                     ),
                   ),
@@ -1130,6 +1139,7 @@ class _DishesScreenState extends State<DishesScreen> {
                       : null,
                   // What a dish the menu shows costs to make is typed under it, a first cost too.
                   onCost: _costed(dish) ? () => _typed(_aims.cost(context, report, dish)) : null,
+                  onPrice: _costed(dish) ? () => _typed(_aims.price(context, report, dish)) : null,
                 );
               }
               return Padding(

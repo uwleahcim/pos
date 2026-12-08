@@ -3,7 +3,9 @@
 Every dish and how it sold over a week, a month, or any days you pick: how many, for how much, and beside
 it the same days whole weeks earlier. Best first or worst first, by how many or by the money. Under a dish:
 the sizes it went out in and every choice made on it, with how many times. Where costs are typed, it also
-says which dishes to keep, raise the price of, promote or rethink. It is for a manager, and it only reads.
+says which dishes to keep, raise the price of, promote or rethink. It is for a manager. The list only reads
+what was sold; with a manager's PIN, the food cost to aim for, a dish's cost and a dish's price are typed
+from it (`food-cost-aim.md`, `cost-per-dish.md`, and "A dish's price from Dishes sold" below).
 
 Since 16 November 2026 (the Toast comparison, row 9, second step). Sales (`sales-report.md`) says what the
 days came to; this says what was sold in them.
@@ -191,6 +193,10 @@ that, a dish with no sizes and no choices did not open). It opens to:
   manager's PIN what one of the dish costs you is typed right there, for each of its sizes, without a trip
   to the menu editor (`cost-per-dish.md`, "A dish's cost from Dishes sold"). It is there before any cost
   is typed. A dish the menu shows no more has no such button.
+- **Price**, a button after that one (since 7 December 2026), under every dish the menu shows: with a
+  manager's PIN what one of the dish sells for is typed right there, for each of its sizes, without a trip
+  to the menu editor (see "A dish's price from Dishes sold"). A dish the menu shows no more has no such
+  button.
 
 Each of the sizes and choices has the days before beside it as well. For a size, up is green and down is red, as for the
 dish. For a choice the change is in plain letters: more Mild is not better than more Medium, it is only how
@@ -294,6 +300,62 @@ along.
 - **Update the hub first.** A hub that has a dish's weeks and not yet its sizes shows the sheet without the
   buttons, as it was.
 
+## A dish's price from Dishes sold
+
+A dish's price is changed where you see it sold, and where the list says what price would meet the food
+cost you aim for, without a trip to the menu editor. Since 7 December 2026.
+
+Reports › **Dishes sold** › tap the dish › **Price**, the last of the buttons under it.
+
+- **The button is under every dish the menu shows**, over its number or not. A dish the menu shows no more
+  (under **Off the menu now**) has no such button.
+- **It asks for a manager's PIN** where the reports were not opened with one, as **Cost to make** and the
+  buttons of the numbers to aim for do, and once while Dishes sold stays open: the one PIN is for all five
+  buttons.
+- **The box** says the dish's name and has **a line for each size the menu has of it**, also a size that
+  sold none on the days you read: the size and **the price the menu has**, which stays there while you
+  type, and a box that holds the price, to be typed over. A size off sale says "(off sale)".
+- **Beside the box the line says what the price you typed would leave** after what the size costs you
+  ("Leaves $12.00 · food cost 29.4%"), as you type it. Where the dish is held to a food cost (its own, else
+  its category's, else the restaurant's) and the price is over it, the line says the price that would meet
+  it, in amber: "· $16.67 would meet your 30%". Type that price and the amber words go. A price under
+  what the size costs says by how much, and no food cost ("Costs $1.00 more than its price · $16.67 would
+  meet your 30%"): every price says so for a moment on its way, the "1" of "17.00". A size nobody typed a
+  cost for says "No cost typed: what it leaves is not known".
+- **Nothing fills a price in for you.** The box says what would meet your number; you type it, or another,
+  or none.
+- **Type the price** in dollars and cents and press **Save**. "17" is $17.00. The price in the box is
+  selected as the box opens, so what you type takes its place; Enter goes on to the next size, its price
+  selected the same way.
+- **A size always has a price.** An empty box, or one that holds no amount ("1..7"), says so beside it in
+  red, and Save sends nothing until it is put right.
+- **Save with nothing typed**, or with the price typed back to what it was, closes the box and changes
+  nothing.
+- **Once it is saved** the bar at the foot says so ("Dragon roll is $17.00 now"; for a dish of several
+  sizes "General Tso's Chicken: a new price for 1 of its 2 sizes", or "for each of its 2 sizes"). The list
+  stays where it was, the dish still open.
+- **The new price counts for what is rung from then on.** What is rung already keeps the price it was
+  rung at, on an open check too. So the days in the list are what they were: they say what was sold at the
+  old price, and the dish stays where it stood until days at the new price are read.
+- **Only the sizes you typed in are saved**, and of those only the price. Nothing else of the menu is sent:
+  no cost, no name, no other dish.
+- **It is the menu's own save.** It is the same price as in the menu editor, typed in either place it
+  shows in both, and it is in the menu's **History** under the manager's name like any change to the menu.
+- **The menu on your website and a printed menu are not changed from here.** They are not the POS's.
+- **A dish whose price is typed when it is rung** (a market price, Open Food) has no price to change: the
+  box says so.
+- **Where one of your menus rings a size at a price of its own**, the line says so ("$9.95 on Lunch
+  stays"), and that price is left as it is. The menu's spreadsheet sets such a price.
+- **If somebody saved the menu while the box was open**, **if the manager's hour is over**, and **with no
+  hub answering**, the box does what the box of the cost does (`cost-per-dish.md`, "A dish's cost from
+  Dishes sold"): nothing is saved, and what you typed is kept in its boxes.
+- **Nothing in the box moves while you type**, and the box stands as it stood once the menu is read. Each
+  line has the room of the longest it can come to say from the start, on the smallest phone too, so no
+  sentence is cut short.
+- It changes no cost and no sale, and **no ordering screen is told a cost**: the box is in the reports,
+  behind a manager's PIN.
+- **The hub needs no update for it.** It is the save the menu editor always made. Rebuild the apps.
+
 ## Good to know
 
 - What a dish was sold for has its options in the price, and is **before comps and discounts**. All the
@@ -326,6 +388,10 @@ along.
   on paper or in Sales.
 - What each option cost you, on its own row: an option's cost is in the cost of the dish it went out on
   (`cost-per-dish.md`). And recipes: a cost is typed.
+- From Dishes sold: the price of a dish the menu shows no more; the price a menu has of its own for a
+  size (the box says it and leaves it); what an option adds; a price that comes on by the clock; the price
+  and the cost in one box; and a price filled in for you, or rounded to one you would print: the box says
+  what would meet your number, and you type it or not.
 - Printing the list, or sending it by e-mail.
 - Dishes by who rang them in, or by the hour.
 - Holding the days beside the same days a year before.
@@ -421,6 +487,29 @@ along.
   names and sorts the sizes; the app only finds and lays out. Tests: the part "each size week after week"
   of `backend/tests/orders/test_food_cost_weeks.py`, and the group of that name in
   `apps/pos_app/test/food_cost_weeks_test.dart`.
+- A dish's price from Dishes sold is app only: `DishPriceDialog` (`lib/screens/dish_price_dialog.dart`).
+  It and the box of the cost are one `DishSizesBox` (`lib/screens/dish_sizes_box.dart`): the state
+  `DishSizesBoxState` reads the menu, lays out a `CostRow` for each size, keeps the room, and saves the
+  changes of its own `MenuCatalog` at the revision it read (409 `stale` reads again and keeps what was
+  typed; 401 and 403 close it with what was typed, for the PIN). What a box differs in is what its state
+  overrides: `keys`, the words, the `field` of a size it holds (`cost`, `base_price`), `reads`
+  (`costTyped`, `priceTyped`: an empty box is no price), `unfit` (a hub that keeps no costs; a dish whose
+  price is typed when rung), `priceWords`, `leaves`, `meets`, `longest`, and what it closes with
+  (`DishPriceSaved`, `DishPriceNoManager`). `CostRow` takes `field`, `hint`, `reads` and `bad` for it,
+  and `selects`: what the box holds is selected as the box is entered (`selectAllOnFocus`, which does not
+  act on an autofocus, so the first box sets its selection in `initState`).
+  `was` is what the menu said for each size as it was read: the price box says it in the line while
+  another is typed. What a price leaves is `priceLeavesWords` (a price under the cost says no food cost).
+  The room of a line is reckoned from the size's cost, which nothing typed here changes:
+  `longestPriceWords` gives every sentence the line can come to say at its longest, and the row keeps the
+  room of the tallest (`CostRow.alsoLong`, the hook `alsoLong`), because on a narrow phone the sentence of
+  a price under the cost breaks into a line more than the longer one of a price over the number.
+  `AimsFromSold.price` opens it through `_behindPin`; `priceKeptWords` words the bar. The button is `dish-price:<dish id>`, where `_costed(dish)`. Keys as
+  the cost's, `dish-price-...`, and the bar `dish-price-saved`. Tests:
+  `apps/pos_app/test/dish_price_button_test.dart` (what is the price's own; how the box reads, keeps its
+  room and asks for the PIN is held by `dish_cost_button_test.dart`, on the same code), and on the hub
+  `test_one_sizes_price_saved_by_itself_counts_from_the_next_ring_and_moves_nothing_else` in
+  `backend/tests/orders/test_cost_per_dish.py`. No hub source file is changed for it.
 - Tests: `backend/tests/orders/test_dishes.py`, `backend/tests/orders/test_push_or_fix.py`,
   `backend/tests/orders/test_food_cost_aim.py`, `apps/pos_app/test/dishes_report_test.dart`,
   `apps/pos_app/test/dishes_advice_test.dart`, `apps/pos_app/test/food_cost_aim_test.dart`,

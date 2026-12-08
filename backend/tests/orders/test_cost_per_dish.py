@@ -147,6 +147,46 @@ def test_one_dishs_cost_saved_by_itself_moves_nothing_else_and_a_box_that_read_b
     assert size(h, "GTC:pint")["cost"] == "4.10" and size(h, "WINGS:6pc")["cost"] == "2.50"
 
 
+def test_one_sizes_price_saved_by_itself_counts_from_the_next_ring_and_moves_nothing_else():
+    """What the other box under a dish in Dishes sold does ("A dish's price from Dishes sold"): it puts the
+    sizes typed in, each with its price, at the revision it read. What was rung keeps the price it was rung
+    at, and so do the days already sold."""
+    h = type_costs(hub(), {"WINGS:6pc": "2.50"})
+    h.table("c1", at(18))
+    h.ring("c1", "L1", WINGS, at(18, 1))
+    before = catalog(h)
+    rows = {v["key"]: {k: value for k, value in v.items() if k != "key"} for v in before["catalog"]["variant"]}
+    assert rows["WINGS:6pc"]["base_price"] == "8.95"
+    put = {"kind": "variant", "op": "put", "data": rows["WINGS:6pc"] | {"base_price": "9.95"}}
+    saved = h.c.post(
+        "/admin/menu/changes", json={"changes": [put], "revision": before["revision"]}, headers=h.manager()
+    )
+    assert saved.status_code == 200 and saved.json()["revision"] == before["revision"] + 1, saved.text
+    after = catalog(h)
+    # the one size says its price, its cost is what it was, and nothing else of the menu is other than it was
+    assert size(h, "WINGS:6pc") == {"key": "WINGS:6pc"} | rows["WINGS:6pc"] | {"base_price": "9.95"}
+    assert size(h, "WINGS:6pc")["cost"] == "2.50"
+    for kind, was in before["catalog"].items():
+        assert [row for row in after["catalog"][kind] if row["key"] != "WINGS:6pc"] == [
+            row for row in was if row["key"] != "WINGS:6pc"
+        ], kind
+    # the wings rung before it are 8.95 still, on the check and in the report; the next are 9.95
+    assert dish(dishes(h), "Chicken wings")["amount"] == "8.95"
+    h.ring("c1", "L2", WINGS, at(19, 1))
+    lines = h.store.view("c1").lines
+    assert (lines["L1"].priced["unit_price"], lines["L2"].priced["unit_price"]) == ("8.95", "9.95")
+    assert (dish(dishes(h), "Chicken wings")["count"], dish(dishes(h), "Chicken wings")["amount"]) == (2, "18.90")
+    # a price that is no amount, or below nothing, is turned away in a word a screen knows, and nothing is kept
+    for none in ["-1.00", "9.955", "ten", ""]:
+        bad = {"kind": "variant", "op": "put", "data": rows["WINGS:6pc"] | {"base_price": none}}
+        refused = h.c.post(
+            "/admin/menu/changes", json={"changes": [bad], "revision": after["revision"]}, headers=h.manager()
+        )
+        assert refused.status_code == 422 and refused.json()["detail"]["error"] == "bad_change", (none, refused.text)
+        assert "Variant.base_price" in refused.json()["detail"]["message"], none
+    assert catalog(h) == after
+
+
 @pytest.mark.parametrize("cost", ["-1.00", "2.555", "four", "", True, [], {}])
 def test_a_cost_that_is_not_an_amount_or_is_below_zero_is_refused_and_nothing_is_saved(cost):
     h = type_costs(hub(), {"WINGS:6pc": "2.50"})

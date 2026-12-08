@@ -173,7 +173,8 @@ this page is where a feature is described in a breath. Paths are from the top of
   that sold none is listed too; and, where costs are typed, "Push or fix": each dish under Keep, Raise the
   price, Promote or Rethink, by how often it sells and what one leaves beside the dishes of its category;
   and a dish opens to its own last eight weeks in a row, how many sold, for how much, what one sold for
-  and its food cost, and each of its sizes by itself):
+  and its food cost, and each of its sizes by itself; and to "Price", where a manager types what the dish
+  sells for, each size, with what that would leave and the price that would meet the food cost aimed for):
   `docs/dishes-sold.md`
 - What a dish costs to make (a manager types a cost for each size of a dish in the menu editor, or for
   every dish down one page, "All the costs on one page", or for one dish right under it in Dishes sold,

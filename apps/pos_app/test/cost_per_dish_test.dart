@@ -310,11 +310,11 @@ void main() {
       expect(find.byKey(const ValueKey('dishes-left')), findsNothing);
       expect(find.byKey(const ValueKey('dishes-by:left')), findsNothing);
       expect(find.byKey(const ValueKey('dishes-by:money')), findsOneWidget);
-      // All the note says of a cost is where one is typed (dish_cost_button_test.dart): there is none to
-      // explain yet.
+      // All the note says of a cost is where one is typed, and a price with it (dish_cost_button_test.dart,
+      // dish_price_button_test.dart): there is none to explain yet.
       const button =
-          ' A dish the menu shows opens to "Cost to make": with a manager\'s PIN what one of it costs you is '
-          'typed right here, for each of its sizes.';
+          ' A dish the menu shows opens to "Cost to make" and "Price": with a manager\'s PIN what one of it '
+          'costs you, and what it sells for, is typed right here, for each of its sizes.';
       final note = said(tester, 'dishes-note');
       expect(note, endsWith(button));
       expect(note.replaceAll(button, ''), isNot(contains('cost')));

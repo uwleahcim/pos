@@ -776,14 +776,20 @@ class CostRow extends StatefulWidget {
     required this.leaves,
     this.meets,
     required this.longest,
+    this.alsoLong = const [],
     required this.wide,
     required this.onChanged,
     this.onText,
     this.inset = 16,
     this.autofocus = false,
+    this.field = 'cost',
+    this.hint = 'Cost',
+    this.reads = costTyped,
+    this.bad = notAnAmountWords,
+    this.selects = false,
   });
 
-  /// The size or the option: its `cost` is what the box holds.
+  /// The size or the option: its [field] is what the box holds.
   final Map<String, dynamic> row;
   final Key boxKey;
   final Key saidKey;
@@ -813,8 +819,11 @@ class CostRow extends StatefulWidget {
   /// set, the price is typed when the dish is rung, or the row is an option.
   final String Function(Map<String, dynamic> row)? meets;
 
-  /// The longest sentence that line can come to say, which it keeps room for from the start.
+  /// The longest sentence that line can come to say, which it keeps room for from the start; and others
+  /// it can come to say that may break into more lines than that one where the row is narrow ([alsoLong]):
+  /// the room is that of the tallest.
   final String longest;
+  final List<String> alsoLong;
   final bool wide;
   final VoidCallback onChanged;
 
@@ -828,6 +837,20 @@ class CostRow extends StatefulWidget {
   /// The box is typed in as soon as it is there.
   final bool autofocus;
 
+  /// What of the [row] the box holds and writes, and what the empty box says it is for: a cost, unless
+  /// whoever builds the row says otherwise (a size's price, in the box of `dish_price_dialog.dart`).
+  final String field;
+  final String hint;
+
+  /// What was typed, as the menu keeps it, or [notAnAmount] for what is not kept; and what the line beside
+  /// the box says of that ([bad]).
+  final Object? Function(String typed) reads;
+  final String bad;
+
+  /// What the box holds is selected whenever the box is entered other than by a tap in it, so that typing
+  /// takes its place: for a box that is never empty. Otherwise it is as the device does it.
+  final bool selects;
+
   @override
   State<CostRow> createState() => _CostRowState();
 }
@@ -836,7 +859,14 @@ class _CostRowState extends State<CostRow> {
   late final TextEditingController _box = TextEditingController(text: _kept);
   bool _bad = false; // the box holds what is no amount: said in the line beside it, and not kept
 
-  String get _kept => widget.row['cost']?.toString() ?? '';
+  String get _kept => widget.row[widget.field]?.toString() ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    // (A box entered as it comes is not told it was entered: what it holds is selected from the start.)
+    if (widget.selects && widget.autofocus) _box.selection = TextSelection(baseOffset: 0, extentOffset: _kept.length);
+  }
 
   @override
   void didUpdateWidget(CostRow old) {
@@ -856,10 +886,10 @@ class _CostRowState extends State<CostRow> {
 
   void _typed(String text) {
     widget.onText?.call(text);
-    final cost = costTyped(text);
-    final bad = identical(cost, notAnAmount);
-    if (!bad && widget.row['cost'] != cost) {
-      widget.row['cost'] = cost;
+    final amount = widget.reads(text);
+    final bad = identical(amount, notAnAmount);
+    if (!bad && widget.row[widget.field] != amount) {
+      widget.row[widget.field] = amount;
       widget.onChanged();
     }
     if (mounted) setState(() => _bad = bad);
@@ -900,8 +930,9 @@ class _CostRowState extends State<CostRow> {
         key: widget.boxKey,
         controller: _box,
         autofocus: widget.autofocus,
+        selectAllOnFocus: widget.selects ? true : null,
         decoration: InputDecoration(
-          hintText: 'Cost',
+          hintText: widget.hint,
           prefixText: '\$',
           isDense: true,
           border: const OutlineInputBorder(),
@@ -921,12 +952,13 @@ class _CostRowState extends State<CostRow> {
     final leaves = _Room(
       style: small,
       lines: scale > 1.3 ? 3 : 2,
-      longest: widget.longest.length > notAnAmountWords.length ? widget.longest : notAnAmountWords,
+      longest: widget.longest.length > widget.bad.length ? widget.longest : widget.bad,
+      others: widget.alsoLong,
       // (where a part of the line can stand in heavier letters, the room is that of the whole in them)
       heavy: widget.meets != null,
       child: leavesLine(
         context,
-        _bad ? notAnAmountWords : widget.leaves(widget.row),
+        _bad ? widget.bad : widget.leaves(widget.row),
         _bad ? '' : widget.meets?.call(widget.row) ?? '',
         key: widget.saidKey,
         overflow: TextOverflow.fade,
@@ -1003,6 +1035,7 @@ class _Room extends StatelessWidget {
     this.textAlign = TextAlign.start,
     this.longestLines,
     this.heavy = false,
+    this.others = const [],
   });
 
   final TextStyle style;
@@ -1018,6 +1051,9 @@ class _Room extends StatelessWidget {
   /// [longest] is measured in the heavier letters a part of [child] can stand in.
   final bool heavy;
 
+  /// Other sentences [child] can come to say: the room is that of the tallest of them and [longest].
+  final List<String> others;
+
   @override
   Widget build(BuildContext context) => SizedBox(
     width: double.infinity,
@@ -1026,14 +1062,15 @@ class _Room extends StatelessWidget {
         ExcludeSemantics(
           child: Text(List.filled(lines, ' ').join('\n'), style: style.copyWith(color: Colors.transparent)),
         ),
-        ExcludeSemantics(
-          child: Text(
-            longest,
-            textAlign: textAlign,
-            maxLines: longestLines,
-            style: style.copyWith(color: Colors.transparent, fontWeight: heavy ? FontWeight.w600 : null),
+        for (final words in [longest, ...others])
+          ExcludeSemantics(
+            child: Text(
+              words,
+              textAlign: textAlign,
+              maxLines: longestLines,
+              style: style.copyWith(color: Colors.transparent, fontWeight: heavy ? FontWeight.w600 : null),
+            ),
           ),
-        ),
         Positioned.fill(
           child: Align(alignment: alignment, child: child),
         ),

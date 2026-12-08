@@ -454,8 +454,8 @@ Reports › **Dishes sold** › with **All dishes** picked › **Food cost to ai
   nothing a number could be held against, and Dishes sold is what it was.
 - **It asks for a manager's PIN** as the other two do: not where a manager or an owner opened the
   reports, and once while Dishes sold stays open. The one PIN is for all three buttons, and for **Cost to
-  make** under a dish as well (since 7 December 2026: `cost-per-dish.md`, "A dish's cost from Dishes
-  sold").
+  make** and **Price** under a dish as well (since 7 December 2026: `cost-per-dish.md`, "A dish's cost from
+  Dishes sold", and `dishes-sold.md`, "A dish's price from Dishes sold").
 - **The box** is the one a dish and a category have, under the name of the row under Location. It says
   "The restaurant", holds the number the restaurant has now, and says what the number does: every dish
   goes by it, unless the dish or its category has a number of its own. Type a whole number from **1 to
@@ -638,7 +638,8 @@ after week**. It opens the last eight weeks in a row, the newest first:
 - Options held against it by themselves.
 - A dish that sold none, in Dishes sold: the page of every cost holds its menu price against the aim.
 - A button on the page of every cost that lists only the sizes that are over.
-- A price changed for you. It never will be without your say.
+- A price changed for you. It never will be without your say. (You type it yourself where the list says
+  what would meet your number: `dishes-sold.md`, "A dish's price from Dishes sold".)
 
 ## For developers
 

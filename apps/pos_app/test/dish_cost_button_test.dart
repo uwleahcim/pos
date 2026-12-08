@@ -180,8 +180,8 @@ List<(String, String?)> put(Map<String, dynamic> sent) => [
 
 /// What the note at the foot says of the button.
 const noted =
-    ' A dish the menu shows opens to "Cost to make": with a manager\'s PIN what one of it costs you is typed '
-    'right here, for each of its sizes.';
+    ' A dish the menu shows opens to "Cost to make" and "Price": with a manager\'s PIN what one of it costs '
+    'you, and what it sells for, is typed right here, for each of its sizes.';
 
 const about =
     'What one of it costs you to make, in dollars and cents: the food in it, and whatever else you count. It '
@@ -275,6 +275,11 @@ void main() {
       expect((weeks.said(tester, 'dish-cost-name'), weeks.said(tester, 'dish-cost-about')), ('Egg roll', about));
       expect(find.text(r'Regular · $3.50'), findsOneWidget);
       expect(holds(tester, 'EGGROLL:regular'), '0.50');
+      // (what stands in a cost's box is entered as the device does it: nothing is asked of it)
+      expect(boxOf(tester, 'EGGROLL:regular').selectAllOnFocus, isNull);
+      expect(boxOf(tester, 'EGGROLL:regular').controller!.selection.isCollapsed, isTrue);
+      // (an empty box says what it is for)
+      expect(boxOf(tester, 'EGGROLL:regular').decoration?.hintText, 'Cost');
       expect(leaves(tester, 'EGGROLL:regular'), r'Leaves $3.00 · food cost 14.3%');
       expect(said(tester), (says, false));
       expect(canSave(tester), isTrue);
@@ -342,6 +347,21 @@ void main() {
       // the wings by their own 45%
       await costOf(tester, 'WINGS');
       expect(leaves(tester, 'WINGS:regular'), r'Leaves $6.45 · food cost 50.2% · $14.45 would meet your 45%');
+      await stop(tester);
+    });
+
+    testWidgets('a dish with no number of its own is held to its category\'s, before the restaurant\'s', (
+      tester,
+    ) async {
+      // the chef's specials aim for 35% of their own, the restaurant for 30%; the quart sells for 15.95
+      final week = apart.apartWeek();
+      apart.of(week, 'chefs').addAll({'aim_percent': 35, 'aim_own': 35});
+      await pumpCosts(tester, of: week);
+      await costOf(tester, 'GTC');
+      // (31.3% is over the restaurant's 30 and within the category's 35: nothing is said to meet)
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $10.95 · food cost 31.3%');
+      await type(tester, 'GTC:quart', '5.60');
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $10.35 · food cost 35.1% · $16.00 would meet your 35%');
       await stop(tester);
     });
 
