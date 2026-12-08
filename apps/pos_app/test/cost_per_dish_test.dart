@@ -575,8 +575,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Not an amount'), findsOneWidget);
       expect(find.text('Cost to make'), findsNothing);
-      expect(places(), before);
-      expect(said(tester, 'GTC:quart/leaves'), r'Leaves $20.85 · food cost 16.4%');
+      // the box and what is under the row stand where they stood. The size has the cost the menu has, which
+      // is none, and not the 4.10 typed on the way: the line beside the box says nothing, and nothing waits
+      expect([places().first, places().last], [before.first, before.last]);
+      expect(said(tester, 'GTC:quart/leaves'), '');
+      expect(find.text('Saved'), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('GTC:quart/cost')), '4.10');
       await tester.pumpAndSettle();
       expect(find.text('Not an amount'), findsNothing);

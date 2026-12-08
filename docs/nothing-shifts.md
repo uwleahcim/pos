@@ -150,6 +150,8 @@ one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is wher
   is right again the label is back. For places with no line to spare: a price or a cost in a row of the
   menu editor (`_MoneyBox`), the price typed for an off-menu dish, a custom delivery fee in an order's
   details, the six boxes of tip suggestions. Only for a box whose label can be done without for a moment.
+  The words stay on the edge when the box is left, also where it is empty (a price box that was emptied):
+  inside the box, at the size of what is typed, "Not a price" does not fit a box made for a price.
   An email address that does not look like one is said the same way in an order's details, without the
   colour of a mistake: it is kept as typed all the same. This leans on the app's look: its boxes are
   outlined (`PosTheme`), and words on the edge of an outlined box take no room. A test that measures such

@@ -399,9 +399,14 @@ void main() {
         expect(stand(tester, still), where, reason: 'after "$text"');
       }
       expect(tester.takeException(), isNull);
-      // what was no amount was never kept: the cost is the last amount typed
+      // what was no amount was never kept, and neither is the amount typed on the way to it: the option has
+      // the cost the menu has, and nothing waits to be saved
       await tester.enterText(key('addons:shrimp/cost'), '1.5');
       await tester.enterText(key('addons:shrimp/cost'), '1.5x');
+      await tester.pumpAndSettle();
+      expect(find.text('Saved'), findsOneWidget);
+      // put right, it is kept
+      await tester.enterText(key('addons:shrimp/cost'), '1.5');
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();
