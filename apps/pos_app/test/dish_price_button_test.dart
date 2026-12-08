@@ -276,6 +276,26 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a dish with no number of its own is held to its category\'s, before the restaurant\'s', (
+      tester,
+    ) async {
+      // the chef's specials aim for 35% of their own, the restaurant for 30%; the quart costs 5.00
+      final week = apart.apartWeek();
+      apart.of(week, 'chefs').addAll({'aim_percent': 35, 'aim_own': 35});
+      await pumpPrices(tester, of: week);
+      await priceOf(tester, 'GTC');
+      // (31.3% is over the restaurant's 30 and within the category's 35: nothing is said to meet)
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $10.95 · food cost 31.3%');
+      await type(tester, 'GTC:quart', '14');
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $9.00 · food cost 35.7% · $14.29 would meet your 35%');
+      await cancel(tester);
+      // a dish with a number of its own goes by that, whatever its category's: the wings by their 45%
+      apart.of(week, 'sides').addAll({'aim_percent': 35, 'aim_own': 35});
+      await priceOf(tester, 'WINGS');
+      expect(leaves(tester, 'WINGS:regular'), r'Leaves $6.45 · food cost 50.2% · $14.45 would meet your 45%');
+      await stop(tester);
+    });
+
     testWidgets('a size with no cost says so, whatever price is typed', (tester) async {
       await pumpPrices(tester);
       await priceOf(tester, 'DRAGON');
@@ -541,6 +561,9 @@ void main() {
       ('a dish that aims for its own number', 'WINGS', const Size(1100, 3600), 1.0),
       ('a dish of two sizes on a phone', 'GTC', const Size(390, 844), 1.0),
       ('a dish of two sizes on a small phone', 'GTC', const Size(320, 568), 1.0),
+      // (as wide as the sentence of a price under the cost takes a line more than any other: its room is
+      // kept while the menu is read too)
+      ('a dish of two sizes on a wider phone', 'GTC', const Size(402, 874), 1.0),
       ('a dish of two sizes on a tablet at larger type', 'GTC', const Size(1180, 820), 1.3),
     ]) {
       testWidgets('$name: the box says it reads the menu, and stands as it stood once it is read', (tester) async {
