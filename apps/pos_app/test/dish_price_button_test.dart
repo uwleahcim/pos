@@ -309,11 +309,11 @@ void main() {
     testWidgets('a price under what a size costs is said whole, where its words take a line more than any other', (
       tester,
     ) async {
-      // (on a phone the sentence of a price under the cost breaks into a line more than the longest of the
-      // others: the tray costs 140.00, and the price that would meet 30% is 466.67)
+      // (on a phone this wide the sentence of a price under the cost breaks into a line more than the longest
+      // of the others: the tray costs 140.00, and the price that would meet 30% is 466.67)
       await pumpPrices(
         tester,
-        size: const Size(390, 844),
+        size: const Size(402, 874),
         before: (hub) =>
             cost.sizesOf(hub.adminMenu!).add(cost.size('GTC', 'tray', 'Party tray', '450.00', cost: '140.00', sort: 2)),
       );

@@ -493,6 +493,9 @@ void main() {
         );
         expect(boxOf(tester, size), cost, reason: size);
         expect(said(tester, 'costs-leaves/$size'), leaves, reason: size);
+        // (the box of a cost: an empty one says so, and what stands in one is entered as the device does it)
+        final box = tester.widget<TextField>(key('costs/$size'));
+        expect((box.decoration?.hintText, box.selectAllOnFocus), ('Cost', null), reason: size);
       }
       // a dish whose price is typed when it is rung has no price to say or to reckon from
       expect(find.text('price typed when rung'), findsOneWidget);
