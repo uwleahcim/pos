@@ -35,7 +35,7 @@ from typing import Any
 from ..orders.bags import bag_names
 from ..orders.coursed import is_coursed
 from ..orders.seated import has_seats
-from ..sync.oplog import Line, OrderState
+from ..sync.oplog import Line, OrderState, in_words, table_in_words, whole_number
 from .service import (
     SOON_MS,
     Takes,
@@ -219,21 +219,22 @@ def kitchen_screen(
             # (only a table's check is coursed, pos.orders.coursed: a to-go order's ticket and a tab's say none)
             course_ids = {line.course for line in lines if line.active} if is_coursed(fields) else set()
             course = course_ids.pop() if len(course_ids) == 1 else None
-            promised, order_no, guests = (fields.get(name) for name in ("promised_at", "order_no", "guests"))
+            promised = fields.get("promised_at")
             ticket = {
                 "id": f"{state.order_id}:{since}",
                 "order_id": state.order_id,
                 "since_ms": since,
-                "table": str(fields.get("table") or ""),
+                # what the order is called by, as its paper ticket says it (`pos.sync.oplog.in_words`): words
+                # or a whole number, whatever a log from before the door holds, and `true` is no number
+                "table": table_in_words(fields),
                 "tab": state.tab_name,
-                # (a whole number or none, whatever a log from before the door holds: `true` is no number)
-                "order_no": order_no if type(order_no) is int else None,
-                "customer": str(fields.get("customer_name") or "") if to_go else "",
+                "order_no": whole_number(fields, "order_no"),
+                "customer": in_words(fields, "customer_name") if to_go else "",
                 "to_go": to_go,
-                "channel": str(fields.get("channel") or "") if to_go else "",
+                "channel": in_words(fields, "channel") if to_go else "",
                 "promised_ms": promised if to_go and type(promised) is int else None,
-                "server": str(fields.get("server") or ""),
-                "guests": guests if type(guests) is int else None,
+                "server": in_words(fields, "server"),
+                "guests": whole_number(fields, "guests"),
                 "course": (courses.get(course) or course) if course else "",
                 "allergies": list(allergy_lines(state, allergens or {})),
                 # what the customer wrote for the whole order (an online order's instructions)

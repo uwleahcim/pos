@@ -31,7 +31,7 @@ from statistics import median
 from typing import Any, NamedTuple
 
 from .. import localtime
-from ..sync.oplog import OrderState
+from ..sync.oplog import OrderState, in_words, table_in_words, whole_number
 from .screen import PASS, _due, _stations
 from .service import is_to_go
 
@@ -98,13 +98,12 @@ def kitchen_of(state: OrderState) -> Kitchen | None:
         )
     if not dishes:
         return None
-    order_no = fields.get("order_no")
     return Kitchen(
         order_id=state.order_id,
-        table=str(fields.get("table") or ""),
+        table=table_in_words(fields),
         tab=state.tab_name,
-        order_no=order_no if isinstance(order_no, int) and not isinstance(order_no, bool) else None,
-        customer=str(fields.get("customer_name") or "") if to_go else "",
+        order_no=whole_number(fields, "order_no"),
+        customer=in_words(fields, "customer_name") if to_go else "",
         to_go=to_go,
         dishes=tuple(dishes),
     )

@@ -32,7 +32,7 @@ from typing import Any
 from .. import localtime
 from ..orders.bags import bag_names, bag_words
 from ..restaurant import Restaurant
-from ..sync.oplog import is_delivery, is_tab, is_to_go
+from ..sync.oplog import in_words, is_delivery, is_tab, is_to_go, table_in_words, whole_number
 from .ticket import builder
 
 ZERO = Decimal(0)
@@ -189,27 +189,26 @@ def bill_for(
     if paid_so_far > total:  # a dish taken off after the check was paid
         paid.append((f"Paid {_amount(paid_so_far - total)} more than the total", ""))
 
-    table = str(fields.get("table") or "")
-    guests, number_of_day = fields.get("guests"), fields.get("order_no")
-    clean_guests = guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else None
-    channel = str(fields.get("channel") or "").replace("_", " ").capitalize()
-    server = f"Server {fields['server']}" if fields.get("server") else ""
+    # each as words or a whole number, or not said: a name a screen cleared with null is no name, and a log
+    # from before the door may hold anything there (`pos.sync.oplog.in_words`)
+    table = table_in_words(fields)
+    guests, number_of_day = whole_number(fields, "guests"), whole_number(fields, "order_no")
+    clean_guests = guests if guests is not None and guests > 0 else None
+    channel = in_words(fields, "channel").replace("_", " ").capitalize()
+    served_by, customer = in_words(fields, "server"), in_words(fields, "customer_name")
+    server = f"Server {served_by}" if served_by else ""
     if table:
         where = f"Table {table}"
         detail = f"{clean_guests} guest{'' if clean_guests == 1 else 's'}" if clean_guests else ""
         who = server
     elif is_tab(fields):  # a bar tab that has not sat down: called by the name on it
         where = "Bar tab"
-        detail = str(fields.get("customer_name") or "")
+        detail = customer
         who = server
     else:
-        where = (
-            f"Order #{number_of_day}"
-            if isinstance(number_of_day, int)
-            else (f"{channel} order" if channel else "Order")
-        )
-        detail = str(fields.get("customer_name") or "")
-        who = "  ".join(part for part in (channel if isinstance(number_of_day, int) else "", server) if part)
+        where = f"Order #{number_of_day}" if number_of_day is not None else (f"{channel} order" if channel else "Order")
+        detail = customer
+        who = "  ".join(part for part in (channel if number_of_day is not None else "", server) if part)
     note, share = "", None
     if part is not None and even:
         share = (f"Part {part['check']} of {len(parts)}", _amount(part.get("total")))
@@ -223,12 +222,12 @@ def bill_for(
         detail = f"Check {part['check']}"
         on = "at this table" if table else "on this tab" if is_tab(fields) else "on this order"
         note = f"One of {len(parts)} checks {on}"
-    customer_phone = " ".join(str(fields.get("phone") or "").split())
+    customer_phone = " ".join(in_words(fields, "phone").split())
     deliver: list[str] = []
     delivery_address = ""
     delivery_note = ""
     if is_delivery(fields):
-        said = [" ".join(str(fields.get(name) or "").split()) for name in ("address", "phone", "event_note")]
+        said = [" ".join(in_words(fields, name).split()) for name in ("address", "phone", "event_note")]
         delivery_address = said[0]
         delivery_note = said[2]
         deliver = [said[0] or "No address was given", *([f"Phone {said[1]}"] if said[1] else []), *said[2:3]]
@@ -266,9 +265,9 @@ def bill_for(
         is_paid=settled,
         subtotal=_amount(own.get("subtotal")),
         table=table,
-        server=str(fields.get("server") or ""),
-        order_no=number_of_day if isinstance(number_of_day, int) and not isinstance(number_of_day, bool) else None,
-        customer=str(fields.get("customer_name") or ""),
+        server=served_by,
+        order_no=number_of_day,
+        customer=customer,
         address=delivery_address,
         phone=customer_phone,
         delivery_note=delivery_note,

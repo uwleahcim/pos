@@ -6,8 +6,10 @@ what a ticket says. A modify ticket is a new ticket with `kind="modify"`, never 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import Any
 
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
@@ -61,6 +63,14 @@ class Money:
     words: str  # "PAID", "NOT PAID  $45.20", "NOTHING TO PAY"
     owing: bool = False  # something is still to be collected: printed white on black
     detail: str = ""  # the smaller line under it: "$20.00 paid of $65.20"
+
+
+def kind_in_words(fields: Mapping[str, Any]) -> str:
+    """How an order with these fields leaves, as the head of its ticket says it (`Ticket.order_type`): the
+    word a screen wrote for it, "dine in" for an order nothing was said of, and nothing where what the log
+    holds is no word (`pos.sync.oplog.in_words` says why)."""
+    kind = fields.get("order_type", "dine in")
+    return kind if isinstance(kind, str) else ""
 
 
 @dataclass(frozen=True)
