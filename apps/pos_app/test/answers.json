@@ -1,17 +1,34 @@
 {
  "calls": {
+  "DELETE /admin/staff/{staff_id}/face": "Forgotten",
+  "DELETE /admin/staff/{staff_id}/tag": "Forgotten",
+  "DELETE /hub/keys/{name}": "HubKeysNow",
+  "DELETE /hub/online/accounts/{account}": "HubKeysNow",
+  "DELETE /hub/staff/{staff_id}": "StaffListNow",
+  "DELETE /hub/texts/way": "HubKeysNow",
+  "DELETE /push/devices/{token}": "PushRemoved",
   "DELETE /settings/floor_plan": "FloorPlanKept",
+  "GET /admin/menu": "MenuRead",
+  "GET /admin/menu/audit": "MenuAudit",
+  "GET /admin/staff": "StaffEnrollment",
   "GET /contests": "MyContests",
   "GET /customers/lookup": "CustomerCard",
   "GET /customers/tags": "CustomerTags",
   "GET /deliveries/runs": "Runs",
+  "GET /devices": "DevicesHeard",
+  "GET /faces/status": "FacesNow",
   "GET /floor": "Floor",
   "GET /guest-display": "GuestDisplay",
   "GET /guest-display/displays": "Displays",
+  "GET /health": "Health",
+  "GET /hub/keys": "HubKeysNow",
+  "GET /hub/staff": "StaffListNow",
   "GET /kitchen/pass": "KitchenPass",
   "GET /kitchen/screen": "KitchenScreen",
   "GET /menu": "Menus",
   "GET /menu/items/{item_id}": "Dish",
+  "GET /messages": "TextsSent",
+  "GET /ops": "OpsSince",
   "GET /orders": "Orders",
   "GET /orders/ahead": "OrdersAhead",
   "GET /orders/ahead/prep": "PrepList",
@@ -24,6 +41,7 @@
   "GET /orders/{order_id}/points": "Spendable",
   "GET /orders/{order_id}/seated": "Seated",
   "GET /orders/{order_id}/tags": "TableTags",
+  "GET /push/status": "PushStatus",
   "GET /reports/adjustments": "Adjustments",
   "GET /reports/contests/{contest_id}": "ContestBoard",
   "GET /reports/day": "DayReport",
@@ -41,6 +59,10 @@
   "GET /reports/suggestions": "SuggestionsTaken",
   "GET /reports/today": "Today",
   "GET /reports/waste": "WasteReport",
+  "GET /screens": "ScreensNow",
+  "GET /screens/me": "ScreenStanding",
+  "GET /screens/rule": "ScreensRuleKept",
+  "GET /screens/tls": "TlsNow",
   "GET /settings/address_list": "AddressListKept",
   "GET /settings/bag": "BagKept",
   "GET /settings/bill": "BillKept",
@@ -74,14 +96,31 @@
   "GET /settings/voids": "VoidsKept",
   "GET /settings/waste": "WasteReasonsKept",
   "GET /shipday": "ShipdayDeliveries",
+  "GET /staff": "Roster",
+  "GET /staff/{staff_id}/preferences": "PreferencesOf",
+  "POST /admin/menu/changes": "MenuSaved",
+  "POST /admin/menu/workbook": "WorkbookRead",
+  "POST /admin/session": "BackOfficeSession",
+  "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
+  "POST /approvals": "Approval",
   "POST /customers/match": "NumbersMatched",
   "POST /floor/turn": "TurnSaid",
   "POST /guest-display/showing": "ShowingSaid",
   "POST /guest-display/tip": "TipTapped",
+  "POST /hub/online/accounts": "OnlineAccountAdded",
+  "POST /hub/online/push/try": "WayInTried",
+  "POST /hub/shipday/try": "ShipdayTried",
+  "POST /hub/staff": "StaffAdded",
+  "POST /hub/texts/try": "TextTried",
+  "POST /hub/texts/way": "HubKeysNow",
+  "POST /hub/texts/way/try": "TextsWayTried",
   "POST /orders/{order_id}/ops": "Appended",
   "POST /orders/{order_id}/payer": "Seated",
+  "POST /push/test": "PushTried",
   "POST /reports/guests/payers/{order_id}": "GuestsCheck",
   "POST /reports/guests/{phone}/points": "GuestClosely",
+  "POST /screens/enroll": "ScreenEnrolled",
+  "POST /screens/{screen_id}/revoke": "ScreenRow",
   "POST /settings/address_list/try": "AddressListTried",
   "POST /shipday/ask": "ShipdayAsked",
   "POST /shipday/orders/{order_id}/driver": "ShipdayDone",
@@ -89,8 +128,17 @@
   "POST /shipday/orders/{order_id}/ready": "ShipdayReadied",
   "POST /shipday/orders/{order_id}/status": "ShipdayDone",
   "POST /shipday/send": "ShipdaySend",
+  "POST /signin": "SignedIn",
+  "POST /signin/face": "FaceSeen",
+  "PUT /admin/staff/{staff_id}/tag": "TagSet",
   "PUT /customers/{phone}": "CustomerNote",
+  "PUT /hub/keys/{name}": "HubKeysNow",
+  "PUT /hub/online/accounts/{account}": "HubKeysNow",
+  "PUT /hub/online/push/address": "HubKeysNow",
+  "PUT /hub/staff/{staff_id}": "StaffListNow",
+  "PUT /push/devices": "PushRegistered",
   "PUT /reports/guests/{phone}": "GuestKept",
+  "PUT /screens/rule": "ScreensRuleKept",
   "PUT /settings/address_list": "AddressListKept",
   "PUT /settings/bag": "BagKept",
   "PUT /settings/bill": "BillKept",
@@ -125,7 +173,8 @@
   "PUT /settings/tickets": "TicketsKept",
   "PUT /settings/time_clock": "TimeClockKept",
   "PUT /settings/voids": "VoidsKept",
-  "PUT /settings/waste": "WasteReasonsKept"
+  "PUT /settings/waste": "WasteReasonsKept",
+  "PUT /staff/{staff_id}/preferences": "PreferencesOf"
  },
  "schemas": {
   "AddressListKept": {
@@ -931,6 +980,33 @@
    ],
    "type": "object"
   },
+  "Approval": {
+   "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "approval",
+    "staff_id",
+    "name",
+    "role",
+    "expires"
+   ],
+   "type": "object"
+  },
   "Approver": {
    "properties": {
     "name": {
@@ -943,6 +1019,40 @@
    "required": [
     "staff_id",
     "name"
+   ],
+   "type": "object"
+  },
+  "BackOfficeSession": {
+   "properties": {
+    "expires": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string"
+    },
+    "powers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "token",
+    "staff_id",
+    "name",
+    "role",
+    "expires",
+    "powers"
    ],
    "type": "object"
   },
@@ -2896,6 +3006,1201 @@
    ],
    "type": "object"
   },
+  "DefAllergen": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "is_major": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "is_major",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefAllergenDecl": {
+   "properties": {
+    "allergen": {
+     "type": "string"
+    },
+    "level": {
+     "type": "string"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "verified": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "allergen",
+    "level",
+    "verified",
+    "source"
+   ],
+   "type": "object"
+  },
+  "DefAllergenOverride": {
+   "properties": {
+    "allergen": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "level": {
+     "type": "string"
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "set_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "owner_kind",
+    "owner",
+    "allergen",
+    "level",
+    "reason",
+    "set_by"
+   ],
+   "type": "object"
+  },
+  "DefAttachment": {
+   "properties": {
+    "excluded": {
+     "type": "boolean"
+    },
+    "group": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "overrides": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "owner_kind",
+    "owner",
+    "group",
+    "overrides",
+    "excluded",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefCategory": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "prep_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "parent",
+    "tax_class",
+    "station",
+    "prep_minutes",
+    "sort",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefComponent": {
+   "properties": {
+    "defaults": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "id": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "locked": {
+     "type": "boolean"
+    },
+    "optional": {
+     "type": "boolean"
+    },
+    "qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "ref": {
+     "type": "string"
+    },
+    "role": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "scales": {
+     "type": "boolean"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "unit": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "kind",
+    "ref",
+    "qty",
+    "unit",
+    "role",
+    "optional",
+    "scales",
+    "sort",
+    "defaults",
+    "locked"
+   ],
+   "type": "object"
+  },
+  "DefComponentOverride": {
+   "properties": {
+    "ingredient": {
+     "type": "string"
+    },
+    "qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "unit": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "role",
+    "ingredient",
+    "qty",
+    "unit"
+   ],
+   "type": "object"
+  },
+  "DefEffect": {
+   "properties": {
+    "factor": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ingredient": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "op": {
+     "type": "string"
+    },
+    "qty": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "role": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "op",
+    "ingredient",
+    "role",
+    "qty",
+    "unit",
+    "factor"
+   ],
+   "type": "object"
+  },
+  "DefEntry": {
+   "properties": {
+    "availability": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "display": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "featured": {
+     "type": "boolean"
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "number": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price_overrides": {
+     "additionalProperties": {
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "section": {
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "variants": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "visible": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "menu",
+    "section",
+    "item",
+    "number",
+    "variants",
+    "price_overrides",
+    "availability",
+    "visible",
+    "featured",
+    "display",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefGroup": {
+   "properties": {
+    "allow_duplicates": {
+     "type": "boolean"
+    },
+    "allow_quantity": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "display": {
+     "type": "string"
+    },
+    "free_count": {
+     "type": "integer"
+    },
+    "hidden_at": {
+     "anyOf": [
+      {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "string"
+    },
+    "max_select": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "min_select": {
+     "type": "integer"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "source_category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "word_factors": {
+     "anyOf": [
+      {
+       "additionalProperties": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+       },
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "min_select",
+    "max_select",
+    "free_count",
+    "allow_quantity",
+    "allow_duplicates",
+    "display",
+    "sort",
+    "source_category",
+    "hidden_at",
+    "word_factors"
+   ],
+   "type": "object"
+  },
+  "DefIngredient": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "allergens": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergenDecl"
+     },
+     "type": "array"
+    },
+    "allergens_reviewed_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "base_unit": {
+     "type": "string"
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost_per_base_unit": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "critical": {
+     "type": "boolean"
+    },
+    "dietary_tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "each_grams": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "grams_per_ml": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "track_stock": {
+     "type": "boolean"
+    },
+    "yield_pct": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "kind",
+    "base_unit",
+    "category",
+    "each_grams",
+    "grams_per_ml",
+    "yield_pct",
+    "cost_per_base_unit",
+    "dietary_tags",
+    "allergens",
+    "allergens_reviewed_at",
+    "track_stock",
+    "critical",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefItem": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "aliases": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "attrs": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "category": {
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "description": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "key": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "prep_minutes": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tags": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "tax_class": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "category",
+    "names",
+    "kind",
+    "aliases",
+    "description",
+    "tax_class",
+    "station",
+    "prep_minutes",
+    "tags",
+    "attrs",
+    "active",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefMenu": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "channels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "code": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "priority": {
+     "type": "integer"
+    },
+    "schedule": {
+     "additionalProperties": true,
+     "type": "object"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "channels",
+    "schedule",
+    "priority",
+    "active"
+   ],
+   "type": "object"
+  },
+  "DefOption": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "child_groups": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "code": {
+     "type": "string"
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "effects": {
+     "items": {
+      "$ref": "#/components/schemas/DefEffect"
+     },
+     "type": "array"
+    },
+    "group": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_default": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "kitchen_label": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "linked_variant": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "max_qty": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "price_mode": {
+     "type": "string"
+    },
+    "routes_to": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    },
+    "station": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "group",
+    "code",
+    "names",
+    "kitchen_label",
+    "price_mode",
+    "price",
+    "is_default",
+    "max_qty",
+    "effects",
+    "linked_variant",
+    "child_groups",
+    "station",
+    "routes_to",
+    "sort",
+    "active",
+    "cost"
+   ],
+   "type": "object"
+  },
+  "DefRecipe": {
+   "properties": {
+    "components": {
+     "items": {
+      "$ref": "#/components/schemas/DefComponent"
+     },
+     "type": "array"
+    },
+    "id": {
+     "type": "string"
+    },
+    "is_current": {
+     "type": "boolean"
+    },
+    "key": {
+     "type": "string"
+    },
+    "notes": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "owner": {
+     "type": "string"
+    },
+    "owner_kind": {
+     "type": "string"
+    },
+    "version": {
+     "type": "integer"
+    },
+    "yield_qty": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "yield_unit": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "owner_kind",
+    "owner",
+    "version",
+    "components",
+    "yield_qty",
+    "yield_unit",
+    "notes",
+    "is_current"
+   ],
+   "type": "object"
+  },
+  "DefSection": {
+   "properties": {
+    "display": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "menu": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "parent": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "menu",
+    "names",
+    "parent",
+    "display",
+    "sort"
+   ],
+   "type": "object"
+  },
+  "DefStation": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "cross_contact": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "printers": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "names",
+    "printers",
+    "cross_contact"
+   ],
+   "type": "object"
+  },
+  "DefUnit": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "dimension": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "to_base": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "dimension",
+    "to_base"
+   ],
+   "type": "object"
+  },
+  "DefVariant": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "base_price": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "code": {
+     "type": "string"
+    },
+    "component_overrides": {
+     "items": {
+      "$ref": "#/components/schemas/DefComponentOverride"
+     },
+     "type": "array"
+    },
+    "cost": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+(\\.\\d+)?$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "item": {
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    },
+    "names": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "plu": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "recipe_scale": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "sort": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "key",
+    "id",
+    "item",
+    "code",
+    "names",
+    "base_price",
+    "recipe_scale",
+    "component_overrides",
+    "plu",
+    "sort",
+    "active",
+    "cost"
+   ],
+   "type": "object"
+  },
+  "DefWord": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "factor": {
+     "pattern": "^-?\\d+(\\.\\d+)?$",
+     "type": "string"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "key",
+    "code",
+    "factor"
+   ],
+   "type": "object"
+  },
   "DeliveryFee": {
    "properties": {
     "amount": {
@@ -3014,6 +4319,35 @@
    },
    "required": [
     "links"
+   ],
+   "type": "object"
+  },
+  "DeviceHeard": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "device",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "DevicesHeard": {
+   "properties": {
+    "devices": {
+     "items": {
+      "$ref": "#/components/schemas/DeviceHeard"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "devices"
    ],
    "type": "object"
   },
@@ -3750,6 +5084,129 @@
    ],
    "type": "object"
   },
+  "FaceEnrolled": {
+   "properties": {
+    "samples": {
+     "type": "integer"
+    },
+    "stale": {
+     "type": "integer"
+    },
+    "updated_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "samples",
+    "updated_at",
+    "stale"
+   ],
+   "type": "object"
+  },
+  "FaceSample": {
+   "properties": {
+    "accepted": {
+     "type": "boolean"
+    },
+    "done": {
+     "type": "boolean"
+    },
+    "looks_like": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "samples": {
+     "type": "integer"
+    },
+    "wanted": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "accepted",
+    "reason",
+    "samples",
+    "wanted",
+    "done",
+    "looks_like"
+   ],
+   "type": "object"
+  },
+  "FaceSeen": {
+   "properties": {
+    "candidate": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "face": {
+     "type": "boolean"
+    },
+    "present": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "score": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "signed_in": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/SignedIn"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "face",
+    "reason",
+    "candidate",
+    "score",
+    "present",
+    "signed_in"
+   ],
+   "type": "object"
+  },
   "FacesKept": {
    "properties": {
     "enabled": {
@@ -3758,6 +5215,51 @@
    },
    "required": [
     "enabled"
+   ],
+   "type": "object"
+  },
+  "FacesNow": {
+   "properties": {
+    "active": {
+     "type": "boolean"
+    },
+    "enabled": {
+     "type": "boolean"
+    },
+    "enrolled": {
+     "type": "integer"
+    },
+    "error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "model": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ready": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enabled",
+    "ready",
+    "active",
+    "enrolled",
+    "model",
+    "error"
    ],
    "type": "object"
   },
@@ -4152,6 +5654,21 @@
    "required": [
     "weeks",
     "now_ms"
+   ],
+   "type": "object"
+  },
+  "Forgotten": {
+   "properties": {
+    "removed": {
+     "type": "integer"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "removed"
    ],
    "type": "object"
   },
@@ -5245,6 +6762,36 @@
    ],
    "type": "object"
   },
+  "Health": {
+   "properties": {
+    "cursor": {
+     "type": "integer"
+    },
+    "node": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "schema": {
+     "type": "integer"
+    },
+    "screens": {
+     "type": "integer"
+    },
+    "status": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "status",
+    "cursor",
+    "role",
+    "node",
+    "screens"
+   ],
+   "type": "object"
+  },
   "HeldWhole": {
    "properties": {
     "aim_percent": {
@@ -5594,6 +7141,107 @@
     "open",
     "tickets",
     "hour"
+   ],
+   "type": "object"
+  },
+  "HubKeysNow": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday"
+   ],
+   "type": "object"
+  },
+  "KeyHeld": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "ending": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "removed": {
+     "type": "boolean"
+    },
+    "set": {
+     "type": "boolean"
+    },
+    "shown": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "type": "object"
+    },
+    "source": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "unreadable": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "name",
+    "set",
+    "source",
+    "ending",
+    "shown",
+    "by",
+    "at_ms",
+    "removed",
+    "unreadable"
    ],
    "type": "object"
   },
@@ -6090,6 +7738,39 @@
     "running",
     "made",
     "out"
+   ],
+   "type": "object"
+  },
+  "Knock": {
+   "properties": {
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code"
    ],
    "type": "object"
   },
@@ -7675,6 +9356,42 @@
    ],
    "type": "object"
   },
+  "LoggedOp": {
+   "properties": {
+    "data": {
+     "additionalProperties": true,
+     "type": "object"
+    },
+    "device": {
+     "type": "string"
+    },
+    "hlc": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "v": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "op_id",
+    "order_id",
+    "hlc",
+    "device",
+    "kind",
+    "data",
+    "v"
+   ],
+   "type": "object"
+  },
   "MapService": {
    "properties": {
     "asked_today": {
@@ -7786,6 +9503,194 @@
    ],
    "type": "object"
   },
+  "MenuAudit": {
+   "properties": {
+    "changes": {
+     "items": {
+      "$ref": "#/components/schemas/MenuAuditRow"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "changes"
+   ],
+   "type": "object"
+  },
+  "MenuAuditRow": {
+   "properties": {
+    "action": {
+     "type": "string"
+    },
+    "actor": {
+     "type": "string"
+    },
+    "after": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "at": {
+     "type": "string"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "integer"
+    },
+    "row_id": {
+     "type": "string"
+    },
+    "table_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "at",
+    "actor",
+    "table_name",
+    "row_id",
+    "action",
+    "before",
+    "after"
+   ],
+   "type": "object"
+  },
+  "MenuCatalog": {
+   "properties": {
+    "allergen": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergen"
+     },
+     "type": "array"
+    },
+    "attachment": {
+     "items": {
+      "$ref": "#/components/schemas/DefAttachment"
+     },
+     "type": "array"
+    },
+    "category": {
+     "items": {
+      "$ref": "#/components/schemas/DefCategory"
+     },
+     "type": "array"
+    },
+    "entry": {
+     "items": {
+      "$ref": "#/components/schemas/DefEntry"
+     },
+     "type": "array"
+    },
+    "group": {
+     "items": {
+      "$ref": "#/components/schemas/DefGroup"
+     },
+     "type": "array"
+    },
+    "ingredient": {
+     "items": {
+      "$ref": "#/components/schemas/DefIngredient"
+     },
+     "type": "array"
+    },
+    "item": {
+     "items": {
+      "$ref": "#/components/schemas/DefItem"
+     },
+     "type": "array"
+    },
+    "menu": {
+     "items": {
+      "$ref": "#/components/schemas/DefMenu"
+     },
+     "type": "array"
+    },
+    "option": {
+     "items": {
+      "$ref": "#/components/schemas/DefOption"
+     },
+     "type": "array"
+    },
+    "override": {
+     "items": {
+      "$ref": "#/components/schemas/DefAllergenOverride"
+     },
+     "type": "array"
+    },
+    "recipe": {
+     "items": {
+      "$ref": "#/components/schemas/DefRecipe"
+     },
+     "type": "array"
+    },
+    "section": {
+     "items": {
+      "$ref": "#/components/schemas/DefSection"
+     },
+     "type": "array"
+    },
+    "station": {
+     "items": {
+      "$ref": "#/components/schemas/DefStation"
+     },
+     "type": "array"
+    },
+    "unit": {
+     "items": {
+      "$ref": "#/components/schemas/DefUnit"
+     },
+     "type": "array"
+    },
+    "variant": {
+     "items": {
+      "$ref": "#/components/schemas/DefVariant"
+     },
+     "type": "array"
+    },
+    "word": {
+     "items": {
+      "$ref": "#/components/schemas/DefWord"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "unit",
+    "allergen",
+    "station",
+    "category",
+    "item",
+    "variant",
+    "group",
+    "word",
+    "option",
+    "attachment",
+    "menu",
+    "section",
+    "entry",
+    "ingredient",
+    "override",
+    "recipe"
+   ],
+   "type": "object"
+  },
   "MenuEntry": {
    "properties": {
     "asks_name": {
@@ -7880,6 +9785,87 @@
     "has_options",
     "needs_choice",
     "tax_class"
+   ],
+   "type": "object"
+  },
+  "MenuProblem": {
+   "properties": {
+    "code": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "code",
+    "message"
+   ],
+   "type": "object"
+  },
+  "MenuRead": {
+   "properties": {
+    "catalog": {
+     "$ref": "#/components/schemas/MenuCatalog"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "catalog",
+    "errors",
+    "warnings"
+   ],
+   "type": "object"
+  },
+  "MenuSaved": {
+   "properties": {
+    "deleted": {
+     "type": "integer"
+    },
+    "dry_run": {
+     "type": "boolean"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "inserted": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "updated": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "errors",
+    "warnings"
    ],
    "type": "object"
   },
@@ -8197,6 +10183,37 @@
    ],
    "type": "object"
   },
+  "OnStaff": {
+   "properties": {
+    "assigns_tables": {
+     "type": "boolean"
+    },
+    "delivers": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "takes_tables": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "takes_tables",
+    "assigns_tables",
+    "delivers"
+   ],
+   "type": "object"
+  },
   "OnTheClock": {
    "properties": {
     "in_ms": {
@@ -8221,6 +10238,74 @@
     "role",
     "state",
     "in_ms"
+   ],
+   "type": "object"
+  },
+  "OnlineAccountAdded": {
+   "properties": {
+    "added": {
+     "type": "string"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "added"
+   ],
+   "type": "object"
+  },
+  "OnlineAccountHeld": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "key": {
+     "$ref": "#/components/schemas/KeyHeld"
+    },
+    "name": {
+     "type": "string"
+    },
+    "test": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "test",
+    "key"
    ],
    "type": "object"
   },
@@ -8305,6 +10390,24 @@
     "count",
     "total",
     "due"
+   ],
+   "type": "object"
+  },
+  "OpsSince": {
+   "properties": {
+    "cursor": {
+     "type": "integer"
+    },
+    "ops": {
+     "items": {
+      "$ref": "#/components/schemas/LoggedOp"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "ops",
+    "cursor"
    ],
    "type": "object"
   },
@@ -9562,6 +11665,32 @@
    ],
    "type": "object"
   },
+  "PinFrom": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "from",
+    "by",
+    "at_ms"
+   ],
+   "type": "object"
+  },
   "PointsByHand": {
    "properties": {
     "changes": {
@@ -10244,6 +12373,44 @@
     "powers",
     "handed",
     "always"
+   ],
+   "type": "object"
+  },
+  "Preferences": {
+   "properties": {
+    "high_contrast": {
+     "type": "boolean"
+    },
+    "locale": {
+     "type": "string"
+    },
+    "my_tables": {
+     "type": "boolean"
+    },
+    "text_scale": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "text_scale",
+    "high_contrast",
+    "locale",
+    "my_tables"
+   ],
+   "type": "object"
+  },
+  "PreferencesOf": {
+   "properties": {
+    "preferences": {
+     "$ref": "#/components/schemas/Preferences"
+    },
+    "staff_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "preferences"
    ],
    "type": "object"
   },
@@ -11008,6 +13175,293 @@
    ],
    "type": "object"
   },
+  "PushOutcome": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "platform": {
+     "type": "string"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "device",
+    "platform",
+    "kind",
+    "ok",
+    "env",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "PushRegistered": {
+   "properties": {
+    "configured": {
+     "type": "boolean"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "extension": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "ok": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok",
+    "configured",
+    "kind",
+    "extension",
+    "env"
+   ],
+   "type": "object"
+  },
+  "PushRemoved": {
+   "properties": {
+    "ok": {
+     "type": "boolean"
+    },
+    "removed": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "ok",
+    "removed"
+   ],
+   "type": "object"
+  },
+  "PushStatus": {
+   "properties": {
+    "bundle": {
+     "type": "string"
+    },
+    "by_env": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "configured": {
+     "type": "boolean"
+    },
+    "devices": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "hook_seen": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "key_id": {
+     "type": "string"
+    },
+    "last_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_sent": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "list": {
+     "items": {
+      "$ref": "#/components/schemas/PushToken"
+     },
+     "type": "array"
+    },
+    "marked_at": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "marks": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "marks_error": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "pbx": {
+     "type": "boolean"
+    },
+    "pushes": {
+     "additionalProperties": {
+      "type": "integer"
+     },
+     "type": "object"
+    },
+    "sent": {
+     "type": "integer"
+    },
+    "team_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "configured",
+    "devices",
+    "pushes",
+    "pbx",
+    "marks",
+    "marks_error",
+    "marked_at",
+    "hook_seen",
+    "list"
+   ],
+   "type": "object"
+  },
+  "PushToken": {
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "env": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "extension": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "platform": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "type": "integer"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "device",
+    "platform",
+    "kind",
+    "extension",
+    "env",
+    "token",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "PushTried": {
+   "properties": {
+    "configured": {
+     "type": "boolean"
+    },
+    "device": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "results": {
+     "items": {
+      "$ref": "#/components/schemas/PushOutcome"
+     },
+     "type": "array"
+    },
+    "sent": {
+     "type": "integer"
+    },
+    "tokens": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "device",
+    "kind",
+    "configured",
+    "tokens",
+    "sent",
+    "results"
+   ],
+   "type": "object"
+  },
   "QuoteBigOrders": {
    "properties": {
     "dishes": {
@@ -11472,6 +13926,20 @@
     "lines",
     "had",
     "why"
+   ],
+   "type": "object"
+  },
+  "Roster": {
+   "properties": {
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/OnStaff"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff"
    ],
    "type": "object"
   },
@@ -12040,6 +14508,282 @@
    ],
    "type": "object"
   },
+  "ScreenEnrolled": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tls": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TlsNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms",
+    "token",
+    "expires",
+    "kept",
+    "tls"
+   ],
+   "type": "object"
+  },
+  "ScreenListed": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "this": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms",
+    "this"
+   ],
+   "type": "object"
+  },
+  "ScreenRow": {
+   "properties": {
+    "enrolled_by": {
+     "type": "string"
+    },
+    "enrolled_ms": {
+     "type": "integer"
+    },
+    "name": {
+     "type": "string"
+    },
+    "revoked_by": {
+     "type": "string"
+    },
+    "revoked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "seen_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "screen_id",
+    "name",
+    "enrolled_by",
+    "enrolled_ms",
+    "revoked_ms",
+    "revoked_by",
+    "seen_ms"
+   ],
+   "type": "object"
+  },
+  "ScreenStanding": {
+   "properties": {
+    "encrypted": {
+     "type": "boolean"
+    },
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    },
+    "expires": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    },
+    "listed": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "screen_id": {
+     "type": "string"
+    },
+    "tls": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TlsNow"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "enrolled",
+    "key",
+    "enrolled_only",
+    "encrypted_only",
+    "tls",
+    "encrypted"
+   ],
+   "type": "object"
+  },
+  "ScreensNow": {
+   "properties": {
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    },
+    "kept": {
+     "type": "boolean"
+    },
+    "screens": {
+     "items": {
+      "$ref": "#/components/schemas/ScreenListed"
+     },
+     "type": "array"
+    },
+    "tls": {
+     "type": "boolean"
+    },
+    "unenrolled": {
+     "items": {
+      "$ref": "#/components/schemas/DeviceHeard"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "enrolled_only",
+    "encrypted_only",
+    "tls",
+    "kept",
+    "screens",
+    "unenrolled"
+   ],
+   "type": "object"
+  },
+  "ScreensRuleKept": {
+   "properties": {
+    "encrypted_only": {
+     "type": "boolean"
+    },
+    "enrolled_only": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "enrolled_only",
+    "encrypted_only"
+   ],
+   "type": "object"
+  },
   "Seated": {
    "properties": {
     "order_id": {
@@ -12225,6 +14969,70 @@
     "said",
     "soon",
     "shipday"
+   ],
+   "type": "object"
+  },
+  "ShipdayAsking": {
+   "properties": {
+    "answered_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "asked_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "drivers": {
+     "type": "integer"
+    },
+    "eta": {
+     "type": "string"
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "on_shift": {
+     "type": "integer"
+    },
+    "orders": {
+     "type": "integer"
+    },
+    "running": {
+     "type": "boolean"
+    },
+    "trouble": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ShipdayTrouble"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "on",
+    "running",
+    "asked_ms",
+    "answered_ms",
+    "trouble",
+    "eta",
+    "orders",
+    "drivers",
+    "on_shift"
    ],
    "type": "object"
   },
@@ -13114,6 +15922,51 @@
    ],
    "type": "object"
   },
+  "ShipdayTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "shipday_tried": {
+     "$ref": "#/components/schemas/ShipdayTry"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "shipday_tried"
+   ],
+   "type": "object"
+  },
   "ShipdayTrouble": {
    "properties": {
     "reason": {
@@ -13130,6 +15983,65 @@
     "since_ms",
     "reason",
     "said"
+   ],
+   "type": "object"
+  },
+  "ShipdayTry": {
+   "properties": {
+    "drivers": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "on_shift": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "orders": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "said",
+    "orders",
+    "drivers",
+    "on_shift"
    ],
    "type": "object"
   },
@@ -13393,6 +16305,41 @@
    "required": [
     "label",
     "amount"
+   ],
+   "type": "object"
+  },
+  "SignedIn": {
+   "properties": {
+    "expires": {
+     "type": "number"
+    },
+    "method": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    },
+    "preferences": {
+     "$ref": "#/components/schemas/Preferences"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "token": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "method",
+    "preferences",
+    "token",
+    "expires"
    ],
    "type": "object"
   },
@@ -14174,6 +17121,178 @@
     "spent",
     "why",
     "rewards"
+   ],
+   "type": "object"
+  },
+  "StaffAdded": {
+   "properties": {
+    "added": {
+     "type": "string"
+    },
+    "demo": {
+     "type": "boolean"
+    },
+    "demo_pins": {
+     "type": "integer"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffMember"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff",
+    "source",
+    "roles",
+    "demo_pins",
+    "demo",
+    "added"
+   ],
+   "type": "object"
+  },
+  "StaffEnrolled": {
+   "properties": {
+    "face": {
+     "$ref": "#/components/schemas/FaceEnrolled"
+    },
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "tag": {
+     "$ref": "#/components/schemas/TagHeld"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "face",
+    "tag"
+   ],
+   "type": "object"
+  },
+  "StaffEnrollment": {
+   "properties": {
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffEnrolled"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff"
+   ],
+   "type": "object"
+  },
+  "StaffListNow": {
+   "properties": {
+    "demo": {
+     "type": "boolean"
+    },
+    "demo_pins": {
+     "type": "integer"
+    },
+    "roles": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "source": {
+     "type": "string"
+    },
+    "staff": {
+     "items": {
+      "$ref": "#/components/schemas/StaffMember"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "staff",
+    "source",
+    "roles",
+    "demo_pins",
+    "demo"
+   ],
+   "type": "object"
+  },
+  "StaffMay": {
+   "properties": {
+    "change": {
+     "type": "boolean"
+    },
+    "remove": {
+     "type": "boolean"
+    },
+    "role": {
+     "type": "boolean"
+    },
+    "why": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "change",
+    "role",
+    "remove",
+    "why"
+   ],
+   "type": "object"
+  },
+  "StaffMember": {
+   "properties": {
+    "can": {
+     "$ref": "#/components/schemas/StaffMay"
+    },
+    "name": {
+     "type": "string"
+    },
+    "pin": {
+     "$ref": "#/components/schemas/PinFrom"
+    },
+    "role": {
+     "type": "string"
+    },
+    "staff_id": {
+     "type": "string"
+    },
+    "you": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "staff_id",
+    "name",
+    "role",
+    "you",
+    "pin",
+    "can"
    ],
    "type": "object"
   },
@@ -16773,6 +19892,32 @@
    ],
    "type": "object"
   },
+  "TagHeld": {
+   "properties": {
+    "ends": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "enrolled": {
+     "type": "boolean"
+    },
+    "updated_at": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "enrolled",
+    "ends",
+    "updated_at"
+   ],
+   "type": "object"
+  },
   "TagOffered": {
    "properties": {
     "guests": {
@@ -16785,6 +19930,21 @@
    "required": [
     "tag",
     "guests"
+   ],
+   "type": "object"
+  },
+  "TagSet": {
+   "properties": {
+    "staff_id": {
+     "type": "string"
+    },
+    "tag": {
+     "$ref": "#/components/schemas/TagHeld"
+    }
+   },
+   "required": [
+    "staff_id",
+    "tag"
    ],
    "type": "object"
   },
@@ -17129,6 +20289,55 @@
    ],
    "type": "object"
   },
+  "TextFailed": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "kind": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "at_ms",
+    "kind",
+    "order_id",
+    "state",
+    "code",
+    "said",
+    "order_no"
+   ],
+   "type": "object"
+  },
   "TextPreviewsKept": {
    "properties": {
     "links": {
@@ -17141,6 +20350,307 @@
    "required": [
     "links",
     "maps"
+   ],
+   "type": "object"
+  },
+  "TextTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "tried": {
+     "$ref": "#/components/schemas/TextTry"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "tried"
+   ],
+   "type": "object"
+  },
+  "TextTry": {
+   "properties": {
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "state",
+    "code",
+    "said"
+   ],
+   "type": "object"
+  },
+  "TextsDay": {
+   "properties": {
+    "delivered": {
+     "type": "integer"
+    },
+    "failed": {
+     "type": "integer"
+    },
+    "texts": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "texts",
+    "delivered",
+    "failed"
+   ],
+   "type": "object"
+  },
+  "TextsNow": {
+   "properties": {
+    "day": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextsDay"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "last_failed": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextFailed"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "provider": {
+     "type": "string"
+    },
+    "sender": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "provider",
+    "sender",
+    "day",
+    "last_failed"
+   ],
+   "type": "object"
+  },
+  "TextsSent": {
+   "properties": {
+    "messages": {
+     "items": {
+      "$ref": "#/components/schemas/SentText"
+     },
+     "type": "array"
+    },
+    "provider": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "messages",
+    "provider"
+   ],
+   "type": "object"
+  },
+  "TextsWayKnockOutside": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code",
+    "address"
+   ],
+   "type": "object"
+  },
+  "TextsWayKnocks": {
+   "properties": {
+    "door": {
+     "$ref": "#/components/schemas/Knock"
+    },
+    "outside": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextsWayKnockOutside"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "door",
+    "outside"
+   ],
+   "type": "object"
+  },
+  "TextsWayNow": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "called_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "door": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "on": {
+     "type": "boolean"
+    },
+    "url": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "on",
+    "address",
+    "url",
+    "door",
+    "called_ms"
+   ],
+   "type": "object"
+  },
+  "TextsWayTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    },
+    "way_tried": {
+     "$ref": "#/components/schemas/TextsWayKnocks"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "way_tried"
    ],
    "type": "object"
   },
@@ -17424,6 +20934,36 @@
    ],
    "type": "object"
   },
+  "TlsNow": {
+   "properties": {
+    "ca": {
+     "type": "string"
+    },
+    "expires": {
+     "type": "integer"
+    },
+    "fingerprint": {
+     "type": "string"
+    },
+    "names": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "port": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "ca",
+    "fingerprint",
+    "port",
+    "names",
+    "expires"
+   ],
+   "type": "object"
+  },
   "Today": {
    "properties": {
     "before": {
@@ -17653,6 +21193,51 @@
     "earlier",
     "unsent",
     "clock"
+   ],
+   "type": "object"
+  },
+  "TunnelNow": {
+   "properties": {
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "said": {
+     "type": "string"
+    },
+    "since_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "state": {
+     "type": "string"
+    },
+    "there": {
+     "type": "boolean"
+    },
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "there",
+    "state",
+    "since_ms",
+    "reason",
+    "said",
+    "version"
    ],
    "type": "object"
   },
@@ -18153,6 +21738,151 @@
    ],
    "type": "object"
   },
+  "WayInKnockOutside": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "code": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "reason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "url": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "ok",
+    "reason",
+    "code",
+    "address",
+    "url"
+   ],
+   "type": "object"
+  },
+  "WayInKnocks": {
+   "properties": {
+    "door": {
+     "$ref": "#/components/schemas/Knock"
+    },
+    "outside": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/WayInKnockOutside"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "door",
+    "outside"
+   ],
+   "type": "object"
+  },
+  "WayInNow": {
+   "properties": {
+    "address": {
+     "type": "string"
+    },
+    "door": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "tunnel": {
+     "$ref": "#/components/schemas/TunnelNow"
+    },
+    "tunnel_told": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "address",
+    "door",
+    "tunnel_told",
+    "tunnel"
+   ],
+   "type": "object"
+  },
+  "WayInTried": {
+   "properties": {
+    "kept": {
+     "type": "boolean"
+    },
+    "keys": {
+     "items": {
+      "$ref": "#/components/schemas/KeyHeld"
+     },
+     "type": "array"
+    },
+    "online_accounts": {
+     "items": {
+      "$ref": "#/components/schemas/OnlineAccountHeld"
+     },
+     "type": "array"
+    },
+    "shipday": {
+     "$ref": "#/components/schemas/ShipdayAsking"
+    },
+    "texts": {
+     "$ref": "#/components/schemas/TextsNow"
+    },
+    "texts_way": {
+     "$ref": "#/components/schemas/TextsWayNow"
+    },
+    "tried": {
+     "$ref": "#/components/schemas/WayInKnocks"
+    },
+    "way_in": {
+     "$ref": "#/components/schemas/WayInNow"
+    }
+   },
+   "required": [
+    "keys",
+    "kept",
+    "online_accounts",
+    "way_in",
+    "texts",
+    "texts_way",
+    "shipday",
+    "tried"
+   ],
+   "type": "object"
+  },
   "WeekFoodCost": {
    "properties": {
     "aim_percent": {
@@ -18200,6 +21930,54 @@
     "held",
     "over_count",
     "over"
+   ],
+   "type": "object"
+  },
+  "WorkbookRead": {
+   "properties": {
+    "changes": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "deleted": {
+     "type": "integer"
+    },
+    "dry_run": {
+     "type": "boolean"
+    },
+    "errors": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    },
+    "inserted": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "summary": {
+     "type": "string"
+    },
+    "updated": {
+     "type": "integer"
+    },
+    "warnings": {
+     "items": {
+      "$ref": "#/components/schemas/MenuProblem"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "revision",
+    "errors",
+    "warnings",
+    "changes",
+    "summary"
    ],
    "type": "object"
   }

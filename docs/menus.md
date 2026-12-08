@@ -130,3 +130,8 @@ chip puts the category on that menu with every dish in it (each dish brings the 
 on its other menu); tapping a filled one takes it off, dishes included. The dishes stay in the catalog and
 on their other menus; a dish on no menu at all cannot be ordered until it is put back on one. A single
 dish still goes on or off a menu from its own page ("Put on a menu", "Take off this menu").
+
+What the editor is answered is written down as types (`backend/src/pos/api/answers/menu_editor.py`): the
+whole menu by kind, a type for each kind of definition, and what a save came to (`answers.md`). Every
+number of the menu is answered as words in plain digits, whatever way it was sent: a measure sent as
+`1E+1` is kept as a number and answered `10`.

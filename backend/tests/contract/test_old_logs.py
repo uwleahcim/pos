@@ -20,7 +20,8 @@ as well, so the reads through every order hold them to it; the history is read s
 the card and a guest's visits with each log alone, since a hub of thousands shows only the latest few.
 Two settings say something of the orders, the floor editor's plan (the tables in use) and the layouts'
 page (the checks a layout can be tried on): both are among the reads through every order, and each has a
-test of its own.
+test of its own. And the page Keys and connections names the last text that failed by its order's number,
+which has a test of its own too.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ from pos.api.ops import sellable
 from pos.api.print_layouts import _existing_ticket_summary
 from pos.customers import CustomerNotes, customer_card
 from pos.menu.service import MenuService, load_definitions
+from pos.messaging import Message
 from pos.orders.adjustments import default_rules
 from pos.orders.ahead import orders_ahead
 from pos.orders.check import check_for
@@ -75,6 +77,7 @@ from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, r
 from pos.tax import massachusetts
 
 from .. import test_floor_plan as floor_plan
+from .. import test_texts as texts
 from ..answers import wrong
 from ..conftest import T0, managers_pin, office
 from ..orders.test_adjustments import payload
@@ -447,6 +450,26 @@ def test_the_floor_editor_is_not_stopped_by_a_check_on_what_is_no_table():
     refused = c.put("/settings/floor_plan", json=drawn, headers=office(c))
     assert refused.status_code == 409 and refused.json()["detail"]["tables"] == ["A7"]
     assert log.view("o1").fields["table"] is True, "and the order is as the hub holds it"
+
+
+@pytest.mark.any_operation
+def test_a_text_that_failed_is_named_by_its_order_s_number_or_by_none():
+    """Keys and connections names the last text to a customer that failed by its order's number
+    (`GET /hub/keys`, `texts.last_failed`). It read the number off the log as it stands, so an order whose
+    log holds a list for its number was named by the list. A number that is one is said as before, and any
+    other is none, as the order's own answer says it."""
+    api, _ = texts.wired(texts.FakeTwilio((400, 21610)))  # Twilio refuses every text
+    auth = texts.token(api)
+    assert api.put("/hub/keys/texts", json=texts.TYPED, headers=auth).status_code == 200
+    log, messenger = api.app.state.store, api.app.state.messenger
+    for at, number in enumerate((7, True, 2.5, "x", [], {})):
+        o = f"o{at}"
+        log.append([op(o, 0, "create", order_type="takeout", order_no=number)])
+        messenger.send(Message(f"+1781555{at:04d}", f"Order {o} is ready for pickup.", "en", o, "ready"))
+        messenger.run_due()
+        failed = api.get("/hub/keys", headers=auth).json()["texts"]["last_failed"]
+        assert (failed["order_id"], failed["order_no"]) == (o, 7 if at == 0 else None)
+        assert log.state(o).fields["order_no"] == number, "and the order is as the hub holds it"
 
 
 @pytest.mark.any_operation

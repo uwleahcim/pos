@@ -33,15 +33,18 @@ import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/desk_phone.dart';
 import 'package:pos_app/dishes_report.dart';
 import 'package:pos_app/drive_lookups.dart';
+import 'package:pos_app/enrolled_screens.dart';
 import 'package:pos_app/faces.dart';
 import 'package:pos_app/floor.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/guest_display.dart';
 import 'package:pos_app/guests_report.dart';
+import 'package:pos_app/hub_keys.dart';
 import 'package:pos_app/kitchen_notes.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
+import 'package:pos_app/menu_admin.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
 import 'package:pos_app/phone_list.dart';
@@ -51,10 +54,14 @@ import 'package:pos_app/prep_list.dart';
 import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/printers.dart';
 import 'package:pos_app/restaurant.dart';
+import 'package:pos_app/roster.dart';
 import 'package:pos_app/runs.dart';
 import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/seated.dart';
+import 'package:pos_app/session.dart';
+import 'package:pos_app/settings.dart';
 import 'package:pos_app/shipday.dart';
+import 'package:pos_app/staff_list.dart';
 import 'package:pos_app/suggestions_report.dart';
 import 'package:pos_app/takeout.dart';
 import 'package:pos_app/text_files.dart';
@@ -86,6 +93,9 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Dish': ItemDetail.fromJson,
   'DishesSold': DishesReport.fromJson,
   'DriveLookupsKept': DriveLookups.fromJson,
+  'FaceSample': EnrollStep.fromJson,
+  'FaceSeen': _faceSeen,
+  'FacesNow': FaceStatus.fromJson,
   'Floor': FloorPlan.fromJson,
   'FloorPlanKept': FloorPlanEdit.fromJson,
   'FoodCostKept': FoodCostAim.fromJson,
@@ -97,6 +107,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Guests': GuestsReport.fromJson,
   'GuestsCheck': PaidCheck.fromJson,
   'History': _historyInWords,
+  'HubKeysNow': HubKeys.fromJson,
   'KitchenNotesKept': KitchenNotes.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
@@ -104,8 +115,10 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'KitchenTimes': KitchenTimes.fromJson,
   'ListedOrder': Order.fromJson,
   'LiveDriveKept': LiveDrive.fromJson,
+  'MenuRead': MenuCatalog.fromJson,
   'MyContests': MyContests.fromJson,
   'NumbersMatched': PhoneMatches.fromJson,
+  'OnlineAccountAdded': HubKeys.fromJson,
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
   'OrderCalls': OrderCalls.fromJson,
@@ -119,10 +132,14 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PrintersKept': PrinterSettings.fromJson,
   'QuotesKept': Quotes.fromJson,
   'RestaurantKept': RestaurantDetails.fromJson,
+  'Roster': Roster.fromJson,
   'Runs': RunsReport.fromJson,
   'Sales': SalesReport.fromJson,
   'SalesSheet': SalesSheet.fromJson,
   'SameAgain': Again.fromJson,
+  'ScreenRow': EnrolledScreen.fromJson,
+  'ScreenStanding': ScreenStanding.fromJson,
+  'ScreensNow': EnrolledScreens.fromJson,
   'Seated': TableGuests.fromJson,
   'ShipdayAsked': ShipdayAsked.fromJson,
   'ShipdayDeliveries': ShipdayBoard.fromJson,
@@ -130,11 +147,18 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'ShipdayKept': ShipdaySetting.fromJson,
   'ShipdayReadied': ShipdayChanged.fromJson,
   'ShipdaySend': ShipdaySent.fromJson,
+  'ShipdayTried': HubKeys.fromJson,
+  'SignedIn': _signedIn,
   'Spendable': SpendOffer.fromJson,
+  'StaffAdded': StaffList.fromJson,
+  'StaffEnrolled': StaffEntry.fromJson,
+  'StaffListNow': StaffList.fromJson,
   'SuggestionsTaken': SuggestionsReport.fromJson,
   'TableTimers': TableTimers.fromJson,
   'TagsOffered': TagBox.fromJson,
   'TextPreviewsKept': TextPreviews.fromJson,
+  'TextTried': HubKeys.fromJson,
+  'TextsWayTried': HubKeys.fromJson,
   'TicketSkipsKept': TicketSkips.fromJson,
   'TicketsKept': TicketWords.fromJson,
   'TimeClockKept': ClockSetting.fromJson,
@@ -142,6 +166,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'VoidsKept': VoidRules.fromJson,
   'WasteReasonsKept': WasteReasons.fromJson,
   'WasteReport': WasteReport.fromJson,
+  'WayInTried': HubKeys.fromJson,
 };
 
 /// A check's history is read in two steps: the model keeps each step as the hub said it, and the screen
@@ -153,27 +178,71 @@ void _historyInWords(Map<String, dynamic> json) {
   }
 }
 
+/// A sign-in as the session takes it: who it is, what they set for themselves, and the token the screen
+/// sends with every call from then on.
+void _signedIn(Map<String, dynamic> json) =>
+    Session(PosApi(Settings(device: 't1', endpoints: ['http://hub:8000']))).applySignIn(json);
+
+/// A frame off the camera, and the sign-in it may carry, which the session takes as it takes a PIN's.
+void _faceSeen(Map<String, dynamic> json) {
+  final signedIn = FaceFrame.fromJson(json).signedIn;
+  if (signedIn != null) _signedIn(signedIn);
+}
+
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
 /// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
 /// A call the app never makes has none, and says so; so does one whose answer the app reads with no model
 /// of its own, a word or a list picked out where it is asked for.
 const Map<String, List<String>> reads = {
+  'GET /admin/menu': ['MenuRead'],
+  'GET /admin/menu/audit': [], // read where it is asked: each change, for the editor's history
+  'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
+  'POST /admin/menu/workbook': [], // the app never asks: a spreadsheet is sent from a browser
+  'POST /admin/session': [], // read where it is asked: the token, whose it is and what they hold
+  'GET /admin/staff': ['StaffEnrolled'], // each person of the list
+  'DELETE /admin/staff/{staff_id}/face': [], // read where it is asked: how many were forgotten
+  'POST /admin/staff/{staff_id}/face/samples': ['FaceSample'],
+  'DELETE /admin/staff/{staff_id}/tag': [], // read where it is asked: how many were forgotten
+  'PUT /admin/staff/{staff_id}/tag': [], // read where it is asked: the tag's last characters
+  'POST /approvals': [], // read where it is asked: the approval, and whose it is
   'GET /contests': ['MyContests'],
   'GET /customers/lookup': ['CustomerCard'],
   'POST /customers/match': ['NumbersMatched'],
   'GET /customers/tags': [], // read where it is asked: the tags, and no more
   'PUT /customers/{phone}': [], // read where it is asked: the note as it was kept
   'GET /deliveries/runs': ['Runs'],
+  'GET /devices': [], // read where it is asked: each screen's name
+  'GET /faces/status': ['FacesNow'],
   'GET /floor': ['Floor'],
   'POST /floor/turn': [], // read where it is asked: the turn
   'GET /guest-display': ['GuestDisplay'],
   'GET /guest-display/displays': [], // read where it is asked: each display's name, screen and rules
   'POST /guest-display/showing': [], // only whether the hub took it
   'POST /guest-display/tip': [], // only whether the hub took it: the display then reads again
+  'GET /health': [], // only whether the hub answers
+  'GET /hub/keys': ['HubKeysNow'],
+  'DELETE /hub/keys/{name}': ['HubKeysNow'],
+  'PUT /hub/keys/{name}': ['HubKeysNow'],
+  'POST /hub/online/accounts': ['OnlineAccountAdded'],
+  'DELETE /hub/online/accounts/{account}': ['HubKeysNow'],
+  'PUT /hub/online/accounts/{account}': ['HubKeysNow'],
+  'PUT /hub/online/push/address': ['HubKeysNow'],
+  'POST /hub/online/push/try': ['WayInTried'],
+  'POST /hub/shipday/try': ['ShipdayTried'],
+  'GET /hub/staff': ['StaffListNow'],
+  'POST /hub/staff': ['StaffAdded'],
+  'DELETE /hub/staff/{staff_id}': ['StaffListNow'],
+  'PUT /hub/staff/{staff_id}': ['StaffListNow'],
+  'POST /hub/texts/try': ['TextTried'],
+  'DELETE /hub/texts/way': ['HubKeysNow'],
+  'POST /hub/texts/way': ['HubKeysNow'],
+  'POST /hub/texts/way/try': ['TextsWayTried'],
   'GET /kitchen/pass': ['KitchenPass'],
   'GET /kitchen/screen': ['KitchenScreen'],
   'GET /menu': ['OpenMenu'],
   'GET /menu/items/{item_id}': ['Dish'],
+  'GET /messages': [], // the app never asks: a manager reads them from the terminal
+  'GET /ops': [], // the app never asks: for a person looking into a fault
   'GET /orders': ['ListedOrder'], // the app asks for the brief list
   'GET /orders/ahead': ['OrdersAhead'],
   'GET /orders/ahead/prep': ['PrepList'],
@@ -188,6 +257,10 @@ const Map<String, List<String>> reads = {
   'GET /orders/{order_id}/points': ['Spendable'],
   'GET /orders/{order_id}/seated': ['Seated'],
   'GET /orders/{order_id}/tags': [], // read where it is asked: the tags, and no more
+  'PUT /push/devices': [], // read where it is asked: whether the hub can push, and where Apple took the token
+  'DELETE /push/devices/{token}': [], // only whether the hub took it
+  'GET /push/status': [], // read where it is asked: the relay, as the page of keys shows it
+  'POST /push/test': [], // read where it is asked: how many tokens, and how many pushes went
   'GET /reports/adjustments': ['Adjustments'],
   'GET /reports/contests/{contest_id}': ['ContestBoard'],
   'GET /reports/day': ['DayReport'],
@@ -208,6 +281,13 @@ const Map<String, List<String>> reads = {
   'GET /reports/suggestions': ['SuggestionsTaken'],
   'GET /reports/today': ['Today'],
   'GET /reports/waste': ['WasteReport'],
+  'GET /screens': ['ScreensNow'],
+  'POST /screens/enroll': [], // read where it is asked: the key, and the hub's certificate
+  'GET /screens/me': ['ScreenStanding'],
+  'GET /screens/rule': [], // the app never asks: the rules come with the list of screens
+  'PUT /screens/rule': [], // read where it is asked: whether the rule is on
+  'GET /screens/tls': [], // the app never asks: the certificate comes with how the screen stands
+  'POST /screens/{screen_id}/revoke': ['ScreenRow'],
   'GET /settings/address_list': ['AddressListKept'],
   'PUT /settings/address_list': ['AddressListKept'],
   'POST /settings/address_list/try': ['AddressListTried'],
@@ -284,6 +364,11 @@ const Map<String, List<String>> reads = {
   'POST /shipday/orders/{order_id}/ready': ['ShipdayReadied'],
   'POST /shipday/orders/{order_id}/status': ['ShipdayDone'],
   'POST /shipday/send': ['ShipdaySend'],
+  'POST /signin': ['SignedIn'],
+  'POST /signin/face': ['FaceSeen'],
+  'GET /staff': ['Roster'],
+  'GET /staff/{staff_id}/preferences': [], // the app never asks: they come with a sign-in
+  'PUT /staff/{staff_id}/preferences': [], // only whether the hub took it
 };
 
 /// Keys the app asks for where the hub's declaration names none, each with why it asks. A new line here is
@@ -328,6 +413,9 @@ final Map<String, String> unnamed = {
   'Floor.seated.*[].first_due': _alsoWholeParty,
   'GuestDisplayKept.devices.*.devices': _alsoTheLocation,
   for (final key in _onlyTheSetting) 'Guests.points.$key': _alsoTheSetting,
+  // the page Keys and connections, as each of its calls answers it
+  for (final page in _notOfEveryPage.entries)
+    for (final key in page.value) '${page.key}.$key': _alsoEveryTry,
   'KitchenScreen.pass': _alsoPass,
   'KitchenScreen.tickets[].lines[].cooks': _alsoPass,
   'KitchenScreen.recent[].lines[].cooks': _alsoPass,
@@ -356,6 +444,7 @@ final Map<String, String> unnamed = {
   'PrintLayoutsKept.restaurant.saved': _alsoSavedOrSampled,
   'RestaurantKept.made_up': _alsoSavedOrSampled,
   'PointsByHand.changes[].gone': _alsoOwnChanges,
+  'ScreenRow.this': _alsoThisScreen,
   // Shipday's picture: the board's own, and the one that comes back with every change asked for
   for (final board in [
     'ShipdayDeliveries',
@@ -364,6 +453,7 @@ final Map<String, String> unnamed = {
     '$board.orders[].ended_ms': _alsoEnded,
   'ShipdayDone.check': _alsoReadied,
   'Spendable.rewards.had[].short': _alsoToTrade,
+  'StaffListNow.added': _alsoWhoWasAdded,
   'WasteReport.days[].typed': _alsoWastedDish,
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
@@ -395,6 +485,28 @@ const _alsoSavedOrSampled =
     'RestaurantDetails.fromJson reads the restaurant\'s details as they are kept, which say whether a '
     'manager saved them, and as a layout\'s sample shows them, which says whether they are made up; '
     'neither says the other, and the model takes each';
+
+/// What each answer of the page Keys and connections does not say, of what the others add to the page.
+const Map<String, List<String>> _notOfEveryPage = {
+  'HubKeysNow': ['added', 'tried', 'way_tried', 'shipday_tried'],
+  'OnlineAccountAdded': ['tried', 'way_tried', 'shipday_tried'],
+  'ShipdayTried': ['added', 'tried', 'way_tried'],
+  'TextTried': ['added', 'tried.door', 'way_tried', 'shipday_tried'],
+  'TextsWayTried': ['added', 'tried', 'shipday_tried'],
+  'WayInTried': ['added', 'tried.state', 'way_tried', 'shipday_tried'],
+};
+
+const _alsoEveryTry =
+    'HubKeys.fromJson reads the page Keys and connections as each of its calls answers it: adding an '
+    'account says which was added, and each try says what came of it. Two tries answer under `tried`, the '
+    'way in\'s with its door and the texts\' with a state, and the model tells them apart by that';
+
+const _alsoThisScreen =
+    'EnrolledScreen.fromJson reads a screen of the list, which says whether it is the one asking, and the '
+    'screen whose key was just taken back, which does not';
+
+const _alsoWhoWasAdded =
+    'StaffList.fromJson reads the staff after every change; only adding somebody says who was added';
 
 const _alsoOwnScreen =
     'Contest.fromJson reads a contest as a person\'s own screen has it too, which says where they stand '

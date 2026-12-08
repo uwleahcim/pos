@@ -170,6 +170,9 @@ for a weak hub; `POS_FACE_THREADS` sets the CPU threads (up to four, as many as 
 
 ## On the wire
 
+What these calls answer is written down as types (`backend/src/pos/api/answers/staff.py`), and every test
+that reads one holds it to them (`answers.md`).
+
 - `GET /faces/status`: `{"enabled", "ready", "active", "enrolled", "model", "error"}`. `active` is the one
   the sign-in screen acts on: on, ready and someone enrolled.
 - `POST /signin/face` `{"device", "jpeg_b64", "current"}`: one frame, a JPEG of at most 400 KB, and the

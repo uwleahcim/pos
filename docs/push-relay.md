@@ -235,6 +235,9 @@ code on the hub (`hubctl update`) and in the app build.
 
 ## On the wire
 
+What the four calls answer is written down as types (`backend/src/pos/api/answers/push.py`), and every test
+that reads one holds it to them (`answers.md`).
+
 - `PUT /push/devices` with `{"device": "iphone1", "platform": "ios", "kind": "voip", "token": "<hex>",
   "extension": "302"}` (`kind` `alert` for the notification token, no extension): `{"ok": true,
   "configured": true, "kind": "voip", "extension": "302", "env": null}`, `configured` saying whether the

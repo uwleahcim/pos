@@ -256,6 +256,9 @@ by hand):
   owner's token only. `use_staff(app)` puts the list in force by changing the one `Directory` every other
   module reads (`Directory.use`), and forgets the tag and face of whoever is gone. `watch_staff` looks
   every 60 seconds whether the stored list changed under this hub (`StaffList.mark`).
+- What the four calls answer is written down as types (`pos/api/answers/staff.py`: `StaffListNow`, and
+  `StaffAdded` for the one that says who was added), with what a sign-in, an approval and a back-office
+  session answer, and every test that reads one holds it to them (`answers.md`).
 - Refusals: 422 `bad_value`; 409 `pin_taken`, `name_taken`, `last_manager`, `yourself`, `full`; 403
   `owner_only`, `not_allowed`; 404 `unknown_staff`; 503 `read_only` on a standby.
 - Tokens: `Tokens.still` asks the directory whether a grant's holder is still on the staff in the role

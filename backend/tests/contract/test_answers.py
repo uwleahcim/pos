@@ -19,8 +19,10 @@ arrangement itself:
 
 from __future__ import annotations
 
+import io
 import json
 import os
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict, get_origin, get_type_hints
@@ -30,19 +32,30 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from pos.api.answers import Money, declared, gives
 from pos.api.answers.order import OrderFields
+from pos.api.app import create_app
 from pos.printing.screen import PASS
 from pos.printing.service import printers_from_setting
+from pos.push.devices import PushDevices
+from pos.push.relay import PushRelay
 from pos.settings import SettingStore
-from pos.sync.oplog import ORDER_FIELDS
+from pos.sync.oplog import ORDER_FIELDS, OpStore
 from pos.waste import WasteStore
 
 from .. import test_floor_plan as floor_plan
+from .. import test_keys as hub_keys
+from .. import test_screens as screens
+from .. import test_staff_api as staff_list
+from .. import test_text_way as texts_way
+from .. import test_texts as texts
 from ..answers import READ, wrong
-from ..conftest import T0, office, own_dishes
+from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
+from ..identity import test_faces as faces
+from ..online import test_wayin as way_in
 from ..orders import test_address_list as address_list
 from ..orders import test_drive_lookups as drive_lookups
 from ..orders.test_adjustments import approval, payload
@@ -102,12 +115,14 @@ from ..printing.test_screen import PHONE
 from ..printing.test_ticket_skips import op as rung
 from ..printing.test_took import evening as a_kitchens_evening
 from ..printing.test_took import times as kitchen_times
+from ..push import test_relay as push
 from ..shipday import test_api as shipday
 from ..test_guest_display import hub as showing_guests
 from ..test_guest_display import says as screen_says
 from ..test_guest_display import shown as display_shows
 from ..test_guest_display import tap, tapping
 from ..test_guest_display import to_go as a_to_go_order
+from ..test_plain_http import TlsHub
 from ..test_turn import hub as host_stand_at_five
 from ..test_turn import word as hosts_word
 from ..test_waste import Hub as WasteHub
@@ -1313,23 +1328,274 @@ def the_contests_kept() -> None:
     assert h.c.get("/settings/contests", headers=h.manager()).json() == answer.json()
 
 
+def the_keys_and_connections() -> None:
+    """Keys and connections: a key typed and taken away again, and a second account of GloriaFood's added,
+    named and removed. Every call of the page answers the whole page."""
+    api, _ = hub_keys.wired(hub_keys.hub({"POS_GLORIAFOOD_KEY": hub_keys.FOOD_KEY}))
+    auth = hub_keys.token(api)
+    page = api.get("/hub/keys", headers=auth).json()
+    assert page["kept"] is True and [account["id"] for account in page["online_accounts"]] == ["main"]
+    typed = api.put("/hub/keys/maps", json={"key": hub_keys.GEOCODIO_KEY}, headers=auth).json()
+    assert (typed["keys"][0]["source"], typed["keys"][0]["by"]) == ("app", "Mike")
+    removed = api.delete("/hub/keys/maps", headers=auth).json()
+    assert (removed["keys"][0]["set"], removed["keys"][0]["removed"]) == (False, True)
+    sushi = {"name": "Sushi site", "key": hub_keys.SUSHI_KEY}
+    added = api.post("/hub/online/accounts", json=sushi, headers=auth).json()
+    assert hub_keys.account(added, "Sushi site")["key"]["ending"] == "5555"
+    named = {"name": "Sushi bar", "test": True}
+    changed = api.put(f"/hub/online/accounts/{added['added']}", json=named, headers=auth).json()
+    assert hub_keys.account(changed, "Sushi bar")["test"] is True
+    left = api.delete(f"/hub/online/accounts/{added['added']}", headers=auth).json()
+    assert [account["id"] for account in left["online_accounts"]] == ["main"]
+
+
+def the_way_in_tried() -> None:
+    """The address GloriaFood sends its pushes to is typed, and the hub knocks at its own door and from
+    outside."""
+    with tempfile.TemporaryDirectory() as folder:
+        wired = way_in.Wired(Path(folder))
+        wired.put("/hub/keys/online_push", {"key": way_in.TYPED_KEY})
+        named = wired.put("/hub/online/push/address", {"address": way_in.ADDRESS}).json()
+        assert named["way_in"]["address"] == way_in.ADDRESS
+        tried = wired.tried()
+        assert tried["door"] == {"ok": True, "reason": None, "code": 401}
+        assert tried["outside"]["url"] == f"https://{way_in.ADDRESS}/online/push"
+
+
+def twilios_way_in() -> None:
+    """Twilio's way in is turned on, tried at the door and from outside, and turned off again."""
+    with tempfile.TemporaryDirectory() as folder:
+        rig = texts_way.Rig(Path(folder))
+        rig.address()
+        on = rig.on()["texts_way"]
+        assert on["on"] is True and on["url"].startswith(f"https://{texts_way.ADDRESS}/twilio/")
+        tried = rig.api.post("/hub/texts/way/try", headers=rig.auth).json()["way_tried"]
+        assert tried["door"] == {"ok": True, "reason": None, "code": 200}
+        assert tried["outside"] == {"address": texts_way.ADDRESS, "ok": True, "reason": None, "code": 200}
+        off = rig.api.delete("/hub/texts/way", headers=rig.auth).json()["texts_way"]
+        assert (off["on"], off["url"]) == (False, None)
+
+
+def a_text_tried() -> None:
+    """A manager tries the Twilio account with one text to a number of their own. Then a text to a customer
+    fails, and the page names it by its order's number."""
+    api, _ = texts.wired(texts.FakeTwilio("ok", (400, 21610)))
+    auth = texts.token(api)
+    api.put("/hub/keys/texts", json=texts.TYPED, headers=auth)
+    tried = api.post("/hub/texts/try", json={"to": "781 555 0142"}, headers=auth).json()
+    assert tried["tried"] == {"ok": True, "state": "delivered", "code": None, "said": ""}
+    texts.pickup_made_ready(api, "o7")
+    api.app.state.messenger.run_due()
+    now = api.get("/hub/keys", headers=auth).json()["texts"]
+    assert (now["provider"], now["day"]["failed"]) == ("twilio", 1)
+    failed = now["last_failed"]
+    assert (failed["order_id"], failed["order_no"], failed["kind"], failed["code"]) == ("o7", 1, "ready", 21610)
+
+
+def shipday_tried() -> None:
+    """Shipday is asked now with the key a manager typed, and says how many deliveries and drivers it has."""
+    h = shipday.Hub()
+    h.shipday.orders = [shipday.order(1, "A-1")]
+    h.shipday.carriers = [shipday.carrier(shipday.TOM), shipday.carrier(shipday.WEI, on_shift=False)]
+    assert h.c.put("/hub/keys/shipday", json={"key": shipday.KEY}, headers=h.manager()).status_code == 200
+    tried = h.c.post("/hub/shipday/try", headers=h.manager()).json()
+    assert tried["shipday_tried"] == {"ok": True, "reason": None, "said": "", "orders": 1, "drivers": 2, "on_shift": 1}
+    assert (tried["shipday"]["on"], tried["shipday"]["trouble"]) == (True, None)
+    h.shipday.fail = 401
+    refused = h.c.post("/hub/shipday/try", headers=h.manager()).json()
+    assert refused["shipday_tried"]["reason"] == "refused" and refused["shipday"]["trouble"]["reason"] == "refused"
+
+
+def the_staff_list() -> None:
+    """A manager reads the staff, takes somebody on, gives them another role and takes them off again."""
+    api, _ = staff_list.wired()
+    mike = staff_list.session(api)
+    said = api.get("/hub/staff", headers=mike).json()
+    people = staff_list.by_id(said)
+    assert people["s1"]["pin"] == {"from": "hub", "by": "", "at_ms": None}
+    assert people["s3"]["you"] is True and people["s3"]["can"]["why"] == "yourself"
+    added = api.post("/hub/staff", json={"name": "Kim", "role": "server", "pin": "4827"}, headers=mike).json()
+    kim = added["added"]
+    assert staff_list.by_id(added)[kim]["pin"] == {"from": "app", "by": "Mike", "at_ms": staff_list.NOW}
+    changed = api.put(f"/hub/staff/{kim}", json={"role": "host"}, headers=mike).json()
+    assert staff_list.by_id(changed)[kim]["role"] == "host" and changed["source"] == "app"
+    left = api.delete(f"/hub/staff/{kim}", headers=mike).json()
+    assert kim not in staff_list.by_id(left) and "owner" in left["roles"]
+
+
+def who_signs_in() -> None:
+    """A server sets her text size and signs in with her PIN; a manager's PIN approves a discount on one
+    check and opens the back office; and the screens name the staff."""
+    c = client()
+    larger = {"text_scale": 1.3, "my_tables": True}
+    kept = c.put("/staff/s1/preferences", json=larger, headers=server(c)).json()
+    assert kept["preferences"] == {"text_scale": 1.3, "high_contrast": False, "locale": "en", "my_tables": True}
+    assert c.get("/staff/s1/preferences").json() == kept
+    signed = c.post("/signin", json={"device": "t1", "pin": "1111"}).json()
+    assert (signed["name"], signed["role"], signed["method"]) == ("Amy", "server", "pin")
+    assert signed["preferences"] == kept["preferences"] and signed["token"]
+    asked = {"device": "t1", "pin": "9999", "order_id": "o1", "purpose": "adjust"}
+    approved = c.post("/approvals", json=asked).json()
+    assert (approved["name"], approved["role"]) == ("Mike", "manager") and approved["approval"]
+    session = c.post("/admin/session", json={"device": "office", "pin": "9999"}).json()
+    assert session["role"] == "manager" and "menu" in session["powers"] and session["token"]
+    roster = {person["name"]: person for person in c.get("/staff").json()["staff"]}
+    assert roster["Amy"]["takes_tables"] is True and roster["Amy"]["assigns_tables"] is False
+
+
+def faces_and_tags() -> None:
+    """A manager enrolls Amy's face and gives her a tag, her face signs her in, and both are forgotten."""
+    api, _, _ = faces.client()
+    auth = faces.token(api)
+    frame = {"device": "mac1", "jpeg_b64": faces.b64(faces.jpeg_of(faces.RED))}
+    view = api.post("/admin/staff/s1/face/samples", json=frame, headers=auth).json()
+    assert (view["accepted"], view["samples"], view["done"], view["looks_like"]) == (True, 1, False, None)
+    tag = api.put("/admin/staff/s1/tag", json={"tag_uid": "04:a2:b3:c4:d5:e6:f7"}, headers=auth).json()
+    assert (tag["staff_id"], tag["tag"]["enrolled"], tag["tag"]["ends"]) == ("s1", True, "E6F7")
+    amy, ben, _ = api.get("/admin/staff", headers=auth).json()["staff"]
+    assert (amy["face"]["samples"], amy["tag"]["ends"], ben["tag"]["ends"]) == (1, "E6F7", None)
+    looking = api.get("/faces/status").json()
+    assert (looking["active"], looking["enrolled"], looking["model"]) == (True, 1, "fake")
+    seen = api.post("/signin/face", json=frame).json()
+    assert seen["face"] is True and seen["signed_in"]["name"] == "Amy" and seen["signed_in"]["method"] == "face"
+    assert seen["signed_in"]["token"] and seen["signed_in"]["preferences"]["locale"] == "en"
+    assert api.delete("/admin/staff/s1/face", headers=auth).json() == {"staff_id": "s1", "removed": 1}
+    assert api.delete("/admin/staff/s1/tag", headers=auth).json() == {"staff_id": "s1", "removed": 1}
+
+
+def the_screens() -> None:
+    """Two screens are enrolled at a hub that serves https, the rule is turned on from one of them, and the
+    other's key is taken back."""
+    with tempfile.TemporaryDirectory() as folder:
+        hub = TlsHub(Path(folder))
+        hub.c.post("/signin", json={"device": "laptop", "pin": "1111"})
+        assert [seen["device"] for seen in hub.c.get("/devices").json()["devices"]] == ["laptop"]
+        made = hub.enroll("ipad1")
+        assert made["name"] == "ipad1" and made["token"] and made["tls"]["port"] == 8443
+        mine = screens.key(made)
+        me = hub.c.get("/screens/me", headers=mine).json()
+        assert (me["enrolled"], me["key"], me["screen_id"], me["listed"]) == (True, "ok", made["screen_id"], True)
+        assert hub.c.get("/screens/tls").json() == me["tls"]
+        hub.rule(True, headers=mine)
+        both_rules = hub.c.get("/screens/rule", headers={**hub.manager, **mine}).json()
+        assert both_rules == {"enrolled_only": True, "encrypted_only": False}
+        other = hub.enroll("ipad2", headers=mine)
+        listed = hub.c.get("/screens", headers={**hub.manager, **mine}).json()
+        assert {(row["name"], row["this"]) for row in listed["screens"]} == {("ipad1", True), ("ipad2", False)}
+        assert listed["enrolled_only"] is True and [seen["device"] for seen in listed["unenrolled"]] == ["laptop"]
+        gone = hub.c.post(f"/screens/{other['screen_id']}/revoke", headers={**hub.manager, **mine}).json()
+        assert (gone["name"], gone["revoked_by"]) == ("ipad2", "Mike") and gone["revoked_ms"]
+
+
+def the_hub_itself() -> None:
+    """The hub says it is up, and a manager reads the texts it sent and the log as it was written."""
+    c = counter()
+    takeout(c, "o1", 0, channel="phone", phone="+16175551234")
+    ready = [payload("o1-c", "set_field", 5, "o1", stage="ready")]
+    assert c.post("/orders/o1/ops", json=ready).json()["texts"][0]["kind"] == "ready"
+    up = c.get("/health").json()
+    assert (up["status"], up["cursor"], up["role"]) == ("ok", 3, "memory")
+    sent = c.get("/messages", headers=office(c)).json()
+    assert sent["provider"] == "LogMessenger" and [text["order_id"] for text in sent["messages"]] == ["o1"]
+    log = c.get("/ops", headers=office(c)).json()
+    assert sorted(op["kind"] for op in log["ops"]) == ["add_line", "create", "set_field"] and log["cursor"] == 3
+    assert next(op for op in log["ops"] if op["kind"] == "create")["data"]["customer_name"] == "Linda"
+
+
+def the_push_relay() -> None:
+    """A phone registers its two tokens, the hub says how the relay stands and pushes to it by hand, and one
+    token is taken off again."""
+    devices = PushDevices(clock=lambda: push.NOW)
+    relay = PushRelay(devices, push.FakeSender(), clock=lambda: push.NOW)  # type: ignore[arg-type]
+    with TestClient(create_app(OpStore(), push_devices=devices, relay=relay)) as c:
+        phone = {"device": "iphone1", "platform": "ios", "kind": "voip", "token": push.IPHONE_VOIP, "extension": "302"}
+        kept = c.put("/push/devices", json=phone).json()
+        assert kept == {"ok": True, "configured": True, "kind": "voip", "extension": "302", "env": None}
+        c.put("/push/devices", json={**phone, "kind": "alert", "token": push.IPHONE_ALERT})
+        tried = c.post("/push/test", json={"device": "iphone1"}).json()
+        assert (tried["tokens"], tried["sent"], tried["results"][0]["env"]) == (1, 1, "production")
+        status = c.get("/push/status").json()
+        assert status["devices"] == {"voip": 1, "alert": 1} and status["pushes"]["test"] == 1
+        assert [token["token"] for token in status["list"]] == ["bbbbbbbb…", "aaaaaaaa…"]
+        assert c.delete(f"/push/devices/{push.IPHONE_VOIP}").json() == {"ok": True, "removed": True}
+
+
+def the_menu_editor() -> None:
+    """A manager reads the whole menu, checks a dearer quart and saves it, and sends back the spreadsheet
+    with one price changed. This hub keeps its menu in no database, so its audit log is empty; with a
+    database each row is read in tests/menu/test_admin.py."""
+    c = client()
+    auth = office(c)
+    read = c.get("/admin/menu", headers=auth).json()
+    assert len(read["catalog"]) == 16 and read["errors"] == []
+    quart = next(size for size in read["catalog"]["variant"] if size["key"] == GTC_QUART["variant_id"])
+    dearer = {name: value for name, value in quart.items() if name != "key"} | {"base_price": "25.95"}
+    change = {"changes": [{"kind": "variant", "op": "put", "data": dearer}], "revision": read["revision"]}
+    checked = c.post("/admin/menu/changes", json={**change, "dry_run": True}, headers=auth).json()
+    assert checked["dry_run"] is True and checked["revision"] == read["revision"]
+    saved = c.post("/admin/menu/changes", json=change, headers=auth).json()
+    assert saved["revision"] == read["revision"] + 1 and saved["errors"] == []
+    book = load_workbook(io.BytesIO(c.get("/admin/menu/workbook", headers=auth).content))
+    for row in book["Variants"].iter_rows(min_row=2):
+        if row[0].value == GTC_QUART["variant_id"]:
+            row[5].value = "26.50"
+    edited = io.BytesIO()
+    book.save(edited)
+    would = c.post("/admin/menu/workbook", content=edited.getvalue(), headers=auth).json()
+    assert would["dry_run"] is True and would["changes"] == ["price GTC:quart: 25.95 -> 26.50"]
+    assert c.get("/admin/menu/audit", headers=auth).json() == {"changes": []}
+
+
 EXAMPLES: dict[str, Callable[[], None]] = {
+    "GET /admin/menu": the_menu_editor,
+    "GET /admin/menu/audit": the_menu_editor,
+    "POST /admin/menu/changes": the_menu_editor,
+    "POST /admin/menu/workbook": the_menu_editor,
+    "POST /admin/session": who_signs_in,
+    "GET /admin/staff": faces_and_tags,
+    "DELETE /admin/staff/{staff_id}/face": faces_and_tags,
+    "POST /admin/staff/{staff_id}/face/samples": faces_and_tags,
+    "DELETE /admin/staff/{staff_id}/tag": faces_and_tags,
+    "PUT /admin/staff/{staff_id}/tag": faces_and_tags,
+    "POST /approvals": who_signs_in,
     "GET /contests": the_contests,
     "GET /customers/lookup": a_customers_card,
     "POST /customers/match": a_customers_card,
     "GET /customers/tags": a_customers_card,
     "PUT /customers/{phone}": a_customers_card,
     "GET /deliveries/runs": the_drivers_runs,
+    "GET /devices": the_screens,
+    "GET /faces/status": faces_and_tags,
     "GET /floor": the_floor,
     "POST /floor/turn": the_turn,
     "GET /guest-display": a_guest_display,
     "GET /guest-display/displays": a_guest_display,
     "POST /guest-display/showing": a_guest_display,
     "POST /guest-display/tip": a_guest_display,
+    "GET /health": the_hub_itself,
+    "GET /hub/keys": the_keys_and_connections,
+    "DELETE /hub/keys/{name}": the_keys_and_connections,
+    "PUT /hub/keys/{name}": the_keys_and_connections,
+    "POST /hub/online/accounts": the_keys_and_connections,
+    "DELETE /hub/online/accounts/{account}": the_keys_and_connections,
+    "PUT /hub/online/accounts/{account}": the_keys_and_connections,
+    "PUT /hub/online/push/address": the_way_in_tried,
+    "POST /hub/online/push/try": the_way_in_tried,
+    "POST /hub/shipday/try": shipday_tried,
+    "GET /hub/staff": the_staff_list,
+    "POST /hub/staff": the_staff_list,
+    "DELETE /hub/staff/{staff_id}": the_staff_list,
+    "PUT /hub/staff/{staff_id}": the_staff_list,
+    "POST /hub/texts/try": a_text_tried,
+    "DELETE /hub/texts/way": twilios_way_in,
+    "POST /hub/texts/way": twilios_way_in,
+    "POST /hub/texts/way/try": twilios_way_in,
     "GET /kitchen/pass": the_pass,
     "GET /kitchen/screen": a_stations_screen,
     "GET /menu": the_menu,
     "GET /menu/items/{item_id}": a_dish,
+    "GET /messages": the_hub_itself,
+    "GET /ops": the_hub_itself,
     "GET /orders": the_orders,
     "GET /orders/ahead": the_orders_ahead,
     "GET /orders/ahead/prep": the_prep_list,
@@ -1344,6 +1610,10 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/{order_id}/points": the_guest_list,
     "GET /orders/{order_id}/seated": the_guest_list,
     "GET /orders/{order_id}/tags": the_guest_list,
+    "PUT /push/devices": the_push_relay,
+    "DELETE /push/devices/{token}": the_push_relay,
+    "GET /push/status": the_push_relay,
+    "POST /push/test": the_push_relay,
     "GET /reports/adjustments": the_adjustments,
     "GET /reports/contests/{contest_id}": the_contests,
     "GET /reports/day": the_days_report,
@@ -1364,10 +1634,13 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /reports/suggestions": the_suggestions_taken,
     "GET /reports/today": the_day_so_far,
     "GET /reports/waste": the_waste_of_a_week,
-    "GET /settings/food_cost": the_food_cost,
-    "PUT /settings/food_cost": the_food_cost,
-    "PUT /settings/food_cost/category": the_food_cost,
-    "PUT /settings/food_cost/dish": the_food_cost,
+    "GET /screens": the_screens,
+    "POST /screens/enroll": the_screens,
+    "GET /screens/me": the_screens,
+    "GET /screens/rule": the_screens,
+    "PUT /screens/rule": the_screens,
+    "GET /screens/tls": the_screens,
+    "POST /screens/{screen_id}/revoke": the_screens,
     "GET /settings/address_list": the_list_of_addresses,
     "PUT /settings/address_list": the_list_of_addresses,
     "POST /settings/address_list/try": the_list_of_addresses,
@@ -1390,6 +1663,10 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "DELETE /settings/floor_plan": the_floor_plan,
     "GET /settings/floor_plan": the_floor_plan,
     "PUT /settings/floor_plan": the_floor_plan,
+    "GET /settings/food_cost": the_food_cost,
+    "PUT /settings/food_cost": the_food_cost,
+    "PUT /settings/food_cost/category": the_food_cost,
+    "PUT /settings/food_cost/dish": the_food_cost,
     "GET /settings/guest_display": the_guest_displays_rules,
     "PUT /settings/guest_display": the_guest_displays_rules,
     "GET /settings/kitchen_notes": the_settings_of_no_one_part,
@@ -1440,6 +1717,11 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /shipday/orders/{order_id}/ready": the_deliveries_at_shipday,
     "POST /shipday/orders/{order_id}/status": the_deliveries_at_shipday,
     "POST /shipday/send": the_deliveries_at_shipday,
+    "POST /signin": who_signs_in,
+    "POST /signin/face": faces_and_tags,
+    "GET /staff": who_signs_in,
+    "GET /staff/{staff_id}/preferences": who_signs_in,
+    "PUT /staff/{staff_id}/preferences": who_signs_in,
 }
 """For each call that declares its answer, a function that asks for it with a good deal in it."""
 

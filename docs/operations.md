@@ -351,6 +351,17 @@ The floor map itself still files such a check under what the log holds, written 
 `test_old_logs.py` holds both: every log's ticket, a plan saved beside two such checks, and the two
 settings among the reads that go through every log of a kind.
 
+### The text that failed, on Keys and connections
+
+One of the hub's own pages says something of an order. Keys and connections names the last text to a
+customer that failed by its order's number (`GET /hub/keys`, `texts.last_failed.order_no`), and read the
+number off the log as it stands. 32 of the 4,042 logs hold something else for it: a yes or no, a number
+with a fraction, words, a list, a set of keys. The page would have named the text by that. It now reads
+the number as the order's own answer says it (`pos.api.old_logs.field`): a whole number, or none.
+
+`test_old_logs.py` holds it: a text fails for an order with each such number, and the page is read after
+each.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
