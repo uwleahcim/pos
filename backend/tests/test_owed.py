@@ -440,8 +440,9 @@ def test_a_hub_that_serves_makes_up_a_ticket_by_itself(monkeypatch):
         ]
         assert c.post("/orders/o1/ops", json=ops).status_code == 202
         assert c.post("/orders/o1/ops", json=[payload("fire", "fire", now + 2, course="*")]).status_code == 500
+        # (the ticket is written first and what was owed struck off after it, `catch_up`: wait for both)
         for _ in range(250):
-            if printing.store.all():
+            if printing.store.all() and not app.state.store.owed():
                 break
             time.sleep(0.02)
         assert len(printing.store.all()) == 1 and app.state.store.owed() == []
