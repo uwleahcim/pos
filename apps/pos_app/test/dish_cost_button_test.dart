@@ -180,8 +180,8 @@ List<(String, String?)> put(Map<String, dynamic> sent) => [
 
 /// What the note at the foot says of the button.
 const noted =
-    ' A dish the menu shows opens to "Cost to make": with a manager\'s PIN what one of it costs you is typed '
-    'right here, for each of its sizes.';
+    ' A dish the menu shows opens to "Cost to make" and "Price": with a manager\'s PIN what one of it costs '
+    'you, and what it sells for, is typed right here, for each of its sizes.';
 
 const about =
     'What one of it costs you to make, in dollars and cents: the food in it, and whatever else you count. It '
@@ -275,6 +275,8 @@ void main() {
       expect((weeks.said(tester, 'dish-cost-name'), weeks.said(tester, 'dish-cost-about')), ('Egg roll', about));
       expect(find.text(r'Regular · $3.50'), findsOneWidget);
       expect(holds(tester, 'EGGROLL:regular'), '0.50');
+      // (what stands in a cost's box is entered as the device does it: nothing is asked of it)
+      expect(boxOf(tester, 'EGGROLL:regular').selectAllOnFocus, isNull);
       expect(leaves(tester, 'EGGROLL:regular'), r'Leaves $3.00 · food cost 14.3%');
       expect(said(tester), (says, false));
       expect(canSave(tester), isTrue);

@@ -124,7 +124,7 @@ Reports › **Dishes sold** › tap the dish › **Cost to make**, the button af
   typed there. The note at the foot of the list says so in a sentence.
 - **It asks for a manager's PIN** where the reports were not opened with one, as the buttons of the
   numbers to aim for do (`food-cost-aim.md`), and once while Dishes sold stays open: the one PIN is for all
-  four buttons. Somebody who was handed **Edit the menu** and is no manager types costs in the menu editor,
+  of them, and for **Price** (`dishes-sold.md`, "A dish's price from Dishes sold"). Somebody who was handed **Edit the menu** and is no manager types costs in the menu editor,
   as before.
 - **The box** is called what the box in the menu editor is called, **Cost to make**. It says the dish's
   name and has **a line for each size the menu has of it**, also a size that sold none on the days you
@@ -243,7 +243,8 @@ third way to rank the list beside How many and Money: **After cost**.
 - Wages against sales (the POS knows hours, not pay).
 - From Dishes sold: what an **option** costs (the menu editor, or the page of every cost); the cost of a
   dish the menu shows no more; a cost typed on the dish's row without opening it; several dishes in one
-  box; and anything else of the menu (a price, a name).
+  box; and a dish's name. (Its price is typed there too: `dishes-sold.md`, "A dish's price from Dishes
+  sold".)
 - What each category leaves, on the screen (the hub adds it up; no screen shows it yet).
 
 ## For developers
@@ -301,7 +302,10 @@ third way to rank the list beside How many and Money: **After cost**.
   `_Line.options`, `.group`, `.option` (`lib/screens/menu_costs.dart`); an open group is kept as
   `group:<code>`, so a group and a category of one code open one at a time. On a hub from before it the
   editor shows no box, lists no group and sends no `cost` with an option.
-- A dish's cost from Dishes sold is app only: `DishCostDialog` (`lib/screens/dish_cost_dialog.dart`) reads
+- A dish's cost from Dishes sold is app only. (Since the price is typed there too, how the box reads,
+  lays out and saves is `DishSizesBoxState` in `lib/screens/dish_sizes_box.dart`, which both boxes are,
+  and `DishCostDialog` says only what is the cost's own: `dishes-sold.md`, "For developers".)
+  `DishCostDialog` (`lib/screens/dish_cost_dialog.dart`) reads
   the menu with `PosApi.adminMenu` as it opens and saves with `PosApi.saveMenu` the changes of its own
   `MenuCatalog`, which are the sizes typed in, at the revision it read. A 409 `stale` reads the menu again
   and keeps what was typed (`_read(typed:, quietly: true)`); it never saves a second time by itself. Its

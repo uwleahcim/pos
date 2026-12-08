@@ -5,12 +5,13 @@ import '../dishes_report.dart';
 import '../powers.dart';
 import 'dish_aim_dialog.dart';
 import 'dish_cost_dialog.dart';
+import 'dish_price_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 
 /// What is typed from Dishes sold behind a manager's PIN: the numbers to aim for (docs/food-cost-aim.md, "A
 /// dish's number from Dishes sold", "A category's number from Dishes sold" and "The restaurant's number
-/// from Dishes sold") and what a dish costs to make (docs/cost-per-dish.md, "A dish's cost from Dishes
-/// sold"). Each goes the same way, a manager's PIN first where the reports were not opened with one, then
+/// from Dishes sold"), what a dish costs to make (docs/cost-per-dish.md, "A dish's cost from Dishes sold")
+/// and what it sells for (docs/dishes-sold.md, "A dish's price from Dishes sold"). Each goes the same way, a manager's PIN first where the reports were not opened with one, then
 /// its box. One of these lives as long as the screen does, so the PIN is asked once while Dishes sold stays
 /// open, whichever of the buttons is tapped.
 class AimsFromSold {
@@ -159,13 +160,46 @@ class AimsFromSold {
       token: token,
       dish: dish.item!,
       name: dish.name,
-      held: dish.aimOwn ?? report.categoryOf(dish)?.aimPercent ?? report.aimPercent,
+      held: _heldTo(report, dish),
       costs: costs,
       soldIn: [for (final size in dish.sizes) size.name],
     ),
     again: (closed) => closed is DishCostNoManager ? closed.costs : null,
     kept: (closed) => closed is DishCostSaved ? costKeptWords(dish.name, closed) : null,
   );
+
+  /// What a dish sells for, typed from under the dish ("A dish's price from Dishes sold"), with
+  /// [DishPriceDialog] for the box: the same way as its cost.
+  Future<bool> price(BuildContext context, DishesReport report, DishSold dish) => _behindPin<Map<String, String?>>(
+    context,
+    what: 'change what a dish sells for',
+    saved: 'dish-price-saved',
+    box: (token, prices) => DishPriceDialog(
+      api: api,
+      token: token,
+      dish: dish.item!,
+      name: dish.name,
+      held: _heldTo(report, dish),
+      prices: prices,
+      soldIn: [for (final size in dish.sizes) size.name],
+    ),
+    again: (closed) => closed is DishPriceNoManager ? closed.prices : null,
+    kept: (closed) => closed is DishPriceSaved ? priceKeptWords(dish.name, closed) : null,
+  );
+
+  /// The food cost a dish is held to: its own, its category's, else the restaurant's; null where nothing is
+  /// aimed for.
+  static int? _heldTo(DishesReport report, DishSold dish) =>
+      dish.aimOwn ?? report.categoryOf(dish)?.aimPercent ?? report.aimPercent;
+}
+
+/// What the bar at the foot of Dishes sold says once the hub kept what [DishPriceDialog] sent for the dish
+/// called [name]: its price where it has one size, else how many of its sizes have another now.
+String priceKeptWords(String name, DishPriceSaved kept) {
+  if (kept.sizes == 1) return '$name is \$${kept.only} now';
+  return kept.changed == kept.sizes
+      ? '$name: a new price for each of its ${kept.sizes} sizes'
+      : '$name: a new price for ${kept.changed} of its ${kept.sizes} sizes';
 }
 
 /// What the bar at the foot of Dishes sold says once the hub kept what [DishCostDialog] sent for the dish
