@@ -136,7 +136,7 @@ hears from, and sends nothing with the question: no sign-in, no name, no order.
 | The search, what a found hub turns into, where its line goes in the box | `lib/hub_finder.dart` |
 | The line of found hubs | `lib/screens/hubs_found.dart` |
 | What the two boxes are given by themselves, and when not | `lib/screens/setup_defaults.dart` |
-| The setup screen | `lib/screens/settings_screen.dart` ("Terminal & network") |
+| The setup screen | `lib/screens/settings_screen.dart` with `lib/screens/settings/view.dart` ("Terminal & network") |
 | The file avahi reads, and `hubctl status`'s line | `infra/hub/bootstrap.sh` and `infra/hub/hubctl`, `announced` |
 | Tests | `test/device_name_test.dart`, `hub_finder_test.dart`, `hubs_found_test.dart`, `setup_defaults_test.dart`, `finding_hubs_test.dart`, `platform_settings_test.dart`; `backend/tests/hub/test_announced.py` |
 

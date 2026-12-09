@@ -12,6 +12,11 @@
 // These tests hold it that way: a method written back into the State, a file the screen does not name, or
 // a part grown into another big file fails here by name.
 //
+// Three settings screens followed (audit of 2026-12-08, item 12), each a file of 1,500 lines or more with
+// one State: this terminal's Settings (`settings_screen.dart`, 1,500, now with `settings/`), the kitchen
+// printers (`printers_screen.dart`, 1,515, with `printers/`) and the hub's keys (`hub_keys_screen.dart`,
+// 1,931, with `hub_keys/`). They are held the same way.
+//
 // What the screens do is held by the tests of what they do, untouched by the split; what reads the seven
 // things the home screen keeps is held by stale_read_test.dart.
 
@@ -72,6 +77,27 @@ const screens = <Screen>[
     folder: 'lib/screens/print_layouts',
     state: '_PrintLayoutsScreenState',
     core: '_PrintLayoutsCore',
+    own: ['initState', 'dispose'],
+  ),
+  (
+    file: 'lib/screens/settings_screen.dart',
+    folder: 'lib/screens/settings',
+    state: '_SettingsScreenState',
+    core: '_SettingsCore',
+    own: ['initState', 'dispose'],
+  ),
+  (
+    file: 'lib/screens/printers_screen.dart',
+    folder: 'lib/screens/printers',
+    state: '_PrintersScreenState',
+    core: '_PrintersCore',
+    own: ['initState', 'dispose'],
+  ),
+  (
+    file: 'lib/screens/hub_keys_screen.dart',
+    folder: 'lib/screens/hub_keys',
+    state: '_HubKeysScreenState',
+    core: '_HubKeysCore',
     own: ['initState', 'dispose'],
   ),
 ];

@@ -793,7 +793,8 @@ anything.
   `tried` what `knocked_at_door` and `knocked_outside` made of what came back. `hubctl` puts a key in
   `.env` and takes the app's off (`app_key_off`), so the terminal's word holds. In the app: `WayIn`,
   `TunnelState`, `WayTried` (`lib/hub_keys.dart`), `PosApi.savePushAddress`, `tryWayIn`, `WayInDialog`,
-  `makePushKey` and the page's own look at a tunnel on its way (`lib/screens/hub_keys_screen.dart`). Tests:
+  `makePushKey` (`lib/screens/hub_keys_screen.dart`) and the page's own look at a tunnel on its way
+  (`lib/screens/hub_keys/tunnel.dart`). Tests:
   `backend/tests/online/test_wayin.py`, `test_tunnel.py`, `apps/pos_app/test/hub_keys_test.dart` ("the way
   in for GloriaFood's pushes"), and CI's step "The hub's services together" runs the compose file.
 
@@ -886,7 +887,7 @@ anything.
   `not_answering` in `trouble` is per account (`account`, `store`, `test`) when there are several, and never
   urgent for a testing account. Calls: `pos.api.keys` (`GET /hub/keys` lists `online_accounts`, `POST`,
   `PUT`, `DELETE /hub/online/accounts`). In the app: `OnlineAccount`, `HubKeys.accounts`
-  (`lib/hub_keys.dart`), `OnlineAccountDialog` and the cards (`lib/screens/hub_keys_screen.dart`),
+  (`lib/hub_keys.dart`), `OnlineAccountDialog` and the cards (`lib/screens/hub_keys/account_dialog.dart`, `view.dart`),
   `OnlineOrder.store`/`test`, `fromWhere`, `OnlineAccountAsked`, `OnlineStatus.severalAccounts`,
   `OnlineAsked.wordsFor` (`lib/online_orders.dart`), `TestOrderMark` (`lib/screens/online_strip.dart`),
   `KitchenTicket.store`/`test`. Tests: `backend/tests/online/test_accounts.py`, `backend/tests/test_keys.py`,
