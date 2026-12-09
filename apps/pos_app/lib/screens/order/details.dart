@@ -30,7 +30,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     if (order.isTakeout && !order.isFired && (changed.containsKey('channel') || changed.containsKey('for_later'))) {
       fields.addAll(_quoted({...order.fields, ...changed}));
     }
-    unawaited(_appendAll([fieldsOp(fields, by: _staffName, byId: _staffId)]).then((_) => customer()));
+    unawaited(_appendAll([looseFieldsOp(fields, by: _staffName, byId: _staffId)]).then((_) => customer()));
   }
 
   /// Whether this screen offers to change how a to-go order leaves (docs/delivery.md): the hub marks a
@@ -125,7 +125,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
         }
       }
     }
-    unawaited(_append(fieldsOp(changed, by: _staffName, byId: _staffId)));
+    unawaited(_append(looseFieldsOp(changed, by: _staffName, byId: _staffId)));
     if (said != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

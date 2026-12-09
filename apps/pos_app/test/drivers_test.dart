@@ -145,8 +145,8 @@ void main() {
     });
 
     test('handing one over says who has it and since when; taking it back says nobody has', () {
-      expect(outFields(tom, 1234), {'stage': 'out', 'driver': 'Tom', 'driver_id': 'd1', 'out_at': 1234});
-      expect(backFields, {'stage': 'ready', 'driver': null, 'driver_id': null});
+      expect(outFields(tom, 1234).carried, {'stage': 'out', 'driver': 'Tom', 'driver_id': 'd1', 'out_at': 1234});
+      expect(backFields.carried, {'stage': 'ready', 'driver': null, 'driver_id': null});
     });
 
     test('where a delivery that has not left stands', () {
@@ -619,7 +619,8 @@ void main() {
       final t = await pumpDeliveries(tester, [bag('w2', 12), bag('t1', 14, driver: tom)]);
       expect(cards(tester, 'waiting'), ['w2']);
       expect(cards(tester, 'out'), ['t1']);
-      t.hub.orders[0]['fields'] = {...t.hub.orders[0]['fields'] as Map, ...outFields(wei, soon.millisecondsSinceEpoch)};
+      final out = outFields(wei, soon.millisecondsSinceEpoch).carried;
+      t.hub.orders[0]['fields'] = {...t.hub.orders[0]['fields'] as Map, ...out};
       t.hub.orders[1]['status'] = 'closed';
       await tester.pump(const Duration(seconds: 40));
       await tester.pumpAndSettle();

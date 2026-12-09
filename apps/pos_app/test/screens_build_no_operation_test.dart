@@ -13,8 +13,10 @@
 //
 // A screen that knows part of an operation hands it over in a type of its own: the word a void carries
 // (`VoidWord` of lib/voids.dart) and what a chosen discount says of itself (`DiscountSaid` of
-// lib/pricing.dart). Both were maps the screen spelled, key by key, in four files. What is still handed
-// over as a map is named at the foot of this file: the fields of an order, and what the menu was asked.
+// lib/pricing.dart). Both were maps the screen spelled, key by key, in four files. The fields of an order
+// are named from one list (`Fields` of lib/order_fields.dart) where a delivery is handed to its driver or
+// taken back and where a to-go order moves a stage. What is still handed over as a map is named at the foot
+// of this file: the fields an order opens with, the fields its details change, and what the menu was asked.
 
 import 'dart:io';
 
@@ -107,19 +109,30 @@ void main() {
     expect(found, isEmpty, reason: 'say it with VoidWord (lib/voids.dart) or DiscountSaid (lib/pricing.dart)');
   });
 
-  test('a builder is handed a map for the fields of an order and for what the menu was asked, and no more', () {
-    // a parameter that is a map, and the function it is of
-    final function = RegExp(r'^(?:  )?[\w<>?, ]+ (\w+)\(', multiLine: true);
-    final handed = RegExp(r'(?:[(\[{,]\s*|required\s+)Map<String, dynamic>\s+(\w+)');
-    final found = <String>[];
-    for (final path in ['lib/order_ops.dart', 'lib/line_ops.dart']) {
-      final source = File(path).readAsStringSync();
-      final functions = function.allMatches(source).toList();
-      for (final match in handed.allMatches(source)) {
-        final of = functions.lastWhere((f) => f.start < match.start);
-        found.add('${of.group(1)}: ${match.group(1)}');
+  test(
+    'a builder is handed a map for what an order opens with, what its details change and what the menu was asked',
+    () {
+      // a parameter that is a map, and the function it is of
+      final function = RegExp(r'^(?:  )?[\w<>?, ]+ (\w+)\(', multiLine: true);
+      final handed = RegExp(r'(?:[(\[{,]\s*|required\s+)Map<String, dynamic>\s+(\w+)');
+      final found = <String>[];
+      for (final path in ['lib/order_ops.dart', 'lib/line_ops.dart']) {
+        final source = File(path).readAsStringSync();
+        final functions = function.allMatches(source).toList();
+        for (final match in handed.allMatches(source)) {
+          final of = functions.lastWhere((f) => f.start < match.start);
+          found.add('${of.group(1)}: ${match.group(1)}');
+        }
       }
-    }
-    expect(found, ['createOp: opened', 'fieldsOp: changed', 'addLineOp: request']);
+      expect(found, ['createOp: opened', 'looseFieldsOp: changed', 'addLineOp: request']);
+    },
+  );
+
+  test('only the order screen says fields as a map: its details, and the number of a guest at a table', () {
+    final found = [
+      for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (file.path.endsWith('.dart') && file.readAsStringSync().contains('looseFieldsOp(')) file.path,
+    ]..sort();
+    expect(found, ['lib/order_ops.dart', 'lib/screens/order/customer.dart', 'lib/screens/order/details.dart']);
   });
 }

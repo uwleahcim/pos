@@ -4,6 +4,7 @@
 library;
 
 import 'api.dart';
+import 'order_fields.dart';
 import 'roster.dart';
 import 'takeout.dart';
 import 'to_go_stages.dart';
@@ -118,15 +119,11 @@ Deliveries deliveriesOf(Iterable<Order> orders, DateTime now) {
 
 /// The fields that hand a delivery to [driver] at [at] (ms): it is out, with whom, and since when. Bags
 /// handed over in one go carry the same [at]: that is one run.
-Map<String, dynamic> outFields(StaffMember driver, int at) => {
-  'stage': 'out',
-  'driver': driver.name,
-  'driver_id': driver.staffId,
-  'out_at': at,
-};
+Changed outFields(StaffMember driver, int at) =>
+    Changed([Fields.stage('out'), Fields.driver(driver.name), Fields.driverId(driver.staffId), Fields.outAt(at)]);
 
 /// The fields that take a delivery back from its driver: it is ready again, and nobody's.
-const backFields = <String, dynamic>{'stage': 'ready', 'driver': null, 'driver_id': null};
+final backFields = Changed([Fields.stage('ready'), Fields.driver.off, Fields.driverId.off]);
 
 /// How long ago [ms] was at [now], for a bag that is out: "just now", "12 min", "1 h 05".
 String outFor(int ms, DateTime now) {

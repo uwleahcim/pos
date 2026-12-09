@@ -10,6 +10,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/allergies.dart';
 import 'package:pos_app/bag.dart';
+import 'package:pos_app/order_fields.dart';
 import 'package:pos_app/order_ops.dart';
 import 'package:pos_app/pricing.dart';
 import 'package:pos_app/takeout.dart';
@@ -55,16 +56,30 @@ void main() {
 
   group('its fields', () {
     test('fields that changed go with who changed them, and nobody is named where nobody is known', () {
-      makes(fieldsOp({'phone': '5551234', 'customer_name': null}), 'set_field', {
+      final ready = Changed([Fields.stage('ready')]);
+      makes(fieldsOp(ready, by: 'Amy', byId: 's1'), 'set_field', {'stage': 'ready', 'by': 'Amy', 'by_id': 's1'});
+      makes(fieldsOp(ready, by: 'Amy'), 'set_field', {'stage': 'ready', 'by': 'Amy'});
+      makes(fieldsOp(ready), 'set_field', {'stage': 'ready'});
+    });
+
+    test('a field taken off the order goes as nothing under its key', () {
+      makes(fieldsOp(Changed([Fields.stage('ready'), Fields.driver.off, Fields.driverId.off])), 'set_field', {
+        'stage': 'ready',
+        'driver': null,
+        'driver_id': null,
+      });
+    });
+
+    test('the fields a form still says as a map go as they are said', () {
+      makes(looseFieldsOp({'phone': '5551234', 'customer_name': null}), 'set_field', {
         'phone': '5551234',
         'customer_name': null,
       });
-      makes(fieldsOp({'stage': 'ready'}, by: 'Amy', byId: 's1'), 'set_field', {
-        'stage': 'ready',
+      makes(looseFieldsOp({'channel': 'phone'}, by: 'Amy', byId: 's1'), 'set_field', {
+        'channel': 'phone',
         'by': 'Amy',
         'by_id': 's1',
       });
-      makes(fieldsOp({'stage': 'ready'}, by: 'Amy'), 'set_field', {'stage': 'ready', 'by': 'Amy'});
     });
 
     test('the guests of a table, the server of a check and a tab sitting down', () {
