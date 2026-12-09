@@ -31,7 +31,7 @@ def test_words_come_out_on_one_line_with_nothing_that_cannot_be_printed(typed, k
 
 
 def test_the_tidying_is_written_out_in_one_place():
-    """Nine modules had this line each, and the next one imports it."""
+    """Seven modules had this line each, and the next one imports it."""
     tidying = re.compile(r'" "\.join\(\s*""\.join\(\s*ch if ch\.isprintable\(\) else " " for ch in')
     written_out = sorted(
         str(path.relative_to(SOURCE))
