@@ -279,7 +279,7 @@ void main() {
         (30, 'delivery', '12 Main St, Winchester', 'Side door'),
       );
       expect(event.words, '30 guests · Delivery · 12 Main St, Winchester · Side door');
-      expect(event.toFields(), {
+      expect(event.toFields().carried, {
         'event_guests': 30,
         'handover': 'delivery',
         'address': '12 Main St, Winchester',
@@ -288,7 +288,7 @@ void main() {
       // picked up: the address is not kept, and what is empty is written empty, so it is gone from the order
       const pickup = EventDetails(guests: 1, address: '12 Main St');
       expect(pickup.words, '1 guest · Pickup');
-      expect(pickup.toFields(), {'event_guests': 1, 'handover': 'pickup', 'address': '', 'event_note': ''});
+      expect(pickup.toFields().carried, {'event_guests': 1, 'handover': 'pickup', 'address': '', 'event_note': ''});
       expect(pickup, const EventDetails(guests: 1));
       // an order with none of it reads as a pickup with nothing said; a head count is not a table's guests
       final none = EventDetails.of(const {'guests': 4, 'handover': 'drone', 'event_guests': 0});
@@ -644,6 +644,17 @@ void main() {
         'by': 'Amy',
         'by_id': 's1',
       });
+      await stop(tester);
+    });
+
+    testWidgets('a head count taken out of its box is taken off the order, as the hub lets it be', (tester) async {
+      final t = await pumpOrder(tester, chen());
+      await tapKey(tester, 'when-strip');
+      await tester.enterText(find.byKey(const ValueKey('event-guests')), '');
+      await closeDetails(tester);
+      // (the pretend hub reads it against the hub's declaration, which says the head count may be cleared)
+      expect(kinds(t.hub), ['set_field']);
+      expect(written(t.hub.opsFor('c1')), {'event_guests': null, 'by': 'Amy', 'by_id': 's1'});
       await stop(tester);
     });
 

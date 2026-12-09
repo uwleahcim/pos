@@ -147,12 +147,13 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
       ),
     );
     if (typed == null || !mounted) return;
-    final changed = <String, dynamic>{
-      if (typed.phone != order.phone.trim()) 'phone': typed.phone.isEmpty ? null : typed.phone,
-      if (!tab && typed.name != order.customerName.trim()) 'customer_name': typed.name.isEmpty ? null : typed.name,
-    };
+    final changed = Changed([
+      if (typed.phone != order.phone.trim()) Fields.phone.orOff(typed.phone.isEmpty ? null : typed.phone),
+      if (!tab && typed.name != order.customerName.trim())
+        Fields.customerName.orOff(typed.name.isEmpty ? null : typed.name),
+    ]);
     if (changed.isEmpty) return;
-    await _append(looseFieldsOp(changed, by: _staffName, byId: _staffId));
+    await _append(fieldsOp(changed, by: _staffName, byId: _staffId));
     final now = _order;
     if (mounted && now != null) unawaited(_readCustomer(now)); // their note, tags and points, without the wait
   }

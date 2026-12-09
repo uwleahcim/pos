@@ -55,15 +55,15 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
       final phone = who?.formatted ?? '';
       await _open(
         widget.outbox.newId(),
-        opening: {
-          'order_type': 'takeout',
-          'channel': who == null ? 'counter' : 'phone',
-          if (name.isNotEmpty) 'customer_name': name,
-          if (phone.isNotEmpty) 'phone': phone,
-          'locale': 'en',
-          'stage': 'new',
-          if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
-        },
+        opening: Changed([
+          Fields.orderType('takeout'),
+          Fields.channel(who == null ? 'counter' : 'phone'),
+          if (name.isNotEmpty) Fields.customerName(name),
+          if (phone.isNotEmpty) Fields.phone(phone),
+          Fields.locale('en'),
+          Fields.stage('new'),
+          if (staff != null) ...[Fields.server(staff.name), Fields.serverId(staff.staffId)],
+        ]),
         // as last read, or the hub's own defaults, until it answers
         quotes: widget.api.quotes().onError<ApiException>((_, _) => _quotes ?? const Quotes()),
         // once it is an order, the next call gets one of its own
@@ -83,11 +83,11 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     final staff = widget.session.staff;
     await _open(
       widget.outbox.newId(),
-      opening: {
-        'order_type': 'dine_in',
-        'tab': true,
-        if (staff != null) ...{'server': staff.name, 'server_id': staff.staffId},
-      },
+      opening: Changed([
+        Fields.orderType('dine_in'),
+        Fields.tab(true),
+        if (staff != null) ...[Fields.server(staff.name), Fields.serverId(staff.staffId)],
+      ]),
     );
   });
 
@@ -119,7 +119,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// Opens a new check with these fields, stamped with its server, and shows it. The server is whoever is
   /// signed in, unless a host or manager sat the party [for_] someone else: then the check is that person's,
   /// the log keeps who sat it, and the screen stays on the floor for the next party.
-  Future<void> _create(Map<String, dynamic> fields, {StaffMember? for_, String? label, String? orderId}) async {
+  Future<void> _create(Changed fields, {StaffMember? for_, String? label, String? orderId}) async {
     final staff = widget.session.staff;
     final given = for_ != null && for_.staffId != staff?.staffId;
     orderId ??= widget.outbox.newId();
@@ -133,7 +133,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     if (!given) return _open(orderId);
     unawaited(_floorKey.currentState?.refresh());
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${label ?? fields['table'] ?? 'The table'} is ${for_.name}\'s')));
+        .showSnackBar(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
   }
 
   /// The location's coursing as the hub has it now, or as last read; with nothing read yet, the standard
@@ -160,12 +160,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// Shows a check. With [opening] it is a new to-go order or bar tab that nothing is written of yet: the
   /// fields it opens with once something is put on it ([OrderScreen.opening]), quoted by [quotes];
   /// [onStarted] says when that happened.
-  Future<void> _open(
-    String orderId, {
-    Map<String, dynamic>? opening,
-    Future<Quotes>? quotes,
-    VoidCallback? onStarted,
-  }) async {
+  Future<void> _open(String orderId, {Changed? opening, Future<Quotes>? quotes, VoidCallback? onStarted}) async {
     // How the location takes a table's order (its courses, and whether it has seats), asked together: a
     // manager's change reaches every terminal on the next order it opens.
     final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;

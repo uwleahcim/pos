@@ -16,6 +16,7 @@ import '../kitchen_bell.dart';
 import '../live.dart';
 import '../local_order.dart';
 import '../moves.dart';
+import '../order_fields.dart';
 import '../order_ops.dart';
 import '../online_orders.dart';
 import '../outbox.dart';

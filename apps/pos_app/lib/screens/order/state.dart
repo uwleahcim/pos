@@ -16,9 +16,9 @@ abstract class _OrderCore extends State<OrderScreen> {
   int? _seat; // null: for the table, shared
 
   // The fields a new order opens with, until something is put on it (OrderScreen.opening); null from then on.
-  late Map<String, dynamic>? _opening = widget.opening == null ? null : {...widget.opening!};
+  late Changed? _opening = widget.opening;
   // and those fields as nobody at this screen said them: what it was opened with, and what the hub filled in
-  late Map<String, dynamic> _openingAsCame = {...?widget.opening};
+  late Changed _openingAsCame = widget.opening ?? const Changed.nothing();
   DriveNow? _openingDrive; // the drive as the roads are, where a new delivery for now is promised by it
   int _quotedAt = DateTime.now().minute; // the minute the title of such an order was last worked out in
   final _details = GlobalKey<OrderDetailsState>(); // the name, the number and the rest, on the order
@@ -51,11 +51,11 @@ abstract class _OrderCore extends State<OrderScreen> {
   Order? get _order {
     if (_opening case final opening?) {
       // quoted as it would be if it were opened this minute: the time in its title is the one to tell
-      final quote = opening['order_type'] == 'takeout' ? _quoted(opening, drive: _openingDrive) : null;
+      final quote = opening.of(Fields.orderType) == 'takeout' ? _quotedAfresh(opening, drive: _openingDrive) : null;
       return withLocalOps(Order.empty(widget.orderId), [
         {
           'kind': 'create',
-          'data': {...opening, ...?quote},
+          'data': {...opening.carried, ...?quote?.carried},
         },
       ]);
     }
@@ -69,23 +69,37 @@ abstract class _OrderCore extends State<OrderScreen> {
   /// minutes, or Delivery's for one that is brought to the customer, and the rush; and for an order for now
   /// the time that makes. One the customer named a time for keeps it, and is told how long before it the
   /// kitchen starts.
-  Map<String, dynamic> _quoted(Map<String, dynamic> fields, {DriveNow? drive}) {
+  Changed _quoted({
+    required String channel,
+    required bool forLater,
+    required int? promisedAt,
+    required bool delivery,
+    DriveNow? drive,
+  }) {
     final quotes = _quotes ?? const Quotes();
     final now = DateTime.now();
-    final at = fields['promised_at'];
-    final promised = fields['for_later'] == true && at is int ? DateTime.fromMillisecondsSinceEpoch(at) : null;
+    final promised = forLater && promisedAt != null ? DateTime.fromMillisecondsSinceEpoch(promisedAt) : null;
     final minutes = quotes.minutesFor(
-      fields['channel']?.toString() ?? 'counter',
+      channel,
       at: now,
       promised: promised,
-      delivery: fields['handover'] == 'delivery', // brought to them: the cooking and the drive
+      delivery: delivery, // brought to them: the cooking and the drive
       drive: drive,
     );
-    return {
-      'quoted_minutes': minutes,
-      if (promised == null) 'promised_at': now.add(Duration(minutes: minutes)).millisecondsSinceEpoch,
-    };
+    return Changed([
+      Fields.quotedMinutes(minutes),
+      if (promised == null) Fields.promisedAt(now.add(Duration(minutes: minutes)).millisecondsSinceEpoch),
+    ]);
   }
+
+  /// [_quoted] for an order no hub has yet, by the fields it would open with.
+  Changed _quotedAfresh(Changed opening, {DriveNow? drive}) => _quoted(
+    channel: opening.of(Fields.channel) ?? 'counter',
+    forLater: opening.of(Fields.forLater) ?? false,
+    promisedAt: opening.of(Fields.promisedAt),
+    delivery: opening.of(Fields.handover) == 'delivery',
+    drive: drive,
+  );
 
   void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 

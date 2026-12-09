@@ -18,6 +18,7 @@ import '../delivery_fee.dart';
 import '../dish_names.dart';
 import '../kitchen_word.dart';
 import '../line_ops.dart';
+import '../order_fields.dart';
 import '../order_ops.dart';
 import '../live.dart';
 import '../local_order.dart';
@@ -139,7 +140,7 @@ class OrderScreen extends StatefulWidget {
   /// is opened with once something is put on it. Until then no hub and no outbox has it: an order that is
   /// left with nothing rung in and nothing said of its customer never was one, and took no number. Null
   /// for an order that exists.
-  final Map<String, dynamic>? opening;
+  final Changed? opening;
 
   /// The quote times as whoever opened the order read them, so a new order is quoted from its first
   /// moment; the screen reads them itself otherwise.

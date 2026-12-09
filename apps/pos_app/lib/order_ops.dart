@@ -26,10 +26,10 @@ Map<String, dynamic> _who(String? by, String? byId) => {'by': ?by, 'by_id': ?byI
 
 // --- the order itself ----------------------------------------------------------------------------------------------
 
-/// A new order, with the fields it is [opened] with. Whose it is where that is known, and who opened it
+/// A new order, with the fields it is [opened] with (lib/order_fields.dart). Whose it is where that is known, and who opened it
 /// where it was opened for somebody else.
-Op createOp(Map<String, dynamic> opened, {String? server, String? serverId, String? by, String? byId}) =>
-    ('create', {...opened, 'server': ?server, 'server_id': ?serverId, ..._who(by, byId)});
+Op createOp(Changed opened, {String? server, String? serverId, String? by, String? byId}) =>
+    ('create', {...opened.carried, 'server': ?server, 'server_id': ?serverId, ..._who(by, byId)});
 
 /// The check is closed.
 Op closeOp() => ('close', <String, dynamic>{});
@@ -42,11 +42,6 @@ Op reopenOp({String? by, String? byId, String? approval}) =>
 
 /// The fields of an order that [changed] (lib/order_fields.dart), and who changed them.
 Op fieldsOp(Changed changed, {String? by, String? byId}) => ('set_field', {...changed.carried, ..._who(by, byId)});
-
-/// The fields of an order that [changed], from a form that still says them as a map: the order's details.
-/// A field set to null is taken off. A form that names its fields asks [fieldsOp].
-Op looseFieldsOp(Map<String, dynamic> changed, {String? by, String? byId}) =>
-    ('set_field', {...changed, ..._who(by, byId)});
 
 /// How many guests sit at the table.
 Op guestsOp(int guests, {String? by, String? byId}) => ('set_field', {'guests': guests, ..._who(by, byId)});
