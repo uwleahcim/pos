@@ -14,7 +14,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
 | `pos.printing.reading` (an order read into what its tickets say) | what prints it: `printing.service`, `printing.jobs`, `printing.log`, `printing.held`, `printing.printers` | through other modules too |
 | `pos.printing.escpos` (the builder a paper is written with) | what is built on it: `printing.star` (a Star's language) and `printing.script` (a paper written down step by step), which do not import each other either; and `printing.sizes` and `printing.barcodes`, which it draws with, import none of the three | through other modules too |
-| every part with a setting: `floor`, `guest_display`, `identity`, `maps`, `orders`, `phones`, `printing`, `restaurant`, `shipday`, `text_links`, `timeclock`, `waste`, and `cleaning` and `devices`, which they share | `pos.settings` (the list of settings, and the stores) | through other modules too |
+| every part with a setting: `floor`, `guest_display`, `identity`, `maps`, `money`, `orders`, `phones`, `printing`, `restaurant`, `shipday`, `text_links`, `timeclock`, `waste`, and `cleaning` and `devices`, which they share | `pos.settings` (the list of settings, and the stores) | through other modules too |
 | every part but `pos.serve` | `pos.api` (the routes): only the server starts the API | through other modules too |
 
 Every rule was true of the code on the day it was written (2026-12-06); none needed an exception.

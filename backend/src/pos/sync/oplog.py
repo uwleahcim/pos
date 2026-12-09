@@ -132,6 +132,10 @@ ORDER_FIELDS = frozenset(
         # the bands reach it says the amount that was typed, {custom: "12.50"}, kept as {by: "custom",
         # up_to: null, amount, taxed}. Charged only while the order is a delivery.
         "delivery_fee",
+        # The rule this order's check rounds to the cent by (pos.orders.cent_rule): the location's rule when
+        # the order began, one of pos.money.ROUNDINGS. Only the hub writes it, into the first `create`; an
+        # order with none rounds as every check did before the location could pick.
+        "cent_rule",
         # An order that came from the restaurant's website (pos.online.place): where from, the website's
         # own number for it, how the customer chose to pay and what they were charged, {source, id, type,
         # payment, total}; and, of a restaurant with several accounts there, which one brought it, what the

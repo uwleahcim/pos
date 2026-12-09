@@ -140,6 +140,7 @@ def context_of(
         "station": "",
         "total": "",
         "subtotal": "",
+        "cent_rule": "",  # a bill's: how its check rounds to the cent, for the tips it suggests
         "due": "",
         "address": "",
         "address_url": "",
@@ -185,6 +186,7 @@ def context_of(
                 "server": paper.server,
                 "total": paper.total,
                 "subtotal": paper.subtotal or paper.total,
+                "cent_rule": paper.cent_rule,
                 "due": paper.due if paper.due is not None else paper.total,
                 "phone": phone,
                 "delivery_note": dnote,

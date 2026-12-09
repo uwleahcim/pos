@@ -79,6 +79,8 @@ class Bill:
     order_type: str = ""  # dine_in | takeout | delivery | catering | tab
     is_paid: bool = False  # settled in full (a paid receipt)
     subtotal: str = ""  # food and drink before discounts/tax, for suggested tips
+    # the rule its check rounds to the cent by (`pos.money.ROUNDINGS`), for the tips it suggests; none: the standard
+    cent_rule: str = field(default="", compare=False)
     table: str = ""
     server: str = ""
     order_no: int | None = None
@@ -259,6 +261,7 @@ def bill_for(
         order_type=order_kind,
         is_paid=settled,
         subtotal=_amount(own.get("subtotal")),
+        cent_rule=str(check.get("cent_rule") or ""),
         table=table,
         server=served_by,
         order_no=number_of_day,

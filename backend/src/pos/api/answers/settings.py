@@ -11,7 +11,7 @@ What is kept is what its `clean_*` left when it was saved, over the defaults of 
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 
 class FoodCostKept(TypedDict):
@@ -112,6 +112,14 @@ class BagKept(TypedDict):
     choices: list[NamedById]
 
 
+class CentRoundingKept(TypedDict):
+    """`GET` and `PUT /settings/cent_rounding`: the rule a new order's check rounds to the cent by."""
+
+    rule: Literal["half_up", "half_down", "half_away_from_zero", "half_toward_zero", "half_even", "ceiling", "floor"]
+    rules: list[str]  # every rule this hub knows, in the order a screen lists them
+    standard: str  # the one every check went by before there was a choice
+
+
 class KitchenNotesKept(TypedDict):
     """`GET` and `PUT /settings/kitchen_notes`."""
 
@@ -173,6 +181,7 @@ class DeskPhonesKept(TypedDict):
 
 __all__ = [
     "BagKept",
+    "CentRoundingKept",
     "CoursingKept",
     "DeskPhonesKept",
     "FacesKept",

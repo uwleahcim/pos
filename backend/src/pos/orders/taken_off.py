@@ -19,6 +19,7 @@ from typing import Any
 
 from ..money import cents, read
 from ..sync.oplog import Line, OrderState
+from .cent_rule import rule_on
 
 
 def taken_off_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
@@ -57,7 +58,7 @@ def _row(
             "line_id": line.line_id,
             "item": priced.get("name") or line.item,
             "qty": qty,
-            "amount": str(cents(unit * qty)),
+            "amount": str(cents(unit * qty, rule_on(state.fields))),  # as its check rounds
             "by": took.get("by") or "",
             "by_id": took.get("by_id"),
             "rung_by": line.by,

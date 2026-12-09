@@ -31,15 +31,14 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Mapping
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .money import read
+from .money import cents, read, rule_of
 from .printing.bill import Bill
 from .sync.hlc import HLC
 from .sync.oplog import Charge, Op, OrderState, in_words, is_tab
 
-_CENT = Decimal("0.01")
 _TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "madam"})
 """What stands before a name and is no name: "Mr. Wong" is greeted as Mr. Wong, not as Mr."""
 _NO_NAMES = frozenset(
@@ -176,9 +175,9 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
 
     `base` is what the percentages are of: `before_tax`, the food and drink less comps and discounts, or
     `after_tax`, the check's total. `of` is that amount, and each of `rows` a percentage with what it comes
-    to, to the cent. Where `of` is under the rules' `small_under`, the rows are the rules' dollar amounts
-    instead, each with `percent` null. `tap` says the guest taps one to put it on the check, and `no_tip`
-    that a "No tip" button goes with them."""
+    to, to the cent by the rule the check rounds by (its `cent_rule`, docs/rounding.md). Where `of` is under
+    the rules' `small_under`, the rows are the rules' dollar amounts instead, each with `percent` null. `tap`
+    says the guest taps one to put it on the check, and `no_tip` that a "No tip" button goes with them."""
     if not rules.get("tips"):
         return None
     if any(charge.get("gratuity") and read(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
@@ -190,23 +189,19 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
         base, of = "before_tax", read(check.get("subtotal")) - read(check.get("discount_total"))
     if of <= 0:
         return None
+    rule = rule_of(check.get("cent_rule"))
     dollars = [read(amount) for amount in rules.get("small_amounts") or ()]
     if of < read(rules.get("small_under")) and dollars:
-        rows = [
-            {"percent": None, "amount": f"{amount.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}"} for amount in dollars
-        ]
+        rows = [{"percent": None, "amount": f"{cents(amount, rule):,.2f}"} for amount in dollars]
     else:
         rows = [
-            {
-                "percent": int(percent),
-                "amount": f"{(of * int(percent) / 100).quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}",
-            }
+            {"percent": int(percent), "amount": f"{cents(of * int(percent) / 100, rule):,.2f}"}
             for percent in rules.get("tip_percents") or ()
         ]
     tap = bool(rules.get("tip_tap"))
     return {
         "base": base,
-        "of": f"{of.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}",
+        "of": f"{cents(of, rule):,.2f}",
         "rows": rows,
         "tap": tap,
         "no_tip": tap and bool(rules.get("no_tip")),

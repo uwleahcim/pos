@@ -7,16 +7,13 @@ import os
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-CENT = Decimal("0.01")
+from ..money import STANDARD, cents
+
 ZERO = Decimal(0)
-
-
-def cents(value: Decimal) -> Decimal:
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 @dataclass(frozen=True)
@@ -96,9 +93,15 @@ class TaxProfile:
         return max(matches, key=lambda r: r.specificity, default=None)
 
     def compute(
-        self, lines: Iterable[TaxableLine], order_type: str | None = None, on: date | None = None
+        self,
+        lines: Iterable[TaxableLine],
+        order_type: str | None = None,
+        on: date | None = None,
+        cent_rule: str = STANDARD,
     ) -> list[TaxLine]:
-        """Tax lines per component. A class with no rule is taxed by the rule for `default`, if any."""
+        """Tax lines per component. A class with no rule is taxed by the rule for `default`, if any. Each
+        tax is to the cent by `cent_rule` (`pos.money.ROUNDINGS`: the rule of the check it is worked out
+        for), once for the check or line by line, as `rounding` says."""
         on = on or date.today()
         bases: dict[str, Decimal] = {}
         exact: dict[str, Decimal] = {}
@@ -112,7 +115,7 @@ class TaxProfile:
                     continue
                 bases[code] = bases.get(code, ZERO) + line.amount
                 share = line.amount * component.rate_pct / 100
-                exact[code] = exact.get(code, ZERO) + (cents(share) if self.rounding == "line" else share)
+                exact[code] = exact.get(code, ZERO) + (cents(share, cent_rule) if self.rounding == "line" else share)
         out = []
         for code in sorted(bases, key=lambda c: list(self.components).index(c)):
             component = self.components[code]
@@ -122,8 +125,8 @@ class TaxProfile:
                     component.name,
                     component.jurisdiction,
                     component.rate_pct,
-                    cents(bases[code]),
-                    cents(exact[code]),
+                    cents(bases[code], cent_rule),
+                    cents(exact[code], cent_rule),
                 )
             )
         return out

@@ -429,6 +429,9 @@
       }
      ]
     },
+    "cent_rule": {
+     "type": "string"
+    },
     "channel": {
      "type": "string"
     },
@@ -1650,6 +1653,9 @@
        "type": "null"
       }
      ]
+    },
+    "cent_rule": {
+     "type": "string"
     },
     "channel": {
      "type": "string"

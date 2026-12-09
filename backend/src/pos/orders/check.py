@@ -13,6 +13,10 @@ tax that was.
 
 A table that pays on several checks is still one order and one check here: `checks` then says what each
 of them comes to (pos.orders.split), and they add up to this check to the cent.
+
+Whatever is worked out and falls between two cents (a percentage off, a percentage charged, a tax) is
+rounded by the rule the order was opened under (pos.orders.cent_rule), which the check names (`cent_rule`)
+for whatever works on from its amounts: a screen's own estimate, the tips a bill suggests.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from ..money import cents, read
 from ..sync.oplog import Discount, OrderState, phone_digits, promised_ms
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
+from .cent_rule import rule_on
 from .delivery_fee import CHARGE_ID as FEE_ID
 from .delivery_fee import CHARGE_NAME as FEE_NAME
 from .delivery_fee import TAX_CLASS as FEE_TAX_CLASS
@@ -68,6 +73,7 @@ def check_for(
     # taxed by the rates of its own day of service, whenever it is read: a rate that changes later rewrites
     # no earlier day (today's rates only for an order with nothing in its log)
     on = on or day_of(state)
+    rule = rule_on(state.fields)  # how this check rounds to the cent, since it was opened
     exempt = exemption_of(state.fields)
     lines: list[dict[str, Any]] = []
     net: dict[str, Decimal] = {}  # what each line is worth after discounts
@@ -79,7 +85,7 @@ def check_for(
             continue
         priced = line.priced or {}
         unit = read(priced.get("unit_price", "0"))
-        total = cents(unit * line.qty)
+        total = cents(unit * line.qty, rule)
         if not priced:
             unpriced.append(line.line_id)
         subtotal += total
@@ -101,7 +107,7 @@ def check_for(
                     {
                         "label": m["label"],
                         "price": str(read(m.get("price"))),
-                        "amount": str(cents(read(m.get("price")) * line.qty)),
+                        "amount": str(cents(read(m.get("price")) * line.qty, rule)),
                         "depth": int(m.get("depth") or 0),
                     }
                     for m in shown_modifiers(priced.get("modifiers", ()))
@@ -138,15 +144,15 @@ def check_for(
         if line_id is None and discount.not_on:
             # off the dishes it may come off: their part of the check is what there is to take from
             part = {lid: worth for lid, worth in net.items() if tax_classes[lid] not in discount.not_on}
-            amount = _discount_amount(discount, part, None)
+            amount = _discount_amount(discount, part, None, rule)
             taken.append(_spread(amount, part))
             net.update(part)
         else:
-            amount = _discount_amount(discount, net, line_id)
+            amount = _discount_amount(discount, net, line_id, rule)
             if line_id is not None:
                 if discount.reward:
                     # points traded for a dish pay for one of it, as it stands after what else came off it
-                    amount = min(amount, cents(net[line_id] / max(state.lines[line_id].qty, 1)))
+                    amount = min(amount, cents(net[line_id] / max(state.lines[line_id].qty, 1), rule))
                 if amount > ZERO:
                     net[line_id] -= amount
                     for row in lines:
@@ -188,22 +194,22 @@ def check_for(
     charge_total = ZERO
     taxable = [TaxableLine(line_id, tax_classes[line_id], amount) for line_id, amount in net.items()]
     fee = fee_charged(state.fields)
-    for rule in _automatic(state, rules, order_type):
-        placeholder = state.charges.get(rule.code)
+    for listed in _automatic(state, rules, order_type):
+        placeholder = state.charges.get(listed.code)
         if placeholder is not None and not placeholder.active:
             continue  # taken off, with whatever approval the rule asked for
-        amount = _charge_amount(rule.kind, rule.value, discounted)
+        amount = _charge_amount(listed.kind, listed.value, discounted, rule)
         charge_total += amount
-        taxable.append(TaxableLine(f"charge:{rule.code}", rule.tax_class, amount))
-        row = _charge_row(rule.code, rule.name, rule.kind, str(rule.value), amount, rule.gratuity, True)
-        row["taxed"] = exempt is None and _taxed(taxes, rule.tax_class, order_type, on)
-        row["tax_class"] = rule.tax_class
+        taxable.append(TaxableLine(f"charge:{listed.code}", listed.tax_class, amount))
+        row = _charge_row(listed.code, listed.name, listed.kind, str(listed.value), amount, listed.gratuity, True)
+        row["taxed"] = exempt is None and _taxed(taxes, listed.tax_class, order_type, on)
+        row["tax_class"] = listed.tax_class
         charge_rows.append(row)
-        charge_classes.append(rule.tax_class)
+        charge_classes.append(listed.tax_class)
     for charge in state.charges.values():
         if not charge.active or charge.charge_id in rules.charges:
             continue
-        amount = _charge_amount(charge.kind, read(charge.value or "0"), discounted)
+        amount = _charge_amount(charge.kind, read(charge.value or "0"), discounted, rule)
         charge_total += amount
         charge_class = None if charge.tax_class == UNTAXED else charge.tax_class
         if charge_class is not None:
@@ -217,7 +223,7 @@ def check_for(
     # What a delivery costs, as it was picked when the order was taken (pos.orders.delivery_fee): a charge of
     # its own, last, taxed only when the location says its fee is. `delivery` says which band it was.
     if fee is not None:
-        amount = cents(Decimal(fee["amount"]))
+        amount = cents(Decimal(fee["amount"]), rule)
         fee_class = FEE_TAX_CLASS if fee["taxed"] and _taxed(taxes, FEE_TAX_CLASS, order_type, on) else None
         charge_total += amount
         if fee_class is not None:
@@ -230,14 +236,14 @@ def check_for(
         charge_classes.append(fee_class)
 
     # An empty check still names its tax lines (at 0.00), so a terminal knows the rates for its own estimate.
-    tax_lines = taxes.compute(taxable or [TaxableLine("", "default", ZERO)], order_type, on)
+    tax_lines = taxes.compute(taxable or [TaxableLine("", "default", ZERO)], order_type, on, rule)
     if exempt is not None:
         # The lines stay, at nothing, so a terminal still knows the rates; what the tax would have been is
         # kept beside who the check is for, for the reports.
-        exempt["tax"] = str(cents(sum((t.amount for t in tax_lines), ZERO)))
+        exempt["tax"] = str(cents(sum((t.amount for t in tax_lines), ZERO), rule))
         tax_lines = [replace(t, base=cents(ZERO), amount=cents(ZERO)) for t in tax_lines]
     tax = sum((t.amount for t in tax_lines), ZERO)
-    total = cents(discounted + charge_total + tax)
+    total = cents(discounted + charge_total + tax, rule)
     paid = sum((read(p.amount or "0") for p in state.payments.values()), ZERO)
     split = split_of(state.fields)
     checks = split_checks(
@@ -258,13 +264,13 @@ def check_for(
         "status": state.status,
         "order_type": order_type,
         "lines": lines,
-        "subtotal": str(cents(subtotal)),
+        "subtotal": str(cents(subtotal, rule)),
         "discounts": discount_rows,
-        "discount_total": str(cents(discount_total)),
+        "discount_total": str(cents(discount_total, rule)),
         "charges": charge_rows,
-        "charge_total": str(cents(charge_total)),
+        "charge_total": str(cents(charge_total, rule)),
         "tax_lines": [t.as_json() for t in tax_lines],
-        "tax": str(cents(tax)),
+        "tax": str(cents(tax, rule)),
         # only on a check a manager marked exempt: organisation, certificate, approved_by, by, at_ms, and
         # `tax`, what was not charged
         **({"tax_exempt": exempt} if exempt is not None else {}),
@@ -273,14 +279,16 @@ def check_for(
         # which rates tax which class of dish on this check, and how the cents are rounded: what a screen
         # works its own estimate from while no hub answers (each line and each charge says its `tax_class`)
         "tax_table": taxes.table(order_type, on),
+        # and the rule a part of a cent is rounded by on this check, since it was opened (`pos.money.ROUNDINGS`)
+        "cent_rule": rule,
         "total": str(total),
         # Counter mode pays before the kitchen sees the order; `due` is what is still owed at pickup.
         "payments": [
             {"payment_id": pid, **p.as_json()}
             for pid, p in sorted(state.payments.items(), key=lambda kv: kv[1].stamp or "")
         ],
-        "paid": str(cents(paid)),
-        "due": str(cents(max(total - paid, ZERO))),
+        "paid": str(cents(paid, rule)),
+        "due": str(cents(max(total - paid, ZERO), rule)),
         "unpriced": unpriced,
         # A table that pays on several checks: how it is split, and what each check comes to. They add up
         # to the totals above. `checks` is empty while the table is one check, whatever `split` asks for
@@ -309,9 +317,9 @@ def shown_modifiers(rows: Any) -> list[dict[str, Any]]:
     return shown
 
 
-def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str | None) -> Decimal:
+def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str | None, rule: str) -> Decimal:
     """What this discount takes off, given what is left on its line (`line_id`, the one standing for the
-    line it was put on) or on the whole check."""
+    line it was put on) or on the whole check, to the cent by the check's `rule`."""
     if line_id is not None:
         base = net.get(line_id, ZERO)
     else:
@@ -321,7 +329,7 @@ def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str |
     if discount.kind == "comp":
         return base
     value = read(discount.value)  # a value nobody can read takes nothing off
-    amount = cents(base * value / 100) if discount.kind == "percent" else cents(value)
+    amount = cents(base * value / 100, rule) if discount.kind == "percent" else cents(value, rule)
     return min(max(amount, ZERO), base)
 
 
@@ -351,7 +359,12 @@ def _points_held(discount: Discount, amount: Decimal, status: str) -> int:
 
 def _spread(amount: Decimal, net: dict[str, Decimal]) -> dict[str, Decimal]:
     """Takes a check discount off every line in proportion to what it is worth, so each line's tax base is
-    right; the odd cent lands on the largest line. Returns what came off each line."""
+    right; the odd cent lands on the largest line. Returns what came off each line.
+
+    This shares out an amount that is already to the cent, and rounds none: each line's part is the nearest
+    cent whatever rule the check rounds by, so the parts stay as near to in proportion as cents allow. (By
+    a rule that only ever goes up or down, every part would lean the same way and the largest line would be
+    left to make up a cent for each of the others.)"""
     base = sum(net.values(), ZERO)
     if amount <= ZERO or base <= ZERO:
         return {}
@@ -365,8 +378,8 @@ def _spread(amount: Decimal, net: dict[str, Decimal]) -> dict[str, Decimal]:
     return shares
 
 
-def _charge_amount(kind: str, value: Decimal, discounted: Decimal) -> Decimal:
-    return cents(discounted * value / 100) if kind == "percent" else cents(value)
+def _charge_amount(kind: str, value: Decimal, discounted: Decimal, rule: str) -> Decimal:
+    return cents(discounted * value / 100, rule) if kind == "percent" else cents(value, rule)
 
 
 def _taxed(taxes: TaxProfile, tax_class: str, order_type: str, on: date | None) -> bool:

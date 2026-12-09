@@ -37,6 +37,7 @@ from ..online.place import own_word
 from ..orders.adjustments import PricingRules
 from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
+from ..orders.cent_rule import rule_ops
 from ..orders.check import POINTS, charge_snapshot, closing_charges
 from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
@@ -564,6 +565,9 @@ def add_order_log(app: FastAPI) -> None:
         # it in says nothing (ours list as they stamp), so a void listed ahead of the dish and the `fire` it
         # is stamped after is the void of a sent dish (docs/order-log-integrity.md)
         fresh.sort(key=lambda op: op.sort_key)
+        # how a new order rounds to the cent: the location's rule as it is now, written into the `create`
+        # it begins with and never changed after (pos.orders.cent_rule), before any rule below reckons a check
+        fresh = rule_ops(lambda: hub.settings.get("cent_rounding"), store.state, fresh)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
         # screens cannot both take it (pos.orders.moves)
         with moving(hub.moving, fresh), holding(hub.holding, fresh):

@@ -51,6 +51,7 @@ from ..identity.powers import May, standard
 from ..identity.tokens import Tokens
 from ..money import cents, read
 from ..sync.oplog import Line, Op, OpStore, OrderState, apply
+from .cent_rule import rule_on
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
@@ -328,7 +329,7 @@ def void_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
                 "line_id": line.line_id,
                 "item": priced.get("name") or line.item,
                 "qty": qty,
-                "amount": str(cents(unit * qty)),
+                "amount": str(cents(unit * qty, rule_on(state.fields))),  # as its check rounds
                 "reason": voided.get("reason"),
                 "reason_name": voided.get("reason_name") or "",
                 "by": voided.get("by") or "",

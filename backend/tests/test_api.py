@@ -41,7 +41,8 @@ def test_append_read_and_pull():
     assert (second["accepted"], second["cursor"]) == ([], 2)
 
     order = client.get("/orders/o1").json()
-    assert order["fields"] == {"table": 4}
+    # what the screen said, and the rule the hub opened the order under (docs/rounding.md)
+    assert order["fields"] == {"table": 4, "cent_rule": "half_away_from_zero"}
     assert order["lines"]["L1"]["qty"] == 2
 
     pulled = client.get("/ops", params={"since": 1}, headers=office(client)).json()

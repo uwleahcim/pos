@@ -93,6 +93,7 @@
   "GET /settings/address_list": "AddressListKept",
   "GET /settings/bag": "BagKept",
   "GET /settings/bill": "BillKept",
+  "GET /settings/cent_rounding": "CentRoundingKept",
   "GET /settings/contests": "ContestsKept",
   "GET /settings/coursing": "CoursingKept",
   "GET /settings/delivery_fee": "DeliveryFeeKept",
@@ -225,6 +226,7 @@
   "PUT /settings/address_list": "AddressListKept",
   "PUT /settings/bag": "BagKept",
   "PUT /settings/bill": "BillKept",
+  "PUT /settings/cent_rounding": "CentRoundingKept",
   "PUT /settings/contests": "ContestsKept",
   "PUT /settings/coursing": "CoursingKept",
   "PUT /settings/delivery_fee": "DeliveryFeeKept",
@@ -2201,6 +2203,37 @@
    ],
    "type": "object"
   },
+  "CentRoundingKept": {
+   "properties": {
+    "rule": {
+     "enum": [
+      "half_up",
+      "half_down",
+      "half_away_from_zero",
+      "half_toward_zero",
+      "half_even",
+      "ceiling",
+      "floor"
+     ],
+     "type": "string"
+    },
+    "rules": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "standard": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "rule",
+    "rules",
+    "standard"
+   ],
+   "type": "object"
+  },
   "ChargeRuleNow": {
    "properties": {
     "automatic": {
@@ -2263,6 +2296,18 @@
    "properties": {
     "bags": {
      "type": "boolean"
+    },
+    "cent_rule": {
+     "enum": [
+      "half_up",
+      "half_down",
+      "half_away_from_zero",
+      "half_toward_zero",
+      "half_even",
+      "ceiling",
+      "floor"
+     ],
+     "type": "string"
     },
     "charge_total": {
      "pattern": "^-?\\d+\\.\\d\\d$",
@@ -2392,6 +2437,7 @@
     "tax",
     "tax_rate_pct",
     "tax_table",
+    "cent_rule",
     "total",
     "payments",
     "paid",
@@ -14057,6 +14103,9 @@
        "type": "null"
       }
      ]
+    },
+    "cent_rule": {
+     "type": "string"
     },
     "channel": {
      "type": "string"
