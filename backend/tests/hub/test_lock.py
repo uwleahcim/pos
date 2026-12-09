@@ -73,3 +73,22 @@ def test_the_image_installs_the_lock_and_nothing_pip_would_choose_itself():
 def test_the_models_are_still_checked_against_their_checksums():
     dockerfile = (BACKEND / "Dockerfile").read_text()
     assert dockerfile.count("sha256sum -c -") == 2
+
+
+def test_the_image_takes_debians_fixes_of_the_day_its_layer_is_built():
+    """The base image is one build of Debian, and Docker Hub makes a newer one only now and then. The first
+    scan of the image (December 2026) found its OpenSSL and its C library a security fix behind Debian, and
+    no newer build of the base image to move to. So the stage a hub runs brings Debian's own packages up to
+    date before it adds its own, in the one layer, and names a day above it: moving the day makes every hub
+    build that layer again, which a hub otherwise keeps."""
+    dockerfile = (BACKEND / "Dockerfile").read_text().replace("\\\n", " ")
+    runs = dockerfile[dockerfile.rindex("\nFROM ") :]
+    day = re.search(r"^ARG DEBIAN_NO_OLDER_THAN=(\d{4})-(\d\d)-(\d\d)$", runs, re.M)
+    assert day, "the stage a hub runs names no day for Debian's packages"
+    assert 2026 <= int(day[1]) and 1 <= int(day[2]) <= 12 and 1 <= int(day[3]) <= 31
+    apt = [line for line in runs.splitlines() if "apt-get" in line and not line.startswith("#")]
+    assert len(apt) == 1, "Debian's packages are brought up to date and added to in one layer"
+    assert runs.index(day[0]) < runs.index(apt[0]), "a day named after the layer does not make it be built again"
+    assert "${DEBIAN_NO_OLDER_THAN}" in apt[0]
+    assert re.search(r"apt-get update\s+&& apt-get upgrade -y\s+&& apt-get install -y --no-install-recommends ", apt[0])
+    assert apt[0].rstrip().endswith("rm -rf /var/lib/apt/lists/*")

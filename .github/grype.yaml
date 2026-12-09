@@ -1,0 +1,13 @@
+# What the weekly scan of the hub's image passes over (.github/workflows/audit.yml, the job `image`).
+#
+# A finding goes here only when no pin can be moved for it yet: the fix is in a version the image cannot be
+# built from today. Each one with its reason and the day it was written, so that it is looked at again:
+#
+#   ignore:
+#     - vulnerability: CVE-2026-00000
+#       package:
+#         name: libexample1
+#       reason: "2026-12-09: Debian's fix is in testing only. Look again when trixie has it."
+#
+# Nothing is passed over now.
+ignore: []

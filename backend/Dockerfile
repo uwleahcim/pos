@@ -4,8 +4,9 @@
 # What it is built from is named by version and by checksum, so that the image a hub builds today is the one
 # that was tested, and the one another hub builds next month: the images below by their digests, the Python
 # packages by requirements.lock, the face models by their SHA-256. docs/hub-operations.md, "Moving the pins",
-# says how each is moved to a newer one. (One thing is not: the Debian packages added below, a font, the ssh
-# client, ffmpeg, are that Debian release's own on the day of the build, its security fixes among them.)
+# says how each is moved to a newer one. (One thing is not: Debian's own packages, the ones the base image came
+# with and the ones added below, are that Debian release's own on the day their layer is built, its security
+# fixes among them. DEBIAN_NO_OLDER_THAN below says how old that layer may be.)
 
 # Cloudflare's tunnel program, which a hub's `tunnel` service runs (pos/online/tunnel.py; docs/online-orders.md,
 # "The way in"). Taken from Cloudflare's own image. Cloudflare keeps a version working for a year, so this pin
@@ -45,7 +46,20 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 # certificates Cloudflare's program knows Cloudflare by; ffmpeg and poppler's programs, which make what a
 # customer texts into what a screen shows: a voice clip as an MP3, a video as an MP4, a PDF as its pages
 # (pos/text_media.py; docs/text-inbox.md, "What a text can carry").
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei tzdata openssh-client ca-certificates \
+#
+# Before them, Debian's own packages are brought up to what the release has today. The base image is one build
+# of Debian, named by its digest, and Docker Hub makes a newer one only now and then: its OpenSSL and its C
+# library stay as they were that day, whatever Debian has mended since. `upgrade` changes the version of a
+# package that is there, and adds and removes none.
+#
+# A machine that has built this layer keeps it. The date is there to be moved: a later one makes every hub
+# build the layer again at its next `hubctl update`, and take Debian's fixes of that day. The weekly scan of the
+# image says when (docs/hub-operations.md, "Moving the pins").
+ARG DEBIAN_NO_OLDER_THAN=2026-12-09
+RUN export DEBIAN_FRONTEND=noninteractive \
+  && echo "Debian's packages, no older than ${DEBIAN_NO_OLDER_THAN}" \
+  && apt-get update && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends fonts-wqy-zenhei tzdata openssh-client ca-certificates \
     ffmpeg poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --create-home --home-dir /app pos
