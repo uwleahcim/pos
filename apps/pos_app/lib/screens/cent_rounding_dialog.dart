@@ -190,7 +190,6 @@ class _RuleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final made = tried?.by(rule);
     return ListTile(
       key: ValueKey('cent-rule:${rule.id}'),
@@ -207,14 +206,7 @@ class _RuleRow extends StatelessWidget {
             key: ValueKey('cent-examples:${rule.id}'),
             spacing: 12,
             children: [
-              for (final amount in centExamples)
-                Text(
-                  '$amount → ${triedAmount(amount)!.by(rule)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+              for (final amount in centExamples) _Example(amount: amount, made: triedAmount(amount)!.by(rule)),
             ],
           ),
         ],
@@ -230,6 +222,48 @@ class _RuleRow extends StatelessWidget {
               ),
             ),
       onTap: onTap,
+    );
+  }
+}
+
+/// One amount and the cent a rule makes of it, with an arrow between: "2.345 → 2.35". The arrow is an icon
+/// and no letter, so it shows whatever letters the device's font has; read aloud it is "2.345 is 2.35".
+class _Example extends StatelessWidget {
+  const _Example({required this.amount, required this.made});
+
+  final String amount;
+  final String made;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: amount),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Icon(
+                Icons.arrow_right_alt,
+                size: MediaQuery.textScalerOf(context).scale(14),
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextSpan(
+            text: made,
+            style: TextStyle(color: scheme.onSurface, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+      semanticsLabel: '$amount is $made',
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: scheme.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
     );
   }
 }

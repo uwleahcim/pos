@@ -40,12 +40,13 @@ Future<void> tapKey(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-/// What a rule's row says each of the shown amounts becomes, as it is written there ("2.345 → 2.35").
-List<String> examples(WidgetTester tester, String rule) => [
+/// What a rule's row says each of the shown amounts becomes: the amount and the cent, as they stand either
+/// side of the arrow, and as the pair is read aloud ("2.345 is 2.35").
+List<(String, String)> examples(WidgetTester tester, String rule) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(of: find.byKey(ValueKey('cent-examples:$rule')), matching: find.byType(Text)),
   ))
-    text.data!,
+    (text.textSpan!.toPlainText(includePlaceholders: false), text.semanticsLabel!),
 ];
 
 /// What every rule's row says the typed amount becomes, by the hub's name for the rule; empty while
@@ -205,7 +206,8 @@ void main() {
       const amounts = ['2.345', '2.355', '2.341', '2.349', '-2.345'];
       for (final rule in shown.entries) {
         expect(examples(tester, rule.key), [
-          for (var n = 0; n < amounts.length; n++) '${amounts[n]} → ${rule.value[n]}',
+          for (var n = 0; n < amounts.length; n++)
+            ('${amounts[n]}${rule.value[n]}', '${amounts[n]} is ${rule.value[n]}'),
         ], reason: rule.key);
       }
       // the rule the location has is the one picked, and the one every check went by until now says so
@@ -216,6 +218,11 @@ void main() {
       expect(find.text('Half away from zero (as it has been until now)'), findsOneWidget);
       expect(find.text('Half even'), findsOneWidget);
       expect(find.byKey(const ValueKey('cent-tax-caution')), findsOneWidget);
+      // the arrow between an amount and its cent is drawn, not written: no font is asked for one
+      expect(
+        find.descendant(of: find.byType(CentRoundingDialog), matching: find.byIcon(Icons.arrow_right_alt)),
+        findsNWidgets(35),
+      );
       expect(made(tester), isEmpty, reason: 'nothing typed yet');
       expect(save(tester).onPressed, isNull, reason: 'nothing to save until another rule is picked');
     });
