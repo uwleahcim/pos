@@ -24,7 +24,6 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from ..addresses import order_of
-from ..customers import saved_trip
 from ..maps import (
     ADDRESS_MAX,
     PURPOSES,
@@ -38,7 +37,7 @@ from ..maps import (
     origin_mark,
     turned_on,
 )
-from ..orders.delivery_fee import band_for, clean_delivery_fee
+from ..orders.delivery_fee import band_for, clean_delivery_fee, saved_trip
 from ..settings import SettingStore
 from .answers import gives
 from .answers.delivery import DeliveryFeeKept, DistanceFound, DriveLookupsKept, LiveDriveKept, MapsStatus
@@ -264,8 +263,8 @@ def add_delivery(app: FastAPI) -> None:
         typed, where the location allows that (`custom` in the setting).
 
         A customer who had a delivery brought to this address before is not asked about again: with their
-        `phone`, the figures are read off that order (`pos.customers.saved_trip`) and `saved` is true.
-        `fresh` asks the service all the same. `service` (who measured it) and `from` (the mark of the
+        `phone`, the figures are read off that order (`pos.orders.delivery_fee.saved_trip`) and `saved` is
+        true. `fresh` asks the service all the same. `service` (who measured it) and `from` (the mark of the
         restaurant's address it was measured from) go back to the hub with the pick, in `measured`, which
         is how the figures get onto the order for the next time.
 

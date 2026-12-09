@@ -200,13 +200,14 @@ layers = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Guests know of no text, book of the house, printer, person or call"
+name = "Guests know of no order, text, book of the house, printer, person or call"
 type = "forbidden"
 source_modules = [
   "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
   "pos.phone_list", "pos.point_changes",
 ]
 forbidden_modules = [
+  "pos.orders",
   "pos.addresses", "pos.roads",
   "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",

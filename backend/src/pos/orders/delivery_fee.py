@@ -22,7 +22,7 @@ never changes what the band costs.
 That note is also how a customer's distance is remembered ("Customers who order again" in the guide). The
 hub's answer says which service measured it and from which address of the restaurant's (`service`, and
 `from`, a mark of that address: `pos.maps.origin_mark`), the pick carries both, and the next time the same
-number orders to the same address the hub reads the figures off that order (`pos.customers.saved_trip`)
+number orders to the same address the hub reads the figures off that order (`saved_trip`)
 and asks nobody. Nothing is kept anywhere but on the customer's own orders.
 
 Not every service lets its figures be kept (`pos.maps.may_keep`: Google's terms do not). What such a service
@@ -57,9 +57,10 @@ from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from ..maps import may_keep, miles_text
+from ..customers import LOOK_AT, SHORTEST, Store
+from ..maps import may_keep, miles_text, same_address
 from ..money import money as read_money
-from ..sync.oplog import FEE_ONLINE, ORDER_FIELDS, Op, is_delivery
+from ..sync.oplog import FEE_ONLINE, ORDER_FIELDS, Op, is_delivery, phone_digits
 
 FIELD = "delivery_fee"
 CHARGE_ID = "fee:delivery"
@@ -200,6 +201,27 @@ def fee_of(fields: Mapping[str, Any]) -> dict[str, Any] | None:
     if reach is None:
         return {"by": None, "up_to": None, "amount": "0.00", "taxed": False, **told} if amount == ZERO else None
     return {"by": by, "up_to": measure_text(reach), "amount": str(amount), "taxed": value.get("taxed") is True, **told}
+
+
+def saved_trip(store: Store, phone: object, address: str, mark: str) -> dict[str, Any] | None:
+    """How far this customer's address is, as the map said it the last time a delivery of theirs went
+    there: `{"miles", "minutes", "service", "from"}`, read off their newest delivery to that address that
+    has the figures. None when there is none: another number, another address (the case and the spaces
+    aside), figures measured from another address of the restaurant's (`mark` is today's,
+    `pos.maps.origin_mark`), or an order that was voided. Like the customer's card (`pos.customers`), it
+    opens only the customer's own newest orders."""
+    digits = phone_digits(phone)
+    if len(digits) < SHORTEST or not address.strip():
+        return None
+    entries = [e for e in store.index(phone=digits) if e.status != "void" and e.first_ms is not None]
+    entries.sort(key=lambda e: (e.first_ms, e.order_id), reverse=True)
+    for state in store.views(entries[:LOOK_AT]):
+        if not is_delivery(state.fields) or not same_address(state.fields.get("address"), address):
+            continue
+        measured = (fee_of(state.fields) or {}).get("measured")
+        if measured is not None and measured.get("from") == mark and may_keep(measured.get("service")):
+            return dict(measured)
+    return None
 
 
 def fee_charged(fields: Mapping[str, Any]) -> dict[str, Any] | None:

@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from typing import Any
 
+from ...point_changes import HAND_MOST, HAND_REASON_MAX
 from .rules import (
     BACK_DAYS_LEAST,
     BACK_DAYS_MOST,
@@ -34,8 +35,6 @@ from .rules import (
     EARLIER_SHOWN,
     FIRST_VISIT_MOST,
     GONE,
-    HAND_MOST,
-    HAND_REASON_MAX,
     KIND,
     KINDS,
     NOTHING,

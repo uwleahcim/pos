@@ -38,10 +38,6 @@ VERSIONS_KEPT = 60
 VERSIONS_REACH = 400
 """A version that ended more days ago than this governs no check a guest's points are read off."""
 EARLIER_SHOWN = 5
-HAND_MOST = 10_000
-"""The most points one change by hand gives or takes: past any goodwill, and a slip of the finger stops here."""
-HAND_REASON_MAX = 120
-"""The most letters of the reason a change by hand is made for."""
 FIRST_VISIT_MOST = 10_000
 """The most points a first visit can earn: what one change by hand is held to."""
 BACK_MOST = 10_000

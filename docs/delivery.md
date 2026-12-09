@@ -1594,8 +1594,8 @@ A second map service:
   one service. `GET /settings/delivery_fee` adds `services`, the names in the order they are asked.
 - What may not be kept: `pos.maps.may_keep(service)` (`NOT_KEPT`). Such an answer is not held in the day's
   memory, `fee_ops` leaves its `measured` off the order (figures with no service named are left off too),
-  and `pos.customers.saved_trip` passes over one that is on an order all the same. `credit_of(service)` is
-  the name its terms want beside its figures.
+  and `pos.orders.delivery_fee.saved_trip` passes over one that is on an order all the same.
+  `credit_of(service)` is the name its terms want beside its figures.
 - `POST /delivery/distance` answers `credit` ("Google Maps" or null) and `keep` (false for figures that
   may not be kept) beside `service`. `via` in the body names the one service to ask, for `hubctl maps test
   google "..."`: no saved figure and no remembered one answers for it; 422 for a service the hub has not.
@@ -1766,8 +1766,8 @@ Customers who order again:
   spelling. Figures without them (an older app's) are never handed on, and since there has been a second
   map service they are left off the order altogether: nobody can tell whose terms they fall under.
 - The body may carry `phone` and `fresh`. With a phone and without `fresh`,
-  `pos.customers.saved_trip(store, phone, address, mark)` reads the customer's newest orders (the index
-  by phone, at most 40, voided ones aside, as `customer_card` does) for a delivery to the same address
+  `pos.orders.delivery_fee.saved_trip(store, phone, address, mark)` reads the customer's newest orders (the
+  index by phone, at most 40, voided ones aside, as `customer_card` does) for a delivery to the same address
   (`pos.maps.same_address`: the case and the spaces aside) whose `measured.from` is today's mark. Found,
   it is the answer, with `saved: true`: the service is not asked, the day's count does not move, and
   `Lookups.spared()` counts it for `saved_today` in `GET /maps/status`. Saved figures come before the

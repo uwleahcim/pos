@@ -20,7 +20,6 @@ from decimal import Decimal
 import httpx
 import pytest
 
-from pos.customers import saved_trip
 from pos.maps import (
     Geocodio,
     Google,
@@ -35,7 +34,7 @@ from pos.maps import (
     origin_mark,
     trip_of,
 )
-from pos.orders.delivery_fee import band_for, fee_of, measured_of
+from pos.orders.delivery_fee import band_for, fee_of, measured_of, saved_trip
 
 from .test_counter import client, manager, payload, takeout
 from .test_day import Hub, at

@@ -24,8 +24,11 @@ from datetime import date
 from typing import Any
 
 from . import db, localtime, migrations
-from .orders.points import HAND_MOST, HAND_REASON_MAX
 
+HAND_MOST = 10_000
+"""The most points one change by hand gives or takes: past any goodwill, and a slip of the finger stops here."""
+HAND_REASON_MAX = 120
+"""The most letters of the reason a change by hand is made for."""
 ID = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 """What a change may be known by: the screen that sends it names it, so one sent twice is kept once."""
 LISTED_MOST = 2000
