@@ -499,8 +499,8 @@ class OrderState:
                 replaced_by[line.replaces] = line.line_id
         seen: set[str] = set()
         while line_id in replaced_by and line_id not in seen:
-            line = self.lines.get(line_id)
-            if line is not None and line.active:
+            held = self.lines.get(line_id)
+            if held is not None and held.active:
                 break
             seen.add(line_id)
             line_id = replaced_by[line_id]
@@ -612,6 +612,7 @@ def apply(state: OrderState, op: Op) -> None:
         raise ValueError(f"unknown op kind {kind!r}")
     if kind in NAMED and not isinstance(data.get(NAMED[kind]), str):
         return  # about nothing: no check changes, and the operations after it are read all the same
+    line: Line | None  # the dish an operation is about, in each kind that is about one: none where it is unknown
 
     if kind in ("create", "set_field"):
         for name, value in data.items():
@@ -725,12 +726,12 @@ def apply(state: OrderState, op: Op) -> None:
             # the hub's word that the dish, not sent itself, stood in the place of one the kitchen made:
             # taking it off is that dish leaving the check, so it is a void too, with its reason and who
             # approved it, though the kitchen hears nothing and no fire is waited for.
-            sent = line.fired_at is not None or data.get("sent") is True
-            line.stood_in = not sent and data.get("stood_in") is True
-            sent = sent or line.stood_in
-            line.status = "void" if sent else "removed"
+            had = line.fired_at is not None or data.get("sent") is True
+            line.stood_in = not had and data.get("stood_in") is True
+            had = had or line.stood_in
+            line.status = "void" if had else "removed"
             line.void_reason = data.get("reason")
-            if sent:
+            if had:
                 line.modified_after_fire = True
                 approved = data.get("approved_by")
                 line.voided = {
@@ -891,6 +892,7 @@ def apply(state: OrderState, op: Op) -> None:
     elif kind == "pay":
         pid = data["payment_id"]
         if pid not in state.payments:  # the same payment sent twice is one payment
+            checks = _checks(data.get("check"))
             state.payments[pid] = Payment(
                 payment_id=pid,
                 method=str(data.get("method", "cash")),
@@ -898,7 +900,7 @@ def apply(state: OrderState, op: Op) -> None:
                 tendered=None if data.get("tendered") is None else amount_text(data["tendered"]),
                 note=str(data.get("note", "")),
                 by=str(data.get("by", "")),
-                check=(_checks(data.get("check")) or [None])[0],
+                check=checks[0] if checks else None,
                 stamp=op.hlc,
             )
 
