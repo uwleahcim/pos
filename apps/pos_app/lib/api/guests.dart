@@ -141,7 +141,8 @@ mixin _GuestsApi on PosTransport {
   }
 
   /// A guest tapped the tip suggestions of the display linked to [of], which shows [orderId] (`POST
-  /// /guest-display/tip`): one of a suggested [percent], a suggested dollar [amount], [none] for "No tip",
+  /// /guest-display/tip`): one of a suggested [percent], a suggested dollar [amount], a suggested round-up
+  /// of the total by its step ([roundUp]: 1, 5 or 10), [none] for "No tip",
   /// or [change] to choose again. Whether the hub took it: false when nothing answered or the hub would not
   /// (the check was paid meanwhile, the suggestions changed), after which the display reads again.
   Future<bool> guestTip(
@@ -149,6 +150,7 @@ mixin _GuestsApi on PosTransport {
     String orderId, {
     int? percent,
     String? amount,
+    int? roundUp,
     bool none = false,
     bool change = false,
   }) async {
@@ -158,6 +160,7 @@ mixin _GuestsApi on PosTransport {
       'order_id': orderId,
       'percent': ?percent,
       'amount': ?amount,
+      'round_up': ?roundUp,
       if (none) 'none': true,
       if (change) 'change': true,
     });

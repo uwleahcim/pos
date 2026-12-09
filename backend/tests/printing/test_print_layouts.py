@@ -1523,3 +1523,29 @@ def test_a_bill_suggests_the_tip_the_guests_display_suggests():
         on_the_paper = [s["text"] for s in page if s["k"] == "line"]
         assert on_the_paper == ["Suggested tip", on_the_screen]
         assert on_the_screen.endswith("25%: $15.63" if base == "before_tax" else "25%: $7.95")  # the half goes up
+
+
+    # a round-up says the same on both: the total it comes to and the tip, of the total with tax
+    check = {"subtotal": "62.50", "discount_total": "0", "total": "66.41"}
+    shown = tips_of(check, {"tips": True, "tip_percents": [18], "tip_round_ups": [1, 5, 10], "tip_base": "before_tax"})
+    assert shown is not None
+    ups = [row for row in shown["rows"] if row.get("round_up")]
+    on_the_screen = "   ".join(f"To ${row['to'][:-3]}: ${row['amount']}" for row in ups)
+    assert on_the_screen == "To $67: $0.59   To $70: $3.59"  # the next $5 and the next $10 are both 70
+    guide = {"id": "tips", "kind": "tip_guide", "percents": [18], "round_ups": [1, 5, 10], "tip_base": "before_tax"}
+    profile = clean_profile({"id": "bill-tips", "name": "Tips", "doc_type": "bill", "elements": [guide]}, set())
+    bill = replace(SAMPLE, subtotal="62.50", total="66.41")
+    (page,) = pages(render_paper_with_profile(bill, profile, dialect=SCRIPT))
+    assert [s["text"] for s in page if s["k"] == "line"] == ["Suggested tip", "18%: $11.25", on_the_screen]
+    # round-ups alone, with no percentage: the heading and the round-ups
+    guide = {**guide, "percents": [], "round_ups": [10]}
+    profile = clean_profile({"id": "bill-tips", "name": "Tips", "doc_type": "bill", "elements": [guide]}, set())
+    bill = replace(SAMPLE, subtotal="62.50", total="66.41")
+    (page,) = pages(render_paper_with_profile(bill, profile, dialect=SCRIPT))
+    assert [s["text"] for s in page if s["k"] == "line"][:2] == ["Suggested tip", "To $70: $3.59"]
+    try:
+        clean_profile({"id": "x", "name": "X", "doc_type": "bill", "elements": [{**guide, "round_ups": [3]}]}, set())
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a round-up to the next $3 was let through")

@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
-from ...money import cents, rule_of
+from ...money import cents, round_ups, rule_of
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
 from ..bill import ZERO, Bill, clock_words, day_words, render_bill
@@ -102,13 +102,23 @@ def _render_custom_element(
         align = str(el.get("align") or "center")
         raw_pcts = el.get("percents")
         pcts = [int(p) for p in raw_pcts] if isinstance(raw_pcts, list | tuple) else [18, 20, 25]
+        parts: list[str] = []
         if base_amt > ZERO and pcts:
             # (to the cent by the rule of the bill's check, as the guest's display says the same tip:
             # pos.guest_display)
             rule = rule_of(ctx.get("cent_rule"))
             parts = [f"{p}%: ${cents(base_amt * Decimal(p) / Decimal(100), rule):,.2f}" for p in pcts]
+        # the round-ups go by the total with tax, whatever the percentages are of, as on the guest's display
+        ups = [
+            f"To ${to:,.0f}: ${amount:,.2f}"
+            for _, to, amount in round_ups(decimal_of(ctx.get("total")), el.get("round_ups") or ())
+        ]
+        if parts or ups:
             b.line("Suggested tip", bold=True, align=align, size=size)
-            b.line("   ".join(parts), align=align, size=size)
+            if parts:
+                b.line("   ".join(parts), align=align, size=size)
+            if ups:
+                b.line("   ".join(ups), align=align, size=size)
         if el.get("tip_line", True):
             b.feed(1)
             b.columns("Tip:", "________________", size=size)
@@ -504,9 +514,7 @@ def render_bill_layout(
     bill_ch, bill_srv = bill_channel_and_server(bill)
     sub_rows, disc_rows, charge_rows, tax_rows = bill_sums_parts(bill)
 
-    def emit_sum_rows(
-        b: Builder, rows: Sequence[tuple[str, str]], *, sz: str, bold: bool, inv: bool, al: str
-    ) -> None:
+    def emit_sum_rows(b: Builder, rows: Sequence[tuple[str, str]], *, sz: str, bold: bool, inv: bool, al: str) -> None:
         for label, amount in rows:
             if amount:
                 b.columns(label, amount, bold=bold, invert=inv, size=sz)

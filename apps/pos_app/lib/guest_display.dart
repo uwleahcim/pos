@@ -47,7 +47,9 @@ class GuestLine {
 /// The tips a display suggests under the total, as the hub worked them out: each a percentage with what it
 /// comes to. [base] says what they are percentages of (`before_tax`: the food and drink less discounts;
 /// `after_tax`: the check's total) and [of] is that amount. On a check so small that a percentage of it is
-/// cents, the rows are dollar amounts instead, each with no percentage.
+/// cents, the rows are dollar amounts instead, each with no percentage. After them may come round-ups: each
+/// a tip that takes the check's total up to the next whole dollar, $5 or $10 ([roundUp] the step, [to] the
+/// total it comes to).
 class GuestTips {
   const GuestTips({required this.base, required this.of, required this.rows, this.tap = false, this.noTip = false});
 
@@ -55,7 +57,13 @@ class GuestTips {
     if (json is! Map) return null;
     final rows = [
       for (final row in json['rows'] as List? ?? const [])
-        if (row is Map) (percent: (row['percent'] as num?)?.toInt(), amount: row['amount']?.toString() ?? ''),
+        if (row is Map)
+          (
+            percent: (row['percent'] as num?)?.toInt(),
+            roundUp: (row['round_up'] as num?)?.toInt(),
+            to: row['to']?.toString(),
+            amount: row['amount']?.toString() ?? '',
+          ),
     ];
     if (rows.isEmpty) return null;
     final tap = json['tap'] == true;
@@ -71,8 +79,9 @@ class GuestTips {
   final String base;
   final String of;
 
-  /// Each suggestion: a percentage with what it comes to, or a dollar amount alone ([percent] null).
-  final List<({int? percent, String amount})> rows;
+  /// Each suggestion: a percentage with what it comes to, a dollar amount alone ([percent] null), or a
+  /// round-up ([roundUp] 1, 5 or 10, with the total [to] it comes to).
+  final List<GuestTipRow> rows;
 
   /// The guest taps a suggestion and it goes on the check; false where they are amounts to read.
   final bool tap;
@@ -80,7 +89,7 @@ class GuestTips {
   /// A "No tip" button goes with the suggestions.
   final bool noTip;
 
-  /// Dollar amounts, not percentages: there is nothing they are "of".
+  /// Dollar amounts and round-ups, no percentage: there is nothing they are "of".
   bool get dollars => rows.every((row) => row.percent == null);
 
   /// What the percentages are of, in a guest's words; empty for dollar amounts.
@@ -90,6 +99,10 @@ class GuestTips {
   static String dollar(String amount) =>
       '\$${amount.endsWith('.00') ? amount.substring(0, amount.length - 3) : amount}';
 }
+
+/// One tip a display suggests: a percentage with what it comes to, a dollar amount alone, or a round-up of
+/// the total ([roundUp] the step, [to] the total with the tip).
+typedef GuestTipRow = ({int? percent, int? roundUp, String? to, String amount});
 
 /// An order as a guest reads it.
 class GuestOrder {
@@ -226,6 +239,7 @@ class GuestDisplayRules {
   const GuestDisplayRules({
     this.tips = false,
     this.percents = const [18, 20, 25],
+    this.roundUps = const [],
     this.base = 'before_tax',
     this.tap = false,
     this.noTip = false,
@@ -239,6 +253,7 @@ class GuestDisplayRules {
     percents: [
       for (final percent in json['tip_percents'] as List? ?? const [18, 20, 25]) (percent as num).toInt(),
     ],
+    roundUps: [for (final step in json['tip_round_ups'] as List? ?? const []) (step as num).toInt()],
     base: json['tip_base'] == 'after_tax' ? 'after_tax' : 'before_tax',
     tap: json['tip_tap'] == true,
     noTip: json['no_tip'] == true,
@@ -256,6 +271,11 @@ class GuestDisplayRules {
 
   /// One to six whole percentages, lowest first.
   final List<int> percents;
+
+  /// The round-ups suggested after them: 1, 5 or 10, each a tip that takes the total with tax up to the next
+  /// whole dollar, $5 or $10; smallest first, none to start. With the percentages (or the small amounts),
+  /// six suggestions at most.
+  final List<int> roundUps;
 
   /// `before_tax` (the food and drink, less discounts) or `after_tax` (the check's total).
   final String base;
@@ -287,6 +307,7 @@ class GuestDisplayRules {
   GuestDisplayRules withDevices(Map<String, GuestDisplayRules> devices) => GuestDisplayRules(
     tips: tips,
     percents: percents,
+    roundUps: roundUps,
     base: base,
     tap: tap,
     noTip: noTip,
@@ -298,6 +319,7 @@ class GuestDisplayRules {
   Map<String, dynamic> _own() => {
     'tips': tips,
     'tip_percents': percents,
+    'tip_round_ups': roundUps,
     'tip_base': base,
     'tip_tap': tap,
     'no_tip': noTip,
@@ -317,6 +339,16 @@ class GuestDisplayRules {
     return '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
   }
 
+  /// "rounding up to the next $1 and $5".
+  static String roundingUp(List<int> steps) {
+    final words = [for (final step in steps) '\$$step'];
+    if (words.isEmpty) return '';
+    final listed = words.length < 2
+        ? words.join()
+        : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
+    return 'rounding up to the next $listed';
+  }
+
   /// One line for the Location screen.
   String get summary {
     final own = devices.isEmpty
@@ -326,7 +358,9 @@ class GuestDisplayRules {
         : '; ${devices.length} displays have their own';
     if (!tips) return 'No tip is suggested$own';
     final tapped = tap ? ', tapped by the guest' : '';
-    return 'Suggests a tip of ${listed(percents)} ${base == 'after_tax' ? 'of the total' : 'before tax'}$tapped$own';
+    final ups = roundUps.isEmpty ? '' : ', or ${roundingUp(roundUps)}';
+    return 'Suggests a tip of ${listed(percents)} ${base == 'after_tax' ? 'of the total' : 'before tax'}'
+        '$ups$tapped$own';
   }
 }
 

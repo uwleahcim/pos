@@ -13,6 +13,7 @@ import 'dart:math' show max, min;
 
 import 'package:flutter/foundation.dart';
 
+import '../money.dart';
 import '../print_log.dart';
 import '../restaurant.dart';
 import 'model.dart';
@@ -227,15 +228,18 @@ List<List<PaperStep>> buildInstantPreview(
         }
       case 'tip_guide':
         final base = _cents(el.tipBase == 'after_tax' ? sample.total : sample.subtotal);
-        if (el.percents.isNotEmpty && base > 0) {
+        final parts = el.percents.isNotEmpty && base > 0
+            ? [for (final p in el.percents) '$p%: \$${_tipWords(base, p)}']
+            : const <String>[];
+        // the round-ups go by the total with tax, whatever the percentages are of (pos.money.round_ups)
+        final ups = [
+          for (final (to, tip) in roundUps(_cents(sample.total), el.roundUps))
+            'To \$${_money(to).replaceFirst(RegExp(r'\.00$'), '')}: \$${_money(tip)}',
+        ];
+        if (parts.isNotEmpty || ups.isNotEmpty) {
           steps.add(ln('Suggested tip', size: el.size, bold: true, align: el.align));
-          steps.add(
-            ln(
-              [for (final p in el.percents) '$p%: \$${_tipWords(base, p)}'].join('   '),
-              size: el.size,
-              align: el.align,
-            ),
-          );
+          if (parts.isNotEmpty) steps.add(ln(parts.join('   '), size: el.size, align: el.align));
+          if (ups.isNotEmpty) steps.add(ln(ups.join('   '), size: el.size, align: el.align));
         }
         if (el.tipLine) {
           steps.add(const PaperStep(kind: 'feed'));
@@ -1147,6 +1151,11 @@ String _tipWords(int cents, int percent) {
   var whole = hundredths ~/ 100;
   final rest = hundredths % 100;
   if (rest >= 50) whole++;
-  final dollars = '${whole ~/ 100}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
-  return '$dollars.${'${whole % 100}'.padLeft(2, '0')}';
+  return _money(whole);
+}
+
+/// Cents as a paper says them: "1,234.50".
+String _money(int cents) {
+  final dollars = '${cents ~/ 100}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+  return '$dollars.${'${cents % 100}'.padLeft(2, '0')}';
 }

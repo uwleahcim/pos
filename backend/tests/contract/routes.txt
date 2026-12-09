@@ -34,10 +34,10 @@ GET    /events/photos/{photo_id}  200  get_photo  2b4c6d399724
 GET    /faces/status  200  face_status  1b4e01035c54
 GET    /floor  200  read_floor  638e05ca9bb6
 POST   /floor/turn  200  say_turn  79f075305c16
-GET    /guest-display  200  read_guest_display  4b4672c88680
+GET    /guest-display  200  read_guest_display  073eec162b6c
 GET    /guest-display/displays  200  read_displays  37d04668fbce
 POST   /guest-display/showing  200  say_showing  a693232e4fb2
-POST   /guest-display/tip  200  tap_tip  f4ed8340f7c1
+POST   /guest-display/tip  200  tap_tip  a3e72854d6ad
 GET    /health  200  health  78ae9eec615b
 GET    /hub/keys  200  read_hub_keys  077b9d9ce052
 DELETE /hub/keys/{name}  200  remove_hub_key  f37c92c31068
@@ -198,8 +198,8 @@ GET    /settings/food_cost  200  read_food_cost  803246fe8c4d
 PUT    /settings/food_cost  200  write_food_cost  d289baf6d56e
 PUT    /settings/food_cost/category  200  write_category_food_cost  a858b3f89683
 PUT    /settings/food_cost/dish  200  write_dish_food_cost  6c32eefeac4a
-GET    /settings/guest_display  200  read_guest_display_setting  68a58f6e8e8b
-PUT    /settings/guest_display  200  write_guest_display_setting  d10ba041b874
+GET    /settings/guest_display  200  read_guest_display_setting  10145d8aa034
+PUT    /settings/guest_display  200  write_guest_display_setting  5fecbb898fa3
 GET    /settings/kitchen_notes  200  read_kitchen_notes  b9da12b37b8e
 PUT    /settings/kitchen_notes  200  write_kitchen_notes  df6c7e33964d
 GET    /settings/kitchen_screens  200  read_kitchen_screens  2d989758d0e6
@@ -214,8 +214,8 @@ GET    /settings/powers  200  read_powers  290eeea1ce22
 PUT    /settings/powers  200  write_powers  03c3df76b75e
 GET    /settings/presence  200  read_presence_setting  1fc3f8cb4e13
 PUT    /settings/presence  200  write_presence_setting  3317b716d8f4
-GET    /settings/print_layouts  200  read_print_layouts  b1dfed14009e
-PUT    /settings/print_layouts  200  write_print_layouts  ade5b6e6278c
+GET    /settings/print_layouts  200  read_print_layouts  924aec8a97ce
+PUT    /settings/print_layouts  200  write_print_layouts  4dcb211ea25b
 GET    /settings/printers  200  read_printers  20a1743bbba8
 PUT    /settings/printers  200  write_printers  73cf93eaaad8
 GET    /settings/quotes  200  read_quotes  efb6676bb797

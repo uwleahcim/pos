@@ -368,6 +368,7 @@ class LayoutElement {
     this.caption = '',
     this.text = '',
     this.percents = const [18, 20, 25],
+    this.roundUps = const [],
     this.tipBase = 'before_tax',
     this.tipLine = true,
     this.signatureLine = false,
@@ -403,6 +404,10 @@ class LayoutElement {
       percents: [
         for (final p in json['percents'] as List? ?? const [18, 20, 25])
           if (p is num) p.toInt(),
+      ],
+      roundUps: [
+        for (final s in json['round_ups'] as List? ?? const [])
+          if (s is num) s.toInt(),
       ],
       tipBase: json['tip_base'] as String? ?? 'before_tax',
       tipLine: json['tip_line'] != false,
@@ -441,6 +446,10 @@ class LayoutElement {
   final String caption;
   final String text;
   final List<int> percents;
+
+  /// A tip guide's round-ups: 1, 5 or 10, each a tip that takes the total up to the next whole dollar, $5
+  /// or $10 (always the total with tax, whatever [tipBase] is), smallest first.
+  final List<int> roundUps;
   final String tipBase;
   final bool tipLine;
   final bool signatureLine;
@@ -487,6 +496,7 @@ class LayoutElement {
     String? caption,
     String? text,
     List<int>? percents,
+    List<int>? roundUps,
     String? tipBase,
     bool? tipLine,
     bool? signatureLine,
@@ -516,6 +526,7 @@ class LayoutElement {
     caption: caption ?? this.caption,
     text: text ?? this.text,
     percents: percents ?? this.percents,
+    roundUps: roundUps ?? this.roundUps,
     tipBase: tipBase ?? this.tipBase,
     tipLine: tipLine ?? this.tipLine,
     signatureLine: signatureLine ?? this.signatureLine,
@@ -591,6 +602,7 @@ class LayoutElement {
       'kind': 'tip_guide',
       'enabled': enabled,
       'percents': percents,
+      'round_ups': roundUps,
       'tip_base': tipBase,
       'tip_line': tipLine,
       'signature_line': signatureLine,

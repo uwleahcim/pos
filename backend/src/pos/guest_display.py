@@ -34,7 +34,7 @@ from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from .money import cents, read, rule_of
+from .money import ROUND_UP_STEPS, cents, read, round_ups, rule_of
 from .printing.bill import Bill
 from .sync.hlc import HLC
 from .sync.oplog import Charge, Op, OrderState, in_words, is_tab
@@ -176,7 +176,10 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
     `base` is what the percentages are of: `before_tax`, the food and drink less comps and discounts, or
     `after_tax`, the check's total. `of` is that amount, and each of `rows` a percentage with what it comes
     to, to the cent by the rule the check rounds by (its `cent_rule`, docs/rounding.md). Where `of` is under
-    the rules' `small_under`, the rows are the rules' dollar amounts instead, each with `percent` null. `tap`
+    the rules' `small_under`, the rows are the rules' dollar amounts instead, each with `percent` null. After
+    them come the rules' round-ups (`tip_round_ups`): each the tip that brings the check's total, with tax,
+    up to the next whole dollar, $5 or $10 (`round_up`, the step; `to`, the total it comes to; see
+    `pos.money.round_ups`), whatever `base` is, on a small check too; the other rows carry neither. `tap`
     says the guest taps one to put it on the check, and `no_tip` that a "No tip" button goes with them."""
     if not rules.get("tips"):
         return None
@@ -199,6 +202,10 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
             {"percent": int(percent), "amount": f"{cents(of * int(percent) / 100, rule):,.2f}"}
             for percent in rules.get("tip_percents") or ()
         ]
+    rows += [
+        {"percent": None, "round_up": step, "to": f"{to:,.2f}", "amount": f"{amount:,.2f}"}
+        for step, to, amount in round_ups(read(check.get("total")), rules.get("tip_round_ups"))
+    ]
     tap = bool(rules.get("tip_tap"))
     return {
         "base": base,
@@ -220,17 +227,26 @@ def tip_tapped(state: OrderState) -> Charge | None:
     return next((charge for charge in state.charges.values() if charge.active and _a_tip(charge)), None)
 
 
-def offered(tips: Mapping[str, Any] | None, *, percent: int | None = None, amount: Any = None) -> str | None:
+def offered(
+    tips: Mapping[str, Any] | None, *, percent: int | None = None, amount: Any = None, round_up: int | None = None
+) -> str | None:
     """What a tap on one of the tips suggested now puts on the check, as a plain amount ("9.06"), or None
-    where that percentage, or that dollar amount, is not one of them: a display only asks for what it shows."""
+    where that percentage, that dollar amount or that round-up (a step: 1, 5 or 10) is not one of them: a
+    display only asks for what it shows."""
     if tips is None or not tips.get("tap"):
         return None
     for row in tips["rows"]:
         plain = str(row["amount"]).replace(",", "")
+        step = row.get("round_up")
+        if round_up is not None:
+            if step == round_up:
+                return plain
+            continue
         if percent is not None and row["percent"] == percent:
             return plain
-        if percent is None and amount is not None and row["percent"] is None and read(plain) == read(amount):
-            return plain
+        if percent is None and amount is not None and row["percent"] is None and step is None:
+            if read(plain) == read(amount):
+                return plain
     return None
 
 
@@ -333,11 +349,12 @@ TIP_AMOUNT_MOST = Decimal(1000)
 """The most a suggested tip in dollars, and a "small check", may be."""
 TIP_DISPLAYS_MAX = 50
 """The most guest displays that keep tip rules of their own."""
-TIP_RULES = ("tips", "tip_percents", "tip_base", "tip_tap", "no_tip", "small_under", "small_amounts")
+TIP_RULES = ("tips", "tip_percents", "tip_round_ups", "tip_base", "tip_tap", "no_tip", "small_under", "small_amounts")
 """What the tip rules are made of, for the location and for each display with its own."""
 DEFAULT_GUEST_DISPLAY: dict[str, Any] = {
     "tips": False,
     "tip_percents": [18, 20, 25],
+    "tip_round_ups": [],
     "tip_base": "before_tax",
     "tip_tap": False,
     "no_tip": False,
@@ -382,6 +399,15 @@ def _clean_tip_rules(data: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError(f"a percentage to suggest is 1 to {TIP_PERCENT_MOST}")
     if len({int(percent) for percent in percents}) != len(percents):
         raise ValueError("the percentages to suggest must differ")
+    steps = data.get("tip_round_ups", start["tip_round_ups"])
+    if not isinstance(steps, list | tuple) or any(
+        isinstance(step, bool) or not isinstance(step, int | float) or step not in ROUND_UP_STEPS for step in steps
+    ):
+        raise ValueError(f"a round-up to suggest is to the next {', '.join(f'${step}' for step in ROUND_UP_STEPS)}")
+    if len({int(step) for step in steps}) != len(steps):
+        raise ValueError("the round-ups to suggest must differ")
+    if len(percents) + len(steps) > TIP_PERCENTS_MAX:
+        raise ValueError(f"up to {TIP_PERCENTS_MAX} tips to suggest, percentages and round-ups together")
     base = data.get("tip_base", start["tip_base"])
     if base not in TIP_BASES:
         raise ValueError(f"tip_base is one of {', '.join(TIP_BASES)}")
@@ -392,9 +418,12 @@ def _clean_tip_rules(data: Mapping[str, Any]) -> dict[str, Any]:
     dollars = sorted({Decimal(_tip_money(amount, "an amount to suggest", least=Decimal("0.01"))) for amount in amounts})
     if len(dollars) != len(amounts):
         raise ValueError("the amounts to suggest must differ")
+    if len(amounts) + len(steps) > TIP_PERCENTS_MAX:
+        raise ValueError(f"up to {TIP_PERCENTS_MAX} tips to suggest on a small check, amounts and round-ups together")
     return {
         "tips": switches["tips"],
         "tip_percents": sorted(int(percent) for percent in percents),
+        "tip_round_ups": sorted(int(step) for step in steps),
         "tip_base": base,
         "tip_tap": switches["tip_tap"],
         "no_tip": switches["no_tip"],
@@ -405,11 +434,14 @@ def _clean_tip_rules(data: Mapping[str, Any]) -> dict[str, Any]:
 
 def clean_guest_display(data: Mapping[str, Any]) -> dict[str, Any]:
     """What the guest displays show besides the order, checked. The tip rules: `tips` (suggest a tip),
-    `tip_percents` (one to six whole percentages from 1 to 100, no two alike; kept lowest first), `tip_base`
+    `tip_percents` (one to six whole percentages from 1 to 100, no two alike; kept lowest first),
+    `tip_round_ups` (none to three of 1, 5 and 10: a tip that rounds the total up to the next whole dollar,
+    $5 or $10, after the percentages; kept smallest first; with the percentages, or with the small amounts,
+    six suggestions at most), `tip_base`
     (one of `TIP_BASES`), `tip_tap` (the guest taps a suggestion and the tip goes on the check), `no_tip` (a
     "No tip" button beside them), `small_under` (a check whose tip base is under this is a small one; "0.00"
     for never) and `small_amounts` (one to six dollar amounts a small check suggests instead of percentages).
-    `devices` gives a display rules of its own, by its name whatever the case: the same seven, whole; a
+    `devices` gives a display rules of its own, by its name whatever the case: the same eight, whole; a
     display not named there follows the location's. One left out keeps the default. Raises ValueError on a
     bad value."""
     cleaned = _clean_tip_rules(data)

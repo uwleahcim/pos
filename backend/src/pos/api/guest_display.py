@@ -25,7 +25,8 @@
   where a manager sets a display's own rules.
 - `POST /guest-display/tip` `{"of": "mac1", "by": "ipad1", "order_id": "o-17", "percent": 20}`: the guest
   tapped a tip on the display. One of `percent` (a suggested percentage), `amount` (a suggested dollar
-  amount, on a small check), `none` (the "No tip" button) or `change` (they want to choose again). It is
+  amount, on a small check), `round_up` (a suggested round-up of the total, by its step: 1, 5 or 10), `none`
+  (the "No tip" button) or `change` (they want to choose again). It is
   taken only where the rules that display follows say guests tap (`tip_tap`), for the order open on `of`,
   while that order is open and not paid in full, and only for a suggestion the display shows right now: the
   hub works the amount out again and takes no amount from the display. A tip goes on the check as a charge,
@@ -36,10 +37,11 @@
   `not_offered` otherwise.
 - `GET /settings/guest_display`, `PUT /settings/guest_display` (manager token): the tip rules
   (`pos.guest_display.clean_guest_display`): `tips` (suggest a tip under the total; off until a manager turns it
-  on), `tip_percents` (one to six whole percentages), `tip_base` (`before_tax` or `after_tax`), `tip_tap`
+  on), `tip_percents` (one to six whole percentages), `tip_round_ups` (none to three of 1, 5 and 10: tips that
+  round the total up to the next whole dollar, $5 or $10), `tip_base` (`before_tax` or `after_tax`), `tip_tap`
   (guests tap a suggestion), `no_tip` (a "No tip" button with them), `small_under` and `small_amounts` (a
   check under this suggests these dollar amounts instead), and `devices`, the displays with rules of their
-  own, by name: the same seven each. A PUT that names `devices` replaces all of them. An order's `tips` in
+  own, by name: the same eight each. A PUT that names `devices` replaces all of them. An order's `tips` in
   the answer above are worked out from the rules its display follows (`pos.guest_display.tips_of`).
 
 Who the guest is follows the guest list (docs/guest-list.md): the one who pays the check (`payer_of`), so
@@ -123,6 +125,7 @@ class GuestDisplayIn(BaseModel):
 
     tips: bool | None = None
     tip_percents: list[int] | None = Field(None, max_length=10)
+    tip_round_ups: list[int] | None = Field(None, max_length=10)
     tip_base: str | None = None
     tip_tap: bool | None = None
     no_tip: bool | None = None
@@ -133,13 +136,15 @@ class GuestDisplayIn(BaseModel):
 
 class TipIn(BaseModel):
     """A guest's tap on a display's tip suggestions: `of` the screen the display is linked to, `by` the
-    display's own name, `order_id` the order it shows, and one of `percent`, `amount`, `none` or `change`."""
+    display's own name, `order_id` the order it shows, and one of `percent`, `amount`, `round_up`, `none` or
+    `change`."""
 
     of: str = Field(min_length=1, max_length=120)
     by: str = Field("", max_length=120)
     order_id: str = Field(min_length=1, max_length=200)
     percent: int | None = None
     amount: str | None = Field(None, max_length=20)
+    round_up: int | None = None
     none: bool = False
     change: bool = False
 
@@ -324,7 +329,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
                     declined.pop(next(iter(declined)))
                 declined[body.order_id] = None
             else:
-                amount = offered(view["tips"], percent=body.percent, amount=body.amount)
+                amount = offered(view["tips"], percent=body.percent, amount=body.amount, round_up=body.round_up)
                 if amount is None:
                     raise HTTPException(409, {"error": "not_offered"})
                 write(state, tip_ops(state, amount, clock.now))

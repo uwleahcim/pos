@@ -133,3 +133,25 @@ def read(value: Any) -> Decimal:
 def text(value: Any) -> str:
     """An amount as the log keeps it: the words it was given in when they are a number, `"0"` when not."""
     return str(value).strip() if number(value) is not None else "0"
+
+
+ROUND_UP_STEPS = (1, 5, 10)
+"""What a tip may round a check's total up to: the next whole dollar, the next $5, the next $10."""
+
+
+def round_ups(total: Decimal, steps: Any) -> list[tuple[int, Decimal, Decimal]]:
+    """The tips that round `total` up to the next multiple of each of `steps` (whole dollars), as
+    `(step, the total it comes to, the tip)`, smallest step first. "Up" is always up: a total that is a
+    multiple already goes to the next one ($40.00 to the next $5 is $45.00), since a tip of nothing is no
+    suggestion. A step that comes to the same total as a smaller one is left out ($44.30 is $45.00 to the
+    next dollar and to the next $5: one suggestion). None for a total of nothing. No rounding to the cent
+    is in it: a total is whole cents, and so is a whole dollar less it."""
+    rows: list[tuple[int, Decimal, Decimal]] = []
+    if total <= ZERO:
+        return rows
+    for step in sorted({int(step) for step in steps or () if int(step) in ROUND_UP_STEPS}):
+        to = (total // step + 1) * step
+        if rows and rows[-1][1] == to:
+            continue
+        rows.append((step, Decimal(to).quantize(CENT), (to - total).quantize(CENT)))
+    return rows

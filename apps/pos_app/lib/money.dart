@@ -265,3 +265,20 @@ bool overAim(int cost, int price, int aim) {
 /// hub's `aim_price`). Rounded up, so that the price it says does meet it.
 int aimPrice(int cost, int aim) =>
     ((BigInt.from(cost) * BigInt.from(100) + BigInt.from(aim - 1)) ~/ BigInt.from(aim)).toInt();
+
+/// The tips that round [total] (in cents) up to the next multiple of each of [steps] (whole dollars), as
+/// (the total it comes to, the tip), both in cents, as the hub works them out (`pos.money.round_ups`): a
+/// total that is a multiple already goes to the next one, and a step that comes to the same total as a
+/// smaller one is left out.
+List<(int, int)> roundUps(int total, List<int> steps) {
+  final rows = <(int, int)>[];
+  if (total <= 0) return rows;
+  for (final step in {
+    ...steps.where(const [1, 5, 10].contains),
+  }.toList()..sort()) {
+    final to = (total ~/ (step * 100) + 1) * step * 100;
+    if (rows.isNotEmpty && rows.last.$1 == to) continue;
+    rows.add((to, to - total));
+  }
+  return rows;
+}

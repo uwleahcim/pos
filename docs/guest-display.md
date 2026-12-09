@@ -30,8 +30,9 @@ order is open there. Nobody is signed in on it. It is off on every device to sta
 - Where the location suggests a tip (see "Suggesting a tip" below): under the total, **"Suggested tip"**
   and each percentage with what it comes to, side by side ("18% $8.15", "20% $9.06", "25% $11.33"), and
   under them what they are percentages of ("On $45.30 before tax"). Up to four stand in one row, five or
-  six in two rows of three. On a small check they are dollar amounts ("$1", "$2", "$3"). Where the guest
-  taps, the heading is **"Add a tip?"**, each suggestion is a button, and a **No tip** button may stand
+  six in two rows of three. On a small check they are dollar amounts ("$1", "$2", "$3"). After them stand
+  the round-ups the location picked, each the total it comes to over the tip ("To $45" over "$2.20").
+  Where the guest taps, the heading is **"Add a tip?"**, each suggestion is a button, and a **No tip** button may stand
   under them.
 
 A dish rung in on the linked screen is on the display a moment later, and the list goes to it, so the dish
@@ -93,6 +94,17 @@ Off until a manager turns it on: **Location › Guest display**.
 - **Suggest a tip**: the switch. Off, the display says nothing about a tip.
 - **Percentages**: one to six whole percentages, 18%, 20% and 25% to start. A box left empty suggests one
   fewer. The dialog says what they come to on a $50.00 check before it is saved.
+- **Round the total up**: **To the next $1**, **To the next $5**, **To the next $10**, any of them, none
+  to start. Each is one more suggestion after the percentages: the tip that brings the total, with tax,
+  up to that round figure. On a total of $42.80 they are $0.20 (to $43), $2.20 (to $45) and $7.20 (to
+  $50). They go by the total with tax whatever the percentages are of, and stand on a small check too,
+  after its dollar amounts.
+  - A total that is round already goes to the next one: $40.00 to the next $5 is $5.00, to $45. A tip
+    of nothing is no suggestion.
+  - Two that come to the same total are one suggestion: on $44.30 the next $1 and the next $5 are both
+    $45, so the display shows $0.70 (to $45) once, and $5.70 (to $50).
+  - With the percentages, six suggestions at most, and six with a small check's dollar amounts: four
+    percentages and three round-ups are one too many, and the dialog says so before Save.
 - **A percentage of**: **the check before tax** (the food and drink, less comps and discounts: no tax and
   no charge in it; the start) or **the total with tax** (the total as the guest reads it, with tax and
   with a charge such as a delivery fee).
@@ -104,7 +116,8 @@ Off until a manager turns it on: **Location › Guest display**.
 
 Saved, the guest displays follow at once. The amounts are worked out on the hub, to the cent, like every
 other figure on the display. A bill whose layout carries a tip guide (the editor of the paper layouts,
-"Suggested tips & signature") says the same amounts for the same percentages of the same check: both
+"Suggested tips & signature", where **Round the total up** has the same three) says the same amounts for
+the same percentages and round-ups of the same check, the round-ups as "To $45: $2.20": both
 round by the rule of the check they are for (`rounding.md`; `pos.money.cents`), and
 `test_a_bill_suggests_the_tip_the_guests_display_suggests` holds the two together.
 
@@ -122,7 +135,7 @@ On a check that is part paid the amounts stay those of the whole check, not of w
 The settings above are **Every display**: what a guest display follows unless it has its own. Beside that
 chip the dialog lists each guest display the hub knows of, by its device name. Tap one and turn on **Its
 own tip suggestions**: it starts as a copy of the location's and is then set like it, whole: its own
-switch, percentages, small checks, tapping and "No tip". So the tablet at the counter can ask with buttons
+switch, percentages, round-ups, small checks, tapping and "No tip". So the tablet at the counter can ask with buttons
 while the screen over the bar only suggests, or suggests nothing.
 
 - A display is listed once the hub has heard from it: open it as a guest display, then open the dialog.
