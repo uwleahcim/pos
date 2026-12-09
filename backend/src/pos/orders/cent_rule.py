@@ -22,9 +22,10 @@ from dataclasses import replace
 from typing import Any
 
 from ..money import rule_of
-from ..sync.oplog import Op, OrderState
+from ..sync.oplog import CENT_RULE, Op, OrderState
 
-FIELD = "cent_rule"
+FIELD = CENT_RULE
+"""The order field the rule is kept in. The order log names it (`pos.sync.oplog`)."""
 
 
 def rule_on(fields: Mapping[str, Any]) -> str:

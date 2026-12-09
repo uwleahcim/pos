@@ -74,6 +74,21 @@ KINDS = frozenset(
 A `discount`, `charge`, `remove_charge` or `void_line` may carry `approval`, a manager's token; the hub swaps
 it for `approved_by` (who) before storing (pos.orders.adjustments, pos.orders.voids). So may a `set_field`
 that marks the check tax exempt (pos.orders.exempt)."""
+CENT_RULE = "cent_rule"
+"""An order field: the rule the order's check rounds to the cent by (`pos.orders.cent_rule`). It and the three
+words below (`UNTAXED`, `PAID_ONLINE`, `FEE_ONLINE`) are named here, with the log, because an order from the
+restaurant's website is written with them (`pos.online.place`), and whoever writes an order onto the log
+knows the log and no more of an order than that."""
+UNTAXED = "untaxed"
+"""The tax class of a charge that is never taxed, whatever the location's tax profile says of the classes it
+knows (`pos.orders.check` reckons it so): a row that only evens a check with what a customer was charged
+somewhere else (`pos.online.place`)."""
+PAID_ONLINE = "Paid online"
+"""The note on the payment the hub records for an online order paid on the website (`pos.online.place`): a
+payment taken elsewhere. The reports list that money under these words (`pos.orders.day.how_paid`)."""
+FEE_ONLINE = "online"
+"""What a delivery fee goes by (the `by` of the order's `delivery_fee`) when the customer was charged it on
+the restaurant's website: no band, the amount alone (`pos.orders.delivery_fee`)."""
 SHIPDAY = "shipday"
 """An order field: what Shipday last said of a delivery. The three fields Shipday's work is kept in are named
 here, with the log, so that whoever reads an order (`pos.orders.history` tells a check's story from them) and
@@ -143,7 +158,7 @@ ORDER_FIELDS = frozenset(
         # The rule this order's check rounds to the cent by (pos.orders.cent_rule): the location's rule when
         # the order began, one of pos.money.ROUNDINGS. Only the hub writes it, into the first `create`; an
         # order with none rounds as every check did before the location could pick.
-        "cent_rule",
+        CENT_RULE,
         # An order that came from the restaurant's website (pos.online.place): where from, the website's
         # own number for it, how the customer chose to pay and what they were charged, {source, id, type,
         # payment, total}; and, of a restaurant with several accounts there, which one brought it, what the

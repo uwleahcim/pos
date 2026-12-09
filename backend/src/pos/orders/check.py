@@ -28,7 +28,7 @@ from typing import Any
 
 from .. import localtime
 from ..money import cents, read
-from ..sync.oplog import Discount, OrderState, phone_digits, promised_ms
+from ..sync.oplog import UNTAXED, Discount, OrderState, phone_digits, promised_ms
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
 from .cent_rule import rule_on
@@ -42,9 +42,6 @@ from .split import split_checks, split_of
 
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
-UNTAXED = "untaxed"
-"""The tax class of a charge that is never taxed, whatever the location's tax profile says of the classes it
-knows: a row that only evens a check with what a customer was charged somewhere else (pos.online.place)."""
 POINTS = "points"
 """The reason of a discount that spends a guest's points (pos.orders.spend). It is no reason of the
 location's list: the hub alone puts it on a check, and the rules of the points say how."""

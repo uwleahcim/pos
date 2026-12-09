@@ -72,19 +72,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Protocol
 
 from .. import localtime
 from ..menu.defs import Definitions, Item, Variant
 from ..menu.gloriafood import split_number
 from ..menu.service import MenuService
-from ..orders.adjustments import PricingRules
-from ..orders.cent_rule import FIELD as CENT_RULE
-from ..orders.check import UNTAXED
-from ..orders.day import PAID_ONLINE
-from ..orders.delivery_fee import ONLINE
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OrderState, replay
+from ..sync.oplog import CENT_RULE, FEE_ONLINE, PAID_ONLINE, UNTAXED, Op, OrderState, replay
 from .gloriafood import NAME
 from .inbox import ACCEPTED, PENDING, status_of
 
@@ -171,6 +166,24 @@ class CannotPlace(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class OwnCharge(Protocol):
+    """A charge the location's rules may put on a check by themselves, as much of one as is asked here."""
+
+    @property
+    def code(self) -> str: ...
+
+    def applies(self, order_type: str, guests: int | None) -> bool: ...
+
+
+class Rules(Protocol):
+    """The location's pricing rules, as much of them as is asked here: its charges by their codes. The hub
+    hands in its own (`pos.orders.adjustments.PricingRules`), and nothing here imports them: an online order
+    reaches orders only through the log (docs/module-map.md)."""
+
+    @property
+    def charges(self) -> Mapping[str, OwnCharge]: ...
 
 
 @dataclass(frozen=True)
@@ -262,7 +275,7 @@ def ops_for(
     *,
     stamp: Callable[[], HLC],
     check_of: Callable[[OrderState], Mapping[str, Any]],
-    rules: PricingRules | None = None,
+    rules: Rules | None = None,
     minutes: Mapping[str, Any] | None = None,
     now_ms: int,
     origin: Mapping[str, Any] | None = None,
@@ -400,7 +413,7 @@ def ops_for(
     if unknown:
         notes.append(f"it has rows of a kind this POS does not know ({', '.join(unknown)})")
     # what the POS's own rules would add to a to-go order by themselves: the customer was not charged it
-    for rule in (rules or PricingRules()).charges.values():
+    for rule in rules.charges.values() if rules is not None else ():
         if rule.applies("takeout", None):
             write(f"no-{rule.code}", "remove_charge", {"charge_id": rule.code, "code": rule.code})
 
@@ -579,7 +592,7 @@ def _delivery(order: Mapping[str, Any], fee: Decimal) -> dict[str, Any]:
     # delivery and nobody is asked to pick one on top (pos.orders.delivery_fee)
     if fee > ZERO:
         taxed = _taxed(order, "delivery_fee")
-        told["delivery_fee"] = {"by": ONLINE, "up_to": None, "amount": str(fee.quantize(CENT)), "taxed": taxed}
+        told["delivery_fee"] = {"by": FEE_ONLINE, "up_to": None, "amount": str(fee.quantize(CENT)), "taxed": taxed}
     else:  # delivered for nothing: "no fee" as a screen says it, so nobody is asked to pick one
         told["delivery_fee"] = {"by": None, "up_to": None, "amount": "0.00", "taxed": False}
     return told

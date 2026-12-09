@@ -32,7 +32,7 @@ from typing import Any
 
 from .. import localtime
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderState, Payment, in_words, is_delivery, table_in_words, whole_number
+from ..sync.oplog import PAID_ONLINE, OrderState, Payment, in_words, is_delivery, table_in_words, whole_number
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import check_for, day_of
@@ -44,13 +44,11 @@ ZERO = Decimal("0.00")
 WEBSITE = "online"
 """What the restaurant's website took, as a report names it. It is no way of paying a screen can send (the
 hub refuses a `pay` that says it): only the name of a row. See `how_paid`."""
-PAID_ONLINE = "Paid online"
-"""The note on the payment the hub records for an online order paid on the website (`pos.online.place`),
-and what the row is called."""
 METHODS = ("cash", "card", WEBSITE, "elsewhere")
 """How a payment can have been taken, in the order the report lists them; anything else follows by name."""
 PAID_AS = {"cash": "Cash", "card": "Card", WEBSITE: PAID_ONLINE, "elsewhere": "Paid elsewhere"}
-"""What each is called on paper and in a table."""
+"""What each is called on paper and in a table. The website's row is called by the note its payments carry
+(`pos.sync.oplog.PAID_ONLINE`)."""
 
 
 def how_paid(payment: Payment) -> str:

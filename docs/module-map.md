@@ -9,6 +9,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.sync`, `pos.money`, `pos.words` (the order log, its amounts, and words put on one line) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
 | `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `shipday`, `settings` | its own imports |
+| `pos.online` | `orders`: an online order reaches orders only through the log | through other modules too |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
@@ -73,6 +74,20 @@ package both take them from there, and `shipday` is among what orders may not im
 built on the order log and reads an order's state; nothing of an order is built on it. No check reads
 differently: the names are the same three words.
 
+**Online orders reach orders only through the log.** This stood on the list below as well, and was settled
+on 2026-12-09. An order from the restaurant's website is written onto the log as a screen writes one
+(`pos.online.place`): it is handed the menu, the reckoning of a check and the location's pricing rules where
+the hub is put together (`pos/api/online.py`), and what it makes is operations. It imported five names of
+`pos.orders` all the same: four words it writes (the field of the cent rule, the tax class of a row that is
+never taxed, the note of the money the website took, and what a fee charged on the website goes by), and the
+class of the pricing rules it is handed. The four words are named with the log now (`pos.sync.oplog`:
+`CENT_RULE`, `UNTAXED`, `PAID_ONLINE`, `FEE_ONLINE`), where whoever writes them and the orders that read
+them back both find them. And the placer says what it asks of the rules it is handed, where it used to
+import their class (`pos.online.place.Rules`: the charges, each with its code and whether it goes on a check
+by itself). Orders knew of no online order already, so neither imports the other, and the log is between
+them. The rule is counted through other modules too: nothing an online order imports reaches `pos.orders`.
+No online order is written differently: the words are the same four.
+
 One more rule is no contract, because it is about names and not about parts: **a name two modules use is
 not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
 2026-12-08), which made the underscore say nothing. Each has a name without it now (`pos.waitlist.typed_line`,
@@ -133,13 +148,12 @@ not held now.
 
 Not held yet, and worth a decision each:
 
-- **Online orders reach orders only through the log.** `pos.online.place` imports four names from
-  `pos.orders` (pricing rules and three constants) to price an order as it arrives.
 - **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
   (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
   module imports itself that way, and no rule says which of the two is built on the other.
 - **Six packages have no rule of their own.** `floor`, `identity`, `online`, `phones`, `push` and `shipday`
-  are named in other parts' rules, and are kept out of the routes; nothing says what each may know of.
+  are named in other parts' rules, and are kept out of the routes; nothing says what each may know of,
+  but that an online order knows of no order.
   Two of them know of each other: `phones` and `push` (`phones.deskphones` and `push.relay`).
 
 When a test fails: move what both parts need to a part both may know of, or hand it in where the hub is put
