@@ -111,14 +111,14 @@ def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, d
         b.line(how, big=True, bold=True)
     if sheet.address:
         b.line(sheet.address, bold=True)
-    said = [sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")]
-    said = said if sheet.channel else []
+    came = [sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")]
+    came = came if sheet.channel else []
     if sheet.guests:
-        said.append(how_many(sheet.guests, "guest"))
+        came.append(how_many(sheet.guests, "guest"))
     if sheet.phone:
-        said.append(sheet.phone)
-    if said:
-        b.line("  ".join(said), bold=True)
+        came.append(sheet.phone)
+    if came:
+        b.line("  ".join(came), bold=True)
     if sheet.note:
         b.line(f"** {sheet.note} **", bold=True)
     if sheet.said:

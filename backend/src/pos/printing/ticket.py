@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any
+from enum import Enum
+from typing import Any, Final
 
 from .. import localtime
 from ..orders.bags import bag_title, by_bag
@@ -313,11 +314,18 @@ def bag_tickets(ticket: Ticket) -> list[Ticket]:
     return [replace(ticket, lines=tuple(lines), one_bag=(nth, len(groups))) for nth, (_, lines) in enumerate(groups, 1)]
 
 
-SAME_BAG = object()
+class _Under(Enum):
+    """What stands over a dish in `in_print_order` where no bag's bar does: one word, of a type of its own,
+    so that what is left when it is told apart is a bag's number or none."""
+
+    SAME_BAG = "the bar of the dish before it"
+
+
+SAME_BAG: Final = _Under.SAME_BAG
 """In `in_print_order`: this dish stands under the same bar as the one before it."""
 
 
-def in_print_order(lines: tuple[TicketLine, ...], *, by_bags: bool) -> list[tuple[object, TicketLine]]:
+def in_print_order(lines: tuple[TicketLine, ...], *, by_bags: bool) -> list[tuple[int | _Under | None, TicketLine]]:
     """The dishes in the order a ticket prints them, each with the bag whose bar goes over it: a bag's number
     (None: in no bag) over the first dish of each bag, `SAME_BAG` over the rest. Without `by_bags` they print as
     they come and no bar goes over any."""

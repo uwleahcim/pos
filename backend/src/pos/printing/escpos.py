@@ -150,6 +150,15 @@ def font_at(path: str | None, size: int) -> ImageFont.FreeTypeFont | ImageFont.I
     return ImageFont.load_default(size=size)
 
 
+def _text_box(
+    draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont | ImageFont.ImageFont, stroke: int
+) -> tuple[int, int, int, int]:
+    """Where a text drawn at the corner would stand, in whole dots: left, top, right, bottom. Pillow says the
+    four may be fractions, which they are only for a text put down at a fraction of a dot, and none is."""
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    return int(left), int(top), int(right), int(bottom)
+
+
 class Builder:
     """Collects ESC/POS commands; `bytes(builder)` is the job."""
 
@@ -309,7 +318,7 @@ class Builder:
         probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
 
         def wide(part: str) -> int:
-            box = probe.textbbox((0, 0), part, font=font, stroke_width=1 if bold else 0)
+            box = _text_box(probe, part, font, 1 if bold else 0)
             return box[2] - box[0]
 
         room = across - 4
@@ -322,7 +331,7 @@ class Builder:
                 # `wrapped`: the character would be drawn past the edge, behind an empty strip.
                 text = body
             head, tail = fit(text, wide, room)
-            box = probe.textbbox((0, 0), head, font=font, stroke_width=1 if bold else 0)
+            box = _text_box(probe, head, font, 1 if bold else 0)
             width = min(across, box[2] - box[0] + 4)
             height = box[3] - box[1] + 6
             paper, ink = (0, 1) if invert else (1, 0)
@@ -363,7 +372,7 @@ class Builder:
             probe = ImageDraw.Draw(Image.new("1", (1, 1), 1))
             for cand in (48, 36, 26, 20):
                 if cand < px:
-                    rbox = probe.textbbox((0, 0), right, font=font, stroke_width=stroke)
+                    rbox = _text_box(probe, right, font, stroke)
                     if rbox[2] - rbox[0] > across - px - 6:
                         px = cand
                         font = self._load_font(px)
@@ -373,7 +382,7 @@ class Builder:
         draw = ImageDraw.Draw(strip)
 
         def wide(text: str) -> int:
-            box = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+            box = _text_box(draw, text, font, stroke)
             return box[2] - box[0]
 
         right_w = wide(right)
@@ -723,6 +732,11 @@ class Builder:
         return ESC + b"B" + bytes([times, 5])  # TM-m30 and most Epsons; ignored elsewhere
 
 
+def _whole(said: Any, otherwise: int) -> int:
+    """A step's whole number of dots, or `otherwise` where the step holds anything else there."""
+    return int(said) if isinstance(said, int) else otherwise
+
+
 def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
     """Plays a sequence of script steps onto `b`: each step as the call that wrote it down
     (`pos.printing.script`, which says what a step is). A step of a kind nobody knows is passed over."""
@@ -785,8 +799,8 @@ def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
                     [c for c in raw_cells if isinstance(c, Mapping)],
                     border=str(step.get("border") or "none"),
                     valign=str(step.get("valign") or "top"),
-                    gap=int(step.get("gap") if isinstance(step.get("gap"), int) else 16),
-                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 6),
+                    gap=_whole(step.get("gap"), 16),
+                    padding=_whole(step.get("padding"), 6),
                 )
         elif kind == "box":
             raw_steps = step.get("steps")
@@ -794,8 +808,8 @@ def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
                 b.box(
                     [s for s in raw_steps if isinstance(s, Mapping)],
                     style=str(step.get("style") or "solid"),
-                    margin=int(step.get("margin") if isinstance(step.get("margin"), int) else 12),
-                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 12),
+                    margin=_whole(step.get("margin"), 12),
+                    padding=_whole(step.get("padding"), 12),
                     invert=bool(step.get("invert")),
                 )
         elif kind == "cut":

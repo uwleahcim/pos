@@ -128,15 +128,15 @@ def prep_list(
                     )
                     way["qty"] += qty
 
-    order = {code: at for at, code in enumerate(names)}
+    order: dict[str | None, int] = {code: at for at, code in enumerate(names)}  # a dish may have no station
     stations = []
     for station in sorted(by_station, key=lambda code: (code is None, order.get(code, len(order)), code or "")):
-        rows = sorted(by_station[station].values(), key=lambda row: (row["label"].casefold(), row["header"]))
+        listed = sorted(by_station[station].values(), key=lambda row: (row["label"].casefold(), row["header"]))
         stations.append(
             {
                 "station": station,
                 "name": NO_STATION if station is None else names.get(station) or station,
-                "rows": [{**row, "ways": list(row["ways"].values())} for row in rows],
+                "rows": [{**row, "ways": list(row["ways"].values())} for row in listed],
             }
         )
     return {

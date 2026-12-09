@@ -37,6 +37,13 @@ from .defaults import is_standard_profile
 _ADDRESS_TOKENS = ("{address}", "{address_url}", "{maps_url}")
 
 
+def _options(el: Mapping[str, Any]) -> Mapping[str, Any]:
+    """What a field of a layout is told of how to draw itself: nothing where the layout holds anything but a
+    map under that name."""
+    opts = el.get("options")
+    return opts if isinstance(opts, Mapping) else {}
+
+
 def _one_line(text: str) -> str:
     """What a placeholder of several lines (`{restaurant_hours}`) put into a 2D barcode or its caption, on
     one line."""
@@ -286,7 +293,7 @@ def render_ticket_layout(
         bold = bool(el.get("bold"))
         inv = bool(el.get("invert"))
         al = str(el.get("align") or "left")
-        opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
+        opts = _options(el)
 
         if fname == "station_header":
             if ticket.late:
@@ -516,7 +523,7 @@ def render_bill_layout(
         bold = bool(el.get("bold"))
         inv = bool(el.get("invert"))
         al = str(el.get("align") or "left")
-        opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
+        opts = _options(el)
 
         if fname == "restaurant_name":
             if said.name:
@@ -706,7 +713,7 @@ def render_pack_layout(
         bold = bool(el.get("bold"))
         inv = bool(el.get("invert"))
         al = str(el.get("align") or "left")
-        opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
+        opts = _options(el)
 
         if fname == "pack_header":
             b.line("PACK SHEET", bold=bold, invert=inv, size=sz, align=al)
@@ -838,7 +845,7 @@ def render_labels_layout(
             bold = bool(el.get("bold"))
             inv = bool(el.get("invert"))
             al = str(el.get("align") or "left")
-            opts = el.get("options") if isinstance(el.get("options"), Mapping) else {}
+            opts = _options(el)
 
             if fname == "order_number":
                 if labels.order_no is not None:
