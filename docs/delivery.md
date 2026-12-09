@@ -1556,9 +1556,9 @@ Live traffic:
 - `pos.maps.Google.drive_now(origin, destination)`: the same `computeRoutes` with `routingPreference:
   TRAFFIC_AWARE` and the mask `routes.duration` alone; whole minutes, never less than one.
   `Lookups.traffic` names the service that has a `drive_now` (None where none does), and
-  `Lookups.drive_soon(origin, destination)` starts asking on a thread of its own and hands back the
+  `Lookups.drive_ahead(origin, destination)` starts asking on a thread of its own and hands back the
   waiting, so the roads are asked about beside the distance and both are heard inside `TIMEOUT_SECONDS`.
-  It gives the minutes or None: no failure reaches a form. Its own day's most, `POS_MAPS_TRAFFIC_DAILY`
+  It gives the minutes and who said them, or None: no failure reaches a form. Its own day's most, `POS_MAPS_TRAFFIC_DAILY`
   (150), and its own counts under `traffic` in `Lookups.status()`. Nothing is remembered.
 - `POST /delivery/distance` takes `now` (the delivery is for now) and answers `drive_now`: `{minutes,
   before, credit}` or null. It is asked only with `now`, the setting on, and no `via`; a saved distance

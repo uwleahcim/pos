@@ -43,7 +43,8 @@ In the app, the adjustments report and the pictures in a check's history were al
 PIN; they now send that session with the call. An app older than this hub gets "sign in with a manager PIN"
 on those two pages until it is rebuilt.
 
-(`tests/test_open_pages.py`; in the app `test/adjustments_test.dart`, `test/check_history_test.dart`.)
+(`tests/test_open_pages.py`; in the app `test/voids_test.dart` and `test/today_test.dart` for the adjustments
+report, `test/check_history_test.dart` for the history.)
 
 ## Who is acting
 

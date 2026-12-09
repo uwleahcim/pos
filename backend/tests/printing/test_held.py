@@ -5,6 +5,7 @@ that never reached paper is printed in between."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import replace
 from datetime import datetime
 
@@ -361,6 +362,27 @@ def test_a_starting_hub_takes_on_the_orders_sent_ahead_that_nothing_holds(monkey
     )
     started = TestClient(create_app(log, menu=menu_with_takeout(), settings=settings))
     assert [(h["order_id"], h["lines"]) for h in started.get("/print/jobs").json()["held"]] == [("o2", 1), ("o1", 2)]
+
+
+@both.only("memory")
+def test_a_hub_that_cannot_look_through_the_orders_sent_ahead_starts_and_says_so(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+):
+    """Taking those orders on is tried once, as the hub starts with a list only just begun. Where it fails
+    the hub serves all the same, and it used to say nothing: the tickets that waited in the old hub's memory
+    were then lost with no line anywhere to say why Saturday's catering printed nothing."""
+    monkeypatch.setenv("POS_PRINT_DIRECT", "0")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    class Unread(OpStore):
+        def index(self, **asked):  # type: ignore[override]
+            raise RuntimeError("the log cannot be looked through")
+
+    with caplog.at_level(logging.WARNING, logger="pos.api.app"):
+        started = TestClient(create_app(Unread(physical=lambda: T0 + 100), menu=menu_with_takeout()))
+    assert started.get("/print/jobs").json()["held"] == []
+    said = [r.getMessage() for r in caplog.records if r.name == "pos.api.app" and "sent ahead" in r.getMessage()]
+    assert len(said) == 1 and "(RuntimeError)" in said[0] and "prints none" in said[0]
 
 
 def test_what_is_kept_of_an_order():

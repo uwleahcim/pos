@@ -211,7 +211,9 @@ Check: an order placed from the Mac app shows up on the other terminals and prin
 
 ```
 cd ~/pos/backend
-uv venv --python 3.12 .venv && uv pip install -e '.[dev]'
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
+uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
 .venv/bin/ruff check .
 .venv/bin/pytest -n auto
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3

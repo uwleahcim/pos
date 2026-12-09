@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import asyncio
 import functools
-import importlib
 import logging
 import os
 import re
@@ -755,8 +754,12 @@ def create_app(
                 # orders sent ahead before this hub wrote down what waits: their tickets were in its memory
                 ahead = app.state.store.index(promised=(app.state.store.now_ms(), _NO_LATER))
                 app.state.printing.adopt(app.state.store.views(ahead))
-            except Exception:  # noqa: BLE001 - a hub starts whatever its printing does
-                pass
+            except Exception as err:  # noqa: BLE001 - a hub starts whatever its printing does
+                log.warning(
+                    "printing: the orders sent ahead could not be looked through at the start (%s): one whose "
+                    "tickets waited in the memory of the hub before this one prints none when its time comes",
+                    type(err).__name__,
+                )
         app.state.printing.start_retrying()
     # Which websites a browser may let call the hub: none, unless the hub's own file names them. The apps are
     # no web pages (macOS, iOS, Android), so nothing of theirs asks.
@@ -829,44 +832,16 @@ def create_app(
     return app
 
 
-MOVED: dict[str, str] = {
-    "conditional": "polled",
-    "limits": "few_enough",
-    "system": "BUSY Live",
-    "ops": "ADJUSTMENTS COUNTED_OUT OpIn PAYMENT_METHODS QTY_WORDS WARNINGS "
-    "adjust_ops op_out pay_ops price_lines sellable settle_ops",
-    "orders": "listed",
-    "customers": "CustomerNoteIn",
-    "bills": "BillIn PrintBillIn",
-    "floor": "FloorPlanIn FloorRoomIn FloorTableIn TurnIn",
-    "settings": "BagChoiceIn BagIn CourseIn CoursingIn FoodCostIn KitchenNotesIn PinEntryIn PowersIn QuotesIn "
-    "RushIn SeatsIn StageTimesIn TableTimersIn TextPreviewsIn TimeClockIn VoidReasonIn VoidsIn",
-    "delivery": "DeliveryFeeIn DistanceIn DriveLookupsIn FeeBandIn LiveDriveIn LookupServicesIn",
-    "phones": "DeskPhoneLinkIn DeskPhonesIn PushDeviceIn PushTestIn",
-    "menu": "AvailabilityIn PriceIn",
-    "identity": "ApprovalIn DEMO_PIN PreferencesIn SignInIn",
-    "photos": "PHOTO_LETTERS PhotoIn",
-    "printing": "ClaimIn DiscoverIn IdentifyIn NOT_A_PRINTER PrinterIn PrintersIn ReportIn TestPrintIn "
-    "TicketSkipIn TicketSkipsIn TicketsIn job_out",
-}
-"""What this module defined while it held the routes, by the module of this package that holds it now: the
-request models, and the helpers and words that stood beside them. `from pos.api.app import sellable` still
-gives it (`__getattr__`), and it is the very one its own module has. New code asks the module itself.
-(`NO_NAME`, `Dues` and `number_orders` are used here and imported above.)"""
-
-
 def __getattr__(name: str) -> Any:
     """`pos.api.app:app`, for whoever still asks for the hub by that name: made when it is first asked for.
     It used to be made as this module was loaded, so every program that only wanted something from here
     (the tests, `hubctl`) opened the database for a hub that never served. The hub's own command asks for
     `create_app` (`uvicorn --factory pos.api.app:create_app`, backend/Dockerfile).
 
-    And what moved out of here with the routes (`MOVED`), fetched from where it lives now."""
+    What moved out of here with the routes is asked of the module that holds it (`pos.api.ops.sellable`):
+    this module passed those names on until nothing asked it for them."""
     if name == "app":
         made = create_app()
         globals()["app"] = made
         return made
-    for module, names in MOVED.items():
-        if name in names.split():
-            return getattr(importlib.import_module(f"{__package__}.{module}"), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
