@@ -470,6 +470,7 @@ def create_app(
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
+    app.state.floor_drawn = None  # the plan a manager drew, as last read from the settings (pos.floor.plan_of)
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
     # hub's own (`POS_STAFF`, or the demo staff). One directory for as long as the hub runs: a change of the
@@ -666,7 +667,7 @@ def create_app(
     # The screens that were enrolled, and the keys they were handed (pos.identity.screens, docs/screens.md).
     app.state.screens = screens if screens is not None else default_enrolled_screens()
     app.state.screen_keys = screen_keys if screen_keys is not None else ScreenKeys()
-    app.state.screens_rule = None  # the screens' rules as last read, with when (pos.api.screens.rules_of)
+    app.state.screens_rule = None  # the screens' rules as last read, with when (pos.api.screens._rule)
     # The order each screen has open, for a guest display linked to it (docs/guest-display.md): in memory too.
     app.state.showing = showing if showing is not None else Showing(app.state.devices.last_heard)
     # Face sign-in: templates in the database, the location's switch in its settings, the models from the image.

@@ -23,10 +23,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ..sync.hlc import HLC
 from ..sync.oplog import OrderState
+
+if TYPE_CHECKING:
+    from ..settings import SettingStore
 
 DEFAULT = Path(__file__).with_name("data") / "floor.json"
 
@@ -88,7 +91,18 @@ def load_floor(path: str | None = None) -> FloorPlan:
     return FloorPlan.from_json(json.loads(Path(path or DEFAULT).read_text(encoding="utf-8")))
 
 
-def plan_of(state: Any) -> FloorPlan:
+class Drawing(Protocol):
+    """What it takes of the hub (`app.state`) to say the floor plan as it stands (`plan_of`): the plan the
+    hub came with, its settings, where a manager's drawing is kept, and where the drawing as last read is
+    remembered. A module of routes that hands its hub to `plan_of` builds its own needs on this one
+    (tests/test_route_needs.py)."""
+
+    floor: FloorPlan
+    floor_drawn: tuple[Any, FloorPlan] | None
+    settings: SettingStore
+
+
+def plan_of(state: Drawing) -> FloorPlan:
     """The floor plan as it stands now: the one a manager drew in the floor editor (the location setting
     `floor_plan`) when there is one, the plan the hub came with (`state.floor`) otherwise. `state` is the
     app's: its `settings` and its `floor`."""

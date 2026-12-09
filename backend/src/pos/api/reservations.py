@@ -49,7 +49,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from ..floor import plan_of
+from ..floor import Drawing, plan_of
 from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..reservations import Booking, ReadOnlyError, Refused, Reservations, day_of
@@ -57,7 +57,7 @@ from ..sync.oplog import phone_digits
 from .answers import gives
 from .answers.host import BookingChanged, CallerBookings, DayBook
 from .auth import Signing, acting
-from .guests import note_guest, with_dues
+from .guests import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
     from ..guest_tags import GuestTags
@@ -91,7 +91,7 @@ class CancelIn(WhoIn):
     why: str = Field("cancelled", max_length=40)
 
 
-class Needs(Signing, Protocol):
+class Needs(Signing, Noting, Bonuses, Drawing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     feed: ChangeFeed

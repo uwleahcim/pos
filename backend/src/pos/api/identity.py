@@ -28,7 +28,7 @@ from ..orders.adjustments import APPROVAL_TTL
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.staff import Approval, PreferencesOf, Roster, SignedIn
-from .auth import Signing, acting, address_of, powers_of, sign_in_token, somebody
+from .auth import Allowing, Signing, acting, address_of, powers_of, sign_in_token, somebody
 from .conditional import polled
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ class ApprovalIn(BaseModel):
     order_id: str
 
 
-class Needs(Signing, Protocol):
+class Needs(Signing, Allowing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     devices: DevicesSeen
