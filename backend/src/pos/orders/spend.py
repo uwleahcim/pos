@@ -126,7 +126,8 @@ def not_on(spend: Spend) -> tuple[str, ...]:
 def spent_here(state: OrderState, taxes: TaxProfile, rules: PricingRules | None) -> dict[str, Any] | None:
     """The discount that spends points as money on this check as it stands (its row of the check), or
     None. A dish had for points is none: any number of those may stand beside it."""
-    for row in check_for(state, taxes, rules)["discounts"]:
+    rows: list[dict[str, Any]] = check_for(state, taxes, rules)["discounts"]
+    for row in rows:
         if row["reason"] == POINTS and not row.get("reward"):
             return row
     return None

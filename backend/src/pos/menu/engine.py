@@ -7,7 +7,7 @@ Every derived value carries its provenance, and anything wrong with a request co
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -267,7 +267,7 @@ def _factor_problems(where: str, word: str, factor: Decimal, group_id: str | Non
 
 
 class MenuEngine:
-    def __init__(self, defs: Definitions, now=None) -> None:
+    def __init__(self, defs: Definitions, now: Callable[[], datetime] | None = None) -> None:
         self.defs = defs
         self.availability: dict[str, Availability] = {}
         self._now = now or (lambda: datetime.now(UTC))

@@ -26,7 +26,7 @@ import ssl
 import sys
 from collections.abc import AsyncIterator, Mapping
 from dataclasses import asdict, dataclass, field
-from typing import TextIO
+from typing import Any, TextIO
 
 Message = dict[str, str]
 
@@ -74,7 +74,7 @@ def encode_packet(fields: Mapping[str, str]) -> bytes:
 
 @dataclass
 class _Pending:
-    future: asyncio.Future
+    future: asyncio.Future[tuple[Message, list[Message]]]
     response: Message | None = None
     events: list[Message] = field(default_factory=list)
 
@@ -92,7 +92,7 @@ class AMIClient:
         self._events: asyncio.Queue[Message | None] = asyncio.Queue()
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
-        self._pump_task: asyncio.Task | None = None
+        self._pump_task: asyncio.Task[None] | None = None
         self._ended: str | None = None  # why nothing more will be read, once that is so
 
     async def __aenter__(self) -> AMIClient:
@@ -317,9 +317,9 @@ def call_from_event(
 # --- the three primitives and the probe -----------------------------------------------------------
 
 
-async def probe(client: AMIClient) -> dict:
+async def probe(client: AMIClient) -> dict[str, Any]:
     """Inventory of a logged-in PBX: version, queues, endpoints and live channels."""
-    out: dict = {"banner": client.banner}
+    out: dict[str, Any] = {"banner": client.banner}
     settings, _ = await client.send("CoreSettings")
     out["asterisk"] = settings.get("AsteriskVersion", "")
     out["system"] = settings.get("SystemName", "")

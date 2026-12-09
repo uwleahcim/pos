@@ -24,7 +24,7 @@ import functools
 import os
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict, Unpack
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -157,6 +157,15 @@ def _text_box(
     four may be fractions, which they are only for a text put down at a fraction of a dot, and none is."""
     left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
     return int(left), int(top), int(right), int(bottom)
+
+
+class MadeWith(TypedDict, total=False):
+    """What a builder is made with, for a builder that hands all of it on to `Builder` and says none of it
+    again (`DrawnBuilder`, `pos.printing.star.StarBuilder`)."""
+
+    dots: int
+    font: str | None
+    chars_per_line: int | None
 
 
 class Builder:
@@ -826,7 +835,7 @@ class DrawnBuilder(Builder):
     box with one (`Builder.grid`, `Builder.box`), and a Star's whole paper is one
     (`pos.printing.star.StarBuilder`). It speaks no printer's language: `bytes` of it is not a job."""
 
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, **kwargs: Unpack[MadeWith]) -> None:
         super().__init__(**kwargs)
         self._strips: list[Image.Image] = []
 

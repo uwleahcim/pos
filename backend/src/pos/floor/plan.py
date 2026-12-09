@@ -360,12 +360,12 @@ def table_status(
     totals: dict[str, Decimal] | None = None,
     courses: Sequence[str] = (),
     ready: Callable[[OrderState], dict[str, int]] | None = None,
-) -> dict[str, list[dict]]:
+) -> dict[str, list[dict[str, Any]]]:
     """Open checks by table id, oldest first: what the floor map colours and what a tap opens. `courses` are
     the course ids in the order the kitchen serves them, for the timer on a held course. `ready(order)` is
     what the kitchen has ready for a check (`pos.printing.made.ready_of`): `ready` and `ready_ms`, on the
     checks that have a dish waiting to be carried out and on no other."""
-    out: dict[str, list[dict]] = {}
+    out: dict[str, list[dict[str, Any]]] = {}
     for state in orders:
         if state.status != "open":
             continue

@@ -40,9 +40,10 @@ def match_profile(
     """Finds the first enabled profile in `layouts` that matches `paper`, or the `doc_type`'s default."""
     if not layouts:
         return None
-    profiles = layouts.get("profiles")
-    if not isinstance(profiles, Sequence):
+    kept = layouts.get("profiles")
+    if not isinstance(kept, Sequence):
         return None
+    profiles: Sequence[dict[str, Any]] = kept
     if isinstance(paper, Ticket):
         dtype = "ticket"
         otype = _norm_ticket_order_type(paper)

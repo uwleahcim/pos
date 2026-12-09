@@ -5,6 +5,7 @@ Quantities, prices and costs follow docs/menu-engine-design.md, "Worked example"
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal as D
 
@@ -34,7 +35,19 @@ from ..defs import (
 REVIEWED = datetime(2026, 10, 1, tzinfo=UTC)
 
 
-def stock(code, en, base, cost, *, yield_pct=100, allergens=(), reviewed=True, tags=(), each_grams=None, category=None):
+def stock(
+    code: str,
+    en: str,
+    base: str,
+    cost: str,
+    *,
+    yield_pct: int = 100,
+    allergens: Sequence[str] = (),
+    reviewed: bool = True,
+    tags: Sequence[str] = (),
+    each_grams: int | None = None,
+    category: str | None = None,
+) -> Ingredient:
     return Ingredient(
         code,
         {"en": en},
@@ -50,11 +63,22 @@ def stock(code, en, base, cost, *, yield_pct=100, allergens=(), reviewed=True, t
     )
 
 
-def prep(code, en, base):
+def prep(code: str, en: str, base: str) -> Ingredient:
     return Ingredient(code, {"en": en}, "prep", base, allergens_reviewed_at=REVIEWED)
 
 
-def comp(cid, ref, qty, unit, role=None, *, kind="ingredient", scales=True, defaults=None, locked=False):
+def comp(
+    cid: str,
+    ref: str,
+    qty: int | str,
+    unit: str,
+    role: str | None = None,
+    *,
+    kind: str = "ingredient",
+    scales: bool = True,
+    defaults: Mapping[str, str] | None = None,
+    locked: bool = False,
+) -> Component:
     return Component(cid, kind, ref, D(qty), unit, role, scales=scales, defaults=defaults or {}, locked=locked)
 
 

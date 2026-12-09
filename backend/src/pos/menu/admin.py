@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 
 from ..money import money, number
 from . import defs as d
@@ -34,11 +34,25 @@ class Kind:
     key: Callable[[Any], str]
 
 
-def _code(obj: Any) -> str:
+class _Coded(Protocol):
+    """A definition a change names by its code."""
+
+    @property
+    def code(self) -> str: ...
+
+
+class _Numbered(Protocol):
+    """A definition a change names by its id (`GTC:quart`, `dinner:2`)."""
+
+    @property
+    def id(self) -> str: ...
+
+
+def _code(obj: _Coded) -> str:
     return obj.code
 
 
-def _id(obj: Any) -> str:
+def _id(obj: _Numbered) -> str:
     return obj.id
 
 

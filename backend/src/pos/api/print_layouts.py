@@ -25,7 +25,7 @@ from ..orders.bags import bags_of
 from ..orders.check import check_for
 from ..printing import barcodes
 from ..printing.barcodes import LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH
-from ..printing.bill import bill_for
+from ..printing.bill import Bill, bill_for
 from ..printing.labels import BagLabels
 from ..printing.layouts import (
     catalog_json,
@@ -42,7 +42,7 @@ from ..printing.printers import Printer
 from ..printing.reading import ticket_for
 from ..printing.script import pages
 from ..printing.service import PrintService
-from ..printing.ticket import SCRIPT
+from ..printing.ticket import SCRIPT, Ticket
 from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, in_words, is_delivery, is_tab, is_to_go, table_in_words
 from .answers import gives
@@ -276,7 +276,9 @@ def add_print_layouts(app: FastAPI) -> None:
         except ValueError as err:
             raise HTTPException(422, {"error": "bad_value", "message": str(err)}) from err
 
-    def existing_paper_for(profile: dict[str, Any], order_id: str, station: str | None):
+    def existing_paper_for(
+        profile: dict[str, Any], order_id: str, station: str | None
+    ) -> Ticket | Bill | PackSheet | BagLabels:
         store = hub.store
         state = store.view(order_id)
         if state is None or not state.lines:
@@ -379,7 +381,7 @@ def add_print_layouts(app: FastAPI) -> None:
         scenario: str | None,
         order_id: str | None,
         station: str | None,
-    ):
+    ) -> Ticket | Bill | PackSheet | BagLabels:
         if order_id and order_id.strip():
             return existing_paper_for(profile, order_id.strip(), station.strip() if station else None)
         foot = tuple(hub.settings.get("bill")["footer"])

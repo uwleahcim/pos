@@ -106,12 +106,13 @@ def add_print_log(app: FastAPI) -> None:
     printing.on_log = lambda: hub.feed.changed(TOPIC)
 
     # A ticket is the bar's or the kitchen's by the menu, worked out once for each menu the hub sells from.
-    kept: list[Any] = [None, frozenset()]
+    kept: tuple[Any, frozenset[str]] = (None, frozenset())
 
     def bars() -> frozenset[str]:
+        nonlocal kept
         defs = hub.menu.defs
         if kept[0] is not defs:
-            kept[0], kept[1] = defs, bar_stations(defs)
+            kept = (defs, bar_stations(defs))
         return kept[1]
 
     printing.bar_stations = bars
@@ -146,7 +147,7 @@ def add_print_log(app: FastAPI) -> None:
         }
 
     @app.get("/print/log/paper", dependencies=[Depends(a_manager)], responses=gives(PrintWithPaper))
-    def read_paper(job: str = Query(min_length=1, max_length=400)):
+    def read_paper(job: str = Query(min_length=1, max_length=400)) -> dict[str, Any]:
         """One print with its paper as it came out, for a screen to draw."""
         found = printing.paper(job)
         if found is None:

@@ -516,7 +516,8 @@ def _carries(rule: Rule, visit: Any) -> bool:
     earn nothing, since no points go with a check of nothing but drinks until the owner says drinks earn."""
     if not visit.paid or not visit.closed:
         return False
-    return visit.net - (ZERO if rule.alcohol else visit.alcohol) > ZERO
+    counted: Decimal = visit.net - (ZERO if rule.alcohol else visit.alcohol)
+    return counted > ZERO
 
 
 def _pruned(rules: Sequence[Rule], today: date) -> tuple[Rule, ...]:

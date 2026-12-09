@@ -8,9 +8,11 @@ for a seasonal price change.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 from openpyxl import Workbook, load_workbook
 
@@ -48,11 +50,11 @@ class ImportReport:
         return f"{prices} prices changed, {new} new items, {other} other changes, {len(self.errors)} errors"
 
 
-def _join(values) -> str:
+def _join(values: Iterable[str] | None) -> str:
     return ";".join(values or ())
 
 
-def _split(text) -> tuple[str, ...]:
+def _split(text: object) -> tuple[str, ...]:
     return tuple(s.strip() for s in str(text or "").split(";") if s.strip())
 
 
@@ -114,7 +116,9 @@ def export_workbook(defs: Definitions, path: Path | str) -> Path:
     return path
 
 
-def _rows(sheet, columns):
+def _rows(sheet: Any, columns: tuple[str, ...]) -> Iterator[dict[str, Any]]:
+    """A sheet's rows under its heading, each by its column's name. openpyxl ships no types: a sheet is read
+    as anything."""
     header = [str(c.value).strip() if c.value is not None else "" for c in sheet[1]]
     if tuple(header[: len(columns)]) != columns:
         raise ValueError(f"{sheet.title}: expected columns {columns}, found {tuple(header)}")
@@ -124,7 +128,7 @@ def _rows(sheet, columns):
         yield dict(zip(columns, row, strict=False))
 
 
-def _yes(value) -> bool:
+def _yes(value: object) -> bool:
     return str(value).strip().lower() in ("yes", "y", "true", "1")
 
 

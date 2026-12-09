@@ -1165,16 +1165,16 @@ class Suggester:
             for listing in self._listings:
                 listing.month = counted.get(listing.service.name, 0)
 
-    def _ask(
+    def _ask[T](
         self,
         listing: _Listing,
-        ask: Callable[[Lists], Any],
+        ask: Callable[[Lists], T],
         *,
         requests: int = 1,
         counts: int | None = None,
         wait: float | None = None,
         rests: bool = True,
-    ) -> Any:
+    ) -> T:
         """One asking of a service, of so many requests, counted against its month (as `counts` askings
         where that is not the number of requests) and waited for. A service that gives no answer rests
         from then (`REST`), unless `rests` says this asking decides nothing about it; one that answers

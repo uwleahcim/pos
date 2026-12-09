@@ -9,6 +9,9 @@ day it was counted, so that nobody had to mend 258 before the check was worth ha
 mended one at a time. The last one was mended on 9 Dec 2026: the hub has no type error, and a new one
 anywhere fails a test.
 
+The same day the rules became mypy's strict ones, for every part at once. Every function says its types,
+and a function that says none fails the same test.
+
 ## What is held
 
 `backend/tests/test_types.py` runs mypy with the rest of the tests, so CI runs it. **No part of the hub
@@ -23,6 +26,11 @@ empty now:
   the number was lowered, so that what was mended could not come back unseen.
 
 A part is a folder of `src/pos`, or a module at its root.
+
+The same test holds the strict rules in place. `strict = true` stands for the whole of `src/pos`, no rule
+of it is turned off beside it, and nothing is set for some modules alone but that the two libraries without
+types are read as anything. One more test writes a function with no types into a file of its own and sees
+that the hub's settings find it.
 
 | Part | Errors when the check began | Now |
 |---|---|---|
@@ -47,8 +55,8 @@ cd backend
 .venv/bin/mypy
 ```
 
-It reads `[tool.mypy]` in `backend/pyproject.toml`: Python 3.12, the whole of `src/pos`, mypy's ordinary
-rules (not `--strict`). mypy comes with the tests' packages (`requirements-dev.lock`), so an environment
+It reads `[tool.mypy]` in `backend/pyproject.toml`: Python 3.12, the whole of `src/pos`, mypy's strict
+rules (`strict = true`). mypy comes with the tests' packages (`requirements-dev.lock`), so an environment
 installed from the lock has it. The first run takes about twelve seconds and the next ones about one.
 
 By itself it says `Success: no issues found`, or lists what it found, each with its file and line. The
@@ -142,9 +150,45 @@ The menu came last, 81 errors, and no price, dish or choice reads differently.
 Across the whole hub, one of the 258 was a `None` nobody had thought of (the order read without names of
 stations, above), and that is what the check is for. The others were words the code owed.
 
+## The strict rules
+
+The ordinary rules do not look into a function that says no types, and ask nobody for any. With the hub
+clean by them, the strict ones were tried: 165 places in 33 files, 72 of them in one example menu. They
+were mended in one change, and `strict = true` was set in the same one. Nothing the hub does changed.
+
+- **A call to a function that says no types**, 82. Sixty-nine were the example menu calling its three
+  small builders (`stock`, `prep`, `comp` in `pos.menu.fixtures.example`), which say theirs now. The menu's
+  store sorted its rows and read an effect's numbers with two unnamed functions kept under a name
+  (`by_sort = lambda ...`). Each is a function of its own (`_by_sort`, `_dec`).
+- **Anything, given back as something**, 40. A function said it returned a map and returned what another
+  function called anything. Most came from two places. `write_setting` said it gave back anything, where
+  the settings give a map, and fifteen routes returned it. The menu service wraps eight of its methods so
+  that an answer is worked out from one menu (`_of_one_menu`), and the wrapping said each took anything
+  and gave anything. It keeps each method's own types now, so a route that calls `menu.item(...)` is
+  checked against what `item` says. The askings of the map services do the same (`Asking.within`,
+  `Suggester._ask`): what is asked decides what comes back. Where the anything is real, a row of a
+  database or a stored setting, the value is given a name with its type before it is returned.
+- **A function that says no types, or not all of them**, 22: the clock handed to the menu, the sheet a menu
+  is brought in from, a database connection handed to the menu store's helpers, three functions of the
+  routes with no return type. A builder for a Star printer hands whatever it is made with on to the Epson one
+  (`**kwargs`). The three words it may be handed have a type (`MadeWith` in `pos.printing.escpos`), so a
+  misspelt one is found.
+- **A name taken from a module that only passes it on**, 11. The layouts take three lists of words from
+  the script, which takes them from the Epson builder. The script says it passes them on
+  (`import BOX_STYLES as BOX_STYLES`). The points take the two limits of a change made by hand from where
+  they are defined.
+- **A bare container**, 7 (`dict`, `tuple`, `Future`, `Task`): each says what it holds.
+- **A passed-over error that is no error**, 3. Two `# type: ignore` on the operations' types and one on
+  the recordings' store covered nothing, and are gone.
+
+Giving the menu service's methods their types back showed one thing more, which the ordinary rules then
+found: the 86 board's row began as a map of words and was handed two numbers, how many are left and of how
+many. It says it holds either.
+
 ## What is not held
 
 - **The tests are not read.** Only `src/pos` is.
-- **The rules are the ordinary ones.** A function with no annotations is not looked into, and nothing asks
-  for annotations. A part that is clean could be held to more (`disallow_untyped_defs` for it alone); none
-  is yet.
+- **Anything is still a type.** The strict rules ask that every function says its types, and `Any` is one.
+  A database connection is `Any` wherever the hub hands one on (thirty places), since a row comes back as
+  whatever the query asked for, and a stored setting or an order's fields are `dict[str, Any]`. Nothing
+  asks for less of it (`disallow_any_explicit` is not set).

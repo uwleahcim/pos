@@ -6,13 +6,27 @@ station routing and taxes can be tried with dishes from every station.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from decimal import Decimal as D
 
 from ..defs import Attachment, Category, Definitions, Entry, Group, Item, Option, Section, Station, Variant
 from .example import build_example
 
 
-def _item(defs: Definitions, code, category, en, zh, kitchen, prices, *, number, section, menu="dinner", tags=()):
+def _item(
+    defs: Definitions,
+    code: str,
+    category: str,
+    en: str,
+    zh: str,
+    kitchen: str,
+    prices: Mapping[str, tuple[str, str]],
+    *,
+    number: str,
+    section: str,
+    menu: str = "dinner",
+    tags: Sequence[str] = (),
+) -> None:
     """One item with its variants ({code: (en, price)}) and its dinner menu entry."""
     defs.add(Item(code, category, {"en": en, "zh": zh, "kitchen": kitchen}, tags=tuple(tags)))
     for sort, (vcode, (ven, price)) in enumerate(prices.items()):

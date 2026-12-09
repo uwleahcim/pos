@@ -28,7 +28,10 @@ from typing import Any
 from PIL import Image
 
 from . import sizes
-from .escpos import BOX_STYLES, GRID_BORDERS, GRID_VALIGNS, Builder, play_steps
+from .escpos import BOX_STYLES as BOX_STYLES  # these three are passed on: the layouts take them from here
+from .escpos import GRID_BORDERS as GRID_BORDERS
+from .escpos import GRID_VALIGNS as GRID_VALIGNS
+from .escpos import Builder, play_steps
 
 Step = dict[str, Any]
 Page = list[Step]
