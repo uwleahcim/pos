@@ -168,7 +168,7 @@ def _value(tp: Any, value: Any, where: str) -> Any:
         if not isinstance(value, Mapping):
             raise ChangeError(f"{where}: expected an object")
         return {str(k): _value(args[1], v, where) for k, v in value.items()}
-    if is_dataclass(tp):
+    if isinstance(tp, type) and is_dataclass(tp):
         return decode(tp, value)
     raise ChangeError(f"{where}: cannot read {tp}")  # pragma: no cover - a new field type in defs.py
 

@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 from psycopg import errors
 from psycopg.rows import dict_row
@@ -75,6 +75,12 @@ class SaveResult:
         return self.inserted + self.updated + self.deleted
 
 
+def _revision(conn: Any) -> int:
+    """The id of the last change to any definition, as this connection sees it; 0 for an empty menu."""
+    row = conn.execute("SELECT COALESCE(MAX(id), 0) AS rev FROM audit_log").fetchone()
+    return int(row["rev"]) if row else 0
+
+
 class _Ids:
     """In-memory code <-> row id, per table, filled as tables are written or read."""
 
@@ -96,6 +102,13 @@ class _Ids:
 
     def code(self, table: str, row_id: Any) -> str | None:
         return None if row_id is None else self.by_id.get(table, {}).get(row_id)
+
+    def known(self, table: str, row_id: Any) -> str:
+        """`code`, of a row another row cannot be without: its own id, or what a column that takes no null
+        points at. The menu is read as one picture of the database, in which what is pointed at is there, so
+        it is read as a code. Nothing is asked that `code` does not ask: a pointer to nothing, which only a
+        damaged database holds, reads as it always did."""
+        return cast(str, self.code(table, row_id))
 
 
 @dataclass(frozen=True)
@@ -155,8 +168,7 @@ class MenuStore:
     def revision(self) -> int:
         """The id of the last change to any definition; 0 for an empty menu."""
         with self._pool.connection() as conn:
-            row = conn.execute("SELECT COALESCE(MAX(id), 0) AS rev FROM audit_log").fetchone()
-        return int(row["rev"]) if row else 0
+            return _revision(conn)
 
     def marks(self) -> tuple[int, str]:
         """The revision, and a mark of the 86 board that moves when anything on it does (a dish 86'd or
@@ -260,9 +272,9 @@ class MenuStore:
             conn.execute("SET CONSTRAINTS ALL DEFERRED")
             conn.execute("SELECT pg_advisory_xact_lock(7032)")  # one menu writer at a time
             if expect is not None:
-                current = conn.execute("SELECT COALESCE(MAX(id), 0) AS rev FROM audit_log").fetchone()
-                if int(current["rev"]) != expect:
-                    raise StaleMenu(expect, int(current["rev"]))
+                current = _revision(conn)
+                if current != expect:
+                    raise StaleMenu(expect, current)
             existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
             ids = _Ids()
             _remember(existing, ids)
@@ -304,8 +316,8 @@ class MenuStore:
                         None if after is None else Jsonb(_plain(after)),
                     ),
                 )
-            row = conn.execute("SELECT COALESCE(MAX(id), 0) AS rev FROM audit_log").fetchone()
-        return SaveResult(int(row["rev"]), counts["insert"], counts["update"], counts["delete"])
+            saved = _revision(conn)
+        return SaveResult(saved, counts["insert"], counts["update"], counts["delete"])
 
     def audit(self, limit: int = 50) -> list[dict[str, Any]]:
         """The latest changes, newest first."""
@@ -487,18 +499,18 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "active": m.active,
             }
         )
-    for s in defs.sections.values():
-        _new_id(ids, "menu_section", s.id)
-    for s in defs.sections.values():
+    for sec in defs.sections.values():
+        _new_id(ids, "menu_section", sec.id)
+    for sec in defs.sections.values():
         out["menu_section"].append(
             {
-                "id": ids.id("menu_section", s.id),
-                "menu_id": ids.id("menu", s.menu),
-                "parent_id": ids.id("menu_section", s.parent),
-                "code": s.id,
-                "names": dict(s.names),
-                "display": dict(s.display),
-                "sort": s.sort,
+                "id": ids.id("menu_section", sec.id),
+                "menu_id": ids.id("menu", sec.menu),
+                "parent_id": ids.id("menu_section", sec.parent),
+                "code": sec.id,
+                "names": dict(sec.names),
+                "display": dict(sec.display),
+                "sort": sec.sort,
             }
         )
     for e in defs.entries:
@@ -584,23 +596,23 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "created_by": ids.by_code.get("_recipe_created_by", {}).get(code),
             }
         )
-        for c in r.components:
+        for part in r.components:
             out["recipe_component"].append(
                 {
-                    "id": _new_id(ids, "recipe_component", f"{r.id}/{c.id}"),
+                    "id": _new_id(ids, "recipe_component", f"{r.id}/{part.id}"),
                     "recipe_id": recipe_id,
-                    "code": c.id,
-                    "component_kind": c.kind,
-                    "ingredient_id": ids.id("ingredient", c.ref) if c.kind == "ingredient" else None,
-                    "variant_id": ids.id("item_variant", c.ref) if c.kind == "variant" else None,
-                    "qty": c.qty,
-                    "unit": c.unit,
-                    "role": c.role,
-                    "optional": c.optional,
-                    "scales": c.scales,
-                    "defaults": dict(c.defaults),
-                    "locked": c.locked,
-                    "sort": c.sort,
+                    "code": part.id,
+                    "component_kind": part.kind,
+                    "ingredient_id": ids.id("ingredient", part.ref) if part.kind == "ingredient" else None,
+                    "variant_id": ids.id("item_variant", part.ref) if part.kind == "variant" else None,
+                    "qty": part.qty,
+                    "unit": part.unit,
+                    "role": part.role,
+                    "optional": part.optional,
+                    "scales": part.scales,
+                    "defaults": dict(part.defaults),
+                    "locked": part.locked,
+                    "sort": part.sort,
                 }
             )
     return out
@@ -679,7 +691,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         defs.add(
             Item(
                 r["code"],
-                ids.code("category", r["category_id"]),
+                ids.known("category", r["category_id"]),
                 r["names"],
                 r["kind"],
                 tuple(r["aliases"]),
@@ -696,8 +708,8 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
     for r in by_sort(rows["item_variant"]):
         defs.add(
             Variant(
-                ids.code("item_variant", r["id"]),
-                ids.code("item", r["item_id"]),
+                ids.known("item_variant", r["id"]),
+                ids.known("item", r["item_id"]),
                 r["code"],
                 r["names"],
                 r["base_price"],
@@ -734,8 +746,8 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
     for r in by_sort(rows["modifier_option"]):
         defs.add(
             Option(
-                ids.code("modifier_option", r["id"]),
-                ids.code("modifier_group", r["group_id"]),
+                ids.known("modifier_option", r["id"]),
+                ids.known("modifier_group", r["group_id"]),
                 r["code"],
                 r["names"],
                 r["kitchen_label"],
@@ -745,7 +757,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["max_qty"],
                 tuple(_effect(e) for e in r["effects"]),
                 ids.code("item_variant", r["linked_variant_id"]),
-                tuple(ids.code("modifier_group", g) for g in r["child_group_ids"]),
+                tuple(ids.known("modifier_group", g) for g in r["child_group_ids"]),
                 ids.code("station", r["station_id"]),
                 ids.code("station", r.get("routes_to_id")),
                 r["sort"],
@@ -758,8 +770,8 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         defs.add(
             Attachment(
                 r["owner_kind"],
-                ids.code(owner_table, r["owner_id"]),
-                ids.code("modifier_group", r["group_id"]),
+                ids.known(owner_table, r["owner_id"]),
+                ids.known("modifier_group", r["group_id"]),
                 _overrides(r["overrides"]),
                 r["excluded"],
                 r["sort"],
@@ -771,7 +783,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         defs.add(
             Section(
                 r["code"],
-                ids.code("menu", r["menu_id"]),
+                ids.known("menu", r["menu_id"]),
                 r["names"],
                 ids.code("menu_section", r["parent_id"]),
                 r["display"],
@@ -782,12 +794,12 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         defs.add(
             Entry(
                 r["code"],
-                ids.code("menu", r["menu_id"]),
-                ids.code("menu_section", r["section_id"]),
-                ids.code("item", r["item_id"]),
+                ids.known("menu", r["menu_id"]),
+                ids.known("menu_section", r["section_id"]),
+                ids.known("item", r["item_id"]),
                 r["number"],
-                None if r["variant_ids"] is None else tuple(ids.code("item_variant", v) for v in r["variant_ids"]),
-                {ids.code("item_variant", uuid.UUID(v)): Decimal(p) for v, p in r["price_overrides"].items()},
+                None if r["variant_ids"] is None else tuple(ids.known("item_variant", v) for v in r["variant_ids"]),
+                {ids.known("item_variant", uuid.UUID(v)): Decimal(p) for v, p in r["price_overrides"].items()},
                 r["availability"],
                 r["visible"],
                 r["featured"],
@@ -825,7 +837,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         defs.add(
             AllergenOverride(
                 r["owner_kind"],
-                ids.code(table, r["owner_id"]),
+                ids.known(table, r["owner_id"]),
                 r["allergen_code"],
                 r["level"],
                 r["reason"],
@@ -836,9 +848,9 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
     for r in sorted(rows["recipe_component"], key=lambda r: (r["sort"], r["code"])):
         kind = r["component_kind"]
         ref = (
-            ids.code("ingredient", r["ingredient_id"])
+            ids.known("ingredient", r["ingredient_id"])
             if kind == "ingredient"
-            else ids.code("item_variant", r["variant_id"])
+            else ids.known("item_variant", r["variant_id"])
         )
         components.setdefault(r["recipe_id"], []).append(
             Component(
@@ -858,9 +870,9 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
     for r in rows["recipe"]:
         defs.add(
             Recipe(
-                ids.code("recipe", r["id"]),
+                ids.known("recipe", r["id"]),
                 r["owner_kind"],
-                ids.code(
+                ids.known(
                     {"item": "item", "variant": "item_variant", "ingredient": "ingredient"}[r["owner_kind"]],
                     r["owner_id"],
                 ),

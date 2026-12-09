@@ -268,7 +268,7 @@ class MenuService:
                 engine = self.engine
                 for target, n in taken.items():
                     state = engine.count_of(target)
-                    if state is None or not n:
+                    if state is None or state.remaining is None or not n:  # (`count_of` gives one that has a number)
                         continue
                     most = state.total if state.total is not None else state.remaining
                     left = min(most, max(0, state.remaining - n))

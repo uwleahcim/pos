@@ -79,8 +79,8 @@ def restructure(stored: Definitions, bundled: Definitions) -> tuple[Definitions,
             section = new
             changed.append(f"section {new.id} added beside {twin.id} with {len(entries)} entries")
         merged.sections[new.id] = section
-        held = {e.id for e in merged.entries}
-        merged.entries.extend(moved for e in entries if (moved := _on_menu(e, section)).id not in held)
+        listed = {e.id for e in merged.entries}
+        merged.entries.extend(moved for e in entries if (moved := _on_menu(e, section)).id not in listed)
     return merged, changed
 
 

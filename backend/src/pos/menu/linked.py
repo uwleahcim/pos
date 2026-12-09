@@ -112,19 +112,19 @@ def relink(stored: Definitions, bundled: Definitions) -> list[str]:
             if opt.code.isdigit() or name in dishes:
                 del stored.options[opt.id]
                 changed.append(f"option {opt.id} removed: the export's copy of a dish, replaced by the dish itself")
-    for oid, wanted in bundled.options.items():
-        held = stored.options.get(oid)
-        if held is None or not wanted.linked_variant or held.linked_variant:
+    for oid, choice in bundled.options.items():
+        has = stored.options.get(oid)
+        if has is None or not choice.linked_variant or has.linked_variant:
             continue
-        if wanted.linked_variant not in stored.variants:
+        if choice.linked_variant not in stored.variants:
             continue
-        item = stored.items[stored.variants[wanted.linked_variant].item]
-        same_name = _norm(stored.localizer.text(held.names, "en")) == _norm(stored.localizer.text(item.names, "en"))
+        item = stored.items[stored.variants[choice.linked_variant].item]
+        same_name = _norm(stored.localizer.text(has.names, "en")) == _norm(stored.localizer.text(item.names, "en"))
         stored.options[oid] = replace(
-            held,
-            linked_variant=wanted.linked_variant,
-            names={} if same_name else held.names,
-            kitchen_label=None if same_name else held.kitchen_label,
+            has,
+            linked_variant=choice.linked_variant,
+            names={} if same_name else has.names,
+            kitchen_label=None if same_name else has.kitchen_label,
         )
-        changed.append(f"option {oid} linked to {wanted.linked_variant}")
+        changed.append(f"option {oid} linked to {choice.linked_variant}")
     return changed

@@ -398,14 +398,14 @@ def import_gloriafood(
                 report.notes.append(f"{code}: name {name!r} ends in what looks like a price")
     _link_groups(defs, settings, group_names, report)
     for name, stations in settings.hidden_groups.items():
-        code = group_names.get(name)
-        if code is None:
+        group = group_names.get(name)
+        if group is None:
             report.notes.append(f"groups.json hides a group {name!r} the export does not have")
             continue
         unknown = [station for station in stations if station not in defs.stations]
         if unknown:
             report.notes.append(f"group {name!r}: hidden at unknown station {', '.join(unknown)}")
-        defs.groups[code] = replace(defs.groups[code], hidden_at=tuple(s for s in stations if s in defs.stations))
+        defs.groups[group] = replace(defs.groups[group], hidden_at=tuple(s for s in stations if s in defs.stations))
     if data.get("currency", "USD") != "USD":
         report.notes.append(f"currency {data.get('currency')} is not USD")
     return defs, report
