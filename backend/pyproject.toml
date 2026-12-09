@@ -246,9 +246,10 @@ name = "Only the server starts the API: no part of the hub reaches into its rout
 type = "forbidden"
 source_modules = [
   "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.customers", "pos.customers_before", "pos.db",
-  "pos.devices", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.internet",
-  "pos.keys", "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations", "pos.money", "pos.notes",
-  "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push",
+  "pos.devices", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity",
+  "pos.internet", "pos.keys", "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations",
+  "pos.money", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.printing", "pos.push",
   "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",
   "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste", "pos.words",
