@@ -372,6 +372,10 @@ Layout:
 - `lib/check_order.dart` the check as the order screen lays it out: a header per course, the lines under each
   by rank, and where a stack of lines dragged to another row lands (the course, and a rank for each, in the
   order stacked).
+- `lib/print_layouts.dart` the layouts of the papers (`GET` and `PUT /settings/print_layouts`), in two parts
+  it hands on: `print_layouts/model.dart` (what a layout is, and everything the editor does to one) and
+  `print_layouts/preview.dart` (the sample paper the editor draws by itself before the hub's own comes).
+  The model knows nothing of the preview (`test/print_layouts_parts_test.dart`).
 - `lib/screens/` orders list, one order, settings, the menu editor, the location settings.
 - The seven biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
   `orders/` (the home screen), `order_screen.dart` with `order/` (one order), `menu_panel.dart` with `menu/`

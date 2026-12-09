@@ -96,7 +96,8 @@ phone".
   `lib/api/printing.dart`, `screens/restaurant_details_screen.dart` (a `SaveBarScaffold` page), the row and
   `_openRestaurant` in `screens/location_settings/printers.dart`, its lines in `locationSettings`
   (`lib/setting_search.dart`). `BillDialog.ownTop` is the box for a hub older than the details. In
-  `lib/print_layouts.dart`, `buildInstantPreview(restaurant:)` and `PrintLayoutsSettings.restaurant`; in
+  `lib/print_layouts/`, `buildInstantPreview(restaurant:)` (`preview.dart`) and
+  `PrintLayoutsSettings.restaurant` (`model.dart`); in
   `screens/print_layouts/`, `_restaurant` (`state.dart`), `_restaurantNote` and `_openRestaurantDetails`
   (`restaurant.dart`).
 - **Tests.** `backend/tests/printing/test_restaurant.py`, `apps/pos_app/test/restaurant_details_test.dart`,
