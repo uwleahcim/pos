@@ -31,7 +31,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [One-tap notes to the kitchen](docs/kitchen-notes.md), [Splitting a check](docs/split.md),
   [Moving tables, merging checks, moving dishes](docs/moves.md),
   [Discounts, comps and service charges](docs/discounts.md), [Voids of sent dishes](docs/voids.md),
-  [Tax-exempt checks](docs/tax-exempt.md), [The guest's bill](docs/bill.md),
+  [Tax-exempt checks](docs/tax-exempt.md), [Rounding to the cent](docs/rounding.md),
+  [The guest's bill](docs/bill.md),
   [Finding a check](docs/finding-checks.md), [A check's history](docs/check-history.md), [Bar tabs](docs/bar-tabs.md),
   [What a screen works out by itself](docs/offline-totals.md)
 - **The floor and the door:** [The floor map at a glance](docs/floor-map.md),

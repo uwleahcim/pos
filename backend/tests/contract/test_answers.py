@@ -1106,6 +1106,8 @@ def the_settings_of_no_one_part() -> None:
     bag = saved_by_a_manager(c, "bag", question="Chopsticks, forks or sauce?", choices=[{"name": "Duck sauce"}])
     assert bag["choices"] == [{"id": "duck-sauce", "name": "Duck sauce"}] and bag["enabled"]
     assert saved_by_a_manager(c, "kitchen_notes", notes=["Rush", "Cut in half"]) == {"notes": ["Rush", "Cut in half"]}
+    cent = saved_by_a_manager(c, "cent_rounding", rule="half_even")
+    assert (cent["rule"], cent["standard"], len(cent["rules"])) == ("half_even", "half_away_from_zero", 7)
     powers = saved_by_a_manager(c, "powers", roles={"void": ["server"], "rush": ["host", "server"]})
     assert powers["roles"]["void"] == ["server"] and set(powers["roles"]["rush"]) == {"host", "server"}
     assert powers["roles"]["adjust"] == [] and powers["always"] == ["manager", "owner"]
@@ -2264,6 +2266,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "PUT /settings/food_cost/dish": the_food_cost,
     "GET /settings/guest_display": the_guest_displays_rules,
     "PUT /settings/guest_display": the_guest_displays_rules,
+    "GET /settings/cent_rounding": the_settings_of_no_one_part,
+    "PUT /settings/cent_rounding": the_settings_of_no_one_part,
     "GET /settings/kitchen_notes": the_settings_of_no_one_part,
     "PUT /settings/kitchen_notes": the_settings_of_no_one_part,
     "GET /settings/kitchen_screens": the_restaurant_and_who_signs_in,

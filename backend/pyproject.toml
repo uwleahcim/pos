@@ -122,8 +122,9 @@ forbidden_modules = ["pos.orders.sales", "pos.orders.day", "pos.orders.check", "
 name = "Settings sit above what they describe: no part with a setting knows the list or the stores"
 type = "forbidden"
 source_modules = [
-  "pos.cleaning", "pos.devices", "pos.floor", "pos.guest_display", "pos.identity", "pos.maps", "pos.orders",
-  "pos.phones", "pos.printing", "pos.restaurant", "pos.shipday", "pos.text_links", "pos.timeclock", "pos.waste",
+  "pos.cleaning", "pos.devices", "pos.floor", "pos.guest_display", "pos.identity", "pos.maps", "pos.money",
+  "pos.orders", "pos.phones", "pos.printing", "pos.restaurant", "pos.shipday", "pos.text_links", "pos.timeclock",
+  "pos.waste",
 ]
 forbidden_modules = ["pos.settings"]
 # a command for the hub's terminal puts its own stores together, as the server does

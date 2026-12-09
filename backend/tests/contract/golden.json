@@ -1,6 +1,1881 @@
 {
  "about": "Worked out by the hub's own code (backend/tests/contract/test_golden.py). Never edited by hand.",
  "money": {
+  "rounded": [
+   {
+    "text": "2.345",
+    "rule": "half_up",
+    "cents": 235
+   },
+   {
+    "text": "2.345",
+    "rule": "half_down",
+    "cents": 234
+   },
+   {
+    "text": "2.345",
+    "rule": "half_away_from_zero",
+    "cents": 235
+   },
+   {
+    "text": "2.345",
+    "rule": "half_toward_zero",
+    "cents": 234
+   },
+   {
+    "text": "2.345",
+    "rule": "half_even",
+    "cents": 234
+   },
+   {
+    "text": "2.345",
+    "rule": "ceiling",
+    "cents": 235
+   },
+   {
+    "text": "2.345",
+    "rule": "floor",
+    "cents": 234
+   },
+   {
+    "text": "2.355",
+    "rule": "half_up",
+    "cents": 236
+   },
+   {
+    "text": "2.355",
+    "rule": "half_down",
+    "cents": 235
+   },
+   {
+    "text": "2.355",
+    "rule": "half_away_from_zero",
+    "cents": 236
+   },
+   {
+    "text": "2.355",
+    "rule": "half_toward_zero",
+    "cents": 235
+   },
+   {
+    "text": "2.355",
+    "rule": "half_even",
+    "cents": 236
+   },
+   {
+    "text": "2.355",
+    "rule": "ceiling",
+    "cents": 236
+   },
+   {
+    "text": "2.355",
+    "rule": "floor",
+    "cents": 235
+   },
+   {
+    "text": "-2.345",
+    "rule": "half_up",
+    "cents": -234
+   },
+   {
+    "text": "-2.345",
+    "rule": "half_down",
+    "cents": -235
+   },
+   {
+    "text": "-2.345",
+    "rule": "half_away_from_zero",
+    "cents": -235
+   },
+   {
+    "text": "-2.345",
+    "rule": "half_toward_zero",
+    "cents": -234
+   },
+   {
+    "text": "-2.345",
+    "rule": "half_even",
+    "cents": -234
+   },
+   {
+    "text": "-2.345",
+    "rule": "ceiling",
+    "cents": -234
+   },
+   {
+    "text": "-2.345",
+    "rule": "floor",
+    "cents": -235
+   },
+   {
+    "text": "-2.355",
+    "rule": "half_up",
+    "cents": -235
+   },
+   {
+    "text": "-2.355",
+    "rule": "half_down",
+    "cents": -236
+   },
+   {
+    "text": "-2.355",
+    "rule": "half_away_from_zero",
+    "cents": -236
+   },
+   {
+    "text": "-2.355",
+    "rule": "half_toward_zero",
+    "cents": -235
+   },
+   {
+    "text": "-2.355",
+    "rule": "half_even",
+    "cents": -236
+   },
+   {
+    "text": "-2.355",
+    "rule": "ceiling",
+    "cents": -235
+   },
+   {
+    "text": "-2.355",
+    "rule": "floor",
+    "cents": -236
+   },
+   {
+    "text": "2.341",
+    "rule": "half_up",
+    "cents": 234
+   },
+   {
+    "text": "2.341",
+    "rule": "half_down",
+    "cents": 234
+   },
+   {
+    "text": "2.341",
+    "rule": "half_away_from_zero",
+    "cents": 234
+   },
+   {
+    "text": "2.341",
+    "rule": "half_toward_zero",
+    "cents": 234
+   },
+   {
+    "text": "2.341",
+    "rule": "half_even",
+    "cents": 234
+   },
+   {
+    "text": "2.341",
+    "rule": "ceiling",
+    "cents": 235
+   },
+   {
+    "text": "2.341",
+    "rule": "floor",
+    "cents": 234
+   },
+   {
+    "text": "2.349",
+    "rule": "half_up",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "half_down",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "half_away_from_zero",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "half_toward_zero",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "half_even",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "ceiling",
+    "cents": 235
+   },
+   {
+    "text": "2.349",
+    "rule": "floor",
+    "cents": 234
+   },
+   {
+    "text": "-2.341",
+    "rule": "half_up",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "half_down",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "half_away_from_zero",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "half_toward_zero",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "half_even",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "ceiling",
+    "cents": -234
+   },
+   {
+    "text": "-2.341",
+    "rule": "floor",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "half_up",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "half_down",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "half_away_from_zero",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "half_toward_zero",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "half_even",
+    "cents": -235
+   },
+   {
+    "text": "-2.349",
+    "rule": "ceiling",
+    "cents": -234
+   },
+   {
+    "text": "-2.349",
+    "rule": "floor",
+    "cents": -235
+   },
+   {
+    "text": "0.005",
+    "rule": "half_up",
+    "cents": 1
+   },
+   {
+    "text": "0.005",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "0.005",
+    "rule": "half_away_from_zero",
+    "cents": 1
+   },
+   {
+    "text": "0.005",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "0.005",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "0.005",
+    "rule": "ceiling",
+    "cents": 1
+   },
+   {
+    "text": "0.005",
+    "rule": "floor",
+    "cents": 0
+   },
+   {
+    "text": "-0.005",
+    "rule": "half_up",
+    "cents": 0
+   },
+   {
+    "text": "-0.005",
+    "rule": "half_down",
+    "cents": -1
+   },
+   {
+    "text": "-0.005",
+    "rule": "half_away_from_zero",
+    "cents": -1
+   },
+   {
+    "text": "-0.005",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "-0.005",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "-0.005",
+    "rule": "ceiling",
+    "cents": 0
+   },
+   {
+    "text": "-0.005",
+    "rule": "floor",
+    "cents": -1
+   },
+   {
+    "text": "0.015",
+    "rule": "half_up",
+    "cents": 2
+   },
+   {
+    "text": "0.015",
+    "rule": "half_down",
+    "cents": 1
+   },
+   {
+    "text": "0.015",
+    "rule": "half_away_from_zero",
+    "cents": 2
+   },
+   {
+    "text": "0.015",
+    "rule": "half_toward_zero",
+    "cents": 1
+   },
+   {
+    "text": "0.015",
+    "rule": "half_even",
+    "cents": 2
+   },
+   {
+    "text": "0.015",
+    "rule": "ceiling",
+    "cents": 2
+   },
+   {
+    "text": "0.015",
+    "rule": "floor",
+    "cents": 1
+   },
+   {
+    "text": "17.95",
+    "rule": "half_up",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "half_down",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "half_away_from_zero",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "half_toward_zero",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "half_even",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "ceiling",
+    "cents": 1795
+   },
+   {
+    "text": "17.95",
+    "rule": "floor",
+    "cents": 1795
+   },
+   {
+    "text": "0",
+    "rule": "half_up",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "half_away_from_zero",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "ceiling",
+    "cents": 0
+   },
+   {
+    "text": "0",
+    "rule": "floor",
+    "cents": 0
+   },
+   {
+    "text": "-3.20",
+    "rule": "half_up",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "half_down",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "half_away_from_zero",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "half_toward_zero",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "half_even",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "ceiling",
+    "cents": -320
+   },
+   {
+    "text": "-3.20",
+    "rule": "floor",
+    "cents": -320
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "half_up",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "half_down",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "half_away_from_zero",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "half_toward_zero",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "half_even",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "ceiling",
+    "cents": 63
+   },
+   {
+    "text": "0.6250000001",
+    "rule": "floor",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "half_up",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "half_down",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "half_away_from_zero",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "half_toward_zero",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "half_even",
+    "cents": 62
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "ceiling",
+    "cents": 63
+   },
+   {
+    "text": "0.6249999999",
+    "rule": "floor",
+    "cents": 62
+   },
+   {
+    "text": "1e-9",
+    "rule": "half_up",
+    "cents": 0
+   },
+   {
+    "text": "1e-9",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "1e-9",
+    "rule": "half_away_from_zero",
+    "cents": 0
+   },
+   {
+    "text": "1e-9",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "1e-9",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "1e-9",
+    "rule": "ceiling",
+    "cents": 1
+   },
+   {
+    "text": "1e-9",
+    "rule": "floor",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "half_up",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "half_away_from_zero",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "ceiling",
+    "cents": 0
+   },
+   {
+    "text": "-1e-9",
+    "rule": "floor",
+    "cents": -1
+   },
+   {
+    "text": "123456.785",
+    "rule": "half_up",
+    "cents": 12345679
+   },
+   {
+    "text": "123456.785",
+    "rule": "half_down",
+    "cents": 12345678
+   },
+   {
+    "text": "123456.785",
+    "rule": "half_away_from_zero",
+    "cents": 12345679
+   },
+   {
+    "text": "123456.785",
+    "rule": "half_toward_zero",
+    "cents": 12345678
+   },
+   {
+    "text": "123456.785",
+    "rule": "half_even",
+    "cents": 12345678
+   },
+   {
+    "text": "123456.785",
+    "rule": "ceiling",
+    "cents": 12345679
+   },
+   {
+    "text": "123456.785",
+    "rule": "floor",
+    "cents": 12345678
+   },
+   {
+    "text": "5e-3",
+    "rule": "half_up",
+    "cents": 1
+   },
+   {
+    "text": "5e-3",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "5e-3",
+    "rule": "half_away_from_zero",
+    "cents": 1
+   },
+   {
+    "text": "5e-3",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "5e-3",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "5e-3",
+    "rule": "ceiling",
+    "cents": 1
+   },
+   {
+    "text": "5e-3",
+    "rule": "floor",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "half_up",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "half_down",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "half_away_from_zero",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "half_toward_zero",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "half_even",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "ceiling",
+    "cents": 0
+   },
+   {
+    "text": "abc",
+    "rule": "floor",
+    "cents": 0
+   }
+  ],
+  "percent_by": [
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "half_up",
+    "of": 112
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "half_down",
+    "of": 112
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "half_away_from_zero",
+    "of": 112
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "half_toward_zero",
+    "of": 112
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "half_even",
+    "of": 112
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "ceiling",
+    "of": 113
+   },
+   {
+    "cents": 1795,
+    "rate": "6.25",
+    "rule": "floor",
+    "of": 112
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "half_up",
+    "of": 688
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "half_down",
+    "of": 687
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "half_away_from_zero",
+    "of": 688
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "half_toward_zero",
+    "of": 687
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "half_even",
+    "of": 688
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "ceiling",
+    "of": 688
+   },
+   {
+    "cents": 10000,
+    "rate": "6.875",
+    "rule": "floor",
+    "of": 687
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "half_up",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "half_down",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "half_away_from_zero",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "half_toward_zero",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "half_even",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "ceiling",
+    "of": 89
+   },
+   {
+    "cents": 1000,
+    "rate": "8.875",
+    "rule": "floor",
+    "of": 88
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "half_up",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "half_down",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "half_away_from_zero",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "half_toward_zero",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "half_even",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "ceiling",
+    "of": 70
+   },
+   {
+    "cents": 999,
+    "rate": "7",
+    "rule": "floor",
+    "of": 69
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "half_up",
+    "of": 1
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "half_down",
+    "of": 0
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "half_away_from_zero",
+    "of": 1
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "half_toward_zero",
+    "of": 0
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "half_even",
+    "of": 0
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "ceiling",
+    "of": 1
+   },
+   {
+    "cents": 1,
+    "rate": "50",
+    "rule": "floor",
+    "of": 0
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "half_up",
+    "of": 2
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "half_down",
+    "of": 1
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "half_away_from_zero",
+    "of": 2
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "half_toward_zero",
+    "of": 1
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "half_even",
+    "of": 2
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "ceiling",
+    "of": 2
+   },
+   {
+    "cents": 3,
+    "rate": "50",
+    "rule": "floor",
+    "of": 1
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "half_up",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "half_down",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "half_away_from_zero",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "half_toward_zero",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "half_even",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "ceiling",
+    "of": 0
+   },
+   {
+    "cents": 0,
+    "rate": "7",
+    "rule": "floor",
+    "of": 0
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "half_up",
+    "of": -62
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "half_down",
+    "of": -63
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "half_away_from_zero",
+    "of": -63
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "half_toward_zero",
+    "of": -62
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "half_even",
+    "of": -62
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "ceiling",
+    "of": -62
+   },
+   {
+    "cents": -1000,
+    "rate": "6.25",
+    "rule": "floor",
+    "of": -63
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "half_up",
+    "of": 15
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "half_down",
+    "of": 15
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "half_away_from_zero",
+    "of": 15
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "half_toward_zero",
+    "of": 15
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "half_even",
+    "of": 15
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "ceiling",
+    "of": 16
+   },
+   {
+    "cents": 2050,
+    "rate": "0.75",
+    "rule": "floor",
+    "of": 15
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "half_up",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "half_down",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "half_away_from_zero",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "half_toward_zero",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "half_even",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "ceiling",
+    "of": 8488
+   },
+   {
+    "cents": 123456,
+    "rate": "6.875",
+    "rule": "floor",
+    "of": 8487
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "half_up",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "half_down",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "half_away_from_zero",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "half_toward_zero",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "half_even",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "ceiling",
+    "of": 111
+   },
+   {
+    "cents": 333,
+    "rate": "33.333",
+    "rule": "floor",
+    "of": 110
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "half_up",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "half_down",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "half_away_from_zero",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "half_toward_zero",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "half_even",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "ceiling",
+    "of": 126
+   },
+   {
+    "cents": 1795,
+    "rate": "7.00",
+    "rule": "floor",
+    "of": 125
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "half_up",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "half_down",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "half_away_from_zero",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "half_toward_zero",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "half_even",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "ceiling",
+    "of": 0
+   },
+   {
+    "cents": 1795,
+    "rate": "abc",
+    "rule": "floor",
+    "of": 0
+   }
+  ],
+  "shared_by": [
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "half_up",
+    "each": 333
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "half_down",
+    "each": 333
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "half_away_from_zero",
+    "each": 333
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "half_toward_zero",
+    "each": 333
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "half_even",
+    "each": 333
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "ceiling",
+    "each": 334
+   },
+   {
+    "cents": 1000,
+    "over": 3,
+    "rule": "floor",
+    "each": 333
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "half_up",
+    "each": 501
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "half_down",
+    "each": 500
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "half_away_from_zero",
+    "each": 501
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "half_toward_zero",
+    "each": 500
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "half_even",
+    "each": 500
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "ceiling",
+    "each": 501
+   },
+   {
+    "cents": 1001,
+    "over": 2,
+    "rule": "floor",
+    "each": 500
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "half_up",
+    "each": -500
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "half_down",
+    "each": -501
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "half_away_from_zero",
+    "each": -501
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "half_toward_zero",
+    "each": -500
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "half_even",
+    "each": -500
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "ceiling",
+    "each": -500
+   },
+   {
+    "cents": -1001,
+    "over": 2,
+    "rule": "floor",
+    "each": -501
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "half_up",
+    "each": 1
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "half_down",
+    "each": 0
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "half_away_from_zero",
+    "each": 1
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "half_toward_zero",
+    "each": 0
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "half_even",
+    "each": 0
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "ceiling",
+    "each": 1
+   },
+   {
+    "cents": 5,
+    "over": 10,
+    "rule": "floor",
+    "each": 0
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "half_up",
+    "each": 2
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "half_down",
+    "each": 1
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "half_away_from_zero",
+    "each": 2
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "half_toward_zero",
+    "each": 1
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "half_even",
+    "each": 2
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "ceiling",
+    "each": 2
+   },
+   {
+    "cents": 15,
+    "over": 10,
+    "rule": "floor",
+    "each": 1
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "half_up",
+    "each": 3
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "half_down",
+    "each": 2
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "half_away_from_zero",
+    "each": 3
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "half_toward_zero",
+    "each": 2
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "half_even",
+    "each": 2
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "ceiling",
+    "each": 3
+   },
+   {
+    "cents": 25,
+    "over": 10,
+    "rule": "floor",
+    "each": 2
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "half_up",
+    "each": 0
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "half_down",
+    "each": -1
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "half_away_from_zero",
+    "each": -1
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "half_toward_zero",
+    "each": 0
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "half_even",
+    "each": 0
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "ceiling",
+    "each": 0
+   },
+   {
+    "cents": -5,
+    "over": 10,
+    "rule": "floor",
+    "each": -1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "half_up",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "half_down",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "half_away_from_zero",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "half_toward_zero",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "half_even",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "ceiling",
+    "each": 1
+   },
+   {
+    "cents": 7,
+    "over": 7,
+    "rule": "floor",
+    "each": 1
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "half_up",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "half_down",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "half_away_from_zero",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "half_toward_zero",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "half_even",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "ceiling",
+    "each": 0
+   },
+   {
+    "cents": 0,
+    "over": 3,
+    "rule": "floor",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "half_up",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "half_down",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "half_away_from_zero",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "half_toward_zero",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "half_even",
+    "each": 0
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "ceiling",
+    "each": 1
+   },
+   {
+    "cents": 1,
+    "over": 3,
+    "rule": "floor",
+    "each": 0
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "half_up",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "half_down",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "half_away_from_zero",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "half_toward_zero",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "half_even",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "ceiling",
+    "each": 1
+   },
+   {
+    "cents": 2,
+    "over": 3,
+    "rule": "floor",
+    "each": 0
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "half_up",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "half_down",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "half_away_from_zero",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "half_toward_zero",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "half_even",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "ceiling",
+    "each": 617
+   },
+   {
+    "cents": 1850,
+    "over": 3,
+    "rule": "floor",
+    "each": 616
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "half_up",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "half_down",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "half_away_from_zero",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "half_toward_zero",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "half_even",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "ceiling",
+    "each": 325
+   },
+   {
+    "cents": 1949,
+    "over": 6,
+    "rule": "floor",
+    "each": 324
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "half_up",
+    "each": 50000001
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "half_down",
+    "each": 50000000
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "half_away_from_zero",
+    "each": 50000001
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "half_toward_zero",
+    "each": 50000000
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "half_even",
+    "each": 50000000
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "ceiling",
+    "each": 50000001
+   },
+   {
+    "cents": 100000001,
+    "over": 2,
+    "rule": "floor",
+    "each": 50000000
+   }
+  ],
   "cents": [
    {
     "text": "17.95",
@@ -1617,6 +3492,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "19.44",
     "payments": [],
     "paid": "0.00",
@@ -1759,6 +3635,7 @@
       ]
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "108.88",
     "payments": [],
     "paid": "0.00",
@@ -1894,6 +3771,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "10.69",
     "payments": [],
     "paid": "0.00",
@@ -2063,6 +3941,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "3.20",
     "payments": [],
     "paid": "0.00",
@@ -2283,6 +4162,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "17.49",
     "payments": [],
     "paid": "0.00",
@@ -2502,6 +4382,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "16.52",
     "payments": [],
     "paid": "0.00",
@@ -2728,6 +4609,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "9.70",
     "payments": [],
     "paid": "0.00",
@@ -2940,6 +4822,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "15.16",
     "payments": [],
     "paid": "0.00",
@@ -3138,6 +5021,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "15.16",
     "payments": [],
     "paid": "0.00",
@@ -3342,6 +5226,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "4.38",
     "payments": [],
     "paid": "0.00",
@@ -3557,6 +5442,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "17.65",
     "payments": [],
     "paid": "0.00",
@@ -3776,6 +5662,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "39.11",
     "payments": [],
     "paid": "0.00",
@@ -3960,6 +5847,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "27.10",
     "payments": [],
     "paid": "0.00",
@@ -4139,6 +6027,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "25.68",
     "payments": [],
     "paid": "0.00",
@@ -4322,6 +6211,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "27.83",
     "payments": [],
     "paid": "0.00",
@@ -4505,6 +6395,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "27.40",
     "payments": [],
     "paid": "0.00",
@@ -4659,6 +6550,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "10.00",
     "payments": [],
     "paid": "0.00",
@@ -4821,6 +6713,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "21.40",
     "payments": [
      {
@@ -5029,6 +6922,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "10.71",
     "payments": [],
     "paid": "0.00",
@@ -5231,6 +7125,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "29.96",
     "payments": [],
     "paid": "0.00",
@@ -5408,6 +7303,7 @@
       "deposit": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "26.75",
     "payments": [],
     "paid": "0.00",
@@ -5535,6 +7431,7 @@
       "gift_card": []
      }
     },
+    "cent_rule": "half_away_from_zero",
     "total": "0.00",
     "payments": [],
     "paid": "0.00",
@@ -5608,6 +7505,4141 @@
       "component": "liquor",
       "rate_pct": "2.5",
       "amount": "0.20"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded half_up",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.16"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.24",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.24",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.17",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.17",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.66",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.66",
+      "amount": "0.09"
+     }
+    ],
+    "tax": "0.88",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_up",
+    "total": "16.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.25",
+    "charge_total": "6.01",
+    "tax": "1.68",
+    "total": "31.74",
+    "paid": "0.00",
+    "due": "31.74",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.25"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.01"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded half_up",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.05"
+     }
+    ],
+    "tax": "0.33",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_up",
+    "total": "4.30",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.30",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.62",
+    "total": "8.39",
+    "paid": "0.00",
+    "due": "8.39",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.55"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.07"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded half_down",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.17"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.23",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.23",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.17",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.17",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.67",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.67",
+      "amount": "0.10"
+     }
+    ],
+    "tax": "0.89",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_down",
+    "total": "16.73",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.73",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.24",
+    "charge_total": "6.01",
+    "tax": "1.68",
+    "total": "31.75",
+    "paid": "0.00",
+    "due": "31.75",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.24"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.01"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded half_down",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.04"
+     }
+    ],
+    "tax": "0.32",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_down",
+    "total": "4.29",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.29",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.58",
+    "total": "8.35",
+    "paid": "0.00",
+    "due": "8.35",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.53"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.05"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded half_away_from_zero",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.16"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.24",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.24",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.17",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.17",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.66",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.66",
+      "amount": "0.09"
+     }
+    ],
+    "tax": "0.88",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "16.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.25",
+    "charge_total": "6.01",
+    "tax": "1.68",
+    "total": "31.74",
+    "paid": "0.00",
+    "due": "31.74",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.25"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.01"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded half_away_from_zero",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.05"
+     }
+    ],
+    "tax": "0.33",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "4.30",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.30",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.62",
+    "total": "8.39",
+    "paid": "0.00",
+    "due": "8.39",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.55"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.07"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded half_toward_zero",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.17"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.23",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.23",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.17",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.17",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.67",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.67",
+      "amount": "0.10"
+     }
+    ],
+    "tax": "0.89",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_toward_zero",
+    "total": "16.73",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.73",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.24",
+    "charge_total": "6.01",
+    "tax": "1.68",
+    "total": "31.75",
+    "paid": "0.00",
+    "due": "31.75",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.24"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.01"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded half_toward_zero",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.04"
+     }
+    ],
+    "tax": "0.32",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_toward_zero",
+    "total": "4.29",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.29",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.58",
+    "total": "8.35",
+    "paid": "0.00",
+    "due": "8.35",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.53"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.05"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded half_even",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.16"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.24",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.24",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.16",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.16",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.66",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.66",
+      "amount": "0.09"
+     }
+    ],
+    "tax": "0.88",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_even",
+    "total": "16.70",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.70",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.24",
+    "charge_total": "6.02",
+    "tax": "1.68",
+    "total": "31.76",
+    "paid": "0.00",
+    "due": "31.76",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.24"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.02"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded half_even",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.04"
+     }
+    ],
+    "tax": "0.32",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "half_even",
+    "total": "4.29",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.29",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.60",
+    "total": "8.37",
+    "paid": "0.00",
+    "due": "8.37",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.54"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.06"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded ceiling",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.16"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.24",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.24",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.17",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.17",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.66",
+      "amount": "0.80"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.66",
+      "amount": "0.10"
+     }
+    ],
+    "tax": "0.90",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "ceiling",
+    "total": "16.73",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.73",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.25",
+    "charge_total": "6.02",
+    "tax": "1.70",
+    "total": "31.77",
+    "paid": "0.00",
+    "due": "31.77",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.25"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.02"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.51"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.19"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded ceiling",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.28"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.06"
+     }
+    ],
+    "tax": "0.34",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "ceiling",
+    "total": "4.31",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.31",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.64",
+    "total": "8.41",
+    "paid": "0.00",
+    "due": "8.41",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.56"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.08"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a check opened where the cent is rounded floor",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "8.50"
+     },
+     {
+      "line_id": "soup",
+      "name": "soup",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "4.90",
+      "total": "4.90",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "4.17"
+     }
+    ],
+    "subtotal": "14.90",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "percent",
+      "value": "15",
+      "line_id": null,
+      "note": "",
+      "amount": "2.23",
+      "applied_by": "",
+      "approved_by": null
+     }
+    ],
+    "discount_total": "2.23",
+    "charges": [
+     {
+      "charge_id": "c1",
+      "name": "c1",
+      "kind": "percent",
+      "value": "25",
+      "amount": "3.16",
+      "gratuity": true,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "3.16",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "12.67",
+      "amount": "0.79"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "12.67",
+      "amount": "0.09"
+     }
+    ],
+    "tax": "0.88",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "floor",
+    "total": "16.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "16.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 2,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "soup",
+      "item": "soup",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "roll": {
+     "unit_price": "3.40",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "28.30",
+    "discount_total": "4.24",
+    "charge_total": "6.01",
+    "tax": "1.68",
+    "total": "31.75",
+    "paid": "0.00",
+    "due": "31.75",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 2,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "soup",
+      "qty": 1,
+      "total": "4.90",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "3.40",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": null,
+      "amount": "4.24"
+     }
+    ],
+    "charges": [
+     {
+      "charge_id": "c1",
+      "amount": "6.01"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.18"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "each dish's tax by itself, where the cent is rounded floor",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "a",
+      "name": "a",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "b",
+      "name": "b",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "0.99"
+     },
+     {
+      "line_id": "c",
+      "name": "c",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "0.99",
+      "total": "0.99",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "0.99"
+     },
+     {
+      "line_id": "pint",
+      "name": "pint",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "1.00",
+      "total": "1.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "alcohol",
+      "net": "1.00"
+     }
+    ],
+    "subtotal": "3.97",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "state",
+      "name": "State sales tax",
+      "jurisdiction": "State",
+      "rate_pct": "6.875",
+      "base": "3.97",
+      "amount": "0.24"
+     },
+     {
+      "component": "liquor",
+      "name": "Liquor tax",
+      "jurisdiction": "State",
+      "rate_pct": "2.5",
+      "base": "1.99",
+      "amount": "0.04"
+     }
+    ],
+    "tax": "0.28",
+    "tax_rate_pct": "9.375",
+    "tax_table": {
+     "rounding": "line",
+     "rates": [
+      {
+       "component": "state",
+       "name": "State sales tax",
+       "jurisdiction": "State",
+       "rate_pct": "6.875"
+      },
+      {
+       "component": "liquor",
+       "name": "Liquor tax",
+       "jurisdiction": "State",
+       "rate_pct": "2.5"
+      }
+     ],
+     "classes": {
+      "default": [
+       "state"
+      ],
+      "alcohol": [
+       "state",
+       "liquor"
+      ],
+      "gratuity": [],
+      "gift_card": []
+     }
+    },
+    "cent_rule": "floor",
+    "total": "4.25",
+    "payments": [],
+    "paid": "0.00",
+    "due": "4.25",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "a",
+      "item": "a",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "b",
+      "item": "b",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "c",
+      "item": "c",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "pint",
+      "item": "pint",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "d",
+      "item": "d",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "glass",
+      "item": "glass",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "f",
+      "item": "f",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "d": {
+     "unit_price": "2.40",
+     "tax_class": "prepared_food"
+    },
+    "glass": {
+     "unit_price": "0.60",
+     "tax_class": "alcohol"
+    },
+    "f": {
+     "unit_price": "0.80",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "7.77",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "0.54",
+    "total": "8.31",
+    "paid": "0.00",
+    "due": "8.31",
+    "lines": [
+     {
+      "line_id": "a",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "b",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "c",
+      "qty": 1,
+      "total": "0.99",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "pint",
+      "qty": 1,
+      "total": "1.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "d",
+      "qty": 1,
+      "total": "2.40",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "glass",
+      "qty": 1,
+      "total": "0.60",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "f",
+      "qty": 1,
+      "total": "0.80",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "state",
+      "rate_pct": "6.875",
+      "amount": "0.49"
+     },
+     {
+      "component": "liquor",
+      "rate_pct": "2.5",
+      "amount": "0.05"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a dish had for points is one of it as it stands, where the cent is rounded floor",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "roll",
+      "name": "roll",
+      "qty": 3,
+      "seat": null,
+      "course": null,
+      "unit_price": "6.50",
+      "total": "19.50",
+      "discount": "7.16",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "12.34"
+     },
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "29.50",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "amount",
+      "value": "1.00",
+      "line_id": "roll",
+      "note": "",
+      "amount": "1.00",
+      "applied_by": "",
+      "approved_by": null
+     },
+     {
+      "discount_id": "p1",
+      "reason": "points",
+      "name": "Points",
+      "kind": "amount",
+      "value": "6.50",
+      "line_id": "roll",
+      "note": "",
+      "amount": "6.16",
+      "applied_by": "",
+      "approved_by": null,
+      "points": 200,
+      "reward": "free_roll"
+     }
+    ],
+    "discount_total": "7.16",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "22.34",
+      "amount": "1.39"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "22.34",
+      "amount": "0.16"
+     }
+    ],
+    "tax": "1.55",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "floor",
+    "total": "23.89",
+    "payments": [],
+    "paid": "0.00",
+    "due": "23.89",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 6,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "beer",
+      "item": "beer",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "beer": {
+     "unit_price": "8.00",
+     "tax_class": "alcohol"
+    }
+   },
+   "expected": {
+    "subtotal": "57.00",
+    "discount_total": "7.33",
+    "charge_total": "0.00",
+    "tax": "3.47",
+    "total": "53.14",
+    "paid": "0.00",
+    "due": "53.14",
+    "lines": [
+     {
+      "line_id": "roll",
+      "qty": 6,
+      "total": "39.00",
+      "discount": "7.33"
+     },
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "beer",
+      "qty": 1,
+      "total": "8.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": "roll",
+      "amount": "1.00"
+     },
+     {
+      "discount_id": "p1",
+      "line_id": "roll",
+      "amount": "6.33"
+     }
+    ],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "3.10"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.37"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a dish had for points is one of it as it stands, where the cent is rounded ceiling",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "roll",
+      "name": "roll",
+      "qty": 3,
+      "seat": null,
+      "course": null,
+      "unit_price": "6.50",
+      "total": "19.50",
+      "discount": "7.17",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "12.33"
+     },
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "29.50",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "amount",
+      "value": "1.00",
+      "line_id": "roll",
+      "note": "",
+      "amount": "1.00",
+      "applied_by": "",
+      "approved_by": null
+     },
+     {
+      "discount_id": "p1",
+      "reason": "points",
+      "name": "Points",
+      "kind": "amount",
+      "value": "6.50",
+      "line_id": "roll",
+      "note": "",
+      "amount": "6.17",
+      "applied_by": "",
+      "approved_by": null,
+      "points": 200,
+      "reward": "free_roll"
+     }
+    ],
+    "discount_total": "7.17",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "22.33",
+      "amount": "1.40"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "22.33",
+      "amount": "0.17"
+     }
+    ],
+    "tax": "1.57",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "ceiling",
+    "total": "23.90",
+    "payments": [],
+    "paid": "0.00",
+    "due": "23.90",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 6,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "beer",
+      "item": "beer",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "beer": {
+     "unit_price": "8.00",
+     "tax_class": "alcohol"
+    }
+   },
+   "expected": {
+    "subtotal": "57.00",
+    "discount_total": "7.34",
+    "charge_total": "0.00",
+    "tax": "3.49",
+    "total": "53.15",
+    "paid": "0.00",
+    "due": "53.15",
+    "lines": [
+     {
+      "line_id": "roll",
+      "qty": 6,
+      "total": "39.00",
+      "discount": "7.34"
+     },
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "beer",
+      "qty": 1,
+      "total": "8.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": "roll",
+      "amount": "1.00"
+     },
+     {
+      "discount_id": "p1",
+      "line_id": "roll",
+      "amount": "6.34"
+     }
+    ],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "3.11"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.38"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a dish had for points is one of it as it stands, where the cent is rounded half_even",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "roll",
+      "name": "roll",
+      "qty": 3,
+      "seat": null,
+      "course": null,
+      "unit_price": "6.50",
+      "total": "19.50",
+      "discount": "7.17",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "12.33"
+     },
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "29.50",
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "reason": "loyalty",
+      "name": "Loyalty reward",
+      "kind": "amount",
+      "value": "1.00",
+      "line_id": "roll",
+      "note": "",
+      "amount": "1.00",
+      "applied_by": "",
+      "approved_by": null
+     },
+     {
+      "discount_id": "p1",
+      "reason": "points",
+      "name": "Points",
+      "kind": "amount",
+      "value": "6.50",
+      "line_id": "roll",
+      "note": "",
+      "amount": "6.17",
+      "applied_by": "",
+      "approved_by": null,
+      "points": 200,
+      "reward": "free_roll"
+     }
+    ],
+    "discount_total": "7.17",
+    "charges": [],
+    "charge_total": "0.00",
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "22.33",
+      "amount": "1.40"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "22.33",
+      "amount": "0.17"
+     }
+    ],
+    "tax": "1.57",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_even",
+    "total": "23.90",
+    "payments": [],
+    "paid": "0.00",
+    "due": "23.90",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 6,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "beer",
+      "item": "beer",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": []
+   },
+   "local": {
+    "beer": {
+     "unit_price": "8.00",
+     "tax_class": "alcohol"
+    }
+   },
+   "expected": {
+    "subtotal": "57.00",
+    "discount_total": "7.33",
+    "charge_total": "0.00",
+    "tax": "3.47",
+    "total": "53.14",
+    "paid": "0.00",
+    "due": "53.14",
+    "lines": [
+     {
+      "line_id": "roll",
+      "qty": 6,
+      "total": "39.00",
+      "discount": "7.33"
+     },
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "beer",
+      "qty": 1,
+      "total": "8.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [
+     {
+      "discount_id": "d1",
+      "line_id": "roll",
+      "amount": "1.00"
+     },
+     {
+      "discount_id": "p1",
+      "line_id": "roll",
+      "amount": "6.33"
+     }
+    ],
+    "charges": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "3.10"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.37"
      }
     ],
     "exempt_tax": null

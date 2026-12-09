@@ -127,6 +127,11 @@ Phase 1 holds these sets:
   each off until a manager turns it on. They are asked in that order, each after the first only when the
   one before it gives no answer. The restaurant's own earlier deliveries are listed either way.
   `near_miles` is how far around the restaurant a service's addresses come first (4 unless set).
+- `cent_rounding`: how an amount that falls between two cents is rounded on a check (`pos/money.py`,
+  docs/rounding.md): `rule`, one of seven (`half_up`, `half_down`, `half_away_from_zero`, `half_toward_zero`,
+  `half_even`, `ceiling`, `floor`), which starts as the one every check went by before there was a choice
+  (`half_away_from_zero`). An order keeps the rule it began under (`pos/orders/cent_rule.py`), so changing
+  this moves no check that is already open and no day that is already closed.
 - `kitchen_screens`: the colours of a ticket on a station's screen (`pos/printing/screen.py`): the minutes it
   has been in the kitchen when it turns amber (`warn`) and red (`late`); 0 for never.
 - `guest_display`: what the screens turned to the guests show besides the order (`pos/guest_display.py`):
@@ -180,6 +185,7 @@ from .identity.powers import STANDARD as STANDARD_POWERS
 from .identity.screens import DEFAULT_SCREENS
 from .identity.sign_in import DEFAULT_PIN_ENTRY, DEFAULT_PRESENCE
 from .maps import DEFAULT_ADDRESS_LIST, DEFAULT_DRIVE_LOOKUPS, DEFAULT_LIVE_DRIVE
+from .money import DEFAULT_CENT_ROUNDING
 from .orders.bag import DEFAULT_BAG
 from .orders.coursed import DEFAULT_COURSING
 from .orders.delivery_fee import DEFAULT_DELIVERY_FEE
@@ -243,6 +249,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # (pos.orders.points, which also checks what the app may set).
     "points": {"rules": [], "days": 365},
     "kitchen_notes": DEFAULT_KITCHEN_NOTES,
+    "cent_rounding": DEFAULT_CENT_ROUNDING,
     "waste": DEFAULT_WASTE,
     "kitchen_screens": DEFAULT_KITCHEN_SCREENS,
     "guest_display": DEFAULT_GUEST_DISPLAY,

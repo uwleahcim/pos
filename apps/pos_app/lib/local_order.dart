@@ -228,6 +228,10 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
 /// rate on the dishes and charges of the classes it taxes and on no others, rounded the way the location
 /// rounds. A check a manager marked tax exempt stays exempt whatever is added to it.
 ///
+/// Whatever falls between two cents on the way (a percentage off, a percentage charged, a tax) goes to the
+/// cent by the rule the check was opened under ([Check.centRule], docs/rounding.md). Only the sharing of a
+/// check's discount over its dishes does not: each dish's part is the nearest cent, as on the hub.
+///
 /// Both sides are held to the same worked examples (backend/tests/contract/golden.json). From a hub older
 /// than the table every rate falls on every dish, as this estimate had it before there was one.
 Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
@@ -239,6 +243,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       order.payments.length != (check?.payments.length ?? 0);
   if (check != null && !changed) return check;
 
+  final rule = check?.centRule ?? CentRule.standard;
   final lines = <CheckLine>[];
   for (final line in active) {
     final priced = known[line.lineId];
@@ -249,7 +254,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
             ? priced
             : priced.withQty(
                 line.qty,
-                money(_forMany(priced, line.qty)),
+                money(_forMany(priced, line.qty, rule)),
                 modifiers: _forQty(priced.modifiers, line.qty),
               ),
       );
@@ -263,8 +268,8 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
         lineId: line.lineId,
         name: line.item,
         qty: line.qty,
-        // the price of one times so many, then to the cent: the hub's `cents(unit * qty)`
-        total: money((Dec.tryParse(price) ?? Dec.zero).times(line.qty).cents),
+        // the price of one times so many, then to the cent: the hub's `cents(unit * qty, rule)`
+        total: money((Dec.tryParse(price) ?? Dec.zero).times(line.qty).centsBy(rule)),
         seat: line.seat,
         modifiers: _forQty(mine.modifiers, line.qty),
         unitPrice: price,
@@ -287,9 +292,11 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     if (lineId != null && !net.containsKey(lineId)) continue; // its line came off
     int amount;
     if (lineId != null) {
-      amount = _takes(d, net[lineId]!, asSaid: table == null);
+      amount = _takes(d, net[lineId]!, rule, asSaid: table == null);
       // points traded for a dish pay for one of it, as it stands after what else came off it
-      if (d.reward != null) amount = math.min(amount, divided(net[lineId]!, math.max(qty[lineId]!, 1)));
+      if (d.reward != null) {
+        amount = math.min(amount, divided(net[lineId]!, math.max(qty[lineId]!, 1), rule: rule));
+      }
       if (amount > 0) {
         net[lineId] = net[lineId]! - amount;
         off[lineId] = off[lineId]! + amount;
@@ -300,7 +307,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
         for (final MapEntry(:key, :value) in net.entries)
           if (!d.notOn.contains(classes[key])) key: value,
       };
-      amount = _takes(d, part.values.fold(0, (a, b) => a + b), asSaid: table == null);
+      amount = _takes(d, part.values.fold(0, (a, b) => a + b), rule, asSaid: table == null);
       _spread(amount, part);
       net.addAll(part);
     }
@@ -312,7 +319,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   final charges = <CheckCharge>[];
   var chargeTotal = 0;
   for (final c in check?.charges ?? const <CheckCharge>[]) {
-    final amount = c.kind == 'percent' ? percentOf(discounted, c.value) : cents(c.value);
+    final amount = c.kind == 'percent' ? percentOf(discounted, c.value, rule) : cents(c.value, rule);
     chargeTotal += amount;
     charges.add(c.withAmount(money(amount)));
   }
@@ -327,7 +334,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       for (final l in lines) (classes[l.lineId]!, net[l.lineId]!),
       for (final c in charges)
         if (c.taxClass != null) (c.taxClass!, cents(c.amount)),
-    ]);
+    ], rule);
     ratePct = taxLines.fold(Dec.zero, (sum, t) => sum + (Dec.tryParse(t.ratePct) ?? Dec.zero)).toString();
     tax = taxLines.fold(0, (sum, t) => sum + cents(t.amount));
     if (exempt != null) {
@@ -341,7 +348,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     final rates = [for (final t in taxLines) t.ratePct];
     if (rates.isEmpty && ratePct.isNotEmpty) rates.add(ratePct);
     final taxed = charges.fold(discounted, (sum, c) => c.taxed ? sum + cents(c.amount) : sum);
-    tax = exempt != null ? 0 : rates.fold(0, (sum, rate) => sum + percentOf(taxed, rate));
+    tax = exempt != null ? 0 : rates.fold(0, (sum, rate) => sum + percentOf(taxed, rate, rule));
   }
   final total = discounted + chargeTotal + tax;
   final paid = order.payments.fold(0, (sum, p) => sum + cents(p.amount));
@@ -372,16 +379,17 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     exempts: check?.exempts ?? false,
     bags: check?.bags ?? false,
     taxTable: table,
+    centRule: rule,
   );
 }
 
 /// What the hub taxes a dish as when nobody said what it is (`check_for`).
 const _food = 'prepared_food';
 
-/// What [qty] of a dish the hub priced comes to: its price for one, times so many, to the cent.
-int _forMany(CheckLine priced, int qty) {
+/// What [qty] of a dish the hub priced comes to: its price for one, times so many, to the cent by [rule].
+int _forMany(CheckLine priced, int qty, CentRule rule) {
   final one = Dec.tryParse(priced.unitPrice);
-  if (one != null) return one.times(qty).cents;
+  if (one != null) return one.times(qty).centsBy(rule);
   // a hub that does not say the price of one: what it charged for those it counted, shared out
   return priced.qty == 0 ? cents(priced.total) : cents(priced.total) ~/ priced.qty * qty;
 }
@@ -396,23 +404,25 @@ List<CheckDiscount> _inOrder(List<CheckDiscount> discounts) {
 }
 
 /// What a discount takes off [base], the cents left on its dish or on the dishes of the check it may come
-/// off: all of it for a comp, its percentage of it, or its amount, and never more than there is.
+/// off: all of it for a comp, its percentage of it, or its amount, and never more than there is. A part
+/// of a cent goes by [rule], the check's.
 ///
 /// [asSaid] is for a hub that does not say which dishes a guest's points leave out: what it last said they
 /// take off stands, until it says again.
-int _takes(CheckDiscount d, int base, {required bool asSaid}) {
+int _takes(CheckDiscount d, int base, CentRule rule, {required bool asSaid}) {
   if (base <= 0) return 0;
   final amount = switch (d.kind) {
     'comp' => base,
-    'percent' => percentOf(base, d.value),
+    'percent' => percentOf(base, d.value, rule),
     _ when asSaid && d.spendsPoints => cents(d.amount),
-    _ => cents(d.value),
+    _ => cents(d.value, rule),
   };
   return amount.clamp(0, base);
 }
 
 /// Takes [amount] off the lines of [net] in proportion to what each is worth, so each line's tax is on
-/// what is left of it; the odd cent lands on the largest line (the hub's `_spread`).
+/// what is left of it; the odd cent lands on the largest line (the hub's `_spread`). Each line's part is
+/// the nearest cent whatever rule the check rounds by: this shares an amount out, and rounds none.
 void _spread(int amount, Map<String, int> net) {
   final base = net.values.fold(0, (a, b) => a + b);
   if (amount <= 0 || base <= 0) return;

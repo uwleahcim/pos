@@ -635,6 +635,7 @@ void everything(Hub hub) {
     ..points = Hub.pointsSpent
     ..bag = Hub.standardBag
     ..kitchenNotes = Hub.standardKitchenNotes
+    ..centRule = 'half_away_from_zero'
     ..voids = {
       'approval': 'manager',
       'reasons': [

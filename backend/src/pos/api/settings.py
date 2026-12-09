@@ -5,7 +5,7 @@
 `food_cost` (read by whoever may change the menu or read the reports; `PUT /settings/food_cost/dish` gives one
 dish its own and `PUT /settings/food_cost/category` one category, and neither says anything of the rest),
 `text_previews`, `table_timers`, `voids`, `time_clock`, `bag`,
-`kitchen_notes` and `powers`.
+`kitchen_notes`, `cent_rounding` and `powers`.
 
 A `PUT` wants a manager's token (`pos.api.auth.manager_from`), answers 422 `bad_value` with the reason for
 something that cannot be, and 503 `read_only` on a standby hub; the screens are told a setting changed
@@ -32,6 +32,7 @@ from ..floor.plan import clean_table_timers
 from ..identity.powers import clean_powers, table
 from ..identity.sign_in import clean_pin_entry
 from ..identity.tokens import Grant
+from ..money import ROUNDINGS, STANDARD, clean_cent_rounding
 from ..orders.bag import clean_bag
 from ..orders.coursed import clean_coursing
 from ..orders.food_cost import clean_food_cost, food_cost_aims, food_cost_dishes
@@ -47,6 +48,7 @@ from .answers import gives
 from .answers.floor import TableTimers
 from .answers.settings import (
     BagKept,
+    CentRoundingKept,
     CoursingKept,
     FoodCostKept,
     KitchenNotesKept,
@@ -170,6 +172,12 @@ class KitchenNotesIn(BaseModel):
     """The one-tap notes to the kitchen: short words, in the order the buttons show."""
 
     notes: list[str] = Field(default_factory=list, max_length=200)
+
+
+class CentRoundingIn(BaseModel):
+    """How an amount that falls between two cents is rounded on a check (docs/rounding.md)."""
+
+    rule: str = Field(STANDARD, description=f"one of {', '.join(ROUNDINGS)}", max_length=40)
 
 
 class BagIn(BaseModel):
@@ -454,6 +462,27 @@ def add_settings(app: FastAPI) -> None:
         is new and gets one from its name; the rest keep theirs, since answers on orders carry them. Every
         screen asks by it from its next to-go order."""
         return write_setting(app, "bag", body.model_dump(), clean_bag)
+
+    def cent_rounding_now() -> dict[str, Any]:
+        settings: SettingStore = hub.settings
+        return {**settings.get("cent_rounding"), "rules": list(ROUNDINGS), "standard": STANDARD}
+
+    @app.get("/settings/cent_rounding", responses=gives(CentRoundingKept))
+    def read_cent_rounding() -> dict[str, Any]:
+        """How an amount that falls between two cents is rounded on a check (docs/rounding.md): `rule`, the
+        one a new order is opened under; `rules`, every rule this hub knows, in the order a screen lists
+        them; `standard`, the one every check went by before there was a choice, and the one this starts
+        as. A percentage off, a percentage charged, the sales tax and the tips a bill suggests are rounded
+        by it. A check keeps the rule it was opened under and says which (`cent_rule` on the check)."""
+        return cent_rounding_now()
+
+    @app.put("/settings/cent_rounding", dependencies=[Depends(a_manager)], responses=gives(CentRoundingKept))
+    def write_cent_rounding(body: CentRoundingIn) -> dict[str, Any]:
+        """A manager picks the rule. Every order opened from now on rounds by it; a check that is already
+        open keeps the rule it was opened under, and so does every closed one, so no total that anybody was
+        shown changes. The sales tax is rounded by it too, and the state may say how tax is rounded."""
+        write_setting(app, "cent_rounding", body.model_dump(), clean_cent_rounding)
+        return cent_rounding_now()
 
     @app.get("/settings/kitchen_notes", responses=gives(KitchenNotesKept))
     def read_kitchen_notes() -> dict[str, Any]:

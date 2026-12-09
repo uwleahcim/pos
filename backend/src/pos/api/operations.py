@@ -65,7 +65,8 @@ class Approved(TypedDict, total=False):
 
 class Create(Said, OrderFields):
     """The order begins: any of its fields (`pos.sync.oplog.ORDER_FIELDS`). The hub numbers a to-go order
-    (`order_no`) and writes `online` on one that came from the website."""
+    (`order_no`), writes `online` on one that came from the website, and writes the rule the order's check
+    rounds to the cent by from then on (`cent_rule`, docs/rounding.md)."""
 
 
 class SetField(Said, Approved, OrderFields):

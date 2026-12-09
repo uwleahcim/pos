@@ -76,6 +76,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from ..money import rule_of
 from ..online.after import After, news, off, ops_after, slip_words, unknown
 from ..online.book import BY as BOOKED_BY
 from ..online.book import RESERVATION_TYPES, Booked, wanted
@@ -179,6 +180,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
             minutes=hub.settings.get("quotes").get("minutes"),
             now_ms=store.now_ms(),
             origin=origin_of(ext_id),
+            cent_rule=rule_of(hub.settings.get("cent_rounding").get("rule")),
         )
         # Stored and taken off the numbers left as one step, like a screen's order. An online order is
         # never refused for a dish that ran out: it was sold, and somebody accepted it.

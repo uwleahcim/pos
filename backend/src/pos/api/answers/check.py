@@ -195,6 +195,10 @@ class Check(TypedDict):
     tax_exempt: NotRequired[TaxExemption]
     tax_rate_pct: Number  # every rate added up: customers see one tax line
     tax_table: TaxTable
+    # the rule a part of a cent is rounded by on this check, since it was opened (docs/rounding.md)
+    cent_rule: Literal[
+        "half_up", "half_down", "half_away_from_zero", "half_toward_zero", "half_even", "ceiling", "floor"
+    ]
     total: Money
     payments: list[CheckPayment]
     paid: Money

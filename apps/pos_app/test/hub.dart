@@ -1540,6 +1540,22 @@ class Hub {
     ],
   };
 
+  /// How it rounds to the cent (`GET/PUT /settings/cent_rounding`, docs/rounding.md): the rule it keeps, the
+  /// token the last save carried and a reason to refuse the next save with. Null is a hub older than the
+  /// setting, which rounds the one standard way: what the tests written before it still run against.
+  String? centRule;
+  String? centRuleAuth;
+  String? refuseCentRule;
+  static const centRules = [
+    'half_up',
+    'half_down',
+    'half_away_from_zero',
+    'half_toward_zero',
+    'half_even',
+    'ceiling',
+    'floor',
+  ];
+
   /// The one-tap notes to the kitchen it keeps (`GET/PUT /settings/kitchen_notes`, docs/kitchen-notes.md),
   /// the token the last save carried and a reason to refuse the next save with. Null is a hub older than the
   /// notes, on which a dish's note is typed: what the tests written before them still run against.
@@ -7788,6 +7804,18 @@ class Hub {
           if (deliveryFees?.containsKey('live') ?? false) deliveryFees = {...deliveryFees!, 'live': live};
         }
         return json(liveDrive!);
+      case '/settings/cent_rounding':
+        if (centRule == null) return json({'detail': 'Not Found'}, 404);
+        if (request.method == 'PUT') {
+          centRuleAuth = request.headers['authorization'];
+          if (refuseCentRule != null) {
+            return json({
+              'detail': {'error': 'bad_value', 'message': refuseCentRule},
+            }, 422);
+          }
+          centRule = (jsonDecode(request.body) as Map<String, dynamic>)['rule'] as String;
+        }
+        return json({'rule': centRule, 'rules': centRules, 'standard': 'half_away_from_zero'});
       case '/settings/kitchen_notes':
         if (kitchenNotes == null) return json({'detail': 'Not Found'}, 404);
         if (request.method == 'PUT') {

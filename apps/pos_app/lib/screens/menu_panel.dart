@@ -175,6 +175,7 @@ class _MenuPanelState extends _MenuPanelCore
     super.initState();
     _load();
     unawaited(_readKitchenNotes());
+    unawaited(_readCentRounding());
     _watch = Timer.periodic(MenuPanelCheck.every, (_) => _check());
     _live = widget.api.live.changes.listen(_onLive);
   }

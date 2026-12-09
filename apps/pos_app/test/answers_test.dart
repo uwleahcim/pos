@@ -26,6 +26,7 @@ import 'package:pos_app/allergies.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/bag.dart';
 import 'package:pos_app/calls.dart';
+import 'package:pos_app/cent_rounding.dart';
 import 'package:pos_app/check_history.dart';
 import 'package:pos_app/contests.dart';
 import 'package:pos_app/coursing.dart';
@@ -99,6 +100,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'BookingChanged': Book.fromJson,
   'CallStanding': CallOnHub.fromJson,
   'CallerBooking': Booking.fromJson,
+  'CentRoundingKept': CentRounding.fromJson,
   'Check': Check.fromJson,
   'ClockReport': ClockReport.fromJson,
   'ClockShift': ClockShift.fromJson,
@@ -421,6 +423,8 @@ const Map<String, List<String>> reads = {
   'PUT /settings/bag': ['BagKept'],
   'GET /settings/bill': ['BillKept'],
   'PUT /settings/bill': ['BillKept'],
+  'GET /settings/cent_rounding': ['CentRoundingKept'],
+  'PUT /settings/cent_rounding': ['CentRoundingKept'],
   'GET /settings/contests': ['ContestsKept'],
   'PUT /settings/contests': ['ContestsKept'],
   'GET /settings/coursing': ['CoursingKept'],

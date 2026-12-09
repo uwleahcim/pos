@@ -79,6 +79,7 @@ from ..menu.defs import Definitions, Item, Variant
 from ..menu.gloriafood import split_number
 from ..menu.service import MenuService
 from ..orders.adjustments import PricingRules
+from ..orders.cent_rule import FIELD as CENT_RULE
 from ..orders.check import UNTAXED
 from ..orders.day import PAID_ONLINE
 from ..orders.delivery_fee import ONLINE
@@ -265,11 +266,13 @@ def ops_for(
     minutes: Mapping[str, Any] | None = None,
     now_ms: int,
     origin: Mapping[str, Any] | None = None,
+    cent_rule: str | None = None,
 ) -> Placed:
     """The operations that put this order on the POS. `stamp` stamps each one, `check_of` reckons a check
     as the hub does, `rules` are the location's own charges, `minutes` its quoted minutes by channel (for an
     order the customer wants later: how long before its time the kitchen gets it), `origin` which of the
-    restaurant's accounts it came from (`account`, `store`: its name, `test`)."""
+    restaurant's accounts it came from (`account`, `store`: its name, `test`), `cent_rule` the rule the
+    location rounds to the cent by now, which the order keeps (`pos.orders.cent_rule`; none: the standard)."""
     ext_id = ext_id_of(order)
     if ext_id is None:
         raise NotAnOrder("it has no number")
@@ -309,6 +312,8 @@ def ops_for(
         **(_delivery(order, fee) if delivery else {}),
         "note": _note(order, delivery=delivery),
         "online": {**_about(order, ext_id, kind, total), **_origin(origin or {})},
+        # written here, before the POS's check of it is set against the website's total below
+        CENT_RULE: cent_rule,
     }
     locale = str(order.get("client_language") or "")[:2].lower()
     if locale.isalpha() and len(locale) == 2:

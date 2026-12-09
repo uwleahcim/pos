@@ -616,6 +616,18 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
     also: 'pin approval needs',
   ),
   const SettingEntry('voids', 'Reasons', spot: Spot.words('Reasons'), also: 'void reason why add reason'),
+  const SettingEntry(
+    'cent-rounding',
+    'Rounding to the cent',
+    about: 'Which cent a tax, a percentage off or a suggested tip becomes when it falls between two',
+    also: 'round rounding half up down even bankers ceiling floor penny cents tax decimal',
+  ),
+  const SettingEntry(
+    'cent-rounding',
+    'Try an amount of your own',
+    spot: Spot.key('cent-try'),
+    also: 'rounding example test calculator what does it come to',
+  ),
 
   // the time clock
   const SettingEntry(

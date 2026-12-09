@@ -6,11 +6,25 @@ compares greater than zero and `"NaN"` cannot be compared at all, so an amount t
 zero lets both through; and the log is never edited, so one that got in would fail every reading of its check
 and of every report over it from then on. `money` reads what comes in, and `read` what the log already
 holds, where nothing may fail.
+
+An amount that is worked out (a percentage off, a tax) can fall between two cents, and `cents` says which
+cent it is: by the rule the location picked (`ROUNDINGS`, the setting `cent_rounding`), and by the one
+every check went by before there was a choice (`STANDARD`) wherever no rule is named. docs/rounding.md
+has the rules with worked examples.
 """
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from collections.abc import Mapping
+from decimal import (
+    ROUND_CEILING,
+    ROUND_FLOOR,
+    ROUND_HALF_DOWN,
+    ROUND_HALF_EVEN,
+    ROUND_HALF_UP,
+    Decimal,
+    InvalidOperation,
+)
 from typing import Any
 
 CENT = Decimal("0.01")
@@ -22,9 +36,67 @@ WIDEST = Decimal(10) ** 12
 """The widest a number that is no money may be (a measure of the menu's: a factor, a weight, a yield)."""
 
 
-def cents(value: Decimal) -> Decimal:
-    """To the cent, a half going up: how every amount on a check is rounded."""
-    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+HALF_UP = "half_up"
+HALF_DOWN = "half_down"
+HALF_AWAY_FROM_ZERO = "half_away_from_zero"
+HALF_TOWARD_ZERO = "half_toward_zero"
+HALF_EVEN = "half_even"
+CEILING = "ceiling"
+FLOOR = "floor"
+ROUNDINGS = (HALF_UP, HALF_DOWN, HALF_AWAY_FROM_ZERO, HALF_TOWARD_ZERO, HALF_EVEN, CEILING, FLOOR)
+"""The rules an amount is rounded to the cent by, in the order a screen lists them.
+
+The five that begin with `half` go to the nearest cent and differ only where an amount is exactly half way
+between two: `half_up` takes the higher cent and `half_down` the lower, `half_away_from_zero` the one
+further from zero and `half_toward_zero` the one nearer to it, and `half_even` the one whose last digit is
+even. The other two never look for the nearest: `ceiling` is the next cent up and `floor` the next cent
+down, for anything that is not a whole cent already.
+
+Above zero `half_up` and `half_away_from_zero` come to the same, and so do `half_down` and
+`half_toward_zero`: they part below zero, where up is toward zero (-2.345 is -2.34 a half going up, and
+-2.35 a half going away from zero)."""
+STANDARD = HALF_AWAY_FROM_ZERO
+"""The rule every check was rounded by before the location could pick one, and the one it starts with: so
+it is the rule of an order that names none, and no earlier day's totals move."""
+DEFAULT_CENT_ROUNDING: dict[str, Any] = {"rule": STANDARD}
+"""The `cent_rounding` setting to start with."""
+
+_TIES = {
+    HALF_AWAY_FROM_ZERO: ROUND_HALF_UP,  # the decimal module calls up what is away from zero
+    HALF_TOWARD_ZERO: ROUND_HALF_DOWN,
+    HALF_EVEN: ROUND_HALF_EVEN,
+    CEILING: ROUND_CEILING,
+    FLOOR: ROUND_FLOOR,
+}
+
+
+def rule_of(said: Any) -> str:
+    """The rule `said` names, and `STANDARD` for anything that names none: no rule at all (an order from
+    before there was a choice), or a word this hub does not know. Never fails, whatever the log holds."""
+    return said if isinstance(said, str) and said in ROUNDINGS else STANDARD
+
+
+def cents(value: Decimal, rule: str = STANDARD) -> Decimal:
+    """`value` to the cent by `rule` (one of `ROUNDINGS`; any other word is `STANDARD`): how every amount
+    on a check is rounded, by the rule the check was opened under (`pos.orders.cent_rule`)."""
+    if rule == HALF_UP:
+        how = ROUND_HALF_UP if value >= ZERO else ROUND_HALF_DOWN  # below zero, up is toward zero
+    elif rule == HALF_DOWN:
+        how = ROUND_HALF_DOWN if value >= ZERO else ROUND_HALF_UP
+    else:
+        how = _TIES.get(rule, ROUND_HALF_UP)
+    return value.quantize(CENT, rounding=how)
+
+
+def clean_cent_rounding(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The `cent_rounding` setting as the app may set it, checked: `rule`, one of `ROUNDINGS` (the standard
+    one when left out). Raises ValueError on a bad value."""
+    rule = data.get("rule")
+    if rule is None:
+        rule = STANDARD
+    if not isinstance(rule, str) or rule not in ROUNDINGS:
+        raise ValueError(f"rule must be one of {', '.join(ROUNDINGS)}")
+    return {"rule": rule}
 
 
 def number(value: Any, *, widest: Decimal = WIDEST) -> Decimal | None:

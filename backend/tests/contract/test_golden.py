@@ -25,7 +25,7 @@ from pos.menu.defs import Group, Option
 from pos.menu.engine import MenuEngine, all_problems
 from pos.menu.fixtures.example import build_example
 from pos.menu.request import LineRequest, Selection
-from pos.money import cents, money, read
+from pos.money import CEILING, FLOOR, HALF_EVEN, ROUNDINGS, cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
 from pos.orders.points import money_of
@@ -65,8 +65,41 @@ POINTS += [(100, "0.125"), (40, "0.125"), (100, "abc"), (100, "-5")]  # a worth 
 """So many points, where 100 of them are worth so many dollars (`pos.orders.points.money_of`)."""
 
 
+ROUNDED = ["2.345", "2.355", "-2.345", "-2.355", "2.341", "2.349", "-2.341", "-2.349", "0.005", "-0.005", "0.015"]
+ROUNDED += ["17.95", "0", "-3.20", "0.6250000001", "0.6249999999", "1e-9", "-1e-9", "123456.785", "5e-3", "abc"]
+"""Amounts half way between two cents and off the half, above zero and below it: what each of the rules a
+location may round by makes of them (`pos.money.ROUNDINGS`, docs/rounding.md)."""
+
+SHARED = [(1000, 3), (1001, 2), (-1001, 2), (5, 10), (15, 10), (25, 10), (-5, 10), (7, 7), (0, 3), (1, 3), (2, 3)]
+SHARED += [(1850, 3), (1949, 6), (100000001, 2)]
+"""So many cents over so many: what one of a dish comes to, as its line stands."""
+
+
+def by_rule(amount: Decimal, rule: str) -> int:
+    return int(cents(amount, rule) * HUNDRED)
+
+
 def money_cases() -> dict[str, Any]:
     return {
+        # by each rule a location may pick: an amount as it is written, a percentage of one, one of so many
+        "rounded": [
+            {"text": text, "rule": rule, "cents": by_rule(read(text), rule)} for text in ROUNDED for rule in ROUNDINGS
+        ],
+        "percent_by": [
+            {
+                "cents": amount,
+                "rate": rate,
+                "rule": rule,
+                "of": by_rule(Decimal(amount) / HUNDRED * read(rate) / HUNDRED, rule),
+            }
+            for amount, rate in PERCENT
+            for rule in ROUNDINGS
+        ],
+        "shared_by": [
+            {"cents": amount, "over": over, "rule": rule, "each": by_rule(Decimal(amount) / HUNDRED / over, rule)}
+            for amount, over in SHARED
+            for rule in ROUNDINGS
+        ],
         "cents": [{"text": text, "cents": in_cents(read(text))} for text in READ],
         "typed": [
             {"text": text, "cents": None if money(text) is None else in_cents(money(text))}  # type: ignore[arg-type]
@@ -515,6 +548,62 @@ ESTIMATES: list[dict[str, Any]] = [
 ]
 
 
+OPENED_UNDER = "a check opened where the cent is rounded "
+EACH_DISH_UNDER = "each dish's tax by itself, where the cent is rounded "
+ONE_OF_IT_UNDER = "a dish had for points is one of it as it stands, where the cent is rounded "
+for _rule in ROUNDINGS:
+    # A check keeps the rule it was opened under (`pos.orders.cent_rule`), and a screen's own estimate
+    # follows it: a percentage off, a percentage charged, the tax, by each of the seven. 15% off 14.90 is
+    # 2.235, and off the 28.30 it is afterwards 4.245: half way both times. A quarter of what is left is
+    # then 6.0125 or 6.015, by the cent the discount took: past a cent, or half way again.
+    ESTIMATES.append(
+        {
+            "name": OPENED_UNDER + _rule,
+            "taxes": "massachusetts",
+            "fields": {"cent_rule": _rule},
+            "before": [
+                dish("tea", "10.00"),
+                dish("soup", "4.90"),
+                off("d1", "loyalty", "percent", "15"),
+                charge("c1", "percent", "25", "gratuity", gratuity=True),
+            ],
+            "after": [dish("roll", "3.40"), ("set_line", {"line_id": "tea", "qty": 2})],
+        }
+    )
+    # Where each dish's tax is rounded by itself, at 6.875% and 2.5% on drinks: a pint at 1.00 and a
+    # glass at 0.60 are taxed 0.025 and 0.015 as drinks, and 2.40 and 0.80 of food 0.165 and 0.055.
+    ESTIMATES.append(
+        {
+            "name": EACH_DISH_UNDER + _rule,
+            "taxes": "by_line",
+            "fields": {"cent_rule": _rule},
+            "before": [
+                dish("a", "0.99"),
+                dish("b", "0.99"),
+                dish("c", "0.99", "alcohol"),
+                dish("pint", "1.00", "alcohol"),
+            ],
+            "after": [dish("d", "2.40"), dish("glass", "0.60", "alcohol"), dish("f", "0.80")],
+        }
+    )
+for _rule in (FLOOR, CEILING, HALF_EVEN):
+    ESTIMATES.append(
+        {
+            "name": ONE_OF_IT_UNDER + _rule,
+            "taxes": "massachusetts",
+            "fields": {**GUEST, "cent_rule": _rule},
+            "before": [
+                dish("roll", "6.50", qty=3),
+                dish("tea", "10.00"),
+                off("d1", "loyalty", "amount", "1.00", line_id="roll"),
+                points("p1", "6.50", line_id="roll", reward="free_roll", points=200, not_on=[]),
+            ],
+            # one of three is a third of 18.50, and one of six a sixth of 38.00
+            "after": [dish("beer", "8.00", "alcohol"), ("set_line", {"line_id": "roll", "qty": 6})],
+        }
+    )
+
+
 def estimate_cases() -> list[dict[str, Any]]:
     out = []
     for case in ESTIMATES:
@@ -663,6 +752,28 @@ def test_the_examples_cover_what_they_are_for():
     assert ([c["charge_id"] for c in picked["charges"]], picked["tax"]) == (["fee:delivery"], "2.24")
     plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
     assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
+    # the seven rules a location may round by: each shows on a check, and they do not all come to the same
+    opened = {rule: cases[OPENED_UNDER + rule] for rule in ROUNDINGS}
+    assert all(case["check"]["cent_rule"] == rule for rule, case in opened.items())
+    assert len({case["check"]["total"] for case in opened.values()}) >= 3  # what the hub last said
+    assert len({case["expected"]["total"] for case in opened.values()}) >= 3  # and what the estimate comes to
+    assert opened[FLOOR]["expected"]["total"] < opened[CEILING]["expected"]["total"]
+    off = {rule: case["expected"]["discounts"][0]["amount"] for rule, case in opened.items()}
+    charged = {rule: case["expected"]["charges"][0]["amount"] for rule, case in opened.items()}
+    assert len(set(off.values())) == 2, "no percentage off that falls half way between two cents"
+    # the charge is of what the discount left: where two rules took the same cent off and charge another
+    # cent, the rule shows in the charge by itself
+    assert off[FLOOR] == off["half_even"] and charged[FLOOR] != charged["half_even"]
+    assert off[CEILING] == off["half_up"] and charged[CEILING] != charged["half_up"]
+    each = {rule: cases[EACH_DISH_UNDER + rule]["expected"]["tax"] for rule in ROUNDINGS}
+    assert len({each["half_up"], each["half_down"], each["half_even"]}) == 3
+    assert each["floor"] < each["half_down"] and each["half_up"] < each["ceiling"]
+    one = {rule: cases[ONE_OF_IT_UNDER + rule]["expected"]["discounts"][-1]["amount"] for rule in (FLOOR, CEILING)}
+    assert one[FLOOR] != one[CEILING], "no dish whose one of it falls between two cents"
+    rounded = build()["money"]["rounded"]
+    for text in ("2.345", "-2.345"):  # on the half, the five half rules come to two cents between them
+        assert len({case["cents"] for case in rounded if case["text"] == text}) == 2
+    assert {case["rule"] for case in rounded} == set(ROUNDINGS)
     aims = build()["aim"]
     assert any(c["over"] for c in aims) and any(c["tenths"] is not None and not c["over"] for c in aims)
     # a food cost that reads as the aim though it is a shade more, and is not over it for that

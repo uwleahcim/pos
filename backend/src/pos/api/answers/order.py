@@ -129,6 +129,7 @@ class OrderFields(TypedDict, total=False):
     driver_id: str | None
     out_at: int
     delivery_fee: DeliveryFee | None
+    cent_rule: str  # how its check rounds to the cent (`pos.money.ROUNDINGS`); only the hub writes it
     online: OnlineOrigin
     shipday: ShipdayState
     shipday_ready: ShipdayReady

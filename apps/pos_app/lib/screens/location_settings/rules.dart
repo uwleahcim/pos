@@ -12,6 +12,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
   PointsRules? _points; // the rules of the points (docs/points.md); null until the hub answers (an older hub)
   FoodCostAim? _aim; // the food cost aimed for (docs/food-cost-aim.md); null until the hub answers (an older hub)
   KitchenNotes? _kitchenNotes; // the one-tap notes as the hub has them; null until it answers (an older hub)
+  CentRounding? _centRounding; // how the cent is rounded, as the hub has it; null from a hub with no choice
   WasteReasons? _wasteReasons; // the waste log's reasons; null until the hub answers (an older hub)
 
   /// The rules of the points: how many a dollar earns, what earns, and how long they last.
@@ -137,6 +138,19 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(words)));
+  }
+
+  Future<void> _centRoundingRule() async {
+    final lit = _lit;
+    final saved = await showDialog<CentRounding>(
+      context: context,
+      builder: (_) => lit(CentRoundingDialog(api: widget.api, token: widget.token, rounding: _centRounding!)),
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _centRounding = saved);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Orders opened from now on round ${centRuleName(saved.rule).toLowerCase()}')),
+    );
   }
 
   Future<void> _kitchenNotesList() async {
