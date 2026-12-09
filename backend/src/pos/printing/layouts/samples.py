@@ -36,7 +36,8 @@ def sample_for_profile(
     with the lines given (`head`); with neither, a made-up restaurant stands in (`MADE_UP`)."""
     now = at or localtime.now()
     dtype = str(profile.get("doc_type") or "ticket")
-    match = profile.get("match") if isinstance(profile.get("match"), Mapping) else {}
+    said = profile.get("match")
+    match: Mapping[str, Any] = said if isinstance(said, Mapping) else {}
     otypes = list(match.get("order_types") or ())
 
     if dtype == "ticket":

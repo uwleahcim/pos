@@ -185,9 +185,12 @@ class JobStore:
 
     def _tell(self, seen: PrintJob, happened: list[tuple[str, str]]) -> None:
         """`seen` is the job as it stood when it happened (`_seen_unlocked`)."""
-        for what, detail in happened if self.watch is not None else ():
+        watch = self.watch
+        if watch is None:
+            return
+        for what, detail in happened:
             try:
-                self.watch(seen, what, detail)
+                watch(seen, what, detail)
             except Exception as err:  # noqa: BLE001 - see `watch`
                 log.debug("a print job's watcher failed on %s (%s)", what, type(err).__name__)
 
@@ -716,7 +719,7 @@ class PgJobStore(JobStore):
         On a database that takes no writes this is `ReadOnlyError` whether or not a job waits, and for no
         printers at all: "nothing for you" from a standby would keep a relay asking the standby, and the
         papers that wait are the hub in charge's to hand out."""
-        asked = {**self._when(), "printers": list(printers), "relay": relay}
+        asked: dict[str, Any] = {**self._when(), "printers": list(printers), "relay": relay}
         asked["until"] = asked["now"] + self._lease
 
         def work(conn: Any) -> tuple[Any, ...] | None:

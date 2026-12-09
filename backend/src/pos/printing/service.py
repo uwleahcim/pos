@@ -795,7 +795,7 @@ class PrintService:
             if ticket is None:
                 continue
             ticket = replace(ticket, at=printed_at, total=total, subtotal=subtotal)
-            if ticket.course in courses:
+            if ticket.course is not None and ticket.course in courses:
                 ticket = replace(ticket, course=courses[ticket.course])
             # The copy the bags are packed from, and the ticket of a station that packs dishes together itself
             # (`bag_stations`): their dishes stand under a bar for each bag.
@@ -826,17 +826,17 @@ class PrintService:
                 if one.one_bag is None:
                     jobs.append(self.queue(one, printer, job_id=job_id, printers=printers, stations=made_at))
                     continue
-                bag = one.lines[0].seat or None
+                its_bag = one.lines[0].seat or None
                 if routes.whole is not None:  # the money is said where the bag is handed over, and only there
                     if own is _UNREAD:
                         own = self.bags_money(state) if money is not None else None
-                    one = replace(one, money=bag_money(money, own, bag))
+                    one = replace(one, money=bag_money(money, own, its_bag))
                 else:
                     # A cook's ticket cut by bag counts its bags under the bar ("Ticket 1 of 2, one for each
                     # bag"): the count of stations cooking ("Ticket 2 of 3") would be a second count on one
                     # paper, read as the same. It still names the other stations ("Also at").
                     one = replace(one, part=None)
-                mine = f"{job_id}:bag{bag or 0}"
+                mine = f"{job_id}:bag{its_bag or 0}"
                 jobs.append(self.queue(one, printer, job_id=mine, printers=printers, stations=made_at))
         return jobs
 
@@ -1142,7 +1142,7 @@ class PrintService:
                     last = self._written.get(job.job_id)
                     again = last is not None and last[0] == detail
                     # `0 <=`: a clock that was set back is no minute that has not passed yet
-                    if again and 0 <= now - last[1] < 60_000:
+                    if last is not None and again and 0 <= now - last[1] < 60_000:
                         return
                     self._written[job.job_id] = (detail, now)
                     self._sweep_written_unlocked(now)
@@ -1254,7 +1254,7 @@ class PrintService:
             if other is not None and other.address != target.address
         ]
         new_id = f"reprint:{uuid.uuid4().hex}"
-        about = {
+        about: dict[str, Any] = {
             "sort": entry.sort,
             "kind": entry.kind,
             "title": entry.title,

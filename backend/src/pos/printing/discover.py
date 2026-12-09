@@ -246,8 +246,8 @@ async def _ask_port(host: str, port: int) -> Identity:
         heard.append(f"{name}: {_hex(answer)}")
         return answer
 
-    def told(dialect: str | None, **more: str | None) -> Identity:
-        return Identity(address, reachable=True, dialect=dialect, heard=tuple(heard), **more)
+    def told(dialect: str | None, *, model: str | None = None, maker: str | None = None) -> Identity:
+        return Identity(address, reachable=True, dialect=dialect, heard=tuple(heard), model=model, maker=maker)
 
     try:
         # A Star's question first, the moment the port opens; then the ESC/POS one, twice, the second with

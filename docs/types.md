@@ -13,8 +13,8 @@ was counted. Nobody has to mend 258 errors before the check is worth having.
 
 - **A part that is not in its list has no error, and stays so.** The order log and its amounts (`pos.sync`,
   `pos.money`) were made clean first, since everything else is built on them. Most of the modules at the
-  root of `pos/` never had an error and are held the same way, and so are the routes (`pos.api`) and the
-  fourteen smaller parts that were mended next.
+  root of `pos/` never had an error and are held the same way, and so are the routes (`pos.api`), the
+  fourteen smaller parts that were mended next, and the printing after them.
 - **A part that is in the list may have as many errors as its number and no more.** A new error anywhere
   fails the test, which prints the part's errors as mypy words them.
 - **A number may only fall.** Where a part has fewer errors than is written down, the test fails until the
@@ -27,7 +27,7 @@ A part is a folder of `src/pos`, or a module at its root.
 |---|---|---|
 | `menu` | 81 | 81 |
 | `orders` | 67 | 67 |
-| `printing` | 57 | 55 |
+| `printing` | 57 | none |
 | `api` | 15 | none |
 | `shipday` | 13 | none |
 | `identity` | 5 | none |
@@ -36,7 +36,7 @@ A part is a folder of `src/pos`, or a module at its root.
 | `addresses.py`, `guest_display.py`, `keys.py`, `maps.py`, `notes.py`, `online` | 1 each | none |
 | everything else, `sync` and `money.py` among it | none | none |
 
-258 when the check began, and 203 now, all of them in three parts. The list in the test is the one that
+258 when the check began, and 148 now, all of them in two parts. The list in the test is the one that
 counts; this table is 2026-12-09's.
 
 ## Running it
@@ -94,7 +94,20 @@ was ever answered wrongly, and it asks now. The rest were words the code owed:
 One error is passed over and says so where it stands: `AddLineSent` is `AddLine` with the dish's name left
 to the hub, and a checker lets no type ask for less than the one it is made from.
 
-What is left in the three large parts is mostly of four kinds: a value that may be nothing used as though it
+The printing came next, 55 errors, and none of them was a fault in what a printer prints: every sample
+paper comes out as it did, to the byte. Twenty-five were the layouts asking twice for the same thing, a
+field's choices mostly (`_options`), and most of the rest one name for two things. Three had something of
+their own:
+
+- **A mark that is no bag.** `in_print_order` puts a bag's number over a dish, or nothing, or the word that
+  it stands under the bar before it, and that word was a bare `object()`, which nothing can be told apart
+  from by its type. It is the one member of a type of its own (`SAME_BAG`).
+- **Pillow's numbers.** It says the corners of a drawn text may be fractions. They are whole for a text put
+  down on a whole dot, which every one is, and one function says so (`_text_box` in `pos.printing.escpos`).
+- **Words handed on by name.** `told(dialect, **more)` and `replace(print, **about)` hand on whatever a map
+  holds. The one names the two words it takes, and the other says its map may hold anything.
+
+What is left in the two large parts is mostly of four kinds: a value that may be nothing used as though it
 never were (`union-attr`, `arg-type`), one name for two kinds of thing (`assignment`), a field read off
 something declared as less than it is (`attr-defined`), and arithmetic on what may be nothing
 (`operator`). Some of those are only words the code owes mypy. Some are a `None` nobody thought of, and
