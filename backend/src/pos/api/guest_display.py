@@ -35,7 +35,7 @@
   as that display shows it now; 409 `{"error"}` with `no_taps`, `not_showing`, `not_open`, `paid` or
   `not_offered` otherwise.
 - `GET /settings/guest_display`, `PUT /settings/guest_display` (manager token): the tip rules
-  (`pos.settings.clean_guest_display`): `tips` (suggest a tip under the total; off until a manager turns it
+  (`pos.guest_display.clean_guest_display`): `tips` (suggest a tip under the total; off until a manager turns it
   on), `tip_percents` (one to six whole percentages), `tip_base` (`before_tax` or `after_tax`), `tip_tap`
   (guests tap a suggestion), `no_tip` (a "No tip" button with them), `small_under` and `small_amounts` (a
   check under this suggests these dollar amounts instead), and `devices`, the displays with rules of their
@@ -71,6 +71,7 @@ from ..devices import DevicesSeen
 from ..guest_display import (
     DEVICE,
     Showing,
+    clean_guest_display,
     guest_view,
     host_view,
     offered,
@@ -83,7 +84,7 @@ from ..guest_display import (
 from ..orders.check import check_for
 from ..orders.guests import payer_of
 from ..printing.bill import bill_for
-from ..settings import SettingStore, clean_guest_display
+from ..settings import SettingStore
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, OrderState, in_words, phone_digits
 from ..sync.pgstore import ReadOnlyError

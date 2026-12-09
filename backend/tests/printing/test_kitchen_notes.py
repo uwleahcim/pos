@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from pos.settings import STANDARD_KITCHEN_NOTES, clean_kitchen_notes
+from pos.orders.kitchen_notes import STANDARD_KITCHEN_NOTES, clean_kitchen_notes
 
 from ..conftest import own_dishes
 from ..orders.test_menu_orders import payload

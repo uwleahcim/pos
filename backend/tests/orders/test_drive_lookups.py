@@ -28,13 +28,14 @@ from pos.maps import (
     LookupFailed,
     Lookups,
     Trip,
+    clean_drive_lookups,
     is_on,
     lookups_from_env,
     order_of,
     turned_on,
 )
 from pos.roads import ROUTE_VERSION, AzureRoads, MapboxRoads, roads_from_env
-from pos.settings import DEFAULTS, clean_drive_lookups
+from pos.settings import DEFAULTS
 
 from .test_address_list import place
 from .test_counter import client, manager

@@ -696,14 +696,35 @@ def _fuller(first: Mapping[str, Any] | None, then: Mapping[str, Any]) -> dict[st
     return out
 
 
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+DEFAULT_TEXT_PREVIEWS: dict[str, Any] = {"links": True, "maps": True}
+"""The `text_previews` setting to start with. Both on: a link in a text shows what it leads to, and a place gets its
+small map. The hub looks, on the public internet only, and only when somebody opens the conversation."""
+
+
+def clean_text_previews(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether the hub looks at the links in a text (`links`) and draws a place's small map (`maps`), as
+    the app may set them, checked. Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for key in ("links", "maps"):
+        value = data.get(key, DEFAULT_TEXT_PREVIEWS[key])
+        if not isinstance(value, bool):
+            raise ValueError(f"{key} must be true or false")
+        out[key] = value
+    return out
+
+
 __all__ = [
     "AGENT",
+    "DEFAULT_TEXT_PREVIEWS",
     "LINKS_MOST",
     "MAP_AGENT",
     "TILES",
     "Came",
     "Outside",
     "Previews",
+    "clean_text_previews",
     "draw_map",
     "host_of",
     "links_in",

@@ -119,11 +119,22 @@ source_modules = ["pos.addresses", "pos.roads"]
 forbidden_modules = ["pos.orders.sales", "pos.orders.day", "pos.orders.check", "pos.orders.delivery_fee"]
 
 [[tool.importlinter.contracts]]
+name = "Settings sit above what they describe: no part with a setting knows the list or the stores"
+type = "forbidden"
+source_modules = [
+  "pos.cleaning", "pos.devices", "pos.floor", "pos.guest_display", "pos.identity", "pos.maps", "pos.orders",
+  "pos.phones", "pos.printing", "pos.restaurant", "pos.shipday", "pos.text_links", "pos.timeclock", "pos.waste",
+]
+forbidden_modules = ["pos.settings"]
+# a command for the hub's terminal puts its own stores together, as the server does
+ignore_imports = ["pos.identity.screenctl -> pos.settings"]
+
+[[tool.importlinter.contracts]]
 name = "Only the server starts the API: no part of the hub reaches into its routes"
 type = "forbidden"
 source_modules = [
-  "pos.addresses", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.db", "pos.devices",
-  "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys",
+  "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.customers", "pos.customers_before", "pos.db",
+  "pos.devices", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys",
   "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations", "pos.money", "pos.notes",
   "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push",
   "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",

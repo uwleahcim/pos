@@ -183,7 +183,7 @@ def printers_from_env(value: str | None = None) -> list[Printer]:
 
 
 def printers_from_setting(setting: Mapping[str, Any]) -> list[Printer]:
-    """The printers as the `printers` setting holds them (checked by `pos.settings.clean_printers`). One set
+    """The printers as the `printers` setting holds them (checked by `pos.printing.printers.clean_printers`). One set
     to `auto` prints in the language it was found to speak, and in ESC/POS, which most printers speak, until
     it has been told. One saved before a printer could print a ticket a station prints one for all of them,
     as it always did."""

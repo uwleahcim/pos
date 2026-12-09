@@ -64,9 +64,9 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..devices import DevicesSeen
-from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, ScreenKeys, new_screen_id
+from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, ScreenKeys, clean_screens, new_screen_id
 from ..identity.tokens import Grant
-from ..settings import SettingStore, clean_screens
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.screens import ScreenEnrolled, ScreenRow, ScreensNow, ScreensRuleKept, ScreenStanding, TlsNow

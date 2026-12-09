@@ -1,6 +1,6 @@
 """What a delivery costs the customer: a fee by how far it goes, or by how long the drive is (docs/delivery.md).
 
-The location lists its own prices (the `delivery_fee` setting, `pos.settings.clean_delivery_fee`): whether it
+The location lists its own prices (the `delivery_fee` setting, `clean_delivery_fee` here): whether it
 charges at all (off to start, so nothing is added to anybody's check until the owner says what it is),
 whether it goes by miles or by the minutes of the drive, and its bands in order, each "up to so far, this
 much". The band a delivery falls in is picked when the order is taken.
@@ -293,20 +293,95 @@ def _picks(op: Op) -> bool:
     return op.kind in ("create", "set_field") and FIELD in op.data
 
 
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+ORIGIN_MAX = 200
+"""The restaurant's own address for the delivery fee: as long as an order's address may be."""
+DEFAULT_DELIVERY_FEE: dict[str, Any] = {
+    "enabled": False,
+    "by": "miles",
+    "bands": [],
+    "taxed": False,
+    "origin": "",
+    "custom": True,
+}
+"""The `delivery_fee` setting to start with. Off, with no prices: a fee is the owner's to set, and nothing is added
+to a check until it is."""
+
+
+def clean_delivery_fee(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The delivery fee as the app may set it, checked: `enabled`, whether a fee is charged; `by`, miles or
+    minutes; `bands`, a list of `{up_to, fee}` (miles to a hundredth or whole minutes, and dollars), kept in
+    order of how far they reach; `taxed`, whether sales tax is charged on the fee; `origin`, the
+    restaurant's own address, where every delivery starts when the distance is looked up (`pos.maps`; empty:
+    nothing is looked up); `custom`, whether whoever takes an order may type the fee of a delivery that goes
+    further than the last band reaches (on unless it is turned off). Charged, it needs at least one band. A
+    band may cost nothing (free close by). Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for name in ("enabled", "taxed", "custom"):
+        value = data.get(name, DEFAULT_DELIVERY_FEE[name])
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be true or false")
+        out[name] = value
+    by = str(data.get("by") or DEFAULT_DELIVERY_FEE["by"]).strip().lower()
+    if by not in MEASURES:
+        raise ValueError("by must be miles or minutes")
+    told = data.get("origin")
+    if told is not None and not isinstance(told, str):
+        raise ValueError("origin is the restaurant's own address, as one line")
+    origin = " ".join((told or "").split())
+    if len(origin) > ORIGIN_MAX:
+        raise ValueError(f"the restaurant's address is at most {ORIGIN_MAX} letters")
+    raw = data.get("bands")
+    raw = [] if raw is None else raw
+    if not isinstance(raw, list | tuple) or not all(isinstance(entry, Mapping) for entry in raw):
+        raise ValueError("bands must be a list of {up_to, fee}")
+    if out["enabled"] and not raw:
+        raise ValueError("list at least one distance and what it costs, or turn the fee off")
+    if len(raw) > BANDS_MAX:
+        raise ValueError(f"at most {BANDS_MAX} bands, so they fit one screen")
+    bands: dict[Any, str] = {}
+    for entry in raw:
+        reach = measure(entry.get("up_to"), by)
+        if reach is None:
+            raise ValueError(
+                f"a band reaches up to a number of miles, to a hundredth, from 0.01 to {MILES_MAX}"
+                if by == "miles"
+                else f"a band reaches up to a whole number of minutes, from 1 to {MINUTES_MAX}"
+            )
+        if reach in bands:
+            raise ValueError(f"up to {measure_text(reach)} {by} is listed twice")
+        fee = money(entry.get("fee"))
+        if fee is None:
+            raise ValueError(f"a fee is dollars and cents, from 0.00 to {FEE_MAX}")
+        bands[reach] = str(fee)
+    return {
+        "enabled": out["enabled"],
+        "by": by,
+        "bands": [{"up_to": measure_text(reach), "fee": bands[reach]} for reach in sorted(bands)],
+        "taxed": out["taxed"],
+        "origin": origin,
+        "custom": out["custom"],
+    }
+
+
 __all__ = [
     "BANDS_MAX",
     "CHARGE_ID",
     "CHARGE_NAME",
     "CUSTOM",
+    "DEFAULT_DELIVERY_FEE",
     "FEE_MAX",
     "FIELD",
     "MEASURES",
     "MILES_MAX",
-    "ONLINE",
     "MINUTES_MAX",
+    "ONLINE",
+    "ORIGIN_MAX",
     "TAX_CLASS",
     "band_for",
     "band_of",
+    "clean_delivery_fee",
     "custom_allowed",
     "fee_charged",
     "fee_of",

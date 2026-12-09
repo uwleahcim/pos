@@ -77,7 +77,7 @@ phone".
 
 - **Hub.** `pos/restaurant.py`: `Restaurant` (the details), `head()` (the top of a bill nobody laid out),
   `words()` (the placeholders), `carried_over(header, named)` and `MADE_UP` (a sample's restaurant). The
-  setting `restaurant` (`pos/settings.py`, `clean_restaurant`): `{name, address[], phone, fax, email,
+  setting `restaurant` (`clean_restaurant`, in `pos/restaurant.py` too): `{name, address[], phone, fax, email,
   website, hours[], saved}`; `saved` is false until the first save. `pos/api/restaurant.py`:
   `GET /settings/restaurant` and `PUT /settings/restaurant` (manager; a detail left out stays),
   `restaurant_of(app, bill=None)` (the saved details, else the carry-over) and `greeting_of(app)` (for

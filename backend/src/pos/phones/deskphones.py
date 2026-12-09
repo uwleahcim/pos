@@ -33,6 +33,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, TextIO
 
+from ..devices import DEVICE
 from .ami import TRUNK_CONTEXTS, AMIClient, AMIError, Message, digits
 
 if TYPE_CHECKING:
@@ -534,6 +535,41 @@ async def watch(
     except TimeoutError:
         pass
     return seen
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+EXTENSION = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+"""A PBX extension (the endpoint's name): digits as a rule, never spaces or slashes."""
+DEFAULT_DESK_PHONES: dict[str, Any] = {"links": []}
+"""The `desk_phones` setting to start with."""
+
+
+def clean_desk_phones(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The desk phone links as the app may set them, checked: `links`, a list of `{extension, device}`, each
+    extension once (a phone rings one screen; a screen may have several phones). Raises ValueError on a bad
+    value."""
+    raw = data.get("links") or []
+    if not isinstance(raw, list | tuple) or not all(isinstance(entry, Mapping) for entry in raw):
+        raise ValueError("links must be a list of {extension, device}")
+    links: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for entry in raw:
+        extension = str(entry.get("extension") or "").strip()
+        device = str(entry.get("device") or "").strip()
+        if not extension:
+            raise ValueError("every link needs the phone's extension")
+        if not EXTENSION.match(extension):
+            raise ValueError(f"an extension is digits or letters, not {extension!r}")
+        if not device:
+            raise ValueError(f"the link for extension {extension} needs a device name")
+        if not DEVICE.match(device):
+            raise ValueError(f"a device name is letters and digits, as the app shows it, not {device!r}")
+        if extension in seen:
+            raise ValueError(f"extension {extension} is linked twice")
+        seen.add(extension)
+        links.append({"extension": extension, "device": device})
+    return {"links": links}
 
 
 def main(argv: list[str] | None = None) -> int:

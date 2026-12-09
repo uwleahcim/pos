@@ -1,7 +1,7 @@
 """What the restaurant says of itself: its name, where it is, how to reach it and when it is open.
 
 A manager types these once (Location settings, "Restaurant details"; the location's `restaurant` setting,
-checked by `pos.settings.clean_restaurant`) and the papers print them: each is a piece of a bill's layout that
+checked by `clean_restaurant` here) and the papers print them: each is a piece of a bill's layout that
 can be turned on, moved and sized by itself (`pos.printing.layouts`), and a word a custom text or a 2D
 barcode on any paper can ask for (`{restaurant_phone}`).
 
@@ -87,3 +87,73 @@ def carried_over(header: Sequence[str], named: str = "") -> Restaurant:
     such lines, the hub's own name for the restaurant (`named`), as the bill was headed then."""
     lines = tuple(header) or ((named,) if named else ())
     return Restaurant(name=lines[0] if lines else "", address=tuple(lines[1:]))
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+RESTAURANT_LINES_MAX = 8
+"""The most lines the restaurant's address or its hours take: as many as the top of the bill held before
+they had boxes of their own, so what was typed there can be kept as it is."""
+RESTAURANT_LINE_MAX = 64
+"""The longest line of any of the restaurant's details, as a line at the top of the bill was."""
+RESTAURANT_WORDS = {
+    "name": "name",
+    "address": "address",
+    "phone": "phone number",
+    "fax": "fax number",
+    "email": "email address",
+    "website": "website",
+    "hours": "hours",
+}
+"""Each of the restaurant's details as a refusal names it."""
+DEFAULT_RESTAURANT: dict[str, Any] = {
+    "name": "",
+    "address": [],
+    "phone": "",
+    "fax": "",
+    "email": "",
+    "website": "",
+    "hours": [],
+    "saved": False,
+}
+"""The `restaurant` setting to start with. Nothing until a manager types it: what the restaurant is called and where
+it is are the owner's to say. Not saved yet: the lines typed at the top of the bill stand in
+(`pos.restaurant.carried_over`)."""
+
+
+def clean_restaurant(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The restaurant's details as the app may set them, checked: `name`, `phone`, `fax`, `email` and
+    `website`, a line each, and `address` and `hours`, each a list of lines (an empty line between two others
+    is a gap on the paper; the ones at either end are dropped). Each is printed as it is typed: a phone
+    number is not reshaped, and an address that is not an email address is not refused. What comes out is
+    marked `saved`: from here on the papers print these and not the lines once typed at the top of the bill.
+    Raises ValueError on a bad value."""
+    cleaned: dict[str, Any] = {}
+    for part in PARTS:
+        what, value = RESTAURANT_WORDS[part], data.get(part)
+        if part in LINES:
+            if value is None:
+                value = []
+            if not isinstance(value, list | tuple) or not all(isinstance(text, str) for text in value):
+                raise ValueError(f"the restaurant's {what} is a list of lines")
+            # a line is one line: whatever a paste brought along (tabs, line ends) becomes a space
+            lines = [" ".join(text.split()) for text in value]
+            while lines and not lines[0]:
+                lines.pop(0)
+            while lines and not lines[-1]:
+                lines.pop()
+            if len(lines) > RESTAURANT_LINES_MAX:
+                raise ValueError(f"the restaurant's {what} is at most {RESTAURANT_LINES_MAX} lines")
+            if any(len(text) > RESTAURANT_LINE_MAX for text in lines):
+                raise ValueError(f"a line of the restaurant's {what} is at most {RESTAURANT_LINE_MAX} characters")
+            cleaned[part] = lines
+        else:
+            if value is None:
+                value = ""
+            if not isinstance(value, str):
+                raise ValueError(f"the restaurant's {what} is text")
+            text = " ".join(value.split())
+            if len(text) > RESTAURANT_LINE_MAX:
+                raise ValueError(f"the restaurant's {what} is at most {RESTAURANT_LINE_MAX} characters")
+            cleaned[part] = text
+    return {**cleaned, "saved": True}

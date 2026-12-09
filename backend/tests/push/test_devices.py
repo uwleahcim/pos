@@ -7,8 +7,9 @@ from collections.abc import Callable, Iterable
 
 import pytest
 
+from pos.devices import DEVICE
+from pos.phones.deskphones import EXTENSION
 from pos.push.devices import PgPushDevices, PushDevice, PushDevices, clean_device
-from pos.settings import DEVICE, EXTENSION
 
 from .. import both
 

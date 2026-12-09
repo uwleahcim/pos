@@ -40,11 +40,13 @@ no sale.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from ..cleaning import new_id
 from ..identity.powers import May, standard
 from ..identity.tokens import Tokens
 from ..money import cents, read
@@ -336,3 +338,69 @@ def void_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+STANDARD_VOID_REASONS = [
+    {"id": "guest-changed-mind", "name": "Guest changed mind"},
+    {"id": "rung-in-wrong", "name": "Rung in wrong"},
+    {"id": "kitchen-error", "name": "Kitchen error"},
+    {"id": "out-of-stock", "name": "Out of stock"},
+]
+VOID_APPROVALS = ("manager", "none")
+"""Who stands behind a void of a sent dish: a manager's PIN on the spot, or nobody beyond the reason."""
+VOID_REASON_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+VOID_REASON_NAME_MAX = 40
+VOID_REASONS_MAX = 12
+"""A screenful of buttons on a phone: the person voiding picks one at a glance."""
+VOID_WORDS = frozenset({"void", "fewer", "changed"})
+"""What a `void_line` said in place of a reason before reasons were asked, and what the void half of an edit
+still says (`changed`): never a reason's id, so the reports can tell them apart."""
+DEFAULT_VOIDS: dict[str, Any] = {"approval": "manager", "reasons": STANDARD_VOID_REASONS}
+"""The `voids` setting to start with."""
+
+
+def clean_voids(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The void rules as the app may set them, checked: `approval` (`manager` or `none`) and `reasons`, a list
+    of `{id, name}` in the order the screen shows them, at least one. A reason without an id is new on the
+    screen and gets one from its name; ids never change after that, since voids in the order log carry
+    them. Raises ValueError on a bad value."""
+    approval = data.get("approval", "manager")
+    if approval not in VOID_APPROVALS:
+        raise ValueError("approval must be manager or none")
+    raw = data.get("reasons") or []
+    if not isinstance(raw, list | tuple) or not all(isinstance(entry, Mapping) for entry in raw):
+        raise ValueError("reasons must be a list of {id, name}")
+    if not raw:
+        raise ValueError("voids need at least one reason to pick from")
+    if len(raw) > VOID_REASONS_MAX:
+        raise ValueError(f"at most {VOID_REASONS_MAX} reasons, so they fit one screen")
+    names: set[str] = set()
+    taken: set[str] = set(VOID_WORDS)
+    for entry in raw:
+        name = str(entry.get("name") or "").strip()
+        if not name:
+            raise ValueError("every reason needs a name")
+        if len(name) > VOID_REASON_NAME_MAX:
+            raise ValueError(f"a reason is at most {VOID_REASON_NAME_MAX} characters")
+        if name.casefold() in names:
+            raise ValueError(f"the reason {name!r} is listed twice")
+        names.add(name.casefold())
+        ident = entry.get("id")
+        if ident not in (None, ""):
+            if not isinstance(ident, str) or not VOID_REASON_ID.match(ident):
+                raise ValueError(f"a reason id is letters, digits, - or _, not {ident!r}")
+            if ident in VOID_WORDS:
+                raise ValueError(f"the reason id {ident!r} is taken")
+            if ident in taken:
+                raise ValueError(f"the reason id {ident!r} is listed twice")
+            taken.add(ident)
+    reasons: list[dict[str, str]] = []
+    for entry in raw:
+        ident = entry.get("id")
+        if ident in (None, ""):
+            ident = new_id(str(entry["name"]), taken, "reason")
+            taken.add(ident)
+        reasons.append({"id": str(ident), "name": str(entry["name"]).strip()})
+    return {"approval": approval, "reasons": reasons}

@@ -20,10 +20,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from ..phones.deskphones import AmiWatcher, AnsweredCalls
+from ..devices import DEVICE
+from ..phones.deskphones import EXTENSION, AmiWatcher, AnsweredCalls, clean_desk_phones
 from ..push.devices import PushDevices, clean_device
 from ..push.relay import PushRelay
-from ..settings import DEVICE, EXTENSION, SettingStore, clean_desk_phones
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.phones import CallsAnswered, CallStanding, PbxExtensions, PbxLink

@@ -21,8 +21,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TextIO
 
-from ..settings import SettingStore, clean_screens, default_settings
-from .screens import Enrolled, EnrolledScreens, ScreenKeys, default_enrolled_screens
+from ..settings import SettingStore, default_settings
+from .screens import Enrolled, EnrolledScreens, ScreenKeys, clean_screens, default_enrolled_screens
 
 USAGE = "usage: screenctl list | revoke <id or name> | rule on|off | encrypted on|off | token"
 

@@ -20,10 +20,11 @@ from pos.phones.deskphones import (
     CallTracker,
     _describe,
     caller_name,
+    clean_desk_phones,
     extension_of,
     extensions,
 )
-from pos.settings import DEFAULTS, SettingStore, clean_desk_phones
+from pos.settings import DEFAULTS, SettingStore
 from tests.orders.test_menu_orders import client
 from tests.phones.fake_ami import FakePBX
 

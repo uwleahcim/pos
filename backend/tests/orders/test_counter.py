@@ -16,10 +16,11 @@ from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
 from pos.messaging import LogMessenger, text_for
 from pos.orders.numbers import OrderNumbers
+from pos.orders.quotes import clean_quotes, clean_rush, rush_now
 from pos.printing.jobs import JobStore
 from pos.printing.service import Printer, PrintService, lead_delay, ticket_for
 from pos.printing.ticket import render
-from pos.settings import SettingStore, clean_quotes, clean_rush, rush_now
+from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts

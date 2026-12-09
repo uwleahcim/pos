@@ -22,9 +22,9 @@ from pydantic import BaseModel, Field
 
 from .. import localtime
 from ..orders.check import check_for
-from ..printing.bill import SAMPLE, bill_for
+from ..printing.bill import SAMPLE, bill_for, clean_bill
 from ..printing.service import Printer, PrintService
-from ..settings import SettingStore, clean_bill
+from ..settings import SettingStore
 from ..sync.oplog import OpStore
 from .answers import gives
 from .answers.printing import BillKept

@@ -11,12 +11,21 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.check_guests import guest_of
 from pos.devices import DevicesSeen
-from pos.guest_display import QUIET_MS, Showing, greeting_name, guest_view, host_view, rules_for, tips_of
+from pos.guest_display import (
+    QUIET_MS,
+    Showing,
+    clean_guest_display,
+    greeting_name,
+    guest_view,
+    host_view,
+    rules_for,
+    tips_of,
+)
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
 from pos.printing.service import PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_guest_display
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 

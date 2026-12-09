@@ -108,7 +108,7 @@ class ShowingSaid(TypedDict):
 
 
 class TipRules(TypedDict):
-    """What a guest display suggests as a tip (`pos.settings.clean_guest_display`)."""
+    """What a guest display suggests as a tip (`pos.guest_display.clean_guest_display`)."""
 
     tips: bool
     tip_percents: list[int]

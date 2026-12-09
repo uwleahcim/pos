@@ -66,4 +66,20 @@ def seat_ops(store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
     ]
 
 
-__all__ = ["has_seats", "says_seat", "seat_ops"]
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+DEFAULT_SEATS: dict[str, Any] = {"enabled": True}
+"""The `seats` setting to start with. On, as before a location could say: turning seats off is for a house that
+rings dishes for the table."""
+
+
+def clean_seats(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The seats setting as the app may set it, checked: `enabled`, whether a table's dishes are rung in on
+    seats. Raises ValueError on a bad value."""
+    enabled = data.get("enabled", DEFAULT_SEATS["enabled"])
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be true or false")
+    return {"enabled": enabled}
+
+
+__all__ = ["DEFAULT_SEATS", "clean_seats", "has_seats", "says_seat", "seat_ops"]

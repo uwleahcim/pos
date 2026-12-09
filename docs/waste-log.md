@@ -117,7 +117,7 @@ is in the day's figures with its reason.
 
 - Rules: `backend/src/pos/waste.py` (`WasteLog.log`, `strike`, `day`, `report`; `Wasted`; `WasteStore` in
   memory and `PgWasteStore`, table `waste_entry`, made by the primary on start). It imports nothing of the
-  orders. The reasons are the setting `waste` in `backend/src/pos/settings.py` (`clean_waste`).
+  orders. The reasons are the setting `waste` (`clean_waste`, in `waste.py` too).
 - Calls: `backend/src/pos/api/waste.py`. `GET /waste?day=` (the day, with `reasons` and `limits`), `POST
   /waste` (`staff_id`, and `variant_id` with `entry_id` for a dish, which the hub names and prices from the
   menu, or `name` for something typed), `POST /waste/{id}/strike` (`staff_id`, or a manager's token), `GET

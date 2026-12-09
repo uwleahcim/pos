@@ -10,9 +10,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.printing.printers import clean_tickets
 from pos.printing.service import Printer, PrintService
 from pos.printing.ticket import DEMO, render
-from pos.settings import SettingStore, clean_tickets
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
 from ..conftest import T0, servers_void

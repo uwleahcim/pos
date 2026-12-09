@@ -16,7 +16,6 @@ from pos.api.app import create_app
 from pos.menu.defs import Entry, Item, Variant, money
 from pos.menu.service import MenuService, load_definitions
 from pos.printing.service import PrintService
-from pos.settings import STANDARD_WASTE_REASONS, WASTE_REASONS_MAX, clean_waste
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
@@ -26,10 +25,13 @@ from pos.waste import (
     NAME_MAX,
     NOTE_MAX,
     QTY_MAX,
+    STANDARD_WASTE_REASONS,
+    WASTE_REASONS_MAX,
     PgWasteStore,
     Refused,
     WasteLog,
     WasteStore,
+    clean_waste,
 )
 
 from . import both

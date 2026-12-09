@@ -24,7 +24,7 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -387,3 +387,45 @@ class WasteLog:
             "max_days": MAX_DAYS,
             "now_ms": self.now_ms(),
         }
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+STANDARD_WASTE_REASONS = ["Dropped", "Burnt", "Made wrong", "Expired", "Spoiled", "Staff meal"]
+WASTE_REASON_MAX = 24
+"""A button on a phone."""
+WASTE_REASONS_MAX = 12
+"""One screenful of buttons: whoever logs the waste picks one at a glance."""
+DEFAULT_WASTE: dict[str, Any] = {"reasons": STANDARD_WASTE_REASONS}
+"""The `waste` setting to start with: why food went into the waste log. A dish given to a guest is not here: that
+is a comp, on the check."""
+
+
+def clean_waste(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The waste log's reasons as the app may set them, checked: `reasons`, a list of short words in the
+    order the buttons show (the standard ones when left out), at least one, since every entry of the log
+    says why. Raises ValueError on a bad value."""
+    raw = data.get("reasons")
+    if raw is None:
+        raw = DEFAULT_WASTE["reasons"]  # left out: the standard ones
+    if not isinstance(raw, list | tuple) or not all(isinstance(entry, str) for entry in raw):
+        raise ValueError("reasons must be a list of words")
+    if not raw:
+        raise ValueError("the waste log needs at least one reason to pick from")
+    if len(raw) > WASTE_REASONS_MAX:
+        raise ValueError(f"at most {WASTE_REASONS_MAX} reasons, so they fit one screen")
+    reasons: list[str] = []
+    seen: set[str] = set()
+    for entry in raw:
+        reason = " ".join(entry.split())
+        if not reason:
+            raise ValueError("every reason needs its words")
+        if len(reason) > WASTE_REASON_MAX:
+            raise ValueError(f"a reason is at most {WASTE_REASON_MAX} characters")
+        if not reason.isprintable():
+            raise ValueError("a reason has a character that cannot be printed")
+        if reason.casefold() in seen:
+            raise ValueError(f"the reason {reason!r} is listed twice")
+        seen.add(reason.casefold())
+        reasons.append(reason)
+    return {"reasons": reasons}

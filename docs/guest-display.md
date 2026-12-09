@@ -260,7 +260,7 @@ The device is still a POS screen.
   worked out on the hub from the check (`subtotal` less `discount_total`, or `total`) and the rules the
   display follows; null with a gratuity charge on the check, nothing to tip on, or the check paid in
   full. Where `of` is under the rules' `small_under`, the rows are the rules' `small_amounts`, each with
-  `percent` null. The setting `guest_display` (`clean_guest_display` in `pos.settings`) holds the
+  `percent` null. The setting `guest_display` (`clean_guest_display` in `pos.guest_display`) holds the
   location's rules (`tips`, `tip_percents`, `tip_base`, `tip_tap`, `no_tip`, `small_under`,
   `small_amounts`) and `devices`, a display's own whole set by its name (casefolded); `rules_for` picks.
   `GET`/`PUT /settings/guest_display` (manager token) reads and writes it (a PUT that names `devices`

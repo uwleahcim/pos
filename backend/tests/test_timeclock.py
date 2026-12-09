@@ -14,9 +14,9 @@ from pos.api.app import create_app
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_time_clock
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.oplog import OpStore
-from pos.timeclock import ClockStore, PgClockStore, Refused, TimeClock, night_cutoff_ms
+from pos.timeclock import ClockStore, PgClockStore, Refused, TimeClock, clean_time_clock, night_cutoff_ms
 
 from . import both
 

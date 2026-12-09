@@ -1502,7 +1502,7 @@ saved distances are further down):
 
 Which service is asked first:
 
-- The setting `drive_lookups` (`pos.settings`, `clean_drive_lookups`): `distance` and `traffic`, each
+- The setting `drive_lookups` (`pos.maps.clean_drive_lookups`): `distance` and `traffic`, each
   `{order, <name>: bool}`. `pos.maps.ORDER` (geocodio, google, mapbox, azure) and `TRAFFIC_ORDER` (google,
   mapbox, azure) are the orders unless set; `ON_UNLESS_SET` names the ones that are on until a manager
   says otherwise (the ones asked before the setting was there). `order_of`, `is_on`, `turned_on(setting,
@@ -1686,7 +1686,7 @@ Runs:
 
 The delivery fee:
 
-- The setting `delivery_fee` (`pos.settings.clean_delivery_fee`, `GET/PUT /settings/delivery_fee`, a
+- The setting `delivery_fee` (`pos.orders.delivery_fee.clean_delivery_fee`, `GET/PUT /settings/delivery_fee`, a
   manager's token to write): `enabled` (false to start), `by` (`miles` | `minutes`), `bands` (each
   `{up_to, fee}`, `up_to` a string such as `"2"`, `"2.5"` or `"0.25"`: miles to a hundredth, whole
   minutes; kept in order of reach, at most 8), `taxed` and `custom` (true to start: a delivery may be

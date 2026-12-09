@@ -12,10 +12,10 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
-from pos.printing.bill import SAMPLE, Bill, BillLine, bill_for, render_bill
+from pos.printing.bill import BILL_LINE_MAX, BILL_LINES_MAX, SAMPLE, Bill, BillLine, bill_for, clean_bill, render_bill
 from pos.printing.escpos import Builder, fit
 from pos.printing.service import Printer, PrintService
-from pos.settings import BILL_LINE_MAX, BILL_LINES_MAX, SettingStore, clean_bill
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 

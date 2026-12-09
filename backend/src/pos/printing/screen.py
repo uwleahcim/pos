@@ -56,7 +56,7 @@ MINUTES = {"warn": 10, "late": 20}
 """After how many minutes a ticket turns amber and then red, until the location says otherwise."""
 PASS = "*pass"
 """What a `done` of the pass names in place of a station: the dish went out to the guest. No station's code
-can be this (`pos.settings.STATION`)."""
+can be this (`pos.printing.printers.STATION`)."""
 
 
 def stations_of(line: Line) -> list[str | None]:
@@ -264,3 +264,31 @@ def kitchen_screen(
         "tickets": open_,
         "recent": made[:RECENT],
     }
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+TIMER_MAX = 24 * 60
+"""The longest a ticket's amber or red can be set to, in minutes: a day, as a table timer's is."""
+DEFAULT_KITCHEN_SCREENS: dict[str, Any] = {"warn": 10, "late": 20}
+"""The `kitchen_screens` setting to start with: the minutes a ticket has been in the kitchen before a station's screen
+turns it amber, and then red."""
+
+
+def clean_kitchen_screens(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The colours of a ticket on a station's screen, checked: the whole minutes it has been in the kitchen
+    when it turns amber (`warn`) and red (`late`); 0 for never. Amber comes before red. One left out keeps
+    the default. Raises ValueError on a bad value."""
+    times = dict(DEFAULT_KITCHEN_SCREENS)
+    for name in ("warn", "late"):
+        if name not in data or data[name] is None:
+            continue
+        value = data[name]
+        if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
+            raise ValueError(f"the {name} time must be a whole number of minutes")
+        if not 0 <= value <= TIMER_MAX:
+            raise ValueError(f"the {name} time is 0 (never) to {TIMER_MAX} minutes")
+        times[name] = int(value)
+    if 0 < times["late"] <= times["warn"]:
+        raise ValueError("red must come after amber")
+    return times

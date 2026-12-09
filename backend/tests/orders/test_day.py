@@ -21,11 +21,11 @@ from pos.menu.service import MenuService, load_definitions
 from pos.orders.day import day_report, order_day
 from pos.printing.day import day_paper
 from pos.printing.service import Printer, PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_time_clock
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
-from pos.timeclock import TimeClock
+from pos.timeclock import TimeClock, clean_time_clock
 
 from ..conftest import own_dishes
 from ..printing.fake_printer import decode

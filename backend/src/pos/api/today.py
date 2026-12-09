@@ -38,9 +38,9 @@ from fastapi import Depends, FastAPI
 from .. import localtime
 from ..orders.day import ZERO
 from ..orders.dishes import dishes_report, food_cost_of
+from ..orders.food_cost import food_cost_aims, food_cost_dishes
 from ..orders.sales import comparison, sales_reports, span_ms
 from ..orders.today import RungMemo, rung_by, same_time
-from ..settings import food_cost_aims, food_cost_dishes
 from .answers import gives
 from .answers.today import Today
 from .auth import holder

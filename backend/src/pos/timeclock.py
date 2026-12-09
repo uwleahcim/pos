@@ -748,3 +748,29 @@ class TimeClock:
             "unended": sum(p["unended"] for p in listed),
             "shifts": [{**s.as_json(now, breaks_paid=breaks_paid), "log": log.get(s.shift_id, [])} for s in shifts],
         }
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+WEEK_STARTS = ("mon", "sun")
+DEFAULT_TIME_CLOCK: dict[str, Any] = {"enabled": False, "breaks_paid": False, "week_starts": "mon"}
+"""The `time_clock` setting to start with. Off until a manager turns it on: a clock changes what every person does
+when they come in. A break is the meal break, off the clock, unless the location pays for breaks. The pay week
+starts on Monday."""
+
+
+def clean_time_clock(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The time clock's setting as the app may set it, checked: whether the location uses the clock
+    (`enabled`), whether a break counts as time worked (`breaks_paid`) and the day the pay week starts on
+    (`week_starts`: `mon` or `sun`). Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for name in ("enabled", "breaks_paid"):
+        value = data.get(name, DEFAULT_TIME_CLOCK[name])
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be true or false")
+        out[name] = value
+    week = str(data.get("week_starts") or DEFAULT_TIME_CLOCK["week_starts"]).strip().lower()
+    if week not in WEEK_STARTS:
+        raise ValueError("week_starts must be mon or sun")
+    out["week_starts"] = week
+    return out

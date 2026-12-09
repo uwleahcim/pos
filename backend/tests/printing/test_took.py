@@ -9,8 +9,8 @@ from datetime import date
 import pytest
 
 from pos.orders.sales import MAX_DAYS, comparison
+from pos.printing.printers import clean_ticket_skips
 from pos.printing.took import Cooked, Kitchen, kitchen_of, kitchen_times
-from pos.settings import clean_ticket_skips
 
 from ..orders.test_day import BEER, DRAGON, DSN, EGGROLL, PUPU, WINGS, Hub, at
 from ..orders.test_dishes import GTC

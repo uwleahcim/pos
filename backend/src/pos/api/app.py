@@ -96,13 +96,14 @@ from ..point_changes import PointChanges, default_point_changes
 from ..printing.held import default_held
 from ..printing.jobs import default_jobs
 from ..printing.log import default_log
+from ..printing.printers import skipped_stations
 from ..printing.service import Printer, PrintService, printers_from_env, printers_from_setting
 from ..push.apns import ApnsSender
 from ..push.devices import PushDevices, default_push_devices
 from ..push.relay import PushRelay
 from ..reservations import Reservations, default_book_store
 from ..roads import roads_from_env
-from ..settings import SettingStore, default_settings, skipped_stations
+from ..settings import SettingStore, default_settings
 from ..shipday.board import ShipdayBoard
 from ..sync.oplog import OpStore
 from ..tax import TaxProfile, load_profile

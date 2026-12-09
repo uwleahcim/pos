@@ -16,8 +16,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field
 
-from ..restaurant import Restaurant, carried_over, restaurant_from
-from ..settings import clean_restaurant
+from ..restaurant import Restaurant, carried_over, clean_restaurant, restaurant_from
 from .answers import gives
 from .answers.settings import RestaurantKept
 from .auth import a_manager

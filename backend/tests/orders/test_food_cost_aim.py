@@ -16,20 +16,19 @@ import pytest
 
 from pos import localtime
 from pos.orders.dishes import NOW, OVER_FROM, OVER_NAMED, _over_from, _Sold, food_cost_of
-from pos.orders.sales import aim_price, over_aim, percent
-from pos.settings import (
+from pos.orders.food_cost import (
     AIM_CATEGORIES_MAX,
     AIM_CATEGORY_CODE_MAX,
     AIM_DISH_CODE_MAX,
     AIM_DISHES_MAX,
     AIM_LEAST,
     AIM_MOST,
-    DEFAULTS,
-    SettingStore,
     clean_food_cost,
     food_cost_aims,
     food_cost_dishes,
 )
+from pos.orders.sales import aim_price, over_aim, percent
+from pos.settings import DEFAULTS, SettingStore
 
 from .test_cost_per_dish import QUART, hub, type_costs
 from .test_day import BEER, DSN, Hub, at, evening

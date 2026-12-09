@@ -18,8 +18,9 @@ from pos.identity.staff import LOCK_AFTER, LOCK_SECONDS, Directory, Locked, Staf
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
-from pos.settings import SettingStore, clean_time_clock
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
+from pos.timeclock import clean_time_clock
 
 HERE, THERE = "10.0.0.5", "10.0.0.6"
 """Two screens of the restaurant, by the address the hub sees."""

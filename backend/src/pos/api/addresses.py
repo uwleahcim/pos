@@ -47,8 +47,8 @@ from ..addresses import (
     said,
     worth_asking,
 )
-from ..maps import ADDRESS_MAX, LookupFailed, same_address
-from ..settings import SettingStore, clean_address_list
+from ..maps import ADDRESS_MAX, LookupFailed, clean_address_list, same_address
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.delivery import AddressesSuggested, AddressListKept, AddressListTried, AddressWhole

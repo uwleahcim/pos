@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import pytest
 
+from pos.identity.sign_in import clean_pin_entry
+from pos.orders.coursed import clean_coursing
+from pos.orders.seated import clean_seats
 from pos.printing.service import Printer, PrintService
-from pos.settings import DEFAULTS, PgSettingStore, SettingStore, clean_coursing, clean_pin_entry, clean_seats
+from pos.settings import DEFAULTS, PgSettingStore, SettingStore
 
 from . import both
 from .orders.test_menu_orders import GTC_QUART, client, payload

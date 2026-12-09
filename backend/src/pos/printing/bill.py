@@ -34,6 +34,7 @@ from ..money import read
 from ..orders.bags import bag_names, bag_words
 from ..restaurant import Restaurant
 from ..sync.oplog import in_words, is_delivery, is_tab, is_to_go, table_in_words, whole_number
+from .printers import PRINTER_ID
 from .ticket import builder
 
 ZERO = Decimal(0)
@@ -365,3 +366,48 @@ SAMPLE = Bill(
     server="Amy",
 )
 """What the bill settings' sample prints, under the texts being tried: every kind of row a real bill can have."""
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+BILL_LINES_MAX = 8
+"""The most lines the top or the foot of a bill may have: a name, an address, a phone, hours, a thank-you."""
+BILL_LINE_MAX = 64
+"""The longest such line; one longer than the paper is wide goes on over the next."""
+DEFAULT_BILL: dict[str, Any] = {"printer": None, "header": [], "footer": ["Thank you!"]}
+"""The `bill` setting to start with."""
+
+
+def _bill_lines(value: Any, what: str) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list | tuple) or not all(isinstance(text, str) for text in value):
+        raise ValueError(f"the {what} of the bill is a list of lines")
+    # a line is one line: whatever a paste brought along (tabs, line ends) becomes a space
+    lines = [" ".join(text.split()) for text in value]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    if len(lines) > BILL_LINES_MAX:
+        raise ValueError(f"the {what} of the bill is at most {BILL_LINES_MAX} lines")
+    for text in lines:
+        if len(text) > BILL_LINE_MAX:
+            raise ValueError(f"a line at the {what} of the bill is at most {BILL_LINE_MAX} characters")
+    return lines
+
+
+def clean_bill(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The guest's bill as the app may set it, checked: `printer`, the id of the printer bills print at (null
+    or empty for the location's usual one), and `header` and `footer`, each a list of lines (an empty line
+    between two others is a gap; the ones at either end are dropped). Raises ValueError on a bad value."""
+    printer = data.get("printer")
+    if printer in ("", None):
+        printer = None
+    elif not isinstance(printer, str) or not PRINTER_ID.match(printer):
+        raise ValueError(f"the bill's printer is a printer's id, not {printer!r}")
+    return {
+        "printer": printer,
+        "header": _bill_lines(data.get("header"), "top"),
+        "footer": _bill_lines(data.get("footer"), "foot"),
+    }

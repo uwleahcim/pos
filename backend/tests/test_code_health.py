@@ -46,7 +46,6 @@ LONG = {
     "apps/pos_app/lib/screens/order_details.dart": 1718,
     "backend/src/pos/menu/engine.py": 1666,
     "apps/pos_app/lib/screens/texts_screen.dart": 1619,
-    "backend/src/pos/settings.py": 1591,
     "apps/pos_app/lib/screens/deliveries_screen.dart": 1562,
     "apps/pos_app/lib/screens/printers_screen.dart": 1515,
 }

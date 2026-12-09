@@ -11,9 +11,10 @@ from fastapi.testclient import TestClient
 from pos import localtime
 from pos.api.app import create_app
 from pos.printing.pack import PackSheet, render_pack
+from pos.printing.printers import clean_ticket_skips
 from pos.printing.service import Printer, PrintService
 from pos.printing.ticket import Money, TicketLine
-from pos.settings import SettingStore, clean_ticket_skips
+from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 

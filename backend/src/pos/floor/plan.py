@@ -15,6 +15,7 @@ log's own stamps, so every screen draws the same timer ring around the table wha
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -377,3 +378,50 @@ def table_status(
     for checks in out.values():
         checks.sort(key=lambda c: c["opened_ms"] or 0)
     return out
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+TIMER_MAX = 24 * 60
+"""The longest a table timer can be set to, in minutes."""
+DEFAULT_TABLE_TIMERS: dict[str, Any] = {
+    "enabled": True,
+    "stages": {
+        "sat": {"warn": 5, "late": 10},
+        "unsent": {"warn": 5, "late": 10},
+        "held": {"warn": 15, "late": 25},
+        "fired": {"warn": 25, "late": 0},
+    },
+}
+"""The `table_timers` setting to start with, in minutes. Seated with no order, or dishes not sent: five to notice, ten
+is a guest left waiting. A held course: the one before it has had a quarter of an hour. Everything sent: a nudge to
+look in on the table, never overdue, since the hub does not hear when food reaches it."""
+
+
+def clean_table_timers(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The table timers as the app may set them, checked: `enabled`, and `stages`, for each of `sat`, `unsent`,
+    `held` and `fired` the whole minutes after which the ring warns (`warn`) and is overdue (`late`); 0 turns
+    that one off, and with both off the stage is not timed. A warning comes before overdue. A stage left out
+    keeps the default. Raises ValueError on a bad value."""
+    enabled = data.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be true or false")
+    raw = data.get("stages") or {}
+    if not isinstance(raw, Mapping):
+        raise ValueError("stages must map a stage to its warn and late minutes")
+    stages = copy.deepcopy(DEFAULT_TABLE_TIMERS["stages"])
+    for stage, times in raw.items():
+        if stage not in STAGES:
+            raise ValueError(f"unknown stage {stage!r}; one of {', '.join(STAGES)}")
+        if not isinstance(times, Mapping):
+            raise ValueError(f"the times for {stage} are its warn and late minutes")
+        for name in ("warn", "late"):
+            value = times.get(name, 0)
+            if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
+                raise ValueError(f"the {name} time for {stage} must be a whole number of minutes")
+            if not 0 <= value <= TIMER_MAX:
+                raise ValueError(f"the {name} time for {stage} is 0 (never) to {TIMER_MAX} minutes")
+            stages[stage][name] = int(value)
+        if 0 < stages[stage]["late"] <= stages[stage]["warn"]:
+            raise ValueError(f"the late time for {stage} must come after its warning")
+    return {"enabled": enabled, "stages": stages}
