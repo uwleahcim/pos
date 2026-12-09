@@ -107,7 +107,7 @@ did. Only an app on a hub older than the details still shows the box "Top of the
   uses for every line). `image_line` now wraps a drawn line that is wider than the paper instead of
   cutting it off at the edge (`fit`), which also holds for kitchen tickets on a Star; `_split` no longer
   cuts at a line's own indent.
-- The setting `bill` (`pos/settings.py`, `clean_bill`): `{printer, header, footer}`. `header` is the top
+- The setting `bill` (`clean_bill` in `pos/printing/bill.py`): `{printer, header, footer}`. `header` is the top
   of the bill as it was typed before the restaurant's details had a page: it prints only until those are
   saved once (`pos.api.restaurant.restaurant_of`).
   `GET /settings/bill` adds `printers` (`{id, name}`), `prints_at` and `usual`; `PUT /settings/bill`

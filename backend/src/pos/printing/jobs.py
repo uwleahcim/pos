@@ -380,10 +380,6 @@ class JobStore:
             pass  # printed and reported by a relay meanwhile, and forgotten since: it printed
         return "printed"
 
-    def deliver_direct(self, job: PrintJob, *, send: Callable[[str, bytes], None] = send_raw, by: str = "hub") -> bool:
-        """`write`, for whoever only asks whether it printed here and now."""
-        return self.write(job, send=send, by=by) == "printed"
-
     def missed(self, jobs: Iterable[PrintJob], printer: str, error: str) -> None:
         """The printer at `printer` failed the paper ahead of these, with `error`: a failed try for each of
         them too, as it would have been had the hub gone on and written them. A job that no longer waits
@@ -1110,7 +1106,8 @@ class Lines:
     def sweep(self) -> int:
         """One go at every paper that may print now, on the caller's thread: each printer's line in turn,
         in the order their oldest papers were queued. A paper that moves on to a fallback in this sweep is
-        that printer's in the next. Gives how many printed."""
+        that printer's in the next. Gives how many printed. Called by `PrintService.retry_pending` alone,
+        which is for the tests: a hub's lines hand their papers over on threads of their own (`_work`)."""
         lines: dict[str, list[PrintJob]] = {}
         for job in self.store.pending():
             lines.setdefault(job.printer, []).append(job)

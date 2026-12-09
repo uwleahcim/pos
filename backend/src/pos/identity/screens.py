@@ -68,7 +68,7 @@ a screen that is off for the weekend, or for a week's holiday, comes back with a
 TERMINAL_TTL = 10 * 60
 """How long the terminal's key holds: long enough for one `hubctl` command."""
 NAME = re.compile(r"^[A-Za-z0-9]{1,40}$")
-"""A screen's name: the device name the app sends everywhere else (`pos.settings.DEVICE`)."""
+"""A screen's name: the device name the app sends everywhere else (`pos.devices.DEVICE`)."""
 TERMINAL = "terminal"
 """The id of the terminal's key, which is no screen's."""
 
@@ -378,3 +378,23 @@ def default_enrolled_screens() -> EnrolledScreens:
     """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise."""
     dsn = os.environ.get("DATABASE_URL")
     return PgEnrolledScreens(dsn) if dsn else EnrolledScreens()
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+DEFAULT_SCREENS: dict[str, Any] = {"enrolled_only": False, "encrypted_only": False}
+"""The `screens` setting to start with. Off until every screen is enrolled: a hub that turns it on turns away every
+screen without a key of its own (docs/screens.md). A revoked key is turned away either way."""
+
+
+def clean_screens(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The screens' rules as the app may set them, checked: `enrolled_only`, whether a call from a screen
+    without a key of its own is turned away (`pos.api.screens`), and `encrypted_only`, whether a screen's
+    call in plain http is (docs/tls.md). Either left out is off. Raises ValueError on a bad value."""
+    cleaned: dict[str, Any] = {}
+    for name in ("enrolled_only", "encrypted_only"):
+        value = data.get(name, DEFAULT_SCREENS[name])
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be true or false")
+        cleaned[name] = value
+    return cleaned

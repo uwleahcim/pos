@@ -20,7 +20,9 @@ from pos.printing.day import DayPaper
 from pos.printing.labels import BagLabels
 from pos.printing.pack import PackSheet
 from pos.printing.prep import PrepPaper, prep_paper
-from pos.printing.service import Printer, PrintService, taken_offline, ticket_for
+from pos.printing.printers import Printer
+from pos.printing.reading import taken_offline, ticket_for
+from pos.printing.service import PrintService
 from pos.printing.ticket import Ticket
 from pos.sync.oplog import OpStore, replay
 

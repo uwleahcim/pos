@@ -29,9 +29,10 @@ from pydantic import BaseModel, Field
 from ..menu.service import MenuService
 from ..printing import discover
 from ..printing.jobs import PrintJob
-from ..printing.service import PrintService, printers_from_env, printers_from_setting
+from ..printing.printers import clean_printers, clean_ticket_skips, clean_tickets, printers_from_setting
+from ..printing.service import PrintService, printers_from_env
 from ..printing.ticket import DEMO
-from ..settings import SettingStore, clean_printers, clean_ticket_skips, clean_tickets
+from ..settings import SettingStore
 from .answers import gives
 from .answers.printing import PrintersKept, TicketsKept, TicketSkipsKept
 from .answers.prints import (

@@ -34,6 +34,7 @@ from collections.abc import Callable, Mapping
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from .money import read
 from .printing.bill import Bill
 from .sync.hlc import HLC
 from .sync.oplog import Charge, Op, OrderState, in_words, is_tab
@@ -161,13 +162,6 @@ def host_view(name: Any, *, back: bool = False) -> dict[str, Any] | None:
     return {"name": called, "back": bool(back)} if called or back else None
 
 
-def _money(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value or "0"))
-    except InvalidOperation:
-        return Decimal(0)
-
-
 def rules_for(setting: Mapping[str, Any], device: str | None) -> Mapping[str, Any]:
     """The tip rules a display follows: its own where the location gave it some (`devices`, by the display's
     name whatever the case), the location's otherwise, and for a display that does not say its name."""
@@ -187,17 +181,17 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
     that a "No tip" button goes with them."""
     if not rules.get("tips"):
         return None
-    if any(charge.get("gratuity") and _money(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
+    if any(charge.get("gratuity") and read(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
         return None
     base = str(rules.get("tip_base") or "before_tax")
     if base == "after_tax":
-        of = _money(check.get("total"))
+        of = read(check.get("total"))
     else:
-        base, of = "before_tax", _money(check.get("subtotal")) - _money(check.get("discount_total"))
+        base, of = "before_tax", read(check.get("subtotal")) - read(check.get("discount_total"))
     if of <= 0:
         return None
-    dollars = [_money(amount) for amount in rules.get("small_amounts") or ()]
-    if of < _money(rules.get("small_under")) and dollars:
+    dollars = [read(amount) for amount in rules.get("small_amounts") or ()]
+    if of < read(rules.get("small_under")) and dollars:
         rows = [
             {"percent": None, "amount": f"{amount.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}"} for amount in dollars
         ]
@@ -239,7 +233,7 @@ def offered(tips: Mapping[str, Any] | None, *, percent: int | None = None, amoun
         plain = str(row["amount"]).replace(",", "")
         if percent is not None and row["percent"] == percent:
             return plain
-        if percent is None and amount is not None and row["percent"] is None and _money(plain) == _money(amount):
+        if percent is None and amount is not None and row["percent"] is None and read(plain) == read(amount):
             return plain
     return None
 
@@ -330,3 +324,110 @@ def guest_view(
         "tips": dict(tips) if tips is not None and not paid_in_full else None,
         "tip": dict(tip) if tip is not None and not paid_in_full else None,
     }
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+TIP_BASES = ("before_tax", "after_tax")
+"""What a suggested tip is a percentage of: the food and drink less discounts, or the check's total."""
+TIP_PERCENTS_MAX = 6
+"""The most tips a guest display suggests: six are two rows of three on a phone."""
+TIP_PERCENT_MOST = 100
+TIP_AMOUNT_MOST = Decimal(1000)
+"""The most a suggested tip in dollars, and a "small check", may be."""
+TIP_DISPLAYS_MAX = 50
+"""The most guest displays that keep tip rules of their own."""
+TIP_RULES = ("tips", "tip_percents", "tip_base", "tip_tap", "no_tip", "small_under", "small_amounts")
+"""What the tip rules are made of, for the location and for each display with its own."""
+DEFAULT_GUEST_DISPLAY: dict[str, Any] = {
+    "tips": False,
+    "tip_percents": [18, 20, 25],
+    "tip_base": "before_tax",
+    "tip_tap": False,
+    "no_tip": False,
+    "small_under": "10.00",
+    "small_amounts": ["1.00", "2.00", "3.00"],
+    "devices": {},
+}
+"""The `guest_display` setting to start with. What a guest display shows besides the order: tip suggestions, off
+until a manager turns them on; a display with rules of its own (`devices`, by its name) follows those instead."""
+
+
+def _tip_money(value: Any, what: str, *, least: Decimal) -> str:
+    """An amount of money as the rules keep it ("10.00"), from a number or its text. ValueError otherwise."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str | Decimal):
+        raise ValueError(f"{what} is an amount of money")
+    try:
+        amount = Decimal(str(value).strip().replace(",", "").removeprefix("$") or "0")
+    except InvalidOperation as err:
+        raise ValueError(f"{what} is an amount of money") from err
+    if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
+        raise ValueError(f"{what} is dollars and cents")
+    if not least <= amount <= TIP_AMOUNT_MOST:
+        raise ValueError(f"{what} is {least:,.2f} to {TIP_AMOUNT_MOST:,.2f}")
+    return f"{amount:.2f}"
+
+
+def _clean_tip_rules(data: Mapping[str, Any]) -> dict[str, Any]:
+    """One set of tip rules, checked (see `clean_guest_display`); what is left out is as the hub starts."""
+    start = DEFAULT_GUEST_DISPLAY
+    switches = {}
+    for name in ("tips", "tip_tap", "no_tip"):
+        switches[name] = data.get(name, start[name])
+        if not isinstance(switches[name], bool):
+            raise ValueError(f"{name} must be true or false")
+    percents = data.get("tip_percents", start["tip_percents"])
+    if not isinstance(percents, list | tuple) or not 1 <= len(percents) <= TIP_PERCENTS_MAX:
+        raise ValueError(f"one to {TIP_PERCENTS_MAX} percentages to suggest")
+    for percent in percents:
+        if isinstance(percent, bool) or not isinstance(percent, int | float) or percent != int(percent):
+            raise ValueError("a percentage to suggest is a whole number")
+        if not 1 <= percent <= TIP_PERCENT_MOST:
+            raise ValueError(f"a percentage to suggest is 1 to {TIP_PERCENT_MOST}")
+    if len({int(percent) for percent in percents}) != len(percents):
+        raise ValueError("the percentages to suggest must differ")
+    base = data.get("tip_base", start["tip_base"])
+    if base not in TIP_BASES:
+        raise ValueError(f"tip_base is one of {', '.join(TIP_BASES)}")
+    under = _tip_money(data.get("small_under", start["small_under"]), "a small check", least=Decimal(0))
+    amounts = data.get("small_amounts", start["small_amounts"])
+    if not isinstance(amounts, list | tuple) or not 1 <= len(amounts) <= TIP_PERCENTS_MAX:
+        raise ValueError(f"one to {TIP_PERCENTS_MAX} amounts to suggest on a small check")
+    dollars = sorted({Decimal(_tip_money(amount, "an amount to suggest", least=Decimal("0.01"))) for amount in amounts})
+    if len(dollars) != len(amounts):
+        raise ValueError("the amounts to suggest must differ")
+    return {
+        "tips": switches["tips"],
+        "tip_percents": sorted(int(percent) for percent in percents),
+        "tip_base": base,
+        "tip_tap": switches["tip_tap"],
+        "no_tip": switches["no_tip"],
+        "small_under": under,
+        "small_amounts": [f"{amount:.2f}" for amount in dollars],
+    }
+
+
+def clean_guest_display(data: Mapping[str, Any]) -> dict[str, Any]:
+    """What the guest displays show besides the order, checked. The tip rules: `tips` (suggest a tip),
+    `tip_percents` (one to six whole percentages from 1 to 100, no two alike; kept lowest first), `tip_base`
+    (one of `TIP_BASES`), `tip_tap` (the guest taps a suggestion and the tip goes on the check), `no_tip` (a
+    "No tip" button beside them), `small_under` (a check whose tip base is under this is a small one; "0.00"
+    for never) and `small_amounts` (one to six dollar amounts a small check suggests instead of percentages).
+    `devices` gives a display rules of its own, by its name whatever the case: the same seven, whole; a
+    display not named there follows the location's. One left out keeps the default. Raises ValueError on a
+    bad value."""
+    cleaned = _clean_tip_rules(data)
+    devices = data.get("devices", {})
+    if not isinstance(devices, Mapping) or len(devices) > TIP_DISPLAYS_MAX:
+        raise ValueError(f"devices are up to {TIP_DISPLAYS_MAX} displays by name")
+    own: dict[str, Any] = {}
+    for name, rules in devices.items():
+        device = str(name).strip().casefold()
+        if not device or len(device) > 120 or not isinstance(rules, Mapping):
+            raise ValueError("a display's own rules go by its name")
+        try:
+            own[device] = _clean_tip_rules(rules)
+        except ValueError as err:
+            raise ValueError(f"{name}: {err}") from err
+    cleaned["devices"] = dict(sorted(own.items()))
+    return cleaned

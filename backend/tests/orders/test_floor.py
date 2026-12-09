@@ -7,9 +7,11 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.floor import FloorPlan, load_floor
-from pos.printing.service import Printer, PrintService, ticket_for_fire
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 
+from ..printing.one_fire import ticket_for_fire
 from .test_menu_orders import GTC_QUART, client, payload
 
 

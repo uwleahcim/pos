@@ -16,9 +16,10 @@ from pos import localtime
 from pos.api.app import create_app
 from pos.printing.held import Held, HeldTickets, Part, PgHeldTickets
 from pos.printing.jobs import PrintJob
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer, clean_ticket_skips
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO, render
-from pos.settings import SettingStore, clean_ticket_skips
+from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 

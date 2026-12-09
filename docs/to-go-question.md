@@ -88,7 +88,7 @@ order's answer is changed, until it is taken out.
   is "nothing"; no field is "not asked". `backend/src/pos/orders/bag.py`: `bag_of`, `bag_lines`, and
   `bag_ops`, which `append_ops` runs on every batch: it tidies the answer (ids `[A-Za-z0-9_-]{1,32}`, each
   once, 8 at most, names 24, qty 1 to 99) and answers a bad one in `refused` with `invalid_bag`.
-- The setting: `bag` in `backend/src/pos/settings.py` (`clean_bag`): `{enabled, question, choices: [{id,
+- The setting: `bag` (`clean_bag` in `backend/src/pos/orders/bag.py`): `{enabled, question, choices: [{id,
   name}]}`. `GET /settings/bag` (no token) and `PUT /settings/bag` (manager token; a new choice sends no id
   and the hub makes one from its name; 422 `bad_value` with the reason).
 - Printing: `PrintService.bag`, `bag_slip` and `_keep_current` in `backend/src/pos/printing/service.py`;

@@ -19,12 +19,14 @@ from pos.api.app import create_app
 from pos.menu.defs import Definitions
 from pos.menu.service import MenuService, load_definitions
 from pos.orders.day import day_report, order_day
-from pos.printing.service import Printer, PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_time_clock
+from pos.printing.day import day_paper
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
-from pos.timeclock import TimeClock
+from pos.timeclock import TimeClock, clean_time_clock
 
 from ..conftest import own_dishes
 from ..printing.fake_printer import decode
@@ -639,3 +641,15 @@ def test_the_report_is_the_same_from_postgres():
         assert h.report()["sales"]["gross"] == "50.85"
     finally:
         h.store.close()
+
+
+@pytest.mark.parametrize("no_amount", ["NaN", "Infinity"])
+def test_the_days_paper_reads_an_amount_as_the_report_does(no_amount):
+    """One reader for amounts (`pos.money.read`): a figure that is no amount is nothing on the paper, where
+    the paper's own parser took it for a number and printed the word."""
+    report = evening().report()
+    odd = {**report, "sales": {**report["sales"], "discounts": no_amount, "gratuity": no_amount}}
+    rows = [row for block in day_paper(odd).blocks for row in block.rows]
+    assert ("Dishes sold", "58.60") in rows
+    assert not [row for row in rows if row[0] in ("Comps and discounts", "Gratuity")]
+    assert not [row for row in rows if "NaN" in row[1] or "Infinity" in row[1]]

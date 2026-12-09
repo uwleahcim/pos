@@ -14,7 +14,7 @@ import logging
 
 import pytest
 
-from pos.api.guests import with_dues
+from pos.api.seated import with_dues
 
 from .test_bonus_on_order import NOBODYS
 from .test_check_guests import NOVAK, check

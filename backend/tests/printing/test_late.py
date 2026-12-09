@@ -9,7 +9,9 @@ from fastapi.testclient import TestClient
 
 from pos import localtime
 from pos.api.app import create_app
-from pos.printing.service import LATE_AFTER_MS, Printer, PrintService, taken_offline
+from pos.printing.printers import Printer
+from pos.printing.reading import LATE_AFTER_MS, taken_offline
+from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 
 from ..conftest import T0, own_dishes, seed

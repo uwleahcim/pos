@@ -59,6 +59,7 @@ from typing import Any, Protocol
 import httpx
 
 from . import localtime
+from .cleaning import whole
 
 log = logging.getLogger("pos.maps")
 
@@ -455,7 +456,7 @@ def _destination(data: Any) -> Mapping[str, Any] | None:
     return data if "distance_miles" in data else None
 
 
-def _plain(address: str) -> str:
+def plain_address(address: str) -> str:
     """An address as two spellings of it compare: the case and the spaces aside."""
     return " ".join(address.split()).casefold()
 
@@ -464,14 +465,14 @@ def origin_mark(origin: str) -> str:
     """A short mark of the address deliveries start from, kept beside a distance measured from it. A
     distance measured from another address has another mark, and is not used again. It says nothing of the
     address itself."""
-    return hashlib.sha256(_plain(origin).encode()).hexdigest()[:8]
+    return hashlib.sha256(plain_address(origin).encode()).hexdigest()[:8]
 
 
 def same_address(one: object, other: object) -> bool:
     """Whether two spellings are one address: the case and the spaces aside, and nothing else. "12 Elm St"
     and "12 Elm Street" are two, and the second is looked up."""
-    first = _plain(str(one or ""))
-    return bool(first) and first == _plain(str(other or ""))
+    first = plain_address(str(one or ""))
+    return bool(first) and first == plain_address(str(other or ""))
 
 
 def _google_minutes(took: Any) -> int | None:
@@ -769,7 +770,7 @@ class Lookups:
         for an hour. Nobody at a form waits for it: until it is known, such a service finds the restaurant
         itself, each time, and keeps nothing. None also where the hub has no Geocodio."""
         now = self._clock()
-        mark = _plain(origin)
+        mark = plain_address(origin)
         with self._lock:
             held = self._stands
             if held is not None and held[0] == mark:
@@ -838,7 +839,7 @@ class Lookups:
         )
         if not services:
             raise LookupFailed("unreachable")
-        key = (_plain(origin), _plain(destination))
+        key = (plain_address(origin), plain_address(destination))
         now = self._clock()
         if via is None:
             with self._lock:
@@ -1152,9 +1153,131 @@ def lookups_from_env(
     )
 
 
+# --- its settings, as a manager may set them ----------------------------------------------------------------------
+
+LIVE_BEFORE_MAX = 240
+DEFAULT_LIVE_DRIVE: dict[str, Any] = {"enabled": False, "before": 25}
+"""The `live_drive` setting to start with. Off: asking a map service about every delivery costs money, and how long
+the kitchen needs is the owner's to say."""
+DEFAULT_DRIVE_LOOKUPS: dict[str, Any] = {
+    "distance": {
+        "order": ["geocodio", "google", "mapbox", "azure"],
+        "geocodio": True,
+        "google": True,
+        "mapbox": False,
+        "azure": False,
+    },
+    "traffic": {"order": ["google", "mapbox", "azure"], "google": True, "mapbox": False, "azure": False},
+}
+"""The `drive_lookups` setting to start with. Who is asked how far a delivery goes, and the drive right now, in the
+order they are asked. Geocodio and Google as before a location could say. Mapbox and Azure Maps off: turning one on
+sends a delivery's address to it, and that is the owner's to decide."""
+DEFAULT_ADDRESS_LIST: dict[str, Any] = {
+    "google": False,
+    "mapbox": False,
+    "azure": False,
+    "near_miles": 4.0,
+    "order": ["google", "mapbox", "azure"],
+}
+"""The `address_list` setting to start with. Off: it sends what is typed in an address box to Google, and that is
+the owner's to decide. Four miles: as far as the restaurant this was built for usually delivers (the owner,
+2026-11-25)."""
+
+
+def clean_live_drive(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Live traffic for deliveries as the app may set it, checked: `enabled`, and `before`, the whole minutes
+    for the cooking and getting an order out of the door (0 to four hours). Raises ValueError on a bad
+    value."""
+    enabled = data.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled is true or false")
+    return {
+        "enabled": enabled,
+        "before": whole(data.get("before", 25), "the minutes before the drive", LIVE_BEFORE_MAX),
+    }
+
+
+NEAR_MILES_LEAST = 0.25
+NEAR_MILES_MOST = 30.0
+"""How near and how far "nearby" may be set for the list of addresses: Google takes no circle wider than
+50 km."""
+
+
+def clean_drive_lookups(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Who is asked how far a delivery goes (`distance`) and the drive right now (`traffic`), as the app may
+    set it, checked: under each, every service of that kind by name, whether it is asked (as it is unless
+    set, where it is left out), and `order`, their names in the order they are asked, each once (one that is
+    left out comes after the ones named). A purpose that is left out is as it is unless set. Raises
+    ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for purpose, unless_set in DEFAULT_DRIVE_LOOKUPS.items():
+        told = data.get(purpose)
+        told = unless_set if told is None else told
+        if not isinstance(told, Mapping):
+            raise ValueError(f"{purpose} is its services and their order")
+        names = list(unless_set["order"])
+        cleaned: dict[str, Any] = {}
+        for name in names:
+            on = told.get(name, unless_set[name])
+            if not isinstance(on, bool):
+                raise ValueError(f"{name} is true or false")
+            cleaned[name] = on
+        order = told.get("order")
+        order = names if order is None else order
+        if not isinstance(order, list | tuple) or not all(isinstance(name, str) for name in order):
+            raise ValueError("order is a list of the services' names")
+        if any(name not in names for name in order):
+            raise ValueError("order names a service there is none of")
+        if len(set(order)) != len(order):
+            raise ValueError("order names each service once")
+        cleaned["order"] = [*order, *(name for name in names if name not in order)]
+        out[purpose] = cleaned
+    return out
+
+
+def clean_address_list(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The list of addresses as the app may set it, checked: `google`, `mapbox` and `azure`, whether each map
+    service is asked as well as the restaurant's own deliveries (false for one that is left out);
+    `near_miles`, how far around the restaurant addresses come first, from a quarter of a mile to thirty, to
+    a hundredth (four where it is left out); and `order`, the services' names in the order they are asked, each once
+    (one that is left out comes after the ones named, and the usual order stands where it is left out
+    altogether). Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    names = [name for name, unless_set in DEFAULT_ADDRESS_LIST.items() if isinstance(unless_set, bool)]
+    for name in names:
+        on = data.get(name, False)
+        if not isinstance(on, bool):
+            raise ValueError(f"{name} is true or false")
+        out[name] = on
+    order = data.get("order")
+    order = list(names) if order is None else order
+    if not isinstance(order, list | tuple) or not all(isinstance(name, str) for name in order):
+        raise ValueError("order is a list of the services' names")
+    if any(name not in names for name in order):
+        raise ValueError("order names a service there is none of")
+    if len(set(order)) != len(order):
+        raise ValueError("order names each service once")
+    near = data.get("near_miles")
+    near = DEFAULT_ADDRESS_LIST["near_miles"] if near is None else near
+    if isinstance(near, bool) or not isinstance(near, int | float) or near != near:
+        raise ValueError("near_miles is a number of miles")
+    near = round(float(near), 2)  # a quarter of a mile is a distance a slider stops at
+    if not NEAR_MILES_LEAST <= near <= NEAR_MILES_MOST:
+        raise ValueError(f"nearby is from {NEAR_MILES_LEAST:g} to {NEAR_MILES_MOST:g} miles")
+    out["near_miles"] = near
+    out["order"] = [*order, *(name for name in names if name not in order)]
+    return out
+
+
 __all__ = [
     "ADDRESS_MAX",
     "ASKING_MOST",
+    "DEFAULT_ADDRESS_LIST",
+    "DEFAULT_DRIVE_LOOKUPS",
+    "DEFAULT_LIVE_DRIVE",
+    "LIVE_BEFORE_MAX",
+    "NEAR_MILES_LEAST",
+    "NEAR_MILES_MOST",
     "ORDER",
     "PURPOSES",
     "TITLE",
@@ -1168,6 +1291,9 @@ __all__ = [
     "Lookups",
     "Maps",
     "Trip",
+    "clean_address_list",
+    "clean_drive_lookups",
+    "clean_live_drive",
     "credit_of",
     "fallback_from_env",
     "is_on",
@@ -1175,10 +1301,10 @@ __all__ = [
     "lookups_from_env",
     "maps_from_env",
     "may_keep",
+    "miles_text",
     "order_of",
     "origin_mark",
     "same_address",
-    "miles_text",
     "trip_of",
     "turned_on",
 ]

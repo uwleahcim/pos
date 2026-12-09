@@ -303,7 +303,7 @@ def ops_for(
         "channel": "online",
         "stage": "ready" if made_already else "new",
         "customer_name": _name_of(order),
-        "phone": _line(order.get("client_phone"), 40),
+        "phone": short_line(order.get("client_phone"), 40),
         "email": _email_of(order),
         **_times(order, minutes or {}, delivery=delivery, now_ms=now_ms),
         **(_delivery(order, fee) if delivery else {}),
@@ -317,7 +317,7 @@ def ops_for(
 
     # the dishes, each with what came off it by a promotion
     matcher = _Matcher(menu)
-    promotions = {str(row.get("id")): _line(row.get("name"), NAME_MAX) for row in rows if _kind(row) in PROMOTIONS}
+    promotions = {str(row.get("id")): short_line(row.get("name"), NAME_MAX) for row in rows if _kind(row) in PROMOTIONS}
     as_written: list[str] = []
     cart_off = ZERO
     for n, row in enumerate(dishes, start=1):
@@ -334,7 +334,7 @@ def ops_for(
         data: dict[str, Any] = {"line_id": line_id, "item": priced["name"], "qty": qty, "priced": priced, "by": BY}
         if request is not None:
             data["request"] = request
-        if said := _line(row.get("instructions"), NOTE_MAX):
+        if said := short_line(row.get("instructions"), NOTE_MAX):
             data["note"] = said
         write(f"line-{n}", "add_line", data)
         off = min(abs(_money(row.get("item_discount")) or ZERO), unit * qty)
@@ -358,7 +358,8 @@ def ops_for(
     cart_off += sum((abs(_money(r.get("total_item_price")) or ZERO) for r in rows if _kind(r) == "cash_discount"), ZERO)
     if cart_off > ZERO:
         named = [name for name in dict.fromkeys(promotions.values()) if name]
-        named += [f"coupon {_line(code, 40)}" for code in order.get("coupons") or () if isinstance(code, str | int)]
+        coupons = [code for code in order.get("coupons") or () if isinstance(code, str | int)]
+        named += [f"coupon {short_line(code, 40)}" for code in coupons]
         write(
             "off",
             "discount",
@@ -385,7 +386,7 @@ def ops_for(
         amount = _charged(row)
         if amount > ZERO:
             listed = "service_fee_total" if _kind(row) == "service_fee_total" else "fees_discounts_subtotal"
-            name = _line(row.get("name"), NAME_MAX).replace("_", " ").capitalize() or "Service fee"
+            name = short_line(row.get("name"), NAME_MAX).replace("_", " ").capitalize() or "Service fee"
             taxed = _taxed(order, listed, default=True)
             write(
                 f"service-{n}", "charge", _charge(order_id, f"service-{n}", "online_service_fee", name, amount, taxed)
@@ -459,7 +460,7 @@ def _ways_paid(order: Mapping[str, Any]) -> set[str]:
 
 
 def _name_of(order: Mapping[str, Any]) -> str:
-    first, last = _line(order.get("client_first_name"), 40), _line(order.get("client_last_name"), 40)
+    first, last = short_line(order.get("client_first_name"), 40), short_line(order.get("client_last_name"), 40)
     return f"{first} {last}".strip() or "Online order"
 
 
@@ -475,7 +476,7 @@ def _about(order: Mapping[str, Any], ext_id: str, kind: str, total: Decimal | No
     """What the order keeps of where it came from: GloriaFood's number for it, how the customer chose to pay
     and what they were charged. With these a check can be set beside GloriaFood's own list."""
     about: dict[str, Any] = {"source": NAME, "id": ext_id, "type": kind}
-    payment = _line(order.get("payment"), 24).upper()
+    payment = short_line(order.get("payment"), 24).upper()
     if payment:
         about["payment"] = payment
     if total is not None:
@@ -487,16 +488,16 @@ def _origin(origin: Mapping[str, Any]) -> dict[str, Any]:
     """Which of the restaurant's accounts an order came from, as the order keeps it: nothing that was not
     said, so an order of a restaurant with one unnamed account reads as it always did."""
     about: dict[str, Any] = {}
-    if account := _line(origin.get("account"), 12):
+    if account := short_line(origin.get("account"), 12):
         about["account"] = account
-    if store := _line(origin.get("store"), NAME_MAX):
+    if store := short_line(origin.get("store"), NAME_MAX):
         about["store"] = store
     if origin.get("test") is True:
         about["test"] = True
     return about
 
 
-def _ms(value: Any) -> int | None:
+def time_ms(value: Any) -> int | None:
     """A time as GloriaFood writes one ("2026-11-20T23:41:49.000Z"), in wall-clock ms."""
     if not isinstance(value, str) or not value.strip():
         return None
@@ -518,7 +519,7 @@ def _clock(ms: int) -> str:
 def _late(order: Mapping[str, Any], now_ms: int) -> str:
     """Why this order is not sent to the kitchen, in words, when it reached the hub after its time; nothing
     for one that came in time. Raises `NotAnOrder` for one from an earlier day."""
-    promised, accepted = _ms(order.get("fulfill_at")), _ms(order.get("accepted_at"))
+    promised, accepted = time_ms(order.get("fulfill_at")), time_ms(order.get("accepted_at"))
     due = promised if promised is not None else None if accepted is None else accepted + UNTIMED_MS
     if due is None or now_ms <= due + LATE_MS:
         return ""
@@ -536,7 +537,7 @@ def _times(order: Mapping[str, Any], minutes: Mapping[str, Any], *, delivery: bo
     """When it is wanted, and how long before that the kitchen gets it. An order for as soon as possible
     was promised its time when it was accepted: the kitchen gets it now. One the customer wants later waits
     on the hub until the location's own minutes before its time, like an order taken ahead by phone."""
-    promised = _ms(order.get("fulfill_at"))
+    promised = time_ms(order.get("fulfill_at"))
     if promised is None:
         return {}
     if order.get("for_later") is True:
@@ -544,7 +545,7 @@ def _times(order: Mapping[str, Any], minutes: Mapping[str, Any], *, delivery: bo
         quoted = lead if isinstance(lead, int) and not isinstance(lead, bool) and lead > 0 else None
         told: dict[str, Any] = {"promised_at": promised, "for_later": True}
         return told if quoted is None else {**told, "quoted_minutes": quoted}
-    accepted = _ms(order.get("accepted_at")) or now_ms
+    accepted = time_ms(order.get("accepted_at")) or now_ms
     quoted = max(1, min(QUOTED_MAX, math.ceil((promised - min(accepted, now_ms)) / 60_000)))
     return {"promised_at": promised, "quoted_minutes": quoted}
 
@@ -553,17 +554,17 @@ def _delivery(order: Mapping[str, Any], fee: Decimal) -> dict[str, Any]:
     """Where it goes, what the driver should know, and what the delivery cost the customer."""
     parts = order.get("client_address_parts")
     parts = parts if isinstance(parts, Mapping) else {}
-    address = _line(order.get("client_address"), 200) or _line(parts.get("full_address"), 200)
+    address = short_line(order.get("client_address"), 200) or short_line(parts.get("full_address"), 200)
     if not address:
-        street, city = _line(parts.get("street"), 120), _line(parts.get("city"), 60)
-        address = ", ".join(part for part in (street, city, _line(parts.get("zipcode"), 12)) if part)
+        street, city = short_line(parts.get("street"), 120), short_line(parts.get("city"), 60)
+        address = ", ".join(part for part in (street, city, short_line(parts.get("zipcode"), 12)) if part)
     lowered = address.lower()
     more = [
         f"{word} {text}"
         for key, word in ADDRESS_PARTS
-        if (text := _line(parts.get(key), 40)) and text.lower() not in lowered
+        if (text := short_line(parts.get(key), 40)) and text.lower() not in lowered
     ]
-    if (text := _line(parts.get("more_address"), 120)) and text.lower() not in lowered:
+    if (text := short_line(parts.get("more_address"), 120)) and text.lower() not in lowered:
         more.append(text)
     how = HOW.get(str(order.get("fulfillment_option") or ""))
     told: dict[str, Any] = {"handover": "delivery", "address": address}
@@ -582,7 +583,7 @@ def _delivery(order: Mapping[str, Any], fee: Decimal) -> dict[str, Any]:
 def _note(order: Mapping[str, Any], *, delivery: bool) -> str:
     """What the customer wrote for the whole order, and how a pickup is handed over when that is not at
     the counter. It prints on every station's ticket: it may say an allergy."""
-    said = _line(order.get("instructions"), NOTE_MAX)
+    said = short_line(order.get("instructions"), NOTE_MAX)
     how = "" if delivery else HOW.get(str(order.get("fulfillment_option") or ""), "")
     return " · ".join(part for part in (said, how) if part)[:NOTE_MAX]
 
@@ -667,7 +668,7 @@ def _charge(order_id: str, name: str, code: str, words: str, amount: Decimal, ta
 # --- the dishes ----------------------------------------------------------------------------------
 
 
-def _line(value: Any, most: int) -> str:
+def short_line(value: Any, most: int) -> str:
     """Text on one line, no longer than `most`; nothing for anything that is not text or a number."""
     if isinstance(value, bool) or not isinstance(value, str | int | float):
         return ""
@@ -676,7 +677,7 @@ def _line(value: Any, most: int) -> str:
 
 def _plain(text: Any) -> str:
     """A name as it is compared: its menu number off, small letters, letters and digits only."""
-    return re.sub(r"[^a-z0-9]+", " ", split_number(_line(text, 200))[1].lower()).strip()
+    return re.sub(r"[^a-z0-9]+", " ", split_number(short_line(text, 200))[1].lower()).strip()
 
 
 def _number(code: Any) -> int | None:
@@ -686,7 +687,7 @@ def _number(code: Any) -> int | None:
 
 
 def _dish_name(row: Mapping[str, Any]) -> str:
-    return split_number(_line(row.get("name"), 200))[1][:NAME_MAX] or "Dish"
+    return split_number(short_line(row.get("name"), 200))[1][:NAME_MAX] or "Dish"
 
 
 def _many(count: int, one: str, many: str) -> str:
@@ -719,7 +720,7 @@ class _Matcher:
         website of the restaurant, which numbers the same dish by itself. Two dishes of a name are told
         apart by the menu number in front of GloriaFood's name, then by which of them is still sold; when
         that leaves more than one, none is taken."""
-        told = _line(row.get("name"), 200)
+        told = short_line(row.get("name"), 200)
         named = self._named.get(_plain(told), [])
         menu_no = split_number(told)[0]
         if len(named) > 1 and menu_no:
@@ -802,7 +803,7 @@ class _Matcher:
                 ]
                 under = [pair for pair in named if _plain(self._defs.localizer.text(pair[0].names, "en")) == heading]
                 found = under or named
-            if not found and (number := _number(split_number(_line(told.get("name"), 200))[0])) is not None:
+            if not found and (number := _number(split_number(short_line(told.get("name"), 200))[0])) is not None:
                 # a choice that is a dish of the POS's own (a roll of a combination) and is named another
                 # way there: GloriaFood numbers its choices as the POS numbers those dishes
                 found = [
@@ -827,7 +828,7 @@ class _Matcher:
         name = _dish_name(row)
         chosen = []
         for told in _options(row):
-            qty, words = _qty(told.get("quantity")), split_number(_line(told.get("name"), NAME_MAX))[1]
+            qty, words = _qty(told.get("quantity")), split_number(short_line(told.get("name"), NAME_MAX))[1]
             if not words:
                 continue
             label = f"{qty}x {words}" if qty > 1 else words

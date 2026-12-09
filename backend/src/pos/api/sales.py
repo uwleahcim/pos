@@ -55,9 +55,9 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 
 from .. import localtime
 from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, sizes_said, weeks_before
+from ..orders.food_cost import food_cost_aims, food_cost_dishes
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
-from ..settings import food_cost_aims, food_cost_dishes
 from ..sync.oplog import OrderEntry
 from .answers import gives
 from .answers.dishes import DishesSold, FoodCostWeeks

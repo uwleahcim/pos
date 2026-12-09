@@ -66,7 +66,8 @@ beside the API, the middleware, a line for each module) and defines no call. Wha
   the difference before it is committed: the app is built against these calls, and installed apart from the hub.
 - Which part may import which is written down (`docs/module-map.md`; the contracts under `[tool.importlinter]`
   in `pyproject.toml`) and held by `tests/test_module_map.py`: the menu knows of no order, nothing but the
-  server imports `pos.api`. `.venv/bin/lint-imports` says the same on its own.
+  server imports `pos.api`. `.venv/bin/lint-imports` says the same on its own. A new module at the root of
+  `pos` is put in one of the groups there ("The modules at the root"): the same test fails until it is.
 - A call says what it answers with `responses=gives(...)` and a `TypedDict` in `pos/api/answers/`
   (`docs/answers.md`). Nothing is checked while the hub runs; every answer a test is handed is read against
   its route's declaration (`tests/answers.py`), so a key that is new, gone or of another kind fails the test

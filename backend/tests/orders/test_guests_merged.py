@@ -9,7 +9,7 @@ waitlist, where seating the party wrote which check it was; nothing goes onto an
 
 from __future__ import annotations
 
-from pos.api.guests import follow_merges, kept_check
+from pos.api.seated import follow_merges, kept_check
 from pos.reservations import Reservations
 from pos.waitlist import Waitlist
 

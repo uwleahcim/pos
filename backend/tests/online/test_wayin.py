@@ -18,10 +18,11 @@ import pytest
 from starlette.testclient import TestClient
 
 from pos.api.keys import hear_door, knocked_at_door, knocked_outside
+from pos.internet import on_the_internet
 from pos.keys import ONLINE_PUSH, ONLINE_TUNNEL, HubKeys, tunnel_of, tunnel_token
 from pos.online.door import KEY_FILE, KNOCK_FILE, PATH, Door
 from pos.online.tunnel import STATUS_FILE, TOKEN_FILE, digest_of, mark_of
-from pos.online.wayin import WayIn, clean_address, on_the_internet, wayin_from_env
+from pos.online.wayin import WayIn, clean_address, wayin_from_env
 
 from .hub import MINUTE, NOW, PUSH_KEY, Hub
 from .orders import order, row

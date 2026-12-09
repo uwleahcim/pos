@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.identity.photos import EventPhoto, PgPhotoStore, PhotoStore
-from pos.identity.staff import Directory, Locked, Staff, demo_directory
+from pos.identity.staff import Directory, Locked, Staff, staff_from_env
 
 from .. import both
 from ..conftest import office
@@ -23,6 +23,11 @@ kept_in = both.versions("event_photo", every=False)
 
 def photos() -> PhotoStore:
     return both.store(PhotoStore, lambda dsn: PgPhotoStore(dsn, both.folder()))
+
+
+def demo_directory() -> Directory:
+    """The hub's own staff (`POS_STAFF`, or the demo staff), as the directory a hub makes of them."""
+    return Directory(staff_from_env()[0])
 
 
 def directory(clock):

@@ -36,9 +36,9 @@ from .answers.check import Check
 from .answers.customers import SameAgain
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
-from .guests import names_by_check
 from .old_logs import check_answer, order_answer
 from .ops import sellable
+from .seated import Seating, names_by_check
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 _NEVER = HLC(0, 0, "")
 
 
-_NO_LATER = 10**14  # wall-clock ms some three thousand years on: later than any order is for
+NO_LATER = 10**14  # wall-clock ms some three thousand years on: later than any order is for
 
 
 _LIST_LEAVES_OUT = ("request", "priced")
@@ -102,7 +102,7 @@ class Dues:
         return due
 
 
-class Needs(Protocol):
+class Needs(Seating, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     dues: Dues
@@ -134,7 +134,7 @@ def add_orders(app: FastAPI) -> None:
         comes without what it was configured as and priced at: a list shows neither, and they are most of
         the answer. A `brief` check the host seated a party on, from its reservation or the waitlist, says
         whose it is: `seated`, the names of its parties, the first to sit first
-        (`pos.api.guests.names_by_check`). The names are read from the book and the waitlist each time and
+        (`pos.api.seated.names_by_check`). The names are read from the book and the waitlist each time and
         are on no order; the number and the note are not told. The orders come from the log's index and are
         replayed only when they changed, so a screen asking every two seconds costs a query."""
         store: OpStore | PgOpStore = hub.store
@@ -182,7 +182,7 @@ def add_orders(app: FastAPI) -> None:
         store: OpStore | PgOpStore = hub.store
         now_ms = store.now_ms()
         entries = {entry.order_id: entry for entry in store.index(status="open")}
-        for entry in store.index(promised=(now_ms, _NO_LATER)):
+        for entry in store.index(promised=(now_ms, NO_LATER)):
             entries.setdefault(entry.order_id, entry)
         states = store.views(list(entries.values()))
         return polled(orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing))

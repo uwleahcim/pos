@@ -9,7 +9,7 @@ stranger typed. The hub does (`Outside`), and with care, because a link in a tex
 
 - Only `https`, only a name (no number, no port, no password in it), and only where the name leads
   somewhere on the internet: a name can be made to lead to this very machine, to the printers or the router
-  (`pos.online.wayin.on_the_internet`). The hub then calls the address it looked at, under the name, so a
+  (`pos.internet.on_the_internet`). The hub then calls the address it looked at, under the name, so a
   name that is made to lead elsewhere a moment later changes nothing.
 - A redirect is followed a few times, and each step is looked at the same way.
 - No more is read than a page's start or a picture's size allows, and none of it for longer than a few
@@ -45,7 +45,8 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
-from .online.wayin import HOST, OUTSIDE, on_the_internet
+from .internet import HOST, OUTSIDE, on_the_internet
+from .words import one_line
 
 log = logging.getLogger(__name__)
 
@@ -267,7 +268,7 @@ def _pair(value: str) -> tuple[float, float] | None:
 
 
 def _tidy(value: object, most: int) -> str:
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in str(value or "")).split())[:most]
+    return one_line(str(value or ""))[:most]
 
 
 _MAPS = {
@@ -695,14 +696,35 @@ def _fuller(first: Mapping[str, Any] | None, then: Mapping[str, Any]) -> dict[st
     return out
 
 
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+DEFAULT_TEXT_PREVIEWS: dict[str, Any] = {"links": True, "maps": True}
+"""The `text_previews` setting to start with. Both on: a link in a text shows what it leads to, and a place gets its
+small map. The hub looks, on the public internet only, and only when somebody opens the conversation."""
+
+
+def clean_text_previews(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Whether the hub looks at the links in a text (`links`) and draws a place's small map (`maps`), as
+    the app may set them, checked. Raises ValueError on a bad value."""
+    out: dict[str, Any] = {}
+    for key in ("links", "maps"):
+        value = data.get(key, DEFAULT_TEXT_PREVIEWS[key])
+        if not isinstance(value, bool):
+            raise ValueError(f"{key} must be true or false")
+        out[key] = value
+    return out
+
+
 __all__ = [
     "AGENT",
+    "DEFAULT_TEXT_PREVIEWS",
     "LINKS_MOST",
     "MAP_AGENT",
     "TILES",
     "Came",
     "Outside",
     "Previews",
+    "clean_text_previews",
     "draw_map",
     "host_of",
     "links_in",

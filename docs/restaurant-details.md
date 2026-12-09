@@ -77,7 +77,7 @@ phone".
 
 - **Hub.** `pos/restaurant.py`: `Restaurant` (the details), `head()` (the top of a bill nobody laid out),
   `words()` (the placeholders), `carried_over(header, named)` and `MADE_UP` (a sample's restaurant). The
-  setting `restaurant` (`pos/settings.py`, `clean_restaurant`): `{name, address[], phone, fax, email,
+  setting `restaurant` (`clean_restaurant`, in `pos/restaurant.py` too): `{name, address[], phone, fax, email,
   website, hours[], saved}`; `saved` is false until the first save. `pos/api/restaurant.py`:
   `GET /settings/restaurant` and `PUT /settings/restaurant` (manager; a detail left out stays),
   `restaurant_of(app, bill=None)` (the saved details, else the carry-over) and `greeting_of(app)` (for
@@ -96,7 +96,8 @@ phone".
   `lib/api/printing.dart`, `screens/restaurant_details_screen.dart` (a `SaveBarScaffold` page), the row and
   `_openRestaurant` in `screens/location_settings/printers.dart`, its lines in `locationSettings`
   (`lib/setting_search.dart`). `BillDialog.ownTop` is the box for a hub older than the details. In
-  `lib/print_layouts.dart`, `buildInstantPreview(restaurant:)` and `PrintLayoutsSettings.restaurant`; in
+  `lib/print_layouts/`, `buildInstantPreview(restaurant:)` (`preview.dart`) and
+  `PrintLayoutsSettings.restaurant` (`model.dart`); in
   `screens/print_layouts/`, `_restaurant` (`state.dart`), `_restaurantNote` and `_openRestaurantDetails`
   (`restaurant.dart`).
 - **Tests.** `backend/tests/printing/test_restaurant.py`, `apps/pos_app/test/restaurant_details_test.dart`,

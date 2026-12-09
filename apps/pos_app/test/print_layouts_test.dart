@@ -108,8 +108,12 @@ void main() {
     expect(steps.first.kind, 'paper');
     expect(steps.first.columns, 32);
     expect(steps.any((s) => s.kind == 'bitmap' && s.bits == emblem.bitsB64), isTrue);
-    expect(steps.any((s) => s.kind == 'barcode' && s.text == 'https://pay.example/42?due=16.22'), isTrue);
-    expect(steps.any((s) => s.kind == 'line' && s.text == 'Pay #42 (16.22)'), isTrue);
+    // (the sample of an unpaid bill is a table's, as on the hub: it has no order number; a delivery's has)
+    expect(steps.any((s) => s.kind == 'barcode' && s.text == 'https://pay.example/?due=16.22'), isTrue);
+    expect(steps.any((s) => s.kind == 'line' && s.text == 'Pay # (16.22)'), isTrue);
+    final delivered = buildInstantPreview(customBill, [emblem], scenario: 'delivery').single;
+    expect(delivered.any((s) => s.kind == 'barcode' && s.text == 'https://pay.example/88?due=0.00'), isTrue);
+    expect(delivered.any((s) => s.kind == 'line' && s.text == 'Pay #88 (0.00)'), isTrue);
     expect(steps.any((s) => s.kind == 'line' && s.text == 'Table 12 · Server Amy · (781) 555-0148'), isTrue);
     expect(steps.any((s) => s.kind == 'cols' && s.text == 'Sign:'), isTrue);
     expect(steps.any((s) => s.kind == 'rule' && s.ruleStyle == 'double'), isTrue);

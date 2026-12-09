@@ -12,10 +12,11 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
-from pos.printing.bill import SAMPLE, Bill, BillLine, bill_for, render_bill
+from pos.printing.bill import BILL_LINE_MAX, BILL_LINES_MAX, SAMPLE, Bill, BillLine, bill_for, clean_bill, render_bill
 from pos.printing.escpos import Builder, fit
-from pos.printing.service import Printer, PrintService
-from pos.settings import BILL_LINE_MAX, BILL_LINES_MAX, SettingStore, clean_bill
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
@@ -342,3 +343,17 @@ def test_the_bill_setting_is_checked():
     ):
         with pytest.raises(ValueError):
             clean_bill(bad)
+
+
+@pytest.mark.parametrize("no_amount", ["NaN", "sNaN", "Infinity"])
+def test_the_bill_reads_an_amount_as_the_check_does(no_amount):
+    """One reader for amounts (`pos.money.read`). The bill had a parser of its own, which took "NaN" and
+    "Infinity" for numbers: a payment with such a "handed over" failed the bill, or printed the word. The
+    log lets neither in (`pos.sync.oplog`, `amount_text`), so no bill ever met one; what is no amount is
+    nothing here now, as it is in the check."""
+    check, fields = table_of_two(make_op("pay", at=5, payment_id="p1", method="cash", amount="10.00", tendered="20.00"))
+    assert "   20.00 handed over, 10.00 change" in paper(bill_for(check, fields, at=AT))
+    handed = {**check, "payments": [{**check["payments"][0], "tendered": no_amount}]}
+    lines = paper(bill_for(handed, fields, at=AT))
+    assert "Paid cash                                 -10.00" in lines and "DUE               $32.80" in lines
+    assert not any("handed over" in line for line in lines)

@@ -47,7 +47,7 @@ What changed for the person at the screen:
   back", "a $20.00 check earns 34 points") are worked out the same way: `pointsEarned` and `backPercent` in
   `lib/points.dart`, on the rates as written. Through a `double`, 1.15 points a dollar said 114.
 - Left as they were, because they only compare or show a figure and charge nothing: the reports
-  (`day_report`, `sales_report`, `dishes_report`, `guests_report`, `today`), the sample sentences of the
+  (`day_report`, `sales_reports`, `dishes_report`, `guests_report`, `today`), the sample sentences of the
   guest-display settings, and the delivery-fee settings form, whose amounts the hub checks.
 
 ### The check a screen estimates: `estimateCheck` in `lib/local_order.dart`
@@ -111,6 +111,42 @@ Commit the new `golden.json`. CI then runs the app's tests as well (a change und
 `backend/tests/contract/` counts as a change to the app), and they stay red until the app follows. A new
 rule the app mirrors gets a new example in `build()` of `test_golden.py`, never a number typed into the
 file by hand.
+
+### The sample papers: `backend/tests/contract/golden_layouts.json`
+
+The editor of the paper layouts is the other place where the app has a copy of something the hub owns. The
+hub lays out every paper, and the editor asks it for a sample under the draft
+(`POST /print/layouts/preview`). So that a switch redraws the paper at once, the app first draws the same
+sample itself (`buildInstantPreview` in `lib/print_layouts/preview.dart`): a second copy of the hub's sample
+papers (`pos.printing.layouts.samples`) and of its layout renderer (`pos.printing.layouts.render`). Where
+the two differ, the paper a manager is looking at changes when the hub's answer comes.
+
+They are held together the same way as the sums:
+
+- `backend/tests/contract/test_golden_layouts.py` lays out 36 sample papers with the hub's own code and
+  fails if the file is not exactly what the code gives now. The layouts turn every field of every paper
+  on, turn every switch of every field, change every size, side and style, add one of everything a manager
+  can add, and put each ready-made profile on the narrow roll; each is laid out under every kind of order
+  the editor offers a sample of.
+- `apps/pos_app/test/golden_layouts_test.dart` reads the same file and holds `buildInstantPreview` to it,
+  step for step, as the paper view draws a step.
+
+After a change to a sample or to the renderer, write the file again with the same command as above, read
+the difference, and bring `preview.dart` after it.
+
+Four things are left out, and the hub's test says why at its top: the dots of a 2D barcode (the app draws
+a stand-in until the hub's come); a logo with no picture (the hub prints nothing, the app says where it
+will stand); a delivery banner, a "Packed by" or a "Checked by" inside a row or a box (see below); and a
+profile nobody changed, which the hub prints by the renderer from before the layouts, so there the two are
+held to say the same words in the same order and no more.
+
+**Not held yet.** `render.py` means to draw three fields differently inside a row or a box: no rule over
+the delivery banner, no line fed before "Packed by" and "Checked by", and a shorter line to sign on. It
+asks the builder (`getattr(b, "record_paper", True)`, `getattr(b, "chars_per_line", 48)`), no builder has
+either name, and so the hub draws them there as anywhere else. The app's preview draws what was meant. The
+same miss leaves the line to sign on 30 long on the narrow roll: with "Packed by" before it that is 41
+letters on a paper 32 wide. Making the hub do what it means changes what prints, so it is a change of its
+own.
 
 ### Stacking: `PricingRules.stackingProblem` in `lib/pricing.dart`
 

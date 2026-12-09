@@ -64,7 +64,7 @@ themselves.
 
 ## For developers
 
-- The setting: `kitchen_notes` in `backend/src/pos/settings.py` (`clean_kitchen_notes`): `{"notes": [...]}`.
+- The setting: `kitchen_notes` (`clean_kitchen_notes` in `backend/src/pos/orders/kitchen_notes.py`): `{"notes": [...]}`.
   `GET /settings/kitchen_notes` (no token) and `PUT /settings/kitchen_notes` (manager token; 422
   `bad_value` with the reason). Nothing else on the hub changed: a tapped note is the line's `note`.
 - App: `lib/kitchen_notes.dart` (`KitchenNotes`, `noteParts`, `hasNote`, `toggleNote`);

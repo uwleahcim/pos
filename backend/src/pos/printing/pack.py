@@ -59,7 +59,7 @@ class PackSheet:
     subtotal: str = field(default="", compare=False)
 
 
-def _many(count: int, one: str, many: str | None = None) -> str:
+def how_many(count: int, one: str, many: str | None = None) -> str:
     return f"{count} {one if count == 1 else many or one + 's'}"
 
 
@@ -114,7 +114,7 @@ def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, d
     said = [sheet.channel.replace("_", " ").capitalize() + (f": {sheet.store}" if sheet.store else "")]
     said = said if sheet.channel else []
     if sheet.guests:
-        said.append(_many(sheet.guests, "guest"))
+        said.append(how_many(sheet.guests, "guest"))
     if sheet.phone:
         said.append(sheet.phone)
     if said:
@@ -144,8 +144,8 @@ def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, d
         _dishes(b, sheet, sheet.unsent)
     b.rule()
     bags = {line.seat for line in (*sheet.lines, *sheet.unsent) if line.seat} if sheet.bags is not None else set()
-    into = f" in {_many(len(bags), 'bag')}" if bags else ""
-    b.line(f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}", bold=True)
+    into = f" in {how_many(len(bags), 'bag')}" if bags else ""
+    b.line(f"{how_many(sheet.count, 'dish', 'dishes')} to pack{into}", bold=True)
     if sheet.bag is not None:
         b.line("ALSO IN THE BAG", bold=True)
         for words in sheet.bag or ("NOTHING",):

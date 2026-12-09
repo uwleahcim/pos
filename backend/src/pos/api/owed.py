@@ -52,7 +52,7 @@ from ..printing.service import PrintService
 from ..sync.oplog import Op, OpStore
 from ..sync.pgstore import PgOpStore
 from .feed import ChangeFeed
-from .guests import follow_merges
+from .seated import Merging, follow_merges
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +82,7 @@ TAKES_OFF = frozenset({"void_line"})
 whenever they came. (A check voided whole takes no dish off in the log, it is void: `catch_up` asks.)"""
 
 
-class Needs(Protocol):
+class Needs(Merging, Protocol):
     """What is read of the hub (`app.state`) here, and all that is read: tests/test_route_needs.py."""
 
     feed: ChangeFeed

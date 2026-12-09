@@ -95,7 +95,7 @@ from typing import Any
 
 from ..menu.defs import Definitions, Item
 from ..menu.engine import PREFIXES
-from .day import ZERO, _Menu
+from .day import ZERO, MenuPlaces
 from .sales import CENT, Picked, Sale, after_cost, aim_price, cost_of, over_aim, percent, span_ms
 
 NOW, BEFORE = 0, 1
@@ -443,7 +443,7 @@ def dishes_report(
             dish.add(which, line, cost)
             totals.add(which, line.qty, line.amount, cost)
 
-    menu = _Menu(defs)
+    menu = MenuPlaces(defs)
     loc = defs.localizer
     shown = {entry.item for entry in defs.entries if entry.visible}
     for code, item in defs.items.items():

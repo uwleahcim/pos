@@ -7,7 +7,9 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.printing.service import MOVED_SLIP_MS, Printer, PrintService, kitchen_changes, table_changes
+from pos.printing.printers import Printer
+from pos.printing.reading import MOVED_SLIP_MS, kitchen_changes, table_changes
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO, render
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore, replay

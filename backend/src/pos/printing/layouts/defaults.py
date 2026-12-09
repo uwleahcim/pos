@@ -36,7 +36,7 @@ def standard_field_elements(doc_type: str) -> list[dict[str, Any]]:
     return out
 
 
-def _make_grid_group(
+def make_grid_group(
     grid_id: str,
     cols: Sequence[tuple[str, int]],
     by_field: Mapping[str, dict[str, Any]],
@@ -76,13 +76,13 @@ def standard_elements(doc_type: str) -> list[dict[str, Any]]:
         fname = el["field"]
         if fname in groups:
             grid_id, cols = groups[fname]
-            out.append(_make_grid_group(grid_id, cols, by_field))
+            out.append(make_grid_group(grid_id, cols, by_field))
         elif fname not in grouped_members:
             out.append(el)
     return out
 
 
-def _empty_match() -> dict[str, Any]:
+def empty_match() -> dict[str, Any]:
     return {
         "order_types": [],
         "stations": [],
@@ -104,7 +104,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": False,
             "paper_width": "80mm",
-            "match": {**_empty_match(), "order_types": ["takeout", "catering"], "bag_copy": True},
+            "match": {**empty_match(), "order_types": ["takeout", "catering"], "bag_copy": True},
             "elements": standard_elements("ticket"),
         },
         {
@@ -114,7 +114,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": False,
             "paper_width": "80mm",
-            "match": {**_empty_match(), "order_types": ["delivery"]},
+            "match": {**empty_match(), "order_types": ["delivery"]},
             "elements": standard_elements("ticket"),
         },
         {
@@ -124,7 +124,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": False,
             "paper_width": "80mm",
-            "match": {**_empty_match(), "order_types": ["tab"]},
+            "match": {**empty_match(), "order_types": ["tab"]},
             "elements": standard_elements("ticket"),
         },
         {
@@ -134,7 +134,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": True,
             "paper_width": "80mm",
-            "match": _empty_match(),
+            "match": empty_match(),
             "elements": standard_elements("ticket"),
         },
         {
@@ -144,7 +144,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": False,
             "paper_width": "80mm",
-            "match": {**_empty_match(), "payment_state": "paid"},
+            "match": {**empty_match(), "payment_state": "paid"},
             "elements": standard_elements("bill"),
         },
         {
@@ -154,7 +154,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": False,
             "paper_width": "80mm",
-            "match": {**_empty_match(), "order_types": ["delivery"]},
+            "match": {**empty_match(), "order_types": ["delivery"]},
             "elements": standard_elements("bill"),
         },
         {
@@ -164,7 +164,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": True,
             "paper_width": "80mm",
-            "match": _empty_match(),
+            "match": empty_match(),
             "elements": standard_elements("bill"),
         },
         {
@@ -174,7 +174,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": True,
             "paper_width": "80mm",
-            "match": _empty_match(),
+            "match": empty_match(),
             "elements": standard_elements("pack"),
         },
         {
@@ -184,7 +184,7 @@ def default_profiles() -> list[dict[str, Any]]:
             "enabled": True,
             "is_default": True,
             "paper_width": "80mm",
-            "match": _empty_match(),
+            "match": empty_match(),
             "elements": standard_elements("labels"),
         },
     ]

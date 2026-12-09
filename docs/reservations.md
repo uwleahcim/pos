@@ -349,7 +349,7 @@ and what the guest wrote as the note.
   an answer carries `tags`: the tags its number carries in the guest list, put on as the answer is made
   (`tagged`, with `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest. With
   `bonus=true` in the address, on the read and on every change, each standing reservation of today's
-  book also says `back_due` and `first_due` (`due`, with `pos.api.guests.with_dues`); without it the
+  book also says `back_due` and `first_due` (`due`, with `pos.api.seated.with_dues`); without it the
   answer is what it was (`points.md`, "The bonus in the host's book").
 - App: `lib/reservations.dart` (`Book`, `Booking`, `BookCounts`, `bookDayWords`, `serviceMinute`,
   `serviceHours`), `lib/screens/reservations_screen.dart` (`ReservationsScreen`, pops a `SeatBooking` or an

@@ -53,7 +53,7 @@ from typing import Any
 from ..sync.hlc import HLC
 from ..sync.oplog import Op, OrderState
 from .inbox import ACCEPTED, PENDING, status_of
-from .place import BY, DEVICE, LATE_MS, UNTIMED_MS, _ms
+from .place import BY, DEVICE, LATE_MS, UNTIMED_MS, time_ms
 
 REASON = "online_cancelled"
 """The reason a dish voided here carries, where a person's void carries one from the location's list."""
@@ -90,10 +90,10 @@ def news(order: Mapping[str, Any], now_ms: int) -> bool:
     the order (`updated_at`) no longer than a quarter of an hour ago. A copy that does not say when it was
     changed is news until the order's own time is a quarter of an hour past, which is how long the hub sends
     a late order to the kitchen (`pos.online.place`)."""
-    changed = _ms(order.get("updated_at"))
+    changed = time_ms(order.get("updated_at"))
     if changed is not None:
         return now_ms - changed <= NEWS_MS
-    promised, accepted = _ms(order.get("fulfill_at")), _ms(order.get("accepted_at"))
+    promised, accepted = time_ms(order.get("fulfill_at")), time_ms(order.get("accepted_at"))
     due = promised if promised is not None else None if accepted is None else accepted + UNTIMED_MS
     return due is None or now_ms <= due + LATE_MS
 

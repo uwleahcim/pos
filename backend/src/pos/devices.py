@@ -8,11 +8,15 @@ the hub hears from every running screen again within seconds.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
 
+DEVICE = re.compile(r"^[A-Za-z0-9]{1,40}$")
+"""A device name as the app keeps it: letters and digits only. What a setting names a screen by is held to
+it (a desk phone's screen, a screen that prints no ticket at a station)."""
 NAMES_MOST = 500
 """The most names kept. A location has some twenty screens; a name is whatever a caller sends, so past this
 the one heard from longest ago is forgotten for each new one."""

@@ -25,7 +25,8 @@ from pos.printing.jobs import (
     PrintJob,
     default_jobs,
 )
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO
 from pos.sync.pgstore import ReadOnlyError
 
@@ -219,7 +220,7 @@ def test_what_the_hubs_write_says_of_a_job(hub: Hub):
         1,
     )
     assert hub.told[-2:] == [("j1", "failed", "out of paper", BAR), ("j1", "moved", WOK, BAR)]
-    assert hub.store.deliver_direct(job, send=hub.send) is True and hub.got == [(BAR, OTHER)]
+    assert hub.store.write(job, send=hub.send) == "printed" and hub.got == [(BAR, OTHER)]
     assert hub.store.write(job, send=hub.send) == "printed" and len(hub.got) == 1  # done already
     # a job that printed so long ago that it is forgotten is one that printed
     assert hub.store.write(PrintJob("long-gone", WOK, b"", T0), send=hub.send) == "printed" and len(hub.got) == 1
@@ -698,7 +699,7 @@ def test_a_standby_knows_the_jobs_and_prints_none_of_them(scratch: Scratch, hub:
         standby.lines.wake_all()
         assert standby.lines.working() == []
         assert standby.store.write(known, send=standby.send) == "taken"
-        assert standby.store.deliver_direct(known, send=standby.send) is False
+        assert standby.store.write(known, send=standby.send) != "printed"  # and asked again, the same
         standby.store.missed([known], WOK, "timed out")
         assert standby.got == [] and standby.told == []
         for refused in (

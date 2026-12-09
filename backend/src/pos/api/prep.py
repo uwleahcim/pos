@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field, StrictInt
 from .. import localtime
 from ..printing.labels import BAGS_MOST
 from ..printing.prep import prep_list, prep_paper
-from ..printing.service import PrintService, is_to_go
+from ..printing.reading import is_to_go
+from ..printing.service import PrintService
 from .answers import gives
 from .answers.ahead import PrepList
 from .answers.prints import BagLabelsPrinted, DayPaperPrinted, PackSheetPrinted

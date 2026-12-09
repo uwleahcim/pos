@@ -36,16 +36,16 @@ from ..orders.bags import bag_names
 from ..orders.coursed import is_coursed
 from ..orders.seated import has_seats
 from ..sync.oplog import Line, OrderState, in_words, table_in_words, whole_number
-from .service import (
+from .reading import (
     SOON_MS,
     Takes,
-    _ticket_lines,
     allergy_lines,
     allergy_words,
     is_to_go,
     online_store,
     order_note,
     starts_ms,
+    ticket_lines,
 )
 
 KEEP_MS = 4 * 60 * 60 * 1000
@@ -56,14 +56,14 @@ MINUTES = {"warn": 10, "late": 20}
 """After how many minutes a ticket turns amber and then red, until the location says otherwise."""
 PASS = "*pass"
 """What a `done` of the pass names in place of a station: the dish went out to the guest. No station's code
-can be this (`pos.settings.STATION`)."""
+can be this (`pos.printing.printers.STATION`)."""
 
 
-def _stations(line: Line) -> list[str | None]:
+def stations_of(line: Line) -> list[str | None]:
     return [k.get("station") for k in (line.priced or {}).get("kitchen") or [{}]]
 
 
-def _said(line: Line, station: str) -> int | None:
+def said_made(line: Line, station: str) -> int | None:
     """When `station` said this dish is made, or when the pass sent it out with the station silent since; None
     while it is still the station's to make."""
     at = line.done.get(station)
@@ -78,7 +78,7 @@ def _said(line: Line, station: str) -> int | None:
     return out
 
 
-def _due(state: OrderState) -> int | None:
+def tickets_due(state: OrderState) -> int | None:
     """When the tickets of an order made for a time print (`lead_delay`); None for one that names no time."""
     start = starts_ms(state) if is_to_go(state) else None
     return None if start is None else start - SOON_MS
@@ -141,7 +141,7 @@ def kitchen_screen(
             told["seat"]: allergy_words(told, allergens or {}) for told in state.allergy_list() if told.get("seat")
         }
         # the dishes by the send they went with: all of them, to say who else cooks for it
-        due = _due(state)
+        due = tickets_due(state)
         sends: dict[int, list[Line]] = {}
         for line in state.ordered_lines():
             if line.fired_at is None or line.line_id in held or line.status == "removed":
@@ -163,10 +163,10 @@ def kitchen_screen(
                 skip = skips(line.fired_at.node) if line.fired_at is not None else frozenset()
                 # (the pass with no station named stands for all of them, like a kitchen's one printer)
                 takes = Takes(own=own, first=passing and not own, whole=None if whole in skip else whole, skip=skip)
-                here = sorted({s for s in _stations(line) if s is not None and takes.cooks(s)})
+                here = sorted({s for s in stations_of(line) if s is not None and takes.cooks(s)})
                 if takes.whole is not None and takes.whole not in here:
                     here.append(takes.whole)
-                for station in _stations(line):
+                for station in stations_of(line):
                     if station is not None and not takes.cooks(station) and station != takeout and station not in skip:
                         if line.active:
                             others.setdefault(names.get(station) or station)
@@ -179,12 +179,12 @@ def kitchen_screen(
                     done = at is not None
                 else:
                     marks = here
-                    told = [station for station in here if _said(line, station) is not None]
+                    told = [station for station in here if said_made(line, station) is not None]
                     done = len(told) == len(here)
-                    at = max((_said(line, station) or 0 for station in here), default=0) if done else None
+                    at = max((said_made(line, station) or 0 for station in here), default=0) if done else None
                 if void and done:
                     continue  # made before it was voided: nothing for the cook to stop
-                for said in _ticket_lines([line], takes, void=void, allergies=by_seat):
+                for said in ticket_lines([line], takes, void=void, allergies=by_seat):
                     cooks = [
                         {"code": station, "name": names.get(station) or station, "made": station in line.done}
                         for station in said.stations
@@ -264,3 +264,31 @@ def kitchen_screen(
         "tickets": open_,
         "recent": made[:RECENT],
     }
+
+
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+TIMER_MAX = 24 * 60
+"""The longest a ticket's amber or red can be set to, in minutes: a day, as a table timer's is."""
+DEFAULT_KITCHEN_SCREENS: dict[str, Any] = {"warn": 10, "late": 20}
+"""The `kitchen_screens` setting to start with: the minutes a ticket has been in the kitchen before a station's screen
+turns it amber, and then red."""
+
+
+def clean_kitchen_screens(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The colours of a ticket on a station's screen, checked: the whole minutes it has been in the kitchen
+    when it turns amber (`warn`) and red (`late`); 0 for never. Amber comes before red. One left out keeps
+    the default. Raises ValueError on a bad value."""
+    times = dict(DEFAULT_KITCHEN_SCREENS)
+    for name in ("warn", "late"):
+        if name not in data or data[name] is None:
+            continue
+        value = data[name]
+        if isinstance(value, bool) or not isinstance(value, int | float) or value != int(value):
+            raise ValueError(f"the {name} time must be a whole number of minutes")
+        if not 0 <= value <= TIMER_MAX:
+            raise ValueError(f"the {name} time is 0 (never) to {TIMER_MAX} minutes")
+        times[name] = int(value)
+    if 0 < times["late"] <= times["warn"]:
+        raise ValueError("red must come after amber")
+    return times

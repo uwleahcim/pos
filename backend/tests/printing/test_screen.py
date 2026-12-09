@@ -11,8 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.printing.printers import Printer
+from pos.printing.reading import SOON_MS
 from pos.printing.screen import KEEP_MS, PASS, RECENT, kitchen_screen
-from pos.printing.service import SOON_MS, Printer, PrintService
+from pos.printing.service import PrintService
 from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay

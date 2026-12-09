@@ -6,12 +6,14 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 
 | Part | May not import | Counted |
 |---|---|---|
-| `pos.sync`, `pos.money` (the order log and its amounts) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
+| `pos.sync`, `pos.money`, `pos.words` (the order log, its amounts, and words put on one line) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
 | `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `settings` | its own imports |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
+| `pos.printing.reading` (an order read into what its tickets say) | what prints it: `printing.service`, `printing.jobs`, `printing.log`, `printing.held`, `printing.printers` | through other modules too |
+| every part with a setting: `floor`, `guest_display`, `identity`, `maps`, `orders`, `phones`, `printing`, `restaurant`, `shipday`, `text_links`, `timeclock`, `waste`, and `cleaning` and `devices`, which they share | `pos.settings` (the list of settings, and the stores) | through other modules too |
 | every part but `pos.serve` | `pos.api` (the routes): only the server starts the API | through other modules too |
 
 Every rule was true of the code on the day it was written (2026-12-06); none needed an exception.
@@ -24,24 +26,102 @@ fetched `roads` from inside a function, and `roads` is built on `addresses`. Two
 report. And `maps.lookups_from_env` is handed Mapbox and Azure Maps (`others=`) by whoever puts the hub
 together (`pos/api/app.py`, `pos.api.keys.use_keys`), where it used to fetch them from `pos.roads` itself.
 
+**Settings sit above what they describe.** This was on the list below as "not held yet, and worth a
+decision", and the decision came with the audit of 2026-12-08 (item 9). `pos.settings` held 29 checks
+(`clean_*`) for settings of parts that have nothing to do with each other, 1,586 lines of them, and took
+what it needed from `floor`, `identity`, `orders` and `printing` to do it. Each check is with its part now,
+beside what that setting is to start with: `clean_bag` and `DEFAULT_BAG` in `pos.orders.bag`,
+`clean_printers` in `pos.printing.printers`, `clean_time_clock` in `pos.timeclock`. `pos.settings` is what
+is left: the list of every setting with what it starts as (`DEFAULTS`, made of the parts' own), and the two
+stores. So it imports every part that has a setting, and the rule in the table says the other half: none
+of them imports it. A part is handed a `SettingStore` where the hub is put together.
+
+The other way round was weighed and not taken: stores that know no part, with each part telling them of its
+setting as it is imported. What a store answered would then depend on which modules happened to have been
+imported first: a test that made a store and read `printers` without importing the printing would be told
+`{}`, and nothing would say why. One exception stands in the contract: `pos.identity.screenctl`, a command
+for the hub's terminal, makes its own stores, as the server does.
+
+**The reading of an order knows of no printer.** `pos/printing/service.py` held the reading of an order
+into a ticket's words and the service that routes, queues and logs it, in 1,976 lines (the audit of
+2026-12-08, item 11). The reading is `pos.printing.reading` now, and the rule in the table keeps it from
+growing back into the service: the stations' screens and the kitchen's times are made from it without
+importing a printer or a queue. `pos.orders.points` was taken apart in the same change, into a package
+whose parts import one way round (tests/orders/test_points_parts.py holds that, as
+tests/printing/test_layouts_parts.py does for the layouts).
+
+One more rule is no contract, because it is about names and not about parts: **a name two modules use is
+not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
+2026-12-08), which made the underscore say nothing. Each has a name without it now (`pos.waitlist.typed_line`,
+`pos.orders.day.Tally`, `pos.printing.reading.ticket_lines`), and
+`test_a_name_two_modules_use_is_not_private` holds it for the modules under `pos`; a test may still reach
+into the module it tests.
+
 "Its own imports" for orders and printing: orders check a manager's token (`pos.identity.tokens`), which
 reads the hub's keys (`pos.keys`), and `pos.keys` knows every outside service. Counted through that chain,
 orders and printing would "know" Twilio and push. Taking `pos.keys` apart, so that a part asks only for the
 key it uses, would let these two rules count the whole chain as well.
 
+## The modules at the root
+
+Thirty-three modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
+nothing said which of them may know of which, beyond the rules for the map services above. Each is of a
+group now, and each group has its rules. A group is a list of modules in a contract, not a folder: the
+modules stand where they stood.
+
+| Group | Its modules | Among themselves | May not import |
+|---|---|---|---|
+| What everything stands on | `cleaning`, `db`, `devices`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
+| Places | `maps`, `addresses`, `roads` | `roads` over `addresses` over `maps` | the guests, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tls` |
+| Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| Texting | `text_links`, `text_media`, `texts`, `messaging`, `twilio` | `twilio` over `texts` and `messaging` over `text_links` and `text_media` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| The books of the house | `notes`, `reservations`, `timeclock`, `waitlist`, `waste` | none knows another, but for `reservations`, which takes down a party as `waitlist` does | `orders`, the guests, places, texting, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| The guest display | `guest_display` | | the guests, places, texting, the books; `floor`, `identity`, `keys`, `online`, `phones`, `push`, `settings`, `shipday`, `tls` |
+
+Every one of these is counted through other modules too. Where a group's modules are in levels, a module
+may know of the levels under its own, and of no module on its own level or above it.
+
+So a place may know of orders (the list of addresses remembers them, `pos.orders.memo`) and of nothing that
+is said to a guest. A guest module may know of orders and of a map service. Texting and the books know of
+neither: a text is worded from the order log alone (`pos.messaging`), and the time clock, the waste log, the
+notes, the waitlist and the reservations each read their own tables.
+
+Four modules are of no group, because they put the hub together: `keys` knows every service a key is for,
+`settings` every part that has a setting (and has its own rule, above), `tls` reads the keys and `serve`
+starts the routes.
+
+Two things moved to make these rules true of the code:
+
+- **The guests' ring is cut.** `customers` read `guest_details`, which fetched `looks_like_a_card` from
+  `customers_before` inside a function, which reads `customers`. The question is asked in `guest_details`
+  now, the lowest of the three, and the list from before asks it there.
+- **Texting does not know of online orders.** `text_links` took three names from `pos.online.wayin`: what a
+  name on the internet looks like, whether an address is on the internet, and what a call to one carries.
+  They are in `pos.internet`, which both may know of.
+
+`test_module_map.py` holds the grouping: every module at the root is named in one group's contract or is one
+of the four, a module of a group is placed within it, and the contract for what everything stands on names
+every other part. A new module at the root fails there until it is put in a group.
+
+The groups were not made folders (`pos/places/maps.py`). A module's path is its name: in 191 imports in 77
+files, in some 80 places of these documents, and in commands the hub's instructions give
+(`python -m pos.customers_before`). Moving fifteen files would change all of those and hold no rule that is
+not held now.
+
 Not held yet, and worth a decision each:
 
 - **Online orders reach orders only through the log.** `pos.online.place` imports four names from
   `pos.orders` (pricing rules and three constants) to price an order as it arrives.
-- **Settings sit above what they describe.** `pos.settings` imports its defaults from `floor`, `identity`,
-  `orders` and `printing`, so none of those may import `pos.settings`; they are handed a `SettingStore`.
 - **Orders know of delivery.** `pos.orders.history` imports two field names from `pos.shipday`.
-- **Two rings of modules are left.** `pos.customers`, `pos.guest_details` and `pos.customers_before` import
-  each other, closed by an import inside a function (`guest_details.py`, `looks_like_a_card`); and
-  `pos.printing.escpos`, `star` and `script` do, closed by four in `escpos.py`. No contract names them.
-- **The parts at the root have no rules of their own.** Thirty modules stand beside the packages
-  (`texts`, `twilio`, `timeclock`, `customers` and the rest); beyond the two rules above and the one that
-  keeps everything out of the routes, nothing says which of them may know of which.
+- **One ring of modules is left.** `pos.printing.escpos`, `star` and `script` import each other, closed by
+  four imports inside functions in `escpos.py`: a builder draws a grid or a box by running the steps inside
+  it on a builder of its own. No contract names it.
+- **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
+  (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
+  module imports itself that way, and no rule says which of the two is built on the other.
+- **Six packages have no rule of their own.** `floor`, `identity`, `online`, `phones`, `push` and `shipday`
+  are named in other parts' rules, and are kept out of the routes; nothing says what each may know of.
+  Two of them know of each other: `phones` and `push` (`phones.deskphones` and `push.relay`).
 
 When a test fails: move what both parts need to a part both may know of, or hand it in where the hub is put
 together (`pos/api/app.py`). A contract changes only when the map is meant to change, in the same pull

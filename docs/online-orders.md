@@ -881,7 +881,7 @@ anything.
   comes again with one (the asking, after such a push) writes the account beside it and changes nothing
   else, so `account_of` knows that restaurant from then on. `place.ops_for(..., origin=)` writes `account`, `store` and
   `test` into the order's `online` field, and `_Matcher` finds a dish by `gloriafood_id`, then by its exact
-  name when one dish has it. `printing.service.online_store(state)` gives `(store, test)` for `Ticket`,
+  name when one dish has it. `printing.reading.online_store(state)` gives `(store, test)` for `Ticket`,
   `PackSheet` and the kitchen screen's ticket (`store`, `test`); `ticket.TEST_WORDS` are the two lines.
   `not_answering` in `trouble` is per account (`account`, `store`, `test`) when there are several, and never
   urgent for a testing account. Calls: `pos.api.keys` (`GET /hub/keys` lists `online_accounts`, `POST`,

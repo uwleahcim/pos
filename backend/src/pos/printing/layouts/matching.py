@@ -13,7 +13,7 @@ from ..bill import ZERO, Bill
 from ..labels import BagLabels
 from ..pack import PackSheet
 from ..ticket import Ticket
-from .context import _dec
+from .context import decimal_of
 
 # Matching a paper to its active profile --------------------------------------------------------------------
 
@@ -66,7 +66,7 @@ def match_profile(
     elif isinstance(paper, Bill):
         dtype = "bill"
         otype = paper.order_type or ("delivery" if paper.deliver else "dine_in")
-        pay_state = "paid" if paper.is_paid or (paper.due is not None and _dec(paper.due) <= ZERO) else "unpaid"
+        pay_state = "paid" if paper.is_paid or (paper.due is not None and decimal_of(paper.due) <= ZERO) else "unpaid"
         for p in profiles:
             if p.get("doc_type") != dtype or not p.get("enabled", True):
                 continue

@@ -264,8 +264,8 @@ def render(
     bagged = ticket.bags is not None  # a to-go order in bags: a dish's `seat` is its bag
     under_bars = bagged and ticket.by_bag
     names = dict(ticket.bags or ())
-    for bag, line in _in_order(ticket.lines, by_bags=under_bars):
-        if bag is not _SAME:
+    for bag, line in in_print_order(ticket.lines, by_bags=under_bars):
+        if bag is not SAME_BAG:
             # A bar for each bag, as big as a dish: whoever packs reads which bag before what goes in it.
             b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
             if ticket.one_bag is not None and ticket.one_bag[1] > 1:
@@ -313,18 +313,18 @@ def bag_tickets(ticket: Ticket) -> list[Ticket]:
     return [replace(ticket, lines=tuple(lines), one_bag=(nth, len(groups))) for nth, (_, lines) in enumerate(groups, 1)]
 
 
-_SAME = object()
-"""In `_in_order`: this dish stands under the same bar as the one before it."""
+SAME_BAG = object()
+"""In `in_print_order`: this dish stands under the same bar as the one before it."""
 
 
-def _in_order(lines: tuple[TicketLine, ...], *, by_bags: bool) -> list[tuple[object, TicketLine]]:
+def in_print_order(lines: tuple[TicketLine, ...], *, by_bags: bool) -> list[tuple[object, TicketLine]]:
     """The dishes in the order a ticket prints them, each with the bag whose bar goes over it: a bag's number
-    (None: in no bag) over the first dish of each bag, `_SAME` over the rest. Without `by_bags` they print as
+    (None: in no bag) over the first dish of each bag, `SAME_BAG` over the rest. Without `by_bags` they print as
     they come and no bar goes over any."""
     if not by_bags:
-        return [(_SAME, line) for line in lines]
+        return [(SAME_BAG, line) for line in lines]
     return [
-        (bag if i == 0 else _SAME, line)
+        (bag if i == 0 else SAME_BAG, line)
         for bag, group in by_bag(lines, lambda line: line.seat or None)
         for i, line in enumerate(group)
     ]

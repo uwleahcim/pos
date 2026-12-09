@@ -26,7 +26,7 @@ import time
 from collections.abc import Callable
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Header, HTTPException, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -35,6 +35,9 @@ from ..identity.powers import SETTINGS, holds
 from ..identity.staff import Directory, SignIn, Staff
 from ..identity.tokens import Grant, Tokens
 from ..keys import VAULT_FILE
+
+if TYPE_CHECKING:
+    from ..settings import SettingStore
 
 log = logging.getLogger(__name__)
 
@@ -100,14 +103,29 @@ def somebody(request: Request) -> None:
         raise signed_out()
 
 
-def powers_of(state: Any) -> dict[str, Any] | None:
+class Allowing(Protocol):
+    """What it takes of the hub (`app.state`) to say who may do what: its settings, where the location's
+    table of powers is kept. A module that hands its hub to `powers_of` and reads no setting of its own
+    says so by building its needs on this one; one that reads settings lists them already."""
+
+    settings: SettingStore
+
+
+class Admitting(Allowing, Protocol):
+    """What it takes of the hub to let in whoever holds a power and nobody else (`holder_from`,
+    `holder_of_any`): its tokens, and the table of who may do what."""
+
+    tokens: Tokens
+
+
+def powers_of(state: Allowing) -> dict[str, Any] | None:
     """The location's table of who may do what, as it stands now (None on an app built without settings:
     the standard table)."""
     settings = getattr(state, "settings", None)
     return settings.get("powers") if settings is not None else None
 
 
-def holder_from(state: Any, authorization: str | None, power: str) -> Grant:
+def holder_from(state: Admitting, authorization: str | None, power: str) -> Grant:
     """The person behind a `Bearer` token when their role holds `power` at this location now, or 401 (no
     valid token) / 403 (the role does not hold it). `state` is the app's (`app.state`): its tokens and its
     settings. The table is read on every call, so a power taken from a role is gone from the sessions
@@ -118,7 +136,7 @@ def holder_from(state: Any, authorization: str | None, power: str) -> Grant:
     return grant
 
 
-def holder_of_any(state: Any, authorization: str | None, powers: tuple[str, ...]) -> Grant:
+def holder_of_any(state: Admitting, authorization: str | None, powers: tuple[str, ...]) -> Grant:
     """The person behind a `Bearer` token when their role holds one of `powers` at this location now, or 401
     (no valid token) / 403 (the role holds none of them): for what is read by more than one part of the back
     office, each behind a power of its own."""

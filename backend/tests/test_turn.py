@@ -15,10 +15,10 @@ from pos.identity.staff import Directory, Staff
 from pos.menu.fixtures.example import build_example
 from pos.menu.service import MenuService
 from pos.printing.service import PrintService
-from pos.settings import SettingStore, clean_time_clock
+from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore, OrderState, replay
-from pos.timeclock import Shift, TimeClock
+from pos.timeclock import Shift, TimeClock, clean_time_clock
 
 from .conftest import office
 

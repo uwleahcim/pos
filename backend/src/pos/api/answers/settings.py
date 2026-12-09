@@ -6,7 +6,7 @@ A setting answers the same to whoever reads it and to the manager who just saved
 once, as what is kept. The settings of one part of the restaurant are declared with that part (the floor
 plan with the floor, the printers with the printing, the points with the guests).
 
-What is kept is what `pos.settings.clean_*` left when it was saved, over the defaults of today
+What is kept is what its `clean_*` left when it was saved, over the defaults of today
 (`pos.settings.DEFAULTS`)."""
 
 from __future__ import annotations

@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.identity.sign_in import clean_presence
 from pos.identity.staff import Directory, Staff
 from pos.identity.tags import NO_TAG, PgTagStore, TagStore, TagTaken, clean_tag_uid, sign_in_by_tag
-from pos.settings import SettingStore, clean_presence
+from pos.settings import SettingStore
 
 from .. import both
 

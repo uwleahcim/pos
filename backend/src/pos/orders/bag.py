@@ -2,7 +2,7 @@
 
 Chopsticks, forks, napkins: the old POS rang them as free dishes, and an order went out with none when
 nobody thought to ask. Here the location lists what to offer (the `bag` setting: the question's words and
-its choices, `pos.settings.clean_bag`) and the screen asks once, before a to-go order is first sent. It is
+its choices, `clean_bag` here) and the screen asks once, before a to-go order is first sent. It is
 one question, since every question is a tap more on every order, and "nothing" is an answer.
 
 The answer is an order field, `bag`, set like any field (`set_field`), so a hub that does not know it
@@ -26,6 +26,7 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Any
 
+from ..cleaning import new_id
 from ..sync.oplog import ORDER_FIELDS, Op
 
 FIELD = "bag"
@@ -33,7 +34,7 @@ CHOICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 NAME_MAX = 24
 """How long a choice's name may be: a button on a phone, and a line of the ticket in big letters."""
 ITEMS_MAX = 8
-"""As many choices as a location may list (`pos.settings.BAG_CHOICES_MAX`): one screenful of buttons."""
+"""As many choices as a location may list (`BAG_CHOICES_MAX`): one screenful of buttons."""
 QTY_MAX = 99
 
 
@@ -111,4 +112,90 @@ def _items(listed: Any) -> tuple[list[dict[str, Any]], str | None]:
     return items, None
 
 
-__all__ = ["FIELD", "ITEMS_MAX", "NAME_MAX", "QTY_MAX", "bag_lines", "bag_of", "bag_ops"]
+# --- its setting, as a manager may set it -------------------------------------------------------------------------
+
+STANDARD_BAG_CHOICES = [
+    {"id": "chopsticks", "name": "Chopsticks"},
+    {"id": "forks", "name": "Forks"},
+    {"id": "napkins", "name": "Napkins"},
+]
+BAG_QUESTION = "What goes in the bag?"
+BAG_CHOICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+BAG_CHOICE_NAME_MAX = 24
+"""A button on a phone, and a line of the bag's ticket in big letters."""
+BAG_CHOICES_MAX = 8
+"""One screenful of buttons: the question is asked on every to-go order."""
+BAG_QUESTION_MAX = 60
+DEFAULT_BAG: dict[str, Any] = {"enabled": True, "question": BAG_QUESTION, "choices": STANDARD_BAG_CHOICES}
+"""The `bag` setting to start with: asked, with what the old POS rang as free dishes. The owner asked for the
+question."""
+
+
+def clean_bag(data: Mapping[str, Any]) -> dict[str, Any]:
+    """The to-go question as the app may set it, checked: `enabled`, whether it is asked; `question`, its
+    words (the standard ones when left empty); `choices`, a list of `{id, name}` in the order the buttons
+    show. A choice without an id is new on the screen and gets one from its name; ids never change after
+    that, since answers on orders carry them. Asked, it needs at least one choice. Raises ValueError on a bad
+    value."""
+    enabled = data.get("enabled", DEFAULT_BAG["enabled"])
+    if not isinstance(enabled, bool):
+        raise ValueError("enabled must be true or false")
+    question = data.get("question")
+    question = " ".join(question.split()) if isinstance(question, str) else ""
+    if len(question) > BAG_QUESTION_MAX:
+        raise ValueError(f"the question takes {BAG_QUESTION_MAX} letters")
+    raw = data.get("choices")
+    if raw is None:
+        raw = DEFAULT_BAG["choices"]  # left out: the standard ones
+    if not isinstance(raw, list | tuple) or not all(isinstance(entry, Mapping) for entry in raw):
+        raise ValueError("choices must be a list of {id, name}")
+    if enabled and not raw:
+        raise ValueError("list at least one thing to offer, or turn the question off")
+    if len(raw) > BAG_CHOICES_MAX:
+        raise ValueError(f"at most {BAG_CHOICES_MAX} choices, so they fit one screen")
+    names: set[str] = set()
+    taken: set[str] = set()
+    for entry in raw:
+        name = " ".join(str(entry.get("name") or "").split())
+        if not name:
+            raise ValueError("every choice needs a name")
+        if len(name) > BAG_CHOICE_NAME_MAX:
+            raise ValueError(f"a choice is at most {BAG_CHOICE_NAME_MAX} characters")
+        if name.casefold() in names:
+            raise ValueError(f"the choice {name!r} is listed twice")
+        names.add(name.casefold())
+        ident = entry.get("id")
+        if ident not in (None, ""):
+            if not isinstance(ident, str) or not BAG_CHOICE_ID.match(ident):
+                raise ValueError(f"a choice id is letters, digits, - or _, not {ident!r}")
+            if ident in taken:
+                raise ValueError(f"the choice id {ident!r} is listed twice")
+            taken.add(ident)
+    choices: list[dict[str, str]] = []
+    for entry in raw:
+        ident = entry.get("id")
+        name = " ".join(str(entry["name"]).split())
+        if ident in (None, ""):
+            ident = new_id(name, taken, "choice")
+            taken.add(ident)
+        choices.append({"id": str(ident), "name": name})
+    return {"enabled": enabled, "question": question or BAG_QUESTION, "choices": choices}
+
+
+__all__ = [
+    "BAG_CHOICES_MAX",
+    "BAG_CHOICE_ID",
+    "BAG_CHOICE_NAME_MAX",
+    "BAG_QUESTION",
+    "BAG_QUESTION_MAX",
+    "DEFAULT_BAG",
+    "FIELD",
+    "ITEMS_MAX",
+    "NAME_MAX",
+    "QTY_MAX",
+    "STANDARD_BAG_CHOICES",
+    "bag_lines",
+    "bag_of",
+    "bag_ops",
+    "clean_bag",
+]

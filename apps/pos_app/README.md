@@ -6,6 +6,8 @@ every rule, and its answer always replaces the app's. While no hub answers, the 
 itself, the hub's way, so a tap shows at once and a terminal keeps taking orders (ADR 6,
 `docs/offline-totals.md`): `lib/local_order.dart`, `lib/money.dart`, `lib/split.dart`.
 `backend/tests/contract/golden.json` holds both sides to the same sums (`test/golden_contract_test.dart`).
+The sample paper the layout editor draws before the hub's own comes is held to the hub's the same way:
+`backend/tests/contract/golden_layouts.json` and `test/golden_layouts_test.dart`.
 
 ```
 flutter pub get
@@ -372,6 +374,10 @@ Layout:
 - `lib/check_order.dart` the check as the order screen lays it out: a header per course, the lines under each
   by rank, and where a stack of lines dragged to another row lands (the course, and a rank for each, in the
   order stacked).
+- `lib/print_layouts.dart` the layouts of the papers (`GET` and `PUT /settings/print_layouts`), in two parts
+  it hands on: `print_layouts/model.dart` (what a layout is, and everything the editor does to one) and
+  `print_layouts/preview.dart` (the sample paper the editor draws by itself before the hub's own comes).
+  The model knows nothing of the preview (`test/print_layouts_parts_test.dart`).
 - `lib/screens/` orders list, one order, settings, the menu editor, the location settings.
 - The seven biggest screens are each a small file with a folder beside it: `orders_screen.dart` with
   `orders/` (the home screen), `order_screen.dart` with `order/` (one order), `menu_panel.dart` with `menu/`

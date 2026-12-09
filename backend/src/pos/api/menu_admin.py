@@ -28,7 +28,7 @@ from ..menu.sheet import export_workbook, import_workbook
 from .answers import gives
 from .answers.menu_editor import MenuAudit, MenuRead, MenuSaved, WorkbookRead
 from .answers.staff import BackOfficeSession
-from .auth import address_of, holder, powers_of
+from .auth import Allowing, address_of, holder, powers_of
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -114,7 +114,7 @@ def _checked(defs: Definitions) -> dict[str, Any]:
     }
 
 
-class Needs(Protocol):
+class Needs(Allowing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     menu: MenuService

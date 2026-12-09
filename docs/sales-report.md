@@ -217,8 +217,7 @@ finished.
   (`Sale`: its day by `order_day`, its payments, the figures of `check_for`, and its dishes added up by
   dish, menu entry, hour, size and the choices made, which is what `dishes-sold.md` reads).
   `sales_reports(sales, spans, defs=, now_ms=)` adds any spans up in one pass; `comparison(first, last)`
-  names the days to hold beside a span; `MAX_DAYS` is 92. `sales_report` reckons one span straight from
-  order states, for a test or a script.
+  names the days to hold beside a span; `MAX_DAYS` is 92.
 - `SaleMemo` keeps each order's `Sale` in memory under the index's `version` and `tip` of its log, so only
   the orders that changed are replayed again. It is dropped whole when the taxes or the rules are other
   objects, and holds 40,000 orders at most. It can never make a reading differ from one reckoned afresh:

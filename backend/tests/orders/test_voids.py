@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 
 from pos.identity.tokens import Tokens
 from pos.orders.adjustments import APPROVAL_TTL
-from pos.orders.voids import void_rows
-from pos.settings import DEFAULTS, SettingStore, clean_voids
+from pos.orders.voids import clean_voids, void_rows
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 

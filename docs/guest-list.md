@@ -950,7 +950,7 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   seconds; `_CustomerStrip` shows the check's own customer first (`_guestTags`, the note), then a line
   for each party (`seated-party:<n>`, `seated-name:<n>`, `seated-tag:<n>:<tag>`, `seated-note:<n>`), in
   a scroll view no taller than a quarter of the screen.
-- On the floor map: `seated` of `GET /floor` (`seated_by_check` in `backend/src/pos/api/guests.py`,
+- On the floor map: `seated` of `GET /floor` (`seated_by_check` in `backend/src/pos/api/seated.py`,
   called by `floor` in `api/floor.py`): under the id of each open check that a party was seated on, its
   parties, the first to sit first, each as `{name, tags}`; a check nobody was seated on is not in it, and
   neither a phone number nor a note is. It is made from `Reservations.seated()` and `Waitlist.seated()`
@@ -990,7 +990,7 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   that the number was here: `points.md`, "Points for a first visit" and "Points for coming back"),
   `drop`, `follow(emptied, kept)`,
   `on(order_ids)`, `of_phone(phone)`, `since(at_ms)`, `firsts()`. It is written in three places, all in
-  `backend/src/pos/api/guests.py`: `note_guest(state, source, row)`, which the `done` of
+  `backend/src/pos/api/seated.py`: `note_guest(state, source, row)`, which the `done` of
   `api/reservations.py` and of `api/waitlist.py` call after every change (seated on a check with a number
   of seven digits or more: `put`; anything else: `drop`); `note_seated(state)`, once when the hub starts
   (every party `seated()` of today and yesterday); and `follow_merges`, which moves the rows of the

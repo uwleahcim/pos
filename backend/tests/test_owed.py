@@ -26,7 +26,8 @@ from pos.api import owed
 from pos.api.app import create_app
 from pos.api.owed import GRACE_MS, MERGES, TEXT_FRESH_MS, TEXTS, TICKETS, TOO_OLD_MS, as_it_stood, catch_up, wait_ms
 from pos.messaging import LogMessenger
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.settings import SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import ClockDriftError, Op, OpStore

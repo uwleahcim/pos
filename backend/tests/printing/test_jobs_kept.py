@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.api.printing import job_out
 from pos.printing.jobs import DONE_KEPT, DONE_KEPT_SECONDS, FALLBACK_AFTER, JobStore, PgJobStore, PrintJob
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore
 
 from .. import both

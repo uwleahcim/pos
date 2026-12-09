@@ -15,8 +15,8 @@ it and when.
   wrong address is taken off by emptying its box, and the guest's next delivery brings the right one.
 - A number nobody ordered from can be typed in with a name. It is a guest of the list from then on, for as
   long as something typed about it stands (`says`).
-- A text that looks like a payment card number is never kept, as none is kept from the list of the customers
-  from before (`pos.customers_before.looks_like_a_card`).
+- A text that looks like a payment card number is never kept (`looks_like_a_card`), and none is kept from the
+  list of the customers from before, which asks the same question here (`pos.customers_before`).
 
 Nothing here is an order, and nothing here moves a visit, a sale or a point: those are of the orders.
 """
@@ -24,6 +24,7 @@ Nothing here is an order, and nothing here moves a visit, a sale or a point: tho
 from __future__ import annotations
 
 import os
+import re
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -44,6 +45,7 @@ ADDRESS_MAX = 200
 """How long an address may be: what the delivery form takes."""
 
 _MOST = {NAME: NAME_MAX, ADDRESS: ADDRESS_MAX}
+_CARD = re.compile(r"(?<!\d)(?:\d[ \-*.]?){12,18}\d(?!\d)")
 
 
 @dataclass(frozen=True)
@@ -59,14 +61,18 @@ class Typed:
         return {"said": self.said, "by": self.by, "at_ms": self.at_ms}
 
 
+def looks_like_a_card(text: str) -> bool:
+    """Whether a run of 13 to 19 digits stands in the text, with spaces, dashes or stars between them or
+    not: what a payment card number looks like. A customer list made from an old system's free text can
+    carry one, and so can a box somebody typed in; the hub keeps none."""
+    return bool(_CARD.search(text))
+
+
 def clean(what: str, text: object) -> str:
     """One thing typed about a guest, as it may be kept: on one line, what cannot be printed taken out, cut
     to what the POS keeps of it; an e-mail address with no space in it. Nothing typed is nothing kept.
     Raises ValueError, in a sentence for the screen, for an e-mail address that is none, for a text that
     looks like a payment card number, and for a thing nobody types (`WHATS`)."""
-    # (that module reads the customers' own, which reads this one: asked for here, not at the top)
-    from .customers_before import looks_like_a_card
-
     if what not in WHATS:
         raise ValueError(f"Nobody types a guest's {what}.")
     words = "".join(ch if ch.isprintable() else " " for ch in str(text or ""))

@@ -6,7 +6,8 @@ from __future__ import annotations
 import pytest
 
 from pos.floor import STAGES, check_timer
-from pos.settings import DEFAULTS, SettingStore, clean_table_timers
+from pos.floor.plan import clean_table_timers
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.oplog import replay
 
 from ..conftest import T0, make_op

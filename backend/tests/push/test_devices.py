@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import pytest
 
-from pos.push.devices import PgPushDevices, PushDevice, PushDevices, clean_device, tokens_of
-from pos.settings import DEVICE, EXTENSION
+from pos.devices import DEVICE
+from pos.phones.deskphones import EXTENSION
+from pos.push.devices import PgPushDevices, PushDevice, PushDevices, clean_device
 
 from .. import both
 
@@ -16,6 +17,10 @@ A, B, C = "aa" * 8, "bb" * 8, "cc" * 8
 
 kept_in = both.versions("push_device", every=False)
 """A test that asks for it is run on both versions of the store (tests/both.py)."""
+
+
+def tokens_of(devices: Iterable[PushDevice]) -> list[str]:
+    return [device.token for device in devices]
 
 
 def registry_at(clock: Callable[[], float] = time.time) -> PushDevices:

@@ -7,8 +7,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from pos.printing.service import Printer
-from pos.settings import DEFAULTS, SettingStore, clean_ticket_skips, skipped_stations
+from pos.printing.printers import Printer, clean_ticket_skips, skipped_stations
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 
 from ..conftest import T0, servers_void

@@ -12,9 +12,9 @@ from decimal import Decimal
 import pytest
 
 from pos.orders.check import check_for
-from pos.orders.delivery_fee import CHARGE_ID, band_of, custom_allowed, fee_charged, fee_of, fee_ops
+from pos.orders.delivery_fee import CHARGE_ID, band_of, clean_delivery_fee, custom_allowed, fee_charged, fee_of, fee_ops
 from pos.printing.bill import bill_for
-from pos.settings import DEFAULTS, clean_delivery_fee
+from pos.settings import DEFAULTS
 from pos.sync.oplog import replay
 from pos.tax import massachusetts
 

@@ -140,7 +140,7 @@ from .. import localtime
 from ..identity.staff import Staff
 from ..keys import SHIPDAY, HubKeys
 from ..orders.check import check_for
-from ..settings import SettingStore, clean_shipday
+from ..settings import SettingStore
 from ..shipday.board import ShipdayBoard
 from ..shipday.client import Shipday
 from ..shipday.follow import DELIVERED, DEVICE, DUE, FOLLOWED, NOTED, OUT, ops_following
@@ -149,6 +149,7 @@ from ..shipday.ready import marks, op_told, waits
 from ..shipday.ready import op_id as ready_op_id
 from ..shipday.send import MENDED_ON_THE_CHECK, NOT_DELIVERY, body_for, cannot, number_for, op_sent
 from ..shipday.send import op_id as sent_op_id
+from ..shipday.setting import clean_shipday
 from ..sync.hlc import Clock
 from ..sync.oplog import Op, in_words, is_delivery
 from ..sync.pgstore import ReadOnlyError

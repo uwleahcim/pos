@@ -8,7 +8,9 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.menu import admin
 from pos.menu.service import MenuService, load_definitions
-from pos.printing.service import Printer, PrintService, Takes, kitchen_changes, ticket_for
+from pos.printing.printers import Printer
+from pos.printing.reading import Takes, kitchen_changes, ticket_for
+from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore, replay
 
 from ..conftest import T0, servers_void

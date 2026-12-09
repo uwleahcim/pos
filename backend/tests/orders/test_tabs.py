@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
-from pos.printing.service import MOVED_SLIP_MS, allergy_lines, tab_changes
+from pos.printing.reading import MOVED_SLIP_MS, allergy_lines, tab_changes
 from pos.sync.oplog import is_tab, replay
 from pos.tax import massachusetts
 

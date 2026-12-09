@@ -77,7 +77,7 @@ root_package = "pos"
 [[tool.importlinter.contracts]]
 name = "The order log knows of nothing built on it"
 type = "forbidden"
-source_modules = ["pos.sync", "pos.money"]
+source_modules = ["pos.sync", "pos.money", "pos.words"]
 forbidden_modules = [
   "pos.api", "pos.orders", "pos.menu", "pos.printing", "pos.online", "pos.identity", "pos.phones", "pos.push",
   "pos.shipday", "pos.floor", "pos.tax", "pos.settings",
@@ -119,15 +119,147 @@ source_modules = ["pos.addresses", "pos.roads"]
 forbidden_modules = ["pos.orders.sales", "pos.orders.day", "pos.orders.check", "pos.orders.delivery_fee"]
 
 [[tool.importlinter.contracts]]
+name = "Settings sit above what they describe: no part with a setting knows the list or the stores"
+type = "forbidden"
+source_modules = [
+  "pos.cleaning", "pos.devices", "pos.floor", "pos.guest_display", "pos.identity", "pos.maps", "pos.orders",
+  "pos.phones", "pos.printing", "pos.restaurant", "pos.shipday", "pos.text_links", "pos.timeclock", "pos.waste",
+]
+forbidden_modules = ["pos.settings"]
+# a command for the hub's terminal puts its own stores together, as the server does
+ignore_imports = ["pos.identity.screenctl -> pos.settings"]
+
+[[tool.importlinter.contracts]]
+name = "An order is read into a ticket with no printer, no queue and no log of prints"
+type = "forbidden"
+source_modules = ["pos.printing.reading"]
+forbidden_modules = [
+  "pos.printing.held", "pos.printing.jobs", "pos.printing.log", "pos.printing.printers", "pos.printing.service",
+]
+
+# --- the modules at the root, by the group each is of (docs/module-map.md, "The modules at the root") ---
+
+[[tool.importlinter.contracts]]
+name = "What everything stands on knows of nothing built on it"
+type = "forbidden"
+source_modules = [
+  "pos.cleaning", "pos.db", "pos.devices", "pos.internet", "pos.localtime", "pos.migrations", "pos.money",
+  "pos.restaurant", "pos.words",
+]
+forbidden_modules = [
+  "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
+  "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps", "pos.menu",
+  "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
+  "pos.sync", "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio",
+  "pos.waitlist", "pos.waste",
+]
+
+[[tool.importlinter.contracts]]
+name = "Places: the roads over the list of addresses over a map service"
+type = "layers"
+layers = ["pos.roads", "pos.addresses", "pos.maps"]
+
+[[tool.importlinter.contracts]]
+name = "Places know of no guest, text, book of the house, printer, person or call"
+type = "forbidden"
+source_modules = ["pos.addresses", "pos.maps", "pos.roads"]
+forbidden_modules = [
+  "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
+  "pos.phone_list", "pos.point_changes",
+  "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
+  "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.phones",
+  "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tls",
+]
+
+[[tool.importlinter.contracts]]
+name = "Guests: the list from before and the list of numbers over the customers over what is typed of one"
+type = "layers"
+layers = [
+  "pos.customers_before | pos.phone_list | pos.point_changes",
+  "pos.customers | pos.check_guests",
+  "pos.guest_details | pos.guest_tags",
+]
+
+[[tool.importlinter.contracts]]
+name = "Guests know of no text, book of the house, printer, person or call"
+type = "forbidden"
+source_modules = [
+  "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
+  "pos.phone_list", "pos.point_changes",
+]
+forbidden_modules = [
+  "pos.addresses", "pos.roads",
+  "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
+  "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.phones",
+  "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
+]
+
+[[tool.importlinter.contracts]]
+name = "Texting: Twilio over the texts and their wording over what a text carries"
+type = "layers"
+layers = ["pos.twilio", "pos.texts | pos.messaging", "pos.text_links | pos.text_media"]
+
+[[tool.importlinter.contracts]]
+name = "Texting knows of no order, guest, place, book of the house, printer, person or call"
+type = "forbidden"
+source_modules = ["pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio"]
+forbidden_modules = [
+  "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
+  "pos.phone_list", "pos.point_changes",
+  "pos.addresses", "pos.maps", "pos.roads",
+  "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.orders",
+  "pos.phones", "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
+]
+
+[[tool.importlinter.contracts]]
+name = "The books of the house know of no order, guest, place, text, printer, person or call"
+type = "forbidden"
+source_modules = ["pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste"]
+forbidden_modules = [
+  "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
+  "pos.phone_list", "pos.point_changes",
+  "pos.addresses", "pos.maps", "pos.roads",
+  "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.orders",
+  "pos.phones", "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
+]
+
+[[tool.importlinter.contracts]]
+name = "Each book of the house stands by itself"
+type = "independence"
+modules = ["pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste"]
+# a table booked ahead is taken down as a party at the door is: one name, one size, one phone number
+ignore_imports = ["pos.reservations -> pos.waitlist"]
+
+[[tool.importlinter.contracts]]
+name = "The guest display knows the bill and the order log, and no guest, place, text, person or call"
+type = "forbidden"
+source_modules = ["pos.guest_display"]
+forbidden_modules = [
+  "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
+  "pos.phone_list", "pos.point_changes",
+  "pos.addresses", "pos.maps", "pos.roads",
+  "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
+  "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
+  "pos.floor", "pos.identity", "pos.keys", "pos.online", "pos.phones", "pos.push", "pos.settings", "pos.shipday",
+  "pos.tls",
+]
+
+[[tool.importlinter.contracts]]
 name = "Only the server starts the API: no part of the hub reaches into its routes"
 type = "forbidden"
 source_modules = [
-  "pos.addresses", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.db", "pos.devices",
-  "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys",
-  "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations", "pos.money", "pos.notes",
-  "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push",
+  "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.customers", "pos.customers_before", "pos.db",
+  "pos.devices", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity",
+  "pos.internet", "pos.keys", "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations",
+  "pos.money", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.printing", "pos.push",
   "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",
   "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
-  "pos.waste",
+  "pos.waste", "pos.words",
 ]
 forbidden_modules = ["pos.api"]

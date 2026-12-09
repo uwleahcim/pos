@@ -11,12 +11,21 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.check_guests import guest_of
 from pos.devices import DevicesSeen
-from pos.guest_display import QUIET_MS, Showing, greeting_name, guest_view, host_view, rules_for, tips_of
+from pos.guest_display import (
+    QUIET_MS,
+    Showing,
+    clean_guest_display,
+    greeting_name,
+    guest_view,
+    host_view,
+    rules_for,
+    tips_of,
+)
 from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
 from pos.printing.service import PrintService
-from pos.settings import DEFAULTS, SettingStore, clean_guest_display
+from pos.settings import DEFAULTS, SettingStore
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts
 
@@ -854,3 +863,14 @@ def test_a_hub_that_stands_by_takes_no_tap():
 
     c.app.state.store.append = standby
     assert tap(c, percent=20).status_code == 503
+
+
+def test_the_display_reads_an_amount_as_the_check_does():
+    """One reader for amounts (`pos.money.read`): a total that is no amount is nothing to tip on, where the
+    display's own parser took "Infinity" for a number and failed working out a percentage of it."""
+    check = check_of(to_go())
+    after_tax = {**TIPS_ON, "tip_base": "after_tax"}
+    assert tips_of(check, after_tax)["of"] == check["total"]
+    for no_amount in ("Infinity", "NaN", None, "twelve"):
+        assert tips_of({**check, "total": no_amount}, after_tax) is None
+        assert tips_of({**check, "subtotal": no_amount, "discount_total": no_amount}, TIPS_ON) is None

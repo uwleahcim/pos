@@ -32,8 +32,8 @@ from typing import Any, NamedTuple
 
 from .. import localtime
 from ..sync.oplog import OrderState, in_words, table_in_words, whole_number
-from .screen import PASS, _due, _stations
-from .service import is_to_go
+from .reading import is_to_go
+from .screen import PASS, stations_of, tickets_due
 
 SLOWEST = 10
 """How many of the longest tickets a report names."""
@@ -73,7 +73,7 @@ def kitchen_of(state: OrderState) -> Kitchen | None:
         return None
     fields = state.fields
     to_go = is_to_go(state)
-    due = _due(state)
+    due = tickets_due(state)
     dishes: list[Cooked] = []
     for line in state.ordered_lines():
         if line.fired_at is None or not line.active:
@@ -91,7 +91,7 @@ def kitchen_of(state: OrderState) -> Kitchen | None:
                 # an order sent ahead of its time is in the kitchen when that time comes, as on the screens
                 sent_ms=due if due is not None and due > sent else sent,
                 device=line.fired_at.node,
-                stations=tuple(sorted({station for station in _stations(line) if station is not None})),
+                stations=tuple(sorted({station for station in stations_of(line) if station is not None})),
                 made=tuple(sorted((station, at) for station, at in line.done.items() if station != PASS)),
                 out_ms=line.done.get(PASS),
             )
@@ -163,7 +163,7 @@ class _Span:
     def holds(self, sent_ms: int) -> bool:
         return self.since <= sent_ms < self.until and sent_ms <= self.now_ms
 
-    def _stations(self) -> tuple[dict[str, _Times], dict[str, _Times]]:
+    def stations_of(self) -> tuple[dict[str, _Times], dict[str, _Times]]:
         """Each station's tickets: the stations that finished marking one, and the `silent` ones that never
         did. A silent station has no screen, or nobody taps it: its tickets are no measure of anything, so
         they are named beside the times and kept out of every figure."""
@@ -174,7 +174,7 @@ class _Span:
         return timed, {code: times for code, times in every.items() if not times.took}
 
     def totals(self, late_ms: int) -> dict[str, Any]:
-        timed, _ = self._stations()
+        timed, _ = self.stations_of()
         made = _Times()
         for times in timed.values():
             made.took.extend(times.took)
@@ -190,7 +190,7 @@ class _Span:
         }
 
     def report(self, late_ms: int, names: Mapping[str, str]) -> dict[str, Any]:
-        timed, silent = self._stations()
+        timed, silent = self.stations_of()
         zone, night = localtime.zone(), localtime.NIGHT_ENDS.hour
         hours: dict[int, _Times] = {}
         days: dict[date, _Times] = {}

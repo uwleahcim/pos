@@ -30,9 +30,9 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
 from ..identity.faces import FaceSignIn, TooManyPixels, clean_faces, is_jpeg, measured, photo_for
+from ..identity.sign_in import clean_presence
 from ..identity.staff import Directory
 from ..identity.tags import NO_TAG, TagStore, TagTaken, clean_tag_uid
-from ..settings import clean_presence
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.settings import FacesKept, PresenceKept

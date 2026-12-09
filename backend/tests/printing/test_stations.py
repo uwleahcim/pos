@@ -10,8 +10,9 @@ from pos.api.app import create_app
 from pos.menu import admin
 from pos.menu.service import MenuService, load_definitions
 from pos.printing.jobs import FALLBACK_AFTER
-from pos.printing.service import Printer, PrintService, printers_from_setting
-from pos.settings import SettingStore, clean_printers, fallback_loop
+from pos.printing.printers import Printer, clean_printers, fallback_loop, printers_from_setting
+from pos.printing.service import PrintService
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
 from ..conftest import T0

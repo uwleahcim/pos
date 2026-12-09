@@ -18,8 +18,9 @@ from pos.identity.screens import (
     EnrolledScreens,
     PgEnrolledScreens,
     ScreenKeys,
+    clean_screens,
 )
-from pos.settings import SettingStore, clean_screens
+from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
 from . import both

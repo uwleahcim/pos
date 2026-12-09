@@ -34,10 +34,11 @@ from pydantic import BaseModel
 
 from ..orders.memo import OrderMemo
 from ..orders.sales import MAX_DAYS, comparison, span_ms
-from ..printing.screen import KEEP_MS, kitchen_screen
+from ..printing.printers import STATION
+from ..printing.screen import KEEP_MS, clean_kitchen_screens, kitchen_screen
 from ..printing.service import PrintService
 from ..printing.took import kitchen_of, kitchen_times
-from ..settings import STATION, SettingStore, clean_kitchen_screens
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.kitchen import KitchenPass, KitchenScreen, KitchenScreensKept, KitchenTimes

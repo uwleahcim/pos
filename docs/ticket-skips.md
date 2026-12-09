@@ -53,7 +53,7 @@ The dish is on the check and is charged exactly as before: only the paper change
 ## For developers
 
 - Hub setting `ticket_skips`: `{"screens": [{"device": "bar1", "stations": ["bar"]}]}`
-  (`pos.settings.clean_ticket_skips`, `skipped_stations`); `GET /settings/ticket_skips`, and `PUT` with a
+  (`pos.printing.printers.clean_ticket_skips`, `skipped_stations`); `GET /settings/ticket_skips`, and `PUT` with a
   manager's token.
 - `PrintService.skips(device)` gives the stations for the screen an operation came from (`op.device`).
   `on_ops` passes them to `send` for what was sent or voided, never for the ALLERGY notice or the MOVED

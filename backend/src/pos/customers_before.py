@@ -40,7 +40,9 @@ from typing import Any, TextIO
 
 from . import db, localtime, migrations
 from .customers import SHORTEST, CustomerNotes, clean_note, default_notes
+from .guest_details import looks_like_a_card
 from .sync.oplog import phone_digits
+from .words import one_line
 
 NAME_MAX = 60
 """How long a customer's name may be: a line of the order's name box."""
@@ -62,7 +64,6 @@ COLUMNS = ("phone", "name", "email", "address", "note", "orders", "first_seen", 
 is missing is empty for everybody; any other column is not read. Without an `orders` column the count is
 `orders_old_pos` and `orders_website` together, as the combined sheet of December 2026 names them."""
 
-_CARD = re.compile(r"(?<!\d)(?:\d[ \-*.]?){12,18}\d(?!\d)")
 _EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 
@@ -106,17 +107,9 @@ class Sheet:
     """How many texts were dropped for looking like a payment card number."""
 
 
-def looks_like_a_card(text: str) -> bool:
-    """Whether a run of 13 to 19 digits stands in the text, with spaces, dashes or stars between them or
-    not: what a payment card number looks like. A customer list made from an old system's free text can
-    carry one; the hub keeps none."""
-    return bool(_CARD.search(text))
-
-
 def _line(text: object, most: int) -> str:
     """A text on one line, what cannot be printed taken out, cut to `most`."""
-    words = "".join(ch if ch.isprintable() else " " for ch in str(text or ""))
-    return " ".join(words.split())[:most].rstrip()
+    return one_line(str(text or ""))[:most].rstrip()
 
 
 def _day(text: object) -> date | None:

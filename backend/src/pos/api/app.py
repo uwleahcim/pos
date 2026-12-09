@@ -96,13 +96,14 @@ from ..point_changes import PointChanges, default_point_changes
 from ..printing.held import default_held
 from ..printing.jobs import default_jobs
 from ..printing.log import default_log
-from ..printing.service import Printer, PrintService, printers_from_env, printers_from_setting
+from ..printing.printers import Printer, printers_from_setting, skipped_stations
+from ..printing.service import PrintService, printers_from_env
 from ..push.apns import ApnsSender
 from ..push.devices import PushDevices, default_push_devices
 from ..push.relay import PushRelay
 from ..reservations import Reservations, default_book_store
 from ..roads import roads_from_env
-from ..settings import SettingStore, default_settings, skipped_stations
+from ..settings import SettingStore, default_settings
 from ..shipday.board import ShipdayBoard
 from ..sync.oplog import OpStore
 from ..tax import TaxProfile, load_profile
@@ -151,7 +152,7 @@ from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
 from .online import add_online_orders
 from .ops import add_order_log, number_orders
-from .orders import _NO_LATER, Dues, add_orders
+from .orders import NO_LATER, Dues, add_orders
 from .owed import watch_owed
 from .phones import add_phones
 from .photos import add_photos
@@ -470,6 +471,7 @@ def create_app(
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
+    app.state.floor_drawn = None  # the plan a manager drew, as last read from the settings (pos.floor.plan_of)
     app.state.store = store if store is not None else default_store()
     # The staff: the list a manager keeps in the app once anything was changed there, and until then the
     # hub's own (`POS_STAFF`, or the demo staff). One directory for as long as the hub runs: a change of the
@@ -666,7 +668,7 @@ def create_app(
     # The screens that were enrolled, and the keys they were handed (pos.identity.screens, docs/screens.md).
     app.state.screens = screens if screens is not None else default_enrolled_screens()
     app.state.screen_keys = screen_keys if screen_keys is not None else ScreenKeys()
-    app.state.screens_rule = None  # the screens' rules as last read, with when (pos.api.screens.rules_of)
+    app.state.screens_rule = None  # the screens' rules as last read, with when (pos.api.screens._rule)
     # The order each screen has open, for a guest display linked to it (docs/guest-display.md): in memory too.
     app.state.showing = showing if showing is not None else Showing(app.state.devices.last_heard)
     # Face sign-in: templates in the database, the location's switch in its settings, the models from the image.
@@ -752,7 +754,7 @@ def create_app(
         if app.state.printing.held.fresh:
             try:
                 # orders sent ahead before this hub wrote down what waits: their tickets were in its memory
-                ahead = app.state.store.index(promised=(app.state.store.now_ms(), _NO_LATER))
+                ahead = app.state.store.index(promised=(app.state.store.now_ms(), NO_LATER))
                 app.state.printing.adopt(app.state.store.views(ahead))
             except Exception as err:  # noqa: BLE001 - a hub starts whatever its printing does
                 log.warning(

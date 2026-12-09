@@ -360,8 +360,8 @@ The device is still a POS screen.
   the stations named (of every station when none is) on one ticket, never a to-go order a second time for
   the bag; a line's `stations` is then `["*pass"]`, `done` says it went out, and `cooks` lists where it is
   cooked (`code`, `name`) and whether that station has `made` it (`TicketLine.stations` carries the
-  stations out of `_ticket_lines`). On a station's screen a dish that went out counts as made
-  (`pos.printing.screen._said`), unless the station's latest word is later than the pass's.
+  stations out of `ticket_lines`). On a station's screen a dish that went out counts as made
+  (`pos.printing.screen.said_made`), unless the station's latest word is later than the pass's.
 - `GET /kitchen/pass?stations=wok,fryer` (none to 32 codes; none is every station): the same answer as a
   screen's, with `"pass": true` and `cooks` on every line.
 - **What the floor reads off the marks** is worked out on the hub by `pos.printing.made`: `kitchen_word`
@@ -381,7 +381,7 @@ The device is still a POS screen.
   the order screen's bar says it through `BarTitle`
   (`lib/screens/bar_note.dart`), `lib/screens/ready_mark.dart` (the icon, the colours, the words).
 - **A screen's list** is worked out on the hub by `pos.printing.screen.kitchen_screen`, with the paper's
-  own routing (`Takes`, `_ticket_lines`, the ticket skips, the takeout station) and
+  own routing (`Takes`, `ticket_lines`, the ticket skips, the takeout station) and
   `PrintService.not_yet()` for the orders sent ahead whose tickets still wait.
 - `GET /kitchen/screen?stations=wok,fryer` (one to eight station codes; nobody need be signed in, like the
   list of orders): `stations` (`code`, `name`), `warn` and `late` (minutes), `tickets` (the longest in the

@@ -32,6 +32,7 @@ from typing import Any
 
 from . import db, migrations
 from .sync.oplog import phone_digits
+from .words import one_line
 
 TAG_MAX = 24
 """How long a tag may be: a button on a phone."""
@@ -48,7 +49,7 @@ def clean_name(name: object) -> str:
     cut to `NAME_MAX`. Nothing that is no words is no name."""
     if not isinstance(name, str):
         return ""
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in name).split())[:NAME_MAX].rstrip()
+    return one_line(name)[:NAME_MAX].rstrip()
 
 
 def clean_tags(tags: object, known: Iterable[str] = ()) -> list[str]:

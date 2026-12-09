@@ -8,12 +8,14 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
-from pos.printing.service import Printer, PrintService, ticket_for_fire
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
 from ..conftest import T0
+from ..printing.one_fire import ticket_for_fire
 
 DINNER = datetime(2026, 10, 30, 19, 0, tzinfo=UTC)  # a Friday evening: the lunch menu is closed
 

@@ -170,9 +170,9 @@ it left (`bar-tabs.md`).
 - Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,
   and `set_field {merged_into}` and `close` on the emptied one. `merged_into` is an order field. When the
   hub takes that `set_field`, the parties seated on the emptied check are put on the check the log says
-  was kept, in the book and on the waitlist (`follow_merges` in `backend/src/pos/api/guests.py`).
+  was kept, in the book and on the waitlist (`follow_merges` in `backend/src/pos/api/seated.py`).
 - Moving a table is `set_field {table}` on each of its checks.
-- The MOVED slip: `table_changes(before, after, now_ms)` and `MOVED_SLIP_MS` in `printing/service.py`,
+- The MOVED slip: `table_changes(before, after, now_ms)` and `MOVED_SLIP_MS` in `printing/reading.py`,
   ticket kind `moved` with `was_at` in `printing/ticket.py`, the setting `tickets.moved`.
 - `GET /floor` and `GET /orders/{id}/check` answer `moves: true`; the app offers moving only then.
 - App: `lib/moves.dart` (`moveTableOps`, `moveLinesOps`, `mergeOps`, `seatShift`, `cannotMerge`),

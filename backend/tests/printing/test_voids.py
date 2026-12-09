@@ -6,7 +6,8 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.printing.ticket import Ticket, TicketLine, render
 from pos.sync.oplog import OpStore, replay
 

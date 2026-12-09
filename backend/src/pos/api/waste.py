@@ -35,9 +35,20 @@ from pydantic import BaseModel, Field
 
 from .. import localtime
 from ..identity.powers import holds
-from ..settings import WASTE_REASON_MAX, WASTE_REASONS_MAX, SettingStore, clean_waste
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
-from ..waste import MAX_DAYS, NAME_MAX, NOTE_MAX, QTY_MAX, ReadOnlyError, Refused, WasteLog
+from ..waste import (
+    MAX_DAYS,
+    NAME_MAX,
+    NOTE_MAX,
+    QTY_MAX,
+    WASTE_REASON_MAX,
+    WASTE_REASONS_MAX,
+    ReadOnlyError,
+    Refused,
+    WasteLog,
+    clean_waste,
+)
 from .answers import gives
 from .answers.waste import WasteDay, WasteEntry, WasteReasonsKept, WasteReport
 from .auth import Signing, a_manager, acting, holder, powers_of, session_of

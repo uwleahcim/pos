@@ -60,12 +60,12 @@ from typing import Any, NamedTuple
 
 from .. import localtime
 from ..menu.defs import Definitions, portions
-from ..money import number
+from ..money import number, read
 from ..sync.oplog import COST, OPTION_COSTS, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
-from .check import POINTS, _money, check_for
-from .day import METHODS, PAID_AS, ZERO, _guests, _Menu, _most_first, _Tally, how_paid, kind_of, order_day
+from .check import POINTS, check_for
+from .day import METHODS, PAID_AS, ZERO, MenuPlaces, Tally, guests_of, how_paid, kind_of, most_first, order_day
 from .memo import OrderMemo
 from .voids import void_rows
 
@@ -88,7 +88,7 @@ def span_ms(first: date, last: date) -> tuple[int, int]:
     return localtime.service_day(first)[0], localtime.service_day(last)[1]
 
 
-def _each(total: Decimal, over: int) -> str | None:
+def for_each(total: Decimal, over: int) -> str | None:
     return str((total / over).quantize(CENT, ROUND_HALF_UP)) if over > 0 else None
 
 
@@ -132,7 +132,7 @@ class Sold(NamedTuple):
     costed_amount: Decimal = ZERO
 
 
-def _same(thing: Any) -> Any:
+def as_it_is(thing: Any) -> Any:
     return thing
 
 
@@ -165,7 +165,7 @@ def _picked(rows: Any, one: Callable[[Any], Any], costs: Any = None) -> tuple[Pi
                     intern(str(row.get("prefix") or "")),
                     qty,
                     intern(label),
-                    _money(row.get("price")),
+                    read(row.get("price")),
                     int(row.get("depth") or 0),
                     cost if cost is not None and cost >= 0 else None,
                 )
@@ -215,7 +215,7 @@ def sale_of(
     state: OrderState,
     taxes: TaxProfile,
     rules: PricingRules | None,
-    one: Callable[[Any], Any] = _same,
+    one: Callable[[Any], Any] = as_it_is,
 ) -> Sale | None:
     """What this order comes to, or None for an order with nothing in its log. `one` gives back the one
     copy to keep of a choice or a list of choices: the same few on every check, so whoever remembers many
@@ -300,7 +300,7 @@ def sale_of(
         charges=charges,
         gratuity=gratuity,
         discounts=tuple((intern(str(row["name"])), Decimal(row["amount"])) for row in check["discounts"]),
-        guests=_guests(state),
+        guests=guests_of(state),
         kind=intern(str(kind)),
         exempt=Decimal(check["tax_exempt"]["tax"]) if check.get("tax_exempt") else None,
         stood_ms=stood,
@@ -479,7 +479,7 @@ class _Span:
         self.guest_net = ZERO
         self.sums = dict.fromkeys(("gross", "discounts", "charges", "gratuity", "tax", "total"), ZERO)
         self.lines: dict[tuple[str | None, str, int | None], list[Any]] = {}  # dish, entry, hour -> amount, qty
-        self.kinds, self.discounts, self.taken = _Tally(), _Tally(), _Tally()
+        self.kinds, self.discounts, self.taken = Tally(), Tally(), Tally()
         self.taken_total = ZERO
         self.turns: list[int] = []
         self.exempt = {"count": 0, "sales": ZERO, "tax": ZERO}  # the checks marked tax exempt
@@ -611,8 +611,8 @@ class _Span:
                     "discounts": str(row["discounts"]),
                     "discount_count": row["discount_count"],
                     "net": str(net),
-                    "per_check": _each(net, row["checks"]),
-                    "per_guest": _each(row["guest_net"], row["guests"]),
+                    "per_check": for_each(net, row["checks"]),
+                    "per_guest": for_each(row["guest_net"], row["guests"]),
                     "voids": {"count": row["void_count"], "amount": str(row["voids"])},
                     "voided_checks": {"count": row["voided_count"], "amount": str(row["voided"])},
                     "rang": {"count": row["rang_count"], "amount": str(row["rang"])},
@@ -621,8 +621,8 @@ class _Span:
         rows.sort(key=lambda row: (not row["name"], -Decimal(row["net"]), -Decimal(row["rang"]["amount"]), row["name"]))
         return rows
 
-    def report(self, menu: _Menu, now_ms: int) -> dict[str, Any]:
-        menus, categories, hours = _Tally(), _Tally(), _Tally()
+    def report(self, menu: MenuPlaces, now_ms: int) -> dict[str, Any]:
+        menus, categories, hours = Tally(), Tally(), Tally()
         named: dict[tuple[str | None, str], tuple[str, str, str, str]] = {}
         for (item, entry, hour), (amount, qty) in self.lines.items():
             names = named.get((item, entry))
@@ -662,8 +662,8 @@ class _Span:
                 "sales": str(self.exempt["sales"]),
                 "tax": str(self.exempt["tax"]),
             },
-            "per_check": _each(net, self.checks),
-            "per_guest": _each(self.guest_net, self.guests),
+            "per_check": for_each(net, self.checks),
+            "per_guest": for_each(self.guest_net, self.guests),
             "turn": {
                 "tables": len(self.turns),
                 "minutes": round(median(self.turns) / 60000) if self.turns else None,
@@ -685,10 +685,10 @@ class _Span:
                 for day, row in self.days.items()
             ],
             "hours": [{k: v for k, v in row.items() if k != "place"} for row in hours.listed(lambda row: row["place"])],
-            "menus": menus.listed(_most_first),
+            "menus": menus.listed(most_first),
             "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
             "kinds": self.kinds.listed(lambda row: (-row["amount"], row["kind"])),
-            "discounts": self.discounts.listed(_most_first),
+            "discounts": self.discounts.listed(most_first),
             "servers": self._servers(),
             "money": {
                 "taken": self.taken.listed(lambda row: (methods.get(row["method"], len(methods)), row["method"])),
@@ -696,7 +696,7 @@ class _Span:
             },
         }
 
-    def sheet(self, menu: _Menu, now_ms: int) -> dict[str, Any]:
+    def sheet(self, menu: MenuPlaces, now_ms: int) -> dict[str, Any]:
         """The span as a table for a spreadsheet: `columns`, the name of each; `rows`, a line for each day
         of the span, sold on or not; and `total`, the line that adds them up. Amounts are plain figures with
         two decimals and what came off a sale is written as it is (no minus sign), so a spreadsheet adds
@@ -820,7 +820,7 @@ def sales_reports(
     orders' sales given: every order opened before the latest span's service ended and changed since the
     earliest began, and every order promised for a day in between. An order that belongs to no day of any
     span costs a look and counts only for the money taken on it."""
-    menu = _Menu(defs)
+    menu = MenuPlaces(defs)
     return [span.report(menu, now_ms) for span in _added_up(sales, spans, defs)]
 
 
@@ -828,19 +828,4 @@ def day_sheet(sales: Iterable[Sale], first: date, last: date, *, defs: Definitio
     """The days `first`..`last` as a table for a spreadsheet, a line a day and a line of totals
     (`_Span.sheet`), from the same orders' sales `sales_reports` is given for those days. A day's line reads
     what the day's report reads for it, and the totals what the sales of the span read."""
-    return _added_up(sales, [(first, last)])[0].sheet(_Menu(defs), now_ms)
-
-
-def sales_report(
-    states: Iterable[OrderState],
-    first: date,
-    last: date,
-    *,
-    taxes: TaxProfile,
-    rules: PricingRules | None,
-    defs: Definitions,
-    now_ms: int,
-) -> dict[str, Any]:
-    """The sales of `first`..`last` reckoned straight from these orders, nothing remembered."""
-    sales = (sale for sale in (sale_of(state, taxes, rules) for state in states) if sale is not None)
-    return sales_reports(sales, [(first, last)], defs=defs, now_ms=now_ms)[0]
+    return _added_up(sales, [(first, last)])[0].sheet(MenuPlaces(defs), now_ms)

@@ -36,8 +36,9 @@ from typing import Any
 
 from .. import localtime
 from ..reservations import NOTE_MAX, WEBSITE, Refused
-from ..waitlist import MOST_GUESTS, NAME_MAX, _phone
-from .place import CannotPlace, NotAnOrder, _line, _ms, ext_id_of, unaccepted
+from ..waitlist import MOST_GUESTS, NAME_MAX, typed_phone
+from ..words import one_line
+from .place import CannotPlace, NotAnOrder, ext_id_of, short_line, time_ms, unaccepted
 
 RESERVATION_TYPES = ("table_reservation", "order_ahead")
 """What GloriaFood calls a booked table: one by itself, and one with its dishes ordered ahead."""
@@ -110,7 +111,7 @@ def wanted(order: Mapping[str, Any], *, now_ms: int) -> Wanted:
         raise CannotPlace("it does not say how many they are")
     if size > MOST_GUESTS:
         raise CannotPlace(f"it is for {size} guests, and the book takes {MOST_GUESTS} at most")
-    at_ms = _ms(order.get("fulfill_at"))
+    at_ms = time_ms(order.get("fulfill_at"))
     if at_ms is None:
         raise CannotPlace("it names no time")
     at_ms -= at_ms % MINUTE_MS
@@ -125,9 +126,9 @@ def wanted(order: Mapping[str, Any], *, now_ms: int) -> Wanted:
     ahead = kind == "order_ahead"
     if ahead:
         notes.append(AHEAD_SAID)
-    phone = _line(order.get("client_phone"), 80)
+    phone = short_line(order.get("client_phone"), 80)
     try:
-        phone = _phone(phone)
+        phone = typed_phone(phone)
     except Refused:
         phone = ""
         notes.append(NO_PHONE_SAID)
@@ -157,8 +158,7 @@ def _guests(value: Any) -> int | None:
 
 def _words(value: Any, most: int) -> str:
     """Text on one line with what cannot be printed taken out: what the book takes as a name or a note."""
-    text = _line(value, most)
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+    return one_line(short_line(value, most))
 
 
 def _name(order: Mapping[str, Any]) -> str:

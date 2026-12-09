@@ -39,6 +39,8 @@ from datetime import UTC, datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .words import one_line
+
 log = logging.getLogger(__name__)
 
 PICTURE, SOUND, VIDEO, CARD, INVITE, PAGES, WORDS, FILE = (
@@ -422,7 +424,7 @@ def _letters(data: bytes) -> str:
 
 def _tidy(value: str, most: int) -> str:
     """One line of what a card says: nothing that cannot be printed, no run of blanks, no more than `most`."""
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())[:most]
+    return one_line(value)[:most]
 
 
 def _lines(text: str) -> list[tuple[str, dict[str, str], str]]:

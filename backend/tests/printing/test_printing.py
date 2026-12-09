@@ -108,7 +108,7 @@ def test_hub_path_prints_directly_and_marks_the_job_done(printer, kept_in):
     store = job_store()
     paper = render(DEMO)
     job = store.create(printer.address, paper)
-    assert store.deliver_direct(job) is True
+    assert store.write(job) == "printed"
     time.sleep(0.05)
     assert printer.jobs == [paper] and job.status == "done" and job.done_by == "hub"
     assert job.data == b"" and job.bytes == len(paper)  # printed: the hub keeps how big it was, not the bytes
@@ -147,7 +147,7 @@ def test_hub_path_falls_back_when_the_printer_is_unreachable(kept_in):
     store = job_store()
     dead = socket.create_server(("127.0.0.1", 0)).getsockname()[1]  # a port nothing listens on after close
     job = store.create(f"127.0.0.1:{dead}", b"x")
-    assert store.deliver_direct(job) is False
+    assert store.write(job) != "printed"
     assert job.status == "queued" and job.last_error
     assert waiting(store) == [job.job_id]
 
@@ -176,12 +176,12 @@ def test_a_job_the_hub_is_writing_is_not_sent_again_meanwhile(kept_in):
     store = job_store()
     job = store.create("p", b"ticket")
     busy = Busy()
-    first = threading.Thread(target=store.deliver_direct, args=(job,), kwargs={"send": busy.send})
+    first = threading.Thread(target=store.write, args=(job,), kwargs={"send": busy.send})
     first.start()
     assert busy.taking.wait(5)
     assert store.pending() == []
     assert store.claim(["p"], relay="ipad1") is None
-    assert store.deliver_direct(job, send=busy.send) is False  # the retry, while the first write is on its way
+    assert store.write(job, send=busy.send) != "printed"  # the retry, while the first write is on its way
     busy.free.set()
     first.join(5)
     assert busy.sent == [b"ticket"]
@@ -192,7 +192,7 @@ def test_a_write_that_fails_gives_the_job_back(kept_in):
     store = job_store()
     job = store.create("p", b"ticket")
     busy = Busy(fail="timed out")
-    first = threading.Thread(target=store.deliver_direct, args=(job,), kwargs={"send": busy.send})
+    first = threading.Thread(target=store.write, args=(job,), kwargs={"send": busy.send})
     first.start()
     assert busy.taking.wait(5) and store.pending() == []
     busy.free.set()
@@ -227,10 +227,10 @@ def test_the_hub_leaves_a_job_a_relay_is_printing(kept_in):
     job = store.create("p", b"ticket")
     sent: list[bytes] = []
     assert handed(store.claim(["p"], relay="ipad1")) == (job.job_id, "ipad1")
-    assert store.deliver_direct(job, send=lambda printer, data: sent.append(data)) is False
+    assert store.write(job, send=lambda printer, data: sent.append(data)) != "printed"
     assert sent == [] and (as_kept(store, job).leased_to, as_kept(store, job).attempts) == ("ipad1", 1)
     now[0] += 9  # the relay went quiet: the job is anybody's again
-    assert store.deliver_direct(job, send=lambda printer, data: sent.append(data)) is True
+    assert store.write(job, send=lambda printer, data: sent.append(data)) == "printed"
     assert sent == [b"ticket"] and job.done_by == "hub"
 
 

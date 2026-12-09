@@ -9,9 +9,8 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from pos.orders.bag import bag_lines, bag_of, bag_ops
+from pos.orders.bag import bag_lines, bag_of, bag_ops, clean_bag
 from pos.printing.ticket import DEMO, render
-from pos.settings import clean_bag
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op
 

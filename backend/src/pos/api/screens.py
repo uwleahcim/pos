@@ -64,9 +64,9 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..devices import DevicesSeen
-from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, ScreenKeys, new_screen_id
+from ..identity.screens import NAME, Enrolled, EnrolledScreens, ScreenGrant, ScreenKeys, clean_screens, new_screen_id
 from ..identity.tokens import Grant
-from ..settings import SettingStore, clean_screens
+from ..settings import SettingStore
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.screens import ScreenEnrolled, ScreenRow, ScreensNow, ScreensRuleKept, ScreenStanding, TlsNow
@@ -214,7 +214,15 @@ def _say_renewed(grant: ScreenGrant, left: float) -> None:
     )
 
 
-async def _rule(state: Any) -> dict[str, bool]:
+class Ruling(Protocol):
+    """What it takes of the hub (`app.state`) to say the screens' rules as they stand (`_rule`): its
+    settings, and where the rules as last read are remembered."""
+
+    screens_rule: tuple[dict[str, bool], float] | None
+    settings: SettingStore
+
+
+async def _rule(state: Ruling) -> dict[str, bool]:
     """The rules as they stand, read off the loop and remembered for `RULE_FRESH` seconds (`state.screens_rule`)."""
     now = time.monotonic()
     kept: tuple[dict[str, bool], float] | None = getattr(state, "screens_rule", None)
@@ -229,7 +237,7 @@ async def _rule(state: Any) -> dict[str, bool]:
     return value
 
 
-async def _enrolled_only(state: Any) -> bool:
+async def _enrolled_only(state: Ruling) -> bool:
     return (await _rule(state))["enrolled_only"]
 
 

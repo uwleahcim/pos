@@ -229,7 +229,7 @@ still shows its pop-ups and its For later switch.
   line where there is the room, and on a phone in what lies over the screen under it (`build`), brought
   out by `takeout-when-line`. A time button writes what a picked time writes: `for_later: true` and
   `promised_at`. The location's minutes are `Quotes.presets` (`lib/takeout.dart`), `presets` in the hub's
-  `quotes` setting (`clean_presets`, `backend/src/pos/settings.py`); `Quotes.takesPresets` says whether
+  `quotes` setting (`clean_presets`, `backend/src/pos/orders/quotes.py`); `Quotes.takesPresets` says whether
   the hub keeps them.
 - **Put away by a touch elsewhere**: the line and the sheet are `TapRegion`s of one group,
   `OrderDetails.taps`; `_tapAway` is what a touch outside the group does. Anything new on the order screen

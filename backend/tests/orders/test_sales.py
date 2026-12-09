@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from pos.orders.sales import MAX_DAYS, SaleMemo, comparison, day_sheet, sale_of, sales_report, sales_reports
+from pos.orders.sales import MAX_DAYS, SaleMemo, comparison, day_sheet, sale_of, sales_reports
 from pos.tax import massachusetts
 
 from .test_day import (
@@ -256,15 +256,9 @@ def test_the_hours_worked_and_the_sales_for_each_of_them_where_the_time_clock_is
 def afresh(h: Hub, first: date, last: date) -> dict:
     """The sales of these days reckoned straight from every order in the log, nothing remembered."""
     state = h.c.app.state
-    return sales_report(
-        [h.store.view(o) for o in h.store.order_ids()],
-        first,
-        last,
-        taxes=state.taxes,
-        rules=state.pricing,
-        defs=state.menu.defs,
-        now_ms=h.now,
-    )
+    each = (sale_of(h.store.view(o), state.taxes, state.pricing) for o in h.store.order_ids())
+    sales = (sale for sale in each if sale is not None)
+    return sales_reports(sales, [(first, last)], defs=state.menu.defs, now_ms=h.now)[0]
 
 
 def test_the_sales_can_be_reckoned_straight_from_the_orders():
