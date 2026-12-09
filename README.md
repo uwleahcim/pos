@@ -9,6 +9,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
 
 - [Architecture](docs/architecture.html), draft 8 (also published at https://claude.ai/artifact/NyhuxEexcTSdNhYkJ6n4ay),
   and the [decisions](docs/adr/) behind it
+- [What of the architecture runs today](docs/as-built.md): the design section by section, with what is built,
+  what is built another way and what is design only
 - [Menu engine specification](docs/menu-engine-design.md): the binding spec for the engine
 - [What the POS does, feature by feature](docs/features.md): a paragraph on each, with where it is written up
 - [Setting up a Mac for development](docs/developer-mac.md), then [the backend](backend/README.md) and
@@ -65,7 +67,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),
   [Nothing shifts by itself](docs/nothing-shifts.md), [How much fits](docs/how-much-fits.md)
 - **The hub:** [Keeping a hub](docs/hub-operations.md), [A hub that runs for months](docs/hub-reliability.md),
-  [Keys and connections](docs/hub-keys.md), [Who the hub listens to](docs/security.md),
+  [Keys and connections](docs/hub-keys.md), [Every setting of the hub, in one list](docs/hub-settings.md),
+  [Who the hub listens to](docs/security.md),
   [The screens' calls, encrypted](docs/tls.md), [The database's migrations](docs/migrations.md),
   [What the hub refuses to write into an order](docs/order-log-integrity.md),
   [Versions of an order's operations](docs/op-versions.md),
