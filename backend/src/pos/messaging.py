@@ -17,7 +17,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from . import localtime
-from .sync.oplog import Op, OrderState, is_delivery, replay
+from .sync.oplog import Op, OrderState, in_words, is_delivery, replay, whole_number
 
 log = logging.getLogger("pos.messaging")
 
@@ -110,22 +110,29 @@ def text_for(
     kind: str, state: OrderState, *, location: str, unpaid: bool = False, at: datetime | None = None
 ) -> Message | None:
     """The text of `kind` for this order in its language, or None when the order has no phone number. A
-    delivery that is pushed back is told when it will be there, not when to come for it."""
+    delivery that is pushed back is told when it will be there, not when to come for it.
+
+    The number it goes to, the customer's name and the order's number are said only where they can be read
+    (`pos.sync.oplog.in_words`, `whole_number`): a name that is no words is nobody's ("Hi there", not "Hi
+    True"), an order whose number is no whole number is "#?" and not "#None", and what is no number in
+    words is no number to send a text to (docs/operations.md, "What an order is called by outside the
+    kitchen")."""
     fields = state.fields
-    phone = str(fields.get("phone") or "").strip()
+    phone = in_words(fields, "phone").strip()
     if not phone:
         return None
-    locale = str(fields.get("locale") or "en")
+    locale = in_words(fields, "locale") or "en"
     words = TEMPLATES["delayed_delivery" if kind == "delayed" and is_delivery(fields) else kind]
     lang = locale if locale in words else "en"
+    name = in_words(fields, "customer_name").strip()
+    number = whole_number(fields, "order_no")
     body = words[lang].format(
-        name=str(fields.get("customer_name") or "").strip() or ("there" if lang == "en" else "顾客"),
-        no=fields.get("order_no", "?"),
+        name=name or ("there" if lang == "en" else "顾客"),
+        no=number if number is not None else "?",
         location=location,
         pay=TEMPLATES["pay"][lang] if unpaid else "",
         time=at.strftime("%H:%M") if at is not None else "",
     )
-    name = str(fields.get("customer_name") or "").strip()
     return Message(to=phone, body=body, locale=lang, order_id=state.order_id, kind=kind, name=name)
 
 

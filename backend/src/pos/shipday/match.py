@@ -41,7 +41,7 @@ from datetime import date
 from typing import Any
 
 from .. import localtime
-from ..sync.oplog import OrderState, is_delivery, phone_digits, promised_ms
+from ..sync.oplog import OrderState, in_words, is_delivery, phone_digits, promised_ms
 from .ready import told as told_ready
 from .send import dishes, number_for
 from .send import sent as sent_to_shipday
@@ -110,12 +110,12 @@ def on_pos(state: OrderState, *, other_day: bool = False) -> OnPos | None:
     return OnPos(
         order_id=state.order_id,
         order_no=number if isinstance(number, int) and not isinstance(number, bool) else None,
-        name=str(fields.get("customer_name") or ""),
+        name=in_words(fields, "customer_name"),
         phone=phone_digits(fields.get("phone")),
-        address=str(fields.get("address") or ""),
+        address=in_words(fields, "address"),
         online_id=str(online.get("id") or "").strip() if isinstance(online, Mapping) else "",
         status=state.status,
-        stage=str(fields.get("stage") or ""),
+        stage=in_words(fields, "stage"),
         told_id=told[0] if told is not None else None,
         told_ms=told[1] if told is not None else None,
         sent_as=went["number"] if went is not None else "" if from_website else number_for(state.order_id, number),

@@ -43,7 +43,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OrderState, is_delivery, promised_ms
+from ..sync.oplog import Op, OrderState, in_words, is_delivery, promised_ms
 from ..twilio import e164
 from .follow import BY, DEVICE
 from .follow import SENT_FIELD as FIELD
@@ -136,9 +136,9 @@ def cannot(state: OrderState) -> str | None:
         return LEFT
     if not any(line.status == "active" for line in state.lines.values()):
         return EMPTY
-    if not _line(fields.get("address"), ADDRESS_MAX):
+    if not _line(in_words(fields, "address"), ADDRESS_MAX):
         return NO_ADDRESS
-    if e164(str(fields.get("phone") or "")) is None:
+    if e164(in_words(fields, "phone")) is None:
         return NO_PHONE
     return None
 
@@ -164,14 +164,14 @@ def body_for(
     order."""
     fields = state.fields
     total, due = _amount(check.get("total")), collects(check)
-    note = _line(fields.get("event_note"), NOTE_MAX)
+    note = _line(in_words(fields, "event_note"), NOTE_MAX)
     if Decimal(0) < due < total:
         note = _line(f"Collect ${due:.2f} at the door (the rest is paid). {note}", NOTE_MAX)
     body: dict[str, Any] = {
         "orderNumber": number,
-        "customerName": _line(fields.get("customer_name"), NAME_MAX) or NO_NAME,
-        "customerAddress": _line(fields.get("address"), ADDRESS_MAX),
-        "customerPhoneNumber": e164(str(fields.get("phone") or "")) or "",
+        "customerName": _line(in_words(fields, "customer_name"), NAME_MAX) or NO_NAME,
+        "customerAddress": _line(in_words(fields, "address"), ADDRESS_MAX),
+        "customerPhoneNumber": e164(in_words(fields, "phone")) or "",
         "restaurantName": _line(pickup_name, NAME_MAX),
         "restaurantAddress": _line(pickup_address, ADDRESS_MAX),
         "orderSource": SOURCE,

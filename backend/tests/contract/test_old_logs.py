@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator, Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import NoneType
 from typing import Any
 
@@ -39,6 +39,7 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter, ValidationError
 
 from pos import localtime
+from pos.addresses import _went_to
 from pos.api import old_logs
 from pos.api.adjustments import adjustments_of
 from pos.api.answers.adjustments import Adjustments
@@ -57,17 +58,19 @@ from pos.api.answers.suggestions import SuggestionsTaken
 from pos.api.old_logs import FIELD_KINDS, check_answer, order_answer
 from pos.api.ops import sellable
 from pos.api.print_layouts import _existing_ticket_summary
-from pos.customers import CustomerNotes, customer_card
+from pos.api.shipday import unsent_of
+from pos.customers import CustomerNotes, customer_card, name_of
 from pos.menu.service import MenuService, load_definitions
-from pos.messaging import Message
+from pos.messaging import Message, text_for
 from pos.orders.adjustments import default_rules
-from pos.orders.ahead import orders_ahead
+from pos.orders.ahead import ahead_row, orders_ahead
 from pos.orders.check import check_for
 from pos.orders.day import day_report
 from pos.orders.dishes import dishes_report, food_cost_of, food_cost_weeks, sizes_said
 from pos.orders.guests import guest_report, visit_of
 from pos.orders.history import history
 from pos.orders.points import Points
+from pos.orders.runs import runs_report
 from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
 from pos.orders.suggested import suggestions_report
 from pos.printing.prep import prep_list
@@ -75,8 +78,10 @@ from pos.printing.screen import kitchen_screen
 from pos.printing.service import Printer, PrintService
 from pos.printing.took import kitchen_of, kitchen_times
 from pos.reservations import Reservations
+from pos.shipday.match import on_pos
+from pos.shipday.send import NO_ADDRESS, NO_PHONE, body_for, cannot, number_for
 from pos.sync.hlc import HLC
-from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, replay
+from pos.sync.oplog import COST, KINDS, ORDER_FIELDS, Op, OpStore, OrderState, phone_digits, replay
 from pos.tax import massachusetts
 from pos.waitlist import Waitlist
 
@@ -1247,3 +1252,174 @@ def test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words(form
             assert not found, f"{path} of {form} with {case}: {said}"
             listed += 1
     assert listed > len(looked_for)  # nearly every one of them is on both
+
+
+# --- and what is said of an order to somebody outside the kitchen -----------------------------------------
+
+AT_THE_DOOR = {
+    **TO_GO,
+    "promised_at": None,
+    "for_later": False,
+    "email": "ana@example.com",
+    "event_note": "side door",
+    "locale": "en",
+}
+"""A delivery for now with everything a text, the delivery service and the guest list say of one."""
+
+SAID_OUTSIDE = {
+    "a table": [{"table": "12", "guests": 2, "server": "Amy", "customer_name": "Ana", "phone": "781 555 1234"}],
+    "a delivery": [{"server": "Amy"}, AT_THE_DOOR],
+    "a delivery on its way": [{"server": "Amy"}, {**AT_THE_DOOR, "stage": "out"}],
+}
+"""The orders those call differently: a table's check with its guest's name and number on it, a delivery
+that waits for its driver, and one that left with him (the only one the drivers' runs list)."""
+
+
+def each_unreadable(form: str) -> tuple[OpStore, dict[str, tuple[str, str, str]]]:
+    """A log with an order of `form` for each field of an order and each value that is not of its kind
+    (and null, even where a screen may clear the field that way), each under a customer's number of its
+    own; and for each order the letters to look for, the case in words, and that number as digits."""
+    log = OpStore(physical=lambda: NOW)
+    looked_for: dict[str, tuple[str, str, str]] = {}
+    for name, kinds in sorted(FIELD_KINDS.items()):
+        for value, letters in UNREADABLE:
+            if value is not None and type(value) in kinds:
+                continue  # of its kind: it may well be said
+            at = len(looked_for)
+            o, phone = f"w{at}", f"781 555 {at:04d}"
+            first, *more = SAID_OUTSIDE[form]
+            log.append(
+                [
+                    op(o, 0, "create", **{**first, **({"phone": phone} if "phone" in first else {})}),
+                    *(
+                        Op(f"{o}-s{n}", o, HLC(T0, 1 + n, "a"), "a", "set_field", {**each, "phone": phone})
+                        for n, each in enumerate(more)
+                    ),
+                    op(o, 1, "add_line", line_id="L1", item="Tea", priced=WOK_TEA, seat=1, note="cold"),
+                    op(o, 2, "set_field", **{name: value}),
+                ]
+            )
+            looked_for[o] = (letters, f"{name} = {value!r}", phone_digits(phone))
+    return log, looked_for
+
+
+@pytest.mark.any_operation
+@pytest.mark.parametrize("form", sorted(SAID_OUTSIDE))
+def test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_what_is_no_words(form: str):
+    """What `test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words` holds of the papers,
+    of everything else that puts an order's fields into words for somebody: the text to its customer, what
+    Shipday is sent and Shipday's board, the customer's card and the name the hub calls a number by, the
+    guest list's visit, where a delivery went (the list of addresses), the list of orders ahead, the
+    drivers' runs, the papers a layout is tried on, and the guest's display. Each read them as the log
+    holds them, written out (`str(fields.get("phone") or "")`), so a text went to a customer called "True"
+    about order "#None". They read them through the three readers a paper uses (`pos.sync.oplog`), and
+    none says the value now."""
+    taxes, rules = massachusetts(), default_rules()
+    log, looked_for = each_unreadable(form)
+    c = client(store=log, printing=PrintService([Printer("wok", "10.0.0.9", id="wok")], direct=False))
+    head = office(c)
+    layouts = {each["doc_type"]: each for each in c.get("/settings/print_layouts").json()["defaults"]}
+    assert {"pack", "labels"} <= set(layouts)
+    when = datetime(2026, 12, 9, 18, 30)
+    texts_sent = sent_to_shipday = on_a_run = 0
+    for o, (letters, case, phone) in looked_for.items():
+        state = log.view(o)
+        assert state is not None
+        said: list[str] = []
+        for kind in ("ready", "delayed", "out"):
+            text = text_for(kind, state, location="China Sky", unpaid=True, at=when)
+            if text is not None:
+                said += [text.to, text.body, text.name]
+                texts_sent += 1
+        check = check_for(state, taxes, rules)
+        number = number_for(o, state.fields.get("order_no"))
+        shipday = body_for(state, check, number=number, pickup_name="China Sky", pickup_address="2 Oak St")
+        said += words_in(shipday)
+        sent_to_shipday += cannot(state) is None
+        seen = on_pos(state)
+        if seen is not None:
+            said += [seen.name, seen.address, seen.stage]
+            said += words_in(unsent_of(c.app, [seen], set()))
+        said += words_in(customer_card(log, CustomerNotes(), phone, total=lambda state: "0.00"))
+        said.append(name_of(log, phone))
+        visit = visit_of(state, taxes, rules)
+        if visit is not None:
+            said += [visit.name, visit.table]
+        went = _went_to(state)
+        if went is not None:
+            said.append(went[0])
+        said += words_in(ahead_row(state, taxes, rules))
+        runs = runs_report([(o, log.for_order(o))], localtime.service_day_of(T0))
+        said += words_in(runs)
+        on_a_run += bool(runs["drivers"])
+        for sort in ("pack", "labels"):
+            tried = c.post("/print/layouts/preview", json={"profile": layouts[sort], "order_id": o}, headers=head)
+            assert tried.status_code == 200, f"a {sort} of {form} with {case}: {tried.text}"
+            said += (word for steps in tried.json()["pages"] for step in steps for word in said_on(step))
+        assert c.post("/guest-display/showing", json={"device": "mac1", "order_id": o}).status_code == 200
+        shown = c.get("/guest-display", params={"of": "mac1"}).json()
+        said += words_in({key: value for key, value in shown.items() if key in ("guest", "order")})
+        found = [word for word in said if letters in word.lower()]
+        assert not found, f"{form} with {case}: {found}"
+    if form == "a delivery":
+        assert texts_sent > 500 and sent_to_shipday > 150, "nearly every one is texted and could be sent"
+    if form == "a delivery on its way":
+        assert on_a_run > 150, "nearly every one is on a driver's run"
+
+
+def test_a_text_is_sent_to_a_number_in_words_or_not_at_all_and_says_only_what_can_be_read():
+    """The three things a text says of its order, each as the log may hold it. A name that is no words is
+    nobody's: "Hi there", as where a screen cleared it, and not "Hi True". An order's number that is no
+    whole number is "#?", where a cleared one was "#None". And what is no number in words is no number to
+    send to: a yes was handed to Twilio as the number "True"."""
+
+    def text(**fields: Any) -> Message | None:
+        order = replay([op("o1", 0, "create", **{**AT_THE_DOOR, **fields})])
+        return text_for("ready", order, location="China Sky")
+
+    plain = text()
+    assert plain is not None and (plain.to, plain.name) == ("781 555 1234", "Ana")
+    assert plain.body == "Hi Ana, order #7 is ready for pickup at China Sky."
+    cleared = text(customer_name=None, order_no=None)
+    assert cleared is not None and cleared.name == ""
+    assert cleared.body == "Hi there, order #? is ready for pickup at China Sky."
+    for odd in (True, 7.5, ["Ana"], {"name": "Ana"}):
+        named = text(customer_name=odd, order_no=odd, locale=odd)
+        assert named is not None and named.name == "" and named.locale == "en"
+        assert named.body == "Hi there, order #? is ready for pickup at China Sky.", named.body
+        assert text(phone=odd) is None, f"a text to {odd!r}"
+    assert text(phone=None) is None and text(phone="  ") is None
+
+
+def test_shipday_is_sent_only_what_can_be_read_and_a_check_without_it_is_not_sent():
+    """Shipday was sent a customer called "True" at the address "['1 Main St']", and a check whose address
+    was a list counted as one that has an address. What cannot be read is nothing: no name ("Customer"), no
+    note, and a check with no address or no number in words is not sent until somebody types one."""
+    taxes, rules = massachusetts(), default_rules()
+
+    def order(**fields: Any) -> OrderState:
+        return replay(
+            [
+                op("o1", 0, "create", **{**AT_THE_DOOR, **fields}),
+                op("o1", 1, "add_line", line_id="L1", item="Tea", priced=WOK_TEA),
+            ]
+        )
+
+    def sent(state: OrderState) -> dict[str, Any]:
+        check = check_for(state, taxes, rules)
+        return body_for(state, check, number="7-ABCD", pickup_name="China Sky", pickup_address="2 Oak St")
+
+    plain = order()
+    assert cannot(plain) is None
+    body = sent(plain)
+    assert (body["customerName"], body["customerAddress"], body["deliveryInstruction"]) == (
+        "Ana",
+        "1 Main St",
+        "side door",
+    )
+    assert body["customerPhoneNumber"] == "+17815551234"
+    for odd in (True, 7.5, ["1 Main St"], {"line": "1 Main St"}):
+        assert cannot(order(address=odd)) == NO_ADDRESS, f"an address of {odd!r}"
+        assert cannot(order(phone=odd)) == NO_PHONE, f"a number of {odd!r}"
+        body = sent(order(customer_name=odd, event_note=odd))
+        assert body["customerName"] == "Customer" and "deliveryInstruction" not in body, body

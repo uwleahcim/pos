@@ -37,7 +37,7 @@ from typing import Any
 from .money import read
 from .printing.bill import Bill
 from .sync.hlc import HLC
-from .sync.oplog import Charge, Op, OrderState, is_tab
+from .sync.oplog import Charge, Op, OrderState, in_words, is_tab
 
 _CENT = Decimal("0.01")
 _TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "madam"})
@@ -306,7 +306,7 @@ def guest_view(
     return {
         "order_id": bill.order_id,
         "where": bill.where,
-        "detail": greeting_name(fields.get("customer_name")) if named else "",
+        "detail": greeting_name(in_words(fields, "customer_name")) if named else "",
         "lines": [
             {
                 "qty": line.qty,
