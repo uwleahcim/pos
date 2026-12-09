@@ -31,11 +31,16 @@ from ..sync.oplog import ORDER_FIELDS, Op
 
 FIELD = "bag"
 CHOICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+"""A choice's id. The setting lists a choice under it and an answer carries it."""
 NAME_MAX = 24
 """How long a choice's name may be: a button on a phone, and a line of the ticket in big letters."""
 ITEMS_MAX = 8
-"""As many choices as a location may list (`BAG_CHOICES_MAX`): one screenful of buttons."""
+"""As many choices as a location may list, and so as many as an answer may carry: one screenful of buttons,
+since the question is asked on every to-go order."""
 QTY_MAX = 99
+"""These three are the setting's limits and the answer's alike (`clean_bag`, `bag_ops`): an answer is made of
+the choices the setting lists, so whatever the one takes the other must take. They were two sets of the
+same numbers under two names, which nothing kept the same."""
 
 
 def bag_of(fields: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -120,11 +125,6 @@ STANDARD_BAG_CHOICES = [
     {"id": "napkins", "name": "Napkins"},
 ]
 BAG_QUESTION = "What goes in the bag?"
-BAG_CHOICE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
-BAG_CHOICE_NAME_MAX = 24
-"""A button on a phone, and a line of the bag's ticket in big letters."""
-BAG_CHOICES_MAX = 8
-"""One screenful of buttons: the question is asked on every to-go order."""
 BAG_QUESTION_MAX = 60
 DEFAULT_BAG: dict[str, Any] = {"enabled": True, "question": BAG_QUESTION, "choices": STANDARD_BAG_CHOICES}
 """The `bag` setting to start with: asked, with what the old POS rang as free dishes. The owner asked for the
@@ -151,22 +151,22 @@ def clean_bag(data: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("choices must be a list of {id, name}")
     if enabled and not raw:
         raise ValueError("list at least one thing to offer, or turn the question off")
-    if len(raw) > BAG_CHOICES_MAX:
-        raise ValueError(f"at most {BAG_CHOICES_MAX} choices, so they fit one screen")
+    if len(raw) > ITEMS_MAX:
+        raise ValueError(f"at most {ITEMS_MAX} choices, so they fit one screen")
     names: set[str] = set()
     taken: set[str] = set()
     for entry in raw:
         name = " ".join(str(entry.get("name") or "").split())
         if not name:
             raise ValueError("every choice needs a name")
-        if len(name) > BAG_CHOICE_NAME_MAX:
-            raise ValueError(f"a choice is at most {BAG_CHOICE_NAME_MAX} characters")
+        if len(name) > NAME_MAX:
+            raise ValueError(f"a choice is at most {NAME_MAX} characters")
         if name.casefold() in names:
             raise ValueError(f"the choice {name!r} is listed twice")
         names.add(name.casefold())
         ident = entry.get("id")
         if ident not in (None, ""):
-            if not isinstance(ident, str) or not BAG_CHOICE_ID.match(ident):
+            if not isinstance(ident, str) or not CHOICE_ID.match(ident):
                 raise ValueError(f"a choice id is letters, digits, - or _, not {ident!r}")
             if ident in taken:
                 raise ValueError(f"the choice id {ident!r} is listed twice")
@@ -183,11 +183,9 @@ def clean_bag(data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 __all__ = [
-    "BAG_CHOICES_MAX",
-    "BAG_CHOICE_ID",
-    "BAG_CHOICE_NAME_MAX",
     "BAG_QUESTION",
     "BAG_QUESTION_MAX",
+    "CHOICE_ID",
     "DEFAULT_BAG",
     "FIELD",
     "ITEMS_MAX",

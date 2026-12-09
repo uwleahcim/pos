@@ -131,6 +131,24 @@ def test_what_the_setting_refuses():
     assert refused.status_code == 422 and refused.json()["detail"]["error"] == "bad_value"
 
 
+def test_the_fullest_list_a_manager_may_set_can_be_answered_whole():
+    """An answer is made of the choices the setting lists, so what the setting takes an answer must take: as
+    many choices, with ids and names as long. The two were checked against two sets of the same numbers under
+    two names, which nothing kept the same (pos.orders.bag). They are one set now."""
+    c = kitchen("wok", "takeout")
+    choices = [{"id": f"c{n}" + "x" * 30, "name": f"Thing {n} " + "y" * 16} for n in range(8)]
+    kept = c.put("/settings/bag", json={"enabled": True, "choices": choices}, headers=manager(c))
+    assert kept.status_code == 200 and kept.json()["choices"] == choices, kept.text
+    c.post("/orders/o1/ops", json=[payload("open", "create", 0, **PHONE)])
+    told = answer(c, "ask", *({**choice, "qty": 99} for choice in choices))
+    assert told["refused"] == [], told
+    # and one more of anything is too many for both (the two tests of what each refuses say the rest)
+    with pytest.raises(ValueError, match="at most 8 choices"):
+        clean_bag({"choices": [*choices, {"name": "One more"}]})
+    over = answer(c, "over", *({**choice, "qty": 1} for choice in [*choices, {"id": "more", "name": "One more"}]))
+    assert [refusal["error"] for refusal in over["refused"]] == ["invalid_bag"]
+
+
 def test_the_answer_is_on_the_bags_ticket_under_the_dishes_and_on_no_cooks_ticket():
     c = kitchen("wok", "sushi", "takeout")
     key = to_go(c, CHOPSTICKS, FORKS)
