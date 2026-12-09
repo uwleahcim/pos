@@ -20,10 +20,10 @@ from pos.customers_before import (
     CustomersBefore,
     PgCustomersBefore,
     ReadOnlyError,
-    looks_like_a_card,
     main,
     read_sheet,
 )
+from pos.guest_details import looks_like_a_card
 from pos.menu.service import MenuService, load_definitions
 from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore

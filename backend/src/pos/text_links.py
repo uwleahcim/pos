@@ -9,7 +9,7 @@ stranger typed. The hub does (`Outside`), and with care, because a link in a tex
 
 - Only `https`, only a name (no number, no port, no password in it), and only where the name leads
   somewhere on the internet: a name can be made to lead to this very machine, to the printers or the router
-  (`pos.online.wayin.on_the_internet`). The hub then calls the address it looked at, under the name, so a
+  (`pos.internet.on_the_internet`). The hub then calls the address it looked at, under the name, so a
   name that is made to lead elsewhere a moment later changes nothing.
 - A redirect is followed a few times, and each step is looked at the same way.
 - No more is read than a page's start or a picture's size allows, and none of it for longer than a few
@@ -45,7 +45,7 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
-from .online.wayin import HOST, OUTSIDE, on_the_internet
+from .internet import HOST, OUTSIDE, on_the_internet
 from .words import one_line
 
 log = logging.getLogger(__name__)

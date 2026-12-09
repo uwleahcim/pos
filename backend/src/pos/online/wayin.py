@@ -39,7 +39,6 @@ Nothing here is written to a log but that a hand-over failed. No message carries
 from __future__ import annotations
 
 import asyncio
-import ipaddress
 import json
 import logging
 import os
@@ -53,6 +52,7 @@ from typing import Any
 
 import httpx
 
+from ..internet import HOST, OUTSIDE, on_the_internet
 from .door import DOOR_DIR, KEY_FILE, KNOCK_FILE, KNOCKS_MOST, TWILIO_FILE
 from .tunnel import REASONS, STATES, STATUS_FILE, TOKEN_FILE, TUNNEL_DIR, digest_of, mark_of, write_whole
 
@@ -78,14 +78,6 @@ REACH_MOST = 3
 ANSWER_MOST = 4_096
 """The most that is read of what answers at a name a manager typed, in bytes. This hub's own door answers
 with a few dozen; whatever else is there may answer with anything, for as long as it likes."""
-OUTSIDE = {"Connection": "close", "Accept-Encoding": "identity"}
-"""What every call to a name on the internet says. `Connection: close`: the connection is not kept. It was
-made for one name (that name's certificate was checked on it), it is filed under the address, and two
-names can lead to one address (every Cloudflare Tunnel's do): kept, the next name's call would go out on
-it, to be answered by the first name's holder, or by Cloudflare with 421. `identity`: nothing packed is
-asked for, so what is read is what comes."""
-_NOT_OUTSIDE = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("2002::/16"))
-"""Addresses that stand for another, which may be inside: they are not called either."""
 
 Resolve = Callable[[str], Awaitable[Sequence[str]]]
 """Where a name leads: every address it has."""
@@ -97,23 +89,6 @@ async def addresses_of(name: str) -> list[str]:
     return list(dict.fromkeys(str(one[4][0]) for one in found))
 
 
-def on_the_internet(address: str) -> bool:
-    """Whether an address is one on the internet: not this machine, not a network inside a building, not
-    a link's own, not a cloud's pages about itself (169.254.169.254), not one kept back for anything else."""
-    try:
-        ip = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    if isinstance(ip, ipaddress.IPv6Address):
-        if ip.ipv4_mapped is not None:
-            ip = ip.ipv4_mapped
-        elif any(ip in net for net in _NOT_OUTSIDE):
-            return False
-    return ip.is_global and not ip.is_multicast
-
-
-HOST = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$")
-"""A name on the internet: no number alone, no port, nothing after it."""
 ADDRESS_SETTING = "online_push_address"
 
 
@@ -444,7 +419,6 @@ __all__ = [
     "clean_address",
     "digest_of",
     "mark_of",
-    "on_the_internet",
     "wayin_from_env",
     "write_whole",
 ]

@@ -53,17 +53,66 @@ reads the hub's keys (`pos.keys`), and `pos.keys` knows every outside service. C
 orders and printing would "know" Twilio and push. Taking `pos.keys` apart, so that a part asks only for the
 key it uses, would let these two rules count the whole chain as well.
 
+## The modules at the root
+
+Thirty-three modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
+nothing said which of them may know of which, beyond the rules for the map services above. Each is of a
+group now, and each group has its rules. A group is a list of modules in a contract, not a folder: the
+modules stand where they stood.
+
+| Group | Its modules | Among themselves | May not import |
+|---|---|---|---|
+| What everything stands on | `cleaning`, `db`, `devices`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
+| Places | `maps`, `addresses`, `roads` | `roads` over `addresses` over `maps` | the guests, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tls` |
+| Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| Texting | `text_links`, `text_media`, `texts`, `messaging`, `twilio` | `twilio` over `texts` and `messaging` over `text_links` and `text_media` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| The books of the house | `notes`, `reservations`, `timeclock`, `waitlist`, `waste` | none knows another, but for `reservations`, which takes down a party as `waitlist` does | `orders`, the guests, places, texting, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| The guest display | `guest_display` | | the guests, places, texting, the books; `floor`, `identity`, `keys`, `online`, `phones`, `push`, `settings`, `shipday`, `tls` |
+
+Every one of these is counted through other modules too. Where a group's modules are in levels, a module
+may know of the levels under its own, and of no module on its own level or above it.
+
+So a place may know of orders (the list of addresses remembers them, `pos.orders.memo`) and of nothing that
+is said to a guest. A guest module may know of orders and of a map service. Texting and the books know of
+neither: a text is worded from the order log alone (`pos.messaging`), and the time clock, the waste log, the
+notes, the waitlist and the reservations each read their own tables.
+
+Four modules are of no group, because they put the hub together: `keys` knows every service a key is for,
+`settings` every part that has a setting (and has its own rule, above), `tls` reads the keys and `serve`
+starts the routes.
+
+Two things moved to make these rules true of the code:
+
+- **The guests' ring is cut.** `customers` read `guest_details`, which fetched `looks_like_a_card` from
+  `customers_before` inside a function, which reads `customers`. The question is asked in `guest_details`
+  now, the lowest of the three, and the list from before asks it there.
+- **Texting does not know of online orders.** `text_links` took three names from `pos.online.wayin`: what a
+  name on the internet looks like, whether an address is on the internet, and what a call to one carries.
+  They are in `pos.internet`, which both may know of.
+
+`test_module_map.py` holds the grouping: every module at the root is named in one group's contract or is one
+of the four, a module of a group is placed within it, and the contract for what everything stands on names
+every other part. A new module at the root fails there until it is put in a group.
+
+The groups were not made folders (`pos/places/maps.py`). A module's path is its name: in 191 imports in 77
+files, in some 80 places of these documents, and in commands the hub's instructions give
+(`python -m pos.customers_before`). Moving fifteen files would change all of those and hold no rule that is
+not held now.
+
 Not held yet, and worth a decision each:
 
 - **Online orders reach orders only through the log.** `pos.online.place` imports four names from
   `pos.orders` (pricing rules and three constants) to price an order as it arrives.
 - **Orders know of delivery.** `pos.orders.history` imports two field names from `pos.shipday`.
-- **Two rings of modules are left.** `pos.customers`, `pos.guest_details` and `pos.customers_before` import
-  each other, closed by an import inside a function (`guest_details.py`, `looks_like_a_card`); and
-  `pos.printing.escpos`, `star` and `script` do, closed by four in `escpos.py`. No contract names them.
-- **The parts at the root have no rules of their own.** Thirty modules stand beside the packages
-  (`texts`, `twilio`, `timeclock`, `customers` and the rest); beyond the two rules above and the one that
-  keeps everything out of the routes, nothing says which of them may know of which.
+- **One ring of modules is left.** `pos.printing.escpos`, `star` and `script` import each other, closed by
+  four imports inside functions in `escpos.py`: a builder draws a grid or a box by running the steps inside
+  it on a builder of its own. No contract names it.
+- **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
+  (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
+  module imports itself that way, and no rule says which of the two is built on the other.
+- **Six packages have no rule of their own.** `floor`, `identity`, `online`, `phones`, `push` and `shipday`
+  are named in other parts' rules, and are kept out of the routes; nothing says what each may know of.
+  Two of them know of each other: `phones` and `push` (`phones.deskphones` and `push.relay`).
 
 When a test fails: move what both parts need to a part both may know of, or hand it in where the hub is put
 together (`pos/api/app.py`). A contract changes only when the map is meant to change, in the same pull
