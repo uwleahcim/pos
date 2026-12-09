@@ -240,16 +240,23 @@ _NOTE = "note_id, text, by_id, by_name, at_ms, until_ms, edited_ms, edited_by, r
 _ENTRY = "entry_id, subject, text, by_id, by_name, at_ms, device, struck_ms, struck_by"
 
 
-def _int(value: Any) -> int | None:
-    return None if value is None else int(value)
-
-
 def _note_of(row: Sequence[Any]) -> Note:
-    return Note(row[0], row[1], row[2], row[3], int(row[4]), _int(row[5]), _int(row[6]), row[7], _int(row[8]), row[9])
+    return Note(
+        row[0],
+        row[1],
+        row[2],
+        row[3],
+        int(row[4]),
+        db.whole(row[5]),
+        db.whole(row[6]),
+        row[7],
+        db.whole(row[8]),
+        row[9],
+    )
 
 
 def _entry_of(row: Sequence[Any]) -> LogEntry:
-    return LogEntry(row[0], row[1], row[2], row[3], row[4], int(row[5]), row[6], _int(row[7]), row[8])
+    return LogEntry(row[0], row[1], row[2], row[3], row[4], int(row[5]), row[6], db.whole(row[7]), row[8])
 
 
 def _like(word: str) -> str:

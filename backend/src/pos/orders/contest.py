@@ -39,7 +39,7 @@ from typing import Any
 from ..identity.powers import ALWAYS, HANDED
 from ..identity.staff import Staff
 from ..menu.defs import Definitions
-from .day import ZERO, _Menu
+from .day import ZERO, MenuPlaces
 from .sales import MAX_DAYS, Sale
 
 COUNTS = ("sales", "dish", "category")
@@ -173,7 +173,7 @@ class Contest:
 def categories_on(defs: Definitions) -> list[dict[str, str]]:
     """The categories a contest can count: every one with a dish on sale, in the menu's order, each with its
     `code`, its `name` and the `menu` it stands on (Food, Drinks), as the reports name them."""
-    menu = _Menu(defs)
+    menu = MenuPlaces(defs)
     shown = {entry.item for entry in defs.entries if entry.visible}
     place = {code: i for i, code in enumerate(defs.menus)}
     found: dict[str, tuple[Any, dict[str, str]]] = {}

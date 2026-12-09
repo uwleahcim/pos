@@ -37,7 +37,7 @@ from . import db, localtime
 from .sync.oplog import phone_digits
 
 # What somebody types about a party is tidied the way the waitlist tidies it, and refused in its words.
-from .waitlist import MOST_GUESTS, NAME_MAX, PHONE_SHORTEST, ReadOnlyError, Refused, _line, _phone, _size
+from .waitlist import MOST_GUESTS, NAME_MAX, PHONE_SHORTEST, ReadOnlyError, Refused, party_size, typed_line, typed_phone
 
 __all__ = ["Booking", "BookStore", "PgBookStore", "ReadOnlyError", "Refused", "Reservations"]
 
@@ -202,10 +202,6 @@ _CHANGING = (
 ).split(", ")
 
 
-def _int(value: Any) -> int | None:
-    return None if value is None else int(value)
-
-
 def _booking_of(row: Sequence[Any]) -> Booking:
     return Booking(
         row[0],
@@ -219,12 +215,12 @@ def _booking_of(row: Sequence[Any]) -> Booking:
         int(row[8]),
         row[9],
         row[10],
-        _int(row[11]),
-        _int(row[12]),
+        db.whole(row[11]),
+        db.whole(row[12]),
         row[13],
         row[14],
         row[15],
-        _int(row[16]),
+        db.whole(row[16]),
         row[17],
         row[18],
     )
@@ -415,11 +411,11 @@ class Reservations:
         now = self.now_ms()
         booking = Booking(
             uuid.uuid4().hex,
-            _line(name, NAME_MAX, "The name", needed=True),
-            _size(size),
+            typed_line(name, NAME_MAX, "The name", needed=True),
+            party_size(size),
             self._when(day, at),
-            _phone(phone),
-            _line(note, NOTE_MAX, "The note"),
+            typed_phone(phone),
+            typed_line(note, NOTE_MAX, "The note"),
             table[:80],
             (table_label or table)[:40],
             now,
@@ -459,11 +455,11 @@ class Reservations:
             raise Refused("too_far", f"A table is booked {MOST_AHEAD_DAYS} days ahead at most.")
         booking = Booking(
             booking_id,
-            _line(name, NAME_MAX, "The name", needed=True),
-            _size(size),
+            typed_line(name, NAME_MAX, "The name", needed=True),
+            party_size(size),
             at_ms,
-            _phone(phone),
-            _line(note, NOTE_MAX, "The note"),
+            typed_phone(phone),
+            typed_line(note, NOTE_MAX, "The note"),
             made_ms=self.now_ms(),
             by_id=by_id,
             by=by,
@@ -491,11 +487,11 @@ class Reservations:
         booking = self._booked(booking_id)
         changed = replace(
             booking,
-            name=_line(name, NAME_MAX, "The name", needed=True),
-            size=_size(size),
+            name=typed_line(name, NAME_MAX, "The name", needed=True),
+            size=party_size(size),
             at_ms=self._when(day, at),
-            phone=_phone(phone),
-            note=_line(note, NOTE_MAX, "The note"),
+            phone=typed_phone(phone),
+            note=typed_line(note, NOTE_MAX, "The note"),
             table=table[:80],
             table_label=(table_label or table)[:40],
         )

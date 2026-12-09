@@ -12,10 +12,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 from .. import localtime
+from ..money import read
 from ..orders.day import PAID_AS
 from .ticket import builder
 
@@ -40,15 +41,8 @@ class DayPaper:
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
 
 
-def _money(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value))
-    except InvalidOperation:
-        return ZERO
-
-
 def _amount(value: Any, *, off: bool = False) -> str:
-    amount = _money(value)
+    amount = read(value)
     return f"-{amount:,.2f}" if off and amount else f"{amount:,.2f}"
 
 
@@ -83,12 +77,12 @@ def day_paper(
     blocks: list[Block] = []
 
     rows = [("Dishes sold", _amount(sales["gross"]))]
-    if _money(sales["discounts"]):
+    if read(sales["discounts"]):
         rows += [("Comps and discounts", _amount(sales["discounts"], off=True))]
     rows += [("Net sales", _amount(sales["net"]))]
-    if _money(sales["charges"]):
+    if read(sales["charges"]):
         rows += [("Charges", _amount(sales["charges"]))]
-    if _money(sales["gratuity"]):
+    if read(sales["gratuity"]):
         rows += [("Gratuity (paid over to staff)", _amount(sales["gratuity"]))]
     rows += [("Sales tax", _amount(sales["tax"])), ("TOTAL", _amount(sales["total"]))]
     rows += [(f"{_many(report['checks'], 'check')}, {_many(report['guests'], 'guest')}", "")]
@@ -109,16 +103,16 @@ def day_paper(
     rows = [(f"{PAID_AS.get(t['method'], t['method'])} ({t['count']})", _amount(t["amount"])) for t in money["taken"]]
     rows += [("TAKEN THIS DAY", _amount(money["taken_total"]))]
     strong = len(rows) - 1
-    if _money(money["for_other_days"]):
+    if read(money["for_other_days"]):
         rows += [("  of it for checks of other days", _amount(money["for_other_days"]))]
-    if _money(money["on_voided"]):
+    if read(money["on_voided"]):
         rows += [("  of it on checks voided since", _amount(money["on_voided"]))]
     blocks.append(Block("MONEY TAKEN", tuple(rows), strong=strong))
 
     rows = [("Come to", _amount(sales["total"])), ("Paid this day", _amount(money["paid_this_day"]))]
-    if _money(money["paid_other_days"]):
+    if read(money["paid_other_days"]):
         rows += [("Paid on other days", _amount(money["paid_other_days"]))]
-    if _money(money["over"]):
+    if read(money["over"]):
         rows += [("Paid over", _amount(money["over"]))]
     rows += [("STILL OWED", _amount(money["due"]))]
     blocks.append(Block("THE DAY'S CHECKS", tuple(rows), strong=len(rows) - 1))
@@ -173,10 +167,10 @@ def day_paper(
     for name, one in (("open", "check still open"), ("unpaid", "closed check not paid in full")):
         listed = report[name]
         if listed:
-            owed = sum((_money(r["due"]) for r in listed), ZERO)
+            owed = sum((read(r["due"]) for r in listed), ZERO)
             rows += [(_many(len(listed), one, one.replace("check", "checks", 1)), _amount(owed))]
     if report["earlier"]:
-        owed = sum((_money(r["due"]) for r in report["earlier"]), ZERO)
+        owed = sum((read(r["due"]) for r in report["earlier"]), ZERO)
         rows += [(_many(len(report["earlier"]), "open check", "open checks") + " from earlier days", _amount(owed))]
     if report["unsent"]:
         rows += [(_many(report["unsent"], "dish", "dishes") + " not sent to the kitchen", "")]

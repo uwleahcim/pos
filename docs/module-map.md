@@ -6,7 +6,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 
 | Part | May not import | Counted |
 |---|---|---|
-| `pos.sync`, `pos.money` (the order log and its amounts) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
+| `pos.sync`, `pos.money`, `pos.words` (the order log, its amounts, and words put on one line) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
 | `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `settings` | its own imports |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
@@ -23,6 +23,13 @@ fetched `roads` from inside a function, and `roads` is built on `addresses`. Two
 `OrderMemo` stands by itself (`pos.orders.memo`): what only remembers orders need not know the sales
 report. And `maps.lookups_from_env` is handed Mapbox and Azure Maps (`others=`) by whoever puts the hub
 together (`pos/api/app.py`, `pos.api.keys.use_keys`), where it used to fetch them from `pos.roads` itself.
+
+One more rule is no contract, because it is about names and not about parts: **a name two modules use is
+not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
+2026-12-08), which made the underscore say nothing. Each has a name without it now (`pos.waitlist.typed_line`,
+`pos.orders.day.Tally`, `pos.printing.service.ticket_lines`), and
+`test_a_name_two_modules_use_is_not_private` holds it for the modules under `pos`; a test may still reach
+into the module it tests.
 
 "Its own imports" for orders and printing: orders check a manager's token (`pos.identity.tokens`), which
 reads the hub's keys (`pos.keys`), and `pos.keys` knows every outside service. Counted through that chain,

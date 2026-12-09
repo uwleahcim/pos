@@ -46,6 +46,7 @@ import httpx
 from PIL import Image, ImageDraw, ImageFont
 
 from .online.wayin import HOST, OUTSIDE, on_the_internet
+from .words import one_line
 
 log = logging.getLogger(__name__)
 
@@ -267,7 +268,7 @@ def _pair(value: str) -> tuple[float, float] | None:
 
 
 def _tidy(value: object, most: int) -> str:
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in str(value or "")).split())[:most]
+    return one_line(str(value or ""))[:most]
 
 
 _MAPS = {

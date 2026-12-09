@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 _NEVER = HLC(0, 0, "")
 
 
-_NO_LATER = 10**14  # wall-clock ms some three thousand years on: later than any order is for
+NO_LATER = 10**14  # wall-clock ms some three thousand years on: later than any order is for
 
 
 _LIST_LEAVES_OUT = ("request", "priced")
@@ -182,7 +182,7 @@ def add_orders(app: FastAPI) -> None:
         store: OpStore | PgOpStore = hub.store
         now_ms = store.now_ms()
         entries = {entry.order_id: entry for entry in store.index(status="open")}
-        for entry in store.index(promised=(now_ms, _NO_LATER)):
+        for entry in store.index(promised=(now_ms, NO_LATER)):
             entries.setdefault(entry.order_id, entry)
         states = store.views(list(entries.values()))
         return polled(orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing))

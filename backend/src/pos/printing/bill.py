@@ -26,10 +26,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 
 from .. import localtime
+from ..money import read
 from ..orders.bags import bag_names, bag_words
 from ..restaurant import Restaurant
 from ..sync.oplog import in_words, is_delivery, is_tab, is_to_go, table_in_words, whole_number
@@ -96,28 +97,21 @@ class Bill:
     place: Restaurant | None = field(default=None, compare=False)
 
 
-def _money(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value))
-    except InvalidOperation:
-        return ZERO
-
-
 def _amount(value: Any) -> str:
-    return f"{_money(value):,.2f}"
+    return f"{read(value):,.2f}"
 
 
 def _rate(pct: Any) -> str:
     """7.00 -> 7, 6.25 -> 6.25: the rate as the check on screen says it."""
-    value = _money(pct)
+    value = read(pct)
     return str(value.quantize(Decimal(1))) if value == value.to_integral_value() else str(value.normalize())
 
 
-def _clock(at: datetime) -> str:
+def clock_words(at: datetime) -> str:
     return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
 
 
-def _day(at: datetime) -> str:
+def day_words(at: datetime) -> str:
     return f"{at:%b} {at.day}, {at.year}"
 
 
@@ -145,7 +139,7 @@ def bill_for(
     own = check if part is None or even else part  # whose dishes and sums the paper lists
     owed = check if part is None else part  # whose payments and what is due
 
-    discounts = [d for d in own.get("discounts") or () if _money(d.get("amount")) > ZERO]
+    discounts = [d for d in own.get("discounts") or () if read(d.get("amount")) > ZERO]
     names = {row["line_id"]: str(row["name"]) for row in check.get("lines") or ()}
     lines = []
     for row in own.get("lines") or ():
@@ -154,7 +148,7 @@ def bill_for(
         if shared:  # this check's part of a dish: the choices' own prices are the whole dish's, so not said
             notes.append((f"1/{shared + 1} of {_amount(row.get('of'))}", 0))
         for m in row.get("modifiers") or ():
-            price = ZERO if shared else _money(m.get("amount"))
+            price = ZERO if shared else read(m.get("amount"))
             change = f" {'+' if price > ZERO else '-'}{_amount(abs(price))}" if price != ZERO else ""
             notes.append((f"{m['label']}{change}", int(m.get("depth") or 0)))
         # a comp or a discount on this dish: said here so the guest sees which dish, taken off below
@@ -179,11 +173,11 @@ def bill_for(
         tax_rows.append((f"Sales tax {_rate(check.get('tax_rate_pct'))}%", _amount(own.get("tax"))))
     sums = [("Subtotal", _amount(own.get("subtotal"))), *discount_rows, *charge_rows, *tax_rows]
 
-    total, paid_so_far = _money(owed.get("total")), _money(owed.get("paid"))
+    total, paid_so_far = read(owed.get("total")), read(owed.get("paid"))
     paid = []
     for p in owed.get("payments") or ():
         paid.append((PAID_AS.get(str(p.get("method")), "Paid"), f"-{_amount(p.get('amount'))}"))
-        handed, took = _money(p.get("tendered")), _money(p.get("amount"))
+        handed, took = read(p.get("tendered")), read(p.get("amount"))
         if p.get("tendered") not in (None, "") and handed > took:
             paid.append((f"   {_amount(handed)} handed over, {_amount(handed - took)} change", ""))
     if paid_so_far > total:  # a dish taken off after the check was paid
@@ -242,7 +236,7 @@ def bill_for(
         order_kind = "catering"
     else:
         order_kind = "takeout"
-    due_money = _money(owed.get("due"))
+    due_money = read(owed.get("due"))
     settled = due_money <= ZERO and (bool(paid) or total <= ZERO)
     return Bill(
         order_id=str(check.get("order_id") or ""),
@@ -302,8 +296,8 @@ def render_bill(bill: Bill, *, dots: int = 576, font: str | None = None, dialect
         b.line(text, big=named and i == 0, bold=named and i == 0, center=True)
     if bill.head:
         b.rule()
-    b.columns("  ".join(part for part in (bill.where, bill.detail) if part), _clock(bill.at), bold=True)
-    b.columns(bill.who, _day(bill.at))
+    b.columns("  ".join(part for part in (bill.where, bill.detail) if part), clock_words(bill.at), bold=True)
+    b.columns(bill.who, day_words(bill.at))
     if bill.note:
         b.line(bill.note)
     if bill.deliver:

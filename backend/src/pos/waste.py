@@ -31,6 +31,7 @@ from decimal import Decimal
 from typing import Any
 
 from . import db, localtime
+from .words import one_line
 
 NAME_MAX = 60
 """The most letters of what was wasted, when it is typed and not a dish of the menu."""
@@ -227,7 +228,7 @@ def _line(value: object, most: int, what: str, *, needed: bool) -> str:
         value = ""
     if not isinstance(value, str):
         raise Refused("bad_text", f"{what} is words.")
-    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+    text = one_line(value)
     if needed and not text:
         raise Refused("no_text", f"{what} is needed.")
     if len(text) > most:

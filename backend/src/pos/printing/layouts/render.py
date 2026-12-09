@@ -16,18 +16,18 @@ from typing import Any
 
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
-from ..bill import ZERO, Bill, _clock, _day, render_bill
+from ..bill import ZERO, Bill, clock_words, day_words, render_bill
 from ..escpos import Builder
 from ..labels import BagLabels, render_labels
-from ..pack import HANDOVER_WORDS, PackSheet, _many, render_pack
+from ..pack import HANDOVER_WORDS, PackSheet, how_many, render_pack
 from ..script import ScriptBuilder
-from ..ticket import _SAME, NOTED, TEST_WORDS, Ticket, TicketLine, _in_order, builder, render
+from ..ticket import NOTED, SAME_BAG, TEST_WORDS, Ticket, TicketLine, builder, in_print_order, render
 from .context import (
-    _bill_channel_and_server,
-    _bill_delivery_parts,
-    _bill_sums_parts,
-    _dec,
+    bill_channel_and_server,
+    bill_delivery_parts,
+    bill_sums_parts,
     context_of,
+    decimal_of,
     interpolate,
     place_of,
 )
@@ -89,7 +89,7 @@ def _render_custom_element(
             )
     elif kind == "tip_guide":
         base_key = "total" if el.get("tip_base") == "after_tax" else "subtotal"
-        base_amt = _dec(ctx.get(base_key) or ctx.get("total"))
+        base_amt = decimal_of(ctx.get(base_key) or ctx.get("total"))
         size = str(el.get("size") or "normal")
         align = str(el.get("align") or "center")
         raw_pcts = el.get("percents")
@@ -339,7 +339,7 @@ def render_ticket_layout(
                 b.line("No table", bold=bold, invert=inv, size=sz, align=al)
         elif fname == "guest_count":
             if ticket.guests:
-                b.line(_many(ticket.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
+                b.line(how_many(ticket.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "channel":
             if not ticket.table and ticket.channel:
                 how = "  DELIVERY" if ticket.order_type == "delivery" else ""
@@ -411,8 +411,8 @@ def render_ticket_layout(
             bagged = ticket.bags is not None
             under_bars = bagged and ticket.by_bag
             names = dict(ticket.bags or ())
-            for bag, line in _in_order(ticket.lines, by_bags=under_bars):
-                if bag is not _SAME:
+            for bag, line in in_print_order(ticket.lines, by_bags=under_bars):
+                if bag is not SAME_BAG:
                     b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
                     if ticket.one_bag is not None and ticket.one_bag[1] > 1:
                         b.line(
@@ -483,9 +483,9 @@ def render_bill_layout(
     ctx = context_of(bill, location=location, place=place)
     said = place_of(bill, place)
     logos_by_id = {str(lg["id"]): lg for lg in logos if "id" in lg}
-    is_dlv, dlv_addr, dlv_phone, dlv_note = _bill_delivery_parts(bill)
-    bill_ch, bill_srv = _bill_channel_and_server(bill)
-    sub_rows, disc_rows, charge_rows, tax_rows = _bill_sums_parts(bill)
+    is_dlv, dlv_addr, dlv_phone, dlv_note = bill_delivery_parts(bill)
+    bill_ch, bill_srv = bill_channel_and_server(bill)
+    sub_rows, disc_rows, charge_rows, tax_rows = bill_sums_parts(bill)
 
     def emit_sum_rows(
         b: Builder, rows: Sequence[tuple[str, str]], *, sz: str, bold: bool, inv: bool, al: str
@@ -533,7 +533,7 @@ def render_bill_layout(
             if bill.detail:
                 b.line(bill.detail, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "check_time":
-            b.line(_clock(bill.at), bold=bold, invert=inv, size=sz, align=al)
+            b.line(clock_words(bill.at), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "channel":
             if bill_ch:
                 b.line(bill_ch, bold=bold, invert=inv, size=sz, align=al)
@@ -541,7 +541,7 @@ def render_bill_layout(
             if bill_srv:
                 b.line(bill_srv, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "check_date":
-            b.line(_day(bill.at), bold=bold, invert=inv, size=sz, align=al)
+            b.line(day_words(bill.at), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "split_note":
             if bill.note:
                 b.line(bill.note, bold=bold, invert=inv, size=sz, align=al)
@@ -728,7 +728,7 @@ def render_pack_layout(
                 b.line(ch_txt, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "guest_count":
             if sheet.guests:
-                b.line(_many(sheet.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
+                b.line(how_many(sheet.guests, "guest"), bold=bold, invert=inv, size=sz, align=al)
         elif fname == "customer_phone":
             if sheet.phone.strip():
                 ph = sheet.phone.strip()
@@ -773,8 +773,8 @@ def render_pack_layout(
                 draw_pack_dishes(b, sheet.unsent, sz=sz, bold=bold, inv=inv, al=al, opts=opts)
         elif fname == "dish_count":
             bags = {ln.seat for ln in (*sheet.lines, *sheet.unsent) if ln.seat} if sheet.bags is not None else set()
-            into = f" in {_many(len(bags), 'bag')}" if bags else ""
-            count_words = f"{_many(sheet.count, 'dish', 'dishes')} to pack{into}"
+            into = f" in {how_many(len(bags), 'bag')}" if bags else ""
+            count_words = f"{how_many(sheet.count, 'dish', 'dishes')} to pack{into}"
             b.line(count_words, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "bag_items":
             if sheet.bag is not None:

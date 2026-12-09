@@ -107,7 +107,7 @@ from .adjustments import PricingRules
 from .day import TAB, ZERO
 from .memo import OrderMemo
 from .points import ONE, Points, Seen, back_visits_of, back_waiting, first_visit_of, rate_text, spent_on, tally
-from .sales import CENT, _each, _same, sale_of
+from .sales import CENT, as_it_is, for_each, sale_of
 
 LOOK_BACK_DAYS = 365
 """How many days of service the list reads, today the last of them."""
@@ -149,7 +149,7 @@ class Visit(NamedTuple):
     # when it was opened, or when it is promised for where that is on a later day of service
 
 
-def visit_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = _same) -> Visit | None:
+def visit_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = as_it_is) -> Visit | None:
     """This order as a visit, or None when it is none: no number on it, voided whole, or no dish on it."""
     phone = phone_digits(state.fields.get("phone"))
     if len(phone) < SHORTEST:
@@ -157,7 +157,7 @@ def visit_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, o
     return _visit(state, taxes, rules, one, phone)
 
 
-def check_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = _same) -> Visit | None:
+def check_of(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one: Any = as_it_is) -> Visit | None:
     """This order as the visit of whoever sat on it, whether or not a number is typed on it: what `visit_of`
     makes of it, with `phone` the number on the check or empty. None for an order voided whole or with no
     dish on it."""
@@ -489,7 +489,7 @@ def _row(
         "tags": list(tags),
         "visits": len(visits),
         "spent": str(guest.spent),
-        "per_visit": _each(guest.spent, guest.paid),
+        "per_visit": for_each(guest.spent, guest.paid),
         "paid": guest.paid,
         "last": last.isoformat(),
         "first": visits[-1].day.isoformat(),
@@ -870,7 +870,7 @@ def guests_report(
             "guests": len(rows),
             "visits": count,
             "spent": str(spent.quantize(CENT)),
-            "per_visit": _each(spent, paid),
+            "per_visit": for_each(spent, paid),
             "paid": paid,
             "regulars": sum(1 for row in rows if row["regular"]),
             "lapsed": sum(1 for row in rows if row["lapsed"]),
