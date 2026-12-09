@@ -23,6 +23,16 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
     }
   }
 
+  /// How the location rounds to the cent, read ahead once: a check opened while no hub answers is estimated
+  /// by the rule last read (docs/rounding.md). With nothing answering that rule stands.
+  Future<void> _readCentRounding() async {
+    try {
+      await widget.api.centRounding();
+    } on ApiException {
+      // the rule last read stands, and the standard one where none was
+    }
+  }
+
   /// The hub says the menu changed: a save moves the revision, an 86 does not, so the menu is read either
   /// way (the hub answers "the one you have" when it is). A feed that just connected says nothing about
   /// the menu, so the revision is asked for once.

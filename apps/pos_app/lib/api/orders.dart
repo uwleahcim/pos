@@ -101,7 +101,9 @@ mixin _OrdersApi on PosTransport {
   Check? get savedTaxes => savedTaxesFor(null);
 
   /// The same for an order of one kind ([Order.orderType]): the rates of the last check of that kind read on
-  /// this device, and those of the last check read, whatever its kind, where none of that kind was.
+  /// this device, and those of the last check read, whatever its kind, where none of that kind was. It
+  /// rounds to the cent by the location's rule as this device last read it ([centRounding]): a new order is
+  /// opened under the rule of the moment, not under the rule of whichever check was read last.
   Check? savedTaxesFor(String? orderType) {
     final last = cache?.peek('taxes');
     if (last == null) return null;
@@ -119,7 +121,44 @@ mixin _OrdersApi on PosTransport {
       total: '0.00',
       estimated: true,
       taxTable: TaxTable.of(json['tax_table']),
+      centRule: CentRule.of(cache?.peek('cent_rounding')?['rule']),
     );
+  }
+
+  /// How the location rounds to the cent (docs/rounding.md): the rule a new order's check is opened under,
+  /// and the rules to pick from. Every answer is kept for [savedTaxesFor], so a check opened with no hub
+  /// is estimated by the rule the location had (ADR 6), and it is the last answer read when nothing
+  /// answers. Null from a hub older than the choice, which rounds the one way every check always was.
+  Future<CentRounding?> centRounding() async {
+    try {
+      return await _repeated(
+        '/settings/cent_rounding',
+        CentRounding.fromJson,
+        fresh: (json) async => cache?.put('cent_rounding', json),
+      );
+    } on ApiException catch (err) {
+      if (err.status == 404) {
+        await cache?.put('cent_rounding', const {}); // this hub has no rule but the standard one
+        return null;
+      }
+      final saved = err.status == null ? cache?.peek('cent_rounding') : null;
+      if (saved == null || saved.isEmpty) rethrow;
+      return CentRounding.fromJson(saved);
+    }
+  }
+
+  /// A manager (token from [adminSession]) picks the rule every order opened from now on rounds by. A check
+  /// that is already open keeps the rule it was opened under.
+  Future<CentRounding> saveCentRounding(String token, CentRule rule) async {
+    final kept = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/cent_rounding'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'rule': rule.id}),
+      ),
+    );
+    await cache?.put('cent_rounding', kept);
+    return CentRounding.fromJson(kept);
   }
 
   /// The discount reasons and service charges this location allows, with who may apply them.

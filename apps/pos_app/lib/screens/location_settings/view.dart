@@ -503,7 +503,7 @@ mixin _LocationView
                   key: _kitchenAnchor,
                   title: 'Kitchen, voids & food cost',
                   icon: Icons.soup_kitchen_outlined,
-                  subtitle: 'Station ticket thresholds, one-tap kitchen notes, void approvals, waste, and cost targets',
+                  subtitle: 'Station ticket thresholds, one-tap kitchen notes, void approvals, rounding, waste, and cost targets',
                   first: _selectedCategory != null,
                 ),
                 ExpressiveCardGroup(
@@ -542,6 +542,14 @@ mixin _LocationView
                       onTap: _voids == null ? null : _voidRules,
                     ),
                     _adjustmentsRow(context),
+                    ListTile(
+                      key: const ValueKey('cent-rounding'),
+                      leading: const Icon(Icons.calculate_outlined),
+                      title: const Text('Rounding to the cent'),
+                      subtitle: Text(CentRoundingDialog.summary(_centRounding)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _centRounding == null ? null : _centRoundingRule,
+                    ),
                     ListTile(
                       key: const ValueKey('waste-reasons'),
                       leading: const Icon(Icons.delete_sweep_outlined),

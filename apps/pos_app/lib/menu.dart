@@ -1182,7 +1182,8 @@ class TaxTable {
   /// The tax on [taxable], the class and the cents of each dish and of each charge that is taxed: a line
   /// for every rate that falls on any of it, in the order of [rates] (the hub's `TaxProfile.compute`).
   /// With nothing to tax it is the rates of `default` at 0.00, so an empty check still names its rates.
-  List<TaxLine> taxOn(List<(String, int)> taxable) {
+  /// Each tax is to the cent by [rule], the rule of the check it is worked out for.
+  List<TaxLine> taxOn(List<(String, int)> taxable, [CentRule rule = CentRule.standard]) {
     final whole = <String, int>{}; // for each rate: the cents it falls on
     final each = <String, int>{}; // and its tax on each of them, rounded by itself and added up
     for (final (taxClass, amount) in taxable.isEmpty ? const [('default', 0)] : taxable) {
@@ -1190,13 +1191,15 @@ class TaxTable {
         final rate = rates.where((r) => r.component == code).firstOrNull;
         if (rate == null) continue;
         whole[code] = (whole[code] ?? 0) + amount;
-        each[code] = (each[code] ?? 0) + percentOf(amount, rate.ratePct);
+        each[code] = (each[code] ?? 0) + percentOf(amount, rate.ratePct, rule);
       }
     }
     return [
       for (final rate in rates)
         if (whole.containsKey(rate.component))
-          rate.withAmount(money(byLine ? each[rate.component]! : percentOf(whole[rate.component]!, rate.ratePct))),
+          rate.withAmount(
+            money(byLine ? each[rate.component]! : percentOf(whole[rate.component]!, rate.ratePct, rule)),
+          ),
     ];
   }
 }
@@ -1228,6 +1231,7 @@ class Check {
     this.exempts = false,
     this.bags = false,
     this.taxTable,
+    this.centRule = CentRule.standard,
   });
 
   factory Check.fromJson(Map<String, dynamic> json) => Check(
@@ -1262,6 +1266,7 @@ class Check {
     exempts: json['exempts'] == true,
     bags: json['bags'] == true,
     taxTable: TaxTable.of(json['tax_table']),
+    centRule: CentRule.of(json['cent_rule']),
   );
 
   final List<CheckLine> lines;
@@ -1312,6 +1317,10 @@ class Check {
   /// Which rates tax which class of dish on this check: what [estimateCheck] works the tax from. Null from
   /// a hub older than the table, where the estimate puts every rate on everything, as it always did.
   final TaxTable? taxTable;
+
+  /// The rule a part of a cent is rounded by on this check, since it was opened (the hub's `cent_rule`,
+  /// docs/rounding.md): what [estimateCheck] rounds by. The standard one from a hub that does not say.
+  final CentRule centRule;
 
   CheckPart? part(int number) {
     for (final p in parts) {

@@ -134,6 +134,12 @@ mixin _LocationLoading
       // nothing answered about the kitchen notes: the row says so
     }
     try {
+      final rounding = await widget.api.centRounding();
+      if (mounted) setState(() => _centRounding = rounding);
+    } on ApiException {
+      // nothing answered about rounding: the row says so
+    }
+    try {
       final reasons = await widget.api.wasteReasons();
       if (mounted) setState(() => _wasteReasons = reasons);
     } on ApiException {

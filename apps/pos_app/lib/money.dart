@@ -1,6 +1,7 @@
 /// Money and rates as a screen reads them: exactly, and one way everywhere.
 ///
-/// The hub keeps every amount as a decimal number and rounds to the cent with a half going up (`pos.money`).
+/// The hub keeps every amount as a decimal number and rounds to the cent by the rule its location picked
+/// ([CentRule], docs/rounding.md), which starts as a half going up and away from nothing (`pos.money`).
 /// A screen that reads "1.15" into a `double` holds 1.149999999999999911 and comes a cent short every so
 /// often; one that reads a rate into hundredths holds 6.87 for 6.875%. So nothing here goes through a
 /// `double`: an amount is whole cents (an `int`), and whatever is written with more places (a tax rate, what
@@ -8,6 +9,67 @@
 /// which is the place the hub rounds it. The examples both sides are held to are in
 /// backend/tests/contract/golden.json (test/golden_contract_test.dart reads them here).
 library;
+
+/// How an amount that falls between two cents is rounded: the hub's seven rules, by the names it knows them
+/// by (`pos.money.ROUNDINGS`, docs/rounding.md), in the order it lists them.
+///
+/// The five that begin with "half" go to the nearest cent and differ only where an amount is exactly half
+/// way between two. The other two never look for the nearest: [ceiling] is the next cent up and [floor] the
+/// next cent down, for anything that is not a whole cent already.
+enum CentRule {
+  /// Half way goes to the higher cent: 2.345 is 2.35, and -2.345 is -2.34.
+  halfUp('half_up'),
+
+  /// Half way goes to the lower cent: 2.345 is 2.34, and -2.345 is -2.35.
+  halfDown('half_down'),
+
+  /// Half way goes to the cent further from nothing: 2.345 is 2.35, and -2.345 is -2.35.
+  halfAwayFromZero('half_away_from_zero'),
+
+  /// Half way goes to the cent nearer to nothing: 2.345 is 2.34, and -2.345 is -2.34.
+  halfTowardZero('half_toward_zero'),
+
+  /// Half way goes to the cent whose last digit is even: 2.345 is 2.34, and 2.355 is 2.36.
+  halfEven('half_even'),
+
+  /// The next cent up, whatever is past the cent: 2.341 is 2.35.
+  ceiling('ceiling'),
+
+  /// The next cent down, whatever is past the cent: 2.349 is 2.34.
+  floor('floor');
+
+  const CentRule(this.id);
+
+  /// The hub's name for it.
+  final String id;
+
+  /// The rule every check was rounded by before a location could pick one, and the one a location starts
+  /// with (the hub's `STANDARD`).
+  static const standard = CentRule.halfAwayFromZero;
+
+  /// The rule [said] names, and [standard] for anything that names none: nothing at all (a hub from before
+  /// there was a choice, a check opened before it) or a word this app does not know.
+  static CentRule of(Object? said) => values.where((rule) => rule.id == said).firstOrNull ?? standard;
+
+  /// [n] over [by] (above nothing) as a whole number, by this rule.
+  BigInt whole(BigInt n, BigInt by) {
+    final rest = n.remainder(by);
+    if (rest == BigInt.zero) return n ~/ by;
+    final below = n.isNegative ? n ~/ by - BigInt.one : n ~/ by; // the whole below it, whatever its sign
+    final above = below + BigInt.one;
+    final half = ((n - below * by) * BigInt.two).compareTo(by); // short of half way, on it, past it
+    return switch (this) {
+      CentRule.floor => below,
+      CentRule.ceiling => above,
+      _ when half != 0 => half < 0 ? below : above,
+      CentRule.halfUp => above,
+      CentRule.halfDown => below,
+      CentRule.halfAwayFromZero => n.isNegative ? below : above,
+      CentRule.halfTowardZero => n.isNegative ? above : below,
+      CentRule.halfEven => below.isEven ? below : above,
+    };
+  }
+}
 
 /// A decimal number exactly as it is written: "6.875" is 6875 thousandths. It does what the arithmetic of a
 /// check needs and no more: read, compare, add, multiply, and round to cents.
@@ -71,12 +133,14 @@ class Dec implements Comparable<Dec> {
   /// Whether it is dollars and cents and nothing finer: 18.5 and 18.500 are, 18.505 is not.
   bool get isCents => _scale <= 2 || _units.remainder(BigInt.from(10).pow(_scale - 2)) == BigInt.zero;
 
-  /// To the cent, a half going up (and away from nothing below it): the hub's `cents`, `ROUND_HALF_UP`.
-  int get cents {
+  /// To the cent, a half going up (and away from nothing below it): the hub's `cents` where no rule is
+  /// named, as every check was rounded before a location could pick ([CentRule.standard]).
+  int get cents => centsBy(CentRule.standard);
+
+  /// To the cent by [rule]: the hub's `cents(value, rule)`.
+  int centsBy(CentRule rule) {
     if (_scale <= 2) return (_units * BigInt.from(10).pow(2 - _scale)).toInt();
-    final by = BigInt.from(10).pow(_scale - 2);
-    final rounded = (_units.abs() * BigInt.two + by) ~/ (by * BigInt.two);
-    return (_units.isNegative ? -rounded : rounded).toInt();
+    return rule.whole(_units, BigInt.from(10).pow(_scale - 2)).toInt();
   }
 
   /// To the cent, what is past it dropped (`ROUND_FLOOR`): how the hub reckons what points take off.
@@ -145,8 +209,9 @@ class Dec implements Comparable<Dec> {
 const mostCents = 100000000;
 
 /// An amount as the hub writes it, in cents: "17.95" is 1795. Rounded to the cent where it is written finer,
-/// a half going up, and nothing for what is no number (the hub's `read`, which never fails either).
-int cents(String? amount) => Dec.tryParse(amount)?.cents ?? 0;
+/// by [rule] (a half going up where none is named), and nothing for what is no number (the hub's `read`,
+/// which never fails either).
+int cents(String? amount, [CentRule rule = CentRule.standard]) => Dec.tryParse(amount)?.centsBy(rule) ?? 0;
 
 /// Cents as the hub writes an amount: 1795 is "17.95".
 String money(int cents) {
@@ -163,23 +228,21 @@ int? typedCents(String? text, {int most = mostCents, bool signed = false}) {
   return got.cents;
 }
 
-/// [rate] percent of [amount] cents, to the cent, a half going up: 6.25% of 17.95 is 1.12, and 6.875% of
-/// 100.00 is 6.88 because the rate is read whole, however many places it is written to. Nothing for a rate
-/// that is no number.
-int percentOf(int amount, String? rate) {
+/// [rate] percent of [amount] cents, to the cent by [rule] (a half going up where none is named): 6.25% of
+/// 17.95 is 1.12, and 6.875% of 100.00 is 6.88 because the rate is read whole, however many places it is
+/// written to. Nothing for a rate that is no number.
+int percentOf(int amount, String? rate, [CentRule rule = CentRule.standard]) {
   final of = Dec.tryParse(rate);
-  return of == null ? 0 : (Dec.cents(amount) * of.percent).cents;
+  return of == null ? 0 : (Dec.cents(amount) * of.percent).centsBy(rule);
 }
 
-/// [a] divided by [b] (above nothing), to the nearest whole, a half going away from nothing: the cents of
-/// an amount shared out in proportion, as the hub rounds them. With [times], [a] times that many first: what
-/// one dish bears of a discount is the discount times what the dish is worth, over what the check is worth.
-/// The product is not kept in an `int`, which a check of tens of millions would run past.
-int divided(int a, int b, {int times = 1}) {
-  final n = BigInt.from(a) * BigInt.from(times), by = BigInt.from(b);
-  final rounded = ((n.abs() * BigInt.two + by) ~/ (by * BigInt.two)).toInt();
-  return n.isNegative ? -rounded : rounded;
-}
+/// [a] divided by [b] (above nothing), to a whole by [rule]; where none is named to the nearest, a half going
+/// away from nothing: the cents of an amount shared out in proportion, as the hub rounds them. With [times],
+/// [a] times that many first: what one dish bears of a discount is the discount times what the dish is
+/// worth, over what the check is worth. The product is not kept in an `int`, which a check of tens of
+/// millions would run past.
+int divided(int a, int b, {int times = 1, CentRule rule = CentRule.standard}) =>
+    rule.whole(BigInt.from(a) * BigInt.from(times), BigInt.from(b)).toInt();
 
 /// [amount] cents (not below nothing) to the nearest [step] cents, a half going up: 25.70 to the nearest 25
 /// cents is 25.75, and 10.50 to the nearest dollar is 11.00.

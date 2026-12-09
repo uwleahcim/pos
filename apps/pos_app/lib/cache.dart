@@ -36,8 +36,9 @@ class ReadCache {
     return cache;
   }
 
-  /// The answers a screen needs without waiting on a file: kept in memory as well, for [peek].
-  static const inMemory = {'taxes'};
+  /// The answers a screen needs without waiting on a file: kept in memory as well, for [peek]. The tax
+  /// rates and the rule the cent is rounded by are what a check is estimated from while it is drawn.
+  static const inMemory = {'taxes', 'cent_rounding'};
 
   static const _indexName = 'index.json';
 

@@ -85,6 +85,35 @@ void main() {
       expect(wrong, isEmpty);
     });
 
+    test('an amount between two cents goes to the cent each rule says', () {
+      final seen = rows(money['rounded']);
+      final wrong = [
+        for (final c in seen)
+          if (cents(c['text'] as String, CentRule.of(c['rule'])) != c['cents'])
+            '"${c['text']}" ${c['rule']} is ${cents(c['text'] as String, CentRule.of(c['rule']))} here '
+                'and ${c['cents']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+      // every rule the hub lists is one this app knows by the same name, in the same order
+      expect({for (final c in seen) c['rule']}.toList(), [for (final rule in CentRule.values) rule.id]);
+    });
+
+    test('a percentage and one of so many go to the cent each rule says', () {
+      final wrong = [
+        for (final c in rows(money['percent_by']))
+          if (percentOf(c['cents'] as int, c['rate'] as String, CentRule.of(c['rule'])) != c['of'])
+            '${c['rate']}% of ${c['cents']} ${c['rule']} is '
+                '${percentOf(c['cents'] as int, c['rate'] as String, CentRule.of(c['rule']))} here '
+                'and ${c['of']} on the hub',
+        for (final c in rows(money['shared_by']))
+          if (divided(c['cents'] as int, c['over'] as int, rule: CentRule.of(c['rule'])) != c['each'])
+            '${c['cents']} over ${c['over']} ${c['rule']} is '
+                '${divided(c['cents'] as int, c['over'] as int, rule: CentRule.of(c['rule']))} here '
+                'and ${c['each']} on the hub',
+      ];
+      expect(wrong, isEmpty);
+    });
+
     test('points take off what they are worth, rounded down', () {
       final wrong = [
         for (final c in rows(money['points']))
