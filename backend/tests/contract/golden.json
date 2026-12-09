@@ -7565,8 +7565,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.17",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -7574,7 +7574,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.17",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7638,10 +7638,10 @@
      }
     },
     "cent_rule": "half_up",
-    "total": "15.82",
+    "total": "16.71",
     "payments": [],
     "paid": "0.00",
-    "due": "15.82",
+    "due": "16.71",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -7684,11 +7684,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.25",
-    "charge_total": "4.33",
+    "charge_total": "6.01",
     "tax": "1.68",
-    "total": "30.06",
+    "total": "31.74",
     "paid": "0.00",
-    "due": "30.06",
+    "due": "31.74",
     "lines": [
      {
       "line_id": "tea",
@@ -7719,7 +7719,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.01"
      }
     ],
     "tax_lines": [
@@ -8058,8 +8058,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.17",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -8067,7 +8067,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.17",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8131,10 +8131,10 @@
      }
     },
     "cent_rule": "half_down",
-    "total": "15.84",
+    "total": "16.73",
     "payments": [],
     "paid": "0.00",
-    "due": "15.84",
+    "due": "16.73",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -8177,11 +8177,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.24",
-    "charge_total": "4.33",
+    "charge_total": "6.01",
     "tax": "1.68",
-    "total": "30.07",
+    "total": "31.75",
     "paid": "0.00",
-    "due": "30.07",
+    "due": "31.75",
     "lines": [
      {
       "line_id": "tea",
@@ -8212,7 +8212,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.01"
      }
     ],
     "tax_lines": [
@@ -8551,8 +8551,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.17",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -8560,7 +8560,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.17",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8624,10 +8624,10 @@
      }
     },
     "cent_rule": "half_away_from_zero",
-    "total": "15.82",
+    "total": "16.71",
     "payments": [],
     "paid": "0.00",
-    "due": "15.82",
+    "due": "16.71",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -8670,11 +8670,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.25",
-    "charge_total": "4.33",
+    "charge_total": "6.01",
     "tax": "1.68",
-    "total": "30.06",
+    "total": "31.74",
     "paid": "0.00",
-    "due": "30.06",
+    "due": "31.74",
     "lines": [
      {
       "line_id": "tea",
@@ -8705,7 +8705,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.01"
      }
     ],
     "tax_lines": [
@@ -9044,8 +9044,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.17",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -9053,7 +9053,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.17",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9117,10 +9117,10 @@
      }
     },
     "cent_rule": "half_toward_zero",
-    "total": "15.84",
+    "total": "16.73",
     "payments": [],
     "paid": "0.00",
-    "due": "15.84",
+    "due": "16.73",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -9163,11 +9163,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.24",
-    "charge_total": "4.33",
+    "charge_total": "6.01",
     "tax": "1.68",
-    "total": "30.07",
+    "total": "31.75",
     "paid": "0.00",
-    "due": "30.07",
+    "due": "31.75",
     "lines": [
      {
       "line_id": "tea",
@@ -9198,7 +9198,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.01"
      }
     ],
     "tax_lines": [
@@ -9537,8 +9537,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.16",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -9546,7 +9546,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.16",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9610,10 +9610,10 @@
      }
     },
     "cent_rule": "half_even",
-    "total": "15.82",
+    "total": "16.70",
     "payments": [],
     "paid": "0.00",
-    "due": "15.82",
+    "due": "16.70",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -9656,11 +9656,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.24",
-    "charge_total": "4.33",
+    "charge_total": "6.02",
     "tax": "1.68",
-    "total": "30.07",
+    "total": "31.76",
     "paid": "0.00",
-    "due": "30.07",
+    "due": "31.76",
     "lines": [
      {
       "line_id": "tea",
@@ -9691,7 +9691,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.02"
      }
     ],
     "tax_lines": [
@@ -10030,8 +10030,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.17",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -10039,7 +10039,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.17",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10103,10 +10103,10 @@
      }
     },
     "cent_rule": "ceiling",
-    "total": "15.84",
+    "total": "16.73",
     "payments": [],
     "paid": "0.00",
-    "due": "15.84",
+    "due": "16.73",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -10149,11 +10149,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.25",
-    "charge_total": "4.33",
+    "charge_total": "6.02",
     "tax": "1.70",
-    "total": "30.08",
+    "total": "31.77",
     "paid": "0.00",
-    "due": "30.08",
+    "due": "31.77",
     "lines": [
      {
       "line_id": "tea",
@@ -10184,7 +10184,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.02"
      }
     ],
     "tax_lines": [
@@ -10523,8 +10523,8 @@
       "charge_id": "c1",
       "name": "c1",
       "kind": "percent",
-      "value": "18",
-      "amount": "2.28",
+      "value": "25",
+      "amount": "3.16",
       "gratuity": true,
       "automatic": false,
       "taxed": false,
@@ -10532,7 +10532,7 @@
       "applied_by": ""
      }
     ],
-    "charge_total": "2.28",
+    "charge_total": "3.16",
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10596,10 +10596,10 @@
      }
     },
     "cent_rule": "floor",
-    "total": "15.83",
+    "total": "16.71",
     "payments": [],
     "paid": "0.00",
-    "due": "15.83",
+    "due": "16.71",
     "unpriced": [],
     "split": null,
     "checks": []
@@ -10642,11 +10642,11 @@
    "expected": {
     "subtotal": "28.30",
     "discount_total": "4.24",
-    "charge_total": "4.33",
+    "charge_total": "6.01",
     "tax": "1.68",
-    "total": "30.07",
+    "total": "31.75",
     "paid": "0.00",
-    "due": "30.07",
+    "due": "31.75",
     "lines": [
      {
       "line_id": "tea",
@@ -10677,7 +10677,7 @@
     "charges": [
      {
       "charge_id": "c1",
-      "amount": "4.33"
+      "amount": "6.01"
      }
     ],
     "tax_lines": [

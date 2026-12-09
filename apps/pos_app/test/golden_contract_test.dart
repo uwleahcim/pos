@@ -292,6 +292,7 @@ void main() {
         };
         final got = estimateCheck(Check.fromJson(part(c, 'check')), order, local);
         expect(got.estimated, isTrue);
+        expect(got.centRule.id, part(c, 'check')['cent_rule'], reason: 'the estimate is of the same check');
         expect(seen(got), c['expected']);
       });
     }

@@ -553,8 +553,9 @@ EACH_DISH_UNDER = "each dish's tax by itself, where the cent is rounded "
 ONE_OF_IT_UNDER = "a dish had for points is one of it as it stands, where the cent is rounded "
 for _rule in ROUNDINGS:
     # A check keeps the rule it was opened under (`pos.orders.cent_rule`), and a screen's own estimate
-    # follows it: a percentage off, a gratuity, the tax, by each of the seven. 15% off 14.90 is 2.235, and
-    # off the 28.30 it is afterwards 4.245: half way both times.
+    # follows it: a percentage off, a percentage charged, the tax, by each of the seven. 15% off 14.90 is
+    # 2.235, and off the 28.30 it is afterwards 4.245: half way both times. A quarter of what is left is
+    # then 6.0125 or 6.015, by the cent the discount took: past a cent, or half way again.
     ESTIMATES.append(
         {
             "name": OPENED_UNDER + _rule,
@@ -564,7 +565,7 @@ for _rule in ROUNDINGS:
                 dish("tea", "10.00"),
                 dish("soup", "4.90"),
                 off("d1", "loyalty", "percent", "15"),
-                charge("c1", "percent", "18", "gratuity", gratuity=True),
+                charge("c1", "percent", "25", "gratuity", gratuity=True),
             ],
             "after": [dish("roll", "3.40"), ("set_line", {"line_id": "tea", "qty": 2})],
         }
@@ -757,6 +758,13 @@ def test_the_examples_cover_what_they_are_for():
     assert len({case["check"]["total"] for case in opened.values()}) >= 3  # what the hub last said
     assert len({case["expected"]["total"] for case in opened.values()}) >= 3  # and what the estimate comes to
     assert opened[FLOOR]["expected"]["total"] < opened[CEILING]["expected"]["total"]
+    off = {rule: case["expected"]["discounts"][0]["amount"] for rule, case in opened.items()}
+    charged = {rule: case["expected"]["charges"][0]["amount"] for rule, case in opened.items()}
+    assert len(set(off.values())) == 2, "no percentage off that falls half way between two cents"
+    # the charge is of what the discount left: where two rules took the same cent off and charge another
+    # cent, the rule shows in the charge by itself
+    assert off[FLOOR] == off["half_even"] and charged[FLOOR] != charged["half_even"]
+    assert off[CEILING] == off["half_up"] and charged[CEILING] != charged["half_up"]
     each = {rule: cases[EACH_DISH_UNDER + rule]["expected"]["tax"] for rule in ROUNDINGS}
     assert len({each["half_up"], each["half_down"], each["half_even"]}) == 3
     assert each["floor"] < each["half_down"] and each["half_up"] < each["ceiling"]
