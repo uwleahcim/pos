@@ -19,7 +19,7 @@ from fastapi import Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .. import localtime
-from ..floor import clean_floor_plan, in_turn, last_sat, plan_of, punched, said, say, table_status
+from ..floor import Drawing, clean_floor_plan, in_turn, last_sat, plan_of, punched, said, say, table_status
 from ..identity.powers import holds
 from ..identity.staff import Directory, roster
 from ..identity.tokens import Grant
@@ -33,7 +33,7 @@ from .answers import gives
 from .answers.floor import Floor, FloorPlanKept, TurnSaid
 from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
-from .guests import seated_by_check
+from .guests import Tagging, seated_by_check
 from .old_logs import field
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ class FloorPlanIn(BaseModel):
     tables: list[FloorTableIn] = Field(max_length=500)
 
 
-class Needs(Signing, Protocol):
+class Needs(Signing, Tagging, Drawing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     clock: TimeClock

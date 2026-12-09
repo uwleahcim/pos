@@ -45,14 +45,14 @@ from typing import TYPE_CHECKING, Any, Protocol
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from ..floor import plan_of
+from ..floor import Drawing, plan_of
 from ..guest_tags import with_tags
 from ..identity.staff import Staff
 from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
 from .answers import gives
 from .answers.host import PartyChanged, Tonight, WaitSuggestions
 from .auth import Signing, acting
-from .guests import note_guest, with_dues
+from .guests import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
     from ..guest_tags import GuestTags
@@ -84,7 +84,7 @@ class LeftIn(WhoIn):
     why: str = Field("left", max_length=40)
 
 
-class Needs(Signing, Protocol):
+class Needs(Signing, Noting, Bonuses, Drawing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     feed: ChangeFeed

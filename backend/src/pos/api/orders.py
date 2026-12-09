@@ -36,7 +36,7 @@ from .answers.check import Check
 from .answers.customers import SameAgain
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
-from .guests import names_by_check
+from .guests import Seating, names_by_check
 from .old_logs import check_answer, order_answer
 from .ops import sellable
 
@@ -102,7 +102,7 @@ class Dues:
         return due
 
 
-class Needs(Protocol):
+class Needs(Seating, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     dues: Dues
