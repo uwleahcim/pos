@@ -24,13 +24,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 from ..sync.hlc import HLC
 from ..sync.oplog import OrderState
-
-if TYPE_CHECKING:
-    from ..settings import SettingStore
 
 DEFAULT = Path(__file__).with_name("data") / "floor.json"
 
@@ -92,6 +89,13 @@ def load_floor(path: str | None = None) -> FloorPlan:
     return FloorPlan.from_json(json.loads(Path(path or DEFAULT).read_text(encoding="utf-8")))
 
 
+class Settings(Protocol):
+    """A setting read by its key: what the floor asks of the hub's settings. The floor is handed them
+    (`pos.settings.SettingStore` answers so) and knows of no more of them than this."""
+
+    def get(self, key: str) -> dict[str, Any]: ...
+
+
 class Drawing(Protocol):
     """What it takes of the hub (`app.state`) to say the floor plan as it stands (`plan_of`): the plan the
     hub came with, its settings, where a manager's drawing is kept, and where the drawing as last read is
@@ -100,7 +104,7 @@ class Drawing(Protocol):
 
     floor: FloorPlan
     floor_drawn: tuple[Any, FloorPlan] | None
-    settings: SettingStore
+    settings: Settings
 
 
 def plan_of(state: Drawing) -> FloorPlan:
