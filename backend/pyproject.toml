@@ -1,7 +1,7 @@
 [project]
 name = "pos-backend"
 version = "0.0.1"
-description = "Restaurant POS backend: menu engine, orders and sync, taxes, payments (phase 0 scaffold)"
+description = "Restaurant POS backend: the order log and its sync, the menu engine, checks, taxes, printing and the hub's API"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",

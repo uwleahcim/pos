@@ -1,8 +1,11 @@
 # POS app (Flutter)
 
-The terminal app: one app for Mac, iPad, iPhone and Android phones and tablets (ADR 4, ADR 5). It is a
-screen only. It signs in with a device name, lists orders from the backend, and appends operations to the
-order log. No pricing, tax or menu rule ever lives here; the backend owns every rule.
+The terminal app: one app for Mac, iPad, iPhone and Android phones and tablets (ADR 4, ADR 5). It signs in
+with a device name, lists orders from the backend, and appends operations to the order log. The backend owns
+every rule, and its answer always replaces the app's. While no hub answers, the app works a check out
+itself, the hub's way, so a tap shows at once and a terminal keeps taking orders (ADR 6,
+`docs/offline-totals.md`): `lib/local_order.dart`, `lib/money.dart`, `lib/split.dart`.
+`backend/tests/contract/golden.json` holds both sides to the same sums (`test/golden_contract_test.dart`).
 
 ```
 flutter pub get

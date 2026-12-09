@@ -1,8 +1,9 @@
 # Backend
 
-One Python service that runs unchanged on a location hub and in the cloud. Phase 0 holds the first spike,
-the order operation log (`pos/sync`), and a minimal API around it (`pos/api`). The menu engine package
-(`pos/menu`) arrives next, built from `docs/menu-engine-design.md`.
+One Python service that runs unchanged on a location hub and in the cloud. It holds the order log and its
+sync (`pos/sync`), the menu engine (`pos/menu`, built from `docs/menu-engine-design.md`), checks, reports
+and taxes (`pos/orders`, `pos/tax`), printing (`pos/printing`), online orders (`pos/online`) and the calls
+the screens use (`pos/api`). `docs/module-map.md` says which part may import which.
 
 ```
 src/pos/sync/hlc.py       hybrid logical clock: a timestamp that orders events across devices with drifting clocks
