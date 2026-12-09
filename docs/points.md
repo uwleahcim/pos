@@ -2261,8 +2261,10 @@ By hand:
   change sent twice is kept once): `put`, `get`, `of_phone`, `since`. Nothing updates or deletes a row.
   `clean_points` and `clean_reason` raise `Refused` with the sentence. It is `app.state.point_changes`
   (`create_app(point_changes=)`).
-- `pos/orders/points/` (`rules.py`, `held.py`): `HAND_MOST`, `HAND_REASON_MAX`; `Points.about()` says them as `by_hand`
-  (`most`, `reason_max`), which is how a screen knows the hub takes a change. `tally(visits, rules,
+- `pos/orders/points/` (`held.py`, `tally.py`): `Points.about()` says the two limits of a change as `by_hand`
+  (`most`, `reason_max`), which is how a screen knows the hub takes a change. The limits are
+  `pos.point_changes.HAND_MOST` and `HAND_REASON_MAX`: the list holds them, since it is what refuses a
+  change past them, and the points hand them on (`pos.orders.points.HAND_MOST`). `tally(visits, rules,
   today, changes)`: points given are a lot of the change's day (`good_until` like a visit's); points
   taken are drawn like a spend of that day, oldest lot first, and are not added to `spent`.
 - `pos/orders/guests.py`: `guests_report(..., changes=)` counts them in each row, in `tagged` rows and in

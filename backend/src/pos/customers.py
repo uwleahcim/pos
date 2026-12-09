@@ -12,8 +12,9 @@ manager put on the number in the guest list too (`pos.guest_tags`): they are kep
 read for the card. This is the first slice of the
 customer records the architecture plans for later: no points, no messages to customers. An address is not
 kept either: where a customer's latest delivery went is read off that order, like their name. So is how far
-that address is: what the map said when the fee was picked is on the order, and `saved_trip` hands it to
-the customer's next delivery, so the map service is asked once per customer and address.
+that address is: what the map said when the fee was picked is on the order, and the customer's next delivery
+is handed it from there (`pos.orders.delivery_fee.saved_trip`), so the map service is asked once per
+customer and address.
 
 The restaurant had customers before its first order here. Their list is loaded at the hub's terminal
 (`pos.customers_before`, docs/customer-list.md), and the card of a number on it says what the list knows
@@ -33,8 +34,7 @@ from typing import Any, Protocol
 from . import db, localtime
 from .guest_details import ADDRESS, EMAIL, NAME, Typed, says, stands
 from .guest_tags import GuestTags
-from .maps import may_keep, same_address
-from .orders.delivery_fee import fee_of
+from .maps import same_address
 from .sync.oplog import OrderEntry, OrderState, in_words, is_delivery, phone_digits
 
 NOTE_MAX = 120
@@ -43,7 +43,8 @@ RECENT = 5
 """How many past orders a card lists, newest first."""
 SHORTEST = 7
 """A number with fewer digits is no customer: an extension, a blocked caller ID, a typo."""
-_LOOK_AT = 40  # how many of the newest orders are opened to find RECENT with dishes on them
+LOOK_AT = 40
+"""How many of the newest orders are opened to find `RECENT` with dishes on them."""
 
 
 def clean_note(note: object) -> str:
@@ -181,7 +182,9 @@ def default_notes() -> CustomerNotes:
     return PgCustomerNotes(dsn) if dsn else CustomerNotes()
 
 
-class _Store(Protocol):
+class Store(Protocol):
+    """What is asked of the order log here: a number's orders, and each as it stands."""
+
     def index(self, *, phone: str | None = None) -> list[OrderEntry]: ...
     def views(self, entries: Sequence[OrderEntry]) -> list[OrderState]: ...
 
@@ -219,7 +222,7 @@ def called(typed: Typed | None, named: tuple[str, int] | None, older: str = "", 
 _NAME_AT_ONCE = 4  # how many of a number's newest orders are opened at a time to find one with a name
 
 
-def name_of(store: _Store, phone: object, *, older: str = "", tagged: str = "", details: _Details | None = None) -> str:
+def name_of(store: Store, phone: object, *, older: str = "", tagged: str = "", details: _Details | None = None) -> str:
     """The name `customer_card` says of this number, and nothing else of it: what a line of the list of
     numbers says while one is typed (`pos.phone_list`). It opens the number's newest orders a few at a time
     and stops at the first that has a name, where the card opens them all for what else it says; a test
@@ -234,7 +237,7 @@ def name_of(store: _Store, phone: object, *, older: str = "", tagged: str = "", 
         return typed.said
     entries = [e for e in store.index(phone=digits) if e.status != "void" and e.first_ms is not None]
     entries.sort(key=lambda e: (e.first_ms, e.order_id), reverse=True)
-    entries = entries[:_LOOK_AT]
+    entries = entries[:LOOK_AT]
     named: tuple[str, int] | None = None
     tab = ""
     for start in range(0, len(entries), _NAME_AT_ONCE):
@@ -250,7 +253,7 @@ def name_of(store: _Store, phone: object, *, older: str = "", tagged: str = "", 
 
 
 def customer_card(
-    store: _Store,
+    store: Store,
     notes: CustomerNotes,
     phone: object,
     *,
@@ -325,7 +328,7 @@ def customer_card(
     mailed: tuple[str, int] | None = None
     sent: tuple[str, int] | None = None
     sent_note = ""
-    for state in store.views(entries[:_LOOK_AT]):
+    for state in store.views(entries[:LOOK_AT]):
         opened = state.first.wall_ms if state.first is not None else 0
         if state.is_tab:
             tab = tab or state.tab_name
@@ -379,27 +382,6 @@ def customer_card(
     card["recent"] = recent
     card["known"] = bool(entries) or bool(card["note"]) or bool(card["tags"]) or bool(listed) or says(typed)
     return card
-
-
-def saved_trip(store: _Store, phone: object, address: str, mark: str) -> dict[str, Any] | None:
-    """How far this customer's address is, as the map said it the last time a delivery of theirs went
-    there: `{"miles", "minutes", "service", "from"}`, read off their newest delivery to that address that
-    has the figures. None when there is none: another number, another address (the case and the spaces
-    aside), figures measured from another address of the restaurant's (`mark` is today's,
-    `pos.maps.origin_mark`), or an order that was voided. Like the card, it opens only the customer's own
-    newest orders."""
-    digits = phone_digits(phone)
-    if len(digits) < SHORTEST or not address.strip():
-        return None
-    entries = [e for e in store.index(phone=digits) if e.status != "void" and e.first_ms is not None]
-    entries.sort(key=lambda e: (e.first_ms, e.order_id), reverse=True)
-    for state in store.views(entries[:_LOOK_AT]):
-        if not is_delivery(state.fields) or not same_address(state.fields.get("address"), address):
-            continue
-        measured = (fee_of(state.fields) or {}).get("measured")
-        if measured is not None and measured.get("from") == mark and may_keep(measured.get("service")):
-            return dict(measured)
-    return None
 
 
 _GONE = frozenset({"unknown_variant", "unknown_entry", "variant_not_offered", "inactive", "entry_mismatch"})

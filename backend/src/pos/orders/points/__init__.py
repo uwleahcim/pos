@@ -117,7 +117,9 @@ By hand (`pos.point_changes`, `POST /reports/guests/{phone}/points`): a manager 
 takes some away, with a reason. These are the one thing about points that is kept, since no check says them:
 each change is written down with who made it and why, and is never changed or taken out afterwards. In a
 count they stand beside the checks (`tally`, `changes`): points given are earned on the day they were given
-and last as long as a check's; points taken come off like points spent, the oldest first.
+and last as long as a check's; points taken come off like points spent, the oldest first. How much one change
+may be and how long its reason are the list's own limits (`HAND_MOST`, `HAND_REASON_MAX`), handed on from
+here as before: the points are built on the list of changes, and the list knows of no order.
 
 Where each part lives, all of it to be had from here as before (it was one file of 1,916 lines until the
 audit of 2026-12-08, "Files that do several jobs"):
@@ -133,7 +135,7 @@ A part imports only from the parts above it in this list (tests/orders/test_poin
 
 from __future__ import annotations
 
-from .held import Points
+from .held import HAND_MOST, HAND_REASON_MAX, Points
 from .rules import (
     BACK_DAYS_LEAST,
     BACK_DAYS_MOST,
@@ -149,8 +151,6 @@ from .rules import (
     DAYS_MOST,
     FIRST_VISIT_MOST,
     GONE,
-    HAND_MOST,
-    HAND_REASON_MAX,
     KIND,
     KINDS,
     NOTHING,

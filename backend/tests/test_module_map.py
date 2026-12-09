@@ -61,7 +61,7 @@ GROUPS = {
         "Places: the roads over the list of addresses over a map service",
     ),
     "guests": (
-        "Guests know of no text, book of the house, printer, person or call",
+        "Guests know of no order, text, book of the house, printer, person or call",
         "Guests: the list from before and the list of numbers over the customers over what is typed of one",
     ),
     "texting": (

@@ -111,7 +111,7 @@ modules stand where they stood.
 |---|---|---|---|
 | What everything stands on | `cleaning`, `db`, `devices`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
 | Places | `maps`, `addresses`, `roads` | `roads` over `addresses` over `maps` | the guests, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tls` |
-| Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `orders`, `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | Texting | `text_links`, `text_media`, `texts`, `messaging`, `twilio` | `twilio` over `texts` and `messaging` over `text_links` and `text_media` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | The books of the house | `notes`, `reservations`, `timeclock`, `waitlist`, `waste` | none knows another, but for `reservations`, which takes down a party as `waitlist` does | `orders`, the guests, places, texting, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | The guest display | `guest_display` | | the guests, places, texting, the books; `floor`, `identity`, `keys`, `online`, `phones`, `push`, `settings`, `shipday`, `tls` |
@@ -120,9 +120,11 @@ Every one of these is counted through other modules too. Where a group's modules
 may know of the levels under its own, and of no module on its own level or above it.
 
 So a place may know of orders (the list of addresses remembers them, `pos.orders.memo`) and of nothing that
-is said to a guest. A guest module may know of orders and of a map service. Texting and the books know of
-neither: a text is worded from the order log alone (`pos.messaging`), and the time clock, the waste log, the
-notes, the waitlist and the reservations each read their own tables.
+is said to a guest. A guest module may know of a map service and of no order: what it tells of a guest it
+reads from the order log (`pos.sync`), and orders are built on the guests, not the guests on orders. Texting
+and the books know of neither orders nor a map service: a text is worded from the order log alone
+(`pos.messaging`), and the time clock, the waste log, the notes, the waitlist and the reservations each read
+their own tables.
 
 Four modules are of no group, because they put the hub together: `keys` knows every service a key is for,
 `settings` every part that has a setting (and has its own rule, above), `tls` reads the keys and `serve`
@@ -137,6 +139,22 @@ Two things moved to make these rules true of the code:
   name on the internet looks like, whether an address is on the internet, and what a call to one carries.
   They are in `pos.internet`, which both may know of.
 
+**No guest module knows of an order.** This stood on the list below ("guests and orders know of each other")
+and was settled on 2026-12-09: orders are built on the guests. The guest list with what each guest spent and
+earned (`pos.orders.guests`), the rewards and the spending of points all read the guests' modules. Two
+imports went the other way, and each is turned round:
+
+- **A customer's saved trip is with the delivery fee.** `pos.customers.saved_trip` read how far a customer's
+  address is off the fee of their last delivery there (`pos.orders.delivery_fee.fee_of`). It is
+  `pos.orders.delivery_fee.saved_trip` now, beside the fee it reads, and takes from `pos.customers` what a
+  customer's card goes by: how short a number is no customer, and how many of the newest orders are opened.
+- **The limits of a change by hand are the list's own.** `pos.point_changes` took the most points one change
+  may give or take, and how long its reason may be, from `pos.orders.points`. It is what refuses a change
+  past them, so it holds them now, and the points take them from there (`pos.orders.points.HAND_MOST` can
+  still be had).
+
+Neither changes an answer: the function and the two limits are the same, in another place.
+
 `test_module_map.py` holds the grouping: every module at the root is named in one group's contract or is one
 of the four, a module of a group is placed within it, and the contract for what everything stands on names
 every other part. A new module at the root fails there until it is put in a group.
@@ -146,11 +164,8 @@ files, in some 80 places of these documents, and in commands the hub's instructi
 (`python -m pos.customers_before`). Moving fifteen files would change all of those and hold no rule that is
 not held now.
 
-Not held yet, and worth a decision each:
+Not held yet, and worth a decision:
 
-- **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
-  (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
-  module imports itself that way, and no rule says which of the two is built on the other.
 - **Six packages have no rule of their own.** `floor`, `identity`, `online`, `phones`, `push` and `shipday`
   are named in other parts' rules, and are kept out of the routes; nothing says what each may know of,
   but that an online order knows of no order.

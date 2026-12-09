@@ -16,8 +16,8 @@ The hub asks at most `POS_MAPS_DAILY` times a day (500 unless set), so a screen 
 bill: past that the form says so and the band is tapped by hand.
 
 A customer who orders again to the same address is not asked about at all: what the map said the last time
-is on their own order, beside the fee, and the hub reads it there (`pos.customers.saved_trip`). Those
-figures say which service measured them and carry a mark of the restaurant's address they were measured
+is on their own order, beside the fee, and the hub reads it there (`pos.orders.delivery_fee.saved_trip`).
+Those figures say which service measured them and carry a mark of the restaurant's address they were measured
 from (`origin_mark`), so a restaurant whose address is corrected does not go on charging by the old one.
 
 There may be a second service, asked only when the first gives no distance ("A second map service" in the
