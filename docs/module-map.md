@@ -12,6 +12,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
+| `pos.printing.reading` (an order read into what its tickets say) | what prints it: `printing.service`, `printing.jobs`, `printing.log`, `printing.held`, `printing.printers` | through other modules too |
 | every part with a setting: `floor`, `guest_display`, `identity`, `maps`, `orders`, `phones`, `printing`, `restaurant`, `shipday`, `text_links`, `timeclock`, `waste`, and `cleaning` and `devices`, which they share | `pos.settings` (the list of settings, and the stores) | through other modules too |
 | every part but `pos.serve` | `pos.api` (the routes): only the server starts the API | through other modules too |
 
@@ -40,6 +41,14 @@ setting as it is imported. What a store answered would then depend on which modu
 imported first: a test that made a store and read `printers` without importing the printing would be told
 `{}`, and nothing would say why. One exception stands in the contract: `pos.identity.screenctl`, a command
 for the hub's terminal, makes its own stores, as the server does.
+
+**The reading of an order knows of no printer.** `pos/printing/service.py` held the reading of an order
+into a ticket's words and the service that routes, queues and logs it, in 1,976 lines (the audit of
+2026-12-08, item 11). The reading is `pos.printing.reading` now, and the rule in the table keeps it from
+growing back into the service: the stations' screens and the kitchen's times are made from it without
+importing a printer or a queue. `pos.orders.points` was taken apart in the same change, into a package
+whose parts import one way round (tests/orders/test_points_parts.py holds that, as
+tests/printing/test_layouts_parts.py does for the layouts).
 
 One more rule is no contract, because it is about names and not about parts: **a name two modules use is
 not private.** Thirty-three names with a leading underscore were imported by another module (the audit of

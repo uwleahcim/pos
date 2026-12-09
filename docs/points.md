@@ -1776,8 +1776,8 @@ sent nowhere.
 
 ## For developers
 
-- Rules and figures: `backend/src/pos/orders/points.py`. `Points.of(setting)` reads the setting with
-  care; `Points.earned(visit, today)` is `(points, why)` for one `Visit` of the guest list
+- Rules and figures: `backend/src/pos/orders/points/` (`rules.py`, `held.py`, `tally.py`, `words.py`).
+  `Points.of(setting)` reads the setting with care; `Points.earned(visit, today)` is `(points, why)` for one `Visit` of the guest list
   (`pos/orders/guests.py`), by the `Rule` in force on the visit's day; `tally(visits, rules, today)` adds
   a guest's visits up and says which points run out first. `Points.saved(data, today=, by=)` is a
   manager's save: a version from today, in place of one saved earlier today, and none when nothing about
@@ -1809,7 +1809,7 @@ A first visit:
   whole number; 422 `bad_value` with words); `GET /settings/points` says `first_visit` and
   `first_visit_most`, which is how an app knows the hub gives one. A save that says nothing of it keeps
   it.
-- Nothing is stored for a bonus. `pos/orders/points.py` `first_visit_of(visits, rules, today, seen)` is
+- Nothing is stored for a bonus. `pos/orders/points/tally.py` `first_visit_of(visits, rules, today, seen)` is
   the one visit of a guest that carries it and the bonus, or None: the earliest by `(day, opened_ms,
   order_id)` of the visits that `Points.welcome` gives a bonus, and on no later day than something in
   `seen`. `tally(..., seen=)` adds it as a lot of that visit's day; `seen=None` finds none.
@@ -1867,7 +1867,7 @@ Coming back:
 
 The bonus that waits:
 
-- `back_waiting(rules, today, seen)` (`pos/orders/points.py`): `(bonus, days away)` or None. The rule in
+- `back_waiting(rules, today, seen)` (`pos/orders/points/tally.py`): `(bonus, days away)` or None. The rule in
   force today must give one (`Rule.returns`), and the latest day in `seen` that is not after today must be
   at least that rule's `back_days` back; `seen` None or with no such day is None. It agrees with what
   `back_visits_of` finds for a check of today (tested side by side). Nothing is stored.
@@ -1888,7 +1888,7 @@ The bonus that waits:
 
 The bonus on the order:
 
-- `back_due(visits, rules, today, seen)` (`pos/orders/points.py`): `(bonus, days away before today)` or
+- `back_due(visits, rules, today, seen)` (`pos/orders/points/tally.py`): `(bonus, days away before today)` or
   None. The rule in force today must give one, the latest day in `seen` before today must be at least
   that rule's `back_days` back, and no visit of today may have earned it already (`back_visits_of`). It
   differs from `back_waiting` in that being on a check today does not end it: only a check of today
@@ -1912,7 +1912,7 @@ The bonus on the order:
 
 The first-visit bonus on the order:
 
-- `first_due(visits, rules, today, seen)` (`pos/orders/points.py`): the bonus, or None. The rule in
+- `first_due(visits, rules, today, seen)` (`pos/orders/points/tally.py`): the bonus, or None. The rule in
   force today must give one (`Rule.welcomes`), no check of `seen` may be of a day before today, and no
   visit of today may have earned it already (`first_visit_of`). What it says is what the first check of
   today then earns (tested side by side). Nothing is stored.
@@ -1970,7 +1970,7 @@ Slow days:
 - Setting: `slow` on each version of `points.rules`, absent where there is none: up to `SLOW_MOST` (4)
   of `{"days": [0..6], "times": "2", "from": "14:00", "until": "17:00"}` (Monday 0; `from`/`until`
   together or not at all, from before until, `until` up to "24:00"; `times` above 1 up to `TIMES_MOST`,
-  two decimals). `Slow` and `slow_of` in `pos/orders/points.py`; `Rule.slow`, so it is versioned with
+  two decimals). `Slow` and `slow_of` in `pos/orders/points/rules.py`; `Rule.slow`, so it is versioned with
   what earns; `Rule.times(day, minute)` is the most of the slow times that hold, 1 where none does.
 - `Points.times(visit)`: 1 for a catering order and for a check with nothing but alcoholic drinks.
   `Points.made` multiplies `net - alcohol` by it and adds the drinks at the plain rate where the rule's
@@ -2146,7 +2146,7 @@ Spending:
   sort last whatever their stamp; `not_on` limits the lines they are spread over; the row is named
   "Points" and carries `points` (every point it was given while the check is open, the fewest that pay
   what it took off once it is closed: `_points_held`). Every line row has `net`.
-- `pos/orders/points.py`: `Spend` (`worth`, `alcohol`, `pin`, `by`, `since`), `money_of`, `points_for`;
+- `pos/orders/points/rules.py`: `Spend` (`worth`, `alcohol`, `pin`, `by`, `since`), `money_of`, `points_for`;
   `tally(visits, rules, today)` is the ledger: lots earned (day, last day, points) less the spends
   (`Visit.spent` where `Visit.spender` is the visit's own number), oldest lot that still counted on the
   day of the spend first, never below nothing. `Sale.spent`, `spender` and `spent_ms` come from the
@@ -2207,7 +2207,7 @@ On the bill:
 - Setting: `points.on_bill = true`, absent until somebody turns it on. `PUT /settings/points` takes
   `on_bill`; `GET /settings/points` says it (a hub from before it says none, and the app then has no
   switch and sends none).
-- `pos/orders/points.py` `bill_words(name=, has=, worth=, left=, earns=, closed=, several=)`: the lines,
+- `pos/orders/points/words.py` `bill_words(name=, has=, worth=, left=, earns=, closed=, several=)`: the lines,
   pure words. `pos/api/guests.py` `bill_points(state, check)` gathers them for an order: the payer by
   `payer_of`, their count by `points_of`, what the check earns by `Points.made` on the check as a visit
   that is paid and closed (`check_of`), `left` where the check has a Points row, `several` for a table on
@@ -2224,7 +2224,7 @@ Free dishes on the bill:
 - Setting: `points.rewards_on_bill = true`, absent until somebody turns it on, and apart from `on_bill`
   and `ask_number`. `PUT /settings/points` takes `rewards_on_bill`; `GET /settings/points` says it (a hub
   from before it says none, and the app then has no switch and sends none).
-- `pos/orders/points.py` `reward_words(name=, has=, dishes=)`: the lines, pure words: the dishes `has`
+- `pos/orders/points/words.py` `reward_words(name=, has=, dishes=)`: the lines, pure words: the dishes `has`
   points get, the dearest first and `REWARDS_SHOWN` at most, or the cheapest and how many more it takes.
   `pos/api/guests.py` `bill_dishes(held)` is what a bill can name, `(name, points)` each, from
   `pos.orders.rewards.named`: none that is `gone`, none that is alcoholic (`rewards.alcoholic`, whatever
@@ -2240,7 +2240,7 @@ Asking for a number:
 - Setting: `points.ask_number = true`, absent until somebody turns it on, and apart from `on_bill`.
   `PUT /settings/points` takes `ask_number`; `GET /settings/points` says it (a hub from before it says
   none, and the app then has no switch and sends none).
-- `pos/orders/points.py` `ask_words(earns=, worth=, closed=, several=)`: the lines, pure words; nothing
+- `pos/orders/points/words.py` `ask_words(earns=, worth=, closed=, several=)`: the lines, pure words; nothing
   where `earns` is 0. `several` is "table", "tab" or "order" on a bill of several checks.
 - `pos/api/guests.py` `bill_points(state, check)`: where the check has no payer and no guest at all (no
   number typed, nobody in `check_guests`), and `ask_number` is on, it answers `ask_words` with what the
@@ -2261,7 +2261,7 @@ By hand:
   change sent twice is kept once): `put`, `get`, `of_phone`, `since`. Nothing updates or deletes a row.
   `clean_points` and `clean_reason` raise `Refused` with the sentence. It is `app.state.point_changes`
   (`create_app(point_changes=)`).
-- `pos/orders/points.py`: `HAND_MOST`, `HAND_REASON_MAX`; `Points.about()` says them as `by_hand`
+- `pos/orders/points/` (`rules.py`, `held.py`): `HAND_MOST`, `HAND_REASON_MAX`; `Points.about()` says them as `by_hand`
   (`most`, `reason_max`), which is how a screen knows the hub takes a change. `tally(visits, rules,
   today, changes)`: points given are a lot of the change's day (`good_until` like a visit's); points
   taken are drawn like a spend of that day, oldest lot first, and are not added to `spent`.
