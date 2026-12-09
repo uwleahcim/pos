@@ -171,7 +171,8 @@ def _picked(rows: Any, one: Callable[[Any], Any], costs: Any = None) -> tuple[Pi
                 )
             )
         )
-    return one(tuple(out))
+    picked: tuple[Picked, ...] = one(tuple(out))
+    return picked
 
 
 @dataclass(frozen=True, slots=True)

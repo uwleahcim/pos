@@ -120,7 +120,7 @@ class PricedKept(Priced):
     option_costs: NotRequired[list[Number | None]]  # of each choice in `modifiers`, in their order
 
 
-class _CameFrom(TypedDict("_CameFrom", {"from": NotRequired[LineMovedFrom]})):  # type: ignore[misc]
+class _CameFrom(TypedDict("_CameFrom", {"from": NotRequired[LineMovedFrom]})):
     """`from`: the check a dish came from (`pos.orders.moves`). The hub adds that check's table or tab."""
 
 
@@ -204,7 +204,7 @@ class Done(Said, total=False):
 # --- money ------------------------------------------------------------------------------------------------
 
 
-class _CarriedFrom(TypedDict("_CarriedFrom", {"from": NotRequired[CarriedFrom]})):  # type: ignore[misc]
+class _CarriedFrom(TypedDict("_CarriedFrom", {"from": NotRequired[CarriedFrom]})):
     """`from`: the discount on another check this one came along from, with its dish."""
 
 

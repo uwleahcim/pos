@@ -147,7 +147,8 @@ def add_menu(app: FastAPI) -> None:
         menu: MenuService = hub.menu
         menu.refresh()
         try:
-            priced = without_cost(menu.priced(body.model_dump()))  # what it costs to make is not a screen's
+            # what it costs to make is not a screen's
+            priced: dict[str, Any] = without_cost(menu.priced(body.model_dump()))
             priced["problems"] = [p for p in priced["problems"] if p["code"] != COUNTED_OUT]
             return priced
         except KeyError as err:

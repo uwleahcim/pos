@@ -444,7 +444,7 @@ def add_screens(app: FastAPI) -> None:
         """The location's authority, which a screen trusts from then on, its `fingerprint`, the https `port`,
         the `names` the hub's certificate is good for and when it `expires` (docs/tls.md). 404 `no_tls` from a
         hub that serves plain http alone."""
-        tls = getattr(hub, "tls", None)
+        tls: dict[str, Any] | None = getattr(hub, "tls", None)
         if tls is None:
             raise HTTPException(404, {"error": "no_tls", "message": "This hub serves no https."})
         return tls

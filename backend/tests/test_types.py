@@ -9,6 +9,11 @@ was last counted (`KNOWN`), which could only fall. The last part reached none on
 empty and the first test says the whole of it: no part has a type error, and a new one anywhere fails here.
 The list stays, empty. A part put back into it would be let off what every part is held to.
 
+Since the same day the rules are mypy's strict ones (`strict = true`): every function says its types, a
+call is to a function that does, nothing that could be anything is given back as something, and no
+container is left bare. 165 places did not, in 33 files, and were mended in one change. The last tests hold
+that the strict rules stay on for every part.
+
 A part is a folder of `src/pos`, or a module at its root.
 """
 
@@ -17,6 +22,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -26,6 +32,9 @@ BACKEND = Path(__file__).resolve().parents[1]
 KNOWN: dict[str, int] = {}
 """How many errors a part of `src/pos` may still have: none of them any, since 2026-12-09 (258 in eighteen
 parts when the check began, the day before). Nothing is to be put in here again."""
+
+NO_TYPES = {"openpyxl.*", "onnxruntime.*"}
+"""The libraries that ship no types. What they give is read as anything, and that is all they are let off."""
 
 AN_ERROR = re.compile(r"^src/pos/(?P<part>[^/:]+)[^:]*:\d+(?::\d+)?: error: ")
 
@@ -86,3 +95,47 @@ def test_the_order_log_and_its_amounts_have_no_error(found: dict[str, list[str]]
     assert not {"sync", "money.py"} & set(KNOWN)
     assert found.get("sync", []) == [] and found.get("money.py", []) == []
     assert (BACKEND / "src/pos/sync").is_dir() and (BACKEND / "src/pos/money.py").is_file()
+
+
+def _settings() -> dict:
+    """mypy's settings as pyproject.toml has them."""
+    return tomllib.loads((BACKEND / "pyproject.toml").read_text())["tool"]["mypy"]
+
+
+def test_the_hub_is_read_by_the_strict_rules():
+    """`strict = true` for the whole of `src/pos`, and none of what it asks is turned off again: a rule set
+    to false beside it would let every part off that rule."""
+    settings = _settings()
+    assert settings.get("strict") is True
+    assert settings["files"] == ["src/pos"]
+    eased = sorted(name for name, value in settings.items() if value is False)
+    assert eased == [], f"Rules turned off for the whole hub: {eased}"
+
+
+def test_no_part_is_let_off_a_strict_rule():
+    """The only thing set for some modules alone is that two libraries without types are read as anything.
+    A part of the hub named there would be read by fewer rules than the rest."""
+    for override in _settings().get("overrides", []):
+        modules = override["module"] if isinstance(override["module"], list) else [override["module"]]
+        assert set(modules) <= NO_TYPES, f"Set for some modules alone: {modules}"
+        assert {name for name in override if name != "module"} == {"ignore_missing_imports"}, override
+
+
+def test_a_function_that_says_no_types_is_found(tmp_path: Path):
+    """What the strict rules add, seen once on a file made for it: a function with no annotations, and a
+    call to it, are both errors. The ordinary rules pass the same file."""
+    (tmp_path / "said.py").write_text("def twice(n):\n    return n * 2\n\n\ndef four() -> int:\n    return twice(2)\n")
+
+    def run(*more: str) -> str:
+        ran = subprocess.run(
+            [sys.executable, "-m", "mypy", "--no-error-summary", "--no-color-output", *more, "said.py"],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        return ran.stdout
+
+    strict = run("--config-file", str(BACKEND / "pyproject.toml"))
+    assert "[no-untyped-def]" in strict and "[no-untyped-call]" in strict and "[no-any-return]" in strict
+    assert run("--config-file", "") == ""

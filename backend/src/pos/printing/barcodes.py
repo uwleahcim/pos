@@ -14,7 +14,7 @@ from __future__ import annotations
 import base64
 import io
 import itertools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from PIL import Image, ImageOps
 
@@ -452,7 +452,7 @@ def encode_qr(text: str) -> list[list[bool]]:
         for i in range(8):
             grid[8][size - 8 + i] = bool((fbits >> (7 - i)) & 1)
 
-    masks = (
+    masks: tuple[Callable[[int, int], bool], ...] = (
         lambda r, c: (r + c) % 2 == 0,
         lambda r, c: r % 2 == 0,
         lambda r, c: c % 3 == 0,

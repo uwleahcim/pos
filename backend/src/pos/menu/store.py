@@ -330,11 +330,12 @@ LATER_TABLES = frozenset({"option_word"})
 running newer code than its primary reads the menu before the table is there: it reads it as empty."""
 
 
-def _all(conn, name: str) -> list[dict[str, Any]]:
+def _all(conn: Any, name: str) -> list[dict[str, Any]]:
     """Every row of one table."""
     if name in LATER_TABLES and conn.execute("SELECT to_regclass(%s) AS found", (name,)).fetchone()["found"] is None:
         return []
-    return conn.execute(f"SELECT * FROM {name}").fetchall()  # noqa: S608
+    rows: list[dict[str, Any]] = conn.execute(f"SELECT * FROM {name}").fetchall()  # noqa: S608
+    return rows
 
 
 # --- Definitions -> rows -------------------------------------------------------------------------------
@@ -663,18 +664,22 @@ def _remember(rows: Mapping[str, list[dict[str, Any]]], ids: _Ids) -> None:
 # --- rows -> Definitions -------------------------------------------------------------------------------
 
 
+def _by_sort(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A table's rows in the order the menu keeps them: by `sort`, and by code where two sort alike."""
+    return sorted(rows, key=lambda r: (r.get("sort", 0), str(r.get("code", ""))))
+
+
 def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer | None) -> Definitions:
     ids = _Ids()
     _remember(rows, ids)
     defs = Definitions(localizer)
-    by_sort = lambda rs: sorted(rs, key=lambda r: (r.get("sort", 0), str(r.get("code", ""))))  # noqa: E731
     for r in rows["unit"]:
         defs.add(Unit(r["code"], r["dimension"], r["to_base"]))
     for r in rows["allergen"]:
         defs.add(Allergen(r["code"], r["names"], r["is_major"], r["sort"]))
     for r in rows["station"]:
         defs.add(Station(r["code"], r["names"], tuple(r["printers"]), frozenset(r["cross_contact"])))
-    for r in by_sort(rows["category"]):
+    for r in _by_sort(rows["category"]):
         defs.add(
             Category(
                 r["code"],
@@ -687,7 +692,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["active"],
             )
         )
-    for r in by_sort(rows["item"]):
+    for r in _by_sort(rows["item"]):
         defs.add(
             Item(
                 r["code"],
@@ -705,7 +710,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["sort"],
             )
         )
-    for r in by_sort(rows["item_variant"]):
+    for r in _by_sort(rows["item_variant"]):
         defs.add(
             Variant(
                 ids.known("item_variant", r["id"]),
@@ -724,7 +729,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r.get("cost"),
             )
         )
-    for r in by_sort(rows["modifier_group"]):
+    for r in _by_sort(rows["modifier_group"]):
         defs.add(
             Group(
                 r["code"],
@@ -743,7 +748,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         )
     for r in rows.get("option_word", ()):
         defs.add(Word(r["code"], r["factor"]))
-    for r in by_sort(rows["modifier_option"]):
+    for r in _by_sort(rows["modifier_option"]):
         defs.add(
             Option(
                 ids.known("modifier_option", r["id"]),
@@ -765,7 +770,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r.get("cost"),
             )
         )
-    for r in by_sort(rows["modifier_attachment"]):
+    for r in _by_sort(rows["modifier_attachment"]):
         owner_table = "item" if r["owner_kind"] == "item" else "category"
         defs.add(
             Attachment(
@@ -779,7 +784,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
         )
     for r in rows["menu"]:
         defs.add(Menu(r["code"], r["names"], tuple(r["channels"]), r["schedule"], r["priority"], r["active"]))
-    for r in by_sort(rows["menu_section"]):
+    for r in _by_sort(rows["menu_section"]):
         defs.add(
             Section(
                 r["code"],
@@ -790,7 +795,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["sort"],
             )
         )
-    for r in by_sort(rows["menu_entry"]):
+    for r in _by_sort(rows["menu_entry"]):
         defs.add(
             Entry(
                 r["code"],
@@ -887,9 +892,13 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
     return defs
 
 
+def _dec(stored: Any) -> Decimal | None:
+    """A number as an effect stores it, or None where it stores none."""
+    return None if stored is None else Decimal(stored)
+
+
 def _effect(e: Mapping[str, Any]) -> Effect:
-    dec = lambda v: None if v is None else Decimal(v)  # noqa: E731
-    return Effect(e["op"], e.get("ingredient"), e.get("role"), dec(e.get("qty")), e.get("unit"), dec(e.get("factor")))
+    return Effect(e["op"], e.get("ingredient"), e.get("role"), _dec(e.get("qty")), e.get("unit"), _dec(e.get("factor")))
 
 
 def _overrides(o: Mapping[str, Any]) -> dict[str, Any]:
@@ -899,7 +908,7 @@ def _overrides(o: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _target_ids(conn) -> dict[str, Any]:
+def _target_ids(conn: Any) -> dict[str, Any]:
     """Every variant and option by its in-memory id: what an 86 can point at."""
     rows = conn.execute(
         """SELECT i.code || ':' || v.code AS code, v.id FROM item_variant v JOIN item i ON i.id = v.item_id
@@ -909,7 +918,7 @@ def _target_ids(conn) -> dict[str, Any]:
     return {r["code"]: r["id"] for r in rows}
 
 
-def _target_codes(conn) -> dict[Any, str]:
+def _target_codes(conn: Any) -> dict[Any, str]:
     return {row_id: code for code, row_id in _target_ids(conn).items()}
 
 
@@ -928,7 +937,7 @@ def _factors(stored: Any) -> dict[str, Decimal] | None:
     return None if stored is None else {str(word): Decimal(str(factor)) for word, factor in stored.items()}
 
 
-def _key(table: _Table, row: Mapping[str, Any]) -> tuple:
+def _key(table: _Table, row: Mapping[str, Any]) -> tuple[Any, ...]:
     return tuple(_plain_value(row[c]) for c in table.key)
 
 
@@ -947,7 +956,7 @@ def _params(table: str, row: Mapping[str, Any]) -> dict[str, Any]:
     return {k: Jsonb(_plain(v)) if k in JSON_COLUMNS and (table, k) not in TEXT_COLUMNS else v for k, v in row.items()}
 
 
-def _insert(conn, name: str, row: Mapping[str, Any]) -> None:
+def _insert(conn: Any, name: str, row: Mapping[str, Any]) -> None:
     cols = list(row)
     conn.execute(
         f"INSERT INTO {name} ({', '.join(cols)}) VALUES ({', '.join(f'%({c})s' for c in cols)})",  # noqa: S608
@@ -955,7 +964,7 @@ def _insert(conn, name: str, row: Mapping[str, Any]) -> None:
     )
 
 
-def _update(conn, table: _Table, row: Mapping[str, Any]) -> None:
+def _update(conn: Any, table: _Table, row: Mapping[str, Any]) -> None:
     cols = [c for c in row if c not in table.pk]
     where = " AND ".join(f"{c} = %({c})s" for c in table.pk)
     conn.execute(
@@ -964,7 +973,7 @@ def _update(conn, table: _Table, row: Mapping[str, Any]) -> None:
     )
 
 
-def _delete(conn, table: _Table, row: Mapping[str, Any]) -> None:
+def _delete(conn: Any, table: _Table, row: Mapping[str, Any]) -> None:
     where = " AND ".join(f"{c} = %({c})s" for c in table.pk)
     conn.execute(f"DELETE FROM {table.name} WHERE {where}", {c: row[c] for c in table.pk})  # noqa: S608
 

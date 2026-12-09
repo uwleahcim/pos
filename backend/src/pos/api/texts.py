@@ -363,7 +363,7 @@ def add_texts(app: FastAPI) -> None:
             keep(under, n, kept[0], kept[1])
         return kept
 
-    def made(under: str, n: int, what: str, make: Any) -> tuple[str, bytes]:
+    def made(under: str, n: int, what: str, make: Callable[[], tuple[str, bytes] | None]) -> tuple[str, bytes]:
         """What the hub made of a file (`what`: `sound`, `page3`, `card`), made now where it was not yet
         and kept beside the file. Two screens that ask in the same moment have it made once."""
         store = texts().store

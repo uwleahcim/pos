@@ -490,7 +490,7 @@ class Asking:
     def __init__(self, name: str, most: int = ASKING_MOST) -> None:
         self._threads = ThreadPoolExecutor(max_workers=most, thread_name_prefix=name)
 
-    def start(self, work: Callable[[], Any]) -> Future[Any] | None:
+    def start[T](self, work: Callable[[], T]) -> Future[T] | None:
         """Starts `work` on one of the threads, or puts it in line for the next that is free. None once
         closed: the hub is stopping, and nothing new is asked."""
         try:
@@ -498,7 +498,7 @@ class Asking:
         except RuntimeError:
             return None
 
-    def within(self, seconds: float, ask: Callable[[], Any], *, who: str = "a map service") -> Any:
+    def within[T](self, seconds: float, ask: Callable[[], T], *, who: str = "a map service") -> T:
         """What `ask` answers, or LookupFailed("unreachable") when it has not answered in `seconds`. A
         request's own timeout bounds each of its steps, not their sum, and not the looking up of the
         service's name; the form waits only so long. An asking that is on its way then goes on behind, and
@@ -876,7 +876,7 @@ class Lookups:
                 reasons.append(err.reason)
                 continue
             try:
-                trip = replace(self._asks.within(min(self._wait, left), ask), service=service.maps.name)
+                trip: Trip = replace(self._asks.within(min(self._wait, left), ask), service=service.maps.name)
             except LookupFailed as err:
                 with self._lock:
                     service.failed += 1
@@ -920,7 +920,7 @@ class Lookups:
             day = self._day
         self._write_down("trip", service, day)
         try:
-            found = self._asks.within(self._wait, lambda: where(address))
+            found: tuple[float, float] | None = self._asks.within(self._wait, lambda: where(address))
             with self._lock:
                 service.failing = None
             return found

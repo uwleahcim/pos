@@ -135,7 +135,8 @@ A part imports only from the parts above it in this list (tests/orders/test_poin
 
 from __future__ import annotations
 
-from .held import HAND_MOST, HAND_REASON_MAX, Points
+from ...point_changes import HAND_MOST, HAND_REASON_MAX
+from .held import Points
 from .rules import (
     BACK_DAYS_LEAST,
     BACK_DAYS_MOST,

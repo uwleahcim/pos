@@ -98,4 +98,5 @@ def food_cost_aims(settings: Any) -> tuple[int | None, dict[str, int]]:
 def food_cost_dishes(settings: Any) -> dict[str, int]:
     """The dishes that aim for a food cost of their own as the settings have them, by code (`food_cost_aims`
     says the location's and the categories'). None where none is set."""
-    return _food_cost(settings)["dishes"]
+    dishes: dict[str, int] = _food_cost(settings)["dishes"]
+    return dishes

@@ -225,7 +225,7 @@ class Needs(Protocol):
 
 def write_setting(
     app: FastAPI, key: str, data: Mapping[str, Any], clean: Callable[[Mapping[str, Any]], dict[str, Any]]
-) -> Any:
+) -> dict[str, Any]:
     """Stores one of the location's settings on the hub `app`, as `clean` leaves it, and tells the screens a
     setting changed. 422 `bad_value` with the reason for something that cannot be, 503 `read_only` on a
     standby hub. Whoever calls has already asked for the manager's token. Every module that has a setting of

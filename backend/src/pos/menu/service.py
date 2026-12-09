@@ -18,7 +18,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
@@ -125,15 +125,17 @@ KEPT_MOST = 8
 screens ask for two or three between them, and a caller that makes up more gets no memory for it."""
 
 
-def _of_one_menu(view: Callable[..., Any]) -> Callable[..., Any]:
+def _of_one_menu[**P, R](
+    view: Callable[Concatenate[MenuService, P], R],
+) -> Callable[Concatenate[MenuService, P], R]:
     """An answer is worked out from one menu. The service is read as it stands when the answer is asked for
     (a copy that holds on to that menu), so a save that lands while the answer is half made, and exchanges
     the menu, does not have a dish of the old one looked up in the new one."""
 
-    @functools.wraps(view)
-    def answered(self: MenuService, *args: Any, **kwargs: Any) -> Any:
+    def answered(self: MenuService, /, *args: P.args, **kwargs: P.kwargs) -> R:
         return view(self._picture(), *args, **kwargs)
 
+    functools.update_wrapper(answered, view)  # the view's name and words; `answered` keeps its own types
     return answered
 
 
@@ -144,7 +146,9 @@ class MenuService:
 
     REFRESH_SECONDS = 2.0
 
-    def __init__(self, defs: Definitions | None = None, now=None, store: MenuStore | None = None) -> None:
+    def __init__(
+        self, defs: Definitions | None = None, now: Callable[[], datetime] | None = None, store: MenuStore | None = None
+    ) -> None:
         self.store = store
         self._now = now or local_now
         self.revision = 0
@@ -462,7 +466,7 @@ class MenuService:
     @_of_one_menu
     def item(self, item_id: str, entry_id: str | None = None, locale: str = "en") -> dict[str, Any]:
         detail = self.engine.item_detail(item_id, entry_id, locale=locale)
-        out = _plain(asdict(detail))
+        out: dict[str, Any] = _plain(asdict(detail))
         out["second_name"] = self._second_name(item_id, locale)
         out.update(self._asks(item_id))
         return out
@@ -503,7 +507,12 @@ class MenuService:
             count = self.engine.count_of(target)
             if status == "available" and count is None:
                 continue
-            row = {"target_id": target, "name": self.target_name(target), "status": status, "by": state.set_by}
+            row: dict[str, Any] = {
+                "target_id": target,
+                "name": self.target_name(target),
+                "status": status,
+                "by": state.set_by,
+            }
             if count is not None:
                 row["left"] = count.remaining
                 row["total"] = count.total

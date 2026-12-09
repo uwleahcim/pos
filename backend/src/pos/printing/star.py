@@ -12,16 +12,18 @@ row or a box with. What is here is what a Star does with the strips: the bytes, 
 
 from __future__ import annotations
 
+from typing import Unpack
+
 from PIL import Image
 
-from .escpos import ESC, Builder, DrawnBuilder
+from .escpos import ESC, Builder, DrawnBuilder, MadeWith
 
 RASTER_IN = ESC + b"*rA" + ESC + b"*rP0\x00"  # enter raster mode, continuous page
 RASTER_OUT = ESC + b"*rB"  # back to line mode; the printer runs its end-of-page action here (cut)
 
 
 class StarBuilder(DrawnBuilder):
-    def __init__(self, **kwargs) -> None:
+    def __init__(self, **kwargs: Unpack[MadeWith]) -> None:
         super().__init__(**kwargs)
         self._tail: list[bytes] = []  # line mode bytes after the image (drawer, nothing else yet)
 

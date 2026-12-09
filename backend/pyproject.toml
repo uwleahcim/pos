@@ -53,11 +53,12 @@ markers = [
 line-length = 120
 target-version = "py312"
 
-# The type checker (docs/types.md): `.venv/bin/mypy` from backend/ reads the whole of src/pos and finds
-# nothing. tests/test_types.py runs it and holds every part of the hub to that.
+# The type checker (docs/types.md): `.venv/bin/mypy` from backend/ reads the whole of src/pos by its strict
+# rules and finds nothing. tests/test_types.py runs it and holds every part of the hub to that.
 [tool.mypy]
 python_version = "3.12"
 files = ["src/pos"]
+strict = true
 
 # Two libraries that ship no types: what they give is read as anything, and that is not an error of ours.
 [[tool.mypy.overrides]]

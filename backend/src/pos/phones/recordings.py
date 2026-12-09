@@ -423,7 +423,7 @@ class PgRecordingStore(RecordingStore):
         try:
             with self._pool.connection() as conn:
                 if many:
-                    conn.cursor().executemany(sql, args)  # type: ignore[arg-type]
+                    conn.cursor().executemany(sql, args)
                 else:
                     conn.execute(sql, args)
         except errors.ReadOnlySqlTransaction as err:
