@@ -1430,3 +1430,71 @@ def test_bounding_box_outlines_margins_nesting_collapse_and_log_search():
     assert [e.job_id for e in log.list(q="40.22")] == ["j-box"]
 
 
+
+
+def test_a_field_that_sets_itself_off_does_not_do_so_inside_a_row_or_a_box():
+    """By itself the delivery banner has a rule over it, and "Packed by" and "Checked by" a line fed before
+    them. In a cell of a row or in a box they have neither: the row or the box sets them off. The line to
+    sign on is thirty long, or what the paper, the cell or the box leaves of a line once the words are on it:
+    twenty on the narrow roll, twelve in half a row. The renderer asked its builder both things under names
+    no builder had, so it drew these three as anywhere else and ran 41 letters over a paper 32 wide."""
+    from .fake_printer import decode
+
+    def field(doc_type: str, name: str) -> dict[str, Any]:
+        return next(copy.deepcopy(f) for f in standard_field_elements(doc_type) if f.get("field") == name)
+
+    def row(*cells: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": "row",
+            "kind": "grid_row",
+            "cells": [{"id": f"cell-{nth}", "flex": 6, "elements": [el]} for nth, el in enumerate(cells)],
+        }
+
+    def box(*elements: dict[str, Any]) -> dict[str, Any]:
+        return {"id": "box", "kind": "box", "style": "solid", "elements": list(elements)}
+
+    def within(step: dict[str, Any]) -> list[dict[str, Any]]:
+        """The steps inside a row (cell after cell) or a box."""
+        return [s for cell in step.get("cells", ()) for s in cell["steps"]] + list(step.get("steps", ()))
+
+    def drawn(doc_type: str, elements: list[dict[str, Any]], **how: Any) -> list[dict[str, Any]]:
+        base = next(p for p in default_profiles() if p["id"] == f"{doc_type}-default")
+        profile = clean_profile({**base, **how, "elements": elements}, set())
+        paper = sample_for_profile(profile, scenario="delivery" if doc_type == "bill" else None)
+        (page,) = pages(render_paper_with_profile(paper, profile, dialect=SCRIPT))
+        return [step for step in page if step["k"] != "paper"]
+
+    banner = field("bill", "delivery_banner")
+    packed, checked = field("pack", "packed_by"), field("pack", "checked_by")
+
+    # by itself: the rule, the line fed, and thirty to sign on
+    assert [s["k"] for s in drawn("bill", [banner])] == ["rule", "line", "feed", "cut"]
+    alone = drawn("pack", [packed, checked])
+    assert [s["k"] for s in alone] == ["feed", "line", "feed", "line", "feed", "cut"]
+    assert [s["text"] for s in alone if s["k"] == "line"] == ["Packed by  " + "_" * 30, "Checked by " + "_" * 30]
+
+    # in a row and in a box: only the words
+    side = {"id": "beside", "kind": "custom_text", "text": "beside"}
+    in_row, in_box = drawn("bill", [row(banner, side)])[0], drawn("bill", [box(banner)])[0]
+    assert (in_row["k"], in_box["k"]) == ("grid", "box")
+    assert [(s["k"], s["text"]) for s in within(in_row)] == [("line", "DELIVERY"), ("line", "beside")]
+    assert [(s["k"], s["text"]) for s in within(in_box)] == [("line", "DELIVERY")]
+    in_row, in_box = drawn("pack", [row(packed, checked)])[0], drawn("pack", [box(packed, checked)])[0]
+    assert (in_row["k"], in_box["k"]) == ("grid", "box")
+    # (half the paper holds 24 letters, and this box has room for all thirty)
+    assert [(s["k"], s["text"]) for s in within(in_row)] == [
+        ("line", "Packed by  " + "_" * 12),
+        ("line", "Checked by " + "_" * 12),
+    ]
+    assert [(s["k"], s["text"]) for s in within(in_box)] == [
+        ("line", "Packed by  " + "_" * 30),
+        ("line", "Checked by " + "_" * 30),
+    ]
+
+    # on the narrow roll the words and the line are one line of the paper, in the sample and on the printer
+    narrow = drawn("pack", [packed, checked], paper_width="58mm")
+    assert [s["text"] for s in narrow if s["k"] == "line"] == ["Packed by  " + "_" * 20, "Checked by " + "_" * 20]
+    base = next(p for p in default_profiles() if p["id"] == "pack-default")
+    profile = clean_profile({**base, "paper_width": "58mm", "elements": [packed, checked]}, set())
+    printed = decode(render_paper_with_profile(sample_for_profile(profile), profile))
+    assert [words for words in printed.text if words] == ["Packed by  " + "_" * 20, "Checked by " + "_" * 20]

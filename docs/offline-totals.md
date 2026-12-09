@@ -123,7 +123,7 @@ the two differ, the paper a manager is looking at changes when the hub's answer 
 
 They are held together the same way as the sums:
 
-- `backend/tests/contract/test_golden_layouts.py` lays out 36 sample papers with the hub's own code and
+- `backend/tests/contract/test_golden_layouts.py` lays out 40 sample papers with the hub's own code and
   fails if the file is not exactly what the code gives now. The layouts turn every field of every paper
   on, turn every switch of every field, change every size, side and style, add one of everything a manager
   can add, and put each ready-made profile on the narrow roll; each is laid out under every kind of order
@@ -134,19 +134,20 @@ They are held together the same way as the sums:
 After a change to a sample or to the renderer, write the file again with the same command as above, read
 the difference, and bring `preview.dart` after it.
 
-Four things are left out, and the hub's test says why at its top: the dots of a 2D barcode (the app draws
+Three things are left out, and the hub's test says why at its top: the dots of a 2D barcode (the app draws
 a stand-in until the hub's come); a logo with no picture (the hub prints nothing, the app says where it
-will stand); a delivery banner, a "Packed by" or a "Checked by" inside a row or a box (see below); and a
-profile nobody changed, which the hub prints by the renderer from before the layouts, so there the two are
-held to say the same words in the same order and no more.
+will stand); and a profile nobody changed, which the hub prints by the renderer from before the layouts,
+so there the two are held to say the same words in the same order and no more.
 
-**Not held yet.** `render.py` means to draw three fields differently inside a row or a box: no rule over
-the delivery banner, no line fed before "Packed by" and "Checked by", and a shorter line to sign on. It
-asks the builder (`getattr(b, "record_paper", True)`, `getattr(b, "chars_per_line", 48)`), no builder has
-either name, and so the hub draws them there as anywhere else. The app's preview draws what was meant. The
-same miss leaves the line to sign on 30 long on the narrow roll: with "Packed by" before it that is 41
-letters on a paper 32 wide. Making the hub do what it means changes what prints, so it is a change of its
-own.
+Three fields set themselves off from what is above them when they stand by themselves: a rule over the
+delivery banner of a bill, and a line fed before "Packed by" and "Checked by" on a pack sheet. Inside a
+row or a box they do not, since the row or the box sets them off, and the line to sign on is thirty long
+or what the paper, the cell or the box leaves of a line once the words are on it (twenty on the narrow
+roll, twelve in half a row). The builder says which it is (`Builder.inside`, `Builder.chars`), four of the
+sample papers show it, and the app's preview reckons the width of a cell and of a box as the hub does
+(`_box_inner_dots` in `render.py`, `boxInnerDots` in `preview.dart`). Until 9 December 2026 the renderer
+asked its builder both things under names no builder had, so the hub drew the three as anywhere else and
+its line to sign on ran 41 letters over a paper 32 wide.
 
 ### Stacking: `PricingRules.stackingProblem` in `lib/pricing.dart`
 

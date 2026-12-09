@@ -137,6 +137,11 @@ def font_at(path: str | None, size: int) -> ImageFont.FreeTypeFont | ImageFont.I
 class Builder:
     """Collects ESC/POS commands; `bytes(builder)` is the job."""
 
+    inside: bool = False
+    """Whether this builder draws what is inside a row or a box of a layout, and not a paper. A field that
+    sets itself off from what is above it (a rule over it, a line fed before it) does not do so there, and
+    `chars` is then how many letters the cell or the box holds (`pos.printing.layouts.render`)."""
+
     def __init__(self, *, dots: int = 576, font: str | None = None, chars_per_line: int | None = None) -> None:
         self.dots = dots  # 576 for 80 mm paper, 384 for 58 mm
         self.chars = chars_per_line or (48 if dots >= 576 else 32)

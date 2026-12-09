@@ -9,6 +9,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' show max, min;
 
 import 'package:flutter/foundation.dart';
 
@@ -250,19 +251,37 @@ List<List<PaperStep>> buildInstantPreview(
 
   List<PaperStep> startPage() => [if (cols != 48) PaperStep(kind: 'paper', columns: cols)];
 
+  // What is drawn inside a row or a box is drawn as on a narrower paper: the hub makes a builder for each
+  // cell and each box that is so many dots across and holds a letter to every twelve (`_render_grid_row`,
+  // `_render_box` and `_box_inner_dots` in render.py). [dots] is how wide the place the elements stand in
+  // is; [within] is how many letters a line of it holds, and null on the paper itself.
+  int boxInnerDots(int dots, LayoutElement box) {
+    final rim = const {'none': 0, 'solid': 2, 'dashed': 2, 'double': 6, 'stars': 10}[box.style] ?? 2;
+    final edge = rim + (box.invert && box.style != 'none' ? 3 : 0);
+    final least = min(64, max(24, dots - 2 * edge - 8));
+    final margin = min(max(0, min(96, box.margin)), max(0, (dots - least - 2 * edge) ~/ 2));
+    final width = max(24, dots - 2 * margin);
+    final padding = min(max(box.invert ? 4 : 0, min(36, box.padding)), max(0, (width - least - 2 * edge) ~/ 2));
+    return max(24, width - 2 * (edge + padding));
+  }
+
   void emitElements(
     List<PaperStep> out,
     List<LayoutElement> elements,
-    void Function(List<PaperStep> steps, LayoutElement el, {required bool inGrid}) emitOne, {
-    bool inContainer = false,
+    void Function(List<PaperStep> steps, LayoutElement el, {required int? within}) emitOne, {
+    int? dots,
+    int? within,
   }) {
+    final across = dots ?? (cols == 32 ? 384 : 576);
     for (final el in elements) {
       if (!el.enabled) continue;
       if (el.isGrid) {
         final cells = <PaperGridCell>[];
+        final shares = el.cells.fold(0, (sum, cell) => sum + cell.flex.clamp(1, 12));
         for (final cell in el.cells) {
           final cellSteps = <PaperStep>[];
-          emitElements(cellSteps, cell.elements, emitOne, inContainer: true);
+          final cellDots = max(64, across * cell.flex.clamp(1, 12) ~/ max(1, shares));
+          emitElements(cellSteps, cell.elements, emitOne, dots: cellDots, within: max(6, cellDots ~/ 12));
           if (cellSteps.isEmpty && el.collapseEmpty) continue;
           cells.add(PaperGridCell(flex: cell.flex, invert: cell.invert, steps: cellSteps));
         }
@@ -282,7 +301,8 @@ List<List<PaperStep>> buildInstantPreview(
         // (a box nothing was put into is not printed; one whose contents say nothing is, where it is kept)
         if (el.elements.isEmpty) continue;
         final boxSteps = <PaperStep>[];
-        emitElements(boxSteps, el.elements, emitOne, inContainer: true);
+        final boxDots = boxInnerDots(across, el);
+        emitElements(boxSteps, el.elements, emitOne, dots: boxDots, within: max(6, boxDots ~/ 12));
         if (boxSteps.isNotEmpty || !el.collapseEmpty) {
           out.add(
             PaperStep(
@@ -296,7 +316,7 @@ List<List<PaperStep>> buildInstantPreview(
           );
         }
       } else {
-        emitOne(out, el, inGrid: inContainer);
+        emitOne(out, el, within: within);
       }
     }
   }
@@ -304,7 +324,7 @@ List<List<PaperStep>> buildInstantPreview(
   if (profile.docType == 'labels') {
     List<PaperStep> oneLabel(int bag, String bagTitle) {
       final page = startPage();
-      emitElements(page, profile.elements, (s, el, {required inGrid}) {
+      emitElements(page, profile.elements, (s, el, {required within}) {
         if (!el.isField) {
           addCustom(s, el);
           return;
@@ -352,7 +372,7 @@ List<List<PaperStep>> buildInstantPreview(
     return [oneLabel(1, 'HOT FOOD'), oneLabel(2, 'SUSHI & COLD')];
   }
 
-  void emitDocElement(List<PaperStep> steps, LayoutElement el, {required bool inGrid}) {
+  void emitDocElement(List<PaperStep> steps, LayoutElement el, {required int? within}) {
     if (!el.isField) {
       addCustom(steps, el);
       return;
@@ -649,7 +669,7 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln(note, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'delivery_banner':
           if (effScenario == 'delivery') {
-            if (!inGrid && el.options['top_divider'] != false) {
+            if (within == null && el.options['top_divider'] != false) {
               steps.add(const PaperStep(kind: 'rule'));
             }
             steps.add(ln('DELIVERY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
@@ -771,7 +791,8 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln('${sample.shortId}  $stamp', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
       }
     } else if (profile.docType == 'pack') {
-      final sigUnderscores = inGrid ? '____________' : '______________________________';
+      // (thirty long, or what is left of a narrower paper, cell or box once the words are on it)
+      final sigUnderscores = '_' * max(6, min(30, (within ?? cols) - 12));
       switch (el.field) {
         case 'pack_header':
           steps.add(ln('PACK SHEET', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
@@ -911,10 +932,10 @@ List<List<PaperStep>> buildInstantPreview(
           }
           steps.add(const PaperStep(kind: 'rule'));
         case 'packed_by':
-          if (!inGrid) steps.add(const PaperStep(kind: 'feed'));
+          if (within == null) steps.add(const PaperStep(kind: 'feed'));
           steps.add(ln('Packed by  $sigUnderscores', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'checked_by':
-          if (!inGrid) steps.add(const PaperStep(kind: 'feed'));
+          if (within == null) steps.add(const PaperStep(kind: 'feed'));
           steps.add(ln('Checked by $sigUnderscores', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'signatures':
           steps.add(const PaperStep(kind: 'feed'));
