@@ -1498,3 +1498,28 @@ def test_a_field_that_sets_itself_off_does_not_do_so_inside_a_row_or_a_box():
     profile = clean_profile({**base, "paper_width": "58mm", "elements": [packed, checked]}, set())
     printed = decode(render_paper_with_profile(sample_for_profile(profile), profile))
     assert [words for words in printed.text if words] == ["Packed by  " + "_" * 20, "Checked by " + "_" * 20]
+
+
+def test_a_bill_suggests_the_tip_the_guests_display_suggests():
+    """Both say what a percentage of the check comes to, to the cent, a half going up as every amount on a
+    check does (`pos.money.cents`). The paper's tip guide left the rounding to Python's formatting, which
+    takes a half to the even cent: a quarter of 62.50 was 15.62 on the bill and 15.63 on the screen turned to
+    the guest, on the same check."""
+    from dataclasses import replace
+
+    from pos.guest_display import tips_of
+
+    for base, amounts in (("before_tax", {"subtotal": "62.50", "total": "66.41"}), ("after_tax", {"total": "31.78"})):
+        check = {"subtotal": "0", "discount_total": "0", **amounts}
+        rules = {"tips": True, "tip_percents": [15, 18, 20, 25], "tip_base": base}
+        shown = tips_of(check, rules)
+        assert shown is not None and shown["base"] == base
+        on_the_screen = "   ".join(f"{row['percent']}%: ${row['amount']}" for row in shown["rows"])
+
+        guide = {"id": "tips", "kind": "tip_guide", "percents": rules["tip_percents"], "tip_base": base}
+        profile = clean_profile({"id": "bill-tips", "name": "Tips", "doc_type": "bill", "elements": [guide]}, set())
+        bill = replace(SAMPLE, subtotal=check["subtotal"], total=check["total"])
+        (page,) = pages(render_paper_with_profile(bill, profile, dialect=SCRIPT))
+        on_the_paper = [s["text"] for s in page if s["k"] == "line"]
+        assert on_the_paper == ["Suggested tip", on_the_screen]
+        assert on_the_screen.endswith("25%: $15.63" if base == "before_tax" else "25%: $7.95")  # the half goes up
