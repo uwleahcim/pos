@@ -1140,13 +1140,13 @@ _Sample _sampleOf(String docType, String kind) => switch (docType) {
 /// An amount as the samples write one (`62.50`), in cents.
 int _cents(String amount) => ((double.tryParse(amount) ?? 0) * 100).round();
 
-/// So many percent of so many cents as a tip guide prints it, the hub's way: to the cent, a half going to
-/// the even cent (15.625 is 15.62 and 9.055 is 9.06), with a comma at each thousand.
+/// So many percent of so many cents as a tip guide prints it, the hub's way: to the cent, a half going up
+/// as everywhere on a check (15.625 is 15.63), with a comma at each thousand.
 String _tipWords(int cents, int percent) {
   final hundredths = cents * percent; // of a cent
   var whole = hundredths ~/ 100;
   final rest = hundredths % 100;
-  if (rest > 50 || (rest == 50 && whole.isOdd)) whole++;
+  if (rest >= 50) whole++;
   final dollars = '${whole ~/ 100}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
   return '$dollars.${'${whole % 100}'.padLeft(2, '0')}';
 }

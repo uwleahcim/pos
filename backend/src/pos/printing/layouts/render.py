@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+from ...money import cents
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
 from ..bill import ZERO, Bill, clock_words, day_words, render_bill
@@ -95,7 +96,8 @@ def _render_custom_element(
         raw_pcts = el.get("percents")
         pcts = [int(p) for p in raw_pcts] if isinstance(raw_pcts, list | tuple) else [18, 20, 25]
         if base_amt > ZERO and pcts:
-            parts = [f"{p}%: ${(base_amt * Decimal(p) / Decimal(100)):,.2f}" for p in pcts]
+            # (to the cent, a half going up, as the guest's display says the same tip: pos.guest_display)
+            parts = [f"{p}%: ${cents(base_amt * Decimal(p) / Decimal(100)):,.2f}" for p in pcts]
             b.line("Suggested tip", bold=True, align=align, size=size)
             b.line("   ".join(parts), align=align, size=size)
         if el.get("tip_line", True):
