@@ -455,16 +455,21 @@ order's fields into words for somebody did the same, and reads them through the 
   address, where the last delivery went and its note, and the channel of each recent order.
 - **The guest list's visit** (`pos.orders.guests`): the name and the table.
 - **The list of addresses** (`pos.addresses`): where a delivery went.
+- **The list of orders ahead** (`pos.orders.ahead`): the name, the number, the channel, the address, the
+  note and the stage.
+- **The drivers' runs** (`pos.orders.runs`): the name and the address on a bag, and who took it out. A
+  driver whose name cannot be read is nobody named, as on a check where none was.
 - **A pack sheet or labels a layout is tried on**, for a check that leaves in no bag
   (`pos.api.print_layouts`): who it is for.
 - **The guest's display and the line of points on a bill** (`pos.guest_display`, `pos.api.guest_display`,
   `pos.api.guests`): the name a guest is greeted by, and the one the points are said to.
 
 Measured the same way: each field of an order holding each kind of value that is not its own, and null,
-in an order of its own under a customer's number of its own, as a table's check and as a delivery, 406
-orders. 85 of them said the value to at least one of those readers, for nine fields: the address, the
-channel, the customer's name, e-mail address and number, the delivery's note, the order's number, the
-stage and the table. Now none does.
+in an order of its own under a customer's number of its own, as a table's check, as a delivery that waits
+for its driver and as one that left with him, 609 orders. 145 of them said the value to at least one of
+those readers, for eleven fields: the address, the channel, the customer's name, e-mail address and
+number, the delivery's note, the driver and the driver's id, the order's number, the stage and the table.
+Now none does.
 
 What the hub decides by is as it was: whether an order is a delivery, what stage it is at for the
 sending, and the digits the list of numbers keeps (`phone_digits`) still go by what the log holds.

@@ -63,13 +63,14 @@ from pos.customers import CustomerNotes, customer_card, name_of
 from pos.menu.service import MenuService, load_definitions
 from pos.messaging import Message, text_for
 from pos.orders.adjustments import default_rules
-from pos.orders.ahead import orders_ahead
+from pos.orders.ahead import ahead_row, orders_ahead
 from pos.orders.check import check_for
 from pos.orders.day import day_report
 from pos.orders.dishes import dishes_report, food_cost_of, food_cost_weeks, sizes_said
 from pos.orders.guests import guest_report, visit_of
 from pos.orders.history import history
 from pos.orders.points import Points
+from pos.orders.runs import runs_report
 from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
 from pos.orders.suggested import suggestions_report
 from pos.printing.prep import prep_list
@@ -1268,9 +1269,10 @@ AT_THE_DOOR = {
 SAID_OUTSIDE = {
     "a table": [{"table": "12", "guests": 2, "server": "Amy", "customer_name": "Ana", "phone": "781 555 1234"}],
     "a delivery": [{"server": "Amy"}, AT_THE_DOOR],
+    "a delivery on its way": [{"server": "Amy"}, {**AT_THE_DOOR, "stage": "out"}],
 }
-"""The two orders those call differently: a table's check with its guest's name and number on it, and a
-delivery."""
+"""The orders those call differently: a table's check with its guest's name and number on it, a delivery
+that waits for its driver, and one that left with him (the only one the drivers' runs list)."""
 
 
 def each_unreadable(form: str) -> tuple[OpStore, dict[str, tuple[str, str, str]]]:
@@ -1307,10 +1309,11 @@ def test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_wha
     """What `test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words` holds of the papers,
     of everything else that puts an order's fields into words for somebody: the text to its customer, what
     Shipday is sent and Shipday's board, the customer's card and the name the hub calls a number by, the
-    guest list's visit, where a delivery went (the list of addresses), the papers a layout is tried on, and
-    the guest's display. Each read them as the log holds them, written out (`str(fields.get("phone") or
-    "")`), so a text went to a customer called "True" about order "#None". They read them through the
-    three readers a paper uses (`pos.sync.oplog`), and none says the value now."""
+    guest list's visit, where a delivery went (the list of addresses), the list of orders ahead, the
+    drivers' runs, the papers a layout is tried on, and the guest's display. Each read them as the log
+    holds them, written out (`str(fields.get("phone") or "")`), so a text went to a customer called "True"
+    about order "#None". They read them through the three readers a paper uses (`pos.sync.oplog`), and
+    none says the value now."""
     taxes, rules = massachusetts(), default_rules()
     log, looked_for = each_unreadable(form)
     c = client(store=log, printing=PrintService([Printer("wok", "10.0.0.9", id="wok")], direct=False))
@@ -1318,7 +1321,7 @@ def test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_wha
     layouts = {each["doc_type"]: each for each in c.get("/settings/print_layouts").json()["defaults"]}
     assert {"pack", "labels"} <= set(layouts)
     when = datetime(2026, 12, 9, 18, 30)
-    texts_sent = sent_to_shipday = 0
+    texts_sent = sent_to_shipday = on_a_run = 0
     for o, (letters, case, phone) in looked_for.items():
         state = log.view(o)
         assert state is not None
@@ -1345,6 +1348,10 @@ def test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_wha
         went = _went_to(state)
         if went is not None:
             said.append(went[0])
+        said += words_in(ahead_row(state, taxes, rules))
+        runs = runs_report([(o, log.for_order(o))], localtime.service_day_of(T0))
+        said += words_in(runs)
+        on_a_run += bool(runs["drivers"])
         for sort in ("pack", "labels"):
             tried = c.post("/print/layouts/preview", json={"profile": layouts[sort], "order_id": o}, headers=head)
             assert tried.status_code == 200, f"a {sort} of {form} with {case}: {tried.text}"
@@ -1356,6 +1363,8 @@ def test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_wha
         assert not found, f"{form} with {case}: {found}"
     if form == "a delivery":
         assert texts_sent > 500 and sent_to_shipday > 150, "nearly every one is texted and could be sent"
+    if form == "a delivery on its way":
+        assert on_a_run > 150, "nearly every one is on a driver's run"
 
 
 def test_a_text_is_sent_to_a_number_in_words_or_not_at_all_and_says_only_what_can_be_read():
