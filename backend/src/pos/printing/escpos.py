@@ -5,7 +5,17 @@ with a font into a one-bit raster and sent as an image, so the ticket looks the 
 model whatever code pages it ships with. Lines mix the two freely.
 
 The ticket logic (wrapping, columns, drawing text) lives here; the bytes for each primitive are in the
-`_cmd_*` methods, which `pos.printing.star.StarBuilder` overrides for StarPRNT.
+`_cmd_*` methods.
+
+Three things are here, each built on the one before, and this module knows of nothing built on them
+(docs/module-map.md, "A builder knows of nothing built on it"):
+
+- `Builder`, which a paper is written with, a call for each line, rule, row and box;
+- `play_steps`, which makes those calls again from the steps a paper was written down as
+  (`pos.printing.script`). It is here and not with the script because a builder plays steps itself: what
+  is inside a row or a box comes to it as steps (`Builder.grid`, `Builder.box`);
+- `DrawnBuilder`, which draws every line with the font and keeps the strips. A builder draws the inside of
+  a row or a box with one, and a Star's whole paper is one (`pos.printing.star.StarBuilder`).
 """
 
 from __future__ import annotations
@@ -22,6 +32,12 @@ from . import sizes
 
 ESC = b"\x1b"
 GS = b"\x1d"
+
+GRID_BORDERS = ("none", "box", "grid", "top_bottom")
+GRID_VALIGNS = ("top", "center", "bottom")
+BOX_STYLES = ("solid", "dashed", "double", "stars", "none")
+"""What a row's border, the place of what is in its cells, and a box's rim may be. A builder draws any other
+word as the first of its list."""
 
 FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
@@ -382,13 +398,10 @@ class Builder:
         padding: int = 6,
     ) -> Builder:
         """A 2D multi-column row composited into a crisp 1-bit strip across `self.dots`."""
-        from . import script as script_mod
-        from .star import StarBuilder
-
         if not cells:
             return self
-        eff_border = border if border in ("none", "box", "grid", "top_bottom") else "none"
-        eff_valign = valign if valign in ("top", "center", "bottom") else "top"
+        eff_border = border if border in GRID_BORDERS else "none"
+        eff_valign = valign if valign in GRID_VALIGNS else "top"
         eff_gap = max(0, min(32, int(gap)))
         eff_pad = max(0, min(16, int(padding)))
         bw = 2
@@ -418,8 +431,8 @@ class Builder:
             pad_x = max(6, eff_pad) if (framed or inv) else 0
             pad_y = max(6, eff_pad) if (framed or inv) else 0
             inner_w = max(16, box_w - 2 * pad_x)
-            cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
-            script_mod.play_steps(c.get("steps") or (), cb)
+            cb = DrawnBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
+            play_steps(c.get("steps") or (), cb)
             if cb._strips:
                 ch = sum(s.height for s in cb._strips)
                 cimg = Image.new("1", (inner_w, ch), 1)
@@ -490,12 +503,9 @@ class Builder:
     ) -> Builder:
         """A bounding box around child `steps`, with configurable outer `margin` (shrinking printable width),
         inner `padding`, `invert`, and divider-matching `style` (`solid`, `dashed`, `double`, `stars`, `none`)."""
-        from . import script as script_mod
-        from .star import StarBuilder
-
         if not steps:
             return self
-        eff_style = style if style in ("solid", "dashed", "double", "stars", "none") else "solid"
+        eff_style = style if style in BOX_STYLES else "solid"
         bw = {"none": 0, "solid": 2, "dashed": 2, "double": 6, "stars": 10}[eff_style]
         inv_rim = 3 if (invert and eff_style != "none") else 0
 
@@ -507,8 +517,8 @@ class Builder:
         eff_pad = min(req_pad, max(0, (box_w - min_inner - 2 * (bw + inv_rim)) // 2))
         inner_w = max(24, box_w - 2 * (bw + inv_rim + eff_pad))
 
-        cb = StarBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
-        script_mod.play_steps(steps, cb)
+        cb = DrawnBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
+        play_steps(steps, cb)
         if not cb._strips:
             return self
 
@@ -711,3 +721,179 @@ class Builder:
 
     def _cmd_beep(self, times: int) -> bytes:
         return ESC + b"B" + bytes([times, 5])  # TM-m30 and most Epsons; ignored elsewhere
+
+
+def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
+    """Plays a sequence of script steps onto `b`: each step as the call that wrote it down
+    (`pos.printing.script`, which says what a step is). A step of a kind nobody knows is passed over."""
+    from . import barcodes
+
+    for step in steps:
+        kind = step.get("k")
+        if kind == "paper":
+            cols = int(step.get("cols") or 48)
+            if cols <= 32:
+                b.dots = 384
+                b.chars = 32
+        elif kind == "line":
+            b.line(
+                str(step.get("text", "")),
+                bold=bool(step.get("bold")),
+                big=bool(step.get("big")),
+                center=bool(step.get("center")),
+                invert=bool(step.get("invert")),
+                size=step.get("size") if isinstance(step.get("size"), str) else None,
+                align=step.get("align") if isinstance(step.get("align"), str) else None,
+            )
+        elif kind == "cols":
+            b.columns(
+                str(step.get("left", "")),
+                str(step.get("right", "")),
+                bold=bool(step.get("bold")),
+                big=bool(step.get("big")),
+                invert=bool(step.get("invert")),
+                hang=str(step.get("hang", "  ")),
+                size=step.get("size") if isinstance(step.get("size"), str) else None,
+            )
+        elif kind == "rule":
+            b.rule(style=str(step.get("style") or "dashed"))
+        elif kind == "feed":
+            b.feed(int(step.get("n", 1)))
+        elif kind == "barcode":
+            w = int(step.get("w") or 0)
+            h = int(step.get("h") or 0)
+            bits = str(step.get("bits") or "")
+            sym = str(step.get("sym") or "qr")
+            sz = str(step.get("size") or "medium")
+            al = str(step.get("align") or "center")
+            if w > 0 and h > 0 and bits:
+                b.image(barcodes.barcode_image(w, h, bits, symbology=sym, size=sz, dots=b.dots, align=al))
+            elif step.get("data"):
+                b.barcode_2d(str(step.get("data")), symbology=sym, size=sz, align=al)
+        elif kind == "bitmap":
+            b.bitmap(
+                int(step.get("w") or 0),
+                int(step.get("h") or 0),
+                str(step.get("bits") or ""),
+                size=str(step.get("size") or "medium"),
+                align=str(step.get("align") or "center"),
+            )
+        elif kind == "grid":
+            raw_cells = step.get("cells")
+            if isinstance(raw_cells, Sequence):
+                b.grid(
+                    [c for c in raw_cells if isinstance(c, Mapping)],
+                    border=str(step.get("border") or "none"),
+                    valign=str(step.get("valign") or "top"),
+                    gap=int(step.get("gap") if isinstance(step.get("gap"), int) else 16),
+                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 6),
+                )
+        elif kind == "box":
+            raw_steps = step.get("steps")
+            if isinstance(raw_steps, Sequence):
+                b.box(
+                    [s for s in raw_steps if isinstance(s, Mapping)],
+                    style=str(step.get("style") or "solid"),
+                    margin=int(step.get("margin") if isinstance(step.get("margin"), int) else 12),
+                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 12),
+                    invert=bool(step.get("invert")),
+                )
+        elif kind == "cut":
+            b.cut()
+        elif kind == "beep":
+            b.beep(int(step.get("n", 1)))
+        elif kind == "drawer":
+            b.drawer_kick(int(step.get("pin", 0)))
+
+
+class DrawnBuilder(Builder):
+    """The builder that draws: every line, plain or Chinese, is drawn with the font and kept as a strip of
+    dots as wide as the paper (`_strips`, one under the other). Any builder draws what is inside a row or a
+    box with one (`Builder.grid`, `Builder.box`), and a Star's whole paper is one
+    (`pos.printing.star.StarBuilder`). It speaks no printer's language: `bytes` of it is not a job."""
+
+    def __init__(self, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._strips: list[Image.Image] = []
+
+    # Everything printable becomes a strip ------------------------------------------------------------------
+    def line(
+        self,
+        text: str = "",
+        *,
+        bold: bool = False,
+        big: bool = False,
+        center: bool = False,
+        invert: bool = False,
+        size: str | None = None,
+        align: str | None = None,
+    ) -> Builder:
+        if not text:
+            return self.feed(1)
+        eff_size, eff_align = self._resolve_style(big=big, center=center, size=size, align=align)
+        # a plain line is cut where an Epson would cut it, then every piece is drawn
+        width = self._cols_for(eff_size)
+        for part in wrapped(text, width) if is_plain(text) else (text,):
+            self.image_line(
+                part,
+                bold=bold,
+                big=eff_size == "large",
+                center=eff_align == "center",
+                invert=invert,
+                size=eff_size,
+                align=eff_align,
+            )
+        return self
+
+    def columns(
+        self,
+        left: str,
+        right: str,
+        *,
+        bold: bool = False,
+        big: bool = False,
+        invert: bool = False,
+        hang: str = "  ",
+        size: str | None = None,
+    ) -> Builder:
+        """Left text at the left edge, right text flush right, drawn on one strip; a left too long for the
+        line goes on below it."""
+        return self.image_columns(left, right, bold=bold, big=big, invert=invert, hang=hang, size=size)
+
+    def rule(self, *, style: str = "dashed") -> Builder:
+        if style == "double":
+            strip = Image.new("1", (self.dots, 10), 1)
+            draw = ImageDraw.Draw(strip)
+            draw.line((0, 3, self.dots, 3), fill=0, width=1)
+            draw.line((0, 7, self.dots, 7), fill=0, width=1)
+            return self.image(strip)
+        if style == "stars":
+            return self.line(("* " * (self.chars // 2)).rstrip())
+        strip = Image.new("1", (self.dots, 8), 1)
+        ImageDraw.Draw(strip).line((0, 4, self.dots, 4), fill=0, width=3 if style == "solid" else 2)
+        return self.image(strip)
+
+    def feed(self, lines: int = 1) -> Builder:
+        if lines > 0:
+            self._strips.append(Image.new("1", (self.dots, 30 * lines), 1))
+        return self
+
+    def image(self, img: Image.Image) -> Builder:
+        if img.mode != "1":
+            img = img.convert("1")
+        if img.width != self.dots:
+            fitted = Image.new("1", (self.dots, img.height), 1)
+            fitted.paste(img.crop((0, 0, min(img.width, self.dots), img.height)), (0, 0))
+            img = fitted
+        self._strips.append(img)
+        return self
+
+    # No paper of its own: a printer's language says what these are (`StarBuilder`) -------------------------
+    def cut(self, *, feed: int = 4) -> Builder:
+        return self
+
+    def drawer_kick(self, pin: int = 0) -> Builder:
+        return self
+
+    def beep(self, times: int = 2) -> Builder:
+        return self

@@ -28,7 +28,7 @@ from typing import Any
 from PIL import Image
 
 from . import sizes
-from .escpos import Builder
+from .escpos import BOX_STYLES, GRID_BORDERS, GRID_VALIGNS, Builder, play_steps
 
 Step = dict[str, Any]
 Page = list[Step]
@@ -39,10 +39,6 @@ REPRINT = "*** REPRINT ***"
 
 _WORDS_BEFORE = ("small", "medium", "tall", "xlarge")
 """The sizes a step said by a word before the scale grew (`normal` says nothing, `large` says `big`)."""
-
-GRID_BORDERS = ("none", "box", "grid", "top_bottom")
-GRID_VALIGNS = ("top", "center", "bottom")
-BOX_STYLES = ("solid", "dashed", "double", "stars", "none")
 
 
 class ScriptBuilder(Builder):
@@ -329,88 +325,6 @@ def clean(raw: Any) -> Script:
         if steps:
             out.append(steps)
     return out
-
-
-def play_steps(steps: Sequence[Mapping[str, Any]], b: Builder) -> None:
-    """Plays a sequence of script steps onto `b`."""
-    from . import barcodes
-
-    for step in steps:
-        kind = step.get("k")
-        if kind == "paper":
-            cols = int(step.get("cols") or 48)
-            if cols <= 32:
-                b.dots = 384
-                b.chars = 32
-        elif kind == "line":
-            b.line(
-                str(step.get("text", "")),
-                bold=bool(step.get("bold")),
-                big=bool(step.get("big")),
-                center=bool(step.get("center")),
-                invert=bool(step.get("invert")),
-                size=step.get("size") if isinstance(step.get("size"), str) else None,
-                align=step.get("align") if isinstance(step.get("align"), str) else None,
-            )
-        elif kind == "cols":
-            b.columns(
-                str(step.get("left", "")),
-                str(step.get("right", "")),
-                bold=bool(step.get("bold")),
-                big=bool(step.get("big")),
-                invert=bool(step.get("invert")),
-                hang=str(step.get("hang", "  ")),
-                size=step.get("size") if isinstance(step.get("size"), str) else None,
-            )
-        elif kind == "rule":
-            b.rule(style=str(step.get("style") or "dashed"))
-        elif kind == "feed":
-            b.feed(int(step.get("n", 1)))
-        elif kind == "barcode":
-            w = int(step.get("w") or 0)
-            h = int(step.get("h") or 0)
-            bits = str(step.get("bits") or "")
-            sym = str(step.get("sym") or "qr")
-            sz = str(step.get("size") or "medium")
-            al = str(step.get("align") or "center")
-            if w > 0 and h > 0 and bits:
-                b.image(barcodes.barcode_image(w, h, bits, symbology=sym, size=sz, dots=b.dots, align=al))
-            elif step.get("data"):
-                b.barcode_2d(str(step.get("data")), symbology=sym, size=sz, align=al)
-        elif kind == "bitmap":
-            b.bitmap(
-                int(step.get("w") or 0),
-                int(step.get("h") or 0),
-                str(step.get("bits") or ""),
-                size=str(step.get("size") or "medium"),
-                align=str(step.get("align") or "center"),
-            )
-        elif kind == "grid":
-            raw_cells = step.get("cells")
-            if isinstance(raw_cells, Sequence):
-                b.grid(
-                    [c for c in raw_cells if isinstance(c, Mapping)],
-                    border=str(step.get("border") or "none"),
-                    valign=str(step.get("valign") or "top"),
-                    gap=int(step.get("gap") if isinstance(step.get("gap"), int) else 16),
-                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 6),
-                )
-        elif kind == "box":
-            raw_steps = step.get("steps")
-            if isinstance(raw_steps, Sequence):
-                b.box(
-                    [s for s in raw_steps if isinstance(s, Mapping)],
-                    style=str(step.get("style") or "solid"),
-                    margin=int(step.get("margin") if isinstance(step.get("margin"), int) else 12),
-                    padding=int(step.get("padding") if isinstance(step.get("padding"), int) else 12),
-                    invert=bool(step.get("invert")),
-                )
-        elif kind == "cut":
-            b.cut()
-        elif kind == "beep":
-            b.beep(int(step.get("n", 1)))
-        elif kind == "drawer":
-            b.drawer_kick(int(step.get("pin", 0)))
 
 
 def play(script: Sequence[Page], make: Callable[[], Builder]) -> bytes:
