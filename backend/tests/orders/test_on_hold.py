@@ -13,11 +13,11 @@ import itertools
 import random
 
 from pos.floor import check_timer
-from pos.printing.service import ticket_for_fire
 from pos.sync.oplog import replay
 
 from ..conftest import T0, make_op
 from ..printing.fake_printer import decode
+from ..printing.one_fire import ticket_for_fire
 from .test_day import BEER, EGGROLL, WINGS, Hub, at
 from .test_history import steps
 

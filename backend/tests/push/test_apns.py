@@ -12,7 +12,9 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-from pos.push.apns import PRODUCTION, SANDBOX, ApnsConfig, ApnsSender, provider_token, sender_from_env
+from pos.api.keys import sender_for
+from pos.keys import HubKeys, KeyStore, vault_from_env
+from pos.push.apns import PRODUCTION, SANDBOX, ApnsConfig, ApnsSender, provider_token
 
 TOKEN = "ab" * 32
 NOW = 1_730_000_000.0
@@ -65,9 +67,9 @@ def test_the_key_comes_from_the_environment_or_there_is_none(tmp_path):
     assert ApnsConfig.from_env({**env, "POS_APNS_KEY": str(tmp_path / "missing.p8")}) is None
 
 
-def test_without_a_key_there_is_no_sender(monkeypatch):
-    monkeypatch.delenv("POS_APNS_KEY", raising=False)
-    assert sender_from_env() is None
+def test_without_a_key_there_is_no_sender():
+    vault = vault_from_env({"POS_SECRET": "the-location-s-own-secret", "POS_KEYS_FILE": "/nowhere/at/all"})
+    assert sender_for(HubKeys(KeyStore(), vault, environ={})) is None
 
 
 # --- sending -------------------------------------------------------------------------------------------------------

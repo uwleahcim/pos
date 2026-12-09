@@ -47,7 +47,7 @@ What changed for the person at the screen:
   back", "a $20.00 check earns 34 points") are worked out the same way: `pointsEarned` and `backPercent` in
   `lib/points.dart`, on the rates as written. Through a `double`, 1.15 points a dollar said 114.
 - Left as they were, because they only compare or show a figure and charge nothing: the reports
-  (`day_report`, `sales_report`, `dishes_report`, `guests_report`, `today`), the sample sentences of the
+  (`day_report`, `sales_reports`, `dishes_report`, `guests_report`, `today`), the sample sentences of the
   guest-display settings, and the delivery-fee settings form, whose amounts the hub checks.
 
 ### The check a screen estimates: `estimateCheck` in `lib/local_order.dart`

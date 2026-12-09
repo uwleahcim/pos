@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.api.feed import BEAT, MANY, ChangeFeed
-from pos.identity.staff import demo_directory
+from pos.identity.staff import Directory, staff_from_env
 from pos.menu.service import MenuService, load_definitions
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
@@ -241,7 +241,8 @@ def test_the_api_pokes_the_feed_for_new_operations_only():
 def test_the_menu_and_the_settings_tell_their_changes():
     feed = Heard()
     menu = MenuService(load_definitions("example"))
-    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), staff=demo_directory(), menu=menu, feed=feed))
+    staff = Directory(staff_from_env()[0])
+    client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), staff=staff, menu=menu, feed=feed))
     sold_out = {"target_id": "GTC:quart", "status": "sold_out", "by": "Amy"}
     assert client.post("/menu/86", json=sold_out).status_code == 200
     assert feed.topics == ["menu"]

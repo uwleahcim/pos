@@ -687,32 +687,6 @@ def _ticket_lines(
     return out
 
 
-def ticket_for_fire(
-    state: OrderState,
-    op: Op,
-    *,
-    station: str,
-    ticket_no: int,
-    routes: Callable[[str | None], bool] | None = None,
-) -> Ticket | None:
-    """The lines one `fire` sends: active lines of the fired course (`*` = every course) that no earlier
-    fire sent. `state` may be replayed with or without the fire itself."""
-    course = op.data.get("course", "*")
-    lines = [
-        line
-        for line in state.ordered_lines()
-        if line.active and (course == "*" or line.course == course) and line.fired_at in (None, op.hlc)
-    ]
-    return ticket_for(
-        state,
-        lines,
-        station=station,
-        ticket_no=ticket_no,
-        routes=routes,
-        course=None if course == "*" else course,
-    )
-
-
 class PrintService:
     def __init__(
         self,
@@ -1993,7 +1967,10 @@ class PrintService:
     def retry_pending(self) -> int:
         """One go at every job that waits, here and now, a printer at a time (`Lines.sweep`): what the
         lines do by themselves on a hub, for a caller that wants it done before it goes on. Returns how
-        many printed."""
+        many printed.
+
+        Nothing on a hub calls this. It is for the tests, which hold the wires and say when the papers
+        print; a hub's lines work on threads of their own (`wake_lines`)."""
         if not self.direct:
             return 0
         return self.lines.sweep()

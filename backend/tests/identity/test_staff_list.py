@@ -9,7 +9,7 @@ from dataclasses import replace
 
 import pytest
 
-from pos.identity.staff import Directory, Locked, Staff, demo_directory, staff_from_env
+from pos.identity.staff import Directory, Locked, Staff, staff_from_env
 from pos.identity.staff_list import (
     ROLES,
     STAFF_MOST,
@@ -414,7 +414,7 @@ def test_the_hub_says_where_its_own_list_comes_from(monkeypatch):
     monkeypatch.setenv("POS_STAFF", "a:Ann:server:1234, b:Bo:manager:5678")
     people, source = staff_from_env()
     assert [p.name for p in people] == ["Ann", "Bo"] and source == "hub"
-    assert len(demo_directory()) == 2
+    assert len(Directory(people)) == 2
     monkeypatch.delenv("POS_STAFF")
     people, source = staff_from_env()
     assert [p.name for p in people] == ["Amy", "Ben", "Mike", "Holly"] and source == "demo"

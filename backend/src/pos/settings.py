@@ -1218,11 +1218,6 @@ def food_cost_dishes(settings: Any) -> dict[str, int]:
     return _food_cost(settings)["dishes"]
 
 
-def food_cost_aim(settings: Any) -> int | None:
-    """The food cost the location aims for (`food_cost_aims`), without its categories' own."""
-    return food_cost_aims(settings)[0]
-
-
 TIP_BASES = ("before_tax", "after_tax")
 """What a suggested tip is a percentage of: the food and drink less discounts, or the check's total."""
 TIP_PERCENTS_MAX = 6

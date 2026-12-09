@@ -3,17 +3,25 @@ from __future__ import annotations
 import base64
 import threading
 import time
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.printing.service import Printer, PrintService, printers_from_env, ticket_for_fire
+from pos.printing.service import (
+    Printer,
+    PrintService,
+    kitchen_changes,
+    printers_from_env,
+    ticket_for,
+)
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore, replay
 
 from ..conftest import T0, own_dishes
 from .fake_printer import FakePrinter, decode
+from .one_fire import ticket_for_fire
 
 
 def op(op_id: str, kind: str, at: int, **data) -> Op:
@@ -56,6 +64,23 @@ def test_printer_specs():
         Printer.parse("kitchen=172.19.1.162/dotmatrix")
     with pytest.raises(ValueError):
         Printer.parse("172.19.1.162")
+
+
+def test_one_fire_read_by_itself_is_the_ticket_of_the_lines_a_hub_sends_for_it():
+    """`ticket_for_fire` is the tests' own (tests/printing/one_fire.py). A hub holds the order before a
+    batch against the order after it (`kitchen_changes`) and makes a ticket of what that finds
+    (`ticket_for`). The two are the same ticket, for a course that is fired and for everything that is left."""
+    log = [*ORDER[:4]]
+    for fire, course in ((op("f", "fire", 5, course="drinks"), "drinks"), (op("g", "fire", 6, course="*"), None)):
+        before, after = replay(log), replay([*log, fire])
+        sent, voided = kitchen_changes(before, after)
+        assert sent and not voided
+        for station in ("Wok", "Bar"):
+            hubs = ticket_for(after, sent, station=station, ticket_no=7, course=course)
+            read = ticket_for_fire(after, fire, station=station, ticket_no=7)
+            assert hubs is not None and read is not None and replace(read, at=hubs.at) == hubs  # made a moment apart
+        log.append(fire)
+    assert [line.line_id for line in replay(log).ordered_lines() if line.fired_at is None] == []
 
 
 def test_fire_makes_a_ticket_of_the_active_lines():

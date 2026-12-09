@@ -1204,7 +1204,7 @@ class MenuEngine:
         )
 
     def dependents(self, ingredient_id: str) -> list[str]:
-        """Variants that use an ingredient, through preps, nested dishes and combo slots."""
+        """Variants that use an ingredient (preps, nested dishes, combo slots). Nothing on a hub calls this yet."""
         defs = self.defs
         result: set[str] = set()
         frontier: list[tuple[str, str]] = [("ingredient", ingredient_id)]

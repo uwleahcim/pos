@@ -27,7 +27,6 @@ from pos.settings import (
     DEFAULTS,
     SettingStore,
     clean_food_cost,
-    food_cost_aim,
     food_cost_aims,
     food_cost_dishes,
 )
@@ -161,12 +160,12 @@ def test_what_the_hub_takes_for_an_aim():
     # what the reports go by: nothing where there are no settings, and nothing for a value no manager could
     # have saved
     store = SettingStore()
-    assert food_cost_aim(None) is None and food_cost_aim(store) is None
+    assert food_cost_aims(None)[0] is None and food_cost_aims(store)[0] is None
     store.put("food_cost", {"aim_percent": 30})
-    assert food_cost_aim(store) == 30
+    assert food_cost_aims(store)[0] == 30
     for stored in ({"aim_percent": 0}, {"aim_percent": "30"}, {"aim_percent": True}, {}):
         store.put("food_cost", stored)
-        assert food_cost_aim(store) is None, stored
+        assert food_cost_aims(store)[0] is None, stored
 
 
 def test_only_a_manager_sets_the_aim_and_only_the_back_office_reads_it():
@@ -496,13 +495,13 @@ def test_what_the_hub_takes_for_the_categories():
     store = SettingStore()
     assert food_cost_aims(None) == food_cost_aims(store) == (None, {})
     store.put("food_cost", {"aim_percent": 30, "categories": {"beer": 22}})
-    assert food_cost_aims(store) == (30, {"beer": 22}) and food_cost_aim(store) == 30
+    assert food_cost_aims(store) == (30, {"beer": 22}) and food_cost_aims(store)[0] == 30
     # kept by a hub from before a category had its own: the one number, and no category's
     store.put("food_cost", {"aim_percent": 30})
     assert food_cost_aims(store) == (30, {})
     # a value no manager could have saved is trusted for nothing
     store.put("food_cost", {"aim_percent": 30, "categories": {"beer": 0}})
-    assert food_cost_aims(store) == (None, {}) and food_cost_aim(store) is None
+    assert food_cost_aims(store) == (None, {}) and food_cost_aims(store)[0] is None
 
 
 def test_a_dish_is_held_to_its_category_s_own_and_says_which():

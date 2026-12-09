@@ -4,7 +4,7 @@ can pick one from."""
 from __future__ import annotations
 
 from pos.identity.powers import holds
-from pos.identity.staff import Directory, Staff, demo_directory, roster
+from pos.identity.staff import Directory, Staff, roster, staff_from_env
 
 from .test_menu_orders import client, payload
 
@@ -43,7 +43,7 @@ def test_kitchen_and_cashier_neither_take_nor_give_tables():
     )
     assert all(not s["takes_tables"] and not s["assigns_tables"] for s in listed)
     assert holds(None, "host", "assign_tables") and not holds(None, "host", "take_tables")
-    assert any(s.role == "host" for s in demo_directory().all())  # the demo staff has one to try it with
+    assert any(s.role == "host" for s in staff_from_env()[0])  # the demo staff has one to try it with
 
 
 def test_a_table_is_its_servers_by_opening_it_or_by_the_host_giving_it():

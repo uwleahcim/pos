@@ -829,18 +829,3 @@ def day_sheet(sales: Iterable[Sale], first: date, last: date, *, defs: Definitio
     (`_Span.sheet`), from the same orders' sales `sales_reports` is given for those days. A day's line reads
     what the day's report reads for it, and the totals what the sales of the span read."""
     return _added_up(sales, [(first, last)])[0].sheet(_Menu(defs), now_ms)
-
-
-def sales_report(
-    states: Iterable[OrderState],
-    first: date,
-    last: date,
-    *,
-    taxes: TaxProfile,
-    rules: PricingRules | None,
-    defs: Definitions,
-    now_ms: int,
-) -> dict[str, Any]:
-    """The sales of `first`..`last` reckoned straight from these orders, nothing remembered."""
-    sales = (sale for sale in (sale_of(state, taxes, rules) for state in states) if sale is not None)
-    return sales_reports(sales, [(first, last)], defs=defs, now_ms=now_ms)[0]

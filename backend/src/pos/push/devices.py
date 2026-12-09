@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -193,7 +193,3 @@ def default_push_devices() -> PushDevices:
 
     dsn = os.environ.get("DATABASE_URL")
     return PgPushDevices(dsn) if dsn else PushDevices()
-
-
-def tokens_of(devices: Iterable[PushDevice]) -> list[str]:
-    return [d.token for d in devices]

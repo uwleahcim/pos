@@ -646,7 +646,7 @@ after week**. It opens the last eight weeks in a row, the newest first:
 ## For developers
 
 - The setting: `food_cost` in `backend/src/pos/settings.py` (`{"aim_percent": int | None}`, default none;
-  `clean_food_cost` takes a whole number from `AIM_LEAST` to `AIM_MOST`, 1 to 99, or null; `food_cost_aim`
+  `clean_food_cost` takes a whole number from `AIM_LEAST` to `AIM_MOST`, 1 to 99, or null; `food_cost_aims`
   reads it). It is a `setting` row like the others: **no migration**.
 - Wire: `GET /settings/food_cost` (a holder of `menu` or of `reports`: `holder_of_any` in
   `pos/api/auth.py`) and `PUT /settings/food_cost` (a manager). No ordering screen asks for it and nothing

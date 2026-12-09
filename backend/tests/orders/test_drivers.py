@@ -8,7 +8,7 @@ check's history says who took it. Nothing of the sale changes by any of it."""
 from __future__ import annotations
 
 from pos.identity.powers import HANDED, STANDARD, clean_powers, held, holds
-from pos.identity.staff import Directory, Staff, demo_directory, roster
+from pos.identity.staff import Directory, Staff, roster, staff_from_env
 from pos.messaging import LogMessenger
 
 from ..printing.test_other_stations import CHICKEN, kitchen
@@ -70,7 +70,7 @@ def test_the_staff_list_says_who_a_delivery_can_be_handed_to():
     powers = clean_powers({"roles": {"deliver": ["server", "driver"]}})
     assert [s["name"] for s in roster(Directory(staff), powers) if s["delivers"]] == ["Amy", "Mike", "Tom"]
     # the staff a hub starts with has no driver: the manager is who it offers, until the location says more
-    assert [s["name"] for s in roster(demo_directory()) if s["delivers"]] == ["Mike"]
+    assert [s["name"] for s in roster(Directory(staff_from_env()[0])) if s["delivers"]] == ["Mike"]
     c = client()
     assert [s["name"] for s in c.get("/staff").json()["staff"] if s["delivers"]] == ["Mike"]
 

@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import math
 
-from pos.printing.service import Printer, PrintService, ticket_for_fire
+from pos.printing.service import Printer, PrintService
 from pos.sync.oplog import replay
 
 from .conftest import T0
 from .orders.test_menu_orders import GTC_QUART, client, payload
+from .printing.one_fire import ticket_for_fire
 
 EGGROLL = {"variant_id": "EGGROLL:regular"}
 

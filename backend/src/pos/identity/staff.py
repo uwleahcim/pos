@@ -182,12 +182,6 @@ def staff_from_env() -> tuple[list[Staff], str]:
     return [Staff.with_pin(staff_id, name, role, DEMO_PINS[staff_id]) for staff_id, name, role in _DEMO_STAFF], "demo"
 
 
-def demo_directory() -> Directory:
-    """The hub's own staff as a directory (`staff_from_env`): what signs in until a manager changes the
-    staff in the app."""
-    return Directory(staff_from_env()[0])
-
-
 def roster(directory: Directory, powers: Mapping[str, Any] | None = None) -> list[dict[str, object]]:
     """The staff by name and role, for the screens that put a name to a table: who a table can be given to
     (`take_tables` in the location's table of `powers`, `pos/identity/powers.py`: the people who serve one,

@@ -226,9 +226,3 @@ class ApnsSender:
             self._token = None
         log.warning("push to %s (%s, %s) refused: %s %s", token[:8], env, kind, result.status, result.reason)
         return result
-
-
-def sender_from_env() -> ApnsSender | None:
-    """The sender for the key `hubctl push apple` put on this hub; None until then."""
-    config = ApnsConfig.from_env()
-    return ApnsSender(config) if config is not None else None
