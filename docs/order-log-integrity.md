@@ -41,7 +41,8 @@ fraction of a cent and `true` are no amount. It is what reads:
 - the delivery fee, as before.
 
 Reading a log that already holds a value nobody can read never fails: it counts as nothing, and a quantity
-is brought back between none and 999. Every amount on a check rounds half a cent up.
+is brought back between none and 999. Every amount worked out on a check rounds to the cent by the rule the
+check was opened under (`rounding.md`), which is a half going away from zero where it names none.
 
 A stamp (`hlc`) that does not read as `wall_ms-counter-node` is refused with 422 `bad_stamp`.
 

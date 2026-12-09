@@ -36,10 +36,14 @@ What changed for the person at the screen:
 - `cents(text)` reads what the hub wrote (0 for no number, as the hub's `read`); `typedCents(text)` reads
   what a person typed and is null for what the hub's `money()` refuses (no number, finer than cents, below
   nothing, over a million dollars); `money(cents)` writes it back; `percentOf(cents, rate)` is a rate of an
-  amount, a half going up; `divided(a, b, times: n)` shares cents out in proportion (`a × n / b`, the
-  product worked out past what an `int` holds); `Dec.cents` and `Dec.centsDown` round to the cent, a half
-  going up or what is past the cent dropped (what points take off), and `Dec.floor` drops what is past the
-  point (points earned).
+  amount; `divided(a, b, times: n)` shares cents out in proportion (`a × n / b`, the product worked out
+  past what an `int` holds); `Dec.cents` and `Dec.centsDown` round to the cent, a half going away from zero
+  or what is past the cent dropped (what points take off), and `Dec.floor` drops what is past the point
+  (points earned).
+- **Which cent an amount between two cents becomes is the location's choice** (`rounding.md`): `CentRule`
+  has the hub's seven rules, and `cents`, `percentOf`, `divided` and `Dec.centsBy` take one. Where none is
+  named they round a half away from zero, as every check did before there was a choice
+  (`CentRule.standard`, the hub's `STANDARD`).
 - `lib/local_order.dart` exports it. The four older ways of reading money (`cents` there, `choiceCents` and
   `typedPrice` in `lib/menu.dart`, `_cents` and `pointsCents` in `lib/points.dart`, `DiscountRule.problem`
   in `lib/pricing.dart`) all go through it now, and so do the pay dialog and the item sheet's total.
@@ -52,7 +56,9 @@ What changed for the person at the screen:
 
 ### The check a screen estimates: `estimateCheck` in `lib/local_order.dart`
 
-It follows `check_for` (`backend/src/pos/orders/check.py`) step by step:
+It follows `check_for` (`backend/src/pos/orders/check.py`) step by step, rounding to the cent by the rule
+the check was opened under (`Check.centRule`, the hub's `cent_rule`; `rounding.md`). A check opened with no
+hub goes by the rule this screen last read (`PosApi.centRounding`, kept with the saved taxes):
 
 1. Each line is `unit price × quantity` to the cent. A line the hub has not priced takes the price and the
    **tax class** the screen knew when it was rung in (`LocalLine.taxClass`, from the menu's `tax_class`),
@@ -63,8 +69,9 @@ It follows `check_for` (`backend/src/pos/orders/check.py`) step by step:
    priced that line, else by what the screen knew (`knownOf`).
 2. Discounts, sorted as the hub sorts them: on a line, on the check, points last. Percent, amount and comp
    as `_discount_amount` does them, never more than what is left. A reward is at most one of the dish. One
-   on the check is shared out over the lines in proportion, the odd cents on the largest
-   (`_spread`), and one with `not_on` only over the lines whose class is not in it.
+   on the check is shared out over the lines in proportion, each share to the nearest cent whatever the
+   check's rule, the odd cents on the largest (`_spread`), and one with `not_on` only over the lines whose
+   class is not in it.
 3. Charges on the discounted subtotal.
 4. Tax from the check's **`tax_table`**: each rate on the lines and charges of the classes it falls on,
    summed then rounded, or rounded line by line where the location rounds that way. An exempt check keeps
@@ -99,7 +106,9 @@ One file, written by the hub's own code and read by both sides:
   `check_for`) and fails if the file is not exactly what the code gives now.
 - `apps/pos_app/test/golden_contract_test.dart` reads the same file and holds `cents`, `typedCents`,
   `percentOf`, `pointsCents`, `choiceCents`, `equalParts`, `placedOn`, `DiscountRule.problem`,
-  `PricingRules.stackingProblem` and `estimateCheck` to it.
+  `PricingRules.stackingProblem` and `estimateCheck` to it. Each of the seven rules of rounding has its
+  own examples there: amounts (`rounded`), percentages (`percent_by`), shares (`shared_by`) and whole checks
+  opened under it.
 
 **When a rule of the hub changes**, its own test goes red until the file is written again:
 

@@ -19,6 +19,9 @@ this page is where a feature is described in a breath. Paths are from the top of
 - What a screen works out by itself before the hub answers (the total of a check, tax by class of dish, a
   choice's price, discount stacking), the one exact way the app reads money, and the worked examples that
   hold the app and the hub to the same arithmetic: `docs/offline-totals.md`
+- Rounding to the cent (the location's rule for an amount that falls between two cents: seven rules, each
+  with worked examples and a box to try an amount of your own; which amounts go by it; a check keeps the
+  rule it was opened under): `docs/rounding.md`
 - Voids of sent dishes (a reason, a manager's PIN unless the location lets servers void, several dishes
   voided together with one reason and one PIN, the report of who voided what and why, and of every dish
   taken off a check before it was sent): `docs/voids.md`

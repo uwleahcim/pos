@@ -105,7 +105,7 @@ Off until a manager turns it on: **Location › Guest display**.
 Saved, the guest displays follow at once. The amounts are worked out on the hub, to the cent, like every
 other figure on the display. A bill whose layout carries a tip guide (the editor of the paper layouts,
 "Suggested tips & signature") says the same amounts for the same percentages of the same check: both
-round a half up, as every amount on a check is rounded (`pos.money.cents`), and
+round by the rule of the check they are for (`rounding.md`; `pos.money.cents`), and
 `test_a_bill_suggests_the_tip_the_guests_display_suggests` holds the two together.
 
 **No tip is suggested**

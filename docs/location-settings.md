@@ -118,6 +118,9 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Voids**: whether voiding a dish the kitchen already has takes a manager's PIN, and the reasons to pick
   from; under it, the **Voids and comps report**, which also lists the dishes taken off a check before they
   were sent (see `voids.md`).
+- **Rounding to the cent**: which cent an amount becomes when it falls between two (a percentage off, a
+  percentage charged, the sales tax, the tips a bill suggests): one of seven rules, each shown on examples
+  and on an amount you type. Orders opened afterwards go by it (see `rounding.md`).
 - **Time clock**: whether the location uses it (off to start), whether a break counts as time worked, and
   the day the pay week starts on; under them **Hours**: who is on the clock, what each person worked, and
   a manager's corrections (see `time-clock.md`).
