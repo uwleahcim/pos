@@ -32,7 +32,7 @@ from typing import Any
 
 from .. import localtime
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderState, Payment, is_delivery
+from ..sync.oplog import OrderState, Payment, in_words, is_delivery, table_in_words, whole_number
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import check_for, day_of
@@ -117,23 +117,17 @@ def guests_of(state: OrderState) -> int:
     return guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else 0
 
 
-def _words(value: Any) -> str | None:
-    """What a check is called by, where the log holds words for it; none for anything else a log from
-    before the door holds there (docs/operations.md, "A log from before the door")."""
-    return value if isinstance(value, str) else None
-
-
 def _about(state: OrderState, check: Mapping[str, Any]) -> dict[str, Any]:
-    """A check as a list of open ones names it."""
+    """A check as a list of open ones names it: by what its ticket and its bill call it (`table_in_words`,
+    `whole_number` and `in_words` of `pos.sync.oplog`), and by nothing where they would say nothing."""
     unsent = sum(1 for line in state.lines.values() if line.active and line.fired_at is None and not line.arrived_sent)
-    order_no = state.fields.get("order_no")
     return {
         "order_id": state.order_id,
-        "table": _words(state.fields.get("table")),
-        "order_no": order_no if type(order_no) is int else None,
-        "customer_name": _words(state.fields.get("customer_name")),
+        "table": table_in_words(state.fields) or None,
+        "order_no": whole_number(state.fields, "order_no"),
+        "customer_name": in_words(state.fields, "customer_name") or None,
         **({"tab": True} if state.is_tab else {}),  # a bar tab, called by its name
-        "server": _words(state.fields.get("server")),
+        "server": in_words(state.fields, "server") or None,
         "order_type": check["order_type"],
         "status": state.status,
         "total": check["total"],

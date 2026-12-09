@@ -653,3 +653,19 @@ def test_the_days_paper_reads_an_amount_as_the_report_does(no_amount):
     assert ("Dishes sold", "58.60") in rows
     assert not [row for row in rows if row[0] in ("Comps and discounts", "Gratuity")]
     assert not [row for row in rows if "NaN" in row[1] or "Infinity" in row[1]]
+
+
+def test_an_open_check_is_named_in_the_report_as_its_ticket_names_it():
+    """The report read a check's table, number, name and server by a reader of its own, which knew a table
+    only as words. A check an older screen opened at table 7, by number, was listed with no table, where its
+    ticket and its bill said 7. It reads all four as the papers do now (`table_in_words`, `whole_number` and
+    `in_words` of `pos.sync.oplog`), and names a check by nothing where they would say nothing."""
+    h = Hub()
+    h.op("n1", "create", at(18), table=7, guests=2, order_type="dine_in", server="Amy")
+    h.ring("n1", "L1", TEA, at(18, 1))
+    h.op("n2", "create", at(18, 2), table="", order_type="takeout", customer_name="", server="")
+    h.ring("n2", "L1", TEA, at(18, 3))
+    named = {r["order_id"]: (r["table"], r["customer_name"], r["server"]) for r in h.report()["open"]}
+    assert named["n1"] == ("7", None, "Amy")
+    # a table, a name and a server that were cleared are none, not an empty one
+    assert named["n2"] == (None, None, None)
