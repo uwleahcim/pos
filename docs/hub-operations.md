@@ -481,11 +481,40 @@ release's own on the day a hub builds, its security fixes among them.)
 | Cloudflare's tunnel program | `backend/Dockerfile`, `CLOUDFLARED_IMAGE` | Cloudflare keeps a version working for a year: at least that often. `POS_TUNNEL_IMAGE=cloudflare/cloudflared:<version>` in `/opt/pos/.env` moves one hub ahead of the pin |
 | The face models | `backend/Dockerfile`, by their SHA-256 | They do not change |
 | GitHub's actions | `.github/workflows/*.yml`, each by its commit with its release beside it | The commit GitHub shows for the newer release's tag, and the comment with it |
+| The scanner of the image | `.github/workflows/audit.yml`, `GRYPE_VERSION` and `GRYPE_SHA256` | The newer release's number, and the line for `grype_<version>_linux_amd64.tar.gz` in the `checksums.txt` of that release ([github.com/anchore/grype/releases](https://github.com/anchore/grype/releases)) |
 
-**When the `audit` workflow is red** (it asks the Python advisory database about both locks every Monday, and
-whenever a lock changes): a package the hub runs on has a known flaw at the version locked. Its log names the
-package and the version that mends it. `backend/lock.sh --upgrade`, the tests, a pull request, and
-`hubctl update` on the hubs once it is merged.
+**When the `audit` workflow is red.** It asks two things every Monday, and whenever a lock, the Dockerfile
+or the workflow changes. Its two jobs are red for different reasons.
+
+- **`packages`** asks the Python advisory database about both locks. Red: a package the hub runs on has a
+  known flaw at the version locked. Its log names the package and the version that mends it.
+  `backend/lock.sh --upgrade`, the tests, a pull request, and `hubctl update` on the hubs once it is merged.
+- **`image`** builds the image as a hub would build it today, with no layer kept from an earlier day, and
+  reads it package by package (Anchore's grype): Debian's own in the base image, the ones the image adds,
+  Cloudflare's tunnel program, the Python packages again. Red: one of them has a flaw rated high or critical
+  **that has a fix**. A flaw nobody has mended yet does not turn it red, since no pin can be moved for it.
+  Its log is a table: the package, the version in the image, the version that mends it, the flaw, how bad.
+  What to do goes by whose package it is:
+
+  | The package is | Move |
+  | --- | --- |
+  | Debian's (the type says `deb`) | Python's base image, to the digest Docker Hub shows today for the same tag or a newer one: a newer build of it carries Debian's fix |
+  | A Go module, in `cloudflared` | Cloudflare's tunnel program, to a newer version |
+  | A Python package | `backend/lock.sh --upgrade` (the `packages` job is likely red too) |
+
+  Then a pull request, which runs the scan again, and `hubctl update` on the hubs once it is merged.
+
+  **Where no pin can be moved yet** (the fix is in a version the image cannot be built from today), the
+  finding goes in `.github/grype.yaml` with its reason and the day, and comes out again when the pin can
+  move. `backend/tests/hub/test_workflows.py` refuses one without a reason.
+
+  A hub's own image is as old as its last `hubctl update`. Docker keeps the layer with the Debian packages
+  the image adds from the day it was first built, until a line above it in the Dockerfile changes, so moving
+  the base image's pin is also what gives a hub a newer ffmpeg.
+
+The scanner is other people's program, run by CI. It is held at one version and checked against its
+checksum before it runs, it is given no secret, and the job's token reads the repository and does nothing
+else (`backend/tests/hub/test_workflows.py`).
 
 ## What CI tries of this
 

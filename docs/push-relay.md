@@ -73,6 +73,20 @@ A development build from Xcode (`flutter run`) takes pushes from Apple's sandbox
 build from the production one; the hub does not need to know which: it tries production first and moves a
 token to the sandbox when Apple answers that it is not one of its own, in the same send, then remembers.
 
+**One entitlements file.** `apps/pos_app/ios/Runner/Runner.entitlements` says `aps-environment` is
+`development`, and Debug, Release and Profile all sign with it. The audit of November 2026 asked for a second
+file for Release that says `production`. It is left as one file on purpose:
+
+- What ships is not decided by the file. A provisioning profile carries the list of what a build signed with
+  it may claim, and Apple's engineer says of a distribution profile that for `aps-environment` it "always
+  contains production" ([Apple's developer forum](https://developer.apple.com/forums/thread/703422)). So a
+  build signed for TestFlight or the App Store is a production one whatever the file says.
+- The restaurant's iPhones and iPads are installed from Xcode (`flutter run -d <iphone> --release`, step 4
+  below), which signs a Release build with the team's development profile. A Release file that says
+  `production` would claim what that profile does not carry. This part was reasoned from how profiles work
+  and not tried on a Mac.
+- The hub needs neither answer in advance, as the paragraph above says.
+
 What it takes from Apple: the paid Apple Developer Program, because the Push Notifications capability is not
 available to a free Apple ID; an APNs authentication key (one key serves every app of the team, and does not
 expire); and the Xcode project set up for it, which is in the repository (the `voip` background mode, the
