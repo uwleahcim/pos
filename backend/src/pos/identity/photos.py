@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import db, migrations
-from ..online.tunnel import write_whole
+from ..files import write_whole
 from ..sync.pgstore import ReadOnlyError
 
 log = logging.getLogger(__name__)

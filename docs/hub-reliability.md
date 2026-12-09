@@ -125,7 +125,7 @@ hub needs about four seconds after the server's own three, inside the ten Docker
 
 ## Small files
 
-`pos.online.tunnel.write_whole` writes a small file (the tunnel's token, the door's secrets, the status)
+`pos.files.write_whole` writes a small file (the tunnel's token, the door's secrets, the status, a photo)
 beside its place under a name of its own, puts it on the disk and then moves it into place: a hub that
 loses power in the middle has the old file or the new one, never half of one.
 

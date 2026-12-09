@@ -28,7 +28,6 @@ import re
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -37,6 +36,8 @@ from collections import deque
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Protocol
+
+from ..files import write_whole
 
 TUNNEL_DIR = "/tunnel"
 """Where the API leaves the tunnel its token, and the tunnel says how it stands (`POS_TUNNEL_DIR` names
@@ -82,39 +83,6 @@ def mark_of(token: str | None) -> str:
     """A few characters that change when the tunnel's token does, and say nothing of it: how the API knows
     which token a tunnel's word on how it stands is about."""
     return digest_of(token)[:12] if token else ""
-
-
-def write_whole(path: Path, text: str | bytes) -> None:
-    """Writes a small file so that whoever reads it finds the old one or the new one, never a part: beside
-    it first, the hub's own user's alone, then in its place. Text, or bytes as they are (a picture).
-
-    Beside it under a name nobody else has: two who wrote the same file at one time shared the one name,
-    and one of them moved the other's half away. And on the disk before it takes the file's place: a hub
-    that loses its power in that moment starts with the old file or the new one, not an empty one. A
-    writing that fails leaves nothing beside the file."""
-    fd, beside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".new")  # 0600
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(text.encode("utf-8") if isinstance(text, str) else text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(beside, path)
-    except BaseException:
-        try:
-            os.unlink(beside)
-        except OSError:
-            pass
-        raise
-    try:  # and the folder's own note of the new file, where the disk takes such an asking
-        folder = os.open(path.parent, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(folder)
-    except OSError:
-        pass
-    finally:
-        os.close(folder)
 
 
 def why(lines: Sequence[str]) -> tuple[str, str]:
