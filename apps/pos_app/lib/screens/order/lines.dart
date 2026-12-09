@@ -8,7 +8,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
 
   /// The `add_line` for a dish, priced on this screen until the hub answers. [replaces] names the line an
   /// edit takes off, so a comp on it follows the changed dish (here and on the hub).
-  Map<String, dynamic> _lineData(ChosenLine line, {required int? seat, required String? course, String? replaces}) {
+  Op _addOp(ChosenLine line, {required int? seat, required String? course, String? replaces}) {
     final id = widget.outbox.newId();
     _lastAdded = id;
     if (replaces == null) _landing = Arrival(); // (a dish whose choices were changed is no dish more)
@@ -20,20 +20,20 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       zhName: line.zhName,
       taxClass: line.taxClass,
     );
-    return {
-      'line_id': id,
-      'item': line.name,
-      'qty': line.qty,
-      'seat': ?seat,
-      'course': ?course,
-      'replaces': ?replaces,
-      'by': ?_staffName,
-      'by_id': ?_staffId,
-      if (line.note.isNotEmpty) 'note': line.note,
-      'request': line.request.toJson(),
+    return addLineOp(
+      lineId: id,
+      item: line.name,
+      qty: line.qty,
+      seat: seat,
+      course: course,
+      replaces: replaces,
+      by: _staffName,
+      byId: _staffId,
+      note: line.note,
+      request: line.request.toJson(),
       // it was taken from what goes with that dish: the report of suggestions taken reads it
-      'went_with': ?line.wentWith,
-    };
+      wentWith: line.wentWith,
+    );
   }
 
   /// A dish rung in: on the seat picked at a table, in the bag picked on a to-go order that leaves in bags,
@@ -45,7 +45,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
         : _bySeat
         ? _seat
         : null;
-    return _append('add_line', _lineData(line, seat: seat, course: _ofTable ? _course : null));
+    return _append(_addOp(line, seat: seat, course: _ofTable ? _course : null));
   }
 
   /// Makes a line hold `qty` of its dish: one more from a tap on the quantity, one fewer from a tap on the
@@ -238,9 +238,9 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     // and goes with a fire of everything)
     final course = _ofTable ? line.course : null;
     await _appendAll([
-      ('void_line', {'line_id': line.lineId, 'reason': 'changed', ...word}),
-      ('add_line', _lineData(chosen, seat: line.seat, course: course, replaces: line.lineId)),
-      if (line.fired) ('fire', {'course': course ?? '*'}),
+      voidChangedOp(line.lineId, word),
+      _addOp(chosen, seat: line.seat, course: course, replaces: line.lineId),
+      if (line.fired) fireOp(course ?? '*'),
     ]);
   }
 
@@ -297,6 +297,6 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
         _seat = seats == 0 ? null : seats;
       }
     });
-    await _append('set_field', {'guests': seats});
+    await _append(guestsOp(seats));
   }
 }

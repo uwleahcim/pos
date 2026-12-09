@@ -20,8 +20,8 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
   Future<void> _wentOut(List<Line> lines) async {
     final ids = [for (final line in lines) line.lineId];
     if (ids.isEmpty) return;
-    final who = {'by': ?_staffName, 'by_id': ?_staffId};
-    await _append('done', {'station': passStation, 'line_ids': ids, ...who});
+    final by = _staffName, byId = _staffId;
+    await _append(wentOutOp(ids, by: by, byId: byId));
     if (!mounted) return;
     final count = lines.fold(0, (n, line) => n + line.qty);
     ScaffoldMessenger.of(context)
@@ -32,8 +32,7 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
           content: Text(count == 1 ? '1 dish went out.' : '$count dishes went out.'),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () =>
-                unawaited(_append('done', {'station': passStation, 'line_ids': ids, 'done': false, ...who})),
+            onPressed: () => unawaited(_append(wentOutOp(ids, back: true, by: by, byId: byId))),
           ),
         ),
       );
@@ -49,14 +48,13 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
       if (onHold)
         for (final line in _order?.activeLines ?? const <Line>[])
           if (line.onHold && !line.fired) _holdOp(line, false),
-      ('fire', {'course': course}),
+      fireOp(course),
     ]);
     if (leave && mounted) Navigator.of(context).pop();
   }
 
   /// A dish put on hold, or let go again, by whoever is at the screen.
-  (String, Map<String, dynamic>) _holdOp(Line line, bool on) =>
-      ('set_line', {'line_id': line.lineId, 'on_hold': on, 'by': ?_staffName, 'by_id': ?_staffId});
+  Op _holdOp(Line line, bool on) => holdOp(line.lineId, on: on, by: _staffName, byId: _staffId);
 
   /// The dishes in hand were let go over Hold: the ones the kitchen was not sent are kept back from the
   /// next fire, whichever course it is for. Over Unhold (every one of them is on hold already) they are let

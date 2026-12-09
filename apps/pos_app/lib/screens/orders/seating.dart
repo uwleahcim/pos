@@ -77,11 +77,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     );
     if (join != true || !mounted) return; // still seating: another table can be tapped
     if (counted) {
-      await widget.outbox.add(first.orderId, 'set_field', {
-        'guests': guests,
-        if (staff != null) 'by': staff.name,
-        if (staff != null) 'by_id': staff.staffId,
-      });
+      await widget.outbox.addAll(first.orderId, [guestsOp(guests, by: staff?.name, byId: staff?.staffId)]);
       if (!mounted) return;
     }
     setState(() => _seatingParty = null);
@@ -163,7 +159,6 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     if (seating == null) return;
     final tab = seating.order;
     final staff = widget.session.staff;
-    final who = {if (staff != null) 'by': staff.name, if (staff != null) 'by_id': staff.staffId};
     final there = plan.checksAt(to.id);
     List<OrderOps> queue;
     var merged = false;
@@ -177,20 +172,13 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
         (
           tab.orderId,
           [
-            (
-              'set_field',
-              {
-                'table': to.id,
-                'guests': ?asked.guests,
-                if (server != null) ...{
-                  'server': server.name,
-                  'server_id': server.staffId,
-                } else if (staff != null) ...{
-                  'server': staff.name,
-                  'server_id': staff.staffId,
-                },
-                ...who,
-              },
+            seatOp(
+              table: to.id,
+              guests: asked.guests,
+              server: server?.name ?? staff?.name,
+              serverId: server?.staffId ?? staff?.staffId,
+              by: staff?.name,
+              byId: staff?.staffId,
             ),
           ],
         ),
@@ -234,16 +222,12 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
           (
             tab.orderId,
             [
-              (
-                'set_field',
-                {
-                  'table': to.id,
-                  if (first.server != null && first.serverId != null) ...{
-                    'server': first.server,
-                    'server_id': first.serverId,
-                  },
-                  ...who,
-                },
+              seatOp(
+                table: to.id,
+                server: first.server,
+                serverId: first.serverId,
+                by: staff?.name,
+                byId: staff?.staffId,
               ),
             ],
           ),

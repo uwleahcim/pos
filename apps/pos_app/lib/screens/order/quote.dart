@@ -65,17 +65,14 @@ mixin _OrderQuote on _OrderCore {
 
   /// What settles a big order's time, to go in the batch that first sends it: the quote grows by the extra
   /// minutes, and so does the promised time unless the customer named it (then the kitchen starts sooner).
-  List<(String, Map<String, dynamic>)> _settleQuote(Order order) {
+  List<Op> _settleQuote(Order order) {
     final extra = _extra(order);
     final promised = order.promisedAt;
     if (extra == 0 || promised == null) return const [];
     return [
-      (
-        'set_field',
-        {
-          'quoted_minutes': order.quotedMinutes + extra,
-          if (!_namedTime(order)) 'promised_at': promised + extra * 60000,
-        },
+      quoteOp(
+        quotedMinutes: order.quotedMinutes + extra,
+        promisedAt: _namedTime(order) ? null : promised + extra * 60000,
       ),
     ];
   }

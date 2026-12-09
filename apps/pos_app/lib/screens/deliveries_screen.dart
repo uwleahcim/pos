@@ -7,6 +7,7 @@ import '../deliveries.dart';
 import '../delivery_board.dart';
 import '../live.dart';
 import '../local_order.dart';
+import '../order_ops.dart';
 import '../outbox.dart';
 import '../roster.dart';
 import '../session.dart';
@@ -229,8 +230,6 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
 
   String? get _staffId => widget.session.staff?.staffId;
 
-  Map<String, dynamic> get _who => {'by': ?_by, 'by_id': ?_staffId};
-
   Future<void> _write(Future<void> Function() change) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -262,9 +261,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     final at = widget.now().millisecondsSinceEpoch;
     await _write(() async {
       for (final order in going) {
-        await widget.outbox.addAll(order.orderId, [
-          ('set_field', {...outFields(driver, at), ..._who}),
-        ]);
+        await widget.outbox.addAll(order.orderId, [fieldsOp(outFields(driver, at), by: _by, byId: _staffId)]);
       }
       _leaving.clear();
     });
@@ -329,11 +326,8 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     );
   }
 
-  Future<void> _cameBack(Order order) => _write(
-    () => widget.outbox.addAll(order.orderId, [
-      ('set_field', {...backFields, ..._who}),
-    ]),
-  );
+  Future<void> _cameBack(Order order) =>
+      _write(() => widget.outbox.addAll(order.orderId, [fieldsOp(backFields, by: _by, byId: _staffId)]));
 
   Future<void> _open(String orderId) async {
     await widget.onOpen(orderId);

@@ -29,9 +29,7 @@ mixin _OrderBags on _OrderCore, _OrderSending {
       _bag = loose.isEmpty ? 1 : 2;
     });
     if (loose.isEmpty) return;
-    await _appendAll([
-      for (final line in loose) ('set_line', {'line_id': line.lineId, 'seat': 1}),
-    ]);
+    await _appendAll([for (final line in loose) lineBagOp(line.lineId, 1)]);
   }
 
   /// A bag's chip tapped: the next dish goes in it. Tapped again, it asks what the bag is called.
@@ -79,11 +77,11 @@ mixin _OrderBags on _OrderCore, _OrderSending {
       _bagsOpened = none ? 0 : bags - 1;
       _bag = none ? null : math.min(_bag ?? 1, bags - 1);
     });
-    final ops = <(String, Map<String, dynamic>)>[
+    final ops = <Op>[
       if (none)
         for (final line in order.activeLines)
-          if (line.seat != null) ('set_line', {'line_id': line.lineId, 'seat': null}),
-      if (kept.length != names.length) ('set_field', {bagNamesField: bagNamesToField(kept)}),
+          if (line.seat != null) lineBagOp(line.lineId, null),
+      if (kept.length != names.length) bagNamesOp(kept),
     ];
     if (ops.isNotEmpty) await _appendAll(ops);
   }
@@ -105,6 +103,6 @@ mixin _OrderBags on _OrderCore, _OrderSending {
     } else {
       names[bag] = name;
     }
-    await _append('set_field', {bagNamesField: bagNamesToField(names)});
+    await _append(bagNamesOp(names));
   }
 }

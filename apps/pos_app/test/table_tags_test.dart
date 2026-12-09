@@ -591,7 +591,8 @@ void main() {
       expect(said(tester, 'seated-name:0'), 'Garcia');
       expect(tagsIn(tester, strip), ['Regular', 'VIP']);
       // the check was opened as every table's is: nothing of the guest went onto it
-      final create = t.hub.sent.firstWhere((sent) => sent.$2['kind'] == 'create').$2;
+      // (what it carries is read, not the whole operation: its time and its ids are numbers of their own)
+      final create = t.hub.sent.firstWhere((sent) => sent.$2['kind'] == 'create').$2['data'];
       expect(create.toString(), isNot(contains('0102')));
       expect(create.toString(), isNot(contains('Garcia')));
       expect(create.toString(), isNot(contains('VIP')));

@@ -72,6 +72,6 @@ mixin _OrderCheck on _OrderCore, _OrderSending, _OrderPapers {
       approval = await _approve('Opening this check again', purpose: 'void');
       if (approval == null) return;
     }
-    await _append('reopen', {'by': ?_staffName, 'by_id': ?_staffId, 'approval': ?approval});
+    await _append(reopenOp(by: _staffName, byId: _staffId, approval: approval));
   }
 }

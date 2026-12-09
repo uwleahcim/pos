@@ -60,7 +60,7 @@ mixin _OrderSending on _OrderCore {
     'pay',
   };
 
-  Future<void> _append(String kind, [Map<String, dynamic> data = const {}]) => _appendAll([(kind, data)]);
+  Future<void> _append(Op op) => _appendAll([op]);
 
   /// Operations that belong together go in one batch, so the kitchen gets one ticket for a change. A dish
   /// taken off, or fewer of one kept, says who did it: nothing is asked for an unsent dish, and the hub's
@@ -69,7 +69,7 @@ mixin _OrderSending on _OrderCore {
   /// What was typed in the order's details and not kept yet is written first, so a dish never reaches the
   /// kitchen ahead of the name typed before it. And an order that opened with nothing asked is opened now,
   /// ahead of what is put on it: its `create` leads the batch.
-  Future<void> _appendAll(List<(String, Map<String, dynamic>)> asked) async {
+  Future<void> _appendAll(List<Op> asked) async {
     if (!_flushing) {
       _flushing = true;
       try {
@@ -81,7 +81,7 @@ mixin _OrderSending on _OrderCore {
     final opening = _opening;
     _opening = null;
     final ops = [
-      if (opening != null) ('create', _opened(opening)),
+      if (opening != null) createOp(_opened(opening)),
       for (final (kind, data) in asked)
         if (kind == 'void_line' || (kind == 'set_line' && data.containsKey('qty')))
           (

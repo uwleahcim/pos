@@ -27,7 +27,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     if (question == null || !question.asks) return true;
     final answer = await askBag(context, question: question, action: action);
     if (answer == null || !mounted) return false;
-    await _append('set_field', {'bag': bagField(answer), 'by': ?_staffName, 'by_id': ?_staffId});
+    await _append(bagOp(answer, by: _staffName, byId: _staffId));
     return mounted;
   }
 
@@ -43,7 +43,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     }
     final answer = await askBag(context, question: question, answer: had, action: 'Save');
     if (answer == null || !mounted || listEquals(answer, had)) return;
-    await _append('set_field', {'bag': bagField(answer), 'by': ?_staffName, 'by_id': ?_staffId});
+    await _append(bagOp(answer, by: _staffName, byId: _staffId));
     if (mounted && order.isFired) _say('The takeout printer gets a slip about it.');
   }
 
@@ -71,10 +71,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     final order = _order ?? asked; // with what its details just said
     if (!await _askBag(order)) return;
     _sentHere = true;
-    await _appendAll([
-      ..._settleQuote(_order ?? order),
-      ('fire', {'course': '*'}),
-    ]);
+    await _appendAll([..._settleQuote(_order ?? order), fireOp('*')]);
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -107,28 +104,14 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     );
     if (choice == null || !mounted) return;
     _sentHere = true;
-    await _appendAll([
-      if (choice.takesMoney) _payOp(choice, check.due),
-      ..._settleQuote(_order ?? order),
-      ('fire', {'course': '*'}),
-    ]);
+    await _appendAll([if (choice.takesMoney) _payOp(choice, check.due), ..._settleQuote(_order ?? order), fireOp('*')]);
     if (!mounted) return;
     await _showChange(choice, check.due);
     if (mounted) Navigator.of(context).pop();
   }
 
   /// The payment [choice] makes, of what it says was taken (the whole of [due] where it names no amount).
-  (String, Map<String, dynamic>) _payOp(PayChoice choice, String due) => (
-    'pay',
-    {
-      'payment_id': widget.outbox.newId(),
-      'method': choice.method,
-      'amount': choice.amount ?? due,
-      'tendered': ?choice.tendered,
-      if (choice.note.isNotEmpty) 'note': choice.note,
-      'by': ?_staffName,
-    },
-  );
+  Op _payOp(PayChoice choice, String due) => payOp(choice, paymentId: widget.outbox.newId(), due: due, by: _staffName);
 
   /// The change to hand back, when more cash was handed over than was taken.
   Future<void> _showChange(PayChoice choice, String due) async {

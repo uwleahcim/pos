@@ -1,0 +1,90 @@
+// No screen spells an operation (audit of 2026-12-08, item 19).
+//
+// An operation is a kind and a map of keys, and the hub declares what each kind may carry
+// (docs/operations.md). The screens spelled them where they said them: `_append('set_field', {...})` at
+// seventeen places of the order screen, and loose records in its batches, on the home screen and where a
+// to-go order is handed over. A key spelled wrong at one of them was found only by a test that happened to
+// tap there. They ask for each by what it is for now: lib/order_ops.dart for what is said one at a time, and
+// line_ops.dart, moves.dart, split.dart and kitchen_screen.dart for a line changed, a check moved, a check
+// parted and a dish made. order_ops_test.dart holds what those make to the hub's declarations.
+//
+// This reads the screens for one that has gone back to spelling an operation, and says the file and the
+// line.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'operations.dart';
+
+final String _kinds = (declaredKinds.toList()..sort()).join('|');
+
+/// A record that opens with the name of a kind: `('fire', {'course': course})`. A call is not one (the
+/// character before its bracket belongs to a name), so `capture('create', opId: id)` is let be.
+final _record = RegExp("(?<![\\w>)\\]])\\(\\s*'($_kinds)'\\s*,");
+
+/// The name of a kind with a map written out after it, whatever it is handed to:
+/// `add(orderId, 'set_field', {'guests': 2})`.
+final _kindThenMap = RegExp("'($_kinds)'\\s*,\\s*(?:<[^>]*>\\s*)?\\{");
+
+/// The outbox's way in for one operation by its kind and its map. A screen hands over what a builder made.
+final _oneByHand = RegExp(r'\boutbox\s*\.\s*add\(');
+
+/// Where [source] spells an operation: the number of the line each one opens on, and the line. A line that
+/// is a comment is not read.
+List<String> spelled(String source) {
+  final lines = source.split('\n');
+  final starts = <int>[0];
+  for (final line in lines) {
+    starts.add(starts.last + line.length + 1);
+  }
+  int lineOf(int offset) => starts.lastIndexWhere((start) => start <= offset);
+  final records = _record.allMatches(source).toList();
+  final at = <int>{
+    for (final match in records) lineOf(match.start),
+    for (final match in _kindThenMap.allMatches(source))
+      // (the record it is in was found already, on the line its bracket opens)
+      if (!records.any((record) => record.start < match.start && match.start < record.end)) lineOf(match.start),
+    for (final match in _oneByHand.allMatches(source)) lineOf(match.start),
+  }.toList()..sort();
+  return [
+    for (final line in at)
+      if (!lines[line].trimLeft().startsWith('//')) '${line + 1}: ${lines[line].trim()}',
+  ];
+}
+
+void main() {
+  test('the reading finds an operation spelled by hand, however it is handed over', () {
+    expect(spelled("    await _append('set_field', {'guests': seats});"), hasLength(1));
+    expect(spelled("      ('fire', {'course': course}),"), hasLength(1));
+    expect(spelled("      ('add_line', _lineData(chosen, seat: line.seat)),"), hasLength(1));
+    expect(spelled("    if (stage == 'picked_up') ('close', {}),"), hasLength(1));
+    expect(spelled("    return [\n      (\n        'set_field',\n        {\n          'stage': stage,"), hasLength(1));
+    expect(spelled("    await widget.outbox.add(orderId, 'create', {\n      ...fields,"), hasLength(1));
+    expect(spelled('    await widget.outbox.add(orderId, kind, data);'), hasLength(1));
+    expect(spelled("    final ops = <Op>[('pay', <String, dynamic>{'payment_id': id})];"), hasLength(1));
+  });
+
+  test('and lets be what is no operation, and an operation a builder made', () {
+    expect(spelled("    unawaited(widget.photos.capture('create', opId: ids.first));"), isEmpty);
+    expect(spelled('    await _append(guestsOp(seats));'), isEmpty);
+    expect(spelled("    await _appendAll([..._settleQuote(order), fireOp('*')]);"), isEmpty);
+    expect(spelled("    if (choice.op == 'remove_discount') return;"), isEmpty);
+    expect(spelled("        if (kind == 'void_line' || (kind == 'set_line' && data.containsKey('qty')))"), isEmpty);
+    expect(spelled("    // once it was ('fire', {'course': course}) here"), isEmpty);
+    expect(spelled('    await widget.outbox.addAll(orderId, ops);'), isEmpty);
+    expect(spelled("    widget.outbox.addListener(_onOutbox);"), isEmpty);
+  });
+
+  test('no screen spells an operation: each asks a builder for it', () {
+    final files = Directory('lib/screens').listSync(recursive: true).whereType<File>().toList()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    expect(files.length, greaterThan(200), reason: 'the screens are read from lib/screens');
+    final found = [
+      for (final file in files)
+        if (file.path.endsWith('.dart'))
+          for (final where in spelled(file.readAsStringSync())) '${file.path}:$where',
+    ];
+    expect(found, isEmpty, reason: 'an operation spelled in a screen: ask lib/order_ops.dart for it');
+  });
+}
