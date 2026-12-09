@@ -361,12 +361,12 @@ def add_settings(app: FastAPI) -> None:
         settings: SettingStore = hub.settings
         # (what is kept, trusted no further than the reports trust it)
         aim, categories = food_cost_aims(settings)
-        asked = {"aim_percent": aim, "categories": dict(categories), "dishes": dict(food_cost_dishes(settings))}
+        own = {"categories": dict(categories), "dishes": dict(food_cost_dishes(settings))}
         if percent is None:
-            asked[whose].pop(code, None)
+            own[whose].pop(code, None)
         else:
-            asked[whose][code] = percent
-        return write_setting(app, "food_cost", asked, clean_food_cost)
+            own[whose][code] = percent
+        return write_setting(app, "food_cost", {"aim_percent": aim, **own}, clean_food_cost)
 
     @app.put("/settings/food_cost/dish", dependencies=[Depends(a_manager)], responses=gives(FoodCostKept))
     def write_dish_food_cost(body: DishFoodCostIn) -> dict[str, Any]:

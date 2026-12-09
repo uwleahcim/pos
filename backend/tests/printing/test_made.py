@@ -59,6 +59,23 @@ def test_a_dish_its_station_made_is_ready_on_its_check():
     assert set(words(c)) == {"L0-3"}
 
 
+def test_an_order_is_read_on_a_hub_whose_printing_was_told_no_names_and_a_station_is_called_by_its_code():
+    # the kitchen's screens and the prep list ask whether there are names before they ask for them, and the
+    # check did not: `GET /orders/{id}` called what may be nothing (the hub's own types found it)
+    c = kitchen("wok", "sushi")
+    send(c, "o1", CHICKEN)
+    mark(c, "o1", "wok", "L0-1", at=60)
+    named = words(c)["L0-1"]
+    assert named == {"cooks": [{**WOK, "made": True}], "ready_ms": T0 + 60}
+    c.app.state.printing.station_names = None
+    answer = c.get("/orders/o1")
+    assert answer.status_code == 200
+    assert answer.json()["lines"]["L0-1"]["kitchen"] == {
+        **named,
+        "cooks": [{"code": "wok", "name": "wok", "made": True}],
+    }
+
+
 def test_a_dish_that_went_out_says_when():
     c = kitchen("wok", "sushi")
     send(c, "o1", CHICKEN, ROLL)

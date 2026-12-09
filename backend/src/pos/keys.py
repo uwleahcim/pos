@@ -667,12 +667,12 @@ class HubKeys:
 
     def _view(self, slot: Slot, row: Kept | None) -> dict[str, Any]:
         source, data, unreadable = self._resolve(slot, row)
-        mine = source == "app" and row is not None
+        mine = row if source == "app" else None  # the one in force is the app's own
         return {
             "name": slot.name,
             "set": data is not None,
             "source": source,
-            "ending": row.ending if mine else (_ending(slot, data) if data is not None else ""),
+            "ending": mine.ending if mine is not None else (_ending(slot, data) if data is not None else ""),
             "shown": {part: data.get(part, "") for part in slot.shown} if data is not None else {},
             "by": row.by if row is not None else "",
             "at_ms": row.at_ms if row is not None else None,

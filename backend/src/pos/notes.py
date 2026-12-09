@@ -328,6 +328,7 @@ class PgNoteStore(NoteStore):
 
     def notes(self, now_ms: int, *, since_ms: int | None = None) -> list[Note]:
         up = "(removed_ms IS NULL AND (until_ms IS NULL OR until_ms > %s))"
+        args: tuple[int, ...]
         if since_ms is None:
             where, args = up, (now_ms,)
         else:

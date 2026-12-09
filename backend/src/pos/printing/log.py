@@ -314,6 +314,10 @@ def found_in(words: str, wanted: str) -> str | None:
 Before = tuple[int, str]
 """Where a page of the log ends: the time and the job of its last print. The next page starts after it."""
 
+Found = list[tuple[Print, str]]
+"""A page of the log, and beside each print the line of its paper a search found its words on. It has a name
+out here because the log has a method called `list`, and inside the class that is what the word means."""
+
 
 def _newest_first(entry: Print) -> tuple[int, str]:
     return (-entry.at_ms, entry.job_id)
@@ -378,7 +382,7 @@ class PrintLog:
         q: str | None = None,
         before: Before | None = None,
         limit: int = 50,
-    ) -> list[tuple[Print, str]]:
+    ) -> Found:
         """`list`, and beside each print the line of its paper a search found its words on (`found_in`)."""
         wanted = search_for(q)
         with self._lock:
@@ -485,7 +489,7 @@ class PgPrintLog(PrintLog):
         q: str | None = None,
         before: Before | None = None,
         limit: int = 50,
-    ) -> list[tuple[Print, str]]:
+    ) -> Found:
         from psycopg import errors
 
         wanted = search_for(q)

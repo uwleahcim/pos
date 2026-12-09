@@ -647,7 +647,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         slow = held.slow_said(None, now) if earns else ()
         if not (held.on_bill or dishes):
             # the sample asks as a bill with no guest does: with the bonus a number that is new would earn
-            first = rule.first_visit if earns and rule.welcomes else 0
+            first = rule.first_visit if rule is not None and earns and rule.welcomes else 0
             return ask_words(earns=earns, worth=worth, first=first, slow=slow)
         counted = bill_words(has=240, worth=worth, earns=earns, slow=slow) if held.on_bill else ()
         return counted + reward_words(has=240, dishes=dishes)
@@ -1103,11 +1103,10 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
         party's the host sat down on it, and any that joined the table after; their number stays in the
         book and on the list and is not put on the check. It opens no order and names nobody, as the call
         for a number that rings does (`GET /customers/tags`)."""
-        seated = [
-            *hub.reservations.seated_on(order_id),
-            *hub.waitlist.seated_on(order_id),
+        phones = [
+            *(booked.phone for booked in hub.reservations.seated_on(order_id) if booked.phone),
+            *(party.phone for party in hub.waitlist.seated_on(order_id) if party.phone),
         ]
-        phones = [row.phone for row in seated if row.phone]
         tags = tags_together(phones, hub.guest_tags.all()) if phones else []
         return {"order_id": order_id, "tags": tags}
 

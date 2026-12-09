@@ -184,7 +184,8 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         settings: SettingStore = hub.settings
         rules = rules_for(settings.get("guest_display"), by)
         check = check_for(state, hub.taxes, hub.pricing)
-        tips, tip = tips_of(check, rules), None
+        tips = tips_of(check, rules)
+        tip: dict[str, Any] | None = None
         if rules.get("tips") and rules.get("tip_tap") and state.status == "open":
             tapped = tip_tapped(state)
             if tapped is not None:

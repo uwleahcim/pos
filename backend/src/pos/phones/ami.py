@@ -109,14 +109,15 @@ class AMIClient:
             if not self.verify:
                 context.check_hostname = False
                 context.verify_mode = ssl.CERT_NONE
-        self._reader, self._writer = await asyncio.wait_for(
+        reader, writer = await asyncio.wait_for(
             asyncio.open_connection(self.host, self.port, ssl=context), self.timeout
         )
-        _keep_alive(self._writer.get_extra_info("socket"))
+        self._reader, self._writer = reader, writer
+        _keep_alive(writer.get_extra_info("socket"))
         try:
-            raw = await asyncio.wait_for(self._reader.readline(), self.timeout)
+            raw = await asyncio.wait_for(reader.readline(), self.timeout)
         except BaseException:
-            self._writer.close()  # a PBX that greets nobody keeps no socket of ours
+            writer.close()  # a PBX that greets nobody keeps no socket of ours
             self._writer = None
             raise
         self.banner = raw.decode("utf-8", errors="replace").strip()

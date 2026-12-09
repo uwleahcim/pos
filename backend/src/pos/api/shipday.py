@@ -151,7 +151,7 @@ from ..shipday.send import MENDED_ON_THE_CHECK, NOT_DELIVERY, body_for, cannot, 
 from ..shipday.send import op_id as sent_op_id
 from ..shipday.setting import clean_shipday
 from ..sync.hlc import Clock
-from ..sync.oplog import Op, in_words, is_delivery
+from ..sync.oplog import Op, OrderState, in_words, is_delivery
 from ..sync.pgstore import ReadOnlyError
 from . import owed
 from .answers import gives
@@ -313,10 +313,14 @@ def follow(app: FastAPI, clock: Clock) -> int:
             continue
         if state.last is not None:
             clock.observe(state.last)  # after everything a screen wrote on it, whatever that screen's clock says
+
+        def owes(state: OrderState = state) -> bool:  # this turn's check, whenever it is asked
+            return Decimal(check_for(state, hub.taxes, hub.pricing)["due"]) > 0
+
         ops, what = ops_following(
             delivery,
             state,
-            due=lambda state=state: Decimal(check_for(state, hub.taxes, hub.pricing)["due"]) > 0,
+            due=owes,
             stamp=clock.now,
             now_ms=store.now_ms(),
         )

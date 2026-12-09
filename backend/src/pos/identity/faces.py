@@ -120,7 +120,7 @@ class Engine(Protocol):
 
     name: str
 
-    def faces(self, rgb: np.ndarray) -> list[Face]: ...
+    def faces(self, rgb: np.ndarray, *, threshold: float = ...) -> list[Face]: ...
 
     def embed(self, rgb: np.ndarray, face: Face) -> np.ndarray: ...
 
@@ -160,7 +160,7 @@ def load_rgb(jpeg: bytes, *, max_side: int = MAX_SIDE) -> np.ndarray:
     """A frame as the engine wants it: upright (EXIF honoured), RGB, at most `max_side` px on the long side.
     Raises ValueError for a picture of too many pixels (`TooManyPixels`) and for what is no picture."""
     measured(jpeg)
-    image = Image.open(io.BytesIO(jpeg))
+    image: Image.Image = Image.open(io.BytesIO(jpeg))
     image = ImageOps.exif_transpose(image) or image
     image = image.convert("RGB")
     long = max(image.size)
@@ -344,7 +344,10 @@ class FaceEngine:
         scores = np.concatenate(scores_all)
         kps = np.vstack(kps_all) / scale
         keep = _nms(boxes, scores, 0.4)
-        found = [Face(tuple(float(v) for v in boxes[i]), float(scores[i]), kps[i].astype(np.float32)) for i in keep]
+        found = []
+        for i in keep:
+            x1, y1, x2, y2 = (float(v) for v in boxes[i])  # a box is its four corners' numbers, and is read as four
+            found.append(Face((x1, y1, x2, y2), float(scores[i]), kps[i].astype(np.float32)))
         found.sort(key=lambda f: f.area, reverse=True)
         return found
 
