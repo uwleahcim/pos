@@ -16,6 +16,7 @@ from psycopg import errors
 
 from .. import db
 from ..sync.pgstore import ReadOnlyError
+from .apns import Env
 
 PLATFORMS = ("ios", "android", "macos")
 KINDS = ("voip", "alert")
@@ -30,7 +31,7 @@ class PushDevice:
     platform: str
     kind: str
     extension: str = ""
-    env: str | None = None  # production | sandbox, once Apple has told; None until then
+    env: Env | None = None  # once Apple has told; None until then
     seen_ms: int = 0
 
 
@@ -56,7 +57,7 @@ class PushDevices:
         with self._lock:
             return self._by_token.pop(token, None) is not None
 
-    def set_env(self, token: str, env: str) -> None:
+    def set_env(self, token: str, env: Env) -> None:
         """Apple answered on this environment: remembered, so the next push goes there first."""
         with self._lock:
             found = self._by_token.get(token)
@@ -144,7 +145,7 @@ class PgPushDevices(PushDevices):
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("this database is a standby") from err
 
-    def set_env(self, token: str, env: str) -> None:
+    def set_env(self, token: str, env: Env) -> None:
         try:
             with self._pool.connection() as conn:
                 conn.execute(

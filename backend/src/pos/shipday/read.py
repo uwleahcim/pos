@@ -116,6 +116,13 @@ def _wanted(log: Mapping[str, Any]) -> int | None:
     return int(datetime.combine(on, at, UTC).timestamp() * 1000)
 
 
+def _part(raw: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    """One part of an order of Shipday's that is a map of its own (the customer, the times, the amounts):
+    an empty one where Shipday sent anything else under that name, or nothing."""
+    part = raw.get(name)
+    return part if isinstance(part, Mapping) else {}
+
+
 def _driver(raw: Any) -> dict[str, Any] | None:
     """The driver an order names (`assignedCarrier`): who it is, and the number to call."""
     if not isinstance(raw, Mapping):
@@ -147,9 +154,7 @@ def order_of(raw: Mapping[str, Any]) -> dict[str, Any] | None:
     ident = _int(raw.get("orderId"))
     if ident is None:
         return None
-    customer = raw.get("customer") if isinstance(raw.get("customer"), Mapping) else {}
-    log = raw.get("activityLog") if isinstance(raw.get("activityLog"), Mapping) else {}
-    costing = raw.get("costing") if isinstance(raw.get("costing"), Mapping) else {}
+    customer, log, costing = _part(raw, "customer"), _part(raw, "activityLog"), _part(raw, "costing")
     driver = _driver(raw.get("assignedCarrier"))
     if driver is None:
         carrier = _int(raw.get("assignedCarrierId"))

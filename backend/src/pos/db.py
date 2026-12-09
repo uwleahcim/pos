@@ -136,8 +136,9 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
     else:
         with _lock:
             known = _pools.get(source)
-            first = known is None or getattr(known[0], "closed", False)
-            if first:
+            open_one = None if known is None or getattr(known[0], "closed", False) else known
+            first = open_one is None
+            if open_one is None:
                 # what a pool before this one made (one that was closed from outside, not by its stores
                 # letting go) is not this one's to tell a store about: `began`
                 _made.pop(source, None)
@@ -151,8 +152,8 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
                 )
                 _pools[source] = (shared, 1)
             else:
-                shared = known[0]
-                _pools[source] = (shared, known[1] + 1)
+                shared = open_one[0]
+                _pools[source] = (shared, open_one[1] + 1)
         held = Pool(shared, dsn=source, row_factory=row_factory, timeout=timeout)
         try:
             # outside the lock: it may wait for another program that is at the same thing

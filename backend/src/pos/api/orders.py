@@ -210,7 +210,8 @@ def add_orders(app: FastAPI) -> None:
         if state is None:
             raise HTTPException(404, "no such order")
         printing: PrintService = hub.printing
-        words = kitchen_words(state, skips=printing.skips, station_names=printing.station_names())
+        names = printing.station_names() if printing.station_names is not None else {}
+        words = kitchen_words(state, skips=printing.skips, station_names=names)
         return polled(with_kitchen(order_answer(state), words))
 
     @app.get("/orders/{order_id}/again", responses=gives(SameAgain))

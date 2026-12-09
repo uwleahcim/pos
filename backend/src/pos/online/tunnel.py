@@ -140,8 +140,10 @@ class Running(Protocol):
     """A `cloudflared` that was started: its last `lines`, whether it said it `registered` a line with
     Cloudflare, whether it ended (`poll`: None while it runs), and the way to end it."""
 
-    lines: Sequence[str]
     registered: bool
+
+    @property
+    def lines(self) -> Sequence[str]: ...  # read only: each keeps them as suits it (the real one, the last few)
 
     def poll(self) -> int | None: ...
 

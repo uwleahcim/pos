@@ -414,10 +414,13 @@ def main(
     if what not in ("import", "status", "forget") or (more and (what != "import" or more != ["--apply"])):
         print("usage: python -m pos.customers_before import [--apply] | status | forget", file=sys.stderr)
         return 2
-    mine = [default_before() if before is None else None, default_notes() if notes is None else None]
-    before = before if before is not None else mine[0]
-    notes = notes if notes is not None else mine[1]
-    assert before is not None and notes is not None
+    mine: list[object] = []
+    if before is None:
+        before = default_before()
+        mine.append(before)
+    if notes is None:
+        notes = default_notes()
+        mine.append(notes)
     try:
         return _run(what, more == ["--apply"], before, notes, stdin, out)
     except ReadOnlyError:

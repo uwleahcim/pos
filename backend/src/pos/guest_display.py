@@ -191,6 +191,7 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
         return None
     rule = rule_of(check.get("cent_rule"))
     dollars = [read(amount) for amount in rules.get("small_amounts") or ()]
+    rows: list[dict[str, Any]]
     if of < read(rules.get("small_under")) and dollars:
         rows = [{"percent": None, "amount": f"{cents(amount, rule):,.2f}"} for amount in dollars]
     else:

@@ -446,7 +446,7 @@ def adjust_ops(
                 continue
             # who brought it over and whether a hub answered then are the terminal's to say (a check's history
             # tells them); the rest is read from where it comes from
-            told = {k: data[k] for k in ("by", "by_id", "offline") if k in data}
+            told: dict[str, Any] = {k: data[k] for k in ("by", "by_id", "offline") if k in data}
             data = {"discount_id": ident, "line_id": data["line_id"], "from": data["from"], **told, **source}
             live[ident] = {"reason": data["reason"], "line_id": data["line_id"]}
             state.discounts[ident] = Discount(discount_id=ident, line_id=data["line_id"], carried_from=data["from"])
@@ -470,8 +470,8 @@ def _came_along(store: OpStore | PgOpStore, state: OrderState, data: dict[str, A
     """What the discount a `discount` operation says it continues (`from`: order_id, discount_id) reads on the
     check it comes from, to be written on this one: None unless that discount stands there on the very dish
     this operation's line came from, and has not been brought over already."""
-    came = data.get("from")
-    line = state.lines.get(data.get("line_id")) if isinstance(data.get("line_id"), str) else None
+    came, line_id = data.get("from"), data.get("line_id")
+    line = state.lines.get(line_id) if isinstance(line_id, str) else None
     if not isinstance(came, dict) or line is None or not line.active or line.moved_from is None:
         return None
     order_id, discount_id = came.get("order_id"), came.get("discount_id")

@@ -901,15 +901,16 @@ class Lookups:
         day's askings. None when the service reads the address as no place. Raises LookupFailed, also
         where there is no such service."""
         with self._lock:
-            service = next(
+            # `Maps` asks no service for this: the one that can be asked it is taken with its way of answering
+            service, where = next(
                 (
-                    one
+                    (one, locate)
                     for one in self._services
-                    if may_keep(one.maps.name) and callable(getattr(one.maps, "locate", None))
+                    if may_keep(one.maps.name) and callable(locate := getattr(one.maps, "locate", None))
                 ),
-                None,
+                (None, None),
             )
-            if service is None:
+            if service is None or where is None:
                 raise LookupFailed("unreachable")
             self._today(self._clock())
             if service.asked >= service.daily:
@@ -919,7 +920,7 @@ class Lookups:
             day = self._day
         self._write_down("trip", service, day)
         try:
-            found = self._asks.within(self._wait, lambda: service.maps.locate(address))
+            found = self._asks.within(self._wait, lambda: where(address))
             with self._lock:
                 service.failing = None
             return found

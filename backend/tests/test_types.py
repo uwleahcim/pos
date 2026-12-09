@@ -6,7 +6,8 @@ does from `backend/` (`[tool.mypy]` in pyproject.toml), and each part of the hub
 it was last counted:
 
 - a part that is not named in `KNOWN` has no error, and stays so: the order log and its amounts (`pos.sync`,
-  `pos.money`) were made clean first, and most of the modules at the root never had one;
+  `pos.money`) were made clean first, most of the modules at the root never had one, and the routes
+  (`pos.api`) and fourteen smaller parts were mended next;
 - a part that is named may have as many as its number and no more, so a new error anywhere fails here;
 - and its number may only fall: where a part has fewer than is written down, the test fails until the
   number is lowered, so that what was mended cannot come back unseen.
@@ -28,25 +29,11 @@ BACKEND = Path(__file__).resolve().parents[1]
 KNOWN = {
     "menu": 81,
     "orders": 67,
-    "printing": 57,
-    "api": 15,
-    "shipday": 13,
-    "identity": 5,
-    "check_guests.py": 3,
-    "phones": 3,
-    "customers_before.py": 2,
-    "db.py": 2,
-    "floor": 2,
-    "push": 2,
-    "addresses.py": 1,
-    "guest_display.py": 1,
-    "keys.py": 1,
-    "maps.py": 1,
-    "notes.py": 1,
-    "online": 1,
+    "printing": 55,
 }
-"""How many errors each part of `src/pos` had when it was last counted (2026-12-09: 258 in all). A number
-here only ever goes down, and a part that reaches none is taken out: it is then held to none."""
+"""How many errors each part of `src/pos` had when it was last counted (2026-12-09: 203 in all, after the
+fifteen small parts were mended; 258 before). A number here only ever goes down, and a part that reaches
+none is taken out: it is then held to none."""
 
 AN_ERROR = re.compile(r"^src/pos/(?P<part>[^/:]+)[^:]*:\d+(?::\d+)?: error: ")
 

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -84,9 +84,9 @@ class CheckGuests:
         first time each number sat down."""
         with self._lock:
             was = self._guests.get((guest.source, guest.source_id))
-            same = was is not None and was.order_id == guest.order_id
+            same = was if was is not None and was.order_id == guest.order_id else None  # it sat on this check
             self._guests[(guest.source, guest.source_id)] = replace(
-                guest, pays=was.pays if same else False, pays_by=was.pays_by if same else ""
+                guest, pays=False if same is None else same.pays, pays_by="" if same is None else same.pays_by
             )
             before = guest.at_ms - KEEP_DAYS * _DAY_MS
             old = [key for key, kept in self._guests.items() if kept.at_ms < before]
@@ -188,7 +188,7 @@ class PgCheckGuests(CheckGuests):
     def close(self) -> None:
         self._pool.close()
 
-    def _write(self, sql: str, args: Sequence[Any]) -> list[tuple[Any, ...]]:
+    def _write(self, sql: str, args: Sequence[Any] | Mapping[str, Any]) -> list[tuple[Any, ...]]:
         """One write, and the rows it hands back (`RETURNING`). On a hub that took over from one that ran
         before the guests were kept, or before who pays was, the database is brought up to date first. Where
         it cannot be (this hub is still the standby), that is the answer: a screen tries the other hub."""

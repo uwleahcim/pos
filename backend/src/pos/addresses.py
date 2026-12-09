@@ -1336,12 +1336,12 @@ class Suggester:
             if left < 0.25:  # no time is left that anybody typing would wait
                 break
             near = self._stands(listing, origin)
+
+            def suggested(service: Lists, near: tuple[float, float] | None = near) -> list[Suggestion]:
+                return service.suggest(typed, near, reach)  # this service's place, whenever it is asked
+
             try:
-                found = self._ask(
-                    listing,
-                    lambda service, near=near: service.suggest(typed, near, reach),
-                    wait=min(self._wait, left),
-                )
+                found = self._ask(listing, suggested, wait=min(self._wait, left))
             except LookupFailed as err:
                 if err.reason == "not_found":
                     raise  # it answered: there is no such address, and nobody else is asked

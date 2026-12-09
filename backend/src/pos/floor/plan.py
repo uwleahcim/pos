@@ -347,7 +347,7 @@ def check_timer(state: OrderState, courses: Sequence[str] = ()) -> dict[str, Any
     late = [line for line in waiting if not state.fired or state.course_gone(line.course)]
     if late:
         return timer("unsent", added(late))
-    rank = {course: at for at, course in enumerate(courses)}
+    rank: dict[str | None, int] = {course: at for at, course in enumerate(courses)}  # a dish may name no course
     up_next = min((line.course for line in waiting), key=lambda course: rank.get(course, len(rank)))
     before = [(rank[c], stamp) for c, stamp in state.fired.items() if c in rank and rank[c] < rank.get(up_next, -1)]
     went = max(before)[1] if before else max(state.fired.values())

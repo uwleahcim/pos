@@ -13,7 +13,8 @@ was counted. Nobody has to mend 258 errors before the check is worth having.
 
 - **A part that is not in its list has no error, and stays so.** The order log and its amounts (`pos.sync`,
   `pos.money`) were made clean first, since everything else is built on them. Most of the modules at the
-  root of `pos/` never had an error and are held the same way.
+  root of `pos/` never had an error and are held the same way, and so are the routes (`pos.api`) and the
+  fourteen smaller parts that were mended next.
 - **A part that is in the list may have as many errors as its number and no more.** A new error anywhere
   fails the test, which prints the part's errors as mypy words them.
 - **A number may only fall.** Where a part has fewer errors than is written down, the test fails until the
@@ -22,20 +23,21 @@ was counted. Nobody has to mend 258 errors before the check is worth having.
 
 A part is a folder of `src/pos`, or a module at its root.
 
-| Part | Errors on 2026-12-09 |
-|---|---|
-| `menu` | 81 |
-| `orders` | 67 |
-| `printing` | 57 |
-| `api` | 15 |
-| `shipday` | 13 |
-| `identity` | 5 |
-| `check_guests.py`, `phones` | 3 each |
-| `customers_before.py`, `db.py`, `floor`, `push` | 2 each |
-| `addresses.py`, `guest_display.py`, `keys.py`, `maps.py`, `notes.py`, `online` | 1 each |
-| everything else, `sync` and `money.py` among it | none |
+| Part | Errors when the check began | Now |
+|---|---|---|
+| `menu` | 81 | 81 |
+| `orders` | 67 | 67 |
+| `printing` | 57 | 55 |
+| `api` | 15 | none |
+| `shipday` | 13 | none |
+| `identity` | 5 | none |
+| `check_guests.py`, `phones` | 3 each | none |
+| `customers_before.py`, `db.py`, `floor`, `push` | 2 each | none |
+| `addresses.py`, `guest_display.py`, `keys.py`, `maps.py`, `notes.py`, `online` | 1 each | none |
+| everything else, `sync` and `money.py` among it | none | none |
 
-258 in all. The list in the test is the one that counts; this table is that day's.
+258 when the check began, and 203 now, all of them in three parts. The list in the test is the one that
+counts; this table is 2026-12-09's.
 
 ## Running it
 
@@ -66,7 +68,33 @@ that `pos.sync` had were all of two kinds, and neither was a fault in what the c
 - **A list built to take its first item.** `(_checks(...) or [None])[0]` reads as a list of numbers or a
   list of nothing. It asks whether there are any, and takes the first.
 
-What is left in the other parts is mostly of four kinds: a value that may be nothing used as though it
+The fifteen small parts were mended next, 53 errors and two of the printing's that came from the same
+line as one of the routes'. One of them was a place where nothing was asked that should have been:
+`GET /orders/{id}` called the print service's names of the stations without asking whether it had any, as
+the kitchen's screens and the prep list do ask. Every hub `create_app` makes gives it them, so no screen
+was ever answered wrongly, and it asks now. The rest were words the code owed:
+
+- **A value asked for twice.** `raw.get("customer") if isinstance(raw.get("customer"), Mapping) else {}`
+  asks twice, and a checker follows a name, not a question. It is asked once and kept (`_part` in
+  `pos.shipday.read`).
+- **A yes or no that stands for a thing being there.** `same = was is not None and ...`, and then
+  `was.pays if same`. The thing itself is kept where it counts, and nothing where it does not.
+- **One name for two things** in a function: a station's code in one loop and a station or nothing in the
+  next, a tip that starts as nothing and becomes a map. The second has a name of its own, or the name says
+  once what it may hold.
+- **A list of what something must be able to do that said less than was asked of it.** The face engine is
+  asked for faces above a `threshold` and its `Protocol` named no such word. A running tunnel's `lines`
+  were declared as a field anybody may set to any sequence, where they are only ever read: they are a
+  property now, and the `deque` the real one keeps them in fits.
+- **Words where only two can stand.** A push is `voip` or `alert` and goes to `production` or `sandbox`; the
+  relay and the devices say so now, as the sender already did.
+- **A method called `list`.** Inside `PrintLog`, `list[...]` in an annotation after that method means the
+  method. The type has a name outside the class (`Found`).
+
+One error is passed over and says so where it stands: `AddLineSent` is `AddLine` with the dish's name left
+to the hub, and a checker lets no type ask for less than the one it is made from.
+
+What is left in the three large parts is mostly of four kinds: a value that may be nothing used as though it
 never were (`union-attr`, `arg-type`), one name for two kinds of thing (`assignment`), a field read off
 something declared as less than it is (`attr-defined`), and arithmetic on what may be nothing
 (`operator`). Some of those are only words the code owes mypy. Some are a `None` nobody thought of, and

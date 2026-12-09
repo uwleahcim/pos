@@ -285,9 +285,9 @@ def add_printing(app: FastAPI) -> None:
         takeout = hub.settings.get("printers")["takeout_station"]
         dishes: dict[str, int] = {}
         for item in defs.items.values():
-            station = defs.inherited(item, "station") if item.active else None
-            if station:
-                dishes[station] = dishes.get(station, 0) + 1
+            prints_at = defs.inherited(item, "station") if item.active else None
+            if prints_at:
+                dishes[prints_at] = dishes.get(prints_at, 0) + 1
         routed: dict[str, int] = {}
         for option in defs.options.values():
             if option.routes_to and option.active:

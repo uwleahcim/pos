@@ -308,11 +308,13 @@ class SetFieldSent(SetField, Asked, _FieldsSent):  # type: ignore[misc]
     """`set_field` as a screen sends it: the approval is for marking the check exempt."""
 
 
-class AddLineSent(AddLine):  # type: ignore[misc]
+class AddLineSent(AddLine):
     """`add_line` as a screen sends it: it may leave the dish's name to the hub, which writes it from the
     menu, or from the dish this one comes from or takes the place of."""
 
-    item: NotRequired[str]
+    # A checker lets no type ask for less than the one it is made from does, and that is what this one is
+    # for. The door reads it as written here (`tests/contract/test_operations.py` holds what it requires).
+    item: NotRequired[str]  # type: ignore[misc]
 
 
 class ReopenSent(Reopen, Asked):

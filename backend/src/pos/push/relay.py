@@ -25,7 +25,7 @@ from typing import Any
 from ..phones.ami import AMIClient, AMIError, Message
 from ..phones.deskphones import CallTracker, extension_of
 from ..sync.pgstore import ReadOnlyError
-from .apns import ApnsSender, SendResult
+from .apns import ApnsSender, Kind, SendResult
 from .devices import PushDevice, PushDevices
 
 log = logging.getLogger("pos.push")
@@ -302,7 +302,7 @@ class PushRelay:
         results = await self._send_all(
             targets,
             payload,
-            kind=kind,
+            kind="voip" if kind == "voip" else "alert",  # as the payload above was chosen
             expiration=int(self._clock()) + 60,
             collapse_id="test",
             what=f"test to {device}",
@@ -324,7 +324,7 @@ class PushRelay:
         targets: list[PushDevice],
         payload: dict[str, Any],
         *,
-        kind: str,
+        kind: Kind,
         expiration: int,
         collapse_id: str | None = None,
         what: str,
@@ -354,7 +354,7 @@ class PushRelay:
         sender: ApnsSender,
         target: PushDevice,
         payload: dict[str, Any],
-        kind: str,
+        kind: Kind,
         expiration: int,
         collapse_id: str | None,
         what: str,

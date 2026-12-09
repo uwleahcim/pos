@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import types
 import typing
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
 from datetime import datetime
 from decimal import Decimal
@@ -207,7 +207,7 @@ def _with_ids(kind: str, data: Mapping[str, Any]) -> dict[str, Any]:
     return data
 
 
-def apply(defs: Definitions, changes: list[Mapping[str, Any]]) -> Definitions:
+def apply(defs: Definitions, changes: Sequence[Mapping[str, Any]]) -> Definitions:
     """A new `Definitions` with the changes made in order. `put` adds or replaces a definition by its key;
     `delete` removes one, and with `"cascade": true` an item takes its sizes, menu entries, modifier
     attachments, allergen overrides and recipes with it, and a modifier group its options and attachments.
