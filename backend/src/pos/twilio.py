@@ -62,6 +62,7 @@ from typing import Any, Protocol
 import httpx
 
 from .messaging import Message
+from .sync.oplog import e164
 from .texts import PICTURE_MAX, Picture, number_of
 
 log = logging.getLogger("pos.messaging")
@@ -158,21 +159,6 @@ def _why(code: int | None) -> tuple[int | None, str]:
     if code is not None and code < 1000:
         return None, f"Twilio answered with a fault of its own ({code})"
     return code, said_of(code)
-
-
-def e164(phone: str) -> str | None:
-    """A phone number as an order carries it, the way Twilio wants it (+17815550142); None for what is no
-    number. Ten digits are a number of this country's (the United States and Canada, +1), eleven that begin
-    with 1 are the same with the 1 dialled, and one written with a + is taken as it is."""
-    text = str(phone or "").strip()
-    digits = re.sub(r"\D", "", text)
-    if text.startswith("+"):
-        return f"+{digits}" if 8 <= len(digits) <= 15 else None
-    if len(digits) == 10 and digits[0] not in "01":
-        return f"+1{digits}"
-    if len(digits) == 11 and digits[0] == "1" and digits[1] not in "01":
-        return f"+{digits}"
-    return None
 
 
 @dataclass(frozen=True)

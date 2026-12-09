@@ -44,7 +44,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from ..printing.reading import lead_delay
 from ..sync.hlc import HLC
 from ..sync.oplog import Op, OrderState, is_delivery
 from .follow import BY, DEVICE
@@ -63,15 +62,17 @@ def waits(state: OrderState) -> bool:
     return str(state.fields.get("stage") or "new") == "ready"
 
 
-def marks(state: OrderState, now_ms: int) -> bool:
+def marks(state: OrderState, *, ticket_waits: bool) -> bool:
     """Whether a tap on Ready for pickup marks this check Ready as well: an open delivery standing at
     cooking, for which the POS's own Ready button is offered. The kitchen has some of it, and it is not an
-    order sent ahead whose ticket still waits for its time (the kitchen has seen nothing of that one)."""
+    order sent ahead whose ticket still waits for its time (the kitchen has seen nothing of that one).
+    Whether its ticket waits is the printing's to say (`pos.printing.reading.lead_delay`), so whoever asks
+    hands it in as `ticket_waits`: nothing here knows of a printer (docs/module-map.md)."""
     if state.first is None or state.status != "open" or not is_delivery(state.fields):
         return False
     if str(state.fields.get("stage") or "new") != "new" or not state.fired:
         return False
-    return lead_delay(state, now_ms) <= 0
+    return not ticket_waits
 
 
 def told(fields: Mapping[str, Any]) -> tuple[int, int] | None:

@@ -15,7 +15,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.identity` | every part but the order log and the hub's keys (`keys`) | its own imports |
 | `pos.phones` | every part but the order log | through other modules too |
 | `pos.push` | every part but the order log and the phones | through other modules too |
-| `pos.shipday` | every part but the order log and a map service (`maps`); two imports are let through by name | through other modules too |
+| `pos.shipday` | every part but the order log and a map service (`maps`) | through other modules too |
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
 | `pos.printing.reading` (an order read into what its tickets say) | what prints it: `printing.service`, `printing.jobs`, `printing.log`, `printing.held`, `printing.printers` | through other modules too |
@@ -121,11 +121,19 @@ Two imports stood in the way, and both are gone:
   internet for the sake of one function about files. It is a module of its own now, with what everything
   stands on, and the tunnel, the way in and the photos all take it from there.
 
-Two more are let through by name, in Shipday's rule, and are still to be had from a part both may know of:
-`shipday.ready` asks the printing how long an order made for a time waits (`printing.reading.lead_delay`),
-and `shipday.send` asks Twilio's module how a phone number is written for a service (`twilio.e164`). Moving
-either is a change to the printing or to texting, and neither was made with the rule. Anything else Shipday's
-work takes from the printing or from texting breaks the rule.
+Two more were let through by name in Shipday's rule when it was written, and went the same day, each by one
+of the two ways this page gives for an import that breaks a rule:
+
+- **How a phone number is written for a service is with the order log.** `shipday.send` took `e164` from
+  Twilio's module, which wants a number the same way. It is `pos.sync.oplog.e164` now, beside the log's other
+  reading of a number (`phone_digits`), and Twilio's module takes it from there and hands it on as before.
+- **Whether an order's ticket still waits is handed in.** `shipday.ready.marks` asked the printing how long
+  an order made for a time waits (`printing.reading.lead_delay`), so as not to mark a check Ready whose
+  kitchen has seen nothing of it. When a ticket prints is the printing's to say, so the route that asks
+  `marks` hands it in (`ticket_waits`, `pos/api/shipday.py`).
+
+So Shipday's rule has no exception, and is counted through other modules too like the rest: nothing its work
+imports reaches a printer or a text.
 
 `test_module_map.py` holds the six to more than their contracts: each names every part of the hub but the
 ones it is built on, so a new part is placed for each of them, and every package has a rule of what it may
@@ -213,8 +221,8 @@ Nothing is on the list of rules not held yet. The four that stood here were sett
 with its paragraph above: orders and delivery, online orders and orders, guests and orders, and a rule for
 each package.
 
-Four imports are let through by name, and each is said where its rule is: `identity.screenctl` makes its own
-stores of settings, `reservations` takes down a party as `waitlist` does, and the two of Shipday's work.
+Two imports are let through by name, and each is said where its rule is: `identity.screenctl` makes its own
+stores of settings, and `reservations` takes down a party as `waitlist` does.
 
 When a test fails: move what both parts need to a part both may know of, or hand it in where the hub is put
 together (`pos/api/app.py`). A contract changes only when the map is meant to change, in the same pull
