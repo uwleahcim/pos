@@ -59,7 +59,7 @@ from typing import Any
 
 from ..maps import may_keep, miles_text
 from ..money import money as read_money
-from ..sync.oplog import ORDER_FIELDS, Op, is_delivery
+from ..sync.oplog import FEE_ONLINE, ORDER_FIELDS, Op, is_delivery
 
 FIELD = "delivery_fee"
 CHARGE_ID = "fee:delivery"
@@ -69,8 +69,9 @@ CHARGE_NAME = "Delivery fee"
 TAX_CLASS = "delivery_fee"
 """What a taxed fee is taxed as: by the profile's own rule for it, else by its default rule."""
 MEASURES = ("miles", "minutes")
-ONLINE = "online"
-"""What a fee goes by when the customer was charged it on the restaurant's website: no band, the amount alone."""
+ONLINE = FEE_ONLINE
+"""What a fee goes by when the customer was charged it on the restaurant's website: no band, the amount alone.
+The order log names the word (`pos.sync.oplog`), for whoever writes such an order."""
 CUSTOM = "custom"
 """What a fee goes by when whoever took the order typed it, for a delivery further than the last band reaches:
 no band, the amount alone. It is also what a screen says the amount under, and the setting's switch for it."""

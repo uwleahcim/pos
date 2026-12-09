@@ -101,6 +101,12 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Online orders reach orders only through the log"
+type = "forbidden"
+source_modules = ["pos.online"]
+forbidden_modules = ["pos.orders"]
+
+[[tool.importlinter.contracts]]
 name = "Printing knows of no call, online order or person"
 type = "forbidden"
 allow_indirect_imports = true  # by its own imports; identity reaches pos.keys, which knows every service
