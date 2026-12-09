@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/moves.dart';
 import 'package:pos_app/points.dart';
+import 'package:pos_app/pricing.dart';
 import 'package:pos_app/screens/discount_sheet.dart';
 import 'package:pos_app/screens/dish_finder.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
@@ -858,8 +859,29 @@ void main() {
     });
   });
 
-  test('the sheet that offers points is the one the check opens', () {
-    // a guard for the name the tests above lean on
-    expect(DiscountSheet.pointsOp, 'spend_points');
+  testWidgets('the sheet the check opens hands points back as points, with whether a PIN is asked', (tester) async {
+    // what the tests above lean on: the chip says points were chosen, in a type the screen cannot misread
+    for (final pin in [true, false]) {
+      Adjustment? popped;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => popped = await showDialog<Adjustment>(
+                context: context,
+                builder: (_) =>
+                    DiscountSheet(rules: const PricingRules(), lines: const [], points: true, pointsPin: pin),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('spend-points-chip'));
+      await tester.pumpAndSettle();
+      expect(popped, isA<PointsChosen>().having((c) => c.needsManager, 'needs a manager', pin));
+    }
   });
 }

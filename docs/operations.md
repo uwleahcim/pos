@@ -505,10 +505,17 @@ sent to the declarations.
   `kitchen_screen.dart` for a line changed, a check moved, a check parted and a dish made.
   `test/order_ops_test.dart` holds each one `order_ops.dart` makes to the declarations, key for key, and
   `test/screens_build_no_operation_test.dart` reads `lib/screens/` for the name of a kind spelled beside a
-  map. Three things are still handed to one of those functions as a map, by the screen that knows them:
-  the fields of an order that changed (its details, its stage, its driver), what a choice of a discount
-  says of itself (the discount sheet, the comp menu), and the word a void carries (the reason picked, who,
-  the approval). The pretend hub below reads those as it reads everything.
+  map.
+- **What a screen knows of an operation, it says in a type.** The word a void carries (the reason picked,
+  who, the approval) is a `VoidWord` (`lib/voids.dart`), and what a chosen discount says of itself (its
+  reason, its kind, how much, the dish, a note) is a `DiscountSaid` (`lib/pricing.dart`). What the
+  discount sheet and the comp menu hand back is one of five things, each a type of its own (`Adjustment`:
+  a discount chosen, a charge chosen, a discount taken off, tax exempt, points), and the order screen says
+  what it does with each: a sixth it says nothing of is an error to the analyzer. Each type says in one
+  place which keys it puts on the operation (`toOp`). The same test reads `lib/screens/` for a map that opens with a
+  reason, and names the two things a builder is still handed as a map: the fields of an order that
+  changed (its details, its stage, its driver; about forty of them, each form's own) and what the menu
+  was asked for a dish. The pretend hub below reads those as it reads everything.
 - **`apps/pos_app/test/operations.json`** is the declarations as the hub's tests write them out: for each
   kind the name of its type, and every type it is made of. The hub's tests write it
   (`POS_ROUTES_WRITE=1 pytest tests/contract`) and fail when it is out of date. So a declared kind that

@@ -12,6 +12,7 @@ library;
 
 import 'api.dart';
 import 'check_order.dart';
+import 'voids.dart' show VoidWord;
 
 typedef Op = (String, Map<String, dynamic>);
 
@@ -29,10 +30,10 @@ class LineChange {
   bool get isEmpty => ops.isEmpty;
 
   /// The same change with [word] on its void: the reason picked, who is voiding and the manager's approval.
-  LineChange voiding(Map<String, dynamic> word) => LineChange(
+  LineChange voiding(VoidWord word) => LineChange(
     [
       for (final (kind, data) in ops)
-        if (kind == 'void_line') (kind, {...data, ...word}) else (kind, data),
+        if (kind == 'void_line') (kind, {...data, ...word.toOp()}) else (kind, data),
     ],
     newLineId: newLineId,
     voidsFired: voidsFired,

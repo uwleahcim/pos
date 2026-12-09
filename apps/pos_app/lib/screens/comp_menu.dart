@@ -149,12 +149,7 @@ Future<Adjustment?> showCompMenu(
   );
   if (picked == null) return null;
   if (picked is CheckDiscount) {
-    return Adjustment(
-      op: 'remove_discount',
-      data: {'discount_id': picked.discountId},
-      needsManager: false,
-      label: 'Taking off ${picked.name}',
-    );
+    return DiscountTakenOff(picked.discountId, label: 'Taking off ${picked.name}');
   }
   final choice = picked as CompChoice;
   final rule = choice.rule;
@@ -171,9 +166,8 @@ Future<Adjustment?> showCompMenu(
   return _adjustment(rule, lineId, howMuch.$1, howMuch.$2);
 }
 
-Adjustment _adjustment(DiscountRule rule, String lineId, String kind, String? value) => Adjustment(
-  op: 'discount',
-  data: {'reason': rule.code, 'kind': kind, if (kind != 'comp') 'value': value, 'line_id': lineId},
+Adjustment _adjustment(DiscountRule rule, String lineId, String kind, String? value) => DiscountChosen(
+  DiscountSaid(reason: rule.code, kind: kind, value: value, lineId: lineId),
   needsManager: rule.needsManager,
   label: rule.name,
 );

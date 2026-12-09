@@ -11,7 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/allergies.dart';
 import 'package:pos_app/bag.dart';
 import 'package:pos_app/order_ops.dart';
+import 'package:pos_app/pricing.dart';
 import 'package:pos_app/takeout.dart';
+import 'package:pos_app/voids.dart';
 
 import 'operations.dart';
 
@@ -185,13 +187,16 @@ void main() {
 
     test('a dish whose choices changed comes off as changed, with the word its void carries', () {
       makes(voidChangedOp('L1'), 'void_line', {'line_id': 'L1', 'reason': 'changed'});
-      makes(voidChangedOp('L1', {'reason_name': 'Guest changed mind', 'by': 'Amy', 'approval': 'tok'}), 'void_line', {
+      // (the reason the operator picked is the void's reason: it is asked for a dish the kitchen has)
+      const word = VoidWord(reason: 'guest-changed-mind', by: 'Amy', byId: 's1', approval: 'tok');
+      makes(voidChangedOp('L1', word), 'void_line', {
         'line_id': 'L1',
-        'reason': 'changed',
-        'reason_name': 'Guest changed mind',
+        'reason': 'guest-changed-mind',
         'by': 'Amy',
+        'by_id': 's1',
         'approval': 'tok',
       });
+      makes(voidChangedOp('L1', const VoidWord.none()), 'void_line', {'line_id': 'L1', 'reason': 'changed'});
     });
 
     test('dishes that went out are the word of the pass, and taking it back says so', () {
@@ -257,10 +262,9 @@ void main() {
 
     test('a discount and a charge from the sheet carry their own id, who put them on and the approval', () {
       makes(
-        adjustmentOp(
-          'discount',
+        discountOp(
+          const DiscountSaid(reason: 'staff', kind: 'percent', value: '10', lineId: 'L1'),
           id: 'd1',
-          data: {'reason': 'staff', 'kind': 'percent', 'value': '10', 'line_id': 'L1'},
           appliedBy: 'Amy',
           approval: 'tok',
         ),
@@ -275,15 +279,30 @@ void main() {
           'approval': 'tok',
         },
       );
-      makes(adjustmentOp('charge', id: 'c1', data: {'code': 'corkage'}, appliedBy: 'Amy'), 'charge', {
+      makes(chargeOp('corkage', id: 'c1', appliedBy: 'Amy'), 'charge', {
         'charge_id': 'c1',
         'code': 'corkage',
         'applied_by': 'Amy',
       });
     });
 
-    test('nothing but a discount or a charge is put on that way', () {
-      expect(() => adjustmentOp('remove_discount', id: 'd1', data: const {}), throwsAssertionError);
+    test('a discount says no more than was chosen: a comp no value, the whole check no dish', () {
+      makes(
+        discountOp(
+          const DiscountSaid(reason: 'comp', kind: 'comp', value: '100', lineId: 'L1'),
+          id: 'd1',
+        ),
+        'discount',
+        {'discount_id': 'd1', 'reason': 'comp', 'kind': 'comp', 'line_id': 'L1'},
+      );
+      makes(
+        discountOp(
+          const DiscountSaid(reason: 'staff', kind: 'amount', value: '2.00', note: 'regular'),
+          id: 'd2',
+        ),
+        'discount',
+        {'discount_id': 'd2', 'reason': 'staff', 'kind': 'amount', 'value': '2.00', 'note': 'regular'},
+      );
     });
 
     test('points spent, and points traded for a dish', () {

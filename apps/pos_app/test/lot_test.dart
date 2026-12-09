@@ -131,12 +131,15 @@ void main() {
     expect(lotChoices(rules, const [comp], ['L2']), isEmpty);
 
     final chosen = LotComp(rule: some.first.rule, kind: 'comp', lineIds: some.first.lineIds);
-    expect(chosen.discounts, [
-      {'reason': 'comp', 'kind': 'comp', 'line_id': 'L1'},
-      {'reason': 'comp', 'kind': 'comp', 'line_id': 'L3'},
-    ]);
+    expect(
+      [for (final d in chosen.discounts) d.toOp()],
+      [
+        {'reason': 'comp', 'kind': 'comp', 'line_id': 'L1'},
+        {'reason': 'comp', 'kind': 'comp', 'line_id': 'L3'},
+      ],
+    );
     final half = LotComp(rule: some[1].rule, kind: 'percent', value: '50', lineIds: const ['L1']);
-    expect(half.discounts.single, {'reason': 'staff_meal', 'kind': 'percent', 'value': '50', 'line_id': 'L1'});
+    expect(half.discounts.single.toOp(), {'reason': 'staff_meal', 'kind': 'percent', 'value': '50', 'line_id': 'L1'});
     expect((dishes(1), dishes(3)), ('1 dish', '3 dishes'));
   });
 

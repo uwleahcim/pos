@@ -65,8 +65,8 @@ class LotComp {
   final List<String> lineIds;
 
   /// One `discount` for each dish, as the hub takes them.
-  List<Map<String, dynamic>> get discounts => [
-    for (final id in lineIds) {'reason': rule.code, 'kind': kind, if (kind != 'comp') 'value': value, 'line_id': id},
+  List<DiscountSaid> get discounts => [
+    for (final id in lineIds) DiscountSaid(reason: rule.code, kind: kind, value: value, lineId: id),
   ];
 }
 

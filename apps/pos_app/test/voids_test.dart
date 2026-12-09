@@ -93,7 +93,7 @@ void main() {
 
   test('the operator\'s word goes on the void and on nothing else of the change', () {
     const sent = Line(lineId: 'L1', item: 'Duck', qty: 2, status: 'active', fired: true, course: '2');
-    final fewer = qtyChange(sent, 1, newId: () => 'L9').voiding({'reason': 'kitchen-error', 'by': 'Amy'});
+    final fewer = qtyChange(sent, 1, newId: () => 'L9').voiding(const VoidWord(reason: 'kitchen-error', by: 'Amy'));
     expect(fewer.ops.map((o) => o.$1), ['void_line', 'add_line', 'fire']);
     expect(fewer.ops[0].$2, {'line_id': 'L1', 'reason': 'kitchen-error', 'by': 'Amy'});
     expect(fewer.ops[1].$2.containsKey('reason'), isFalse);

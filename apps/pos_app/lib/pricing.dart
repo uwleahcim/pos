@@ -147,13 +147,66 @@ class PricingRules {
   }
 }
 
-/// What the discount sheet hands back: the operation to send, its data without an id, and whether a
-/// manager has to put in a PIN first.
-class Adjustment {
-  const Adjustment({required this.op, required this.data, required this.needsManager, required this.label});
+/// What a discount chosen at a screen says of itself: the rule it is by ([reason], the rule's code), its
+/// [kind] (`comp`, `percent` or `amount`) and, for a kind that takes one, how much ([value]); the dish it is
+/// on, where it is on one ([lineId]); and a [note]. The id it goes by and who put it on are the screen's to
+/// add (`discountOp` of order_ops.dart).
+class DiscountSaid {
+  const DiscountSaid({required this.reason, required this.kind, this.value, this.lineId, this.note});
 
-  final String op; // discount | charge | remove_discount | tax_exempt (the screen asks for whom)
-  final Map<String, dynamic> data;
+  final String reason;
+  final String kind;
+  final String? value;
+  final String? lineId;
+  final String? note;
+
+  /// What it puts on a `discount`. A comp says no value; any other kind says the one it was given.
+  Map<String, dynamic> toOp() => {
+    'reason': reason,
+    'kind': kind,
+    if (kind != 'comp') 'value': value,
+    'line_id': ?lineId,
+    'note': ?note,
+  };
+}
+
+/// What the discount sheet and the comp menu hand back: what was chosen, for the screen to send or to ask
+/// more about, with whether a manager has to put in a PIN first ([needsManager]) and what it is called to the
+/// manager ([label]).
+sealed class Adjustment {
+  const Adjustment({required this.needsManager, required this.label});
+
   final bool needsManager;
   final String label;
+}
+
+/// A discount by one of the location's rules, on the check or on a dish.
+final class DiscountChosen extends Adjustment {
+  const DiscountChosen(this.said, {required super.needsManager, required super.label});
+
+  final DiscountSaid said;
+}
+
+/// A charge of the location's list, by its code.
+final class ChargeChosen extends Adjustment {
+  const ChargeChosen(this.code, {required super.label}) : super(needsManager: false);
+
+  final String code;
+}
+
+/// A discount that is on the check comes off.
+final class DiscountTakenOff extends Adjustment {
+  const DiscountTakenOff(this.discountId, {required super.label}) : super(needsManager: false);
+
+  final String discountId;
+}
+
+/// "Tax exempt": the screen asks who the check is for, and for the manager's PIN.
+final class TaxExemptChosen extends Adjustment {
+  const TaxExemptChosen() : super(needsManager: true, label: 'Tax exempt');
+}
+
+/// "Spend points": the screen asks how many of the guest's points.
+final class PointsChosen extends Adjustment {
+  const PointsChosen({required super.needsManager}) : super(label: 'Spending points');
 }
