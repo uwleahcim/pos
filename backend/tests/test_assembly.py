@@ -7,8 +7,7 @@ word for word, and `create_app` is left with the wiring. This holds it there:
 
 - no call the hub answers is defined in `pos.api.app`, so the next one goes to its part's module;
 - `create_app` stays simple, counted the way the audit counted it;
-- what `pos.api.app` defined while it held the routes can still be had from it, and is the very thing its
-  new module has;
+- what moved out of `pos.api.app` with the routes is asked of the module that holds it, and of no other;
 - every module of `pos.api` loads when it is the first one asked for, so none needs another to have been
   loaded before it (two modules that need each other load in one order and fail in the other).
 
@@ -37,20 +36,14 @@ MOST = 40
 """How much `create_app` may measure. It measures 35 with the routes gone: a branch for each thing the hub
 starts only where it serves, and for each kind of staff list it is handed."""
 
-DEFINED = """
-    ADJUSTMENTS BUSY COUNTED_OUT DEMO_PIN NOT_A_PRINTER NO_NAME PAYMENT_METHODS PHOTO_LETTERS QTY_WORDS WARNINGS
-    ApprovalIn AvailabilityIn BagChoiceIn BagIn BillIn ClaimIn CourseIn CoursingIn CustomerNoteIn DeliveryFeeIn
-    DeskPhoneLinkIn DeskPhonesIn DiscoverIn DistanceIn DriveLookupsIn Dues FeeBandIn FloorPlanIn FloorRoomIn
-    FloorTableIn FoodCostIn IdentifyIn KitchenNotesIn Live LiveDriveIn LookupServicesIn OpIn PhotoIn PinEntryIn
-    PowersIn PreferencesIn PriceIn PrintBillIn PrinterIn PrintersIn PushDeviceIn PushTestIn QuotesIn ReportIn
-    RushIn SeatsIn SignInIn StageTimesIn TableTimersIn TestPrintIn TextPreviewsIn TicketSkipIn TicketSkipsIn
-    TicketsIn TimeClockIn TurnIn VoidReasonIn VoidsIn
-    adjust_ops allowed_origins closing_its_stores create_app default_menu default_preferences default_store
-    few_enough job_out listed log number_orders op_out pay_ops polled price_lines sellable settle_ops
-""".split()
-"""Every name `pos/api/app.py` defined for others on main before it was taken apart (commit baec0f7): its
-models, its helpers, its words. Written down here and not read from the module, so that a name which is
-dropped there is missed here."""
+MOVED_OUT = (
+    ("pos.api.ops", "sellable"),
+    ("pos.api.printing", "job_out"),
+    ("pos.api.photos", "PhotoIn"),
+    ("pos.api.identity", "DEMO_PIN"),
+)
+"""The four names that were last asked of `pos/api/app.py` after they had moved out of it, and where each
+lives. All four askings were tests."""
 
 
 def measure(body: list[ast.stmt]) -> int:
@@ -151,19 +144,15 @@ def test_no_call_is_defined_where_the_hub_is_put_together():
     assert all(home.startswith("pos.api.") for home in homes), sorted(homes)
 
 
-def test_what_app_py_defined_can_still_be_had_from_it():
-    missing = [name for name in DEFINED if not hasattr(assembly, name)]
-    assert missing == [], f"pos.api.app no longer gives: {', '.join(missing)}"
-    for module, names in assembly.MOVED.items():
-        home = importlib.import_module(f"pos.api.{module}")
-        for name in names.split():
-            assert getattr(assembly, name) is getattr(home, name), f"{name} of pos.api.{module}"
-    moved = {name for names in assembly.MOVED.values() for name in names.split()}
-    assert moved <= set(DEFINED), sorted(moved - set(DEFINED))
-    from pos.api.app import DEMO_PIN, PhotoIn, job_out, sellable  # as the tests and a program ask for them
-
-    assert sellable is importlib.import_module("pos.api.ops").sellable
-    assert (job_out, PhotoIn, DEMO_PIN) != (None, None, None)
+def test_what_moved_out_of_app_py_is_asked_of_the_module_that_holds_it():
+    """`pos.api.app` passed on the 71 names that moved out of it with the routes (a table, `MOVED`, and a
+    module `__getattr__`) for as long as something asked it for one. Four still were, all by tests; they ask
+    the modules now and the table is gone, so a name has one place to be had from. `pos.api.app:app` is the
+    one thing still made on request (tests/test_one_pool.py)."""
+    for home, name in MOVED_OUT:
+        assert hasattr(importlib.import_module(home), name), f"{home}.{name}"
+        assert not hasattr(assembly, name), f"pos.api.app passes {name} on again: ask {home} for it"
+    assert not hasattr(assembly, "MOVED")
 
 
 LOADS_FIRST = """

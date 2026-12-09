@@ -21,15 +21,18 @@ if command -v apt-get >/dev/null 2>&1; then
   fi
 fi
 
-# 2. Python backend virtualenv (Python 3.12 + dev extras)
+# 2. Python backend virtualenv (Python 3.12), from the lock as CI installs it (.github/workflows/ci.yml): every
+#    package at the version the hub's image is built from, by its hash, and then the backend itself.
 (
   cd backend
   if command -v uv >/dev/null 2>&1; then
     uv venv --allow-existing --python 3.12 .venv
-    uv pip install --python .venv/bin/python -e '.[dev]'
+    uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
+    uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
   else
     [ -d .venv ] || python3 -m venv .venv
-    .venv/bin/pip install -q -e '.[dev]'
+    .venv/bin/pip install -q --require-hashes -r requirements-dev.lock
+    .venv/bin/pip install -q --no-deps --no-build-isolation -e .
   fi
 )
 

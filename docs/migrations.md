@@ -234,10 +234,11 @@ A store that needs a new table or column gets a new migration. Never a `CREATE T
 of its own: `backend/tests/migrations/test_registry.py` fails the build for one anywhere outside
 `pos/migrations/`.
 
-1. **A new file**, `backend/src/pos/migrations/m005_what_it_does.py`, with the next number. It says what it
-   does as `SQL = """..."""`, or as `def change(conn): ...` when SQL alone cannot (the function is handed
-   the connection inside the step's transaction and must not commit).
-2. **A new line** at the end of `MIGRATIONS`: `Migration(5, "what it does", m005_what_it_does.SQL)`. The
+1. **A new file**, `backend/src/pos/migrations/m009_what_it_does.py`, with the next number: the one after
+   the last line of `MIGRATIONS` (9 as this is written, after `m008_what_is_owed.py`). It says what it does
+   as `SQL = """..."""`, or as `def change(conn): ...` when SQL alone cannot (the function is handed the
+   connection inside the step's transaction and must not commit).
+2. **A new line** at the end of `MIGRATIONS`: `Migration(9, "what it does", m009_what_it_does.SQL)`. The
    name is the file's, with spaces.
 3. **Its line in `RELEASED`** (`test_registry.py`): run the tests once, and the failure prints it.
 4. **A test** of it in `backend/tests/migrations/` (to copy: `test_m002_what_an_option_costs.py` for a

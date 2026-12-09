@@ -29,7 +29,7 @@ day, it does not go onto the order, and a customer measured by it is asked about
 
 Google also knows the roads as they are right now ("Live traffic" in the guide). Where a manager turned
 that on, a delivery that is for now is promised its cooking and the drive as it is at this minute
-(`Lookups.drive_soon`): one more request to Google, of its dearer kind, at most `POS_MAPS_TRAFFIC_DAILY` a
+(`Lookups.drive_ahead`): one more request to Google, of its dearer kind, at most `POS_MAPS_TRAFFIC_DAILY` a
 day (150 unless set). That figure is used for the promise and kept nowhere, and it never touches the fee,
 which goes by the usual drive.
 
@@ -1021,16 +1021,6 @@ class Lookups:
             return told
 
         return wait
-
-    def drive_soon(self, origin: str, destination: str) -> Callable[[], int | None]:
-        """`drive_ahead` of every service that knows the roads, as they stand, and the minutes alone."""
-        wait = self.drive_ahead(origin, destination)
-
-        def minutes() -> int | None:
-            driven = wait()
-            return driven.minutes if driven is not None else None
-
-        return minutes
 
     def standing(self, purpose: str, setting: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
         """Every service there is for a purpose (`distance` or `traffic`), in the order the location asks

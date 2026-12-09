@@ -11,7 +11,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos import localtime
-from pos.api.app import create_app, sellable
+from pos.api.app import create_app
+from pos.api.ops import sellable
 from pos.customers import _why
 from pos.menu.gloriafood import load_restaurant_menu
 from pos.menu.service import MenuService, load_definitions
