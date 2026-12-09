@@ -347,10 +347,6 @@ forbidden_modules = [
   "pos.settings", "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls",
   "pos.twilio", "pos.waitlist", "pos.waste",
 ]
-ignore_imports = [
-  "pos.shipday.ready -> pos.printing.reading",
-  "pos.shipday.send -> pos.twilio",
-]
 
 [[tool.importlinter.contracts]]
 name = "Only the server starts the API: no part of the hub reaches into its routes"

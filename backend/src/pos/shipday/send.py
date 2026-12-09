@@ -43,8 +43,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OrderState, in_words, is_delivery, promised_ms
-from ..twilio import e164
+from ..sync.oplog import Op, OrderState, e164, in_words, is_delivery, promised_ms
 from .follow import BY, DEVICE
 from .follow import SENT_FIELD as FIELD
 

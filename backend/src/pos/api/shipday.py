@@ -140,6 +140,7 @@ from .. import localtime
 from ..identity.staff import Staff
 from ..keys import SHIPDAY, HubKeys
 from ..orders.check import check_for
+from ..printing.reading import lead_delay
 from ..settings import SettingStore
 from ..shipday.board import ShipdayBoard
 from ..shipday.client import Shipday
@@ -370,7 +371,7 @@ def write_told(
         return False, False
     if state.last is not None:
         clock.observe(state.last)  # after everything a screen wrote on it
-    ready = by is not None and marks(state, store.now_ms())
+    ready = by is not None and marks(state, ticket_waits=lead_delay(state, store.now_ms()) > 0)
     owes = (owed.TICKETS,) if ready else ()  # only a check this marks Ready changes anything on paper
     try:
         told = op_told(order_id, delivery, at_ms, by=by, stamp=clock.now, ready=ready)

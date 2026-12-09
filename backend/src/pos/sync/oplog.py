@@ -1108,6 +1108,22 @@ def phone_digits(raw: object) -> str:
     return digits
 
 
+def e164(phone: str) -> str | None:
+    """A phone number as an order carries it, the way a service outside wants it (+17815550142): Twilio for a
+    text (`pos.twilio`), Shipday for a delivery (`pos.shipday.send`). None for what is no number. Ten digits
+    are a number of this country's (the United States and Canada, +1), eleven that begin with 1 are the same
+    with the 1 dialled, and one written with a + is taken as it is."""
+    text = str(phone or "").strip()
+    digits = re.sub(r"\D", "", text)
+    if text.startswith("+"):
+        return f"+{digits}" if 8 <= len(digits) <= 15 else None
+    if len(digits) == 10 and digits[0] not in "01":
+        return f"+1{digits}"
+    if len(digits) == 11 and digits[0] == "1" and digits[1] not in "01":
+        return f"+{digits}"
+    return None
+
+
 def promised_ms(raw: Any) -> int | None:
     """The time an order is wanted for, as the index keeps it: wall-clock ms, None when the order has none
     or what it carries is no time at all (a screen can send anything: the index has to take it)."""
