@@ -31,7 +31,7 @@ from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import check_for
 from .day import ZERO, order_day
-from .sales import OrderMemo
+from .memo import OrderMemo
 
 
 class Rung(NamedTuple):

@@ -1135,23 +1135,20 @@ def _most(env: Mapping[str, str], name: str, unless_set: int) -> int:
         return unless_set
 
 
-def others_from_env(environ: Mapping[str, str] | None = None) -> list[Maps]:
-    """Mapbox and Azure Maps, each where the hub has its key (`pos.roads`): the keys the list of addresses
-    asks them with."""
-    from .roads import roads_from_env  # it reads this module
-
-    return roads_from_env(environ)
-
-
-def lookups_from_env(environ: Mapping[str, str] | None = None, *, asked: Counts | None = None) -> Lookups:
+def lookups_from_env(
+    environ: Mapping[str, str] | None = None, *, asked: Counts | None = None, others: Sequence[Maps] = ()
+) -> Lookups:
     """The hub's services as its own file names them. With Google's key alone, Google is the one service.
-    `asked` is where the day's askings are written down."""
+    `asked` is where the day's askings are written down. `others` are Mapbox and Azure Maps, each where the
+    hub has its key: whoever puts the hub together hands them in (`pos.roads.roads_from_env`), because
+    `pos.roads` is built on this module and this one knows nothing of it (docs/module-map.md). Their day's
+    most is read here all the same."""
     env = os.environ if environ is None else environ
     return Lookups(
         maps_from_env(env),
         asked=asked,
         fallback=fallback_from_env(env),
-        others=others_from_env(env),
+        others=list(others),
         daily=_most(env, "POS_MAPS_DAILY", DAILY_MOST),
         fallback_daily=_most(env, "POS_MAPS_GOOGLE_DAILY", FALLBACK_DAILY_MOST),
         traffic_daily=_most(env, "POS_MAPS_TRAFFIC_DAILY", TRAFFIC_DAILY_MOST),
@@ -1190,7 +1187,6 @@ __all__ = [
     "may_keep",
     "order_of",
     "origin_mark",
-    "others_from_env",
     "same_address",
     "miles_text",
     "trip_of",

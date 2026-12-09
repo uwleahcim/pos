@@ -55,7 +55,7 @@ class Cooked(NamedTuple):
 
 class Kitchen(NamedTuple):
     """One order's dishes for the kitchen's clock, with whose it is. It is read off the log alone, so it can
-    be remembered for as long as the log stays as it was (`pos.orders.sales.OrderMemo`)."""
+    be remembered for as long as the log stays as it was (`pos.orders.memo.OrderMemo`)."""
 
     order_id: str
     table: str

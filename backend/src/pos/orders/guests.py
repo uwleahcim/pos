@@ -105,8 +105,9 @@ from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
+from .memo import OrderMemo
 from .points import ONE, Points, Seen, back_visits_of, back_waiting, first_visit_of, rate_text, spent_on, tally
-from .sales import CENT, OrderMemo, _each, _same, sale_of
+from .sales import CENT, _each, _same, sale_of
 
 LOOK_BACK_DAYS = 365
 """How many days of service the list reads, today the last of them."""
