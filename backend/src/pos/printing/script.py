@@ -55,11 +55,13 @@ class ScriptBuilder(Builder):
         dots: int = 576,
         font: str | None = None,
         chars_per_line: int | None = None,
-        record_paper: bool = True,
+        inside: bool = False,
     ) -> None:
         self.dots = dots
         self.chars = chars_per_line or (48 if dots >= 576 else 32)
-        self.steps: Page = [{"k": "paper", "cols": self.chars}] if (record_paper and self.chars != 48) else []
+        self.inside = inside
+        # (a paper that is not 48 letters wide says so first; the inside of a row or a box is no paper)
+        self.steps: Page = [{"k": "paper", "cols": self.chars}] if (not inside and self.chars != 48) else []
 
     def __bytes__(self) -> bytes:
         return json.dumps(self.steps, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"

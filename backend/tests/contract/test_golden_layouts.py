@@ -24,9 +24,6 @@ What they leave out, because the two sides differ there on purpose or cannot be 
   barcode says, its kind, its size and its side.
 - A logo with no picture to draw. The hub prints nothing; the app says so in a line of the sample, so that
   whoever added the logo sees where it will stand.
-- A delivery banner, a "Packed by" or a "Checked by" inside a row or a box. The hub's renderer means to draw
-  them differently there (`getattr(b, "record_paper", True)` in `render.py`), no builder says whether it is
-  one of those, and so the hub draws them as anywhere else. The app draws what was meant.
 - A profile nobody changed. The hub prints it by the renderer that was there before the layouts, byte for
   byte as before; the app lays its elements out like any other profile's. What the two say is held to be the
   same, word for word, by the app's test; how they say it is not.
@@ -311,6 +308,30 @@ def restyled(doc_type: str) -> list[dict[str, Any]]:
     return out
 
 
+SET_APART = {"bill": ("delivery_banner",), "pack": ("packed_by", "checked_by")}
+"""The fields that set themselves off from what is above them when they stand by themselves: a rule over the
+delivery banner, a line fed before "Packed by" and "Checked by". Inside a row or a box they do not, and the
+line to sign on is as long as the cell or the box leaves room for."""
+
+
+def set_apart(doc_type: str, *, boxed: bool) -> list[dict[str, Any]]:
+    """A layout of the fields of `SET_APART` and nothing else of the paper's own: side by side in a row, or
+    together in a box, under a line of words."""
+    fields = [f for f in all_on(standard_field_elements(doc_type)) if f["field"] in SET_APART[doc_type]]
+    assert [f["field"] for f in fields] == list(SET_APART[doc_type])
+    above = text("a-above", "Above")
+    if boxed:  # (a box with all the rim, margin and padding there is: 294 dots are left inside it of 576)
+        box = {"id": "a-box", "kind": "box", "enabled": True, "style": "double", "margin": 96, "padding": 36,
+               "invert": True, "collapse_empty": True, "elements": fields}  # fmt: skip
+        return [above, box]
+    cells = [{"id": f"a-row-{nth}", "flex": 6, "invert": False, "elements": [f]} for nth, f in enumerate(fields)]
+    if len(cells) == 1:
+        cells.append({"id": "a-row-beside", "flex": 6, "invert": False, "elements": [text("a-beside", "{total}")]})
+    row = {"id": "a-row", "kind": "grid_row", "enabled": True, "border": "none", "valign": "top", "gap": 16,
+           "padding": 6, "collapse_empty": True, "cells": cells}  # fmt: skip
+    return [above, row]
+
+
 def layouts() -> list[tuple[str, dict[str, Any], tuple[str | None, ...]]]:
     """Each layout the papers are laid out by: what it shows, the profile, and the kinds of order it is
     shown under (None: the kind the profile itself is for, which is what the editor opens with)."""
@@ -328,6 +349,13 @@ def layouts() -> list[tuple[str, dict[str, Any], tuple[str | None, ...]]]:
             (f"{paper} with every field in another size and on another side",
              {**base, "elements": restyled(doc_type)}, KINDS[doc_type]),
         ]  # fmt: skip
+        if doc_type in SET_APART:
+            kinds = ("delivery",) if doc_type == "bill" else KINDS[doc_type]
+            what = "its delivery banner" if doc_type == "bill" else "its lines to sign on"
+            out += [
+                (f"{paper} with {what} in a row", {**base, "elements": set_apart(doc_type, boxed=False)}, kinds),
+                (f"{paper} with {what} in a box", {**base, "elements": set_apart(doc_type, boxed=True)}, kinds),
+            ]
     out += [
         (f"{profile['name']}, as it comes, on the narrow roll", {**profile, "paper_width": "58mm"}, (None,))
         for profile in ready
@@ -472,6 +500,29 @@ def test_the_layouts_cover_what_they_are_for():
              for s in steps_of(p) if s["k"] == "barcode"]  # fmt: skip
     assert codes and all(set(code) == {"k", "sym", "data", "size", "align"} for code in codes)
     assert {code["sym"] for code in codes} == {"qr", "datamatrix", "pdf417"}
+
+    # a field that sets itself off stands by itself, in a row and in a box, and is drawn there as it means to
+    apart = {doc_type: [layout for layout in by_paper[doc_type] if layout["name"].endswith(("in a row", "in a box"))]
+             for doc_type in SET_APART}  # fmt: skip
+    assert {doc_type: len(shown) for doc_type, shown in apart.items()} == {"bill": 2, "pack": 2}
+    for layout in (*apart["bill"], *apart["pack"]):
+        (page,) = layout["papers"][0]["pages"]
+        assert [s["k"] for s in page] == ["line", "grid" if layout["name"].endswith("row") else "box", "feed", "cut"]
+        within = [s for s in steps_of([page[1]]) if s["k"] not in ("grid", "box")]
+        assert within and {s["k"] for s in within} == {"line"}, layout["name"]  # no rule over it, no line fed
+    for layout in apart["pack"]:
+        signed = [s["text"] for s in steps_of(layout["papers"][0]["pages"][0]) if "____" in s.get("text", "")]
+        assert [words.rstrip("_") for words in signed] == ["Packed by  ", "Checked by "]
+        # half the paper is 24 letters, and so is the inside of this box: the words and a line of twelve
+        assert [len(words) for words in signed] == [23, 23], "the line is as long as there is room for"
+    # by itself on the narrow roll the line to sign on fits the paper, and on the wide one it is thirty long
+    for layout in by_paper["pack"]:
+        if layout["name"].endswith(("in a row", "in a box")):
+            continue
+        cols = 32 if layout["profile"]["paper_width"] == "58mm" else 48
+        for paper in layout["papers"]:
+            signed = [s["text"] for s in steps_of(paper["pages"][0]) if s.get("text", "").startswith("Packed by")]
+            assert signed and all(len(words) == min(41, cols - 1) for words in signed), layout["name"]
 
     # the profiles nobody changed are printed by the renderer from before the layouts: no row in them
     plain = [s["k"] for layout in examples["unchanged"] for paper in layout["papers"] for p in paper["pages"]

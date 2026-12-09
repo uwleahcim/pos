@@ -1443,6 +1443,142 @@
    ]
   },
   {
+   "name": "A bill with its delivery banner in a row",
+   "profile": {
+    "id": "bill-default",
+    "name": "Guest bill",
+    "doc_type": "bill",
+    "enabled": true,
+    "is_default": true,
+    "paper_width": "80mm",
+    "match": {
+     "order_types": [],
+     "stations": [],
+     "ticket_kinds": [],
+     "bag_copy": null,
+     "payment_state": "any"
+    },
+    "elements": [
+     {"id": "a-above", "kind": "custom_text", "enabled": true, "text": "Above", "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "a-row", "kind": "grid_row", "enabled": true, "border": "none", "valign": "top", "gap": 16, "padding": 6, "collapse_empty": true, "cells": [{"id": "a-row-0", "flex": 6, "invert": false, "elements": [{"id": "field:delivery_banner", "kind": "field", "field": "delivery_banner", "enabled": true, "size": "large", "bold": true, "invert": false, "align": "left", "options": {"top_divider": true}}]}, {"id": "a-row-beside", "flex": 6, "invert": false, "elements": [{"id": "a-beside", "kind": "custom_text", "enabled": true, "text": "{total}", "size": "normal", "bold": false, "invert": false, "align": "left"}]}]},
+     {"id": "field:restaurant_name", "kind": "field", "field": "restaurant_name", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:restaurant_address", "kind": "field", "field": "restaurant_address", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_phone", "kind": "field", "field": "restaurant_phone", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center", "options": {"show_label": false}},
+     {"id": "field:restaurant_fax", "kind": "field", "field": "restaurant_fax", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center", "options": {"show_label": true}},
+     {"id": "field:restaurant_email", "kind": "field", "field": "restaurant_email", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_website", "kind": "field", "field": "restaurant_website", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_hours", "kind": "field", "field": "restaurant_hours", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:header_rule", "kind": "field", "field": "header_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:table_order", "kind": "field", "field": "table_order", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:guests_customer", "kind": "field", "field": "guests_customer", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:check_time", "kind": "field", "field": "check_time", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "right"},
+     {"id": "field:channel", "kind": "field", "field": "channel", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:server", "kind": "field", "field": "server", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:check_date", "kind": "field", "field": "check_date", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"},
+     {"id": "field:split_note", "kind": "field", "field": "split_note", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:delivery_address", "kind": "field", "field": "delivery_address", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_phone", "kind": "field", "field": "customer_phone", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left", "options": {"show_label": true, "all_orders": false}},
+     {"id": "field:delivery_note", "kind": "field", "field": "delivery_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:items_rule", "kind": "field", "field": "items_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:items", "kind": "field", "field": "items", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"show_modifiers": true, "show_discounts": true, "mod_size": "normal"}},
+     {"id": "field:totals_rule", "kind": "field", "field": "totals_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:subtotal", "kind": "field", "field": "subtotal", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:discounts", "kind": "field", "field": "discounts", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:service_charges", "kind": "field", "field": "service_charges", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:tax", "kind": "field", "field": "tax", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:total_rule", "kind": "field", "field": "total_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:total", "kind": "field", "field": "total", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:payments", "kind": "field", "field": "payments", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:amount_due", "kind": "field", "field": "amount_due", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:loyalty_points", "kind": "field", "field": "loyalty_points", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:footer", "kind": "field", "field": "footer", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:order_id_stamp", "kind": "field", "field": "order_id_stamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:print_timestamp", "kind": "field", "field": "print_timestamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"}
+    ]
+   },
+   "papers": [
+    {
+     "kind": "delivery",
+     "pages": [
+      [
+       {"k": "line", "text": "Above"},
+       {"k": "grid", "cells": [{"flex": 6, "steps": [{"k": "line", "text": "DELIVERY", "bold": true, "big": true}]}, {"flex": 6, "steps": [{"k": "line", "text": "40.22"}]}]},
+       {"k": "feed", "n": 2},
+       {"k": "cut"}
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A bill with its delivery banner in a box",
+   "profile": {
+    "id": "bill-default",
+    "name": "Guest bill",
+    "doc_type": "bill",
+    "enabled": true,
+    "is_default": true,
+    "paper_width": "80mm",
+    "match": {
+     "order_types": [],
+     "stations": [],
+     "ticket_kinds": [],
+     "bag_copy": null,
+     "payment_state": "any"
+    },
+    "elements": [
+     {"id": "a-above", "kind": "custom_text", "enabled": true, "text": "Above", "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "a-box", "kind": "box", "enabled": true, "style": "double", "margin": 96, "padding": 36, "invert": true, "collapse_empty": true, "elements": [{"id": "field:delivery_banner", "kind": "field", "field": "delivery_banner", "enabled": true, "size": "large", "bold": true, "invert": false, "align": "left", "options": {"top_divider": true}}]},
+     {"id": "field:restaurant_name", "kind": "field", "field": "restaurant_name", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:restaurant_address", "kind": "field", "field": "restaurant_address", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_phone", "kind": "field", "field": "restaurant_phone", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center", "options": {"show_label": false}},
+     {"id": "field:restaurant_fax", "kind": "field", "field": "restaurant_fax", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center", "options": {"show_label": true}},
+     {"id": "field:restaurant_email", "kind": "field", "field": "restaurant_email", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_website", "kind": "field", "field": "restaurant_website", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:restaurant_hours", "kind": "field", "field": "restaurant_hours", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:header_rule", "kind": "field", "field": "header_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:table_order", "kind": "field", "field": "table_order", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:guests_customer", "kind": "field", "field": "guests_customer", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:check_time", "kind": "field", "field": "check_time", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "right"},
+     {"id": "field:channel", "kind": "field", "field": "channel", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:server", "kind": "field", "field": "server", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:check_date", "kind": "field", "field": "check_date", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"},
+     {"id": "field:split_note", "kind": "field", "field": "split_note", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:delivery_address", "kind": "field", "field": "delivery_address", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_phone", "kind": "field", "field": "customer_phone", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left", "options": {"show_label": true, "all_orders": false}},
+     {"id": "field:delivery_note", "kind": "field", "field": "delivery_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:items_rule", "kind": "field", "field": "items_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:items", "kind": "field", "field": "items", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"show_modifiers": true, "show_discounts": true, "mod_size": "normal"}},
+     {"id": "field:totals_rule", "kind": "field", "field": "totals_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:subtotal", "kind": "field", "field": "subtotal", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:discounts", "kind": "field", "field": "discounts", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:service_charges", "kind": "field", "field": "service_charges", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:tax", "kind": "field", "field": "tax", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:total_rule", "kind": "field", "field": "total_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:total", "kind": "field", "field": "total", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:payments", "kind": "field", "field": "payments", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:amount_due", "kind": "field", "field": "amount_due", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:loyalty_points", "kind": "field", "field": "loyalty_points", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:footer", "kind": "field", "field": "footer", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "center"},
+     {"id": "field:order_id_stamp", "kind": "field", "field": "order_id_stamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:print_timestamp", "kind": "field", "field": "print_timestamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"}
+    ]
+   },
+   "papers": [
+    {
+     "kind": "delivery",
+     "pages": [
+      [
+       {"k": "line", "text": "Above"},
+       {"k": "box", "steps": [{"k": "line", "text": "DELIVERY", "bold": true, "big": true}], "style": "double", "margin": 96, "padding": 36, "invert": true},
+       {"k": "feed", "n": 2},
+       {"k": "cut"}
+      ]
+     ]
+    }
+   ]
+  },
+  {
    "name": "A pack sheet with every field on, one to a line, and one of everything that can be added to it",
    "profile": {
     "id": "pack-default",
@@ -1757,6 +1893,120 @@
        {"k": "line", "text": "Checked by ______________________________", "bold": true, "center": true, "invert": true, "size": "medium-tall"},
        {"k": "rule"},
        {"k": "grid", "cells": [{"flex": 5, "steps": [{"k": "line", "text": "ple-pack", "bold": true, "center": true, "invert": true}]}, {"flex": 7, "steps": [{"k": "line", "text": "2026-12-02 18:42:00", "bold": true, "invert": true, "size": "size3-tall-wide"}]}]},
+       {"k": "feed", "n": 2},
+       {"k": "cut"}
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A pack sheet with its lines to sign on in a row",
+   "profile": {
+    "id": "pack-default",
+    "name": "Pack sheet",
+    "doc_type": "pack",
+    "enabled": true,
+    "is_default": true,
+    "paper_width": "80mm",
+    "match": {
+     "order_types": [],
+     "stations": [],
+     "ticket_kinds": [],
+     "bag_copy": null,
+     "payment_state": "any"
+    },
+    "elements": [
+     {"id": "a-above", "kind": "custom_text", "enabled": true, "text": "Above", "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "a-row", "kind": "grid_row", "enabled": true, "border": "none", "valign": "top", "gap": 16, "padding": 6, "collapse_empty": true, "cells": [{"id": "a-row-0", "flex": 6, "invert": false, "elements": [{"id": "field:packed_by", "kind": "field", "field": "packed_by", "enabled": true, "size": "normal", "bold": false, "invert": false, "align": "left"}]}, {"id": "a-row-1", "flex": 6, "invert": false, "elements": [{"id": "field:checked_by", "kind": "field", "field": "checked_by", "enabled": true, "size": "normal", "bold": false, "invert": false, "align": "left"}]}]},
+     {"id": "field:pack_header", "kind": "field", "field": "pack_header", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:order_number", "kind": "field", "field": "order_number", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_name", "kind": "field", "field": "customer_name", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:promised_time", "kind": "field", "field": "promised_time", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:handover_mode", "kind": "field", "field": "handover_mode", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:delivery_address", "kind": "field", "field": "delivery_address", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:channel", "kind": "field", "field": "channel", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:guest_count", "kind": "field", "field": "guest_count", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_phone", "kind": "field", "field": "customer_phone", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "right", "options": {"show_label": false}},
+     {"id": "field:event_note", "kind": "field", "field": "event_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_note", "kind": "field", "field": "customer_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:payment_status", "kind": "field", "field": "payment_status", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left", "options": {"highlight_unpaid": true}},
+     {"id": "field:top_rule", "kind": "field", "field": "top_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:allergies", "kind": "field", "field": "allergies", "enabled": false, "size": "large", "bold": true, "invert": true, "align": "center"},
+     {"id": "field:dishes", "kind": "field", "field": "dishes", "enabled": false, "size": "large", "bold": false, "invert": false, "align": "left", "options": {"show_seats": true, "show_modifiers": true, "show_notes": true, "mod_size": "normal"}},
+     {"id": "field:dishes_rule", "kind": "field", "field": "dishes_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:dish_count", "kind": "field", "field": "dish_count", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:bag_items", "kind": "field", "field": "bag_items", "enabled": false, "size": "large", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:summary_rule", "kind": "field", "field": "summary_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:bottom_rule", "kind": "field", "field": "bottom_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:order_id_stamp", "kind": "field", "field": "order_id_stamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:print_timestamp", "kind": "field", "field": "print_timestamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"}
+    ]
+   },
+   "papers": [
+    {
+     "kind": null,
+     "pages": [
+      [
+       {"k": "line", "text": "Above"},
+       {"k": "grid", "cells": [{"flex": 6, "steps": [{"k": "line", "text": "Packed by  ____________"}]}, {"flex": 6, "steps": [{"k": "line", "text": "Checked by ____________"}]}]},
+       {"k": "feed", "n": 2},
+       {"k": "cut"}
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "A pack sheet with its lines to sign on in a box",
+   "profile": {
+    "id": "pack-default",
+    "name": "Pack sheet",
+    "doc_type": "pack",
+    "enabled": true,
+    "is_default": true,
+    "paper_width": "80mm",
+    "match": {
+     "order_types": [],
+     "stations": [],
+     "ticket_kinds": [],
+     "bag_copy": null,
+     "payment_state": "any"
+    },
+    "elements": [
+     {"id": "a-above", "kind": "custom_text", "enabled": true, "text": "Above", "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "a-box", "kind": "box", "enabled": true, "style": "double", "margin": 96, "padding": 36, "invert": true, "collapse_empty": true, "elements": [{"id": "field:packed_by", "kind": "field", "field": "packed_by", "enabled": true, "size": "normal", "bold": false, "invert": false, "align": "left"}, {"id": "field:checked_by", "kind": "field", "field": "checked_by", "enabled": true, "size": "normal", "bold": false, "invert": false, "align": "left"}]},
+     {"id": "field:pack_header", "kind": "field", "field": "pack_header", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "center"},
+     {"id": "field:order_number", "kind": "field", "field": "order_number", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_name", "kind": "field", "field": "customer_name", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:promised_time", "kind": "field", "field": "promised_time", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:handover_mode", "kind": "field", "field": "handover_mode", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:delivery_address", "kind": "field", "field": "delivery_address", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:channel", "kind": "field", "field": "channel", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:guest_count", "kind": "field", "field": "guest_count", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_phone", "kind": "field", "field": "customer_phone", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "right", "options": {"show_label": false}},
+     {"id": "field:event_note", "kind": "field", "field": "event_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:customer_note", "kind": "field", "field": "customer_note", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:payment_status", "kind": "field", "field": "payment_status", "enabled": false, "size": "large", "bold": true, "invert": false, "align": "left", "options": {"highlight_unpaid": true}},
+     {"id": "field:top_rule", "kind": "field", "field": "top_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:allergies", "kind": "field", "field": "allergies", "enabled": false, "size": "large", "bold": true, "invert": true, "align": "center"},
+     {"id": "field:dishes", "kind": "field", "field": "dishes", "enabled": false, "size": "large", "bold": false, "invert": false, "align": "left", "options": {"show_seats": true, "show_modifiers": true, "show_notes": true, "mod_size": "normal"}},
+     {"id": "field:dishes_rule", "kind": "field", "field": "dishes_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:dish_count", "kind": "field", "field": "dish_count", "enabled": false, "size": "normal", "bold": true, "invert": false, "align": "left"},
+     {"id": "field:bag_items", "kind": "field", "field": "bag_items", "enabled": false, "size": "large", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:summary_rule", "kind": "field", "field": "summary_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:bottom_rule", "kind": "field", "field": "bottom_rule", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left", "options": {"style": "dashed"}},
+     {"id": "field:order_id_stamp", "kind": "field", "field": "order_id_stamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "left"},
+     {"id": "field:print_timestamp", "kind": "field", "field": "print_timestamp", "enabled": false, "size": "normal", "bold": false, "invert": false, "align": "right"}
+    ]
+   },
+   "papers": [
+    {
+     "kind": null,
+     "pages": [
+      [
+       {"k": "line", "text": "Above"},
+       {"k": "box", "steps": [{"k": "line", "text": "Packed by  ____________"}, {"k": "line", "text": "Checked by ____________"}], "style": "double", "margin": 96, "padding": 36, "invert": true},
        {"k": "feed", "n": 2},
        {"k": "cut"}
       ]
@@ -2714,9 +2964,9 @@
        {"k": "line", "text": "Serving tongs", "big": true},
        {"k": "rule"},
        {"k": "feed", "n": 1},
-       {"k": "line", "text": "Packed by  ______________________________"},
+       {"k": "line", "text": "Packed by  ____________________"},
        {"k": "feed", "n": 1},
-       {"k": "line", "text": "Checked by ______________________________"},
+       {"k": "line", "text": "Checked by ____________________"},
        {"k": "rule"},
        {"k": "grid", "cells": [{"flex": 5, "steps": [{"k": "line", "text": "ple-pack"}]}, {"flex": 7, "steps": [{"k": "line", "text": "2026-12-02 18:42:00", "align": "right"}]}]},
        {"k": "feed", "n": 2},

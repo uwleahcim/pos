@@ -130,6 +130,12 @@ def _profile_has_enabled_field(elements: Iterable[Any], field_name: str) -> bool
     return False
 
 
+def _line_to_sign(b: Builder) -> int:
+    """How long the line after "Packed by" and "Checked by" is: thirty, or what is left of a narrower paper,
+    cell or box once the words are on it, so that the words and the line stay on one line."""
+    return max(6, min(30, b.chars - 12))
+
+
 def _box_inner_dots(eff_dots: int, style: str, margin: int, padding: int, *, invert: bool = False) -> int:
     bw = {"none": 0, "solid": 2, "dashed": 2, "double": 6, "stars": 10}.get(style, 2)
     inv_rim = 3 if (invert and style != "none") else 0
@@ -165,7 +171,7 @@ def _render_grid_row(
             continue
         flex = max(1, min(12, int(cell.get("flex") or 1)))
         approx_dots = max(64, (eff_dots * flex) // total_flex)
-        cell_sb = ScriptBuilder(dots=approx_dots, chars_per_line=max(6, approx_dots // 12), record_paper=False)
+        cell_sb = ScriptBuilder(dots=approx_dots, chars_per_line=max(6, approx_dots // 12), inside=True)
         _emit_profile_elements(cell_sb, cell.get("elements") or (), approx_dots, emit_one)
         if not cell_sb.steps and collapse:
             continue
@@ -194,7 +200,7 @@ def _render_box(
     collapse = el.get("collapse_empty", True) is not False
 
     inner_dots = _box_inner_dots(eff_dots, style, margin, padding, invert=invert)
-    box_sb = ScriptBuilder(dots=inner_dots, chars_per_line=max(6, inner_dots // 12), record_paper=False)
+    box_sb = ScriptBuilder(dots=inner_dots, chars_per_line=max(6, inner_dots // 12), inside=True)
     _emit_profile_elements(box_sb, raw_sub, inner_dots, emit_one)
     if not box_sb.steps:
         if collapse:
@@ -547,7 +553,7 @@ def render_bill_layout(
                 b.line(bill.note, bold=bold, invert=inv, size=sz, align=al)
         elif fname == "delivery_banner":
             if is_dlv:
-                if opts.get("top_divider", True) is not False and getattr(b, "record_paper", True):
+                if opts.get("top_divider", True) is not False and not b.inside:
                     b.rule()
                 b.line("DELIVERY", bold=bold, invert=inv, size=sz, align=al)
         elif fname == "delivery_address":
@@ -781,16 +787,11 @@ def render_pack_layout(
                 b.line("ALSO IN THE BAG", bold=True, align=al)
                 for words in sheet.bag or ("NOTHING",):
                     b.line(words, bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "packed_by":
-            if getattr(b, "record_paper", True):
+        elif fname in ("packed_by", "checked_by"):
+            if not b.inside:
                 b.feed(1)
-            line_len = max(6, min(30, getattr(b, "chars_per_line", 48) - 12))
-            b.line(f"Packed by  {'_' * line_len}", bold=bold, invert=inv, size=sz, align=al)
-        elif fname == "checked_by":
-            if getattr(b, "record_paper", True):
-                b.feed(1)
-            line_len = max(6, min(30, getattr(b, "chars_per_line", 48) - 12))
-            b.line(f"Checked by {'_' * line_len}", bold=bold, invert=inv, size=sz, align=al)
+            words = "Packed by  " if fname == "packed_by" else "Checked by "
+            b.line(f"{words}{'_' * _line_to_sign(b)}", bold=bold, invert=inv, size=sz, align=al)
         elif fname == "order_id_stamp":
             b.line(sheet.order_id[-8:], bold=bold, invert=inv, size=sz, align=al)
         elif fname == "print_timestamp":
