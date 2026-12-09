@@ -37,6 +37,7 @@ from typing import Any
 from .. import localtime
 from ..reservations import NOTE_MAX, WEBSITE, Refused
 from ..waitlist import MOST_GUESTS, NAME_MAX, _phone
+from ..words import one_line
 from .place import CannotPlace, NotAnOrder, _line, _ms, ext_id_of, unaccepted
 
 RESERVATION_TYPES = ("table_reservation", "order_ahead")
@@ -157,8 +158,7 @@ def _guests(value: Any) -> int | None:
 
 def _words(value: Any, most: int) -> str:
     """Text on one line with what cannot be printed taken out: what the book takes as a name or a note."""
-    text = _line(value, most)
-    return " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+    return one_line(_line(value, most))
 
 
 def _name(order: Mapping[str, Any]) -> str:

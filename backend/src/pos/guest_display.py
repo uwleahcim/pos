@@ -34,6 +34,7 @@ from collections.abc import Callable, Mapping
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from .money import read
 from .printing.bill import Bill
 from .sync.hlc import HLC
 from .sync.oplog import Charge, Op, OrderState, is_tab
@@ -161,13 +162,6 @@ def host_view(name: Any, *, back: bool = False) -> dict[str, Any] | None:
     return {"name": called, "back": bool(back)} if called or back else None
 
 
-def _money(value: Any) -> Decimal:
-    try:
-        return Decimal(str(value or "0"))
-    except InvalidOperation:
-        return Decimal(0)
-
-
 def rules_for(setting: Mapping[str, Any], device: str | None) -> Mapping[str, Any]:
     """The tip rules a display follows: its own where the location gave it some (`devices`, by the display's
     name whatever the case), the location's otherwise, and for a display that does not say its name."""
@@ -187,17 +181,17 @@ def tips_of(check: Mapping[str, Any], rules: Mapping[str, Any]) -> dict[str, Any
     that a "No tip" button goes with them."""
     if not rules.get("tips"):
         return None
-    if any(charge.get("gratuity") and _money(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
+    if any(charge.get("gratuity") and read(charge.get("amount")) > 0 for charge in check.get("charges") or ()):
         return None
     base = str(rules.get("tip_base") or "before_tax")
     if base == "after_tax":
-        of = _money(check.get("total"))
+        of = read(check.get("total"))
     else:
-        base, of = "before_tax", _money(check.get("subtotal")) - _money(check.get("discount_total"))
+        base, of = "before_tax", read(check.get("subtotal")) - read(check.get("discount_total"))
     if of <= 0:
         return None
-    dollars = [_money(amount) for amount in rules.get("small_amounts") or ()]
-    if of < _money(rules.get("small_under")) and dollars:
+    dollars = [read(amount) for amount in rules.get("small_amounts") or ()]
+    if of < read(rules.get("small_under")) and dollars:
         rows = [
             {"percent": None, "amount": f"{amount.quantize(_CENT, rounding=ROUND_HALF_UP):,.2f}"} for amount in dollars
         ]
@@ -239,7 +233,7 @@ def offered(tips: Mapping[str, Any] | None, *, percent: int | None = None, amoun
         plain = str(row["amount"]).replace(",", "")
         if percent is not None and row["percent"] == percent:
             return plain
-        if percent is None and amount is not None and row["percent"] is None and _money(plain) == _money(amount):
+        if percent is None and amount is not None and row["percent"] is None and read(plain) == read(amount):
             return plain
     return None
 

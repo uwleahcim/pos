@@ -6,7 +6,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 
 | Part | May not import | Counted |
 |---|---|---|
-| `pos.sync`, `pos.money` (the order log and its amounts) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
+| `pos.sync`, `pos.money`, `pos.words` (the order log, its amounts, and words put on one line) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
 | `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `settings` | its own imports |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |

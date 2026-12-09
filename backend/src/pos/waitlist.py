@@ -33,6 +33,7 @@ from datetime import timedelta
 from typing import Any
 
 from . import db, localtime
+from .words import one_line
 
 NAME_MAX = 24
 """The most letters of a party's name: what a host calls out."""
@@ -181,27 +182,23 @@ _COLUMNS = (
 )
 
 
-def _int(value: Any) -> int | None:
-    return None if value is None else int(value)
-
-
 def _party_of(row: Sequence[Any]) -> Party:
     return Party(
         row[0],
         row[1],
         int(row[2]),
         row[3],
-        _int(row[4]),
+        db.whole(row[4]),
         row[5],
         int(row[6]),
         row[7],
         row[8],
-        _int(row[9]),
-        _int(row[10]),
+        db.whole(row[9]),
+        db.whole(row[10]),
         row[11],
         row[12],
         row[13],
-        _int(row[14]),
+        db.whole(row[14]),
         row[15],
         row[16],
     )
@@ -355,7 +352,7 @@ def _line(value: object, most: int, what: str, *, needed: bool = False) -> str:
         value = ""
     if not isinstance(value, str):
         raise Refused("bad_text", f"{what} is words.")
-    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+    text = one_line(value)
     if needed and not text:
         raise Refused("no_name", f"{what} cannot be left empty.")
     if len(text) > most:

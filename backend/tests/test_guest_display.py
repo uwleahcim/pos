@@ -854,3 +854,14 @@ def test_a_hub_that_stands_by_takes_no_tap():
 
     c.app.state.store.append = standby
     assert tap(c, percent=20).status_code == 503
+
+
+def test_the_display_reads_an_amount_as_the_check_does():
+    """One reader for amounts (`pos.money.read`): a total that is no amount is nothing to tip on, where the
+    display's own parser took "Infinity" for a number and failed working out a percentage of it."""
+    check = check_of(to_go())
+    after_tax = {**TIPS_ON, "tip_base": "after_tax"}
+    assert tips_of(check, after_tax)["of"] == check["total"]
+    for no_amount in ("Infinity", "NaN", None, "twelve"):
+        assert tips_of({**check, "total": no_amount}, after_tax) is None
+        assert tips_of({**check, "subtotal": no_amount, "discount_total": no_amount}, TIPS_ON) is None

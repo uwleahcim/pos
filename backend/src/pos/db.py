@@ -171,6 +171,11 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
     return held
 
 
+def whole(value: Any) -> int | None:
+    """A column that may hold nothing, as a whole number: nothing stays nothing."""
+    return None if value is None else int(value)
+
+
 @contextmanager
 def collecting() -> Iterator[list[Pool]]:
     """Every hold taken inside the block, in the order taken: for whoever builds a hub's stores and has to

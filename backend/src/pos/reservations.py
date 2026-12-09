@@ -202,10 +202,6 @@ _CHANGING = (
 ).split(", ")
 
 
-def _int(value: Any) -> int | None:
-    return None if value is None else int(value)
-
-
 def _booking_of(row: Sequence[Any]) -> Booking:
     return Booking(
         row[0],
@@ -219,12 +215,12 @@ def _booking_of(row: Sequence[Any]) -> Booking:
         int(row[8]),
         row[9],
         row[10],
-        _int(row[11]),
-        _int(row[12]),
+        db.whole(row[11]),
+        db.whole(row[12]),
         row[13],
         row[14],
         row[15],
-        _int(row[16]),
+        db.whole(row[16]),
         row[17],
         row[18],
     )

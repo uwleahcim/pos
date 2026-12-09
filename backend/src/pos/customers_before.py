@@ -41,6 +41,7 @@ from typing import Any, TextIO
 from . import db, localtime, migrations
 from .customers import SHORTEST, CustomerNotes, clean_note, default_notes
 from .sync.oplog import phone_digits
+from .words import one_line
 
 NAME_MAX = 60
 """How long a customer's name may be: a line of the order's name box."""
@@ -115,8 +116,7 @@ def looks_like_a_card(text: str) -> bool:
 
 def _line(text: object, most: int) -> str:
     """A text on one line, what cannot be printed taken out, cut to `most`."""
-    words = "".join(ch if ch.isprintable() else " " for ch in str(text or ""))
-    return " ".join(words.split())[:most].rstrip()
+    return one_line(str(text or ""))[:most].rstrip()
 
 
 def _day(text: object) -> date | None:
