@@ -157,3 +157,50 @@ def test_the_images_the_backend_is_built_from_are_versions_by_their_digests():
     assert len({base for base in bases if base.startswith("python")}) == 1  # one Python for every stage
     (tunnel,) = re.findall(r"^ARG CLOUDFLARED_IMAGE=(\S+)", dockerfile, re.M)
     assert re.fullmatch(r"cloudflare/cloudflared:\d{4}\.\d+\.\d+@sha256:[0-9a-f]{64}", tunnel)
+
+
+# What the guides tell whoever keeps a hub to write in /opt/pos/.env (docs/hub-reliability.md, "One pool of
+# connections"; docs/delivery.md, "The most each is asked in a day" and "A list of addresses while typing").
+# Docker Compose hands a container only the names its service lists, so one that is missing here is a
+# setting that changes nothing on a hub, whatever the file says.
+SET_ON_A_HUB = {
+    "POS_DB_POOL",
+    "POS_MAPS_SUGGEST_MONTHLY",
+    "POS_MAPS_MAPBOX_KEY",
+    "POS_MAPS_MAPBOX_MONTHLY",
+    "POS_MAPS_MAPBOX_ROUTES_DAILY",
+    "POS_MAPS_MAPBOX_TRAFFIC_DAILY",
+    "POS_MAPS_AZURE_KEY",
+    "POS_MAPS_AZURE_MONTHLY",
+    "POS_MAPS_AZURE_ROUTES_DAILY",
+    "POS_MAPS_AZURE_TRAFFIC_DAILY",
+}
+# The names the backend puts together and spells out nowhere (pos.maps.lookups_from_env).
+PUT_TOGETHER = {f"POS_MAPS_{name}_{what}_DAILY" for name in ("MAPBOX", "AZURE") for what in ("ROUTES", "TRAFFIC")}
+
+
+def test_a_setting_the_guides_promise_reaches_the_api(services):
+    missing = SET_ON_A_HUB - set(services["api"]["environment"])
+    assert not missing, f"written in /opt/pos/.env and never handed to the api: {sorted(missing)}"
+
+
+def test_what_the_hubs_file_says_is_what_the_api_is_handed():
+    said = {name: str(number) for number, name in enumerate(sorted(SET_ON_A_HUB), start=7)}
+    handed = config(**said)["services"]["api"]["environment"]
+    assert {name: handed[name] for name in said} == said
+    unset = config()["services"]["api"]["environment"]
+    assert {unset[name] for name in said} == {""}  # a file that says nothing: each reader takes "" for "unless set"
+
+
+def test_the_api_is_handed_no_setting_the_backend_never_reads(services):
+    source = "".join(path.read_text() for path in sorted((REPO / "backend" / "src" / "pos").rglob("*.py")))
+    read = set(re.findall(r"\bPOS_[A-Z0-9_]+", source)) | PUT_TOGETHER
+    unread = {name for name in services["api"]["environment"] if name.startswith("POS_")} - read
+    assert not unread, f"handed to the api and read nowhere in the backend: {sorted(unread)}"
+
+
+def test_the_example_file_shows_no_setting_that_nothing_takes():
+    shown = set(re.findall(r"\b(?:POS|COMPOSE)_[A-Z0-9_]+", (HUB / "env.example").read_text()))
+    takes = "".join((HUB / name).read_text() for name in ("docker-compose.yml", "hubctl", "bootstrap.sh"))
+    nobody = sorted(name for name in shown if not re.search(rf"\b{name}\b", takes))
+    assert not nobody, f"in env.example, and neither the compose file nor hubctl nor bootstrap.sh takes it: {nobody}"

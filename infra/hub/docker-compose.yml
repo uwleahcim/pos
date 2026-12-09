@@ -76,6 +76,9 @@ services:
     environment:
       POS_NODE: ${POS_NODE:-hub}
       DATABASE_URL: postgresql://pos:${POSTGRES_PASSWORD}@db:5432/pos
+      # The most connections the hub's one pool opens (16 unless set; docs/hub-reliability.md, "One pool of
+      # connections"). Empty: 16.
+      POS_DB_POOL: ${POS_DB_POOL:-}
       # Printers this hub drives, name=host[:port][/dialect], e.g. kitchen=172.19.1.162/escpos,bar=172.19.1.14/star
       POS_PRINTERS: ${POS_PRINTERS:-}
       POS_PRINT_DIRECT: "1"
@@ -157,10 +160,23 @@ services:
       POS_MAPS_TRAFFIC_DAILY: ${POS_MAPS_TRAFFIC_DAILY:-}
       # The list of addresses under a box that is being typed in ("A list of addresses while typing" in the
       # same guide), which asks Google with the key above where a manager turned that on in the app.
-      # POS_MAPS_SUGGEST_DAILY is the most it asks in a day (300 unless set); POS_MAPS_SUGGEST_TYPES names
-      # what Google lists (addresses and streets unless set; `all` for shops and towns too).
-      POS_MAPS_SUGGEST_DAILY: ${POS_MAPS_SUGGEST_DAILY:-}
+      # POS_MAPS_SUGGEST_MONTHLY is the most it asks Google in a month (9,500 unless set);
+      # POS_MAPS_SUGGEST_TYPES names what Google lists (addresses and streets unless set; `all` for shops and
+      # towns too).
+      POS_MAPS_SUGGEST_MONTHLY: ${POS_MAPS_SUGGEST_MONTHLY:-}
       POS_MAPS_SUGGEST_TYPES: ${POS_MAPS_SUGGEST_TYPES:-}
+      # Mapbox and Azure Maps, asked for the same list and for the drive where a manager turned them on in the
+      # app (the same guide). A key typed in the app is in force over the one here. The most each is asked
+      # unless set: in a month for the list (95,000 and 47,500), and in a day for how far a delivery goes and
+      # for the drive right now (500 and 500 for Mapbox, 15 and 15 for Azure Maps).
+      POS_MAPS_MAPBOX_KEY: ${POS_MAPS_MAPBOX_KEY:-}
+      POS_MAPS_MAPBOX_MONTHLY: ${POS_MAPS_MAPBOX_MONTHLY:-}
+      POS_MAPS_MAPBOX_ROUTES_DAILY: ${POS_MAPS_MAPBOX_ROUTES_DAILY:-}
+      POS_MAPS_MAPBOX_TRAFFIC_DAILY: ${POS_MAPS_MAPBOX_TRAFFIC_DAILY:-}
+      POS_MAPS_AZURE_KEY: ${POS_MAPS_AZURE_KEY:-}
+      POS_MAPS_AZURE_MONTHLY: ${POS_MAPS_AZURE_MONTHLY:-}
+      POS_MAPS_AZURE_ROUTES_DAILY: ${POS_MAPS_AZURE_ROUTES_DAILY:-}
+      POS_MAPS_AZURE_TRAFFIC_DAILY: ${POS_MAPS_AZURE_TRAFFIC_DAILY:-}
       # Online orders (docs/online-orders.md): GloriaFood's key for this restaurant, written by
       # `hubctl online key`. Empty: nobody is asked and nothing arrives.
       POS_GLORIAFOOD_KEY: ${POS_GLORIAFOOD_KEY:-}
