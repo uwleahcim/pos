@@ -501,7 +501,7 @@ Code: `backend/src/pos/printing/service.py` (routing; `Printer.sets` in `printer
 `send` and `cooking` for the two lines above; `_hold` and `release_due` for orders sent ahead), `held.py` (what waits: `HeldTickets` in memory, `PgHeldTickets`
 in the table `held_ticket`), `jobs.py` (fallbacks), `discover.py` (the scan and
 the languages), `printers.py` (`clean_printers`, `Printer`), `reading.py` (an order read into a ticket), the engine's `routes_to` in `pos/menu/engine.py`;
-`apps/pos_app/lib/screens/printers_screen.dart`, `printers.dart`, the editor's Prints at in
+`apps/pos_app/lib/screens/printers_screen.dart` with `screens/printers/`, `printers.dart`, the editor's Prints at in
 `screens/menu_editor/stations.dart`. Tests: `backend/tests/printing/test_stations.py`, `test_other_stations.py`, `test_separate_tickets.py`,
 `test_held.py`, `test_discover.py`, `apps/pos_app/test/printers_screen_test.dart`,
 `printer_tickets_test.dart`, `ticket_words_test.dart`.

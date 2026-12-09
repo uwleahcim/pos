@@ -198,7 +198,8 @@ And `shipday`, how the hub's asking of Shipday goes, with `POST /hub/shipday/try
 in `shipday.md`.
 
 The code is `backend/src/pos/keys.py` (what is kept and how) and `backend/src/pos/api/keys.py` (the calls,
-and putting a key to work without a restart); the page is `apps/pos_app/lib/screens/hub_keys_screen.dart`.
+and putting a key to work without a restart); the page is `apps/pos_app/lib/screens/hub_keys_screen.dart` with the folder `hub_keys/` beside it (a file
+for each thing the page does and for each dialog it opens: `apps/pos_app/README.md`).
 
 What the calls answer is written down as types (`backend/src/pos/api/answers/keys.py`: `HubKeysNow`, and
 the page with what a try or a new account adds to it), and every test that reads one holds it to them

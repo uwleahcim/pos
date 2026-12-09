@@ -825,7 +825,7 @@ which tells Shipday of the checks marked Ready, and `send_one`, which sends a ch
 the app `lib/shipday.dart`, `lib/delivery_board.dart` (`deliveryBoardOf`: the POS's deliveries and Shipday's
 put together, every delivery once), `lib/screens/deliveries_screen.dart` (the one screen),
 `lib/screens/shipday_pickers.dart` (who takes it, and what it is marked as), the card in
-`lib/screens/hub_keys_screen.dart`,
+`lib/screens/hub_keys/card.dart`,
 the two switches and the Shipday pickup row in `lib/screens/location_settings/to_go.dart` with
 `lib/screens/shipday_pickup_dialog.dart`, and `Order.shipdaySays` wherever a delivery's check is shown. The tests ask a pretend Shipday
 (`backend/tests/shipday/fake.py`).

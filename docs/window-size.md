@@ -20,7 +20,7 @@ rail of sections beside the page on a wide window, a row of chips over it on a n
   boxes starts right under the chips, and the chips are where they were with every section showing. Before,
   the frame was as tall as what it held and stood in the middle of the screen: picking a section moved the
   chips down the screen, which `nothing-shifts.md` forbids.
-- The page's list fills the frame (`fit: StackFit.expand` in `settings_screen.dart`), so the ground under a
+- The page's list fills the frame (`fit: StackFit.expand` in `screens/settings/view.dart`), so the ground under a
   short page is the list's own: a finger dragged there, or a wheel turned there, is the list's.
 
 A new page in this frame hands it something that scrolls; the frame gives it the height.

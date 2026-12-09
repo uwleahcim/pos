@@ -421,6 +421,15 @@ Layout:
   (`lib/setting_search.dart`), and what it opens goes into the file of its card. A `static` is not handed
   from one mixin to another: a constant or a function that several files of a screen use is top-level
   (`menu/state.dart`, `location_settings/waiting.dart`, `print_layouts/state.dart`).
+- Three settings screens are put together the same way and held by the same test: `settings_screen.dart`
+  with `settings/` (this terminal's Settings: `search.dart`, `waiting.dart` for what waits for Save,
+  `role.dart`, `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`), `printers_screen.dart` with
+  `printers/` (the kitchen printers: `rows.dart`, `finding.dart` for the look at the network,
+  `fallbacks.dart`, `keeping.dart` for the read and the Save, `card.dart` for one printer's card) and
+  `hub_keys_screen.dart` with `hub_keys/` (Keys and connections: `changing.dart`, `accounts.dart`,
+  `texts_way.dart`, `trying.dart`, `tunnel.dart`, `card.dart`, and a file for each dialog the page opens,
+  `key_dialog.dart`, `account_dialog.dart`, `way_in_dialog.dart` and the rest). Their classes are
+  `_SettingsCore`, `_PrintersCore` and `_HubKeysCore`.
 - `lib/stale_read.dart` when a screen reads again one thing the hub keeps for it (`Stale`, `StaleRead`): at
   once after the change feed said it changed, and now and then while nobody can say, never oftener; nothing
   answers and the screen keeps what it showed. The seven things the home screen keeps beside its checks go

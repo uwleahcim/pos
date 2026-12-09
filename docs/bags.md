@@ -188,6 +188,6 @@ as a job of its own, `<the ticket's job id>:bag<N>` (`:bag0` for the dishes in n
 twice still prints once. `bag_money` says what each says of the money. The stations that pack by bag are
 `bag_stations` of the printers setting (`GET`/`PUT /settings/printers`, a list of station codes; a call
 without it keeps what is saved), read by `PrintService.packs_by_bag`; the app's chips are on
-`_takeoutCard` in `lib/screens/printers_screen.dart` and show only when the hub answers the list. A check a bag is the hub's split
+`_takeoutCard` in `lib/screens/printers/view.dart` and show only when the hub answers the list. A check a bag is the hub's split
 "by seat" (`pos.orders.split`), nothing new; `bill_for` and the Split screen only call such a check by its
 bag.

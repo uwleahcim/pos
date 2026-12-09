@@ -39,12 +39,10 @@ SLACK = 100
 """How far a ceiling in `LONG` may stand above its file before it is lowered to it."""
 
 LONG = {
-    "apps/pos_app/lib/screens/hub_keys_screen.dart": 1931,
     "apps/pos_app/lib/screens/order_details.dart": 1718,
     "backend/src/pos/menu/engine.py": 1666,
     "apps/pos_app/lib/screens/texts_screen.dart": 1619,
     "apps/pos_app/lib/screens/deliveries_screen.dart": 1562,
-    "apps/pos_app/lib/screens/printers_screen.dart": 1515,
 }
 """The files over `MOST` on 2026-12-06, each with the most lines it may have: what it had that day. A file is
 never added here and a number is never raised; to make room in one of these, move something out of it."""
