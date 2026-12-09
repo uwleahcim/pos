@@ -446,15 +446,15 @@ def dishes_report(
     menu = MenuPlaces(defs)
     loc = defs.localizer
     shown = {entry.item for entry in defs.entries if entry.visible}
-    for code, item in defs.items.items():
-        if item.active and code in shown:
+    for code, listed in defs.items.items():
+        if listed.active and code in shown:
             dishes.setdefault(code, _Dish())  # on the menu and nobody ordered it: listed all the same
     for code, told in sizes_of.items():
-        asked = dishes.get(code)
-        if asked is not None:  # (a dish these days have no row for gets none for its sizes' sake)
+        has = dishes.get(code)
+        if has is not None:  # (a dish these days have no row for gets none for its sizes' sake)
             for variant_id, said in told.items():
                 # under the name it is told by, so that a size reads the same in every span
-                asked.sizes[variant_id] = (said, asked.sizes[variant_id][1] if variant_id in asked.sizes else _Sold())
+                has.sizes[variant_id] = (said, has.sizes[variant_id][1] if variant_id in has.sizes else _Sold())
 
     def option_name(option: str, word: str, label: str) -> str:
         known = defs.options.get(option)
@@ -514,12 +514,12 @@ def dishes_report(
             names = [option_name(option, word, label) for (_, option, word), label in zip(path, labels, strict=True)]
             # under its group; a choice of a choice under the choice it belongs to and then its own group
             heading = " · ".join(part for part in (*names[:-1], group_name(path[-1][0])) if part)
-            place: list[Any] = []
+            under: list[Any] = []  # its place among the dish's choices
             for depth, (group, _, _) in enumerate(path):
-                place += [group_place(group, depth == 0), 0 if depth == len(path) - 1 else 1]
+                under += [group_place(group, depth == 0), 0 if depth == len(path) - 1 else 1]
                 if depth < len(path) - 1:
-                    place.append(names[depth])
-            options.append(((tuple(place), *sold.most_first(), names[-1]), sold.row(group=heading, name=names[-1])))
+                    under.append(names[depth])
+            options.append(((tuple(under), *sold.most_first(), names[-1]), sold.row(group=heading, name=names[-1])))
 
         row = dish.sold.row(
             item=item.code if item is not None else None,
@@ -617,8 +617,8 @@ def dishes_report(
             wholes.append(((-apart, -Decimal(said.get("over_by", "0")), its["place"]), its, said))
     for at, (_, its, said) in enumerate(sorted(wholes, key=lambda one: one[0]), start=1):
         # and where it is over, the dishes of it that put it there
-        named = _over_from(its["of"], its["held"]) if "over_by" in said else {}
-        its["about"]["whole"] = {**said, "place": at, **named}
+        from_which = _over_from(its["of"], its["held"]) if "over_by" in said else {}
+        its["about"]["whole"] = {**said, "place": at, **from_which}
 
     lines = _advise(on_the_menu, defs)
     return {

@@ -195,21 +195,20 @@ def _visit(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one
         spent=sale.spent,
         spender=sale.spender,
         spent_day=localtime.service_day_of(sale.spent_ms) if sale.spent and sale.spent_ms is not None else None,
-        minute=localtime.minute_of(_counts_at(state)),
+        minute=localtime.minute_of(_counts_at(state, state.first.wall_ms)),
     )
 
 
-def _times_said(points: Points, visit: Visit, earned: int) -> str | None:
+def _times_said(points: Points | None, visit: Visit, earned: int) -> str | None:
     """How many times the points a dollar a visit earned at, as it is written ("2", "1.5"), where it earned
-    and fell in a slow time; None for the plain rate."""
-    times = points.times(visit) if earned > 0 else ONE
+    and fell in a slow time; None for the plain rate, and where no points are given at all."""
+    times = points.times(visit) if points is not None and earned > 0 else ONE
     return rate_text(times) if times > ONE else None
 
 
-def _counts_at(state: OrderState) -> int:
-    """The moment an order counts at for what its hour earns: when it was opened, or when it is promised
+def _counts_at(state: OrderState, opened: int) -> int:
+    """The moment an order counts at for what its hour earns: when it was `opened`, or when it is promised
     for where that is on a later day of service (the day its sale counts on, `pos.orders.day.order_day`)."""
-    opened = state.first.wall_ms
     promised = promised_ms(state.fields.get("promised_at"))
     if promised is not None and localtime.service_day_of(promised) > localtime.service_day_of(opened):
         return promised
@@ -961,14 +960,18 @@ def guest_report(
     ahead = guest.ahead if guest is not None else []
     # the visit their bonus for a first visit went with, while its points still count
     welcome = first_visit_of(latest, points, today, seen) if points is not None else None
-    if welcome is not None and not points.counts(welcome[0].day, today):
+    if points is not None and welcome is not None and not points.counts(welcome[0].day, today):
         welcome = None
     # and the visits a bonus for coming back went with, each while its points still count
-    backs = {
-        visit.order_id: bonus
-        for visit, bonus in (back_visits_of(latest, points, today, seen) if points is not None else ())
-        if points.counts(visit.day, today)
-    }
+    backs = (
+        {}
+        if points is None
+        else {
+            visit.order_id: bonus
+            for visit, bonus in back_visits_of(latest, points, today, seen)
+            if points.counts(visit.day, today)
+        }
+    )
     return {
         **_about(first, today, now_ms, points),
         "guest": row,

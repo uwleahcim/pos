@@ -14,7 +14,7 @@ was counted. Nobody has to mend 258 errors before the check is worth having.
 - **A part that is not in its list has no error, and stays so.** The order log and its amounts (`pos.sync`,
   `pos.money`) were made clean first, since everything else is built on them. Most of the modules at the
   root of `pos/` never had an error and are held the same way, and so are the routes (`pos.api`), the
-  fourteen smaller parts that were mended next, and the printing after them.
+  fourteen smaller parts that were mended next, and the printing and the orders after them.
 - **A part that is in the list may have as many errors as its number and no more.** A new error anywhere
   fails the test, which prints the part's errors as mypy words them.
 - **A number may only fall.** Where a part has fewer errors than is written down, the test fails until the
@@ -26,7 +26,7 @@ A part is a folder of `src/pos`, or a module at its root.
 | Part | Errors when the check began | Now |
 |---|---|---|
 | `menu` | 81 | 81 |
-| `orders` | 67 | 67 |
+| `orders` | 67 | none |
 | `printing` | 57 | none |
 | `api` | 15 | none |
 | `shipday` | 13 | none |
@@ -36,7 +36,7 @@ A part is a folder of `src/pos`, or a module at its root.
 | `addresses.py`, `guest_display.py`, `keys.py`, `maps.py`, `notes.py`, `online` | 1 each | none |
 | everything else, `sync` and `money.py` among it | none | none |
 
-258 when the check began, and 148 now, all of them in two parts. The list in the test is the one that
+258 when the check began, and 81 now, all of them in the menu. The list in the test is the one that
 counts; this table is 2026-12-09's.
 
 ## Running it
@@ -107,7 +107,20 @@ their own:
 - **Words handed on by name.** `told(dialect, **more)` and `replace(print, **about)` hand on whatever a map
   holds. The one names the two words it takes, and the other says its map may hold anything.
 
-What is left in the two large parts is mostly of four kinds: a value that may be nothing used as though it
+The orders came after, 67 errors in the reports, the points and the checks' own rules. No amount is
+worked out differently: every one of them is the same sum, said so that it can be followed.
+
+- **A tally of a count and an amount under one map**, sixteen of them. `{"count": 0, "amount": ZERO}`
+  reads as a map of things that cannot be added to. The day's report and the sales say that such a map
+  holds either (`dict[str, Any]`), and the three numbers of what dishes cost start in one place
+  (`_no_cost` in `pos.orders.sales`).
+- **Words handed on by name**, thirteen. A step of a check's history took its words as `**said` beside a
+  parameter that a word could have filled. That parameter is by position only now. A sale is made with its
+  server's two names said out, and a dish sold with every field in its order (`Sold._make`).
+- **One name for two things**, seventeen, most in the long functions of the points and the dishes' report.
+- **A yes or no that stood for a thing being there**, and a value asked for twice, as in the small parts.
+
+What is left, all of it in the menu, is mostly of four kinds: a value that may be nothing used as though it
 never were (`union-attr`, `arg-type`), one name for two kinds of thing (`assignment`), a field read off
 something declared as less than it is (`attr-defined`), and arithmetic on what may be nothing
 (`operator`). Some of those are only words the code owes mypy. Some are a `None` nobody thought of, and

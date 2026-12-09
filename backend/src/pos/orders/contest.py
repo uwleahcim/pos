@@ -93,7 +93,7 @@ class Contest:
             return None
         if counts not in COUNTS or not ident or first > last:
             return None
-        roles = stored.get("roles")
+        roles, board = stored.get("roles"), stored.get("board")
         return cls(
             id=ident,
             name=str(stored.get("name") or ""),
@@ -101,7 +101,7 @@ class Contest:
             first=first,
             last=last,
             roles=tuple(str(role) for role in roles) if isinstance(roles, list | tuple) else STANDARD_ROLES,
-            board=stored.get("board") if stored.get("board") in BOARDS else "own",
+            board=board if isinstance(board, str) and board in BOARDS else "own",
             note=str(stored.get("note") or ""),
             item=str(stored["item"]) if counts == "dish" and stored.get("item") else None,
             category=str(stored["category"]) if counts == "category" and stored.get("category") else None,
@@ -368,9 +368,9 @@ def boards(
     that counts on a day of any of them. One reading of the sales serves them all."""
     by_id = {person.staff_id: person for person in staff}
     by_name: dict[str, Staff | None] = {}
-    for person in staff:  # a line with a name and no id is its person's only when one person has that name
-        key = person.name.casefold()
-        by_name[key] = None if key in by_name else person
+    for each in staff:  # a line with a name and no id is its person's only when one person has that name
+        key = each.name.casefold()
+        by_name[key] = None if key in by_name else each
     category_of = {code: item.category for code, item in defs.items.items()}
     rung: dict[str, dict[str, _Rung]] = {contest.id: {} for contest in contests}
     others: dict[str, _Rung] = {contest.id: _Rung() for contest in contests}

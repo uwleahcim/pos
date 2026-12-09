@@ -123,8 +123,8 @@ def carry_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list
             if to is not None and isinstance(line_id, str):
                 other = order(to[0])
                 there = other.lines.get(to[1]) if other is not None else None
-                came = there.moved_from if there is not None else None
-                arrived = came is not None and (came["order_id"], came["line_id"]) == (op.order_id, line_id)
+                origin = there.moved_from if there is not None else None
+                arrived = origin is not None and (origin["order_id"], origin["line_id"]) == (op.order_id, line_id)
                 if not arrived and (*to, op.order_id, line_id) not in arriving:
                     to = None
             if to is None or not isinstance(line_id, str):

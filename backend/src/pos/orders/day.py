@@ -190,7 +190,10 @@ def day_report(
     sums = dict.fromkeys(("gross", "discounts", "charges", "gratuity", "tax", "total"), ZERO)
     menus, categories, kinds, staff, hours = Tally(), Tally(), Tally(), Tally(), Tally()
     discounts, taken = Tally(), Tally()
-    off = {name: {"count": 0, "amount": ZERO} for name in ("voids", "taken_off", "typed", "voided_checks", "later")}
+    # what came off, each a count and an amount
+    off: dict[str, dict[str, Any]] = {
+        name: {"count": 0, "amount": ZERO} for name in ("voids", "taken_off", "typed", "voided_checks", "later")
+    }
     money = dict.fromkeys(
         ("taken_total", "for_other_days", "on_voided", "paid_this_day", "paid_other_days", "due", "over"), ZERO
     )

@@ -232,12 +232,13 @@ def sale_of(
     check = check_for(state, taxes, rules)
     # whose check it is, where the log holds words for that: anything else a log from before the door holds
     # there names nobody (docs/operations.md, "A log from before the door")
-    whose = {
-        name: intern(" ".join(said.split())) if isinstance(said := state.fields.get(name), str) else ""
+    server_id, server = (
+        intern(" ".join(said.split())) if isinstance(said := state.fields.get(name), str) else ""
         for name in ("server_id", "server")
-    }
+    )
     if state.status == "void":
-        return Sale(its_day, True, payments, voids=voids, voided=Decimal(check["subtotal"]), **whose)
+        voided = Decimal(check["subtotal"])
+        return Sale(its_day, True, payments, voids=voids, voided=voided, server_id=server_id, server=server)
     kind = kind_of(state, check)
     charges = gratuity = ZERO
     for charge in check["charges"]:
@@ -304,13 +305,15 @@ def sale_of(
         kind=intern(str(kind)),
         exempt=Decimal(check["tax_exempt"]["tax"]) if check.get("tax_exempt") else None,
         stood_ms=stood,
-        lines=tuple(Sold(*key[:3], sold[0], sold[1], *key[3:], *sold[2:]) for key, sold in lines.items()),
+        # every field of the record, in its order: the dish, what it came to, how it was sold, what it cost
+        lines=tuple(Sold._make((*key[:3], sold[0], sold[1], *key[3:], *sold[2:])) for key, sold in lines.items()),
         voids=voids,
         alcohol=class_net(check, ALCOHOL_CLASS),
         spent=spent,
         spender=spender,
         spent_ms=spent_ms,
-        **whose,
+        server_id=server_id,
+        server=server,
     )
 
 
@@ -450,6 +453,12 @@ class SaleMemo(OrderMemo):
         return self.each(entries, views, taxes=taxes, rules=rules)
 
 
+def _no_cost() -> list[Any]:
+    """What some dishes cost to make, before any is added: the cost, how many of them it is known for, and
+    what those sold for. `cost_of` gives the three of a line and `after_cost` reads them."""
+    return [ZERO, 0, ZERO]
+
+
 def _a_day() -> dict[str, Any]:
     """One day of a span with nothing on it yet: its sales as the span adds them up, the checks charged no
     tax, what came off, and the money taken by how it was paid."""
@@ -462,7 +471,7 @@ def _a_day() -> dict[str, Any]:
         "voided_checks": {"count": 0, "amount": ZERO},  # the day's checks voided whole
         "taken": {},  # how it was paid -> how much
         "sold": {},  # (dish, menu entry) -> what it sold for
-        "cost": [ZERO, 0, ZERO],  # what its dishes cost to make, how many that is known for, their sales
+        "cost": _no_cost(),
     }
 
 
@@ -472,7 +481,7 @@ class _Span:
     def __init__(self, first: date, last: date, defs: Definitions | None = None) -> None:
         self.first, self.last = first, last
         self.defs = defs  # today's menu: what a dish with no cost of its own is reckoned at (`cost_of`)
-        self.cost = [ZERO, 0, ZERO]  # what the dishes cost to make, how many that is known for, their sales
+        self.cost = _no_cost()
         self.since, self.until = span_ms(first, last)
         self.days = {first + timedelta(days=i): _a_day() for i in range((last - first).days + 1)}
         self.checks = self.guests = 0
@@ -482,7 +491,8 @@ class _Span:
         self.kinds, self.discounts, self.taken = Tally(), Tally(), Tally()
         self.taken_total = ZERO
         self.turns: list[int] = []
-        self.exempt = {"count": 0, "sales": ZERO, "tax": ZERO}  # the checks marked tax exempt
+        # the checks marked tax exempt: how many, and two amounts
+        self.exempt: dict[str, Any] = {"count": 0, "sales": ZERO, "tax": ZERO}
         self.servers: dict[str, dict[str, Any]] = {}  # whose check, or who rang a dish in -> what that came to
 
     def _person(self, staff_id: str, name: str) -> dict[str, Any]:

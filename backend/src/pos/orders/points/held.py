@@ -419,24 +419,24 @@ class Points:
             raise ValueError("pick at least one kind of order that earns, or set the points a dollar to 0")
         bonus = was.first_visit
         if data.get("first_visit") is not None:
-            read = read_bonus(data["first_visit"])
-            if read is None:
+            whole = read_bonus(data["first_visit"])
+            if whole is None:
                 raise ValueError(
                     f"points for a first visit is a whole number from 0 to {FIRST_VISIT_MOST:,}; 0 is none"
                 )
-            bonus = read
+            bonus = whole
         back = was.back
         if data.get("back") is not None:
-            read = read_bonus(data["back"], BACK_MOST)
-            if read is None:
+            whole = read_bonus(data["back"], BACK_MOST)
+            if whole is None:
                 raise ValueError(f"points for coming back is a whole number from 0 to {BACK_MOST:,}; 0 is none")
-            back = read
+            back = whole
         away = was.back_days
         if data.get("back_days") is not None:
-            read = read_away(data["back_days"])
-            if read is None:
+            whole = read_away(data["back_days"])
+            if whole is None:
                 raise ValueError(f"days away is a whole number of days, from {BACK_DAYS_LEAST} to {BACK_DAYS_MOST}")
-            away = read
+            away = whole
         days = self.days if data.get("days") is None else data["days"]
         if isinstance(days, bool) or not isinstance(days, int) or not DAYS_LEAST <= days <= DAYS_MOST:
             raise ValueError(f"points last a whole number of days, from {DAYS_LEAST} to {DAYS_MOST}")

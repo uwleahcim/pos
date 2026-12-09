@@ -7,7 +7,7 @@ it was last counted:
 
 - a part that is not named in `KNOWN` has no error, and stays so: the order log and its amounts (`pos.sync`,
   `pos.money`) were made clean first, most of the modules at the root never had one, and the routes
-  (`pos.api`), fourteen smaller parts and then the printing were mended next;
+  (`pos.api`), fourteen smaller parts, the printing and the orders were mended next;
 - a part that is named may have as many as its number and no more, so a new error anywhere fails here;
 - and its number may only fall: where a part has fewer than is written down, the test fails until the
   number is lowered, so that what was mended cannot come back unseen.
@@ -28,11 +28,10 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 KNOWN = {
     "menu": 81,
-    "orders": 67,
 }
-"""How many errors each part of `src/pos` had when it was last counted (2026-12-09: 148 in all, after the
-fifteen small parts and the printing were mended; 258 before). A number here only ever goes down, and a
-part that reaches none is taken out: it is then held to none."""
+"""How many errors each part of `src/pos` had when it was last counted (2026-12-09: 81 in all, after the
+fifteen small parts, the printing and the orders were mended; 258 before). A number here only ever goes
+down, and a part that reaches none is taken out: it is then held to none."""
 
 AN_ERROR = re.compile(r"^src/pos/(?P<part>[^/:]+)[^:]*:\d+(?::\d+)?: error: ")
 
