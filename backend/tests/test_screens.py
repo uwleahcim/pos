@@ -10,8 +10,9 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.api.screens import ENROLL, RENEWED, SCREEN
-from pos.devices import DevicesSeen
+from pos.devices import DEVICE, DevicesSeen
 from pos.identity.screens import (
+    NAME,
     RENEW_FROM,
     SCREEN_TTL,
     TERMINAL_TTL,
@@ -483,3 +484,11 @@ def test_the_setting_takes_true_or_false_and_nothing_else():
         clean_screens({"enrolled_only": "yes"})
     with pytest.raises(ValueError):
         clean_screens({"enrolled_only": 1})
+
+
+def test_a_screen_is_enrolled_under_a_device_name_by_the_one_pattern():
+    """A screen enrolls under the device name the app sends everywhere else. Its name was checked against a
+    copy of the pattern for one (`pos.identity.screens.NAME`, beside `pos.devices.DEVICE`), which nothing
+    kept the same as the first. It is the pattern itself now."""
+    assert NAME.pattern == DEVICE.pattern
+    assert NAME.fullmatch("ipad3") and not NAME.fullmatch("ipad 3") and not NAME.fullmatch("x" * 41)

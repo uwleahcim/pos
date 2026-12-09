@@ -42,7 +42,6 @@ import hmac
 import json
 import logging
 import os
-import re
 import secrets
 import threading
 import time
@@ -53,6 +52,7 @@ from typing import Any
 from psycopg import errors
 
 from .. import db
+from ..devices import DEVICE
 from ..keys import derived, signing_key
 from ..sync.pgstore import ReadOnlyError
 
@@ -67,8 +67,8 @@ RENEW_FROM = 7 * 24 * 3600
 a screen that is off for the weekend, or for a week's holiday, comes back with a key that still holds."""
 TERMINAL_TTL = 10 * 60
 """How long the terminal's key holds: long enough for one `hubctl` command."""
-NAME = re.compile(r"^[A-Za-z0-9]{1,40}$")
-"""A screen's name: the device name the app sends everywhere else (`pos.devices.DEVICE`)."""
+NAME = DEVICE
+"""A screen's name is the device name the app sends everywhere else: the one pattern, not a copy of it."""
 TERMINAL = "terminal"
 """The id of the terminal's key, which is no screen's."""
 
