@@ -193,8 +193,8 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
             report.errors.append(f"variant {vid}: negative price")
             continue
         names = {k: v for k, v in (("en", row["name_en"]), ("kitchen", row["kitchen"])) if v}
-        current = defs.variants.get(vid)
-        if current is None:
+        size = defs.variants.get(vid)
+        if size is None:
             if str(row["item"]) not in new.items:
                 report.errors.append(f"variant {vid}: unknown item {row['item']}")
                 continue
@@ -210,23 +210,21 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
                 active=_yes(row["active"]),
             )
             continue
-        if money(current.base_price) != price:
-            report.changes.append(f"price {vid}: {money(current.base_price)} -> {price}")
-        updated = replace(
-            current,
+        if money(size.base_price) != price:
+            report.changes.append(f"price {vid}: {money(size.base_price)} -> {price}")
+        sized = replace(
+            size,
             names=names,
             base_price=price,
             recipe_scale=scale,
             plu=row["plu"] or None,
             active=_yes(row["active"]),
         )
-        if updated != current:
+        if sized != size:
             for attr in ("names", "recipe_scale", "plu", "active"):
-                if getattr(updated, attr) != getattr(current, attr):
-                    report.changes.append(
-                        f"variant {vid}: {attr} {getattr(current, attr)!r} -> {getattr(updated, attr)!r}"
-                    )
-            new.variants[vid] = updated
+                if getattr(sized, attr) != getattr(size, attr):
+                    report.changes.append(f"variant {vid}: {attr} {getattr(size, attr)!r} -> {getattr(sized, attr)!r}")
+            new.variants[vid] = sized
 
     seen_numbers: set[tuple[str, str]] = set()
     entries: list[Entry] = []
@@ -240,17 +238,17 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
             seen_numbers.add((row["menu"], number))
         overrides = {}
         for pair in _split(row["price_overrides"]):
-            vid, _, price = pair.partition("=")
+            vid, _, said = pair.partition("=")
             try:
-                overrides[vid.strip()] = money(price)
+                overrides[vid.strip()] = money(said)
             except (InvalidOperation, ValueError):
                 report.errors.append(f"entry {eid}: bad override {pair!r}")
         if row["item"] not in new.items or row["menu"] not in defs.menus or row["section"] not in defs.sections:
             report.errors.append(f"entry {eid}: unknown item, menu or section")
             continue
         variants = _split(row["variants"]) or None
-        current = defs.entry(eid)
-        updated = Entry(
+        entry = defs.entry(eid)
+        listed = Entry(
             eid,
             str(row["menu"]),
             str(row["section"]),
@@ -260,24 +258,22 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
             overrides,
             visible=_yes(row["visible"]),
             featured=_yes(row["featured"]),
-            sort=current.sort if current else 0,
+            sort=entry.sort if entry else 0,
         )
-        if current is None:
+        if entry is None:
             report.changes.append(f"new entry {eid}")
         else:
             for attr in ("number", "section", "item", "variants", "visible", "featured"):
-                if getattr(updated, attr) != getattr(current, attr):
-                    report.changes.append(
-                        f"entry {eid}: {attr} {getattr(current, attr)!r} -> {getattr(updated, attr)!r}"
-                    )
-            for vid in set(current.price_overrides) | set(overrides):
-                before, after = current.price_overrides.get(vid), overrides.get(vid)
+                if getattr(listed, attr) != getattr(entry, attr):
+                    report.changes.append(f"entry {eid}: {attr} {getattr(entry, attr)!r} -> {getattr(listed, attr)!r}")
+            for vid in set(entry.price_overrides) | set(overrides):
+                before, after = entry.price_overrides.get(vid), overrides.get(vid)
                 if (before is None) != (after is None) or (before is not None and money(before) != after):
                     report.changes.append(f"price {eid} {vid}: {before} -> {after}")
-        entries.append(updated)
-    for current in defs.entries:
-        if not any(e.id == current.id for e in entries):
-            report.changes.append(f"removed entry {current.id}")
+        entries.append(listed)
+    for was in defs.entries:
+        if not any(e.id == was.id for e in entries):
+            report.changes.append(f"removed entry {was.id}")
     new.entries = entries
     if dry_run or report.errors:
         return report, defs

@@ -1556,8 +1556,8 @@ class MenuEngine:
         for item in defs.items.values():
             roles: set[str] = set()
             for variant in defs.variants_of(item.code):
-                recipe, _ = defs.recipe_for_variant(variant)
-                roles |= {c.role for c in (recipe.components if recipe else ()) if c.role}
+                made_by, _ = defs.recipe_for_variant(variant)
+                roles |= {c.role for c in (made_by.components if made_by else ()) if c.role}
                 roles |= {o.role for o in variant.component_overrides}
             if not roles:
                 continue

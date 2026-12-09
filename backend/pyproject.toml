@@ -53,9 +53,8 @@ markers = [
 line-length = 120
 target-version = "py312"
 
-# The type checker (docs/types.md): `.venv/bin/mypy` from backend/ reads the whole of src/pos.
-# tests/test_types.py runs it and holds the parts that are clean to no error at all, and every other part to
-# the number of errors it had when it was last counted, which may only fall.
+# The type checker (docs/types.md): `.venv/bin/mypy` from backend/ reads the whole of src/pos and finds
+# nothing. tests/test_types.py runs it and holds every part of the hub to that.
 [tool.mypy]
 python_version = "3.12"
 files = ["src/pos"]

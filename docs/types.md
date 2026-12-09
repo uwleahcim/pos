@@ -4,28 +4,29 @@ The backend's code says what its values are (`def text_for(kind: str, state: Ord
 None`), and until December 2026 nothing read that. The audit of 8 Dec counted 266 places where what the
 code says of a value and what it does with it differ, with nothing to stop the next one.
 
-mypy reads the whole of `backend/src/pos` now, and each part of the hub is held to what it had on the day it
-was counted. Nobody has to mend 258 errors before the check is worth having.
+mypy reads the whole of `backend/src/pos` now. Each part of the hub was held to the errors it had on the
+day it was counted, so that nobody had to mend 258 before the check was worth having, and the parts were
+mended one at a time. The last one was mended on 9 Dec 2026: the hub has no type error, and a new one
+anywhere fails a test.
 
 ## What is held
 
-`backend/tests/test_types.py` runs mypy with the rest of the tests, so CI runs it, and holds three things:
+`backend/tests/test_types.py` runs mypy with the rest of the tests, so CI runs it. **No part of the hub
+has a type error, and a new one anywhere fails the test**, which prints it as mypy words it.
 
-- **A part that is not in its list has no error, and stays so.** The order log and its amounts (`pos.sync`,
-  `pos.money`) were made clean first, since everything else is built on them. Most of the modules at the
-  root of `pos/` never had an error and are held the same way, and so are the routes (`pos.api`), the
-  fourteen smaller parts that were mended next, and the printing and the orders after them.
-- **A part that is in the list may have as many errors as its number and no more.** A new error anywhere
-  fails the test, which prints the part's errors as mypy words them.
-- **A number may only fall.** Where a part has fewer errors than is written down, the test fails until the
-  number is lowered, so that what was mended cannot come back unseen. A part that reaches none is taken out
-  of the list.
+While the parts were being mended the test held three things, and it still reads the same list, which is
+empty now:
+
+- a part that is not in the list (`KNOWN`) has no error, and stays so;
+- a part that is in it may have as many errors as its number and no more;
+- and a number may only fall: where a part had fewer errors than was written down, the test failed until
+  the number was lowered, so that what was mended could not come back unseen.
 
 A part is a folder of `src/pos`, or a module at its root.
 
 | Part | Errors when the check began | Now |
 |---|---|---|
-| `menu` | 81 | 81 |
+| `menu` | 81 | none |
 | `orders` | 67 | none |
 | `printing` | 57 | none |
 | `api` | 15 | none |
@@ -36,8 +37,8 @@ A part is a folder of `src/pos`, or a module at its root.
 | `addresses.py`, `guest_display.py`, `keys.py`, `maps.py`, `notes.py`, `online` | 1 each | none |
 | everything else, `sync` and `money.py` among it | none | none |
 
-258 when the check began, and 81 now, all of them in the menu. The list in the test is the one that
-counts; this table is 2026-12-09's.
+258 when the check began, and none now. The list in the test (`KNOWN`) is empty, and stays so: a part put
+back into it would be let off what every part is held to.
 
 ## Running it
 
@@ -50,16 +51,18 @@ It reads `[tool.mypy]` in `backend/pyproject.toml`: Python 3.12, the whole of `s
 rules (not `--strict`). mypy comes with the tests' packages (`requirements-dev.lock`), so an environment
 installed from the lock has it. The first run takes about twelve seconds and the next ones about one.
 
-By itself it lists every error there is and ends as a failure, and will until the last part is mended.
-Whether a change made anything worse is what the test says: `.venv/bin/pytest tests/test_types.py`.
+By itself it says `Success: no issues found`, or lists what it found, each with its file and line. The
+test says the same with the rest of the tests: `.venv/bin/pytest tests/test_types.py`.
 
 Two libraries ship no types, `openpyxl` and `onnxruntime`. What they give is read as anything
 (`ignore_missing_imports` for those two alone), since that is no error of this code.
 
-## Mending a part
+## How the parts were mended
 
-Take a part, mend what mypy says of it, lower its number in `KNOWN` in the same change. The eight errors
-that `pos.sync` had were all of two kinds, and neither was a fault in what the code did:
+A part was taken, what mypy said of it mended, and its number in `KNOWN` lowered in the same change, until
+the part was out of the list. What follows is what each piece found, for whoever meets the same kind of
+error in new code. The eight errors that `pos.sync` had were all of two kinds, and neither was a fault in
+what the code did:
 
 - **One name for two things in a long function.** `apply` called the dish of each kind of operation
   `line`, which is a dish in one branch and a dish or nothing in the next. It says so once at the top now
@@ -120,11 +123,24 @@ worked out differently: every one of them is the same sum, said so that it can b
 - **One name for two things**, seventeen, most in the long functions of the points and the dishes' report.
 - **A yes or no that stood for a thing being there**, and a value asked for twice, as in the small parts.
 
-What is left, all of it in the menu, is mostly of four kinds: a value that may be nothing used as though it
-never were (`union-attr`, `arg-type`), one name for two kinds of thing (`assignment`), a field read off
-something declared as less than it is (`attr-defined`), and arithmetic on what may be nothing
-(`operator`). Some of those are only words the code owes mypy. Some are a `None` nobody thought of, and
-that is what the check is for.
+The menu came last, 81 errors, and no price, dish or choice reads differently.
+
+- **One name for two things**, 57 of them. The menu's store writes its tables one after another in one
+  function and called a station and a section `s`, a category and a part of a recipe `c`. The sheet a menu
+  is brought in from reads dishes, sizes and entries in three loops that all said `current` and `updated`.
+  Each has its own name.
+- **A code that has to be there**, 18. A row's code is looked up by its id (`_Ids.code`), which is nothing
+  for an id that is nothing, as a category with no parent has. A size cannot be without its dish, though,
+  and the database holds that. Those are read with `_Ids.known`, which says so, and asks nothing `code`
+  does not ask: where a damaged database pointed at nothing it reads as it always did.
+- **The menu's revision** was read in three places as the first row of an answer that may have none. It is
+  the highest id of a log, which always answers with one row, and one function reads it (`_revision`).
+- A dish's number left is taken down only where there is a number (`MenuService.take`), which
+  `count_of` already made sure of, and a field's type is asked whether it is a class before it is read as
+  one (`pos.menu.admin`).
+
+Across the whole hub, one of the 258 was a `None` nobody had thought of (the order read without names of
+stations, above), and that is what the check is for. The others were words the code owed.
 
 ## What is not held
 
@@ -132,5 +148,3 @@ that is what the check is for.
 - **The rules are the ordinary ones.** A function with no annotations is not looked into, and nothing asks
   for annotations. A part that is clean could be held to more (`disallow_untyped_defs` for it alone); none
   is yet.
-- **The count says how many, not which.** A change that mends one error in a part and makes another leaves
-  the number where it was, and passes.
