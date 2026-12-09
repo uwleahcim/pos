@@ -186,6 +186,7 @@ footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line);
   <h1>Restaurant POS Architecture</h1>
   <p class="lede">A point of sale for one full-service Chinese restaurant with a sushi bar, a full bar and a catering business today, and a couple dozen locations later. Every location keeps selling when the internet drops, and keeps selling through the cloud when both of its local servers die.</p>
   <div class="meta"><span>Prepared for Mike</span><span>1 Nov 2026</span><span>Status: phase 1 in progress; draft 8 adds discounts and charges, a counter mode, station groups with a start queue and a capture-only mode on terminals, from the second competitive review</span></div>
+  <div class="note"><strong>This page is the design, not a list of what runs.</strong> It is draft 8, of 1 Nov 2026. Decided since and not yet written in here: the hub tells the screens what changed, and asking is the fallback (ADR 7, 13 Nov 2026). Described here and not built in this repository: the cloud regions, and card processing through Stripe, GoDaddy and PayPal. Built otherwise than written: the stores talk to PostgreSQL through psycopg and the hub's own migrations (docs/migrations.md), not SQLAlchemy and Alembic. What runs today is in docs/features.md.</div>
 </header>
 
 <section id="summary">

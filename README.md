@@ -1,8 +1,9 @@
 # Restaurant POS
 
-A point-of-sale system for a group of full-service restaurants: Flutter apps on every screen (Mac, iPad and iPhone), one Python
-backend that runs on two hubs per location and in two cloud regions, and an append-only order log that
-merges after any disconnect.
+A point-of-sale system for a group of full-service restaurants: one Flutter app on every screen (Mac, iPad,
+iPhone and Android tablets and phones), one Python backend that runs on two hubs per location, and an
+append-only order log that merges after any disconnect. The design also runs the backend in two cloud
+regions (ADR 2); this repository installs hubs (`infra/hub`).
 
 ## Start here
 
@@ -84,22 +85,28 @@ A new document gets a line here and, when it is a feature, a paragraph in `docs/
 ## Layout
 
 ```
-backend/   Python backend: menu engine, orders and sync, taxes, payments, APIs (FastAPI)
-apps/      Flutter apps for macOS and iOS: POS, kitchen, admin portal (screens only, no business rules)
+backend/   Python backend: the order log and its sync, the menu engine, checks and taxes, printing, online
+           orders, and the calls the screens use (FastAPI)
+apps/      One Flutter app for macOS, iOS and Android (apps/pos_app): ordering, kitchen and settings screens.
+           The hub owns every rule; the app works a check out itself only while no hub answers
+           (docs/offline-totals.md)
 spikes/    Phase 0 spikes: one folder per question, each with its pass criteria and result
-infra/     Hub install for the mini PCs (infra/hub); hub image and cloud deployment later
-docs/      Architecture, spec, decisions, plans
+infra/     Hub install for the mini PCs (infra/hub): bootstrap, the compose file, hubctl, failover
+docs/      Architecture, spec, decisions, and a page for each feature
 ```
 
 ## Backend quick start
 
 ```
 cd backend
-uv venv .venv && uv pip install -e '.[dev]'
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
+uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
 .venv/bin/pytest -n auto
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3
 .venv/bin/uvicorn --factory pos.api.app:create_app --reload
 ```
 
-The first spike, the order operation log with hybrid logical clocks, lives in `backend/src/pos/sync/`; the second,
-the menu engine built from the specification, in `backend/src/pos/menu/`. Both pass in software; see `spikes/`.
+The install is the one CI runs, from the lock (`backend/lock.sh` writes it). `pos.sync.simulate` is the order
+log's own check: terminals and a hub syncing over a lossy line until they agree. How the backend is put
+together is in `backend/README.md`.
