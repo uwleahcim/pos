@@ -36,9 +36,9 @@ from .answers.check import Check
 from .answers.customers import SameAgain
 from .answers.order import LastOrder, Order, Orders
 from .conditional import polled
-from .guests import Seating, names_by_check
 from .old_logs import check_answer, order_answer
 from .ops import sellable
+from .seated import Seating, names_by_check
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -134,7 +134,7 @@ def add_orders(app: FastAPI) -> None:
         comes without what it was configured as and priced at: a list shows neither, and they are most of
         the answer. A `brief` check the host seated a party on, from its reservation or the waitlist, says
         whose it is: `seated`, the names of its parties, the first to sit first
-        (`pos.api.guests.names_by_check`). The names are read from the book and the waitlist each time and
+        (`pos.api.seated.names_by_check`). The names are read from the book and the waitlist each time and
         are on no order; the number and the note are not told. The orders come from the log's index and are
         replayed only when they changed, so a screen asking every two seconds costs a query."""
         store: OpStore | PgOpStore = hub.store

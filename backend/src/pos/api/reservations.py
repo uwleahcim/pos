@@ -57,7 +57,7 @@ from ..sync.oplog import phone_digits
 from .answers import gives
 from .answers.host import BookingChanged, CallerBookings, DayBook
 from .auth import Signing, acting
-from .guests import Bonuses, Noting, note_guest, with_dues
+from .seated import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
     from ..guest_tags import GuestTags

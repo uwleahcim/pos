@@ -1,7 +1,7 @@
 """The host's two lists: the reservation book (`pos.api.reservations`, docs/reservations.md) and the waitlist
 (`pos.api.waitlist`, docs/waitlist.md). Neither reads an order: a party seated on a check names it
 (`order_id`) and nothing of it. The bonus that is due a number is a count the guest list works out
-(`pos.api.guests.with_dues`), there only where the screen asked for it (`?bonus=true`)."""
+(`pos.api.seated.with_dues`), there only where the screen asked for it (`?bonus=true`)."""
 
 from __future__ import annotations
 

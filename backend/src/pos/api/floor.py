@@ -33,8 +33,8 @@ from .answers import gives
 from .answers.floor import Floor, FloorPlanKept, TurnSaid
 from .auth import Signing, a_manager, acting, powers_of, somebody
 from .conditional import polled
-from .guests import Tagging, seated_by_check
 from .old_logs import field
+from .seated import Tagging, seated_by_check
 
 if TYPE_CHECKING:
     from ..floor.plan import FloorPlan
@@ -116,7 +116,7 @@ def add_floor(app: FastAPI) -> None:
         turn it is first; nobody until a host says who is on, or the time clock does.
         `seated` is who sits at the tables: under the id of each open check the host seated a party on, from
         its reservation or the waitlist, its parties, the first to sit first, each by its `name` with the
-        `tags` its number carries (`pos.api.guests.seated_by_check`); a walk-in's check is not in it. The
+        `tags` its number carries (`pos.api.seated.seated_by_check`); a walk-in's check is not in it. The
         number and the note are not told, and nothing of it is on the check.
         Nothing here moves with the clock: an answer stays the same until an order, a setting, the
         reservation book, the waitlist, a guest's tags or who is on the time clock changes (and when a new

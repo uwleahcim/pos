@@ -52,7 +52,7 @@ from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
 from .answers import gives
 from .answers.host import PartyChanged, Tonight, WaitSuggestions
 from .auth import Signing, acting
-from .guests import Bonuses, Noting, note_guest, with_dues
+from .seated import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
     from ..guest_tags import GuestTags

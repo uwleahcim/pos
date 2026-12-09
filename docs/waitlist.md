@@ -237,7 +237,7 @@ it as any check opened by mistake.
   the tags its number carries in the guest list, put on as the answer is made (`tagged`, with
   `pos.guest_tags.with_tags`) and stored nowhere; `guest-list.md` has the rest. With `bonus=true` in the
   address, on the read and on every change, each party still waiting also says `back_due` and
-  `first_due` (`due`, with `pos.api.guests.with_dues`); without it the answer is what it was
+  `first_due` (`due`, with `pos.api.seated.with_dues`); without it the answer is what it was
   (`points.md`, "The bonus in the host's book").
 - The suggested wait: `pos.waitlist.suggestions` (the rule, with `SIZE_BANDS`, `SUGGEST_LAST`,
   `SUGGEST_WITHIN_MIN`, `SUGGEST_LIKE_NEEDS`, `SUGGEST_NEEDS`) and `GET /waitlist/suggest`, which answers

@@ -14,7 +14,7 @@ from decimal import Decimal
 
 import pytest
 
-from pos.api.guests import note_seated
+from pos.api.seated import note_seated
 from pos.check_guests import KEEP_DAYS, CheckGuest, CheckGuests, PgCheckGuests, guest_of
 from pos.orders.guests import Visit, payer_of, shared_out
 from pos.reservations import Reservations

@@ -84,7 +84,7 @@ day shows beside the box; its cross comes back to now. The words narrow that day
 - The search itself asks for `GET /orders?hours=24&brief=true`, the list **Closed checks** (once "Show
   closed") already used, and is answered `304` until something changes.
 - A check of a `brief` list that a party was seated on carries `seated`: the names of its parties, the
-  first to sit first, each once (`names_by_check` in `backend/src/pos/api/guests.py`). A check nobody was
+  first to sit first, each once (`names_by_check` in `backend/src/pos/api/seated.py`). A check nobody was
   seated on has no `seated`, and neither has an order read by itself or a list that is not `brief`. The
   names come from `Reservations.seated()` and `Waitlist.seated()`, which look at today's and yesterday's
   parties; the number, the note and the tags are not told. App: `Order.seated` and `Order.tableNames`

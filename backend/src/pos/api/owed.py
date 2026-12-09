@@ -52,7 +52,7 @@ from ..printing.service import PrintService
 from ..sync.oplog import Op, OpStore
 from ..sync.pgstore import PgOpStore
 from .feed import ChangeFeed
-from .guests import Merging, follow_merges
+from .seated import Merging, follow_merges
 
 log = logging.getLogger(__name__)
 
