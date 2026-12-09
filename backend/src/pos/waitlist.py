@@ -346,7 +346,7 @@ def default_wait_store() -> WaitStore:
     return PgWaitStore(dsn) if dsn else WaitStore()
 
 
-def _line(value: object, most: int, what: str, *, needed: bool = False) -> str:
+def typed_line(value: object, most: int, what: str, *, needed: bool = False) -> str:
     """One line somebody typed, tidied: what cannot be printed and the runs of blanks taken out."""
     if value is None:
         value = ""
@@ -360,9 +360,9 @@ def _line(value: object, most: int, what: str, *, needed: bool = False) -> str:
     return text
 
 
-def _phone(value: object) -> str:
+def typed_phone(value: object) -> str:
     """A phone number as it was typed, or nothing. It needs enough digits to be one."""
-    text = _line(value, PHONE_MAX, "The phone number")
+    text = typed_line(value, PHONE_MAX, "The phone number")
     if not text:
         return ""
     digits = sum(ch.isdigit() for ch in text)
@@ -371,7 +371,7 @@ def _phone(value: object) -> str:
     return text
 
 
-def _size(value: object) -> int:
+def party_size(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MOST_GUESTS:
         raise Refused("bad_size", f"A party is 1 to {MOST_GUESTS} guests.")
     return value
@@ -429,11 +429,11 @@ class Waitlist:
         now = self.now_ms()
         party = Party(
             uuid.uuid4().hex,
-            _line(name, NAME_MAX, "The name", needed=True),
-            _size(size),
-            _phone(phone),
+            typed_line(name, NAME_MAX, "The name", needed=True),
+            party_size(size),
+            typed_phone(phone),
             _quote(quoted_minutes),
-            _line(note, NOTE_MAX, "The note"),
+            typed_line(note, NOTE_MAX, "The note"),
             now,
             by_id,
             by,
@@ -460,11 +460,11 @@ class Waitlist:
         party = self._waiting(party_id, self.now_ms())
         changed = replace(
             party,
-            name=_line(name, NAME_MAX, "The name", needed=True),
-            size=_size(size),
-            phone=_phone(phone),
+            name=typed_line(name, NAME_MAX, "The name", needed=True),
+            size=party_size(size),
+            phone=typed_phone(phone),
             quoted_min=_quote(quoted_minutes),
-            note=_line(note, NOTE_MAX, "The note"),
+            note=typed_line(note, NOTE_MAX, "The note"),
         )
         if changed != party:
             self.store.put(changed)

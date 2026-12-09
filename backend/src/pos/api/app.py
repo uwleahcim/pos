@@ -151,7 +151,7 @@ from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
 from .online import add_online_orders
 from .ops import add_order_log, number_orders
-from .orders import _NO_LATER, Dues, add_orders
+from .orders import NO_LATER, Dues, add_orders
 from .owed import watch_owed
 from .phones import add_phones
 from .photos import add_photos
@@ -752,7 +752,7 @@ def create_app(
         if app.state.printing.held.fresh:
             try:
                 # orders sent ahead before this hub wrote down what waits: their tickets were in its memory
-                ahead = app.state.store.index(promised=(app.state.store.now_ms(), _NO_LATER))
+                ahead = app.state.store.index(promised=(app.state.store.now_ms(), NO_LATER))
                 app.state.printing.adopt(app.state.store.views(ahead))
             except Exception as err:  # noqa: BLE001 - a hub starts whatever its printing does
                 log.warning(

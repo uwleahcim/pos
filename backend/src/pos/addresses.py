@@ -90,7 +90,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from . import db, localtime
-from .maps import ADDRESS_MAX, Asking, LookupFailed, _plain, let_go
+from .maps import ADDRESS_MAX, Asking, LookupFailed, let_go, plain_address
 from .orders.memo import OrderMemo
 from .sync.oplog import OrderEntry, OrderState, in_words, is_delivery, phone_digits
 
@@ -315,7 +315,7 @@ def fits(typed: str, address: str) -> bool:
     was typed. "12 el" is 12 Elm St and not 120 Elmwood Ave: the 12 is typed whole."""
     whole, begun = _typed(typed)
     held = _words(address)
-    if not (whole or begun) or _plain(typed) == _plain(address):
+    if not (whole or begun) or plain_address(typed) == plain_address(address):
         return False
     return all(word in held for word in whole) and (not begun or any(word.startswith(begun) for word in held))
 
@@ -362,7 +362,7 @@ def own_addresses(store: _Store, phone: object) -> list[str]:
     for state in store.views(entries[:_LOOK_AT]):
         went = _went_to(state)
         if went is not None:
-            seen.setdefault(_plain(went[0]), went[0])
+            seen.setdefault(plain_address(went[0]), went[0])
     return list(seen.values())
 
 
@@ -417,7 +417,7 @@ class AddressBook:
                 # the taxes and the rules have no say in where an order went: the memo is never dropped
                 went = self._memo.each(entries[start : start + _PART], views, taxes=None, rules=None)  # type: ignore[arg-type]
                 for address, at_ms in went:
-                    key = _plain(address)
+                    key = plain_address(address)
                     if key not in newest or newest[key][0] < at_ms:
                         newest[key] = (at_ms, address)
                 if replayed > before and start + _PART < len(entries) and time.monotonic() > until:
@@ -437,15 +437,15 @@ def known(typed: str, own: Sequence[str], others: Sequence[str], *, most: int) -
     """The restaurant's own addresses the typing could become: the customer's own first, then the others',
     each kind with the ones that begin the way the typing does at the head (`_place`) and the newest
     delivery first among those, at most `most` in all."""
-    if len(_plain(typed).replace(" ", "")) < TYPED_FROM:
+    if len(plain_address(typed).replace(" ", "")) < TYPED_FROM:
         return []
     out: list[Suggestion] = []
     seen: set[str] = set()
     for source, addresses in (("customer", own), ("orders", others)):
         fitting = [address for address in addresses if fits(typed, address)]
         for address in sorted(fitting, key=lambda address: _place(typed, address)):  # stable: newest first
-            if _plain(address) not in seen:
-                seen.add(_plain(address))
+            if plain_address(address) not in seen:
+                seen.add(plain_address(address))
                 out.append(Suggestion(address, source=source))
     return out[:most]
 
@@ -468,7 +468,7 @@ def _here(words: str) -> str:
     return "" if words in ("USA", "United States") else words
 
 
-def _point(lat: Any, lng: Any) -> tuple[float, float] | None:
+def point_of(lat: Any, lng: Any) -> tuple[float, float] | None:
     """A place as latitude and longitude, or None for two numbers that are no place."""
     if isinstance(lat, bool) or isinstance(lng, bool) or not isinstance(lat, int | float):
         return None
@@ -490,7 +490,7 @@ class _Unlogged(logging.Filter):
 _unlogged = _Unlogged()
 
 
-def _quiet(base: str) -> None:
+def keep_quiet(base: str) -> None:
     """Keeps httpx's own line about every request to this service out of the log."""
     _Unlogged.hosts.add(httpx.URL(base).host)
     logger = logging.getLogger("httpx")
@@ -498,7 +498,7 @@ def _quiet(base: str) -> None:
         logger.addFilter(_unlogged)
 
 
-def _answered(
+def read_answer(
     ask: Callable[[], httpx.Response],
     *,
     who: str,
@@ -589,7 +589,7 @@ class Places:
         self._kinds = [kind for kind in kinds if kind][:5]  # the service takes five at most
         self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
-        _quiet(self._base)
+        keep_quiet(self._base)
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -629,7 +629,7 @@ class Places:
         when it says no part. Raises LookupFailed."""
         if not REF.fullmatch(ref):
             return None
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(f"{self._base}/v1/places/{ref}", headers=self._headers("addressComponents")),
             who=self.name,
         )
@@ -668,12 +668,12 @@ class Places:
         place = next((told.get("placeId") for told in found if isinstance(told.get("placeId"), str)), None)
         if not place or not re.fullmatch(r"[A-Za-z0-9_-]{1,300}", place):
             return None
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(f"{self._base}/v1/places/{place}", headers=self._headers("location")),
             who=self.name,
         )
         stands = data.get("location")
-        return _point(stands.get("latitude"), stands.get("longitude")) if isinstance(stands, Mapping) else None
+        return point_of(stands.get("latitude"), stands.get("longitude")) if isinstance(stands, Mapping) else None
 
     def _headers(self, mask: str) -> dict[str, str]:
         return {"X-Goog-Api-Key": self._key, "X-Goog-FieldMask": mask}
@@ -699,7 +699,7 @@ class Places:
                     "radius": round(min(max(reach, 1.0), CIRCLE_MOST_METERS), 1),
                 }
             }
-        data = _answered(
+        data = read_answer(
             lambda: self._client.post(f"{self._base}/v1/places:autocomplete", json=body, headers=self._headers(mask)),
             who=self.name,
         )
@@ -712,7 +712,7 @@ class Places:
         return [one for one in told if isinstance(one, Mapping)]
 
 
-def _features(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+def features_of(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """The places of an answer that is a GeoJSON collection (Mapbox's, Azure Maps'), each with what is
     said of it; nothing for an answer that is none."""
     listed = data.get("features")
@@ -779,7 +779,7 @@ class Mapbox:
         self._kinds = [kind for kind in kinds if kind]
         self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
-        _quiet(self._base)
+        keep_quiet(self._base)
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -803,13 +803,13 @@ class Mapbox:
         }
         if self._kinds:
             asked["types"] = ",".join(self._kinds)
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(f"{self._base}/search/geocode/v6/forward", params=asked),
             who=self.name,
             nothing=(404, 422),  # 422: letters it cannot read as the start of anything
         )
         out: list[Suggestion] = []
-        for feature in _features(data):
+        for feature in features_of(data):
             told = feature.get("properties")
             told = told if isinstance(told, Mapping) else {}
             main = _line(told.get("name"))
@@ -860,7 +860,7 @@ class Azure:
         self._base = base.rstrip("/")
         self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=SUGGEST_SECONDS)
-        _quiet(self._base)
+        keep_quiet(self._base)
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -887,12 +887,12 @@ class Azure:
             asked["coordinates"] = f"{near[1]},{near[0]}"
         else:
             asked["bbox"] = US_BOX
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(f"{self._base}/geocode:autocomplete", params=asked, headers=self._headers()),
             who=self.name,
         )
         out: list[Suggestion] = []
-        for feature in _features(data):
+        for feature in features_of(data):
             told = feature.get("properties")
             where = told.get("address") if isinstance(told, Mapping) else None
             where = where if isinstance(where, Mapping) else {}
@@ -911,7 +911,7 @@ class Azure:
     def locate(self, address: str) -> tuple[float, float] | None:
         """Where an address stands, as latitude and longitude: the first place the service reads it as. None
         when it reads it as none. Raises LookupFailed."""
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(
                 f"{self._base}/geocode",
                 params={"api-version": AZURE_VERSION, "query": address, "top": "1"},
@@ -919,11 +919,11 @@ class Azure:
             ),
             who=self.name,
         )
-        for feature in _features(data):
+        for feature in features_of(data):
             spot = feature.get("geometry")
             pair = spot.get("coordinates") if isinstance(spot, Mapping) else None
             if isinstance(pair, list) and len(pair) >= 2:
-                return _point(pair[1], pair[0])  # it says longitude first
+                return point_of(pair[1], pair[0])  # it says longitude first
             return None
         return None
 
@@ -1406,7 +1406,7 @@ class Suggester:
 def worth_asking(typed: str) -> bool:
     """Whether the letters typed are enough to ask a map service about: four of them, a letter among
     them. A house number alone could be anywhere."""
-    plain = _plain(typed)
+    plain = plain_address(typed)
     return len(plain) >= ASK_FROM and any(letter.isalpha() for letter in plain)
 
 

@@ -69,7 +69,7 @@ order_day = day_of
 whose tax rates it is taxed by."""
 
 
-class _Tally:
+class Tally:
     """Amounts and counts under a key, in the order the keys first came up."""
 
     def __init__(self) -> None:
@@ -85,7 +85,7 @@ class _Tally:
         return [{**row, "amount": str(row["amount"])} for row in rows]
 
 
-def _most_first(row: dict[str, Any]) -> Any:
+def most_first(row: dict[str, Any]) -> Any:
     return (-row["amount"], str(row.get("name") or ""))
 
 
@@ -112,7 +112,7 @@ def kind_of(state: OrderState, check: Mapping[str, Any]) -> str:
     return DELIVERY if is_delivery(state.fields) else str(check["order_type"])
 
 
-def _guests(state: OrderState) -> int:
+def guests_of(state: OrderState) -> int:
     guests = state.fields.get("guests")
     return guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else 0
 
@@ -144,7 +144,7 @@ def _about(state: OrderState, check: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-class _Menu:
+class MenuPlaces:
     """Which menu and category a sold dish belongs to, by the menu as it stands now. A dish that has left
     the menu since is listed under "Off the menu now": its sale is a sale all the same."""
 
@@ -190,12 +190,12 @@ def day_report(
     near the day cost a look and count for nothing."""
     since, until = localtime.service_day(day)
     today = since <= now_ms < until
-    menu = _Menu(defs)
+    menu = MenuPlaces(defs)
 
     checks = guests = 0
     sums = dict.fromkeys(("gross", "discounts", "charges", "gratuity", "tax", "total"), ZERO)
-    menus, categories, kinds, staff, hours = _Tally(), _Tally(), _Tally(), _Tally(), _Tally()
-    discounts, taken = _Tally(), _Tally()
+    menus, categories, kinds, staff, hours = Tally(), Tally(), Tally(), Tally(), Tally()
+    discounts, taken = Tally(), Tally()
     off = {name: {"count": 0, "amount": ZERO} for name in ("voids", "taken_off", "typed", "voided_checks", "later")}
     money = dict.fromkeys(
         ("taken_total", "for_other_days", "on_voided", "paid_this_day", "paid_other_days", "due", "over"), ZERO
@@ -253,7 +253,7 @@ def day_report(
             continue
 
         checks += 1
-        guests += _guests(state)
+        guests += guests_of(state)
         total, paid = Decimal(check["total"]), Decimal(check["paid"])
         sums["gross"] += Decimal(check["subtotal"])
         sums["discounts"] += Decimal(check["discount_total"])
@@ -274,7 +274,7 @@ def day_report(
 
         kind = kind_of(state, check)
         kinds.add(kind, ZERO, kind=kind, guests=0)
-        kinds.rows[kind]["guests"] += _guests(state)
+        kinds.rows[kind]["guests"] += guests_of(state)
         for row in check["lines"]:
             line = state.lines[row["line_id"]]
             amount = Decimal(row["total"])
@@ -315,15 +315,15 @@ def day_report(
             "tax": str(sums["tax"]),
             "total": str(sums["total"]),
         },
-        "menus": menus.listed(_most_first),
+        "menus": menus.listed(most_first),
         "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
-        "kinds": kinds.listed(_most_first),
-        "staff": staff.listed(_most_first),
+        "kinds": kinds.listed(most_first),
+        "staff": staff.listed(most_first),
         "hours": [
             {k: v for k, v in row.items() if k != "place"}
             for row in hours.listed(lambda row: (row["place"] is None, row["place"] or 0))
         ],
-        "discounts": discounts.listed(_most_first),
+        "discounts": discounts.listed(most_first),
         **{name: {"count": row["count"], "amount": str(row["amount"])} for name, row in off.items()},
         "money": {
             "taken": taken.listed(lambda row: (methods.get(row["method"], len(methods)), row["method"])),

@@ -455,7 +455,7 @@ def _destination(data: Any) -> Mapping[str, Any] | None:
     return data if "distance_miles" in data else None
 
 
-def _plain(address: str) -> str:
+def plain_address(address: str) -> str:
     """An address as two spellings of it compare: the case and the spaces aside."""
     return " ".join(address.split()).casefold()
 
@@ -464,14 +464,14 @@ def origin_mark(origin: str) -> str:
     """A short mark of the address deliveries start from, kept beside a distance measured from it. A
     distance measured from another address has another mark, and is not used again. It says nothing of the
     address itself."""
-    return hashlib.sha256(_plain(origin).encode()).hexdigest()[:8]
+    return hashlib.sha256(plain_address(origin).encode()).hexdigest()[:8]
 
 
 def same_address(one: object, other: object) -> bool:
     """Whether two spellings are one address: the case and the spaces aside, and nothing else. "12 Elm St"
     and "12 Elm Street" are two, and the second is looked up."""
-    first = _plain(str(one or ""))
-    return bool(first) and first == _plain(str(other or ""))
+    first = plain_address(str(one or ""))
+    return bool(first) and first == plain_address(str(other or ""))
 
 
 def _google_minutes(took: Any) -> int | None:
@@ -769,7 +769,7 @@ class Lookups:
         for an hour. Nobody at a form waits for it: until it is known, such a service finds the restaurant
         itself, each time, and keeps nothing. None also where the hub has no Geocodio."""
         now = self._clock()
-        mark = _plain(origin)
+        mark = plain_address(origin)
         with self._lock:
             held = self._stands
             if held is not None and held[0] == mark:
@@ -838,7 +838,7 @@ class Lookups:
         )
         if not services:
             raise LookupFailed("unreachable")
-        key = (_plain(origin), _plain(destination))
+        key = (plain_address(origin), plain_address(destination))
         now = self._clock()
         if via is None:
             with self._lock:

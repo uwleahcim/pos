@@ -100,8 +100,8 @@ def check_for(
                 "modifiers": [
                     {
                         "label": m["label"],
-                        "price": str(_money(m.get("price"))),
-                        "amount": str(cents(_money(m.get("price")) * line.qty)),
+                        "price": str(read(m.get("price"))),
+                        "amount": str(cents(read(m.get("price")) * line.qty)),
                         "depth": int(m.get("depth") or 0),
                     }
                     for m in shown_modifiers(priced.get("modifiers", ()))
@@ -307,10 +307,6 @@ def shown_modifiers(rows: Any) -> list[dict[str, Any]]:
                 shown.append(m)
                 break
     return shown
-
-
-def _money(value: Any) -> Decimal:
-    return read(value)
 
 
 def _discount_amount(discount: Discount, net: dict[str, Decimal], line_id: str | None) -> Decimal:

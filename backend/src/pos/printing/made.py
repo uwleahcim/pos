@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..sync.oplog import Line, OrderState
-from .screen import PASS, _said, _stations
+from .screen import PASS, said_made, stations_of
 
 
 def kitchen_word(
@@ -36,8 +36,8 @@ def kitchen_word(
         return None
     names = station_names or {}
     left = frozenset(skip)
-    cooks = sorted({station for station in _stations(line) if station is not None and station not in left})
-    said = {station: _said(line, station) for station in cooks}
+    cooks = sorted({station for station in stations_of(line) if station is not None and station not in left})
+    said = {station: said_made(line, station) for station in cooks}
     out = line.done.get(PASS)
     if out is None and all(at is None for at in said.values()):
         return None

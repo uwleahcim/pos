@@ -484,8 +484,8 @@ def ticket_for(
     # (a bar tab has no seats, pos.orders.seated: no dish of its ticket says one, whatever it still carries)
     seats = says_seat(state.fields)
     lines = [
-        *_ticket_lines(voided or [], routes, void=True, allergies=by_seat, seats=seats),
-        *_ticket_lines(sent, routes, void=False, allergies=by_seat, seats=seats),
+        *ticket_lines(voided or [], routes, void=True, allergies=by_seat, seats=seats),
+        *ticket_lines(sent, routes, void=False, allergies=by_seat, seats=seats),
     ]
     if not lines and kind != "bag":
         return None
@@ -633,7 +633,7 @@ def _read_here(k: Mapping[str, Any], routes: Callable[[str | None], bool] | None
     return {i for i in range(count) if i >= len(hidden) or not readers <= set(hidden[i])}
 
 
-def _ticket_lines(
+def ticket_lines(
     lines: list[Line],
     routes: Callable[[str | None], bool] | None,
     *,
@@ -1186,8 +1186,8 @@ class PrintService:
         total, subtotal = self.totals_of(state)
         return PackSheet(
             order_id=state.order_id,
-            lines=tuple(_ticket_lines(sent, reads, void=False, allergies=by_seat)),
-            unsent=tuple(_ticket_lines(unsent, reads, void=False, allergies=by_seat)),
+            lines=tuple(ticket_lines(sent, reads, void=False, allergies=by_seat)),
+            unsent=tuple(ticket_lines(unsent, reads, void=False, allergies=by_seat)),
             count=sum(line.qty for line in lines),
             order_no=whole_number(fields, "order_no"),
             customer=in_words(fields, "customer_name"),

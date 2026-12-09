@@ -37,7 +37,7 @@ from .catalog import (
     RULE_STYLES,
     TICKET_KINDS,
 )
-from .defaults import _empty_match, _make_grid_group, default_profiles, standard_elements, standard_field_elements
+from .defaults import default_profiles, empty_match, make_grid_group, standard_elements, standard_field_elements
 
 # Legacy composite field migration & validation (`clean_print_layouts`) -------------------------------------
 
@@ -203,7 +203,7 @@ def _expand_legacy_elements(
             kept_cols = [(cf, fl) for cf, fl in cols if cf in custom_fields]
             if kept_cols:
                 if allow_grid:
-                    out.append(_make_grid_group(grid_id, kept_cols, custom_fields, enabled=en))
+                    out.append(make_grid_group(grid_id, kept_cols, custom_fields, enabled=en))
                 else:
                     for cf, _ in kept_cols:
                         out.append({**custom_fields[cf], "enabled": en})
@@ -586,7 +586,7 @@ def clean_element(
 
 def _clean_match(raw: Any, *, is_default: bool) -> dict[str, Any]:
     if is_default or not isinstance(raw, Mapping):
-        return _empty_match()
+        return empty_match()
     otypes = [str(x) for x in (raw.get("order_types") or ()) if str(x) in ORDER_TYPES]
     stations = []
     for st in raw.get("stations") or ():
@@ -699,7 +699,7 @@ def clean_print_layouts(data: Mapping[str, Any]) -> dict[str, Any]:
         specifics: list[dict[str, Any]] = []
         for p in of_type:
             if p["is_default"] and chosen_default is None:
-                chosen_default = {**p, "enabled": True, "match": _empty_match()}
+                chosen_default = {**p, "enabled": True, "match": empty_match()}
             else:
                 specifics.append({**p, "is_default": False})
         if chosen_default is None:

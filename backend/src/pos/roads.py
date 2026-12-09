@@ -39,7 +39,7 @@ from typing import Any
 
 import httpx
 
-from .addresses import AZURE, AZURE_VERSION, MAPBOX, _answered, _features, _point, _quiet
+from .addresses import AZURE, AZURE_VERSION, MAPBOX, features_of, keep_quiet, point_of, read_answer
 from .maps import METERS_A_MILE, TIMEOUT_SECONDS, LookupFailed, Maps, Trip, trip_of
 
 ROUTE_VERSION = "2025-01-01"
@@ -71,7 +71,7 @@ def _spot(feature: Mapping[str, Any]) -> Place | None:
     """Where a GeoJSON feature's point stands; it says longitude first."""
     held = feature.get("geometry")
     pair = held.get("coordinates") if isinstance(held, Mapping) else None
-    return _point(pair[1], pair[0]) if isinstance(pair, list) and len(pair) >= 2 else None
+    return point_of(pair[1], pair[0]) if isinstance(pair, list) and len(pair) >= 2 else None
 
 
 class MapboxRoads:
@@ -86,7 +86,7 @@ class MapboxRoads:
         self._base = base.rstrip("/")
         self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=STEP_SECONDS)
-        _quiet(self._base)
+        keep_quiet(self._base)
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -113,13 +113,13 @@ class MapboxRoads:
         }
         if near is not None:
             asked["proximity"] = f"{near[1]},{near[0]}"
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(f"{self._base}/search/geocode/v6/forward", params=asked),
             who=self.name,
             what=ASKED,
             nothing=(404, 422),
         )
-        for feature in _features(data):
+        for feature in features_of(data):
             spot = _spot(feature)
             if spot is not None:
                 return spot
@@ -132,7 +132,7 @@ class MapboxRoads:
         here = start if start is not None else self._stands(origin)
         there = self._stands(destination, near=here)
         way = f"{here[1]:.6f},{here[0]:.6f};{there[1]:.6f},{there[0]:.6f}"
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(
                 f"{self._base}/directions/v5/mapbox/{profile}/{way}",
                 params={"alternatives": "false", "overview": "false", "steps": "false", "access_token": self._token},
@@ -176,7 +176,7 @@ class AzureRoads:
         self._base = base.rstrip("/")
         self._own = client is None
         self._client = client if client is not None else httpx.Client(timeout=STEP_SECONDS)
-        _quiet(self._base)
+        keep_quiet(self._base)
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -193,7 +193,7 @@ class AzureRoads:
     def _stands(self, address: str) -> Place:
         """Where an address stands, as its first answer says. Raises LookupFailed, `not_found` for an address
         it reads as no place."""
-        data = _answered(
+        data = read_answer(
             lambda: self._client.get(
                 f"{self._base}/geocode",
                 params={"api-version": AZURE_VERSION, "query": address, "top": "1"},
@@ -202,7 +202,7 @@ class AzureRoads:
             who=self.name,
             what=ASKED,
         )
-        for feature in _features(data):
+        for feature in features_of(data):
             spot = _spot(feature)
             if spot is not None:
                 return spot
@@ -229,7 +229,7 @@ class AzureRoads:
             "routeOutputOptions": ["routePath"],
             "maxRouteCount": 1,
         }
-        data = _answered(
+        data = read_answer(
             lambda: self._client.post(
                 f"{self._base}/route/directions",
                 params={"api-version": ROUTE_VERSION},
@@ -240,7 +240,7 @@ class AzureRoads:
             what=ASKED,
             nothing=(400, 404),  # two places it finds no road between
         )
-        for feature in _features(data):
+        for feature in features_of(data):
             told = feature.get("properties")
             if isinstance(told, Mapping) and told.get("type") == "RoutePath":
                 return told

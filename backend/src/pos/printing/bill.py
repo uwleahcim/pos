@@ -107,11 +107,11 @@ def _rate(pct: Any) -> str:
     return str(value.quantize(Decimal(1))) if value == value.to_integral_value() else str(value.normalize())
 
 
-def _clock(at: datetime) -> str:
+def clock_words(at: datetime) -> str:
     return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
 
 
-def _day(at: datetime) -> str:
+def day_words(at: datetime) -> str:
     return f"{at:%b} {at.day}, {at.year}"
 
 
@@ -296,8 +296,8 @@ def render_bill(bill: Bill, *, dots: int = 576, font: str | None = None, dialect
         b.line(text, big=named and i == 0, bold=named and i == 0, center=True)
     if bill.head:
         b.rule()
-    b.columns("  ".join(part for part in (bill.where, bill.detail) if part), _clock(bill.at), bold=True)
-    b.columns(bill.who, _day(bill.at))
+    b.columns("  ".join(part for part in (bill.where, bill.detail) if part), clock_words(bill.at), bold=True)
+    b.columns(bill.who, day_words(bill.at))
     if bill.note:
         b.line(bill.note)
     if bill.deliver:

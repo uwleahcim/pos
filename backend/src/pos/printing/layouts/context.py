@@ -23,7 +23,7 @@ from ..ticket import Ticket
 # Bill & template helpers -----------------------------------------------------------------------------------
 
 
-def _dec(text: str | None) -> Decimal:
+def decimal_of(text: str | None) -> Decimal:
     if not text:
         return ZERO
     try:
@@ -32,7 +32,7 @@ def _dec(text: str | None) -> Decimal:
         return ZERO
 
 
-def _bill_delivery_parts(bill: Bill) -> tuple[bool, str, str, str]:
+def bill_delivery_parts(bill: Bill) -> tuple[bool, str, str, str]:
     is_dlv = bill.order_type == "delivery" or bool(bill.deliver)
     addr = bill.address.strip()
     phone = bill.phone.strip()
@@ -54,7 +54,7 @@ def _bill_delivery_parts(bill: Bill) -> tuple[bool, str, str, str]:
     return is_dlv, addr, phone, dnote
 
 
-def _bill_channel_and_server(bill: Bill) -> tuple[str, str]:
+def bill_channel_and_server(bill: Bill) -> tuple[str, str]:
     ch = bill.channel.strip()
     srv = f"Server {bill.server.strip()}" if bill.server.strip() else ""
     who = bill.who.strip()
@@ -70,7 +70,7 @@ def _bill_channel_and_server(bill: Bill) -> tuple[str, str]:
     return ch, srv
 
 
-def _bill_sums_parts(
+def bill_sums_parts(
     bill: Bill,
 ) -> tuple[
     list[tuple[str, str]],
@@ -172,8 +172,8 @@ def context_of(
             }
         )
     elif isinstance(paper, Bill):
-        _, dlv_addr, phone, dnote = _bill_delivery_parts(paper)
-        ch, _ = _bill_channel_and_server(paper)
+        _, dlv_addr, phone, dnote = bill_delivery_parts(paper)
+        ch, _ = bill_channel_and_server(paper)
         address = "" if dlv_addr == "No address was given" else dlv_addr
         base.update(
             {

@@ -8,6 +8,7 @@ import that breaks one fails, and names the chain of modules it goes through.
 
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 import tomllib
@@ -46,3 +47,21 @@ def test_a_new_part_of_the_hub_is_kept_out_of_the_routes_too():
     }
     (kept_out,) = [c for c in contracts().values() if c["forbidden_modules"] == ["pos.api"]]
     assert set(kept_out["source_modules"]) == parts - {"pos.api", "pos.serve"}
+
+
+def test_a_name_two_modules_use_is_not_private():
+    """A leading underscore says "this module's own, change it freely". Thirty-three names said so and were
+    imported by another module all the same (the audit of 2026-12-08, "Private names imported across
+    modules"), so nobody changing one could tell who else it would break. A name another module needs is
+    given a name without the underscore, or moved to where both may know of it. The tests are free to reach
+    in: a test of a module is about its insides."""
+    source = BACKEND / "src" / "pos"
+    reached_into = []
+    for path in sorted(source.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                private = [name.name for name in node.names if name.name.startswith("_")]
+                if private and node.module != "__future__":
+                    here = f"{path.relative_to(source)}:{node.lineno}"
+                    reached_into.append(f"{here} takes {', '.join(private)} from {'.' * node.level}{node.module or ''}")
+    assert not reached_into, "A module imports another's private name:\n" + "\n".join(reached_into)
