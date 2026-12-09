@@ -31,7 +31,6 @@ from pos.maps import (
     is_on,
     lookups_from_env,
     order_of,
-    others_from_env,
     turned_on,
 )
 from pos.roads import ROUTE_VERSION, AzureRoads, MapboxRoads, roads_from_env
@@ -813,22 +812,23 @@ def test_an_azure_route_is_read_for_what_was_asked_of_it_alone():
 
 
 def test_the_keys_are_the_ones_the_list_of_addresses_asks_with():
-    assert roads_from_env({}) == [] and others_from_env({"POS_MAPS_MAPBOX_KEY": "  "}) == []
+    assert roads_from_env({}) == [] and roads_from_env({"POS_MAPS_MAPBOX_KEY": "  "}) == []
     both = roads_from_env({"POS_MAPS_MAPBOX_KEY": TOKEN, "POS_MAPS_AZURE_KEY": f" {AZURE_KEY}\n"})
     assert [type(one) for one in both] == [MapboxRoads, AzureRoads] and [one.name for one in both] == [
         "mapbox",
         "azure",
     ]
-    lookups = lookups_from_env(
-        {
-            "POS_MAPS_KEY": "abc",
-            "POS_MAPS_GOOGLE_KEY": "AIza",
-            "POS_MAPS_MAPBOX_KEY": TOKEN,
-            "POS_MAPS_AZURE_KEY": AZURE_KEY,
-            "POS_MAPS_AZURE_ROUTES_DAILY": "40",
-            "POS_MAPS_MAPBOX_TRAFFIC_DAILY": "lots",
-        }
-    )
+    said = {
+        "POS_MAPS_KEY": "abc",
+        "POS_MAPS_GOOGLE_KEY": "AIza",
+        "POS_MAPS_MAPBOX_KEY": TOKEN,
+        "POS_MAPS_AZURE_KEY": AZURE_KEY,
+        "POS_MAPS_AZURE_ROUTES_DAILY": "40",
+        "POS_MAPS_MAPBOX_TRAFFIC_DAILY": "lots",
+    }
+    # whoever puts the hub together hands the two in: `pos.maps` knows nothing of `pos.roads`
+    assert lookups_from_env(said).names == ["geocodio", "google"]
+    lookups = lookups_from_env(said, others=roads_from_env(said))
     assert lookups.names == ["geocodio", "google", "mapbox", "azure"]
     assert lookups.traffics == ["google", "mapbox", "azure"]
     status = lookups.status()
@@ -841,7 +841,8 @@ def test_the_keys_are_the_ones_the_list_of_addresses_asks_with():
         ("azure", 15),
     ]
     # with their keys alone they are the hub's services, and still off until turned on
-    alone = lookups_from_env({"POS_MAPS_MAPBOX_KEY": TOKEN})
+    only = {"POS_MAPS_MAPBOX_KEY": TOKEN}
+    alone = lookups_from_env(only, others=roads_from_env(only))
     assert alone.names == ["mapbox"] and alone.status()["service"] == "mapbox" and alone.status()["others"] == []
 
 

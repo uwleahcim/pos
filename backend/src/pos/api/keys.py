@@ -140,7 +140,7 @@ from ..keys import (
     UnknownKey,
     slot_for,
 )
-from ..maps import Lookups, fallback_from_env, maps_from_env, others_from_env
+from ..maps import Lookups, fallback_from_env, maps_from_env
 from ..messaging import Messenger, about_of, messenger_from_env
 from ..online.accounts import MAIN, SETTING, Account, account_of_slot, accounts_of, clean_accounts, name_of, new_id
 from ..online.gloriafood import GloriaFood
@@ -150,6 +150,7 @@ from ..online.twilio_way import make as make_way
 from ..online.wayin import ADDRESS_SETTING, WayIn, clean_address
 from ..push.apns import ApnsConfig, ApnsSender
 from ..push.relay import PushRelay
+from ..roads import roads_from_env
 from ..settings import SettingStore
 from ..shipday.board import ShipdayBoard
 from ..sync.pgstore import ReadOnlyError
@@ -493,7 +494,7 @@ async def use_keys(app: FastAPI, names: Iterable[str] | None = None) -> None:
     if wanted & {MAPS, MAPS_GOOGLE, MAPS_MAPBOX, MAPS_AZURE}:
         # Mapbox and Azure Maps can be asked the drive too, with the keys the list of addresses uses
         lookups: Lookups = hub.lookups
-        lookups.use(maps_from_env(env), fallback_from_env(env), *others_from_env(env))
+        lookups.use(maps_from_env(env), fallback_from_env(env), *roads_from_env(env))
     if wanted & {MAPS, MAPS_GOOGLE, MAPS_MAPBOX, MAPS_AZURE}:
         # the list of addresses asks with Google's key too, and with Mapbox's and Azure Maps' after it
         hub.suggester.use(*services_from_env(env))

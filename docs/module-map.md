@@ -10,9 +10,19 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
 | `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `settings` | its own imports |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
+| `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
+| `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
 | every part but `pos.serve` | `pos.api` (the routes): only the server starts the API | through other modules too |
 
 Every rule was true of the code on the day it was written (2026-12-06); none needed an exception.
+
+The two rules for the map services came on 2026-12-09, and those two were not true before. Seven modules
+imported each other in a ring: `addresses` took `OrderMemo` from `orders.sales`, the sales reckon a check
+(`orders.check`), a check reads the delivery fee (`orders.delivery_fee`), the fee asks `maps`, `maps`
+fetched `roads` from inside a function, and `roads` is built on `addresses`. Two changes ended it.
+`OrderMemo` stands by itself (`pos.orders.memo`): what only remembers orders need not know the sales
+report. And `maps.lookups_from_env` is handed Mapbox and Azure Maps (`others=`) by whoever puts the hub
+together (`pos/api/app.py`, `pos.api.keys.use_keys`), where it used to fetch them from `pos.roads` itself.
 
 "Its own imports" for orders and printing: orders check a manager's token (`pos.identity.tokens`), which
 reads the hub's keys (`pos.keys`), and `pos.keys` knows every outside service. Counted through that chain,
@@ -26,6 +36,12 @@ Not held yet, and worth a decision each:
 - **Settings sit above what they describe.** `pos.settings` imports its defaults from `floor`, `identity`,
   `orders` and `printing`, so none of those may import `pos.settings`; they are handed a `SettingStore`.
 - **Orders know of delivery.** `pos.orders.history` imports two field names from `pos.shipday`.
+- **Two rings of modules are left.** `pos.customers`, `pos.guest_details` and `pos.customers_before` import
+  each other, closed by an import inside a function (`guest_details.py`, `looks_like_a_card`); and
+  `pos.printing.escpos`, `star` and `script` do, closed by four in `escpos.py`. No contract names them.
+- **The parts at the root have no rules of their own.** Thirty modules stand beside the packages
+  (`texts`, `twilio`, `timeclock`, `customers` and the rest); beyond the two rules above and the one that
+  keeps everything out of the routes, nothing says which of them may know of which.
 
 When a test fails: move what both parts need to a part both may know of, or hand it in where the hub is put
 together (`pos/api/app.py`). A contract changes only when the map is meant to change, in the same pull

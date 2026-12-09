@@ -32,7 +32,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
-from ..orders.sales import MAX_DAYS, OrderMemo, comparison, span_ms
+from ..orders.memo import OrderMemo
+from ..orders.sales import MAX_DAYS, comparison, span_ms
 from ..printing.screen import KEEP_MS, kitchen_screen
 from ..printing.service import PrintService
 from ..printing.took import kitchen_of, kitchen_times

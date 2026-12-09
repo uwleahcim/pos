@@ -810,3 +810,19 @@ def test_a_new_apple_key_lets_the_pushes_on_their_way_with_the_old_one_finish():
         await relay.close()
 
     asyncio.run(go())
+
+
+def test_a_hub_is_put_together_with_mapbox_and_azure_maps_for_the_drive_where_it_has_their_keys():
+    """`pos.maps` knows nothing of `pos.roads`, which is built on it (docs/module-map.md): the two services
+    are handed in where the hub is put together, as it starts and whenever its keys change."""
+    file = {"POS_MAPS_MAPBOX_KEY": MAPBOX_KEY, "POS_MAPS_AZURE_KEY": AZURE_KEY}
+    relay = PushRelay(PushDevices(), None)
+    started = create_app(staff=staff(), settings=SettingStore(), keys=hub(file), online=OnlineOrders(None), relay=relay)
+    assert started.state.lookups.names == ["mapbox", "azure"], "as the hub starts, from its own file"
+
+    api, keys = wired(hub({"POS_MAPS_KEY": "this-hub-s-own-key-from-hubctl-2222"}))
+    app = api.app
+    asyncio.run(use_keys(app))
+    assert app.state.lookups.names == ["geocodio"]
+    api.put("/hub/keys/maps_mapbox", json={"key": MAPBOX_KEY}, headers=token(api))
+    assert app.state.lookups.names == ["geocodio", "mapbox"], "a key typed in the app, no restart"

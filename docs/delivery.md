@@ -1515,9 +1515,10 @@ Which service is asked first:
   `mapbox/driving-traffic`) and `AzureRoads` (Get Geocoding, then `POST /route/directions`, api-version
   `ROUTE_VERSION`, `optimizeRoute` `fastestWithoutTraffic` and `fastestWithTraffic`, reading
   `durationTrafficInSeconds` for the drive right now). Each says `searches(told)`, how many searches a
-  lookup makes first, and takes `start`, where the restaurant stands. `roads_from_env`, `others_from_env`
-  and `lookups_from_env` build them from the keys the address list uses; `pos.api.keys.use_keys` hands a
-  key typed in the app to the lookups at once.
+  lookup makes first, and takes `start`, where the restaurant stands. `roads_from_env` builds them from
+  the keys the address list uses, and whoever puts the hub together hands them to `lookups_from_env`
+  (`others=`): `pos.roads` is built on `pos.maps`, which knows nothing of it (docs/module-map.md).
+  `pos.api.keys.use_keys` hands a key typed in the app to the lookups at once.
 - `pos.maps.Lookups`: `use(maps, fallback, *others)`; `trip(..., among=)` and `drive_ahead(..., among=)`
   ask the named services in that order (`asking(purpose)` in `pos.api.delivery`: the ones turned on that the hub has
   a key for). `trip` gives all of them `CHAIN_WAITS` (2) waits of `TIMEOUT_SECONDS` together and asks

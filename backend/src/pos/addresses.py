@@ -91,7 +91,7 @@ import httpx
 
 from . import db, localtime
 from .maps import ADDRESS_MAX, Asking, LookupFailed, _plain, let_go
-from .orders.sales import OrderMemo
+from .orders.memo import OrderMemo
 from .sync.oplog import OrderEntry, OrderState, is_delivery, phone_digits
 
 log = logging.getLogger("pos.addresses")

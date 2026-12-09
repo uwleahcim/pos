@@ -102,6 +102,7 @@ from ..push.apns import ApnsSender
 from ..push.devices import PushDevices, default_push_devices
 from ..push.relay import PushRelay
 from ..reservations import Reservations, default_book_store
+from ..roads import roads_from_env
 from ..settings import SettingStore, default_settings, skipped_stations
 from ..shipday.board import ShipdayBoard
 from ..sync.oplog import OpStore
@@ -600,7 +601,12 @@ def create_app(
     # counting where it stopped. Opened only where the hub makes either of the two itself.
     map_counts = default_asked() if lookups is None or suggester is None else None
     # how far a delivery goes, asked of a map service when the hub has a key for one (docs/delivery.md)
-    app.state.lookups = lookups if lookups is not None else lookups_from_env(outside, asked=map_counts)
+    # (Mapbox and Azure Maps are handed in from here: `pos.roads` is built on `pos.maps`, not the other way)
+    app.state.lookups = (
+        lookups
+        if lookups is not None
+        else lookups_from_env(outside, asked=map_counts, others=roads_from_env(outside))
+    )
     # the list of addresses under a box that is being typed in asks the same Google key, and Mapbox and Azure
     # Maps when Google gives no answer
     app.state.suggester = suggester if suggester is not None else suggester_from_env(outside, asked=map_counts)

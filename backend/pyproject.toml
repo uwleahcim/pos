@@ -94,6 +94,18 @@ source_modules = ["pos.printing"]
 forbidden_modules = ["pos.api", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday", "pos.settings"]
 
 [[tool.importlinter.contracts]]
+name = "A map service knows of no order, no customer and nothing built on it"
+type = "forbidden"
+source_modules = ["pos.maps"]
+forbidden_modules = ["pos.roads", "pos.addresses", "pos.orders", "pos.customers"]
+
+[[tool.importlinter.contracts]]
+name = "The list of addresses and the roads know of no report"
+type = "forbidden"
+source_modules = ["pos.addresses", "pos.roads"]
+forbidden_modules = ["pos.orders.sales", "pos.orders.day", "pos.orders.check", "pos.orders.delivery_fee"]
+
+[[tool.importlinter.contracts]]
 name = "Only the server starts the API: no part of the hub reaches into its routes"
 type = "forbidden"
 source_modules = [
