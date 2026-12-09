@@ -146,4 +146,123 @@ mixin _SettingsSecurity on _SettingsCore {
     final rule = standing == null || key != 'ok' ? '' : ' ${standing.ruleLine}.';
     return 'Enrolled as ${settings.screenName}$by$when.$trouble$good$rule';
   }
+
+  /// The idle lock: the minutes this screen may go untouched, as buttons; kept with Save.
+  Widget _idleLockRow(ThemeData theme, ColorScheme scheme) {
+    return Padding(
+      key: const ValueKey('terminal:idle-lock'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.lock_clock_outlined, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Lock this screen when idle', style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _lockMinutes == 0
+                ? 'This screen never locks itself. Pick the minutes it may go untouched before it '
+                      'asks who is there.'
+                : 'After ${_lockMinutes == 1 ? '1 minute' : '$_lockMinutes minutes'} without a touch '
+                      'this screen asks who is there (PIN, face or tag). Nothing is closed: an open '
+                      'order is still there after signing in.',
+            key: const ValueKey('lock-line'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final minutes in {0, ...Settings.lockChoices, _lockMinutes}.toList()..sort())
+                ChoiceChip(
+                  key: ValueKey('lock:$minutes'),
+                  label: Text(minutes == 0 ? 'Never' : '$minutes min'),
+                  selected: _lockMinutes == minutes,
+                  onSelected: (_) => setState(() => _lockMinutes = minutes),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A screen several people share: after a send, leaving the check signs out.
+  Widget _signOutRow() {
+    return KeyedSubtree(
+      key: const ValueKey('terminal:sign-out-after-send'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: SwitchListTile(
+          key: const ValueKey('sign-out-after-send'),
+          value: _signOutAfterSend,
+          onChanged: (v) => setState(() => _signOutAfterSend = v),
+          secondary: const Icon(Icons.logout),
+          title: const Text('Back to sign-in after sending'),
+          subtitle: Text(
+            _signOutAfterSend
+                ? 'Once dishes are sent from a check, leaving that check signs out, so the next person '
+                      'signs in. For a screen several people share.'
+                : 'Leaving a check goes back to the tables, still signed in. Turn on for a screen '
+                      'several people share.',
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// This screen's own key (docs/screens.md): enrolled with a manager PIN, typed here.
+  Widget _thisScreenRow(ColorScheme scheme) {
+    return ListTile(
+      key: const ValueKey('terminal:this-screen'),
+      leading: Icon(
+        widget.settings.enrolled ? Icons.verified_user_outlined : Icons.shield_outlined,
+        color: widget.settings.enrolled ? scheme.primary : null,
+      ),
+      title: Text(widget.settings.enrolled ? 'This screen is enrolled' : 'This screen is not enrolled'),
+      subtitle: Text(_screenLine(), key: const ValueKey('screen-line')),
+      isThreeLine: true,
+      trailing: FilledButton.tonal(
+        key: const ValueKey('enroll'),
+        onPressed: _enrolling || widget.settings.device.isEmpty || (_standing?.older ?? false) ? null : _enroll,
+        child: Text(widget.settings.enrolled ? 'Enroll again' : 'Enroll'),
+      ),
+    );
+  }
+
+  /// How this screen reaches the hub: over https under the location's authority (docs/tls.md).
+  Widget _encryptedRow(ColorScheme scheme) {
+    return ValueListenableBuilder<String?>(
+      valueListenable: widget.api!.notTrusted,
+      builder: (context, notTrusted, _) {
+        final held = widget.settings.hubAuthority != null;
+        return ListTile(
+          key: const ValueKey('terminal:encrypted'),
+          leading: Icon(
+            held && notTrusted == null ? Icons.lock_outline : Icons.lock_open_outlined,
+            color: held && notTrusted == null
+                ? scheme.primary
+                : notTrusted != null
+                ? scheme.error
+                : null,
+          ),
+          title: Text(held && notTrusted == null ? 'Encrypted' : 'Not encrypted'),
+          subtitle: Text(_tlsLine(notTrusted), key: const ValueKey('tls-line')),
+          isThreeLine: true,
+          trailing: held
+              ? TextButton(
+                  key: const ValueKey('forget-authority'),
+                  onPressed: _forgetAuthority,
+                  child: const Text('Forget'),
+                )
+              : null,
+        );
+      },
+    );
+  }
 }

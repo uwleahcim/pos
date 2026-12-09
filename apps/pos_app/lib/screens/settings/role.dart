@@ -99,4 +99,299 @@ mixin _SettingsRole on _SettingsCore {
       }
     });
   }
+
+  /// What this screen shows first when somebody signs in, as buttons; kept with Save.
+  Widget _opensOnRow(ThemeData theme, ColorScheme scheme) {
+    return Padding(
+      key: const ValueKey('terminal:opens-on'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.start_rounded, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text('This screen opens on', style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _opensOn == Settings.listOfChecks
+                ? 'Whoever signs in here starts on the list of checks, where the to-go orders are by '
+                      'stage. The floor map is one tap away.'
+                : 'Whoever signs in here starts on the floor map. The list of checks, with the to-go '
+                      'orders, is one tap away.',
+            key: const ValueKey('opens-on-line'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final MapEntry(key: value, value: label) in Settings.opensOnChoices.entries)
+                ChoiceChip(
+                  key: ValueKey('opens-on:$value'),
+                  label: Text(label),
+                  selected: _opensOn == value,
+                  onSelected: (_) => setState(() => _opensOn = value),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Unified M3 Expressive standby mode selector: makes mutually exclusive signed-out roles obvious.
+  Widget _standbyRow(ThemeData theme, ColorScheme scheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('While nobody is signed in', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            'A terminal plays one standby role at a time: sign-in pad, pickup shelf board, guest display, '
+            'or kitchen station.',
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+          ExpressiveButtonGroup<String>(
+            key: const ValueKey('standby-role-selector'),
+            expand: true,
+            compactPadding: true,
+            segments: const [
+              ExpressiveSegment(value: 'pos', icon: Icons.dialpad, label: 'POS pad'),
+              ExpressiveSegment(value: 'pickup', icon: Icons.view_module_outlined, label: 'Pickup'),
+              ExpressiveSegment(value: 'guest', icon: Icons.tv_outlined, label: 'Guest'),
+              ExpressiveSegment(value: 'kitchen', icon: Icons.soup_kitchen_outlined, label: 'Kitchen'),
+            ],
+            selected: _standbyMode,
+            onSelected: _selectStandbyMode,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The pickup board: what this screen shows while nobody is signed in; kept with Save.
+  Widget _pickupBoardRow(ThemeData theme, ColorScheme scheme) {
+    return KeyedSubtree(
+      key: const ValueKey('terminal:pickup-board'),
+      child: SwitchListTile(
+        key: const ValueKey('pickup-board-switch'),
+        contentPadding: const EdgeInsets.fromLTRB(20, 8, 12, 10),
+        secondary: Icon(Icons.view_module_outlined, color: scheme.primary),
+        title: Text('Pickup board', style: theme.textTheme.titleMedium),
+        subtitle: Text(
+          _pickupBoard
+              ? 'While nobody is signed in, this screen lists the to-go orders being made and the ones '
+                    'ready, by number and first name. Staff, in its corner, brings up the sign-in pad.'
+              : 'For a screen facing the pickup shelf: while nobody is signed in it lists the to-go '
+                    'orders being made and the ones ready, by number and first name.',
+          key: const ValueKey('pickup-board-line'),
+        ),
+        value: _pickupBoard,
+        // (one thing only: a board for the customers shows no kitchen tickets, and no guest's order)
+        onChanged: (on) => setState(() {
+          _pickupBoard = on;
+          if (on) {
+            _kitchen.clear();
+            _pass = false;
+            _guestOf = '';
+          }
+        }),
+      ),
+    );
+  }
+
+  /// A guest display: what this screen shows while nobody is signed in, turned to the customer;
+  /// the screen it is linked to is picked from the ones the hub hears from; kept with Save.
+  Widget _guestDisplayRow(ThemeData theme, ColorScheme scheme) {
+    return Padding(
+      key: const ValueKey('terminal:guest-display'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tv_outlined, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Guest display', style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _guestOf.isNotEmpty
+                ? 'While nobody is signed in, this screen faces the guest: it shows the order open on '
+                      '$_guestOf as it is rung up, dish by dish, with the total. Staff, in its corner, '
+                      'brings up the sign-in pad.'
+                : _linkable.isNotEmpty
+                ? 'For a screen turned to the guest at a register: while nobody is signed in it shows '
+                      'the order being rung up on the screen it is linked to, dish by dish, with the '
+                      'total. Pick that screen.'
+                : _screens != null
+                ? 'For a screen turned to the guest at a register. No other screen is up right now: '
+                      'start the app on the register\'s screen, then come back here.'
+                : _noScreens || widget.api == null
+                ? 'For a screen turned to the guest at a register. The screens could not be read from '
+                      'the hub: come back here once it answers.'
+                : 'For a screen turned to the guest at a register. Asking the hub for the screens…',
+            key: const ValueKey('guest-display-line'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (_linkable.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final screen in _linkable)
+                  ChoiceChip(
+                    key: ValueKey('guest-display-of:$screen'),
+                    label: Text(screen),
+                    selected: _guestOf.toLowerCase() == screen.toLowerCase(),
+                    // (tapped again, it is a guest display no longer; and it is one thing only:
+                    // no pickup board, no kitchen screen)
+                    onSelected: (on) => setState(() {
+                      _guestOf = on ? screen : '';
+                      if (on) {
+                        _pickupBoard = false;
+                        _kitchen.clear();
+                        _pass = false;
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// A kitchen screen: what this screen shows while nobody is signed in, at a station; kept with Save.
+  Widget _kitchenScreenRow(ThemeData theme, ColorScheme scheme) {
+    return Padding(
+      key: const ValueKey('terminal:kitchen-screen'),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.soup_kitchen_outlined, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Kitchen screen', style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _pass
+                ? 'While nobody is signed in, this screen is the pass: it lists every dish of each '
+                      'ticket with what each station has made, and a tap says a dish went out. It '
+                      'watches ${_kitchen.isEmpty ? 'every station' : _kitchenNames}. Staff, in its '
+                      'corner, brings up the sign-in pad.'
+                : _kitchen.isNotEmpty
+                ? 'While nobody is signed in, this screen lists what $_kitchenNames '
+                      '${_kitchen.length == 1 ? 'has' : 'have'} to make, and a tap marks a dish made. '
+                      'Staff, in its corner, brings up the sign-in pad.'
+                : _offered.isNotEmpty
+                ? 'For a screen at a station in the kitchen: while nobody is signed in it lists what '
+                      'the station has to make, and a tap marks a dish made. Pick the station it '
+                      'stands at.'
+                : _stations != null
+                ? 'For a screen at a station in the kitchen. The menu names no station yet.'
+                : _noStations || widget.api == null
+                ? 'For a screen at a station in the kitchen. The stations could not be read from '
+                      'the hub: come back here once it answers.'
+                : 'For a screen at a station in the kitchen. Asking the hub for the stations…',
+            key: const ValueKey('kitchen-screen-line'),
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          if (_offered.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            // (the same buttons a kitchen screen offers under its own name)
+            KitchenStationChips(
+              offered: _offered,
+              picked: _kitchen,
+              most: _pass ? Settings.kitchenPassMax : Settings.kitchenStationsMax,
+              onChanged: (code, on) => setState(() {
+                if (on) {
+                  _kitchen.add(code);
+                  _pickupBoard = false;
+                  _guestOf = '';
+                } else {
+                  _kitchen.remove(code);
+                }
+              }),
+            ),
+          ],
+          // The pass: the screen of whoever calls the orders, in place of a station's.
+          SwitchListTile(
+            key: const ValueKey('kitchen-pass-switch'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('This screen is the pass'),
+            subtitle: Text(
+              _pass
+                  ? (_kitchen.isEmpty
+                        ? 'Pick stations to watch those alone.'
+                        : 'It leaves out the stations not picked.')
+                  : 'For whoever calls the orders: each ticket whole, with what every station has made.',
+            ),
+            value: _pass,
+            onChanged: (on) => setState(() {
+              _pass = on;
+              if (on) {
+                _pickupBoard = false;
+                _guestOf = '';
+              }
+            }),
+          ),
+          // Larger tickets, for a screen that is read from across the kitchen: off, unless
+          // this device is told so. (Over the sound, whose button to play it comes and goes
+          // under its own switch: this one is never moved by it.)
+          if (_kitchen.isNotEmpty || _pass)
+            SwitchListTile(
+              key: const ValueKey('kitchen-large-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Larger text'),
+              subtitle: const Text(
+                'For a screen that is read from across the kitchen. The tickets are a third '
+                'larger, so fewer fit side by side.',
+              ),
+              value: _large,
+              onChanged: (on) => setState(() => _large = on),
+            ),
+          // The chime when a ticket comes in: on, unless this device is told to keep quiet.
+          if (_kitchen.isNotEmpty || _pass)
+            SwitchListTile(
+              key: const ValueKey('kitchen-sound-switch'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Sound when a ticket comes in'),
+              subtitle: const Text(
+                'A chime for a new ticket, and for a dish voided or changed after it was sent. '
+                'The device\'s own volume sets how loud.',
+              ),
+              value: _sound,
+              onChanged: (on) => setState(() => _sound = on),
+            ),
+          if ((_kitchen.isNotEmpty || _pass) && _sound && widget.bell != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const ValueKey('kitchen-sound-try'),
+                icon: const Icon(Icons.volume_up_outlined),
+                label: const Text('Play it'),
+                onPressed: () => unawaited(widget.bell!.play()),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

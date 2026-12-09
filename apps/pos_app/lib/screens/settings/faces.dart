@@ -28,4 +28,14 @@ mixin _SettingsFaces on _SettingsCore {
         : 'This terminal\'s camera: ${camera.error ?? 'starting'}.';
     return '$hub. $here';
   }
+
+  /// Whether the hub knows faces, and how many it has enrolled: what face sign-in stands on here.
+  Widget _faceRow() {
+    return ListTile(
+      key: const ValueKey('terminal:face-status'),
+      leading: const Icon(Icons.face_outlined),
+      title: const Text('Face sign-in'),
+      subtitle: Text(_faceLine(), key: const ValueKey('face-line')),
+    );
+  }
 }
