@@ -20,7 +20,7 @@ from decimal import Decimal
 from typing import Any
 
 from .. import localtime
-from ..sync.oplog import OrderState, promised_ms
+from ..sync.oplog import OrderState, in_words, promised_ms
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import check_for
@@ -62,17 +62,18 @@ def ahead_row(state: OrderState, taxes: TaxProfile, rules: PricingRules | None) 
         "order_id": state.order_id,
         # (a whole number or none, whatever a log from before the door holds: `true` is no number)
         "order_no": order_no if type(order_no) is int else None,
-        "customer_name": _text(fields.get("customer_name")),
-        "phone": _text(fields.get("phone")),
-        "channel": _text(fields.get("channel")),
+        # (each in words or not at all, as a paper says them: `pos.sync.oplog.in_words`)
+        "customer_name": _text(in_words(fields, "customer_name")),
+        "phone": _text(in_words(fields, "phone")),
+        "channel": _text(in_words(fields, "channel")),
         "promised_ms": promised_ms(fields.get("promised_at")),
         "quoted_minutes": quoted if isinstance(quoted, int) and not isinstance(quoted, bool) else 0,
         "guests": guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else None,
         "handover": fields.get("handover") if fields.get("handover") in HANDOVERS else None,
-        "address": _text(fields.get("address")),
-        "event_note": _text(fields.get("event_note")),
+        "address": _text(in_words(fields, "address")),
+        "event_note": _text(in_words(fields, "event_note")),
         "status": state.status,
-        "stage": str(fields.get("stage") or "new"),
+        "stage": in_words(fields, "stage") or "new",
         "dishes": sum(line.qty for line in lines),
         # dishes nobody sent: no ticket prints for them when the order's time comes
         "unsent": sum(line.qty for line in lines if line.fired_at is None and not line.arrived_sent),

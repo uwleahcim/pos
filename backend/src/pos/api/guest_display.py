@@ -85,7 +85,7 @@ from ..orders.guests import payer_of
 from ..printing.bill import bill_for
 from ..settings import SettingStore, clean_guest_display
 from ..sync.hlc import Clock
-from ..sync.oplog import Op, OrderState, phone_digits
+from ..sync.oplog import Op, OrderState, in_words, phone_digits
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.display import Displays, GuestDisplay, GuestDisplayKept, ShowingSaid, TipTapped
@@ -237,7 +237,7 @@ def add_guest_display(app: FastAPI, head: Callable[[], tuple[str, ...]]) -> None
         seated = hub.check_guests.on({state.order_id})
         said = next((guest.phone for guest in seated if guest.pays), "")
         payer = payer_of(typed, [guest.phone for guest in seated], said)
-        name: Any = state.fields.get("customer_name")
+        name: Any = in_words(state.fields, "customer_name")
         party = next((guest for guest in seated if guest.phone == payer), None) if payer else None
         if party is not None and (payer != typed or not str(name or "").strip()):
             name = party.name

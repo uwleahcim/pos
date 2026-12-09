@@ -150,7 +150,7 @@ from ..shipday.ready import op_id as ready_op_id
 from ..shipday.send import MENDED_ON_THE_CHECK, NOT_DELIVERY, body_for, cannot, number_for, op_sent
 from ..shipday.send import op_id as sent_op_id
 from ..sync.hlc import Clock
-from ..sync.oplog import Op, is_delivery
+from ..sync.oplog import Op, in_words, is_delivery
 from ..sync.pgstore import ReadOnlyError
 from . import owed
 from .answers import gives
@@ -560,7 +560,7 @@ def unsent_of(app: FastAPI, deliveries: list[OnPos], taken: set[str]) -> list[di
                 "order_no": delivery.order_no,
                 "name": delivery.name,
                 "address": delivery.address,
-                "phone": str(state.fields.get("phone") or ""),
+                "phone": in_words(state.fields, "phone"),
                 "promised_ms": delivery.promised_ms,
                 "total": check["total"],
                 "due": check["due"],

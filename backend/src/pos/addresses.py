@@ -92,7 +92,7 @@ import httpx
 from . import db, localtime
 from .maps import ADDRESS_MAX, Asking, LookupFailed, _plain, let_go
 from .orders.memo import OrderMemo
-from .sync.oplog import OrderEntry, OrderState, is_delivery, phone_digits
+from .sync.oplog import OrderEntry, OrderState, in_words, is_delivery, phone_digits
 
 log = logging.getLogger("pos.addresses")
 
@@ -338,7 +338,7 @@ def _went_to(state: OrderState, _taxes: Any = None, _rules: Any = None, _one: An
     """Where an order was brought and when it was opened; None for one that was not brought anywhere."""
     if state.status == "void" or not is_delivery(state.fields):
         return None
-    address = " ".join(str(state.fields.get("address") or "").split())
+    address = " ".join(in_words(state.fields, "address").split())
     if not address or len(address) > ADDRESS_MAX:
         return None
     return address, state.first.wall_ms if state.first is not None else 0

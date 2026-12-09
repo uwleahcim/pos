@@ -27,7 +27,7 @@ from datetime import date
 from typing import Any
 
 from .. import localtime
-from ..sync.oplog import Op, OrderState, apply, is_delivery
+from ..sync.oplog import Op, OrderState, apply, in_words, is_delivery
 
 DAY_MS = 24 * 60 * 60 * 1000
 RUN_GAP_MS = 5 * 60 * 1000
@@ -88,7 +88,7 @@ def legs_of(ops: Iterable[Op], order_id: str) -> tuple[OrderState, list[Leg], in
         at = op.hlc.wall_ms
         brought = state.status != "void" and is_delivery(fields)
         going = brought and stage == "out"
-        who = (_text(fields.get("driver_id")), _text(fields.get("driver")))
+        who = (_text(in_words(fields, "driver_id")), _text(in_words(fields, "driver")))
         if out is not None and (not going or not _same(who, (out.driver_id, out.driver))):
             # it is no longer out with whoever had it: say what became of it
             if going:
@@ -131,8 +131,8 @@ def _bag(state: OrderState, leg: Leg) -> dict[str, Any]:
         # only where it is a whole number: a log from before the door may hold anything there
         # (docs/operations.md, "A log from before the door")
         "order_no": order_no if type(order_no) is int else None,
-        "customer_name": _text(fields.get("customer_name")),
-        "address": _text(fields.get("address")),
+        "customer_name": _text(in_words(fields, "customer_name")),
+        "address": _text(in_words(fields, "address")),
         "left_ms": leg.left_ms,
         "outcome": leg.end or "out",
         "at_ms": leg.end_ms,

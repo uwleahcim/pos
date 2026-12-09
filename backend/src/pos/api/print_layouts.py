@@ -42,7 +42,7 @@ from ..printing.script import pages
 from ..printing.service import Printer, PrintService, ticket_for
 from ..printing.ticket import SCRIPT
 from ..restaurant import MADE_UP, Restaurant
-from ..sync.oplog import OrderState, is_delivery, is_tab, is_to_go
+from ..sync.oplog import OrderState, in_words, is_delivery, is_tab, is_to_go, table_in_words
 from .answers import gives
 from .answers.layouts import LayoutLogoKept, PrintLayoutsKept
 from .answers.prints import LayoutPreviewed, SamplePrinted
@@ -309,8 +309,8 @@ def add_print_layouts(app: FastAPI) -> None:
                 return replace(sheet, total=total_str, subtotal=subtotal_str)
             ordered = [ln for ln in state.ordered_lines() if ln.active] or state.ordered_lines()
             t = ticket_for(state, ordered, station="Pack", ticket_no=1, allergens=printing.allergen_names())
-            table = str(state.fields.get("table") or "").strip()
-            who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
+            table = table_in_words(state.fields).strip()
+            who = in_words(state.fields, "customer_name") or (f"Table {table}" if table else "Order")
             return PackSheet(
                 order_id=state.order_id,
                 lines=t.lines if t is not None else (),
@@ -326,9 +326,9 @@ def add_print_layouts(app: FastAPI) -> None:
             lbl = printing.bag_labels(state, max(held[-1] if held else 1, 1))
             if lbl is not None:
                 return replace(lbl, total=total_str, subtotal=subtotal_str)
-            table = str(state.fields.get("table") or "").strip()
-            who = str(state.fields.get("customer_name") or "") or (f"Table {table}" if table else "Order")
-            ph = " ".join(str(state.fields.get("phone") or "").split())
+            table = table_in_words(state.fields).strip()
+            who = in_words(state.fields, "customer_name") or (f"Table {table}" if table else "Order")
+            ph = " ".join(in_words(state.fields, "phone").split())
             return BagLabels(
                 order_id=state.order_id, bags=1, customer=who, phone=ph, total=total_str, subtotal=subtotal_str
             )

@@ -35,7 +35,7 @@ from .guest_details import ADDRESS, EMAIL, NAME, Typed, says, stands
 from .guest_tags import GuestTags
 from .maps import may_keep, same_address
 from .orders.delivery_fee import fee_of
-from .sync.oplog import OrderEntry, OrderState, is_delivery, phone_digits
+from .sync.oplog import OrderEntry, OrderState, in_words, is_delivery, phone_digits
 
 NOTE_MAX = 120
 """How long the note about a customer may be: one line on a phone."""
@@ -242,7 +242,7 @@ def name_of(store: _Store, phone: object, *, older: str = "", tagged: str = "", 
             if state.is_tab:
                 tab = tab or state.tab_name
             elif named is None:
-                name = str(state.fields.get("customer_name") or "").strip()
+                name = in_words(state.fields, "customer_name").strip()
                 named = (name, state.first.wall_ms if state.first is not None else 0) if name else None
         if named is not None:
             break
@@ -330,17 +330,17 @@ def customer_card(
         if state.is_tab:
             tab = tab or state.tab_name
         elif named is None:
-            name = str(state.fields.get("customer_name") or "").strip()
+            name = in_words(state.fields, "customer_name").strip()
             named = (name, opened) if name else None
         if mailed is None:
-            email = "".join(str(state.fields.get("email") or "").split())
+            email = "".join(in_words(state.fields, "email").split())
             mailed = (email, opened) if email else None
         if sent is None and is_delivery(state.fields):
-            address = " ".join(str(state.fields.get("address") or "").split())
+            address = " ".join(in_words(state.fields, "address").split())
             sent = (address, opened) if address else None
             # a catering order's note is about its event ("set up by 11:30"), not about the door
             if address and state.fields.get("channel") != "catering":
-                sent_note = " ".join(str(state.fields.get("event_note") or "").split())
+                sent_note = " ".join(in_words(state.fields, "event_note").split())
         dishes = _dishes(state)
         if not dishes or len(recent) >= RECENT:
             continue
@@ -353,7 +353,7 @@ def customer_card(
                 "opened_ms": state.first.wall_ms if state.first is not None else None,
                 "order_no": order_no if type(order_no) is int else None,
                 "status": state.status,
-                "channel": str(state.fields.get("channel") or ""),
+                "channel": in_words(state.fields, "channel"),
                 "total": total(state),
                 "items": dishes,
             }
