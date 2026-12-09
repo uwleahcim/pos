@@ -292,7 +292,7 @@ from ..point_changes import ID as CHANGE_ID
 from ..point_changes import LISTED_MOST, PointChange, clean_points, clean_reason
 from ..point_changes import ReadOnlyError as ChangesReadOnly
 from ..point_changes import Refused as ChangeRefused
-from ..sync.oplog import OrderState, is_tab, phone_digits
+from ..sync.oplog import OrderState, in_words, is_tab, phone_digits
 from ..sync.pgstore import ReadOnlyError as SettingsReadOnly
 from .answers import gives
 from .answers.guests import (
@@ -761,7 +761,7 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
                 named=named,
             )
         if payer == typed:
-            name = "" if is_tab(state.fields) else state.fields.get("customer_name")
+            name = "" if is_tab(state.fields) else in_words(state.fields, "customer_name")
         else:
             name = next((guest.name for guest in seated if guest.phone == payer), "")
         name = " ".join(str(name or "").split())[:40]

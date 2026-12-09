@@ -101,7 +101,7 @@ from ..customers_before import Before
 from ..guest_details import ADDRESS_MAX, EMAIL_MAX, NAME, NAME_MAX, Typed, says
 from ..guest_tags import TAG_MAX, TAGS_MOST, offered
 from ..menu.defs import Definitions
-from ..sync.oplog import OrderEntry, OrderState, phone_digits, promised_ms
+from ..sync.oplog import OrderEntry, OrderState, in_words, phone_digits, promised_ms, table_in_words
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .day import TAB, ZERO
@@ -185,10 +185,10 @@ def _visit(state: OrderState, taxes: TaxProfile, rules: PricingRules | None, one
         day=sale.day,
         opened_ms=state.first.wall_ms,
         net=sale.gross - sale.off,
-        name=intern(" ".join(str(state.fields.get("customer_name") or "").split())),
+        name=intern(" ".join(in_words(state.fields, "customer_name").split())),
         kind=sale.kind,
         dishes=one(tuple((item, name, qty) for (item, name), qty in dishes.items())),
-        table=intern(" ".join(str(state.fields.get("table") or "").split())),
+        table=intern(" ".join(table_in_words(state.fields).split())),
         closed=state.status == "closed",
         alcohol=sale.alcohol,
         catering=state.fields.get("channel") == "catering",

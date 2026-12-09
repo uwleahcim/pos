@@ -435,6 +435,45 @@ A dish's note is still printed whatever it is, as said above: that is a line's a
 `test_old_logs.py` holds it (`test_no_paper_and_no_kitchens_screen_calls_an_order_by_what_is_no_words`):
 the same 812 orders, every paper of each read back from the print log, and both kitchen calls.
 
+### What an order is called by outside the kitchen
+
+The papers were not the only ones to write a field out as the log holds it. Everything else that puts an
+order's fields into words for somebody did the same, and reads them through the same three readers now:
+
+- **The text to a customer** (`pos.messaging.text_for`): the number it goes to, the customer's name and
+  the order's number. A name that is a yes was "Hi True", an order whose number was cleared was "#None",
+  and a number that is a yes was handed to Twilio as "True". A name that is no words is "Hi there", as
+  where none was typed; a number that is no whole number is "#?"; and what is no number in words is no
+  number to send a text to.
+- **What Shipday is sent** (`pos.shipday.send`): the customer's name, address and number, and the note
+  for the driver. A check whose address is a list counted as one that has an address. It is one with no
+  address now (`no_address`), as one whose number cannot be read is one with no number (`no_phone`), and
+  neither is sent until somebody types one.
+- **Shipday's board** (`pos.shipday.match.on_pos`, `unsent_of` in `pos.api.shipday`): the name, the
+  address and the stage of the POS's own delivery, and the number beside one that is not sent yet.
+- **A customer's card and the name a number is called by** (`pos.customers`): the name, the e-mail
+  address, where the last delivery went and its note, and the channel of each recent order.
+- **The guest list's visit** (`pos.orders.guests`): the name and the table.
+- **The list of addresses** (`pos.addresses`): where a delivery went.
+- **A pack sheet or labels a layout is tried on**, for a check that leaves in no bag
+  (`pos.api.print_layouts`): who it is for.
+- **The guest's display and the line of points on a bill** (`pos.guest_display`, `pos.api.guest_display`,
+  `pos.api.guests`): the name a guest is greeted by, and the one the points are said to.
+
+Measured the same way: each field of an order holding each kind of value that is not its own, and null,
+in an order of its own under a customer's number of its own, as a table's check and as a delivery, 406
+orders. 85 of them said the value to at least one of those readers, for nine fields: the address, the
+channel, the customer's name, e-mail address and number, the delivery's note, the order's number, the
+stage and the table. Now none does.
+
+What the hub decides by is as it was: whether an order is a delivery, what stage it is at for the
+sending, and the digits the list of numbers keeps (`phone_digits`) still go by what the log holds.
+
+`test_old_logs.py` holds it
+(`test_no_text_no_delivery_service_and_no_list_of_guests_calls_an_order_by_what_is_no_words`), with a
+test each of the text and of what Shipday is sent; the line of points is in
+`tests/orders/test_points_on_bill.py`.
+
 ## Changing what a kind carries
 
 A new key that an older reader can pass over: write it in the kind's type, and in the app where a screen
@@ -492,7 +531,8 @@ a stand-in of their own and write their operations by hand (`capture_only_test.d
   only if another build wrote it.
 - **The hub decides by what the log holds.** Every call that answers a screen from an order is declared
   and fitted, as above, and a paper calls an order only by what can be read ("What a paper calls an order
-  by"). Whether an order leaves in a bag, is a delivery or is a tab is still read off the log as it
+  by"), as do a text, the delivery service and the guest list ("What an order is called by outside the
+  kitchen"). Whether an order leaves in a bag, is a delivery or is a tab is still read off the log as it
   stands (`is_to_go`, `is_delivery`, `is_tab` in `pos.sync.oplog`): a check whose kind of order is `true`
   leaves in a bag as far as the hub goes, and its ticket says no kind.
 - **Nothing odd is put inside a thing.** The tests put each odd value under a key a kind declares, not

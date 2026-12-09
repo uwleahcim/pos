@@ -13,6 +13,8 @@ import pytest
 
 from pos.orders.points import Points, bill_words
 from pos.reservations import Reservations
+from pos.sync.hlc import HLC
+from pos.sync.oplog import Op
 from pos.waitlist import Waitlist
 
 from ..printing.fake_printer import decode
@@ -209,6 +211,22 @@ def test_a_guest_with_no_points_yet_is_told_what_the_check_earns():
     # no name was typed with the number: the bill speaks to whoever holds it
     type_number(h, "w-1", WALKER)
     assert said_of_points(bill(h)) == ["You earn 17 points on this check"]
+
+
+@pytest.mark.any_operation
+def test_a_name_that_is_no_words_names_nobody_on_the_bill():
+    """A log from before the door may hold a yes or a list where the customer's name belongs
+    (docs/operations.md, "A log from before the door"). The line of points wrote it out: "True earns 17
+    points on this check". It speaks to whoever holds the number, as where no name was typed."""
+    h = spending()
+    check(h, "w-1", "B4", GTC, EGGROLL)
+    type_number(h, "w-1", WALKER, "Dana")
+    on_the_bill(h)
+    log = h.c.app.state.store
+    for nth, odd in enumerate((True, ["Dana"], {"name": "Dana"}, 7), start=1):
+        h.now += 1_000
+        log.append([Op(f"w-1-odd{nth}", "w-1", HLC(h.now, 0, "old"), "old", "set_field", {"customer_name": odd})])
+        assert said_of_points(bill(h)) == ["You earn 17 points on this check"], f"a name of {odd!r}"
 
 
 def test_a_check_with_nobody_to_earn_on_it_says_nothing():
