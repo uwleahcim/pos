@@ -13,6 +13,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
 | `pos.printing.reading` (an order read into what its tickets say) | what prints it: `printing.service`, `printing.jobs`, `printing.log`, `printing.held`, `printing.printers` | through other modules too |
+| `pos.printing.escpos` (the builder a paper is written with) | what is built on it: `printing.star` (a Star's language) and `printing.script` (a paper written down step by step), which do not import each other either; and `printing.sizes` and `printing.barcodes`, which it draws with, import none of the three | through other modules too |
 | every part with a setting: `floor`, `guest_display`, `identity`, `maps`, `orders`, `phones`, `printing`, `restaurant`, `shipday`, `text_links`, `timeclock`, `waste`, and `cleaning` and `devices`, which they share | `pos.settings` (the list of settings, and the stores) | through other modules too |
 | every part but `pos.serve` | `pos.api` (the routes): only the server starts the API | through other modules too |
 
@@ -49,6 +50,18 @@ growing back into the service: the stations' screens and the kitchen's times are
 importing a printer or a queue. `pos.orders.points` was taken apart in the same change, into a package
 whose parts import one way round (tests/orders/test_points_parts.py holds that, as
 tests/printing/test_layouts_parts.py does for the layouts).
+
+**A builder knows of nothing built on it.** This was the last ring of modules in the hub, and stood on the
+list below. `pos.printing.star` and `pos.printing.script` are each a builder of their own, built on
+`pos.printing.escpos`, and `escpos.py` imported both back from inside two functions: a builder draws what
+is inside a row or a box by playing its steps (`script.play_steps`) on a builder that draws every line with
+the font and keeps the strips (`star.StarBuilder`). Neither needed to be where it was. Playing steps makes
+a builder's own calls and nothing else, and the drawing was the half of `StarBuilder` that has nothing to
+do with a Star. Both are in `escpos.py` now (`play_steps`, `DrawnBuilder`), and `star.py` is what a Star
+does with the strips: its bytes, its cut and its drawer. `script.py` hands `play_steps` on under its old
+name. No paper prints differently: the 45 sample papers of the shared examples and six made by hand, each
+printed eighteen ways (in both languages and as a script, on both rolls, as made, read back and
+reprinted), came out byte for byte the same before and after.
 
 One more rule is no contract, because it is about names and not about parts: **a name two modules use is
 not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
@@ -113,9 +126,6 @@ Not held yet, and worth a decision each:
 - **Online orders reach orders only through the log.** `pos.online.place` imports four names from
   `pos.orders` (pricing rules and three constants) to price an order as it arrives.
 - **Orders know of delivery.** `pos.orders.history` imports two field names from `pos.shipday`.
-- **One ring of modules is left.** `pos.printing.escpos`, `star` and `script` import each other, closed by
-  four imports inside functions in `escpos.py`: a builder draws a grid or a box by running the steps inside
-  it on a builder of its own. No contract names it.
 - **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
   (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
   module imports itself that way, and no rule says which of the two is built on the other.

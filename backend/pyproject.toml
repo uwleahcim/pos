@@ -137,6 +137,15 @@ forbidden_modules = [
   "pos.printing.held", "pos.printing.jobs", "pos.printing.log", "pos.printing.printers", "pos.printing.service",
 ]
 
+[[tool.importlinter.contracts]]
+name = "Printing: a printer's language and the script over the builder over what it draws with"
+type = "layers"
+layers = [
+  "pos.printing.star | pos.printing.script",
+  "pos.printing.escpos",
+  "pos.printing.barcodes | pos.printing.sizes",
+]
+
 # --- the modules at the root, by the group each is of (docs/module-map.md, "The modules at the root") ---
 
 [[tool.importlinter.contracts]]
