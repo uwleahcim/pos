@@ -14,7 +14,9 @@ import 'bag.dart';
 import 'bags.dart';
 import 'kitchen_word.dart';
 import 'line_ops.dart' show Op;
+import 'pricing.dart' show DiscountSaid;
 import 'takeout.dart' show PayChoice;
+import 'voids.dart' show VoidWord;
 
 export 'line_ops.dart' show Op;
 
@@ -137,8 +139,8 @@ Op lineBagOp(String lineId, int? bag) => ('set_line', {'line_id': lineId, 'seat'
 /// A dish whose choices were changed comes off, with the [word] its void carries (the reason picked, who is
 /// voiding, the manager's approval; nothing for a dish the kitchen was not sent). The dish that takes its
 /// place is an [addLineOp] in the same batch.
-Op voidChangedOp(String lineId, [Map<String, dynamic> word = const {}]) =>
-    ('void_line', {'line_id': lineId, 'reason': 'changed', ...word});
+Op voidChangedOp(String lineId, [VoidWord word = const VoidWord.none()]) =>
+    ('void_line', {'line_id': lineId, 'reason': 'changed', ...word.toOp()});
 
 /// The server carried these dishes to the table: the word the pass says at its own screen. [back] takes it
 /// back.
@@ -167,21 +169,14 @@ Op payOp(PayChoice choice, {required String paymentId, required String due, Stri
   );
 }
 
-/// A discount or a charge chosen from the sheet or the comp menu: [kind] is `discount` or `charge`, [data]
-/// what the choice says of itself, and [approval] the manager's where its reason needs one.
-Op adjustmentOp(
-  String kind, {
-  required String id,
-  required Map<String, dynamic> data,
-  String? appliedBy,
-  String? approval,
-}) {
-  assert(kind == 'discount' || kind == 'charge', 'neither a discount nor a charge: $kind');
-  return (
-    kind,
-    {kind == 'discount' ? 'discount_id' : 'charge_id': id, ...data, 'applied_by': ?appliedBy, 'approval': ?approval},
-  );
-}
+/// A discount chosen from the sheet or the comp menu, as it says itself ([said]), under its own [id], with
+/// who put it on and the manager's [approval] where its reason needs one.
+Op discountOp(DiscountSaid said, {required String id, String? appliedBy, String? approval}) =>
+    ('discount', {'discount_id': id, ...said.toOp(), 'applied_by': ?appliedBy, 'approval': ?approval});
+
+/// A charge of the location's list ([code]) put on the check, under its own [id].
+Op chargeOp(String code, {required String id, String? appliedBy, String? approval}) =>
+    ('charge', {'charge_id': id, 'code': code, 'applied_by': ?appliedBy, 'approval': ?approval});
 
 /// Points spent on the check (docs/points.md).
 Op pointsOp({required String discountId, required int points, String? appliedBy, String? approval}) => (

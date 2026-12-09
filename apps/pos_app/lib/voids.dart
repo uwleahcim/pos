@@ -18,6 +18,30 @@ class VoidReason {
   Map<String, dynamic> toJson() => {'id': ?id, 'name': name};
 }
 
+/// The operator's word on a void of a dish the kitchen already has: the reason picked from the location's
+/// list (its id), who is voiding and, where the location asks for one, a manager's approval. The order screen
+/// asks for it (`_voidWord`) and hands it to whatever makes the void: [LineChange.voiding] of line_ops.dart,
+/// `voidChangedOp` of order_ops.dart.
+class VoidWord {
+  const VoidWord({required this.reason, this.by, this.byId, this.approval}) : _asked = true;
+
+  /// The word of a void nobody was asked about: a dish the kitchen was not sent, or a hub from before the
+  /// rule, which asks for no reason.
+  const VoidWord.none() : reason = null, by = null, byId = null, approval = null, _asked = false;
+
+  /// The id of the reason picked ([VoidReason.id]).
+  final String? reason;
+  final String? by;
+  final String? byId;
+  final String? approval;
+  final bool _asked;
+
+  /// What it puts on a `void_line`: the reason, and who and whose approval where it says them. Nothing at
+  /// all for the word nobody was asked for, so the void keeps the reason it has by itself.
+  Map<String, dynamic> toOp() =>
+      _asked ? {'reason': reason, 'by': ?by, 'by_id': ?byId, 'approval': ?approval} : const {};
+}
+
 class VoidRules {
   const VoidRules({this.needsManager = true, this.reasons = const []});
   factory VoidRules.fromJson(Map<String, dynamic> json) => VoidRules(

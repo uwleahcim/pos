@@ -140,20 +140,31 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     await _apply(choice);
   }
 
-  /// Sends a discount or charge chosen from the sheet or the comp menu, after the manager's PIN when the
-  /// reason needs one; a removal goes as it is.
+  /// Does what was chosen from the sheet or the comp menu. A discount or a charge is sent; a removal goes
+  /// as it is; tax exempt and points are asked more about first.
   Future<void> _apply(Adjustment choice) async {
-    if (choice.op == 'remove_discount') return _append(removeDiscountOp(choice.data['discount_id'] as String));
-    if (choice.op == DiscountSheet.exemptOp) return _markExempt();
-    if (choice.op == DiscountSheet.pointsOp) return _spendPoints();
+    switch (choice) {
+      case DiscountTakenOff(:final discountId):
+        return _append(removeDiscountOp(discountId));
+      case TaxExemptChosen():
+        return _markExempt();
+      case PointsChosen():
+        return _spendPoints();
+      case DiscountChosen(:final said):
+        return _putOn(choice, (id, approval) => discountOp(said, id: id, appliedBy: _staffName, approval: approval));
+      case ChargeChosen(:final code):
+        return _putOn(choice, (id, approval) => chargeOp(code, id: id, appliedBy: _staffName, approval: approval));
+    }
+  }
+
+  /// Sends what [made] makes of a new id, after the manager's PIN when the choice needs one.
+  Future<void> _putOn(Adjustment choice, Op Function(String id, String? approval) made) async {
     String? approval;
     if (choice.needsManager) {
       approval = await _approve(choice.label);
       if (approval == null) return;
     }
-    await _append(
-      adjustmentOp(choice.op, id: widget.outbox.newId(), data: choice.data, appliedBy: _staffName, approval: approval),
-    );
+    await _append(made(widget.outbox.newId(), approval));
   }
 
   Future<void> _removeDiscount(CheckDiscount discount) => _append(removeDiscountOp(discount.discountId));

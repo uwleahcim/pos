@@ -75,7 +75,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
   /// when the void cannot be made now (a message says why). A hub older than the rule asks for nothing:
   /// the operator confirms as before ([confirm]; an edit's own sheet has already warned). [what] names what
   /// is voided to the manager: a dish, or "3 dishes" when several go on the one word.
-  Future<Map<String, dynamic>?> _voidWord({
+  Future<VoidWord?> _voidWord({
     required String what,
     required String title,
     required String body,
@@ -91,7 +91,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     if (!mounted) return null;
     if (rules == null) {
       if (confirm && !await _confirmVoid(title: title, body: body, action: 'Void')) return null;
-      return const {};
+      return const VoidWord.none();
     }
     if (rules.needsManager && !widget.api.connection.value.isOnline) {
       _say("A void needs a manager's PIN, and no hub or cloud answers to check it.");
@@ -107,7 +107,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       approval = await _approve('Voiding $what (${reason.name})', purpose: 'void');
       if (approval == null) return null;
     }
-    return {'reason': reason.id, 'by': ?_staffName, 'by_id': ?_staffId, 'approval': ?approval};
+    return VoidWord(reason: reason.id, by: _staffName, byId: _staffId, approval: approval);
   }
 
   /// Delete or Backspace on a dish of the menu: one of it comes off the check, the opposite of the Enter that
@@ -209,7 +209,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       ),
     );
     if (chosen == null || !mounted) return;
-    var word = const <String, dynamic>{};
+    var word = const VoidWord.none();
     // Fewer of a sent dish is a void of the difference, and so is the same number of a dish that comes to
     // less: the hub asks the reason and the PIN for both (docs/voids.md, "What counts as a void").
     final was = line.unitPrice, now = chosen.unitPrice;

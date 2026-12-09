@@ -25,12 +25,6 @@ class DiscountSheet extends StatefulWidget {
     this.pointsPin = true,
   });
 
-  /// What "Tax exempt" hands back: the screen asks who the check is for and for the manager's PIN.
-  static const exemptOp = 'tax_exempt';
-
-  /// What "Spend points" hands back: the screen asks how many of the guest's points.
-  static const pointsOp = 'spend_points';
-
   final PricingRules rules;
   final List<CheckLine> lines;
   final List<CheckDiscount> existing;
@@ -93,15 +87,14 @@ class _DiscountSheetState extends State<DiscountSheet> {
   void _apply() {
     final rule = _rule!;
     Navigator.of(context).pop(
-      Adjustment(
-        op: 'discount',
-        data: {
-          'reason': rule.code,
-          'kind': _kind,
-          if (_kind != 'comp') 'value': _value.text.trim(),
-          if (_lineId != null) 'line_id': _lineId,
-          if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
-        },
+      DiscountChosen(
+        DiscountSaid(
+          reason: rule.code,
+          kind: _kind,
+          value: _kind == 'comp' ? null : _value.text.trim(),
+          lineId: _lineId,
+          note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        ),
         needsManager: rule.needsManager,
         label: rule.name,
       ),
@@ -260,14 +253,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   key: const ValueKey('spend-points-chip'),
                   avatar: Icon(widget.pointsPin ? Icons.lock_outline : Icons.stars_outlined, size: 16),
                   label: const Text('Spend points'),
-                  onPressed: () => Navigator.of(context).pop(
-                    Adjustment(
-                      op: DiscountSheet.pointsOp,
-                      data: const {},
-                      needsManager: widget.pointsPin,
-                      label: 'Spending points',
-                    ),
-                  ),
+                  onPressed: () => Navigator.of(context).pop(PointsChosen(needsManager: widget.pointsPin)),
                 ),
               ],
               if (widget.rules.manualCharges.isNotEmpty) ...[
@@ -282,8 +268,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                       ActionChip(
                         key: ValueKey('charge:${c.code}'),
                         label: Text(c.label),
-                        onPressed: () => Navigator.of(context)
-                            .pop(Adjustment(op: 'charge', data: {'code': c.code}, needsManager: false, label: c.name)),
+                        onPressed: () => Navigator.of(context).pop(ChargeChosen(c.code, label: c.name)),
                       ),
                   ],
                 ),
@@ -296,9 +281,7 @@ class _DiscountSheetState extends State<DiscountSheet> {
                   key: const ValueKey('tax-exempt'),
                   avatar: const Icon(Icons.lock_outline, size: 16),
                   label: const Text('Tax exempt'),
-                  onPressed: () => Navigator.of(context).pop(
-                    const Adjustment(op: DiscountSheet.exemptOp, data: {}, needsManager: true, label: 'Tax exempt'),
-                  ),
+                  onPressed: () => Navigator.of(context).pop(const TaxExemptChosen()),
                 ),
               ],
               const SizedBox(height: 16),

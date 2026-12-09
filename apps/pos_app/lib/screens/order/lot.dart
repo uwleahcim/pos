@@ -93,7 +93,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
       for (final line in lines)
         if (line.fired) line,
     ];
-    var word = const <String, dynamic>{};
+    var word = const VoidWord.none();
     if (sent.isNotEmpty) {
       final what = sent.length == 1 ? sent.single.item : dishes(sent.length);
       final unsent = lines.length - sent.length;
@@ -163,7 +163,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     }
     await _appendAll([
       for (final discount in chosen.discounts)
-        adjustmentOp('discount', id: widget.outbox.newId(), data: discount, appliedBy: _staffName, approval: approval),
+        discountOp(discount, id: widget.outbox.newId(), appliedBy: _staffName, approval: approval),
     ]);
   }
 }
