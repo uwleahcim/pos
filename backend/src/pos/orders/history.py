@@ -74,10 +74,19 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from ..shipday.follow import FIELD as SHIPDAY
-from ..shipday.follow import READY_FIELD as SHIPDAY_READY
-from ..shipday.follow import SENT_FIELD as SHIPDAY_SENT
-from ..sync.oplog import LINE_FIELDS, NAMED, Line, Op, OrderState, apply, is_delivery, is_to_go
+from ..sync.oplog import (
+    LINE_FIELDS,
+    NAMED,
+    SHIPDAY,
+    SHIPDAY_READY,
+    SHIPDAY_SENT,
+    Line,
+    Op,
+    OrderState,
+    apply,
+    is_delivery,
+    is_to_go,
+)
 from .adjustments import PricingRules
 from .bag import FIELD as BAG
 from .bag import bag_of

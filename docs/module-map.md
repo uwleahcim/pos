@@ -8,7 +8,7 @@ rest of the tests, so an import that breaks one fails there and names the chain 
 |---|---|---|
 | `pos.sync`, `pos.money`, `pos.words` (the order log, its amounts, and words put on one line) | anything built on them: `api`, `orders`, `menu`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `tax`, `settings` | through other modules too |
 | `pos.menu`, `pos.tax` | `api`, `orders`, `printing`, `online`, `identity`, `phones`, `push`, `shipday`, `floor`, `settings` | through other modules too |
-| `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `settings` | its own imports |
+| `pos.orders` | `api`, `printing`, `online`, `phones`, `push`, `shipday`, `settings` | its own imports |
 | `pos.printing` | `api`, `online`, `identity`, `phones`, `push`, `shipday`, `settings` | its own imports |
 | `pos.maps` (a map service, and the hub's lookups) | `roads`, `addresses`, `orders`, `customers`: what is built on it | through other modules too |
 | `pos.addresses`, `pos.roads` | the reports: `orders.sales`, `orders.day`, `orders.check`, `orders.delivery_fee` | through other modules too |
@@ -62,6 +62,16 @@ does with the strips: its bytes, its cut and its drawer. `script.py` hands `play
 name. No paper prints differently: the 45 sample papers of the shared examples and six made by hand, each
 printed eighteen ways (in both languages and as a script, on both rolls, as made, read back and
 reprinted), came out byte for byte the same before and after.
+
+**Orders know of no delivery service.** This stood on the list below, and was settled on 2026-12-09. A
+check's history (`pos.orders.history`) tells three steps that are Shipday's: what Shipday last said of the
+delivery, that it was told the bag is ready, and that the check was sent to it. Each is an order field only
+the hub writes, and the history took the three names from `pos.shipday.follow`. But they are fields of an
+order like any other, and the order log listed them already, as three words of its own (`ORDER_FIELDS`).
+The log names them now (`pos.sync.oplog.SHIPDAY`, `SHIPDAY_READY`, `SHIPDAY_SENT`), the history and Shipday's
+package both take them from there, and `shipday` is among what orders may not import. Shipday's package is
+built on the order log and reads an order's state; nothing of an order is built on it. No check reads
+differently: the names are the same three words.
 
 One more rule is no contract, because it is about names and not about parts: **a name two modules use is
 not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
@@ -125,7 +135,6 @@ Not held yet, and worth a decision each:
 
 - **Online orders reach orders only through the log.** `pos.online.place` imports four names from
   `pos.orders` (pricing rules and three constants) to price an order as it arrives.
-- **Orders know of delivery.** `pos.orders.history` imports two field names from `pos.shipday`.
 - **Guests and orders know of each other.** `pos.customers` reads a delivery's fee
   (`pos.orders.delivery_fee.fee_of`), and `pos.orders.guests`, `rewards` and `spend` read the guests. No
   module imports itself that way, and no rule says which of the two is built on the other.

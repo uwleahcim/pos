@@ -74,6 +74,14 @@ KINDS = frozenset(
 A `discount`, `charge`, `remove_charge` or `void_line` may carry `approval`, a manager's token; the hub swaps
 it for `approved_by` (who) before storing (pos.orders.adjustments, pos.orders.voids). So may a `set_field`
 that marks the check tax exempt (pos.orders.exempt)."""
+SHIPDAY = "shipday"
+"""An order field: what Shipday last said of a delivery. The three fields Shipday's work is kept in are named
+here, with the log, so that whoever reads an order (`pos.orders.history` tells a check's story from them) and
+whoever writes them (`pos.shipday`) take the names from one place, and neither from the other."""
+SHIPDAY_READY = "shipday_ready"
+"""An order field: that Shipday was told a delivery is ready for pickup."""
+SHIPDAY_SENT = "shipday_sent"
+"""An order field: that a delivery taken at the POS was sent to Shipday."""
 ORDER_FIELDS = frozenset(
     {
         "table",
@@ -145,17 +153,17 @@ ORDER_FIELDS = frozenset(
         # What Shipday last said of a delivery that the hub wrote onto its check (pos.shipday.follow):
         # Shipday's own id and number for it, its word for where the delivery stands and when that was,
         # {id, number, state, at_ms}. Only the hub writes it.
-        "shipday",
+        SHIPDAY,
         # That Shipday was told a delivery is ready for pickup (pos.shipday.ready): Shipday's own id for it,
         # when Shipday answered that it is, and whether the hub told it by itself because the check was
         # marked Ready (a person tapped it on the Deliveries screen otherwise), {id, at_ms, auto}. Only the hub
         # writes it.
-        "shipday_ready",
+        SHIPDAY_READY,
         # That a delivery taken at the POS was sent to Shipday (pos.shipday.send): Shipday's own id for the
         # delivery it made of it (null where its answer named none), the number it was sent under, when, and
         # `found` where the hub read it off Shipday's list and nobody at this hub tapped it, {id, number,
         # at_ms, found}. Only the hub writes it.
-        "shipday_sent",
+        SHIPDAY_SENT,
         # What the bags of a to-go order are called (pos.orders.bags), for whichever were given a name:
         # {"1": "Mom", "2": "Office"}. Which bag a dish goes in is on its line: a to-go order's `seat`.
         "bag_names",

@@ -47,19 +47,20 @@ from dataclasses import replace
 from typing import Any
 
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OrderState, is_delivery
+from ..sync.oplog import SHIPDAY, SHIPDAY_READY, SHIPDAY_SENT, Op, OrderState, is_delivery
 from .read import ALREADY_DELIVERED, FAILED_DELIVERY, INCOMPLETE, PICKED_UP, READY_TO_DELIVER
 
 DEVICE = "shipday"
 """The device these operations are written by, and the node of the clock that stamps them."""
 BY = "Shipday"
 """Who a check's history says did it."""
-FIELD = "shipday"
-"""The order field that keeps what Shipday last said, which only the hub writes."""
-READY_FIELD = "shipday_ready"
+FIELD = SHIPDAY
+"""The order field that keeps what Shipday last said, which only the hub writes. The order log names it and
+the two below (`pos.sync.oplog`), so that a check's history reads them without knowing of this package."""
+READY_FIELD = SHIPDAY_READY
 """The order field that keeps that Shipday was told a delivery is ready for pickup (`pos.shipday.ready`):
 the hub's alone to write as well."""
-SENT_FIELD = "shipday_sent"
+SENT_FIELD = SHIPDAY_SENT
 """The order field that keeps that a delivery taken at the POS was sent to Shipday (`pos.shipday.send`): the
 hub's alone to write too."""
 OWN = (FIELD, READY_FIELD, SENT_FIELD)
