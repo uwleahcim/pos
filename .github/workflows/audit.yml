@@ -9,8 +9,8 @@ name: audit
 #
 # image: the image itself, built here as a hub would build it today and read package by package: Debian's
 # own in the base image, the ones the image adds (a font, the ssh client, ffmpeg, poppler), Cloudflare's
-# tunnel program and the Python packages again. The base image is named by its digest, so its packages do
-# not move until the pin does, and this is what says that it is time.
+# tunnel program and the Python packages again. What a hub is built from moves only when a pin does, and
+# this is what says that it is time.
 #
 # A workflow of its own and no job of ci: an advisory published this morning about a package nobody touched
 # would turn every pull request red, whatever it changes. What to do when this one is red:
