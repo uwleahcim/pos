@@ -45,6 +45,7 @@ class Needs(Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     location: str
+    location_named: bool
     settings: SettingStore
 
 
@@ -59,7 +60,7 @@ def restaurant_of(app: FastAPI, bill: Mapping[str, Any] | None = None) -> Restau
     if kept.get("saved"):
         return restaurant_from(kept)
     header = (bill if bill is not None else hub.settings.get("bill")).get("header") or ()
-    named = str(hub.location) if getattr(hub, "location_named", False) else ""
+    named = str(hub.location) if hub.location_named else ""
     return carried_over(header, named)
 
 

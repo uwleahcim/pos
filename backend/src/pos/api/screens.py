@@ -137,9 +137,8 @@ class ScreenGate:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        state = scope["app"].state
-        keys: ScreenKeys = state.screen_keys
-        screens: EnrolledScreens = state.screens
+        state: Gating = scope["app"].state
+        keys, screens = state.screen_keys, state.screens
         sent = next((raw.decode("latin-1") for name, raw in scope.get("headers") or () if name == SCREEN.encode()), "")
         token = sent.strip()
         standing, renewed = _standing(keys, screens, token)
@@ -220,6 +219,15 @@ class Ruling(Protocol):
 
     screens_rule: tuple[dict[str, bool], float] | None
     settings: SettingStore
+
+
+class Gating(Ruling, Protocol):
+    """What the gate reads of the hub at every call (`ScreenGate`), with what the rules take: the keys a
+    screen's key is read by, and the list of screens. Whether the hub answers https it asks by name (`tls`),
+    since a hub can be without that."""
+
+    screen_keys: ScreenKeys
+    screens: EnrolledScreens
 
 
 async def _rule(state: Ruling) -> dict[str, bool]:

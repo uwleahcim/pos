@@ -242,6 +242,7 @@ class Needs(Signing, Protocol):
     feed: ChangeFeed
     keys: HubKeys
     location: str
+    location_named: bool
     pricing: PricingRules
     settings: SettingStore
     shipday: ShipdayBoard
@@ -446,7 +447,7 @@ def pickup_known(app: FastAPI) -> dict[str, str]:
     where the hub has none."""
     hub: Needs = app.state
     settings: SettingStore = hub.settings
-    named = str(hub.location) if getattr(hub, "location_named", False) else ""
+    named = str(hub.location) if hub.location_named else ""
     origin = str(settings.get("delivery_fee").get("origin") or "")
     return {"name": " ".join(named.split()), "address": " ".join(origin.split())}
 

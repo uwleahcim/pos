@@ -22,8 +22,8 @@ audit of 2026-12-08 (item 16); twelve modules handed it to them, and the lists o
 was read there.
 
 This holds a done module to its list (it reads nothing it does not declare, declares nothing it does not
-read, hands its hub to nothing that does not say what it reads, and a hub has all of it), and holds the
-modules still to do in a list that only gets shorter.
+read, reads by name only what a hub can be without, hands its hub to nothing that does not say what it
+reads, and a hub has all of it), and holds the modules still to do in a list that only gets shorter.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from typing import Any
 import pytest
 
 import pos.api
+import pos.api.screens
 import pos.floor.plan
 from pos.api.app import create_app
 from pos.settings import SettingStore
@@ -53,6 +54,16 @@ ASSEMBLY = "app"
 
 PLAN = Path(pos.floor.plan.__file__)
 """`plan_of` is handed the hub too, from outside `pos.api`: the floor plan as it stands."""
+
+BY_NAME = {"screens": {"tls"}, "menu_admin": {"tokens"}}
+"""What a module reads of its hub by name (`getattr(hub, "tls", None)`), which is how to read what a hub can
+be without. `tls` is the one such thing: only `pos.serve` hangs it on a hub, where the hub answers https.
+`pos.api.menu_admin` asks for the tokens that way once, to hang its own where a hub has none.
+
+Five more names were read so until the audit's last leftovers (2026-12-09): the tags and the faces
+(`staff`), the hub's name for the restaurant and whether it has one (`print_layouts`, `restaurant`,
+`shipday`), and the settings (`today`, `sales`). Every hub has those, so reading them by name only kept
+them out of their module's list, which looks for `hub.name`. They are lines of the lists now."""
 
 
 def tree(name: str) -> ast.Module:
@@ -94,6 +105,21 @@ def read_of_hub(module: ast.Module) -> set[str]:
     }
 
 
+def read_by_name(module: ast.Module) -> set[str]:
+    """The names a module reads off `hub` by name: `getattr(hub, "tls", None)` is `tls`."""
+    return {
+        str(node.args[1].value)
+        for node in ast.walk(module)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "getattr"
+        and len(node.args) > 1
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id == "hub"
+        and isinstance(node.args[1], ast.Constant)
+    }
+
+
 def handed_on(module: ast.Module) -> list[tuple[ast.Call, int | str]]:
     """Every call a module hands its `hub` to whole, with where in the call it stands: which place, or under
     which name. `getattr(hub, "tls", None)` is not one: it reads one thing, by name (`BY_NAME`)."""
@@ -131,13 +157,22 @@ def lists_beside_helpers(module: ast.Module) -> list[ast.ClassDef]:
 
 def read_through(module: ast.Module, kind: str) -> set[str]:
     """What the functions of a module that ask for `kind` read of it: `state.tokens`, and what is read by
-    name (`getattr(state, "settings", None)`)."""
+    name (`getattr(state, "settings", None)`). A function asks for it in a parameter, or in a name it gives
+    the hub where it has no parameter to take it in (`state: Gating = scope["app"].state`)."""
     read: set[str] = set()
     for helper in ast.walk(module):
         if not isinstance(helper, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         asked = (*helper.args.posonlyargs, *helper.args.args, *helper.args.kwonlyargs)
         took = {line.arg for line in asked if isinstance(line.annotation, ast.Name) and line.annotation.id == kind}
+        took |= {
+            node.target.id
+            for node in ast.walk(helper)
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and isinstance(node.annotation, ast.Name)
+            and node.annotation.id == kind
+        }
         for node in ast.walk(helper):
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in took:
                 read.add(node.attr)
@@ -198,6 +233,18 @@ def test_a_done_module_reads_what_it_declares_and_declares_what_it_reads(name):
 
 
 @pytest.mark.parametrize("name", DONE)
+def test_a_done_module_reads_by_name_only_what_a_hub_can_be_without(name):
+    """`getattr(hub, "settings", None)` reads the settings where the test above does not see it, so the
+    module's list need not say so. What every hub has is read plainly, `hub.settings`, and is a line of the
+    list; only what is in `BY_NAME` is asked for by name."""
+    by_name = read_by_name(tree(name))
+    assert by_name == BY_NAME.get(name, set()), (
+        f"pos/api/{name}.py reads {sorted(by_name - BY_NAME.get(name, set()))} of its hub by name. Read it as "
+        "`hub.name` and give it a line in the module's Needs, unless a hub can be without it (BY_NAME)."
+    )
+
+
+@pytest.mark.parametrize("name", DONE)
 def test_a_done_module_hands_its_hub_only_to_what_says_what_it_reads(name):
     home = importlib.import_module(f"pos.api.{name}")
     unsaid = []
@@ -222,6 +269,28 @@ def test_a_list_beside_a_helper_has_no_line_the_helper_does_not_read():
             own = {line.target.id for line in kind.body if isinstance(line, ast.AnnAssign)}
             idle += [f"{path.name}: {kind.name}.{line}" for line in sorted(own - read_through(module, kind.name))]
     assert not idle, f"a list beside a helper has a line that nothing asking for the list reads: {idle}"
+
+
+def test_the_gate_before_every_route_says_what_it_reads_of_the_hub():
+    """`ScreenGate` meets every call before any route does, with no `app` in sight: it finds the hub in the
+    call (`scope["app"].state`) and read three things of it as they came. It gives the hub a name that says
+    what it reads (`pos.api.screens.Gating`), so the type checker holds the gate to it as it holds a route,
+    and the test above holds the list to what the gate reads."""
+    module = tree("screens")
+    found = [
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.Attribute) and node.attr == "state" and isinstance(node.value, ast.Subscript)
+    ]
+    named = [
+        node.value
+        for node in ast.walk(module)
+        if isinstance(node, ast.AnnAssign) and isinstance(node.annotation, ast.Name) and node.annotation.id == "Gating"
+    ]
+    assert found and found == named, "pos/api/screens.py reads the hub out of a call without saying what it reads"
+    gating = pos.api.screens.Gating
+    assert getattr(gating, "_is_protocol", False)
+    assert set(gating.__annotations__) == read_through(module, "Gating") - BY_NAME["screens"]
 
 
 @pytest.mark.parametrize("name", DONE)

@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from ..menu.service import MenuService
     from ..orders.adjustments import PricingRules
     from ..orders.sales import SaleMemo
+    from ..settings import SettingStore
     from ..sync.oplog import OpStore
     from ..sync.pgstore import PgOpStore
     from ..tax.model import TaxProfile
@@ -81,6 +82,7 @@ class Needs(Protocol):
     menu: MenuService
     pricing: PricingRules
     sale_memo: SaleMemo
+    settings: SettingStore
     store: OpStore | PgOpStore
     taxes: TaxProfile
 
@@ -96,8 +98,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
         on that day, so the two say the same. They are read here and not with the rest of Today, which
         looks no further back than the weekday held beside today. Nothing where no number is aimed for: no
         order is then read for it, and the dishes are not added up at all."""
-        settings = getattr(hub, "settings", None)
-        aim, aims = food_cost_aims(settings)
+        aim, aims = food_cost_aims(hub.settings)
         if aim is None and not aims:
             return {}
         week = (day - timedelta(days=WEEK), day - timedelta(days=1))
@@ -114,7 +115,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
             now_ms=now_ms,
             aim=aim,
             aims=aims,
-            dish_aims=food_cost_dishes(settings),
+            dish_aims=food_cost_dishes(hub.settings),
         )
         said = food_cost_of(report)
         return {} if said is None else {"food_cost": said}
