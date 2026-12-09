@@ -52,9 +52,10 @@ from typing import Any
 
 import httpx
 
+from ..files import write_whole
 from ..internet import HOST, OUTSIDE, on_the_internet
 from .door import DOOR_DIR, KEY_FILE, KNOCK_FILE, KNOCKS_MOST, TWILIO_FILE
-from .tunnel import REASONS, STATES, STATUS_FILE, TOKEN_FILE, TUNNEL_DIR, digest_of, mark_of, write_whole
+from .tunnel import REASONS, STATES, STATUS_FILE, TOKEN_FILE, TUNNEL_DIR, digest_of, mark_of
 
 log = logging.getLogger(__name__)
 

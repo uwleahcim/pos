@@ -127,6 +127,49 @@ def test_a_new_part_of_the_hub_is_kept_from_what_everything_stands_on_too():
     assert set(below["forbidden_modules"]) == parts() - set(below["source_modules"])
 
 
+BUILT_ON = {
+    "pos.floor": {"pos.sync", "pos.timeclock"},
+    "pos.identity": {"pos.sync", "pos.keys"},
+    "pos.online": {"pos.sync", "pos.menu", "pos.tax", "pos.maps", "pos.reservations", "pos.waitlist"},
+    "pos.phones": {"pos.sync"},
+    "pos.push": {"pos.sync", "pos.phones"},
+    "pos.shipday": {"pos.sync", "pos.maps"},
+}
+"""The six packages that were named in other parts' rules and had none of their own (docs/module-map.md, "A
+rule for each package"), each with the parts it is built on, beside what everything stands on. Whatever is
+not here it may not import."""
+
+
+def kept_from(package: str) -> set[str]:
+    """Every part the contracts of this package's own keep it from: one that names it alone as the source."""
+    own = [c for c in contracts().values() if c["type"] == "forbidden" and c["source_modules"] == [package]]
+    return {part for contract in own for part in contract["forbidden_modules"]}
+
+
+def test_a_package_is_kept_from_every_part_it_is_not_built_on():
+    """Each of the six says what it may not import by naming every part of the hub but the ones it is built
+    on, so a new part is put in each one's contract, or here among what that package is built on."""
+    below = of_group("what everything stands on")
+    for package, built_on in BUILT_ON.items():
+        assert kept_from(package) == parts() - below - built_on - {package}, package
+
+
+def test_every_package_has_a_rule_of_what_it_may_not_know():
+    """Six packages had no rule of their own until 2026-12-09. None is without one now, and a new package
+    gets one: a contract that names it as a source and says what it may not import. Being kept out of the
+    routes and from the list of settings does not count, since every part is. The routes are the one package
+    with none: they are where the hub is put together. The migrations stand under everything."""
+    everyones = (["pos.api"], ["pos.settings"])
+    ruled = {
+        source
+        for contract in contracts().values()
+        if contract["type"] == "forbidden" and contract["forbidden_modules"] not in everyones
+        for source in contract["source_modules"]
+    }
+    packages = parts() - parts(modules_only=True)
+    assert packages - ruled == {"pos.api"}
+
+
 def test_the_settings_module_is_the_list_and_the_stores():
     """`pos.settings` checked 29 settings of parts that have nothing to do with each other (the audit of
     2026-12-08, item 9). Each check is with its part now, beside what the setting is to start with, and the

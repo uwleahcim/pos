@@ -31,13 +31,10 @@ import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import Any, Protocol, TextIO
 
 from ..devices import DEVICE
 from .ami import TRUNK_CONTEXTS, AMIClient, AMIError, Message, digits
-
-if TYPE_CHECKING:
-    from ..push.relay import PushRelay
 
 log = logging.getLogger("pos.phones")
 
@@ -319,6 +316,20 @@ def _describe(err: BaseException, host: str) -> str:
 QUIET_SECONDS = 30.0
 
 
+class Relay(Protocol):
+    """Whoever else is told what the PBX says, as much as the watcher asks of them. The push relay is one
+    (`pos.push.relay.PushRelay`), handed in where the hub is put together: it is built on the phones, and the
+    phones know of no push (docs/module-map.md)."""
+
+    async def connected(self, client: AMIClient) -> None: ...
+
+    def disconnected(self) -> None: ...
+
+    def feed(self, packet: Message, tracker: CallTracker) -> None: ...
+
+    def pop(self, pop: dict[str, Any]) -> None: ...
+
+
 class AmiWatcher:
     """One connection to the PBX's manager interface for as long as the API runs: logs in for call events,
     feeds them to the tracker, records the answers, and reconnects with a growing pause after any drop. With a
@@ -335,7 +346,7 @@ class AmiWatcher:
         *,
         tls: bool = False,
         tracker: CallTracker | None = None,
-        relay: PushRelay | None = None,
+        relay: Relay | None = None,
         backoff: tuple[float, float] = (1.0, 10.0),
         clock: Callable[[], float] = time.time,
         quiet: float | None = QUIET_SECONDS,
@@ -490,7 +501,7 @@ class AmiWatcher:
             log.warning("an event of the PBX could not be handled (%s); it is passed over", type(err).__name__)
 
 
-def watcher_from_env(calls: AnsweredCalls, relay: PushRelay | None = None) -> AmiWatcher | None:
+def watcher_from_env(calls: AnsweredCalls, relay: Relay | None = None) -> AmiWatcher | None:
     """The watcher for the PBX named by `POS_AMI_HOST` (with `POS_AMI_PORT`, `POS_AMI_USER`, `POS_AMI_SECRET`
     and `POS_AMI_TLS`); None when no PBX is configured, as on a laptop."""
     host = os.environ.get("POS_AMI_HOST", "").strip()
