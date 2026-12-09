@@ -20,7 +20,8 @@ from pos.menu.defs import Definitions
 from pos.menu.service import MenuService, load_definitions
 from pos.orders.day import day_report, order_day
 from pos.printing.day import day_paper
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore

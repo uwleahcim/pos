@@ -129,6 +129,14 @@ forbidden_modules = ["pos.settings"]
 # a command for the hub's terminal puts its own stores together, as the server does
 ignore_imports = ["pos.identity.screenctl -> pos.settings"]
 
+[[tool.importlinter.contracts]]
+name = "An order is read into a ticket with no printer, no queue and no log of prints"
+type = "forbidden"
+source_modules = ["pos.printing.reading"]
+forbidden_modules = [
+  "pos.printing.held", "pos.printing.jobs", "pos.printing.log", "pos.printing.printers", "pos.printing.service",
+]
+
 # --- the modules at the root, by the group each is of (docs/module-map.md, "The modules at the root") ---
 
 [[tool.importlinter.contracts]]

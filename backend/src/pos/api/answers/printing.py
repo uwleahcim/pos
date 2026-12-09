@@ -17,7 +17,7 @@ class PrinterNamed(TypedDict):
 
 
 class PrinterKept(TypedDict):
-    """A printer as the setting keeps it (`pos.printing.service.Printer.as_setting`)."""
+    """A printer as the setting keeps it (`pos.printing.printers.Printer.as_setting`)."""
 
     id: str
     station: str  # the name that heads its tickets

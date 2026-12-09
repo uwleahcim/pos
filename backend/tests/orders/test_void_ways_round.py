@@ -25,7 +25,8 @@ from pos.menu.service import MenuService, load_definitions
 from pos.money import read
 from pos.orders.taken_off import taken_off_rows
 from pos.orders.voids import counts_as_sent, void_rows
-from pos.printing.service import PrintService, kitchen_changes
+from pos.printing.reading import kitchen_changes
+from pos.printing.service import PrintService
 from pos.settings import DEFAULTS
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore, replay

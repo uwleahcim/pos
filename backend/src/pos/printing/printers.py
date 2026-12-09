@@ -6,8 +6,10 @@ that take its tickets when it fails; the station a to-go order prints whole at; 
 a ticket for each bag. `tickets`: what the tickets of one send say about each other. `ticket_skips`: the
 stations each screen prints no ticket at. `pos.settings` says more of each, and keeps them.
 
-This checks what a manager may set (`clean_printers`, `clean_tickets`, `clean_ticket_skips`).
-`PrintService` reads the printers that come out of it (`pos.printing.service`).
+This checks what a manager may set (`clean_printers`, `clean_tickets`, `clean_ticket_skips`), and makes of
+the checked setting the printers the hub prints at (`Printer`, `printers_from_setting`): one for each the
+setting lists, with the stations whose tickets it prints and how it prints them. `PrintService` is handed
+those (`pos.printing.service`).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 import itertools
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from ..devices import DEVICE
@@ -254,3 +257,117 @@ def clean_printers(data: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("the stations that print a ticket for each bag are a list of station codes")
     bag_stations = [code for code in dict.fromkeys(asked) if code != takeout]
     return {"printers": printers, "takeout_station": takeout, "bag_stations": bag_stations}
+
+
+@dataclass(frozen=True)
+class Printer:
+    """One printer: `name` is the station it serves (its code, `wok1`), the first of `stations` when it
+    serves several; `fallbacks` the ids of the printers that take its tickets when it does not answer, in
+    order. `id` tells two printers on one station apart; it is the name unless the setting gave one.
+    `dialect` is the language its tickets are rendered in; `language` is what the setting says, which may be
+    `auto` (the dialect is then the one the printer was found to speak, `detected`). `tickets` says how it
+    prints one send when it serves several stations: all their dishes on `one` ticket, or a ticket for `each`
+    station, with the stations of a group in `groups` sharing one (`sets`)."""
+
+    name: str
+    address: str  # host or host:port
+    dialect: str = "escpos"
+    fallbacks: tuple[str, ...] = ()
+    id: str = ""
+    stations: tuple[str, ...] = ()
+    language: str = ""
+    detected: str | None = None
+    tickets: str = ONE
+    groups: tuple[tuple[str, ...], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            object.__setattr__(self, "id", self.name)
+        if not self.stations:
+            object.__setattr__(self, "stations", (self.name,))
+        if not self.language:
+            object.__setattr__(self, "language", self.dialect)
+
+    @property
+    def station(self) -> str:
+        return self.name
+
+    @property
+    def separate(self) -> bool:
+        """Whether a send comes out of it as a ticket for each station rather than as one for all of them."""
+        return self.tickets == EACH and len(self.stations) > 1
+
+    def sets(self) -> tuple[tuple[str, ...], ...]:
+        """The stations of each ticket it prints for one send, in the order they stand on it: all of them on
+        one ticket, or each on its own, the stations of a group together where the first of them stands."""
+        if not self.separate:
+            return (self.stations,)
+        out: list[tuple[str, ...]] = []
+        placed: set[str] = set()
+        for station in self.stations:
+            if station in placed:
+                continue
+            group = next((group for group in self.groups if station in group), (station,))
+            together = tuple(code for code in self.stations if code in group and code not in placed)
+            out.append(together)
+            placed.update(together)
+        return tuple(out)
+
+    def set_of(self, station: str | None) -> tuple[str, ...]:
+        """The stations on the ticket that `station`'s dishes print on here. None of them when it prints one
+        ticket for all its stations, or does not print for that one: such a ticket is headed with them all."""
+        if not self.separate:
+            return ()
+        return next((together for together in self.sets() if station in together), ())
+
+    @classmethod
+    def parse(cls, spec: str) -> Printer:
+        name, _, rest = spec.strip().partition("=")
+        address, _, dialect = rest.partition("/")
+        if not name or not address:
+            raise ValueError(f"printer spec {spec!r}: want name=host[:port][/dialect]")
+        dialect = dialect or "escpos"
+        if dialect not in DIALECTS:
+            raise ValueError(f"printer {name}: unknown dialect {dialect!r}")
+        return cls(name=name, address=address, dialect=dialect)
+
+    def as_setting(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "station": self.name,
+            "stations": list(self.stations),
+            "address": self.address,
+            "dialect": self.language,
+            "detected": self.detected,
+            "fallbacks": list(self.fallbacks),
+            "tickets": self.tickets,
+            "groups": [list(group) for group in self.groups],
+        }
+
+
+def printers_from_setting(setting: Mapping[str, Any]) -> list[Printer]:
+    """The printers as the `printers` setting holds them (checked by `clean_printers` above). One set
+    to `auto` prints in the language it was found to speak, and in ESC/POS, which most printers speak, until
+    it has been told. One saved before a printer could print a ticket a station prints one for all of them,
+    as it always did."""
+    out = []
+    for p in setting.get("printers", ()):
+        stations = tuple(str(code) for code in p.get("stations") or (p["station"],))
+        language = str(p.get("dialect") or "escpos")
+        detected = p.get("detected") if p.get("detected") in DIALECTS else None
+        groups = tuple(tuple(str(code) for code in group) for group in p.get("groups") or ())
+        out.append(
+            Printer(
+                name=stations[0],
+                address=str(p["address"]),
+                dialect=(detected or "escpos") if language == AUTO else language,
+                fallbacks=tuple(str(f) for f in p.get("fallbacks", ())),
+                id=str(p.get("id") or stations[0]),
+                stations=stations,
+                language=language,
+                detected=detected,
+                tickets=EACH if p.get("tickets") == EACH else ONE,
+                groups=groups,
+            )
+        )
+    return out

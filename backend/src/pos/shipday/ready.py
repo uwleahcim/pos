@@ -44,7 +44,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from ..printing.service import lead_delay
+from ..printing.reading import lead_delay
 from ..sync.hlc import HLC
 from ..sync.oplog import Op, OrderState, is_delivery
 from .follow import BY, DEVICE

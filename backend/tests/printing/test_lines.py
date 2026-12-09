@@ -12,7 +12,8 @@ from dataclasses import replace
 import pytest
 
 from pos.printing.jobs import FALLBACK_AFTER, JobStore, Lines, PgJobStore, PrintJob, send_raw
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO
 
 from .. import both

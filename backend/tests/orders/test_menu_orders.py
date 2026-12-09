@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts

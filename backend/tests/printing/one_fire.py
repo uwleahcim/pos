@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from pos.printing.service import ticket_for
+from pos.printing.reading import ticket_for
 from pos.printing.ticket import Ticket
 from pos.sync.oplog import Op, OrderState
 

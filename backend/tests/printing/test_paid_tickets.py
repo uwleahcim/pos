@@ -11,8 +11,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.printing.printers import clean_tickets
-from pos.printing.service import Printer, PrintService, money_words
+from pos.printing.printers import Printer, clean_tickets
+from pos.printing.reading import money_words
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO, Money, render
 from pos.sync.oplog import OpStore
 

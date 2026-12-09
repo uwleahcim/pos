@@ -19,7 +19,7 @@ from pos.messaging import LogMessenger
 from pos.orders.callers import last_order
 from pos.orders.check import check_for
 from pos.printing.bill import bill_for
-from pos.printing.service import ticket_for
+from pos.printing.reading import ticket_for
 from pos.printing.ticket import render
 from pos.reservations import Reservations
 from pos.tax import massachusetts

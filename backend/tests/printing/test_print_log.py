@@ -32,8 +32,9 @@ from pos.printing.log import (
     types_of,
     words_of,
 )
+from pos.printing.printers import Printer
 from pos.printing.script import REPRINT, carried, clean, original, pages, play, reprinted
-from pos.printing.service import NoPrinter, NoSuchPrint, Printer, PrintService
+from pos.printing.service import NoPrinter, NoSuchPrint, PrintService
 from pos.printing.ticket import DEMO, DIALECTS, SCRIPT, render
 from pos.sync.oplog import OpStore
 

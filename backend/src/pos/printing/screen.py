@@ -36,7 +36,7 @@ from ..orders.bags import bag_names
 from ..orders.coursed import is_coursed
 from ..orders.seated import has_seats
 from ..sync.oplog import Line, OrderState, in_words, table_in_words, whole_number
-from .service import (
+from .reading import (
     SOON_MS,
     Takes,
     allergy_lines,

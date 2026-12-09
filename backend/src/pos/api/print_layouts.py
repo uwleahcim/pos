@@ -38,8 +38,10 @@ from ..printing.layouts import (
     upgraded_layouts,
 )
 from ..printing.pack import PackSheet
+from ..printing.printers import Printer
+from ..printing.reading import ticket_for
 from ..printing.script import pages
-from ..printing.service import Printer, PrintService, ticket_for
+from ..printing.service import PrintService
 from ..printing.ticket import SCRIPT
 from ..restaurant import MADE_UP, Restaurant
 from ..sync.oplog import OrderState, in_words, is_delivery, is_tab, is_to_go, table_in_words

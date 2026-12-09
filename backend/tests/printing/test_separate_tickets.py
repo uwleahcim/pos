@@ -6,8 +6,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from pos.printing.printers import clean_printers
-from pos.printing.service import Printer, PrintService, printers_from_setting
+from pos.printing.printers import Printer, clean_printers, printers_from_setting
+from pos.printing.service import PrintService
 from pos.settings import SettingStore
 
 from ..conftest import servers_void

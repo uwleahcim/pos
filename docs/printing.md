@@ -497,10 +497,10 @@ or bar from the stations its printer prints for now, which is as near as an old 
   of the twelve kinds of step (`PaperStep`). A call that prints answers the job it queued, or the job's id
   and the printer that took it.
 
-Code: `backend/src/pos/printing/service.py` (routing, with `Printer.sets` for the tickets of one printer;
+Code: `backend/src/pos/printing/service.py` (routing; `Printer.sets` in `printers.py` for the tickets of one printer;
 `send` and `cooking` for the two lines above; `_hold` and `release_due` for orders sent ahead), `held.py` (what waits: `HeldTickets` in memory, `PgHeldTickets`
 in the table `held_ticket`), `jobs.py` (fallbacks), `discover.py` (the scan and
-the languages), `printers.py` (`clean_printers`), the engine's `routes_to` in `pos/menu/engine.py`;
+the languages), `printers.py` (`clean_printers`, `Printer`), `reading.py` (an order read into a ticket), the engine's `routes_to` in `pos/menu/engine.py`;
 `apps/pos_app/lib/screens/printers_screen.dart`, `printers.dart`, the editor's Prints at in
 `screens/menu_editor/stations.dart`. Tests: `backend/tests/printing/test_stations.py`, `test_other_stations.py`, `test_separate_tickets.py`,
 `test_held.py`, `test_discover.py`, `apps/pos_app/test/printers_screen_test.dart`,

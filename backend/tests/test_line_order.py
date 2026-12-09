@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import math
 
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.sync.oplog import replay
 
 from .conftest import T0

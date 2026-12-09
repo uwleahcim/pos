@@ -74,8 +74,9 @@ from pos.orders.runs import runs_report
 from pos.orders.sales import MAX_DAYS, comparison, day_sheet, sale_of, sales_reports
 from pos.orders.suggested import suggestions_report
 from pos.printing.prep import prep_list
+from pos.printing.printers import Printer
 from pos.printing.screen import kitchen_screen
-from pos.printing.service import Printer, PrintService
+from pos.printing.service import PrintService
 from pos.printing.took import kitchen_of, kitchen_times
 from pos.reservations import Reservations
 from pos.shipday.match import on_pos

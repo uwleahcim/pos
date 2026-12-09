@@ -43,8 +43,8 @@ from pos.api.app import create_app
 from pos.online.accounts import Account
 from pos.online.gloriafood import FetchFailed
 from pos.printing.discover import Identity
+from pos.printing.printers import Printer, printers_from_setting
 from pos.printing.screen import PASS
-from pos.printing.service import Printer, printers_from_setting
 from pos.push.devices import PushDevices
 from pos.push.relay import PushRelay
 from pos.settings import SettingStore

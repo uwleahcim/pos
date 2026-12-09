@@ -32,8 +32,8 @@ from typing import Any, NamedTuple
 
 from .. import localtime
 from ..sync.oplog import OrderState, in_words, table_in_words, whole_number
+from .reading import is_to_go
 from .screen import PASS, stations_of, tickets_due
-from .service import is_to_go
 
 SLOWEST = 10
 """How many of the longest tickets a report names."""

@@ -18,7 +18,9 @@ from pos.messaging import LogMessenger, text_for
 from pos.orders.numbers import OrderNumbers
 from pos.orders.quotes import clean_quotes, clean_rush, rush_now
 from pos.printing.jobs import JobStore
-from pos.printing.service import Printer, PrintService, lead_delay, ticket_for
+from pos.printing.printers import Printer
+from pos.printing.reading import lead_delay, ticket_for
+from pos.printing.service import PrintService
 from pos.printing.ticket import render
 from pos.settings import SettingStore
 from pos.sync.hlc import HLC

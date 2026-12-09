@@ -22,7 +22,8 @@ from pos.online.wayin import WayIn
 from pos.orders.adjustments import PricingRules
 from pos.orders.numbers import OrderNumbers
 from pos.printing.jobs import JobStore
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.reservations import Reservations
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore

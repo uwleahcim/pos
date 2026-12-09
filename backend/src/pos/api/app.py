@@ -96,8 +96,8 @@ from ..point_changes import PointChanges, default_point_changes
 from ..printing.held import default_held
 from ..printing.jobs import default_jobs
 from ..printing.log import default_log
-from ..printing.printers import skipped_stations
-from ..printing.service import Printer, PrintService, printers_from_env, printers_from_setting
+from ..printing.printers import Printer, printers_from_setting, skipped_stations
+from ..printing.service import PrintService, printers_from_env
 from ..push.apns import ApnsSender
 from ..push.devices import PushDevices, default_push_devices
 from ..push.relay import PushRelay

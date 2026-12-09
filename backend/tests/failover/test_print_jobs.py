@@ -25,7 +25,8 @@ from pos.printing.jobs import (
     PrintJob,
     default_jobs,
 )
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO
 from pos.sync.pgstore import ReadOnlyError
 

@@ -24,8 +24,9 @@ from pos.printing.layouts import (
     standard_elements,
     upgraded_layouts,
 )
+from pos.printing.printers import Printer
 from pos.printing.script import pages
-from pos.printing.service import Printer, PrintService
+from pos.printing.service import PrintService
 from pos.printing.ticket import DEMO, SCRIPT
 from pos.restaurant import (
     MADE_UP,

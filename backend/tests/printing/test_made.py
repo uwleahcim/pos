@@ -8,8 +8,9 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.printing.made import kitchen_word, kitchen_words, ready_of, with_kitchen
+from pos.printing.printers import Printer
 from pos.printing.screen import PASS
-from pos.printing.service import Printer, PrintService
+from pos.printing.service import PrintService
 from pos.sync.oplog import OpStore, replay
 
 from ..conftest import T0, make_op, servers_void

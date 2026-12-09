@@ -14,7 +14,8 @@ from pos.orders.adjustments import default_rules
 from pos.orders.check import check_for
 from pos.printing.bill import BILL_LINE_MAX, BILL_LINES_MAX, SAMPLE, Bill, BillLine, bill_for, clean_bill, render_bill
 from pos.printing.escpos import Builder, fit
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore, replay
 from pos.tax import massachusetts

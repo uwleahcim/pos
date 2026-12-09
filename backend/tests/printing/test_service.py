@@ -9,13 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.printing.service import (
-    Printer,
-    PrintService,
-    kitchen_changes,
-    printers_from_env,
-    ticket_for,
-)
+from pos.printing.printers import Printer
+from pos.printing.reading import kitchen_changes, ticket_for
+from pos.printing.service import PrintService, printers_from_env
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore, replay
 

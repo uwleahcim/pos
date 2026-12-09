@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from pos import localtime
 from pos.api.app import create_app
 from pos.printing.labels import BAGS_MOST, BagLabels, render_labels
-from pos.printing.service import Printer, PrintService
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
 from pos.printing.star import RASTER_IN, RASTER_OUT
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore

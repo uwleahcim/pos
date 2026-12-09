@@ -1618,7 +1618,7 @@ A second map service:
 - `GET /customers/lookup` answers `address` and `address_note`: read off the customer's latest order that
   was delivered and has an address (voided orders are not read). The note of a catering order is about
   its event and is not handed back.
-- Tickets: `Ticket.order_type` is `delivery` (`pos.printing.service.ticket_for`), and the channel line
+- Tickets: `Ticket.order_type` is `delivery` (`pos.printing.reading.ticket_for`), and the channel line
   says `DELIVERY` (`pos.printing.ticket`). The bill: `Bill.deliver` (`pos.printing.bill`).
 - Texts (`pos.messaging.Notifier`): no `ready` text for a delivery; the `delayed` text of a delivery uses
   the words of `delayed_delivery`; a promised time that moves in the batch that makes the order a delivery

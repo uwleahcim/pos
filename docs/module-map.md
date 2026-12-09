@@ -44,7 +44,7 @@ for the hub's terminal, makes its own stores, as the server does.
 One more rule is no contract, because it is about names and not about parts: **a name two modules use is
 not private.** Thirty-three names with a leading underscore were imported by another module (the audit of
 2026-12-08), which made the underscore say nothing. Each has a name without it now (`pos.waitlist.typed_line`,
-`pos.orders.day.Tally`, `pos.printing.service.ticket_lines`), and
+`pos.orders.day.Tally`, `pos.printing.reading.ticket_lines`), and
 `test_a_name_two_modules_use_is_not_private` holds it for the modules under `pos`; a test may still reach
 into the module it tests.
 
