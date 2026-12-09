@@ -190,6 +190,68 @@ void main() {
     });
   }
 
+  group('what the Settings screen draws', () {
+    // Its `build` was one method of 800 lines when the screen was taken apart (audit of 2026-12-08, item 12):
+    // every row of every section, written out in one list. A row is a method now, in the part that keeps
+    // what the row shows (`role.dart`, `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`), and
+    // `view.dart` says which rows there are and in which order.
+    const folder = 'lib/screens/settings';
+    final member = RegExp(r'^  (?=\S)(?!//|@|final |late |static |const |var )[\w<>?,.() ]*?\b(\w+)\(');
+
+    /// The longest run of lines inside a member of [file]: a member's head and its end stand two spaces in,
+    /// and what is inside it stands further in.
+    int longestBody(String file) {
+      var longest = 0, run = 0;
+      for (final line in lines(file)) {
+        run = line.startsWith('    ') || line.isEmpty ? run + 1 : 0;
+        if (run > longest) longest = run;
+      }
+      return longest;
+    }
+
+    test('no method of it is longer than one row', () {
+      for (final file in partsOf('lib/screens/settings_screen.dart')) {
+        expect(
+          longestBody(file),
+          lessThan(130),
+          reason: '$file: a method that draws more than one row is cut into a method for each',
+        );
+      }
+    });
+
+    test('the view names the rows and draws only what no part keeps', () {
+      final declared = [
+        for (final line in lines('$folder/view.dart'))
+          if (member.firstMatch(line) case final found?) found[1]!,
+      ];
+      expect(declared, [
+        '_terminalRows',
+        '_sections',
+        '_bar',
+        'build',
+      ], reason: 'a new row is a method of the part that keeps what it shows, and is named in `_sections`');
+      final sections = lines('$folder/view.dart').join('\n');
+      for (final row in [
+        '_terminalRows()',
+        '_relayRows(theme, scheme)',
+        '_billPrinterSection(theme, scheme)',
+        '_opensOnRow(theme, scheme)',
+        '_standbyRow(theme, scheme)',
+        '_pickupBoardRow(theme, scheme)',
+        '_guestDisplayRow(theme, scheme)',
+        '_kitchenScreenRow(theme, scheme)',
+        '_idleLockRow(theme, scheme)',
+        '_signOutRow()',
+        '_thisScreenRow(scheme)',
+        '_encryptedRow(scheme)',
+        '_faceRow()',
+        '_phoneRows(theme, scheme)',
+      ]) {
+        expect(sections, contains(row), reason: 'the row is drawn by its part and named in the view');
+      }
+    });
+  });
+
   group('the home screen\'s readings', () {
     // Seven things are read when the hub says they changed and now and then while it cannot say: each by
     // a `Stale` or a `StaleRead` (lib/stale_read.dart), none by a flag and a time of its own again.
