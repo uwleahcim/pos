@@ -150,7 +150,12 @@ def void_ops(
             line_id = data.get("line_id")
             line = state.lines.get(line_id) if isinstance(line_id, str) else None
             sent = line is not None and line.active and counts_as_sent(state, line)
-            if sent and not _covered(in_place.get((op.order_id, line_id)), line):
+            if (
+                sent
+                and line is not None  # what was sent is a dish on the check, by an id in words:
+                and isinstance(line_id, str)  # said again for whoever reads the types
+                and not _covered(in_place.get((op.order_id, line_id)), line)
+            ):
                 if current is None:
                     current = rules()
                 problems = _problems(current, tokens, op, data, may)
@@ -305,7 +310,7 @@ def void_rows(state: OrderState, since: int = 0) -> list[dict[str, Any]]:
     worth, why, who voided and who approved, and when (`at_ms`; only those at or after `since`). Fewer of a
     dish counts the difference; a changed dish (as many sent again in its place) is not a void. A void made
     before reasons were asked has neither a reason nor an approver."""
-    replaced_by = {}
+    replaced_by: dict[str, Line] = {}
     for line in state.ordered_lines():
         if line.replaces:
             replaced_by.setdefault(line.replaces, line)

@@ -209,7 +209,7 @@ def history(
             "photo": photo[0] if photo is not None else None,
         }
 
-        def step(what: str, _common: dict[str, Any] = common, **said: Any) -> None:
+        def step(what: str, _common: dict[str, Any] = common, /, **said: Any) -> None:
             steps.append({**_common, "what": what, **said})
 
         kind = op.kind
@@ -292,9 +292,10 @@ def history(
                 elif name == SHIPDAY:
                     # what Shipday said, where the check stayed as it was: one it moved says so in its stage
                     moved = before_fields.get("stage") != state.fields.get("stage")
-                    word = now.get("state") if isinstance(now, Mapping) else None
-                    if word and not moved and (not isinstance(was, Mapping) or was.get("state") != word):
-                        step("shipday", state=str(word), said_ms=now.get("at_ms"))
+                    if isinstance(now, Mapping):
+                        word = now.get("state")
+                        if word and not moved and (not isinstance(was, Mapping) or was.get("state") != word):
+                            step("shipday", state=str(word), said_ms=now.get("at_ms"))
                 elif name == SHIPDAY_READY:
                     if isinstance(now, Mapping):
                         step("shipday_ready", auto=now.get("auto") is True, told_ms=now.get("at_ms"))
@@ -308,7 +309,8 @@ def history(
                         )
 
         elif kind == "add_line":
-            added = state.lines.get(data.get("line_id"))
+            added_id = data.get("line_id")
+            added = state.lines.get(added_id) if isinstance(added_id, str) else None
             if line is not None or added is None:
                 continue  # already on the check: the same dish sent twice is one dish
             said = {

@@ -198,7 +198,7 @@ def runs_report(logs: Iterable[tuple[str, Iterable[Op]]], day: date) -> dict[str
                 # by the id the hub knows them by; by the name for one a screen named without an id
                 key = (leg.driver_id, "" if leg.driver_id else leg.driver)
                 by_driver.setdefault(key, []).append((state, leg))
-    drivers = []
+    drivers: list[dict[str, Any]] = []
     for (driver_id, _), legs_ in by_driver.items():
         runs = _runs(legs_)
         drivers.append(

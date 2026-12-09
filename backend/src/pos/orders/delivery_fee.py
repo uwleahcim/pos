@@ -120,8 +120,8 @@ def money(value: Any) -> Decimal | None:
 def band_of(setting: Mapping[str, Any], up_to: Any) -> dict[str, str] | None:
     """The band of the location's list that reaches `up_to`, or None: no such band, or no fee is charged."""
     by = setting.get("by")
-    reach = measure(up_to, by) if by in MEASURES else None
-    if reach is None or setting.get("enabled") is not True:
+    reach = measure(up_to, by) if isinstance(by, str) and by in MEASURES else None
+    if reach is None or not isinstance(by, str) or setting.get("enabled") is not True:
         return None
     for band in setting.get("bands") or ():
         if measure(band.get("up_to"), by) == reach:

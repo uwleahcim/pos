@@ -57,8 +57,8 @@ def hold_ops(store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
     for op in ops:
         if op.kind == "set_line" and ON_HOLD in op.data:
             word = op.data[ON_HOLD]
-            state = states.get(op.order_id)
-            line = state.lines.get(op.data.get("line_id")) if state is not None else None
+            state, line_id = states.get(op.order_id), op.data.get("line_id")
+            line = state.lines.get(line_id) if state is not None and isinstance(line_id, str) else None
             sent = word is True and line is not None and line.fired_at is not None
             if not isinstance(word, bool) or sent:
                 op = replace(op, data={k: v for k, v in op.data.items() if k != ON_HOLD})

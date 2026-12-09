@@ -80,7 +80,7 @@ def bill_words(
     Words only, and no number of anybody's: the bill's right-hand column is money and adds up."""
     # the bonus the check carries, and what it is for: a first visit, or coming back
     first, what = (max(first, 0), FOR_A_FIRST_VISIT) if first > 0 else (max(back, 0), FOR_COMING_BACK)
-    also = (f"and {_points(first, more=True)} {what}",) if first else ()
+    also: tuple[str, ...] = (f"and {_points(first, more=True)} {what}",) if first else ()
     also += (*_slow_line(times, closed or not today, named), *slow) if earns > 0 else ()
     if several:
         whom = f"The checks {several} {'earned' if closed else 'earn'} {name or 'a guest'}"

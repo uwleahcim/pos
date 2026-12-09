@@ -19,6 +19,7 @@ from datetime import date
 from typing import Protocol
 
 from .. import localtime
+from ..sync.hlc import HLC
 from ..sync.oplog import OrderEntry, OrderState, phone_digits
 
 __all__ = ["last_order", "phone_digits"]
@@ -37,6 +38,7 @@ def last_order(store: _Store, phone: object, *, day: date) -> OrderState | None:
     if not wanted:
         return None
     last: OrderState | None = None
+    opened: HLC | None = None  # when `last` was
     for state in store.views(store.index(opened_since=localtime.start_ms(day))):
         if state.status == "void" or state.first is None:
             continue
@@ -44,6 +46,6 @@ def last_order(store: _Store, phone: object, *, day: date) -> OrderState | None:
             continue  # a table's check: the number on it is the guest list's, and no call is about it
         if phone_digits(state.fields.get("phone")) != wanted or localtime.day_of(state.first.wall_ms) != day:
             continue
-        if last is None or state.first > last.first:
-            last = state
+        if opened is None or state.first > opened:
+            last, opened = state, state.first
     return last

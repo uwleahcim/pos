@@ -679,8 +679,14 @@ def yearly_date_of(held: Any, names: Names | None = None, *, kept: bool = False)
     if not isinstance(held, Mapping):
         raise ValueError("a date that comes back every year is its month, its day and how many times the points")
     month, day = held.get("month"), held.get("day")
-    whole = all(isinstance(one, int) and not isinstance(one, bool) for one in (month, day))
-    if not whole or not 1 <= month <= 12 or not 1 <= day <= calendar.monthrange(2024, month)[1]:
+    if (
+        not isinstance(month, int)
+        or not isinstance(day, int)
+        or isinstance(month, bool)
+        or isinstance(day, bool)
+        or not 1 <= month <= 12
+        or not 1 <= day <= calendar.monthrange(2024, month)[1]
+    ):
         raise ValueError("a date that comes back every year is a month and a day of it, as month 12 and day 24")
     times = _times(held.get("times"))
     if times is None:

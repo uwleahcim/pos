@@ -83,7 +83,7 @@ def placed(state: OrderState, split: Split) -> tuple[list[int], dict[str, list[i
         else:
             seat = line.seat
             seated = isinstance(seat, int) and not isinstance(seat, bool) and 1 <= seat <= MAX_CHECKS
-            own[line.line_id] = [seat] if seated else None
+            own[line.line_id] = [seat] if seat is not None and seated else None
     numbers = sorted({n for on in own.values() if on for n in on})
     if not numbers:
         return [], {}  # every dish is the table's: there is nothing to tell the checks apart by
