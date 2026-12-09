@@ -105,105 +105,59 @@ List<List<PaperStep>> buildInstantPreview(
   final cols = profile.paperWidth == '58mm' ? 32 : 48;
   final logosById = {for (final l in logos) l.id: l};
   final otypes = profile.match.orderTypes;
-  final effScenario =
-      scenario ??
-      switch (profile.docType) {
-        'ticket' =>
-          otypes.contains('delivery')
-              ? 'delivery'
-              : otypes.contains('tab')
-              ? 'bar'
-              : (otypes.contains('takeout') || profile.match.bagCopy == true)
-              ? 'takeout'
-              : 'dine_in',
-        'bill' =>
-          otypes.contains('delivery')
-              ? 'delivery'
-              : profile.match.paymentState == 'paid'
-              ? 'paid'
-              : 'unpaid',
-        _ => 'default',
-      };
-
-  final sampleAddress = switch (profile.docType) {
-    'pack' => '500 Atlantic Ave, Floor 4, Boston, MA 02210',
-    'labels' => '74 Elm Street, Apt 3B, Winchester, MA 01890',
-    _ => effScenario == 'delivery' ? '74 Elm Street, Apt 3B, Winchester, MA 01890' : '',
-  };
-  final encodedAddress = sampleAddress.isEmpty ? '' : Uri.encodeQueryComponent(sampleAddress);
-
-  final sampleTotal = switch (profile.docType) {
-    'pack' => '245.00',
-    'bill' => effScenario == 'delivery' ? '40.22' : '36.22',
-    'labels' => '38.45',
-    _ => switch (effScenario) {
-      'delivery' => '44.80',
-      'bar' => '34.00',
-      'dine_in' => '62.50',
-      _ => '38.45',
+  // The kind of order the sample is of: the one picked, else the one the profile is for. A kind the paper
+  // has no sample of is its usual one, as on the hub.
+  final effScenario = switch (profile.docType) {
+    'ticket' => switch (scenario ??
+        (otypes.contains('delivery')
+            ? 'delivery'
+            : otypes.contains('tab')
+            ? 'bar'
+            : (otypes.contains('takeout') || profile.match.bagCopy == true)
+            ? 'takeout'
+            : 'dine_in')) {
+      final kind && ('takeout' || 'delivery' || 'bar') => kind,
+      _ => 'dine_in',
     },
-  };
-  final sampleSubtotal = switch (profile.docType) {
-    'pack' => '228.97',
-    'bill' => '81.85',
-    'labels' => '35.93',
-    _ => switch (effScenario) {
-      'delivery' => '41.87',
-      'bar' => '31.78',
-      'dine_in' => '58.41',
-      _ => '35.93',
+    'bill' => switch (scenario ??
+        (otypes.contains('delivery')
+            ? 'delivery'
+            : profile.match.paymentState == 'paid'
+            ? 'paid'
+            : 'unpaid')) {
+      final kind && ('paid' || 'delivery') => kind,
+      _ => 'unpaid',
     },
+    _ => 'default',
   };
-  final samplePhone = switch (profile.docType) {
-    'pack' => '(781) 555-0177',
-    'ticket' => effScenario == 'takeout' ? '(781) 555-0122' : '(781) 555-0148',
-    _ => '(781) 555-0148',
-  };
+  final sample = _sampleOf(profile.docType, effScenario);
+  final encodedAddress = sample.address.isEmpty ? '' : Uri.encodeQueryComponent(sample.address);
 
   final ctx = <String, String>{
-    'order_id': '0193f2a7-sample42',
-    'short_id': 'sample42',
-    'order_no': profile.docType == 'pack' ? '54' : (effScenario == 'delivery' ? '88' : '42'),
-    'ticket_no': '3412',
-    'table': effScenario == 'dine_in' || (profile.docType == 'bill' && effScenario != 'delivery') ? '12' : '',
-    'guests': profile.docType == 'pack'
-        ? '18'
-        : (effScenario == 'dine_in' || (profile.docType == 'bill' && effScenario != 'delivery'))
-        ? '4'
-        : '',
-    'customer': profile.docType == 'pack'
-        ? 'Harbor Tech Office'
-        : effScenario == 'delivery'
-        ? 'Marcus Chen'
-        : effScenario == 'bar'
-        ? 'Sam Rivera'
-        : 'Linda P.',
-    'channel': profile.docType == 'pack'
-        ? 'Catering'
-        : effScenario == 'delivery'
-        ? 'Phone'
-        : effScenario == 'takeout'
-        ? 'Online'
-        : '',
-    'server': effScenario == 'bar' ? 'Jordan' : 'Amy',
-    'station': effScenario == 'bar' ? 'Bar' : (effScenario == 'takeout' ? 'Takeout' : 'Wok 1'),
-    'total': sampleTotal,
-    'subtotal': sampleSubtotal,
-    'due': effScenario == 'paid' || effScenario == 'delivery'
-        ? '0.00'
-        : (profile.docType == 'bill' ? '16.22' : '38.45'),
-    'date': '2026-12-02',
-    'time': '18:42',
+    'order_id': sample.orderId,
+    'short_id': sample.shortId,
+    'order_no': sample.orderNo,
+    'ticket_no': sample.ticketNo,
+    'table': sample.table,
+    'guests': sample.guests,
+    'customer': sample.customer,
+    'channel': sample.channel,
+    'server': sample.server,
+    'station': sample.station,
+    'total': sample.total,
+    'subtotal': sample.subtotal,
+    'due': sample.due,
+    'date': _sampleDay,
+    'time': _sampleClock,
     'location': place.name,
     ...place.words,
-    'address': sampleAddress,
+    'address': sample.address,
     'address_url': encodedAddress,
-    'maps_url': sampleAddress.isEmpty ? '' : 'https://maps.google.com/?q=$encodedAddress',
-    'phone': samplePhone,
-    'delivery_note': profile.docType == 'pack'
-        ? 'Set up by reception before 11:45'
-        : (effScenario == 'delivery' ? 'Ring side buzzer' : ''),
+    'maps_url': sample.address.isEmpty ? '' : 'https://maps.google.com/?q=$encodedAddress',
+    'phone': sample.phone,
+    'delivery_note': sample.deliveryNote,
   };
+  const stamp = '$_sampleDay $_sampleClock:00';
 
   String interp(String tpl) => tpl.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
 
@@ -243,18 +197,19 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln(line, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         }
       case 'barcode_2d':
-        if (el.usesDeliveryAddress && sampleAddress.isEmpty) return;
+        if (el.usesDeliveryAddress && sample.address.isEmpty) return;
         // (a placeholder of several lines, the hours, goes into a barcode on one line, as on the hub)
         String oneLine(String text) =>
             text.split('\n').map((part) => part.trim()).where((part) => part.isNotEmpty).join(', ');
         final resolved = oneLine(interp(el.data));
-        final data = resolved.isEmpty ? '0193f2a7-sample42' : resolved;
+        final data = resolved.isEmpty ? sample.orderId : resolved;
         final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
         steps.add(cached ?? fallbackBarcodeStep(el, data));
         final cap = oneLine(interp(el.caption));
         if (cap.isNotEmpty) steps.add(ln(cap, size: 'small', align: el.align));
       case 'logo':
-        final logo = logosById[el.logoId] ?? logos.firstOrNull;
+        // (a logo that names no picture is the first there is; one whose picture is gone is none)
+        final logo = logosById[el.logoId] ?? (el.logoId.isEmpty ? logos.firstOrNull : null);
         if (logo != null && logo.width > 0 && logo.height > 0 && logo.bitsB64.isNotEmpty) {
           steps.add(
             PaperStep(
@@ -270,12 +225,12 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln('[LOGO — choose or create an image]', size: 'small', bold: true, align: el.align));
         }
       case 'tip_guide':
-        final base = double.tryParse(el.tipBase == 'after_tax' ? sampleTotal : sampleSubtotal) ?? 36.22;
+        final base = _cents(el.tipBase == 'after_tax' ? sample.total : sample.subtotal);
         if (el.percents.isNotEmpty && base > 0) {
           steps.add(ln('Suggested tip', size: el.size, bold: true, align: el.align));
           steps.add(
             ln(
-              [for (final p in el.percents) '$p%: \$${(base * p / 100).toStringAsFixed(2)}'].join('   '),
+              [for (final p in el.percents) '$p%: \$${_tipWords(base, p)}'].join('   '),
               size: el.size,
               align: el.align,
             ),
@@ -324,6 +279,8 @@ List<List<PaperStep>> buildInstantPreview(
           );
         }
       } else if (el.isBox) {
+        // (a box nothing was put into is not printed; one whose contents say nothing is, where it is kept)
+        if (el.elements.isEmpty) continue;
         final boxSteps = <PaperStep>[];
         emitElements(boxSteps, el.elements, emitOne, inContainer: true);
         if (boxSteps.isNotEmpty || !el.collapseEmpty) {
@@ -379,17 +336,16 @@ List<List<PaperStep>> buildInstantPreview(
             final ph = el.options['show_label'] != false ? 'Phone (781) 555-0148' : '(781) 555-0148';
             s.add(ln(ph, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           case 'promised_time':
-            s.add(ln('READY BY 19:05', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            s.add(ln(sample.promised, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           case 'order_id_stamp':
-            s.add(ln('sample42', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            s.add(ln(sample.shortId, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           case 'print_timestamp':
-            s.add(ln('2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            s.add(ln(stamp, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           case 'footer_stamp':
-            s.add(
-              ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-            );
+            s.add(ln('${sample.shortId}  $stamp', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         }
       });
+      page.add(const PaperStep(kind: 'feed'));
       return page;
     }
 
@@ -423,9 +379,9 @@ List<List<PaperStep>> buildInstantPreview(
         case 'order_type':
           steps.add(ln(kind, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'ticket_time':
-          steps.add(ln('18:42', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(_sampleClock, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'ticket_meta':
-          steps.add(pair('#$tno  $kind', '18:42', size: el.size, bold: el.bold, invert: el.invert));
+          steps.add(pair('#$tno  $kind', _sampleClock, size: el.size, bold: el.bold, invert: el.invert));
         case 'order_number':
           if (effScenario == 'takeout' || effScenario == 'delivery') {
             final ono = effScenario == 'delivery' ? '#88' : '#42';
@@ -447,7 +403,7 @@ List<List<PaperStep>> buildInstantPreview(
           }
         case 'promised_time':
           if (effScenario == 'takeout' || effScenario == 'delivery') {
-            steps.add(ln('READY BY 19:05', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            steps.add(ln(sample.promised, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'payment_status':
           final hi = el.options['highlight_unpaid'] != false;
@@ -493,9 +449,8 @@ List<List<PaperStep>> buildInstantPreview(
             );
           }
         case 'customer_phone':
-          if (effScenario == 'delivery' || effScenario == 'takeout') {
-            final rawPh = effScenario == 'takeout' ? '(781) 555-0122' : '(781) 555-0148';
-            final ph = el.options['show_label'] != false ? 'Phone $rawPh' : rawPh;
+          if (sample.phone.isNotEmpty) {
+            final ph = el.options['show_label'] != false ? 'Phone ${sample.phone}' : sample.phone;
             steps.add(ln(ph, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           }
         case 'delivery_note':
@@ -596,8 +551,9 @@ List<List<PaperStep>> buildInstantPreview(
           } else {
             steps.add(ln('1 x 左宗鸡 (Qt)${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
             if (showMods) {
-              steps.add(ln('    + 加辣', size: modSz, invert: el.invert, align: el.align));
-              steps.add(ln('    + 糙米', size: modSz, invert: el.invert, align: el.align));
+              for (final mod in const ['加辣', '糙米', '加虾']) {
+                steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
+              }
             }
             steps.add(
               ln(
@@ -612,6 +568,13 @@ List<List<PaperStep>> buildInstantPreview(
             if (showNotes) {
               steps.add(ln('    ** allergy: peanut **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
+            // (a dish nobody gave a seat)
+            steps.add(ln('1 x 麻婆豆腐', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (showMods) {
+              for (final mod in const ['lunch special', '酸辣汤', '炒饭']) {
+                steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
+              }
+            }
           }
         case 'bag_items':
           if (effScenario == 'takeout' || effScenario == 'delivery') {
@@ -625,13 +588,11 @@ List<List<PaperStep>> buildInstantPreview(
             }
           }
         case 'order_id_stamp':
-          steps.add(ln('sample42', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(sample.shortId, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'print_timestamp':
-          steps.add(ln('2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(stamp, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'footer_stamp':
-          steps.add(
-            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-          );
+          steps.add(ln('${sample.shortId}  $stamp', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
       }
     } else if (profile.docType == 'bill') {
       switch (el.field) {
@@ -739,7 +700,10 @@ List<List<PaperStep>> buildInstantPreview(
           final showDisc = el.options['show_discounts'] != false;
           final modSz = el.options['mod_size'] as String? ?? 'normal';
           steps.add(pair("1  General Gao's Chicken (Qt)", '25.95', size: el.size, bold: el.bold, invert: el.invert));
-          if (showMods) steps.add(ln('   Brown rice +1.00', size: modSz, invert: el.invert));
+          if (showMods) {
+            steps.add(ln('   Brown rice +1.00', size: modSz, invert: el.invert));
+            steps.add(ln('   Extra Add shrimp +8.00', size: modSz, invert: el.invert));
+          }
           steps.add(pair('2  Hot & Sour Soup', '7.90', size: el.size, bold: el.bold, invert: el.invert));
           steps.add(pair('1  Peking Duck', '48.00', size: el.size, bold: el.bold, invert: el.invert));
           if (showDisc) steps.add(ln('   Manager comp -48.00', size: modSz, invert: el.invert));
@@ -799,14 +763,12 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(const PaperStep(kind: 'rule'));
           steps.add(ln('Thank you!', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'order_id_stamp':
-          steps.add(ln('sample42', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(sample.shortId, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'print_timestamp':
-          steps.add(ln('2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(stamp, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'footer_stamp':
           steps.add(const PaperStep(kind: 'feed'));
-          steps.add(
-            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-          );
+          steps.add(ln('${sample.shortId}  $stamp', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
       }
     } else if (profile.docType == 'pack') {
       final sigUnderscores = inGrid ? '____________' : '______________________________';
@@ -820,7 +782,7 @@ List<List<PaperStep>> buildInstantPreview(
         case 'customer_banner':
           steps.add(ln('#54  HARBOR TECH OFFICE', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'promised_time':
-          steps.add(ln('FOR 12:00  SAT DEC 5', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(sample.promised, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'handover_mode':
           steps.add(ln('DELIVERY', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'delivery_address':
@@ -834,7 +796,7 @@ List<List<PaperStep>> buildInstantPreview(
             ),
           );
         case 'promised_handover':
-          steps.add(ln('FOR 12:00  SAT DEC 5', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(sample.promised, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
           steps.add(ln('DELIVERY', size: 'large', bold: true, invert: el.invert, align: el.align));
           steps.add(
             ln(
@@ -938,11 +900,15 @@ List<List<PaperStep>> buildInstantPreview(
           steps.add(ln('3 dishes to pack', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'bag_items':
           steps.add(ln('ALSO IN THE BAG', bold: true, align: el.align));
-          steps.add(ln('20 x Plates & Napkins', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          for (final words in _packBag) {
+            steps.add(ln(words, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
         case 'bag_summary':
           steps.add(ln('3 dishes to pack', bold: true, invert: el.invert, align: el.align));
           steps.add(ln('ALSO IN THE BAG', bold: true, align: el.align));
-          steps.add(ln('20 x Plates & Napkins', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          for (final words in _packBag) {
+            steps.add(ln(words, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          }
           steps.add(const PaperStep(kind: 'rule'));
         case 'packed_by':
           if (!inGrid) steps.add(const PaperStep(kind: 'feed'));
@@ -973,18 +939,193 @@ List<List<PaperStep>> buildInstantPreview(
           );
           steps.add(const PaperStep(kind: 'rule'));
         case 'order_id_stamp':
-          steps.add(ln('sample42', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(sample.shortId, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'print_timestamp':
-          steps.add(ln('2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(stamp, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'footer_stamp':
-          steps.add(
-            ln('sample42  2026-12-02 18:42:00', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-          );
+          steps.add(ln('${sample.shortId}  $stamp', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
       }
     }
   }
 
   final pageSteps = startPage();
   emitElements(pageSteps, profile.elements, emitDocElement);
+  pageSteps.add(const PaperStep(kind: 'feed', count: 2));
   return [pageSteps];
+}
+
+/// The day and the minute every sample paper says it was printed at.
+const _sampleDay = '2026-12-02';
+const _sampleClock = '18:42';
+
+/// What else goes into the bags of the sample pack sheet.
+const _packBag = ['20 x Chopsticks', '20 x Plates & Napkins', 'Serving tongs'];
+
+const _elmStreet = '74 Elm Street, Apt 3B, Winchester, MA 01890';
+
+/// What a sample paper knows of its order: what the hub's own sample of the same kind knows
+/// (`sample_for_profile` in backend/src/pos/printing/layouts/samples.py), as a placeholder says it
+/// (`context_of` in `context.py`). A detail the paper does not have is empty: a ticket at a table has no
+/// order number, a bill no station.
+class _Sample {
+  const _Sample({
+    required this.orderId,
+    required this.total,
+    required this.subtotal,
+    this.orderNo = '',
+    this.ticketNo = '',
+    this.table = '',
+    this.guests = '',
+    this.customer = '',
+    this.channel = '',
+    this.server = '',
+    this.station = '',
+    this.due = '',
+    this.address = '',
+    this.phone = '',
+    this.deliveryNote = '',
+    this.promised = '',
+  });
+
+  final String orderId;
+  final String total;
+  final String subtotal;
+  final String orderNo;
+  final String ticketNo;
+  final String table;
+  final String guests;
+  final String customer;
+  final String channel;
+  final String server;
+  final String station;
+
+  /// What is still owed, where the paper says so.
+  final String due;
+  final String address;
+  final String phone;
+  final String deliveryNote;
+
+  /// The line that says when the order is promised, as the paper prints it: so long after [_sampleClock].
+  final String promised;
+
+  /// The end of the order's id: what a paper is stamped with.
+  String get shortId => orderId.substring(orderId.length - 8);
+}
+
+/// The sample of [kind] for the paper [docType]: a ticket's is `dine_in`, `takeout`, `delivery` or `bar`, a
+/// bill's `unpaid`, `paid` or `delivery`; a pack sheet and a bag label have one each.
+_Sample _sampleOf(String docType, String kind) => switch (docType) {
+  'ticket' => switch (kind) {
+    'takeout' => const _Sample(
+      orderId: '0193f2a7-sample-togo',
+      ticketNo: '148',
+      orderNo: '42',
+      customer: 'Linda P.',
+      channel: 'Online',
+      server: 'Amy',
+      station: 'Takeout',
+      total: '38.45',
+      subtotal: '35.93',
+      due: '38.45',
+      phone: '(781) 555-0122',
+      promised: 'READY BY 19:02',
+    ),
+    'delivery' => const _Sample(
+      orderId: '0193f2a7-sample-dlv',
+      ticketNo: '149',
+      orderNo: '88',
+      customer: 'Marcus Chen',
+      channel: 'Phone',
+      server: 'Amy',
+      station: 'Wok 1',
+      total: '44.80',
+      subtotal: '41.87',
+      address: _elmStreet,
+      phone: '(781) 555-0148',
+      deliveryNote: 'Ring side buzzer',
+      promised: 'READY BY 19:17',
+    ),
+    'bar' => const _Sample(
+      orderId: '0193f2a7-sample-bar',
+      ticketNo: '150',
+      customer: 'Sam Rivera',
+      server: 'Jordan',
+      station: 'Bar',
+      total: '34.00',
+      subtotal: '31.78',
+    ),
+    _ => const _Sample(
+      orderId: '0193f2a7-demo-ticket',
+      ticketNo: '3412',
+      table: '12',
+      guests: '4',
+      server: 'Amy',
+      station: 'Wok 1',
+      total: '62.50',
+      subtotal: '58.41',
+      phone: '(781) 555-0148',
+    ),
+  },
+  'bill' => switch (kind) {
+    'delivery' => const _Sample(
+      orderId: '0193f2a7-sample-dlv',
+      orderNo: '88',
+      customer: 'Marcus Chen',
+      channel: 'Phone',
+      server: 'Amy',
+      total: '40.22',
+      subtotal: '81.85',
+      due: '0.00',
+      address: _elmStreet,
+      phone: '(781) 555-0148',
+      deliveryNote: 'Ring side buzzer',
+    ),
+    _ => _Sample(
+      orderId: '0193f2a7-sample-bill',
+      table: '12',
+      guests: '4',
+      server: 'Amy',
+      total: '36.22',
+      subtotal: '81.85',
+      due: kind == 'paid' ? '0.00' : '16.22',
+      phone: '(781) 555-0148',
+    ),
+  },
+  'pack' => const _Sample(
+    orderId: '0193f2a7-sample-pack',
+    orderNo: '54',
+    guests: '18',
+    customer: 'Harbor Tech Office',
+    channel: 'Catering',
+    total: '245.00',
+    subtotal: '228.97',
+    address: '500 Atlantic Ave, Floor 4, Boston, MA 02210',
+    phone: '(781) 555-0177',
+    deliveryNote: 'Set up by reception before 11:45',
+    promised: 'FOR 20:42  WED DEC 2',
+  ),
+  _ => const _Sample(
+    orderId: '0193f2a7-sample-lbl',
+    orderNo: '42',
+    customer: 'Linda P.',
+    total: '38.45',
+    subtotal: '35.93',
+    address: _elmStreet,
+    phone: '(781) 555-0148',
+    promised: 'READY BY 19:07',
+  ),
+};
+
+/// An amount as the samples write one (`62.50`), in cents.
+int _cents(String amount) => ((double.tryParse(amount) ?? 0) * 100).round();
+
+/// So many percent of so many cents as a tip guide prints it, the hub's way: to the cent, a half going to
+/// the even cent (15.625 is 15.62 and 9.055 is 9.06), with a comma at each thousand.
+String _tipWords(int cents, int percent) {
+  final hundredths = cents * percent; // of a cent
+  var whole = hundredths ~/ 100;
+  final rest = hundredths % 100;
+  if (rest > 50 || (rest == 50 && whole.isOdd)) whole++;
+  final dollars = '${whole ~/ 100}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+  return '$dollars.${'${whole % 100}'.padLeft(2, '0')}';
 }

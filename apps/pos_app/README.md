@@ -6,6 +6,8 @@ every rule, and its answer always replaces the app's. While no hub answers, the 
 itself, the hub's way, so a tap shows at once and a terminal keeps taking orders (ADR 6,
 `docs/offline-totals.md`): `lib/local_order.dart`, `lib/money.dart`, `lib/split.dart`.
 `backend/tests/contract/golden.json` holds both sides to the same sums (`test/golden_contract_test.dart`).
+The sample paper the layout editor draws before the hub's own comes is held to the hub's the same way:
+`backend/tests/contract/golden_layouts.json` and `test/golden_layouts_test.dart`.
 
 ```
 flutter pub get
