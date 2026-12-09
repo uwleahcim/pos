@@ -201,8 +201,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         now_ms = hub.store.now_ms()
         span = the_span(first, last, now_ms)
         before = comparison(*span)
-        settings = getattr(hub, "settings", None)
-        aim, aims = food_cost_aims(settings)
+        aim, aims = food_cost_aims(hub.settings)
         report = dishes_report(
             sold_in(before, span),
             span,
@@ -211,7 +210,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
             now_ms=now_ms,
             aim=aim,
             aims=aims,
-            dish_aims=food_cost_dishes(settings),
+            dish_aims=food_cost_dishes(hub.settings),
         )
         return {**report, "max_days": MAX_DAYS, "now_ms": now_ms}
 
@@ -231,8 +230,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
         now_ms = hub.store.now_ms()
         day = localtime.service_day_of(now_ms)
         spans = weeks_before(day, WEEKS + 1)  # and the seven days the oldest week is held beside
-        settings = getattr(hub, "settings", None)
-        aim, aims = food_cost_aims(settings)
+        aim, aims = food_cost_aims(hub.settings)
         weeks = food_cost_weeks(
             sold_in(spans[-1], spans[0]),
             day,
@@ -241,7 +239,7 @@ def add_sales_report(app: FastAPI, memo: SaleMemo | None = None) -> None:
             aim=aim,
             aims=aims,
             dish=dish,
-            dish_aims=food_cost_dishes(settings),
+            dish_aims=food_cost_dishes(hub.settings),
         )
         of_dish = {"dish": dish, "sizes": sizes_said(weeks)} if dish is not None else {}
         return {"weeks": weeks, **of_dish, "now_ms": now_ms}

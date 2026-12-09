@@ -79,10 +79,12 @@ class PersonIn(BaseModel):
 class Needs(Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
+    faces: FaceSignIn
     feed: ChangeFeed
     staff: Directory
     staff_list: StaffList
     staff_mark: Any
+    tags: TagStore
 
 
 def use_staff(app: FastAPI, *, sweep: bool = True) -> None:
@@ -104,14 +106,13 @@ def _forget_gone(app: FastAPI, gone: dict[str, str]) -> None:
     """Somebody who left has no tag and no face here any more. Neither would sign them in (the directory
     says they are gone), and neither is kept of a person who is not on the staff."""
     hub: Needs = app.state
-    tags: TagStore | None = getattr(hub, "tags", None)
-    faces: FaceSignIn | None = getattr(hub, "faces", None)
+    tags, faces = hub.tags, hub.faces
     try:
-        enrolled = faces.enrolled() if faces is not None else {}
+        enrolled = faces.enrolled()
         for staff_id in gone:
-            if tags is not None and tags.for_staff(staff_id) is not None:
+            if tags.for_staff(staff_id) is not None:
                 tags.forget(staff_id)
-            if faces is not None and staff_id in enrolled:
+            if staff_id in enrolled:
                 faces.forget(staff_id)
     except ReadOnlyError:
         pass  # a standby: the hub in charge forgets them, and this one reads that

@@ -186,6 +186,7 @@ class Needs(Protocol):
 
     bill_points: Callable[..., Any]
     bill_points_sample: Callable[..., Any]
+    location: str
     menu: MenuService
     pricing: PricingRules
     printing: PrintService
@@ -206,7 +207,7 @@ def add_print_layouts(app: FastAPI) -> None:
         """The restaurant's name for `{location}`: the one a manager saved with its details, else the hub's
         own, as before the details had a page."""
         kept = hub.settings.get("restaurant")
-        return str((kept.get("saved") and kept.get("name")) or getattr(hub, "location", "") or "")
+        return str((kept.get("saved") and kept.get("name")) or hub.location or "")
 
     def sampled() -> tuple[Restaurant, bool]:
         """What a sample says of the restaurant, and whether it is made up: the location's own details once
@@ -227,9 +228,7 @@ def add_print_layouts(app: FastAPI) -> None:
         return [{"code": code, "name": defs.localizer.text(st.names, "en")} for code, st in defs.stations.items()]
 
     def existing_tickets_out() -> list[dict[str, Any]]:
-        store = getattr(hub, "store", None)
-        if store is None:
-            return []
+        store = hub.store
         try:
             entries = {e.order_id: e for e in store.index(status="open")}
             since = store.now_ms() - 72 * 3_600_000
