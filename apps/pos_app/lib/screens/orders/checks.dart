@@ -108,13 +108,10 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     );
     if (driver == null || !mounted) return;
     await widget.outbox.addAll(order.orderId, [
-      (
-        'set_field',
-        {
-          ...outFields(driver, DateTime.now().millisecondsSinceEpoch),
-          'by': ?widget.session.staff?.name,
-          'by_id': ?widget.session.staff?.staffId,
-        },
+      fieldsOp(
+        outFields(driver, DateTime.now().millisecondsSinceEpoch),
+        by: widget.session.staff?.name,
+        byId: widget.session.staff?.staffId,
       ),
     ]);
   }
@@ -126,18 +123,11 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     final staff = widget.session.staff;
     final given = for_ != null && for_.staffId != staff?.staffId;
     orderId ??= widget.outbox.newId();
-    final opId = await widget.outbox.add(orderId, 'create', {
-      ...fields,
-      if (given) ...{
-        'server': for_.name,
-        'server_id': for_.staffId,
-        if (staff != null) 'by': staff.name,
-        if (staff != null) 'by_id': staff.staffId,
-      } else if (staff != null) ...{
-        'server': staff.name,
-        'server_id': staff.staffId,
-      },
-    });
+    final [opId] = await widget.outbox.addAll(orderId, [
+      given
+          ? createOp(fields, server: for_.name, serverId: for_.staffId, by: staff?.name, byId: staff?.staffId)
+          : createOp(fields, server: staff?.name, serverId: staff?.staffId),
+    ]);
     unawaited(widget.photos.capture('create', opId: opId));
     if (!mounted) return;
     if (!given) return _open(orderId);

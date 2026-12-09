@@ -163,10 +163,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     }
     await _appendAll([
       for (final discount in chosen.discounts)
-        (
-          'discount',
-          {'discount_id': widget.outbox.newId(), ...discount, 'applied_by': ?_staffName, 'approval': ?approval},
-        ),
+        adjustmentOp('discount', id: widget.outbox.newId(), data: discount, appliedBy: _staffName, approval: approval),
     ]);
   }
 }

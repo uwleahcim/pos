@@ -152,7 +152,7 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
       if (!tab && typed.name != order.customerName.trim()) 'customer_name': typed.name.isEmpty ? null : typed.name,
     };
     if (changed.isEmpty) return;
-    await _append('set_field', {...changed, 'by': ?_staffName, 'by_id': ?_staffId});
+    await _append(fieldsOp(changed, by: _staffName, byId: _staffId));
     final now = _order;
     if (mounted && now != null) unawaited(_readCustomer(now)); // their note, tags and points, without the wait
   }

@@ -46,12 +46,9 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
         ? [for (final here in plan.status.values) ...here.where((check) => check.isServedBy(current))]
         : checks;
     for (final check in going) {
-      await widget.outbox.add(check.orderId, 'set_field', {
-        'server': picked.name,
-        'server_id': picked.staffId,
-        if (staff != null) 'by': staff.name,
-        if (staff != null) 'by_id': staff.staffId,
-      });
+      await widget.outbox.addAll(check.orderId, [
+        serverOp(server: picked.name, serverId: picked.staffId, by: staff?.name, byId: staff?.staffId),
+      ]);
     }
     if (!mounted) return;
     unawaited(_floorKey.currentState?.refresh());

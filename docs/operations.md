@@ -496,9 +496,19 @@ else). `test_every_key_of_every_kind_with_something_odd_under_it` tries it eithe
 
 ## The app's side
 
-The app writes its operations by hand, where a screen is tapped (`apps/pos_app/lib/`), and a test holds
-them to the declarations.
+The app puts each operation together in a function named for what it is for, and its tests hold what is
+sent to the declarations.
 
+- **No screen spells an operation.** A screen asks for one by what it is for:
+  `apps/pos_app/lib/order_ops.dart` for what is said one at a time (a dish rung in, a course fired, a
+  payment, a discount, a field of the order), and `line_ops.dart`, `moves.dart`, `split.dart` and
+  `kitchen_screen.dart` for a line changed, a check moved, a check parted and a dish made.
+  `test/order_ops_test.dart` holds each one `order_ops.dart` makes to the declarations, key for key, and
+  `test/screens_build_no_operation_test.dart` reads `lib/screens/` for the name of a kind spelled beside a
+  map. Three things are still handed to one of those functions as a map, by the screen that knows them:
+  the fields of an order that changed (its details, its stage, its driver), what a choice of a discount
+  says of itself (the discount sheet, the comp menu), and the word a void carries (the reason picked, who,
+  the approval). The pretend hub below reads those as it reads everything.
 - **`apps/pos_app/test/operations.json`** is the declarations as the hub's tests write them out: for each
   kind the name of its type, and every type it is made of. The hub's tests write it
   (`POS_ROUTES_WRITE=1 pytest tests/contract`) and fail when it is out of date. So a declared kind that

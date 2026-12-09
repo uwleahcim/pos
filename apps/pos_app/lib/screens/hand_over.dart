@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../local_order.dart';
+import '../order_ops.dart';
 import '../outbox.dart';
 import '../takeout.dart';
 import 'pay_dialog.dart';
@@ -22,6 +23,7 @@ Future<bool> setToGoStage(
   Map<String, dynamic> also = const {},
 }) async {
   PayChoice? paying;
+  Op? paid;
   final due = order.due;
   if (stage == 'picked_up' && due != null && cents(due) > 0) {
     paying = await showDialog<PayChoice>(
@@ -29,22 +31,12 @@ Future<bool> setToGoStage(
       builder: (_) => PayDialog(due: due, channel: order.channel, payAtPickup: true, sends: false, handover: true),
     );
     if (paying == null || !context.mounted) return false;
+    if (paying.takesMoney) paid = payOp(paying, paymentId: outbox.newId(), due: due, by: by);
   }
   await outbox.addAll(order.orderId, [
-    if (paying != null && paying.takesMoney)
-      (
-        'pay',
-        {
-          'payment_id': outbox.newId(),
-          'method': paying.method,
-          'amount': paying.amount ?? due,
-          'tendered': ?paying.tendered,
-          if (paying.note.isNotEmpty) 'note': paying.note,
-          'by': ?by,
-        },
-      ),
-    ('set_field', {'stage': stage, ...also}),
-    if (stage == 'picked_up') ('close', {}),
+    ?paid,
+    fieldsOp({'stage': stage, ...also}),
+    if (stage == 'picked_up') closeOp(),
   ]);
   final tendered = paying?.tendered;
   final change = tendered == null ? 0 : cents(tendered) - cents(paying?.amount ?? due ?? '0');

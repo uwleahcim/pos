@@ -84,14 +84,15 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
         approval = await _approve('Trading points for a dish');
         if (approval == null) return;
       }
-      await _append('discount', {
-        'discount_id': widget.outbox.newId(),
-        'reason': 'points',
-        'reward': picked.reward,
-        'line_id': picked.lineId,
-        'applied_by': ?_staffName,
-        'approval': ?approval,
-      });
+      await _append(
+        rewardOp(
+          discountId: widget.outbox.newId(),
+          reward: picked.reward,
+          lineId: picked.lineId,
+          appliedBy: _staffName,
+          approval: approval,
+        ),
+      );
       return;
     }
     if (picked is! int) return;
@@ -101,13 +102,9 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       approval = await _approve('Spending points');
       if (approval == null) return;
     }
-    await _append('discount', {
-      'discount_id': widget.outbox.newId(),
-      'reason': 'points',
-      'points': points,
-      'applied_by': ?_staffName,
-      'approval': ?approval,
-    });
+    await _append(
+      pointsOp(discountId: widget.outbox.newId(), points: points, appliedBy: _staffName, approval: approval),
+    );
   }
 
   /// A comp on one dish, from a hold on its price: the menu at the price offers the reasons the rules allow
@@ -146,7 +143,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
   /// Sends a discount or charge chosen from the sheet or the comp menu, after the manager's PIN when the
   /// reason needs one; a removal goes as it is.
   Future<void> _apply(Adjustment choice) async {
-    if (choice.op == 'remove_discount') return _append(choice.op, choice.data);
+    if (choice.op == 'remove_discount') return _append(removeDiscountOp(choice.data['discount_id'] as String));
     if (choice.op == DiscountSheet.exemptOp) return _markExempt();
     if (choice.op == DiscountSheet.pointsOp) return _spendPoints();
     String? approval;
@@ -154,17 +151,12 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       approval = await _approve(choice.label);
       if (approval == null) return;
     }
-    final id = widget.outbox.newId();
-    await _append(choice.op, {
-      choice.op == 'discount' ? 'discount_id' : 'charge_id': id,
-      ...choice.data,
-      'applied_by': ?_staffName,
-      'approval': ?approval,
-    });
+    await _append(
+      adjustmentOp(choice.op, id: widget.outbox.newId(), data: choice.data, appliedBy: _staffName, approval: approval),
+    );
   }
 
-  Future<void> _removeDiscount(CheckDiscount discount) =>
-      _append('remove_discount', {'discount_id': discount.discountId});
+  Future<void> _removeDiscount(CheckDiscount discount) => _append(removeDiscountOp(discount.discountId));
 
   /// Marks the check exempt from sales tax (docs/tax-exempt.md): who it is for and the number of their
   /// certificate, typed, then a manager's PIN. The hub keeps all three with the check and takes the tax
@@ -181,12 +173,15 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     if (who == null || !mounted) return;
     final approval = await _approve('Marking this check tax exempt', purpose: 'exempt');
     if (approval == null) return;
-    await _append('set_field', {
-      'tax_exempt': {'organisation': who.organisation, 'certificate': who.certificate},
-      'approval': approval,
-      'by': ?_staffName,
-      'by_id': ?_staffId,
-    });
+    await _append(
+      taxExemptOp(
+        organisation: who.organisation,
+        certificate: who.certificate,
+        approval: approval,
+        by: _staffName,
+        byId: _staffId,
+      ),
+    );
   }
 
   /// Puts the sales tax back on a check marked exempt, after a word that it will be charged again. Anyone
@@ -217,7 +212,7 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
       ),
     );
     if (ok != true || !mounted) return;
-    await _append('set_field', {'tax_exempt': null, 'by': ?_staffName, 'by_id': ?_staffId});
+    await _append(taxedAgainOp(by: _staffName, byId: _staffId));
   }
 
   /// An automatic charge (the gratuity on a large party) comes off only with a manager when the rules say
@@ -243,6 +238,6 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
         if (approval == null) return;
       }
     }
-    await _append('remove_charge', {'charge_id': charge.chargeId, 'approval': ?approval});
+    await _append(removeChargeOp(charge.chargeId, approval: approval));
   }
 }

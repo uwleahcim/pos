@@ -18,6 +18,7 @@ import '../delivery_fee.dart';
 import '../dish_names.dart';
 import '../kitchen_word.dart';
 import '../line_ops.dart';
+import '../order_ops.dart';
 import '../live.dart';
 import '../local_order.dart';
 import '../menu.dart';
@@ -258,7 +259,7 @@ class _OrderScreenState extends _OrderCore
     widget.outbox.removeListener(_onOutbox);
     // taken off the screen without being left (nobody tapped back): what was said of a new order is kept
     if (_opening case final opening? when _worthKeeping(opening)) {
-      unawaited(widget.outbox.addAll(widget.orderId, [('create', _opened(opening))]));
+      unawaited(widget.outbox.addAll(widget.orderId, [createOp(_opened(opening))]));
     }
     widget.api.showing.close(widget.orderId);
     _changes.dispose();

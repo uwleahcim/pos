@@ -30,11 +30,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     if (order.isTakeout && !order.isFired && (changed.containsKey('channel') || changed.containsKey('for_later'))) {
       fields.addAll(_quoted({...order.fields, ...changed}));
     }
-    unawaited(
-      _appendAll([
-        ('set_field', {...fields, 'by': ?_staffName, 'by_id': ?_staffId}),
-      ]).then((_) => customer()),
-    );
+    unawaited(_appendAll([fieldsOp(fields, by: _staffName, byId: _staffId)]).then((_) => customer()));
   }
 
   /// Whether this screen offers to change how a to-go order leaves (docs/delivery.md): the hub marks a
@@ -129,7 +125,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
         }
       }
     }
-    unawaited(_append('set_field', {...changed, 'by': ?_staffName, 'by_id': ?_staffId}));
+    unawaited(_append(fieldsOp(changed, by: _staffName, byId: _staffId)));
     if (said != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -148,7 +144,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
   /// the call.
   Future<void> _sameAgain(String past) async {
     final messenger = ScaffoldMessenger.of(context);
-    final lines = <(String, Map<String, dynamic>)>[];
+    final lines = <Op>[];
     String said;
     var long = true;
     try {
@@ -157,20 +153,19 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
       final bag = order != null && order.isTakeout ? _bagNow(order) : null;
       final course = _ofTable ? _course : null;
       for (final line in again.lines) {
-        lines.add((
-          'add_line',
-          {
-            'line_id': widget.outbox.newId(),
-            'item': line.item,
-            'qty': line.qty,
-            'seat': ?bag,
-            'course': ?course,
-            'by': ?_staffName,
-            'by_id': ?_staffId,
-            if (line.note.isNotEmpty) 'note': line.note,
-            'request': line.request,
-          },
-        ));
+        lines.add(
+          addLineOp(
+            lineId: widget.outbox.newId(),
+            item: line.item,
+            qty: line.qty,
+            seat: bag,
+            course: course,
+            by: _staffName,
+            byId: _staffId,
+            note: line.note,
+            request: line.request,
+          ),
+        );
       }
       said = again.said;
       long = again.needsTelling || again.lines.isEmpty;

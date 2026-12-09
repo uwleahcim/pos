@@ -68,7 +68,7 @@ mixin _OrderAllergies on _OrderCore, _OrderSending {
       ),
     );
     if (changed == null || changed.isEmpty) return;
-    await _appendAll([for (final told in changed) ('allergy', told.toOp(by: _staffName, byId: _staffId))]);
+    await _appendAll([for (final told in changed) allergyOp(told, by: _staffName, byId: _staffId)]);
     if (mounted && order.activeLines.any((l) => l.fired)) {
       _say('The kitchen gets a ticket about it for the dishes it already has.');
     }
