@@ -105,6 +105,18 @@ an emoji that nobody could have read. An order from the website is cleaned the s
 the class of every route, and every call that changes something tried with such text on a hub that keeps
 everything in PostgreSQL.
 
+**A NUL in a call's address is refused.** A path names a thing by its id and a query says which ones are
+asked for, and no screen writes a NUL into either. Anybody on the network can write `%00` there, and
+PostgreSQL will not even look up a text with a NUL in it: 29 of the 58 calls that take an id in their path
+were answered 500 from inside a store, and `GET /print/log/paper` by its query (2026-12-10). Such a call is
+turned away with 422 `bad_url` before the hub looks for its route, the same whichever store the hub keeps,
+with nothing of it read (`backend/src/pos/api/urls.py`). Refused and not cleaned: an address is not words
+somebody typed, and one with the NUL taken out would name another thing than the one asked for. Half of a
+surrogate pair does not come in an address at all: the server reads bytes that are no UTF-8 as U+FFFD before
+the hub sees them. `backend/tests/contract/test_urls.py` holds it, on both logs and with a NUL in each part
+of every call's address on a hub that keeps everything in PostgreSQL. A form (Twilio's calls) is read by
+neither rule.
+
 `backend/tests/contract/test_door.py` holds the door. Every kind is sent with each of ten odd values under each
 of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an
 order of its own that was waiting for it, on the log in memory (on PostgreSQL two values a key: the door is
