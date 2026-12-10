@@ -23,9 +23,9 @@ cleaned value.
   machine (2026-12-09). Over the largest batch a screen sends (2,000 operations,
   `pos.api.limits.OPS_MOST`) it took 4 ms, of the 74 ms the hub took over that call.
 
-What is no JSON body is not read here: a path and a query, a form (Twilio's calls), and a body a route
-reads as bytes (GloriaFood's push, which `pos.online.gloriafood` cleans the same way as it parses it; the
-menu's workbook).
+What is no JSON body is not read here: a form (Twilio's calls), and a body a route reads as bytes
+(GloriaFood's push, which `pos.online.gloriafood` cleans the same way as it parses it; the menu's
+workbook). A path and a query are not cleaned: a call with a NUL in either is refused (`pos.api.urls`).
 """
 
 from __future__ import annotations

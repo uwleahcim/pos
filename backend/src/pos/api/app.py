@@ -174,6 +174,7 @@ from .system import add_system
 from .texts import add_texts
 from .timeclock import add_time_clock
 from .today import add_today
+from .urls import NoNul
 from .waitlist import add_waitlist
 from .waste import add_waste_log
 
@@ -786,6 +787,9 @@ def create_app(
     # levels cost the hub four times the work for a twentieth off the size (7.5 ms against 1.9 ms for forty
     # checks, measured 2026-11-12).
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    # A call whose path or query holds a NUL names nothing the hub keeps, and PostgreSQL will not even look
+    # for it: turned away here, with nothing of it read (pos.api.urls).
+    app.add_middleware(NoNul)
     # The first thing a call meets: it is weighed before anything of it is read (pos.api.limits).
     app.add_middleware(BodyCap)
 

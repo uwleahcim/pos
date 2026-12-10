@@ -53,6 +53,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "bad_tag": (422,),
     "bad_text": (422,),
     "bad_time": (422,),
+    "bad_url": (422,),
     "bad_value": (422,),
     "bad_why": (422,),
     "bad_window": (422,),
