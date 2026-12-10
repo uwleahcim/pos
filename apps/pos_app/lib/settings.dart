@@ -20,6 +20,8 @@ class Settings extends ChangeNotifier {
     this.billPrinter = '',
     int lockMinutes = 0,
     this.signOutAfterSend = false,
+    this.keepScreenOn = false,
+    this.adjustToRoom = false,
     String opensOn = floorMap,
     this.pickupBoard = false,
     List<String> kitchenStations = const [],
@@ -70,6 +72,8 @@ class Settings extends ChangeNotifier {
       billPrinter: prefs.getString('bill_printer') ?? '',
       lockMinutes: prefs.getInt('lock_minutes') ?? 0,
       signOutAfterSend: prefs.getBool('sign_out_after_send') ?? false,
+      keepScreenOn: prefs.getBool('keep_screen_on') ?? false,
+      adjustToRoom: prefs.getBool('adjust_to_room') ?? false,
       opensOn: prefs.getString('opens_on') ?? floorMap,
       pickupBoard: prefs.getBool('pickup_board') ?? false,
       kitchenStations: prefs.getStringList('kitchen_stations') ?? const [],
@@ -167,6 +171,17 @@ class Settings extends ChangeNotifier {
   /// just sent from signs the person out, so the next one signs in. Off is how a device starts: leaving a
   /// check goes back to the tables, still signed in.
   bool signOutAfterSend;
+
+  /// Keep the screen on (docs/screen-light.md): while the app is in front, the device's own timer never dims
+  /// this screen or turns it off. Off is how a device starts: the device's own timer is left as it is set.
+  /// Nothing about how bright the screen is changes, so [adjustToRoom] goes on working.
+  bool keepScreenOn;
+
+  /// Brightness follows the room (docs/screen-light.md): the app turns on the device's own automatic
+  /// brightness and keeps it on, where the device lets an app do so (Android, once allowed). Off is how a
+  /// device starts: the app leaves the brightness to the device. On an iPhone, an iPad and a Mac the system
+  /// lets no app switch it, and the setting only says where to.
+  bool adjustToRoom;
 
   /// What this screen shows first when somebody signs in: [floorMap], how a device starts (a host stand, a
   /// server station), or [listOfChecks], where the to-go orders are by stage (the counter).
@@ -393,6 +408,26 @@ class Settings extends ChangeNotifier {
       await _prefs?.remove('lock_minutes');
     } else {
       await _prefs?.setInt('lock_minutes', lockMinutes);
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveKeepScreenOn(bool on) async {
+    keepScreenOn = on;
+    if (on) {
+      await _prefs?.setBool('keep_screen_on', true);
+    } else {
+      await _prefs?.remove('keep_screen_on');
+    }
+    notifyListeners();
+  }
+
+  Future<void> saveAdjustToRoom(bool on) async {
+    adjustToRoom = on;
+    if (on) {
+      await _prefs?.setBool('adjust_to_room', true);
+    } else {
+      await _prefs?.remove('adjust_to_room');
     }
     notifyListeners();
   }

@@ -31,6 +31,8 @@ mixin _SettingsWaiting on _SettingsCore {
         _billPrinter != kept.billPrinter ||
         _lockMinutes != kept.lockMinutes ||
         _signOutAfterSend != kept.signOutAfterSend ||
+        _keepScreenOn != kept.keepScreenOn ||
+        _adjustToRoom != kept.adjustToRoom ||
         _opensOn != kept.opensOn ||
         _pickupBoard != kept.pickupBoard ||
         _guestOf != kept.guestDisplayOf ||
@@ -55,6 +57,8 @@ mixin _SettingsWaiting on _SettingsCore {
     await widget.settings.saveBillPrinter(_billPrinter);
     await widget.settings.saveLockMinutes(_lockMinutes);
     await widget.settings.saveSignOutAfterSend(_signOutAfterSend);
+    await widget.settings.saveKeepScreenOn(_keepScreenOn);
+    await widget.settings.saveAdjustToRoom(_adjustToRoom);
     await widget.settings.saveOpensOn(_opensOn);
     await widget.settings.savePickupBoard(_pickupBoard);
     await widget.settings.saveKitchenStations(_kitchen, pass: _pass, sound: _sound, large: _large);

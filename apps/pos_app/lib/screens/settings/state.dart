@@ -9,6 +9,7 @@ abstract class _SettingsCore extends State<SettingsScreen> {
   final _printingAnchor = GlobalKey();
   final _roleAnchor = GlobalKey();
   final _securityAnchor = GlobalKey();
+  final _screenAnchor = GlobalKey();
   final _phoneAnchor = GlobalKey();
   final _perfAnchor = GlobalKey();
   final _spotlight = GlobalKey<SpotlightState>();
@@ -36,6 +37,8 @@ abstract class _SettingsCore extends State<SettingsScreen> {
   BillSettings? _billSettings;
   late int _lockMinutes = widget.settings.lockMinutes;
   late bool _signOutAfterSend = widget.settings.signOutAfterSend;
+  late bool _keepScreenOn = widget.settings.keepScreenOn;
+  late bool _adjustToRoom = widget.settings.adjustToRoom;
   late String _opensOn = widget.settings.opensOn;
   late bool _pickupBoard = widget.settings.pickupBoard;
   late final List<String> _kitchen = [...widget.settings.kitchenStations];

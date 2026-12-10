@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- Brightness that follows the room (docs/screen-light.md): switching on Android's own adaptive
+         brightness, once the person allowed it under "Modify system settings". -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
     <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
     <!-- Nothing a terminal keeps is backed up or copied to another device (res/xml/data_extraction_rules.xml),
          and Android's own network code sends nothing in the clear (res/xml/network_security_config.xml, which

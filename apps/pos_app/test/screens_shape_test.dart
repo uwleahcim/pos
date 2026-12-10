@@ -193,7 +193,7 @@ void main() {
   group('what the Settings screen draws', () {
     // Its `build` was one method of 800 lines when the screen was taken apart (audit of 2026-12-08, item 12):
     // every row of every section, written out in one list. A row is a method now, in the part that keeps
-    // what the row shows (`role.dart`, `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`), and
+    // what the row shows (`role.dart`, `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`, `light.dart`), and
     // `view.dart` says which rows there are and in which order.
     const folder = 'lib/screens/settings';
     final member = RegExp(r'^  (?=\S)(?!//|@|final |late |static |const |var )[\w<>?,.() ]*?\b(\w+)\(');
@@ -245,6 +245,8 @@ void main() {
         '_thisScreenRow(scheme)',
         '_encryptedRow(scheme)',
         '_faceRow()',
+        '_keepOnRow()',
+        '_roomLightRow()',
         '_phoneRows(theme, scheme)',
       ]) {
         expect(sections, contains(row), reason: 'the row is drawn by its part and named in the view');

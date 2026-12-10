@@ -923,6 +923,18 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
     also: 'shared screen auto sign out logout send check',
   ),
   SettingEntry(
+    'terminal:keep-screen-on',
+    'Keep the screen on',
+    about: 'This terminal · never dim or turn off the screen by itself while the app is open',
+    also: 'awake stay on sleep display timeout auto lock dim screen saver wake',
+  ),
+  SettingEntry(
+    'terminal:room-light',
+    'Brightness follows the room',
+    about: "This terminal · the device's own automatic brightness, by its light sensor",
+    also: 'auto brightness adaptive ambient light sensor dim dark bright night display',
+  ),
+  SettingEntry(
     'terminal:this-screen',
     "This screen's key",
     about: 'This terminal · enroll this screen with the hub, which then knows it by a key of its own',
