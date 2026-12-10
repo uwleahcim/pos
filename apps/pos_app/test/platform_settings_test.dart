@@ -1,10 +1,12 @@
 // What the three systems are told about the app (audit of 2026-11-29, 5.3), read off the files a build takes
-// it from: nothing of a terminal goes into a backup, and nothing is let through in the clear by a switch
-// that means "anywhere". (What keeps the app's own calls to the local network is lib/local_network.dart.)
+// it from: nothing of a terminal that opens anything goes into a backup, and nothing is let through in the
+// clear by a switch that means "anywhere". (What keeps the app's own calls to the local network is
+// lib/local_network.dart.)
 
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pos_app/device_keys.dart';
 import 'package:pos_app/hub_finder.dart';
 
 String read(String path) => File(path).readAsStringSync();
@@ -76,6 +78,55 @@ void main() {
       });
     });
   }
+
+  group('an iPhone or iPad', () {
+    // Its backups, to iCloud or to a computer, take the app's settings and folders, and another device can be
+    // set up from one (docs/security.md, "What a backup of the device carries"). A pull request's CI builds
+    // nothing for iOS, so this reads what the device's side says; that it does it is checked on a device.
+    final delegate = read('ios/Runner/AppDelegate.swift');
+    final from = delegate.indexOf('class DeviceKeys');
+    final keys = from < 0 ? '' : delegate.substring(from, delegate.indexOf('class CallScreen', from));
+
+    test('keeps the two secrets in its keychain, for this device alone', () {
+      expect(keys, contains('FlutterMethodChannel(name: "${DeviceKeys.channelName}"'));
+      expect(keys, contains('kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly'));
+      // every way of keeping that is named anywhere is one that stays on the device, and nothing is synced
+      final ways = RegExp(r'kSecAttrAccessible[A-Z]\w*').allMatches(delegate).map((m) => m.group(0)).toSet();
+      expect(ways, {'kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly'});
+      expect(delegate, isNot(contains('kSecAttrSynchronizable')));
+    });
+
+    test('answers what the app asks, by the names the app asks it under', () {
+      final app = read('lib/device_keys.dart');
+      for (final method in ['read', 'write', 'remove']) {
+        expect(keys, contains('case "$method":'), reason: method);
+        expect(app, contains("_ask('$method', {'name': name"), reason: method);
+      }
+      expect(keys, contains('args["name"] as? String'));
+      expect(keys, contains('args["value"] as? String'));
+      expect(app, contains("{'name': name, 'value': value}"));
+    });
+
+    test('is there to answer from the app\'s first question, which is for the screen\'s key', () {
+      // the settings are read before anything else of the app (lib/main.dart); a handler set before the
+      // engine runs is refused, and one set after the plugins could come after a question
+      final run = delegate.indexOf('engine.run()');
+      final answers = delegate.indexOf('deviceKeys = DeviceKeys(messenger: engine.binaryMessenger)');
+      final plugins = delegate.indexOf('GeneratedPluginRegistrant.register(with: engine)');
+      expect(run, greaterThan(0));
+      expect(answers, greaterThan(run));
+      expect(plugins, greaterThan(answers));
+    });
+
+    test('marks the folder of what is not sent yet as one its backups leave out, at every launch', () {
+      // the steps and the audit photos not sent yet, and the saved reads (lib/main.dart, lib/cache.dart)
+      expect(keys, contains('for: .applicationSupportDirectory, in: .userDomainMask'));
+      expect(keys, contains('values.isExcludedFromBackup = true'));
+      expect(keys, contains('try folder.setResourceValues(values)'));
+      final launch = delegate.indexOf('didFinishLaunchingWithOptions');
+      expect(delegate.indexOf('DeviceKeys.leaveOutOfBackups()', launch), greaterThan(launch));
+    });
+  });
 
   group('the kind of service a hub says it is', () {
     test('is the same words on the hub as in the app', () {

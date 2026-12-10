@@ -4,12 +4,14 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device_keys.dart';
 import 'hub_tls.dart';
 import 'local_network.dart';
 import 'phone.dart';
 
 /// What this device remembers: its name, where the backend is and, when it is a phone, its PBX extension.
-/// Nothing else lives on a terminal.
+/// Nothing else lives on a terminal. Its two secrets, the screen's key and the phone's, are kept apart from
+/// the rest on an iPhone or iPad: in the keychain ([DeviceKeys]), not in the file a backup carries.
 class Settings extends ChangeNotifier {
   Settings({
     required this.device,
@@ -34,15 +36,23 @@ class Settings extends ChangeNotifier {
     this.hubAuthority,
     this._phone = const PhoneSettings(),
     this._prefs,
+    this._keys,
+    Set<String> stillFiled = const {},
   }) : _endpoints = List.of(endpoints),
+       _stillFiled = {...stillFiled},
        guestDisplayOf = cleanScreen(guestDisplayOf),
        lockMinutes = cleanLockMinutes(lockMinutes),
        opensOn = cleanOpensOn(opensOn),
        themePalette = cleanPalette(themePalette),
        _kitchenStations = cleanStations(kitchenStations, pass: kitchenPass);
 
-  static Future<Settings> load() async {
+  /// What the device kept. [keys] is the device's safe for the two secrets, its own unless one is given.
+  static Future<Settings> load({DeviceKeys? keys}) async {
     final prefs = await SharedPreferences.getInstance();
+    final safe = keys ?? DeviceKeys.forPlatform();
+    final stillFiled = <String>{};
+    final screenKey = await _secret(prefs, safe, 'screen_key', beside: 'screen_id', stillFiled: stillFiled);
+    final phoneSecret = await _secret(prefs, safe, 'phone_secret', beside: 'phone_extension', stillFiled: stillFiled);
     final device = prefs.getString('device') ?? '';
     final endpoints = prefs.getStringList('endpoints') ?? const [];
     final relay = prefs.getBool('print_relay') ?? false;
@@ -51,7 +61,7 @@ class Settings extends ChangeNotifier {
       server: prefs.getString('phone_server') ?? '',
       port: prefs.getInt('phone_port') ?? 8089,
       extension: prefs.getString('phone_extension') ?? '',
-      secret: prefs.getString('phone_secret') ?? '',
+      secret: phoneSecret ?? '',
     );
     return Settings(
       device: device,
@@ -68,7 +78,7 @@ class Settings extends ChangeNotifier {
       kitchenLarge: prefs.getBool('kitchen_large') ?? false,
       guestDisplayOf: prefs.getString('guest_display_of') ?? '',
       themePalette: prefs.getString('theme_palette') ?? defaultPalette,
-      screenKey: prefs.getString('screen_key'),
+      screenKey: screenKey,
       screenId: prefs.getString('screen_id') ?? '',
       screenName: prefs.getString('screen_name') ?? '',
       screenBy: prefs.getString('screen_by') ?? '',
@@ -76,10 +86,61 @@ class Settings extends ChangeNotifier {
       hubAuthority: _authorityFrom(prefs),
       phone: phone,
       prefs: prefs,
+      keys: safe,
+      stillFiled: stillFiled,
     );
   }
 
+  /// A secret as the app starts, on a device that has a safe for it ([DeviceKeys]; without one it is whatever
+  /// the settings file holds). What the file holds is the newer: an older build's, or one the keychain did
+  /// not take. It is moved, and taken out of the file only once the keychain gave it back; until then it is
+  /// counted in [stillFiled]. What the keychain holds counts only with its enrollment [beside] it in the
+  /// file: iOS keeps the keychain items of an app that was deleted, and the app put on again starts as a new
+  /// one. Nothing is taken out of the keychain here, and a keychain that does not answer changes nothing.
+  static Future<String?> _secret(
+    SharedPreferences prefs,
+    DeviceKeys? keys,
+    String name, {
+    required String beside,
+    required Set<String> stillFiled,
+  }) async {
+    final filed = prefs.getString(name);
+    if (keys == null) return filed;
+    if (filed == null) return prefs.containsKey(beside) ? keys.read(name) : null;
+    if (filed.isEmpty) return filed; // a phone with no secret: nothing to move, and still the newer
+    if (await keys.keep(name, filed)) {
+      await prefs.remove(name);
+    } else {
+      stillFiled.add(name);
+    }
+    return filed;
+  }
+
+  /// Keeps a secret where this device keeps its secrets, or takes it out (null): in the keychain where there
+  /// is one ([DeviceKeys]), and then not in the settings file; in the file where there is none, or where the
+  /// keychain did not take it, so the screen goes on working and the next start tries the keychain again.
+  Future<void> _keepSecret(String name, String? value) async {
+    final keys = _keys;
+    final secret = value != null && value.isNotEmpty;
+    final inKeychain = keys != null && (secret ? await keys.keep(name, value) : await keys.forget(name));
+    // said before the write is waited for, so that of two writes that cross the later one is the one believed
+    if (keys != null && secret && !inKeychain) {
+      _stillFiled.add(name);
+    } else {
+      _stillFiled.remove(name);
+    }
+    if (inKeychain || value == null) {
+      await _prefs?.remove(name);
+    } else {
+      await _prefs?.setString(name, value);
+    }
+  }
+
   final SharedPreferences? _prefs;
+  final DeviceKeys? _keys;
+
+  /// The secrets that are in the settings file on a device with a keychain for them: the ones it did not take.
+  final Set<String> _stillFiled;
 
   /// Node id for clock stamps and op ids: letters and digits only, no dashes (the stamp uses them).
   String device;
@@ -218,6 +279,11 @@ class Settings extends ChangeNotifier {
 
   bool get enrolled => screenKey != null;
 
+  /// Where this screen's key is kept, on a device with a keychain for it: true in the keychain, for this
+  /// device alone; false in the settings file, which a backup of the device carries, because the keychain
+  /// did not take it. Null with no key, and on a device with no such keychain (docs/security.md).
+  bool? get keyInKeychain => _keys == null || screenKey == null ? null : !_stillFiled.contains('screen_key');
+
   /// A manager enrolled this screen: the key, and what the hub said of it.
   Future<void> saveScreenKey({
     required String key,
@@ -231,7 +297,7 @@ class Settings extends ChangeNotifier {
     screenName = name;
     screenBy = by;
     screenMs = atMs;
-    await _prefs?.setString('screen_key', key);
+    await _keepSecret('screen_key', key);
     await _prefs?.setString('screen_id', screenId);
     await _prefs?.setString('screen_name', name);
     await _prefs?.setString('screen_by', by);
@@ -282,7 +348,7 @@ class Settings extends ChangeNotifier {
   Future<void> renewScreenKey(String key) async {
     if (key == screenKey) return;
     screenKey = key;
-    await _prefs?.setString('screen_key', key);
+    await _keepSecret('screen_key', key);
     notifyListeners();
   }
 
@@ -294,7 +360,8 @@ class Settings extends ChangeNotifier {
     screenName = '';
     screenBy = '';
     screenMs = null;
-    for (final name in const ['screen_key', 'screen_id', 'screen_name', 'screen_by', 'screen_ms']) {
+    await _keepSecret('screen_key', null);
+    for (final name in const ['screen_id', 'screen_name', 'screen_by', 'screen_ms']) {
       await _prefs?.remove(name);
     }
     notifyListeners();
@@ -461,7 +528,7 @@ class Settings extends ChangeNotifier {
     await _prefs?.setString('phone_server', phone.server);
     await _prefs?.setInt('phone_port', phone.port);
     await _prefs?.setString('phone_extension', phone.extension);
-    await _prefs?.setString('phone_secret', phone.secret);
+    await _keepSecret('phone_secret', phone.secret);
     notifyListeners();
   }
 

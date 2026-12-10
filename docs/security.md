@@ -422,9 +422,73 @@ with Save, and before that the app sends it one question with nothing in it: whi
 Not under this rule, because they are not http: a ticket sent to a printer (a connection to the printer's own
 port, with nobody's sign-in in it) and the phone (a secure WebSocket to the PBX).
 
-**Nothing of the app is in a phone's backup.** Android no longer lets the system copy the app's data to the
-owner's Google account or to another device (`android:allowBackup="false"` and the rules beside it): the
-sign-in and the queue of orders not yet sent are in it.
-
 (`lib/local_network.dart`; `test/local_network_test.dart`, `test/platform_settings_test.dart`; CI reads the
 built APK's manifest back, the rules for what leaves the device among it.)
+
+## What a backup of the device carries
+
+A terminal holds two secrets: its own key (`screens.md`) and, when it is a phone, the secret of its PBX
+extension. It also holds what it has not sent yet (the steps taken on checks, the audit photos) and the last
+menu, floor and settings it read. A backup of the device is a copy that somebody else can hold, and another
+device can be set up from one. So nothing that opens anything may be in it.
+
+- **Android** lets no backup take anything of the app, not to the owner's Google account and not to another
+  device (`android:allowBackup="false"` and the rules beside it in the manifest). The two secrets are in the
+  app's settings, which stay on the device.
+- **An iPhone or iPad** copies an app's settings and folders to iCloud or to a computer, and an app cannot
+  turn the whole of that off. So the two secrets are not in the settings there. They are in the keychain,
+  each kept to this device (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`): a backup put onto another
+  device does not bring them, and a device set up from this one's backup has to be enrolled like any new
+  one. They can be read once the device was unlocked after it started, since a call's push wakes the app
+  behind a locked screen. The folder with the steps, the photos and the saved reads is marked for the system
+  to leave out of backups (`isExcludedFromBackup`, set on the folder at every launch). Apple calls that mark
+  guidance and not a promise, which is why the secrets are not left to it.
+- **A Mac** keeps both secrets in the app's settings, and Time Machine copies them with the rest of the Mac.
+  Nothing was changed there.
+
+What the backup of an iPhone or iPad still carries is the settings that open nothing: the screen's name, the
+hub's addresses and its authority (a certificate), the screen's id and name on the hub's list, the phone's
+server and extension, and how the screen is set up. A device set up from such a backup comes up under the
+first one's name. Give it its own in Settings before it is used: the name is also what a screen's steps are
+stamped with.
+
+**What an installed app holds is moved.** At its first start, a build with the keychain reads each secret
+from the settings, writes it to the keychain, reads it back, and only then takes it out of the settings. A
+keychain that refuses, does not answer within five seconds, or does not give the same secret back changes
+nothing: the secret stays in the settings, the screen works as before, and the next start tries again. The
+same holds for a key enrolled or made again later, and for the phone's secret when it is saved. Settings
+says which it is under **This screen**: "Its key is in this device's keychain, for this device alone", or
+that the keychain did not take the key and a backup of the device carries it.
+
+**What a deleted app leaves is not used.** iOS keeps an app's keychain items when the app is deleted, and the
+app put on again could read them. It does not: a secret in the keychain counts only with its enrollment
+beside it in the settings (the screen's id, the phone's extension), and the settings went with the app. The
+app put on again starts not enrolled, as on any new device, and the next enrollment writes over what was
+left. Nothing is taken out of the keychain as the app starts. A start cannot tell a deleted app from settings
+that could not be read yet (a device not unlocked since it started), and a key taken out on a wrong guess
+would cost a working screen its enrollment. What stays behind is a key that runs out by itself in two weeks
+(`screens.md`) and a phone's secret that is good until it is changed on the PBX. No other app can read
+either.
+
+**An older build put back on** finds no key and no secret in the settings: the screen is not enrolled until
+a manager enrolls it again, and the phone does not register until its secret is typed again in Settings.
+
+**Compiled on demand, checked on a device.** A pull request's CI builds the app for Android only. The
+device's side of this (`DeviceKeys` in `ios/Runner/AppDelegate.swift`) is compiled by the apple-build
+workflow, every Monday and on demand, and nothing in CI runs it. The tests read that file for what it says
+and run the app's side against a pretend keychain. After a change to it, run that workflow on the branch,
+and then on an iPad that is enrolled:
+
+1. Put the new build on over the old one (`flutter run -d <the device's id> --release`,
+   `developer-mac.md`), without deleting the app first. The screen is still enrolled, and Settings, **This
+   screen**, says the key is in this device's keychain.
+2. Close the app and open it again. The line is the same and the hub still takes the screen's calls: the key
+   was read from the keychain.
+3. Where the iPad is a phone, the phone registers as before.
+4. Xcode's console has no line starting `POS: the support folder is not marked`.
+5. Xcode, Window, Devices and Simulators, the app, **Download Container**: in the package,
+   `AppData/Library/Preferences/org.chinasky.posApp.plist` has no `flutter.screen_key` and no
+   `flutter.phone_secret` (`plutil -p` prints the file).
+
+(`lib/device_keys.dart`, `lib/settings.dart`, `ios/Runner/AppDelegate.swift`; `test/device_keys_test.dart`,
+`test/platform_settings_test.dart`.)

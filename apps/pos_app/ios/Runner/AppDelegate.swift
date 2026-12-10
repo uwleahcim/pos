@@ -2,23 +2,29 @@ import AVFoundation
 import CallKit
 import Flutter
 import PushKit
+import Security
 import UIKit
 import UserNotifications
 
 /// The app runs its Flutter engine from launch, with no screen attached, so a VoIP push can wake it into the
 /// background and the phone can register with the PBX before anything shows; the scene (SceneDelegate) puts a
-/// view on the same engine when the app is brought up. The device's part in calls lives in `CallScreen`.
+/// view on the same engine when the app is brought up. The device's part in calls lives in `CallScreen`, and
+/// what it keeps of the terminal's secrets and leaves out of its backups in `DeviceKeys`.
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private(set) var engine: FlutterEngine!
   private(set) var calls: CallScreen!
+  private(set) var deviceKeys: DeviceKeys!
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    DeviceKeys.leaveOutOfBackups()
     let engine = FlutterEngine(name: "pos")
     engine.run()
+    // Before anything else of the engine: the app's first question, as it starts, is for the screen's key.
+    deviceKeys = DeviceKeys(messenger: engine.binaryMessenger)
     GeneratedPluginRegistrant.register(with: engine)
     self.engine = engine
     let ok = super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -39,6 +45,99 @@ import UserNotifications
   ) {
     NSLog("POS: no notification token: \(error)")
     super.application(application, didFailToRegisterForRemoteNotificationsWithError: error)
+  }
+}
+
+/// The two secrets a terminal holds, in the keychain, on one method channel with the app's settings
+/// (lib/device_keys.dart): the screen's key and the phone's secret, each a generic password of this app's.
+/// Each can be read once the device was unlocked after it started, since a push wakes the app behind a locked
+/// screen, and is kept to this device: a backup put onto another device does not bring it. The app's side
+/// moves here what an older build kept in its settings, and goes back to the settings when this refuses.
+///
+/// A question names the item by service and account alone. How the item may be read (`kSecAttrAccessible`)
+/// is given when it is written, never asked for: in a question it is one more thing to match.
+class DeviceKeys: NSObject {
+  private static let service = "org.chinasky.pos.keys"
+  private let channel: FlutterMethodChannel
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "org.chinasky.pos/keys", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { return result(FlutterMethodNotImplemented) }
+      self.handle(call, result: result)
+    }
+  }
+
+  /// Marks the app's support folder as one a backup leaves out: the steps not sent yet, the audit photos not
+  /// sent yet and the saved reads are files in it (lib/main.dart, lib/cache.dart). The mark is on the folder,
+  /// so a file written over inside it does not lose it, and it is set at every launch. Apple calls the mark
+  /// guidance to the system, not a promise, which is why the secrets are not left to it.
+  static func leaveOutOfBackups() {
+    do {
+      var folder = try FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      try folder.setResourceValues(values)
+    } catch {
+      NSLog("POS: the support folder is not marked as left out of backups: \(error)")
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+    guard let name = args["name"] as? String, !name.isEmpty else {
+      return result(FlutterError(code: "keychain", message: "no name", details: nil))
+    }
+    switch call.method {
+    case "read":
+      var query = item(name)
+      query[kSecReturnData as String] = true
+      query[kSecMatchLimit as String] = kSecMatchLimitOne
+      var found: CFTypeRef?
+      let status = SecItemCopyMatching(query as CFDictionary, &found)
+      if status == errSecItemNotFound { return result(nil) }
+      guard status == errSecSuccess, let data = found as? Data, let value = String(data: data, encoding: .utf8)
+      else { return result(refused("read", status)) }
+      result(value)
+    case "write":
+      guard let value = args["value"] as? String else {
+        return result(FlutterError(code: "keychain", message: "no value", details: nil))
+      }
+      let kept: [String: Any] = [
+        kSecValueData as String: Data(value.utf8),
+        kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+      ]
+      var status = SecItemUpdate(item(name) as CFDictionary, kept as CFDictionary)
+      if status == errSecItemNotFound {
+        var whole = item(name)
+        for (attribute, given) in kept { whole[attribute] = given }
+        status = SecItemAdd(whole as CFDictionary, nil)
+      }
+      if status == errSecSuccess { result(nil) } else { result(refused("write", status)) }
+    case "remove":
+      let status = SecItemDelete(item(name) as CFDictionary)
+      if status == errSecSuccess || status == errSecItemNotFound {
+        result(nil)
+      } else {
+        result(refused("remove", status))
+      }
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func item(_ name: String) -> [String: Any] {
+    return [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: DeviceKeys.service,
+      kSecAttrAccount as String: name,
+    ]
+  }
+
+  private func refused(_ what: String, _ status: OSStatus) -> FlutterError {
+    return FlutterError(code: "keychain", message: "\(what): \(status)", details: nil)
   }
 }
 
