@@ -406,11 +406,20 @@ class Reservations:
         table_label: str = "",
         by_id: str,
         by: str,
+        booking_id: str | None = None,
     ) -> Booking:
-        """A table is booked: `day` as "2026-11-21", `at` as "18:30" on the restaurant's clock."""
+        """A table is booked: `day` as "2026-11-21", `at` as "18:30" on the restaurant's clock.
+
+        `booking_id` is what the screen that books it calls the reservation (`pos.api.once`). One that is in
+        the book under that id already is the same one sent again, by a screen that heard no answer the first
+        time: it is booked once, and stands as it is, whatever a host did with it since (as in `take`)."""
+        if booking_id is not None:
+            made = self.store.get(booking_id)
+            if made is not None:
+                return made
         now = self.now_ms()
         booking = Booking(
-            uuid.uuid4().hex,
+            booking_id or uuid.uuid4().hex,
             typed_line(name, NAME_MAX, "The name", needed=True),
             party_size(size),
             self._when(day, at),

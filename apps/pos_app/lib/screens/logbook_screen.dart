@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../made_once.dart';
 import '../shift_notes.dart';
 import '../takeout.dart' show clockTime;
 import 'expressive.dart';
@@ -45,6 +46,9 @@ class _LogbookScreenState extends State<LogbookScreen> {
   int _asked = 0;
   final _find = TextEditingController();
   Timer? _typing;
+  // A new entry goes under an id of this screen's making, and what was typed is offered again until the hub
+  // says it is written: written again after no answer came it is the same entry, and the log has it once.
+  final _once = MadeOnce<LogDraft>();
 
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -123,11 +127,21 @@ class _LogbookScreenState extends State<LogbookScreen> {
     if (log == null) return;
     final typed = await showDialog<LogDraft>(
       context: context,
-      builder: (_) => LogEntryDialog(subjects: log.subjects, subject: _subject, textMax: log.textMax),
+      builder: (_) =>
+          LogEntryDialog(subjects: log.subjects, subject: _subject, draft: _once.unsent, textMax: log.textMax),
     );
     if (typed == null || !mounted) return;
     try {
-      await widget.api.writeLogEntry(widget.token, subject: typed.subject, text: typed.text, device: widget.device);
+      await _once.send(
+        typed,
+        (id) => widget.api.writeLogEntry(
+          widget.token,
+          subject: typed.subject,
+          text: typed.text,
+          device: widget.device,
+          id: id,
+        ),
+      );
       if (!mounted) return;
       _say('Written in the log.', key: 'log-written');
     } on ApiException catch (err) {
@@ -420,12 +434,16 @@ class _LogbookScreenState extends State<LogbookScreen> {
 /// A new entry of the manager's log: what it is about (one of the hub's subjects) and the words. Pops a
 /// [LogDraft], or nothing when it was closed.
 class LogEntryDialog extends StatefulWidget {
-  const LogEntryDialog({super.key, required this.subjects, this.subject, this.textMax = 2000});
+  const LogEntryDialog({super.key, required this.subjects, this.subject, this.draft, this.textMax = 2000});
 
   final List<LogSubject> subjects;
 
   /// The subject the log was narrowed to: the entry starts under it.
   final String? subject;
+
+  /// What was typed for an entry that the hub has not said is written (nothing answered, or it refused): the
+  /// box opens with it, so it need not be typed again.
+  final LogDraft? draft;
   final int textMax;
 
   @override
@@ -433,8 +451,8 @@ class LogEntryDialog extends StatefulWidget {
 }
 
 class _LogEntryDialogState extends State<LogEntryDialog> {
-  final _text = TextEditingController();
-  late String? _subject = widget.subject;
+  late final _text = TextEditingController(text: widget.draft?.text ?? '');
+  late String? _subject = widget.draft?.subject ?? widget.subject;
 
   @override
   void dispose() {

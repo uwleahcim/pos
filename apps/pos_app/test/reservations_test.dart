@@ -117,10 +117,11 @@ Future<(Terminal, List<Object?>)> pumpBook(
   return (t, popped);
 }
 
-/// What a change to the book carried, without who made it.
+/// What a change to the book carried, without who made it, and for a new reservation without the id the
+/// screen named it by.
 Map<String, dynamic> carried(Hub hub, [int at = -1]) {
-  final (_, body) = at < 0 ? hub.bookPosts.last : hub.bookPosts[at];
-  return {...body}..remove('staff_id');
+  final (call, body) = at < 0 ? hub.bookPosts.last : hub.bookPosts[at];
+  return (call == 'POST /reservations' ? unnamed(body) : {...body})..remove('staff_id');
 }
 
 /// A time is picked off the grid, which is scrolled to it first: the grid opens near the time picked before
@@ -459,7 +460,7 @@ void main() {
       await tapKey(tester, 'booking-save');
 
       expect(t.hub.bookPosts.single.$1, 'POST /reservations');
-      expect(t.hub.bookPosts.single.$2, {
+      expect(unnamed(t.hub.bookPosts.single.$2), {
         'staff_id': 's4',
         'name': 'Silva',
         'size': 6,
@@ -473,6 +474,37 @@ void main() {
       expect(standing(tester), ['Okafor', 'Chen', 'Garcia', 'Silva']);
       expect(find.text('Silva is booked for today at 19:30'), findsOneWidget);
       expect(tester.widget<Text>(key('book-count')).data, 'Today, Mon 16 Nov · 4 reservations · 18 guests');
+      await stop(tester);
+    });
+
+    testWidgets('a table nothing answered is the same one when Book is tapped again, and is in the book once', (
+      tester,
+    ) async {
+      final (t, _) = await pumpBook(tester);
+      final before = t.hub.bookings!.length;
+      await tapKey(tester, 'booking-add');
+      await tester.enterText(key('booking-name'), 'Silva');
+      await pickTime(tester, '19:30');
+      t.hub.deaf = true; // the reservation gets there; the answer does not
+      await tapKey(tester, 'booking-save');
+      expect(find.byType(BookingDialog), findsOneWidget);
+      expect(
+        find.text('The hub cannot be reached, and the book is kept there. Try again in a moment.'),
+        findsOneWidget,
+      );
+      expect(t.hub.bookings, hasLength(before + 1));
+
+      t.hub.deaf = false;
+      await tapKey(tester, 'booking-save');
+      expect(find.byType(BookingDialog), findsNothing);
+      final adds = [
+        for (final (call, body) in t.hub.bookPosts)
+          if (call == 'POST /reservations') unnamed(body)..['id'] = body['id'],
+      ];
+      expect(adds, hasLength(2));
+      expect(adds.first, adds.last); // the same reservation under the same id, sent twice
+      expect(t.hub.bookings, hasLength(before + 1)); // and in the book once
+      expect(standing(tester).where((name) => name == 'Silva'), hasLength(1));
       await stop(tester);
     });
 

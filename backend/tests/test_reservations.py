@@ -229,6 +229,49 @@ def test_a_day_takes_so_many_reservations(monkeypatch):
     assert refused(c.post(f"/reservations/{chen['id']}/back", json=WHO)) == (409, "too_many")
 
 
+def test_a_reservation_sent_twice_is_in_the_book_once(monkeypatch):
+    """The host books a table, the hub takes it, and the answer is lost on the way back. The screen sends
+    the call again under the id it gave the reservation (`pos.api.once`)."""
+    c, wall = hub()
+    chen = "0f" * 16
+    body = {"staff_id": "s4", "name": "Chen", "size": 4, "day": MON, "time": "18:30", "table": "A7", "id": chen}
+    first = c.post("/reservations", json=body).json()["booking"]
+    assert (first["id"], first["made_ms"], first["by"]) == (chen, at(15), "Holly")
+    wall.now = at(15, 1)
+    again = c.post("/reservations", json={**body, "staff_id": "s1"})
+    assert again.status_code == 200, again.text
+    assert again.json()["booking"] == first  # as the first made it: when, and by whom
+    assert names(again.json()) == ["Chen"]
+    assert again.json()["counts"] == {"booked": 1, "guests": 4, "seated": 0, "cancelled": 0, "no_show": 0}
+    # another reservation has another id, and one without an id is named by the hub, as it always was
+    garcia = add(c, "Garcia", 2, "19:15", id="1e" * 16)
+    okafor = add(c, "Okafor", 6, "20:00")
+    assert garcia["id"] == "1e" * 16 and len(okafor["id"]) == 32 and okafor["id"] not in (chen, garcia["id"])
+    assert names(read(c)) == ["Chen", "Garcia", "Okafor"]
+
+    # sent once more when the day has filled up and the host has taken it out of the book: it is answered
+    # as it stands, and not booked again behind their back
+    monkeypatch.setattr(reservations, "MOST_A_DAY", 3)
+    assert c.post("/reservations", json=body).json()["booking"] == first
+    c.post(f"/reservations/{chen}/cancel", json=WHO)
+    late = c.post("/reservations", json=body)
+    assert late.status_code == 200, late.text
+    assert late.json()["booking"]["status"] == "cancelled" and names(late.json()) == ["Garcia", "Okafor"]
+    # one that is new is still refused by the full day
+    add(c, "Lopez", 2, "21:00")
+    new = c.post("/reservations", json={**body, "id": "2d" * 16})
+    assert refused(new) == (409, "too_many")
+
+
+@pytest.mark.parametrize("named", ["chen", "0F" * 16, "0f" * 15, "0f" * 17, "../" * 8, "", 7], ids=repr)
+def test_a_reservation_is_named_as_the_hub_names_its_own_or_not_at_all(named):
+    c, _ = hub()
+    body = {"staff_id": "s4", "name": "Chen", "size": 4, "day": MON, "time": "18:30", "id": named}
+    r = c.post("/reservations", json=body)
+    assert r.status_code == 422, r.text
+    assert read(c)["booked"] == []
+
+
 def test_a_standing_reservation_is_put_right():
     c, wall = hub()
     chen = add(c, "Chen", 4, "18:30", phone="781 555 0101", note="booth")
@@ -678,11 +721,19 @@ def test_the_book_s_own_rules_hold_for_a_table_booked_elsewhere(monkeypatch):
 
 def test_a_screen_cannot_write_a_reservation_as_the_website_s():
     c, _ = hub()
-    made = c.post(
-        "/reservations",
-        json={**WHO, "id": "gf-401", "online": "401", "name": "Chen", "size": 4, "day": MON, "time": "18:30"},
-    ).json()["booking"]
+    body = {**WHO, "online": "401", "name": "Chen", "size": 4, "day": MON, "time": "18:30"}
+    # what the screen may name a reservation is not the shape of the website's numbers (`pos.api.once`)
+    as_theirs = c.post("/reservations", json={**body, "id": "gf-401"})
+    assert as_theirs.status_code == 422, as_theirs.text
+    assert read(c)["booked"] == []
+    made = c.post("/reservations", json=body).json()["booking"]
     assert made["online"] == "" and not made["id"].startswith("gf-") and made["by"] == "Holly"
+    made = c.post("/reservations", json={**body, "id": "4f" * 16}).json()["booking"]
+    assert made["online"] == "" and made["id"] == "4f" * 16
+    # and the website's own is not answered to a screen that names it: nothing a screen sends is under `gf-`
+    book: Reservations = c.app.state.reservations
+    pat, _ = taken(book)
+    assert c.post("/reservations", json={**body, "id": pat.booking_id}).status_code == 422
 
 
 @both.only("postgres")

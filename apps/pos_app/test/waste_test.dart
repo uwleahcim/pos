@@ -175,7 +175,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('waste-note')), 'left on the wok');
       await tapKey(tester, 'waste-save');
       expect(find.byType(WasteDialog), findsNothing);
-      expect(t.hub.wasteWritten.single, {
+      expect(unnamed(t.hub.wasteWritten.single), {
         'staff_id': 's1',
         'variant_id': 'GTC:quart',
         'entry_id': 'dinner:87',
@@ -217,6 +217,31 @@ void main() {
       expect((sent['name'], sent['qty'], sent['reason']), ('Tray of white rice', 3, 'Expired'));
       expect(sent.containsKey('variant_id'), isFalse);
       expect(words(tester, 'waste-today'), '3 wasted · no price');
+    });
+
+    testWidgets('an entry nothing answered is the same entry when tapped again, and is in the log once', (
+      tester,
+    ) async {
+      final t = await pumpWaste(tester);
+      final before = t.hub.waste!.length;
+      await tapKey(tester, 'waste-log');
+      await tester.enterText(find.byKey(const ValueKey('waste-what')), 'Tray of white rice');
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'waste-reason:Expired');
+      t.hub.deaf = true; // the entry gets there; the answer does not
+      await tapKey(tester, 'waste-save');
+      expect(find.byType(WasteDialog), findsOneWidget);
+      expect(words(tester, 'waste-problem'), 'The hub is not answering, so this was not written down. Try again.');
+      expect(t.hub.waste, hasLength(before + 1));
+
+      t.hub.deaf = false;
+      await tapKey(tester, 'waste-save');
+      expect(find.byType(WasteDialog), findsNothing);
+      expect(t.hub.wasteWritten, hasLength(2));
+      expect(unnamed(t.hub.wasteWritten.first), unnamed(t.hub.wasteWritten.last));
+      expect(t.hub.wasteWritten.first['id'], t.hub.wasteWritten.last['id']); // the same entry, sent twice
+      expect(t.hub.waste, hasLength(before + 1)); // and in the log once
+      expect(find.text('Tray of white rice'), findsOneWidget);
     });
 
     testWidgets('how many is a whole number from 1 up', (tester) async {

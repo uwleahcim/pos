@@ -135,7 +135,8 @@ mixin _FloorApi on PosTransport {
 
   /// [staffId] puts a party on the list, behind the ones already waiting. [quotedMinutes] is the wait they
   /// were told; null when no time was given. Answers the list as it stands, with the new [Waitlist.party].
-  /// 422 with the hub's reason for what it does not take; 409 `too_many` with the list full.
+  /// 422 with the hub's reason for what it does not take; 409 `too_many` with the list full. [id] is what
+  /// the screen calls the party (`MadeOnce`): sent twice, it is put on the list once.
   Future<Waitlist> addParty(
     String staffId, {
     required String name,
@@ -143,8 +144,10 @@ mixin _FloorApi on PosTransport {
     String phone = '',
     int? quotedMinutes,
     String note = '',
-  }) async =>
-      Waitlist.fromJson(await _post('/waitlist$_bonus', _party(staffId, name, size, phone, quotedMinutes, note)));
+    String? id,
+  }) async => Waitlist.fromJson(
+    await _post('/waitlist$_bonus', {..._party(staffId, name, size, phone, quotedMinutes, note), 'id': ?id}),
+  );
 
   /// Puts right what a waiting party told the host. Its place on the list stays. 409 `not_waiting` for a
   /// party that went off the list meanwhile.
@@ -250,7 +253,8 @@ mixin _FloorApi on PosTransport {
 
   /// [staffId] books a table for [day] (`2026-11-21`, a day of service) at [time] (`18:30` on the
   /// restaurant's clock), holding [table] when one is named. Answers that day's book as it stands, with the
-  /// new [Book.booking]. 422 with the hub's reason for what it does not take.
+  /// new [Book.booking]. 422 with the hub's reason for what it does not take. [id] is what the screen calls
+  /// the reservation (`MadeOnce`): sent twice, it is booked once.
   Future<Book> addBooking(
     String staffId, {
     required String name,
@@ -260,8 +264,10 @@ mixin _FloorApi on PosTransport {
     String phone = '',
     String note = '',
     String table = '',
-  }) async =>
-      Book.fromJson(await _post('/reservations$_bonus', _booking(staffId, name, size, day, time, phone, note, table)));
+    String? id,
+  }) async => Book.fromJson(
+    await _post('/reservations$_bonus', {..._booking(staffId, name, size, day, time, phone, note, table), 'id': ?id}),
+  );
 
   /// Puts a standing reservation right. Answers the book of the day it is for now. 409 `not_booked` for
   /// one that sat down or was taken out of the book meanwhile.

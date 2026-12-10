@@ -120,7 +120,9 @@ is in the day's figures with its reason.
   orders. The reasons are the setting `waste` (`clean_waste`, in `waste.py` too).
 - Calls: `backend/src/pos/api/waste.py`. `GET /waste?day=` (the day, with `reasons` and `limits`), `POST
   /waste` (`staff_id`, and `variant_id` with `entry_id` for a dish, which the hub names and prices from the
-  menu, or `name` for something typed), `POST /waste/{id}/strike` (`staff_id`, or a manager's token), `GET
+  menu, or `name` for something typed; and `id`, the screen's own name for the entry: sent twice, with no
+  answer the first time, it is written and counted once, `pos.api.once`), `POST /waste/{id}/strike`
+  (`staff_id`, or a manager's token), `GET
   /reports/waste?from=&to=` (manager token), `GET` and `PUT /settings/waste`. Staff have no token: a screen
   says who is signed in, as for the notes. No topic of the change feed. What the calls answer is
   written down as types (`backend/src/pos/api/answers/waste.py`: `WasteDay`, `WasteEntry`,

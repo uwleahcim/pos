@@ -106,10 +106,14 @@ Orders screen › **Location** (manager PIN) › **Manager's log**. Only a manag
     token: staff have none, as for their display settings. 404 `unknown_staff`.
   - `POST /notes/seen` `{staff_id, note_ids}`.
   - Manager token: `GET /notes/board` (each note with `seen` and `waiting`, and `earlier`), `POST /notes`
-    `{text, lasts}` (`tonight` or `stays`; 409 `too_many`), `PUT /notes/{id}` (409 `ended`),
+    `{text, lasts, id}` (`tonight` or `stays`; 409 `too_many`), `PUT /notes/{id}` (409 `ended`),
     `DELETE /notes/{id}`.
   - Manager token: `GET /logbook?subject=&q=&before=&limit=` (`subjects` with counts, `entries`, `more`),
-    `POST /logbook` `{subject, text, device}`, `POST /logbook/{id}/strike`.
+    `POST /logbook` `{subject, text, device, id}`, `POST /logbook/{id}/strike`.
+  - `id` on the two calls that write is the screen's own name for the note or the entry: sent twice (no
+    answer came the first time), it is written once, and the second answer is what the first made
+    (`pos.api.once`, `hub-reliability.md`). The screens keep what was typed until the hub says it is
+    written (`MadeOnce`): the box opens with it again, and written again it is the same note or entry.
 - A change to the notes tells the screens on the change feed with the topic `notes`
   (`LiveChange.notes` in the app); a hub without the feed is asked every two minutes.
 - App: `lib/shift_notes.dart` (the answers and their words); `ShiftNotesDialog` and `NoteWords`

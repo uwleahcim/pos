@@ -30,6 +30,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'operations.dart';
 import 'refusals.dart';
 
+/// What a call that makes a new thing carried, without the id the screen named the thing by (`MadeOnce`).
+/// The id is checked here: every such call has one, in the one shape the hub takes (`pos.api.once`).
+Map<String, dynamic> unnamed(Map<String, dynamic> body) {
+  expect(
+    body['id'],
+    matches(RegExp(r'^[0-9a-f]{32}$')),
+    reason: "a new thing goes to the hub under an id of the screen's making",
+  );
+  return {...body}..remove('id');
+}
+
 /// A pretend hub and a terminal talking to it, for the screen tests.
 Map<String, dynamic> fixture(String name) =>
     jsonDecode(File('test/fixtures/$name.json').readAsStringSync()) as Map<String, dynamic>;
@@ -3747,6 +3758,8 @@ class Hub {
           'detail': {'error': 'bad_reason', 'message': refuseWaste},
         }, 422);
       }
+      final again = madeUnder[body['id']];
+      if (again != null) return json(again); // sent twice: written once
       final dish = wasteDishes[body['variant_id']];
       final entry = wasteEntry(
         'w-new-${wasteWritten.length}',
@@ -3760,6 +3773,7 @@ class Hub {
         by: wasteStaff[body['staff_id']] ?? '',
       );
       waste!.insert(0, entry);
+      if (body['id'] case final String id) madeUnder[id] = entry;
       return json(entry);
     }
     final asked = request.url.queryParameters['day'];
@@ -4240,6 +4254,12 @@ class Hub {
 
   /// It takes what it is sent and the answer never arrives: the cable pulled after the request left.
   bool deaf = false;
+
+  /// What each new thing a screen named was made as (`pos.api.once`): a party, a reservation, a note, an
+  /// entry of the log or of the waste log, by the `id` its call carried. A call that carries one of these
+  /// again makes nothing and is answered with the first, as it stands. The hub keeps the thing under the
+  /// screen's id itself; here a thing keeps the short name the tests read (`p4`, `b2`), and this says which.
+  final madeUnder = <String, Map<String, dynamic>>{};
 
   /// The staff by name and role (`GET /staff`): who a table can be given to and who gives tables out. Null
   /// for a hub older than the list.
@@ -5899,9 +5919,12 @@ class Hub {
     }
 
     if (path == '/waitlist') {
+      final again = madeUnder[body['id']];
+      if (again != null) return json(_waitOut(again, _bonusAsked(request))); // sent twice: on the list once
       if ((body['name'] as String).trim().isEmpty) return refused(422, 'no_name', 'The name cannot be left empty.');
       final party = told(waitParty('p${parties!.length + 1}', '', 1, atMs: clockNow, by: who));
       parties!.add(party);
+      if (body['id'] case final String id) madeUnder[id] = party;
       return json(_waitOut(party, _bonusAsked(request)));
     }
     final match = _partyPath.firstMatch(path);
@@ -6079,12 +6102,16 @@ class Hub {
     }
 
     if (path == '/reservations') {
+      final again = madeUnder[body['id']];
+      // sent twice: in the book once
+      if (again != null) return json(_bookOut(again['day'] as String, again, _bonusAsked(request)));
       if ((body['name'] as String).trim().isEmpty) return refused(422, 'no_name', 'The name cannot be left empty.');
       if ((body['day'] as String).compareTo(bookToday) < 0) {
         return refused(422, 'past_day', 'A table is booked for today or a later day.');
       }
       final made = told(booking('b${bookings!.length + 1}', '', 1, time: '12:00', by: who))..['made_ms'] = clockNow;
       bookings!.add(made);
+      if (body['id'] case final String id) madeUnder[id] = made;
       return json(_bookOut(made['day'] as String, made, _bonusAsked(request)));
     }
     final match = _bookingPath.firstMatch(path);
@@ -6215,6 +6242,8 @@ class Hub {
           'detail': {'error': refuseNote!.$2, 'message': refuseNote!.$3},
         }, refuseNote!.$1);
       }
+      final again = madeUnder[body['id']];
+      if (again != null) return json(_noteOut(again)); // sent twice: up once
       final note = <String, dynamic>{
         'id': 'n${notesWritten.length}',
         'text': body['text'],
@@ -6226,6 +6255,7 @@ class Hub {
         'seen_by': <String>['s3'],
       };
       shiftNotes!.insert(0, note);
+      if (body['id'] case final String id) madeUnder[id] = note;
       return json(_noteOut(note));
     }
     final id = _note.firstMatch(path)?.group(1);
@@ -6290,6 +6320,8 @@ class Hub {
     if (request.method == 'POST') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       logWritten.add(body);
+      final again = madeUnder[body['id']];
+      if (again != null) return json(again); // sent twice: written once
       final at = DateTime.fromMillisecondsSinceEpoch(clockNow).subtract(const Duration(hours: 4));
       final entry = <String, dynamic>{
         'id': 'e-new-${logWritten.length}',
@@ -6303,6 +6335,7 @@ class Hub {
         'struck_by': '',
       };
       logbook!.insert(0, entry);
+      if (body['id'] case final String id) madeUnder[id] = entry;
       return json(entry);
     }
     final query = request.url.queryParameters;

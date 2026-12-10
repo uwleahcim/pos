@@ -340,7 +340,11 @@ and what the guest wrote as the note.
   `backend/src/pos/api/reservations.py` (`GET /reservations?day=`, `POST /reservations`,
   `PUT /reservations/{id}`, `POST /reservations/{id}/arrived`, `/seat`, `/cancel`, `/back`; each takes
   `staff_id`, answers the day's book with the reservation changed under `booking`, and tells the change
-  feed `reservations`). On the wire `day` is the day of service ("2026-11-21") and `time` the restaurant's
+  feed `reservations`). `POST /reservations` takes `id` too, the screen's own name for the reservation:
+  sent twice (no answer came the first time), it is in the book once, and the second answer is the book
+  with the reservation as it stands (`pos.api.once`, `hub-reliability.md`). Such an id is 32 digits and
+  letters a to f, so a screen can name nothing `gf-`, which is the website's (`BookingDialog` makes it
+  with `MadeOnce`). On the wire `day` is the day of service ("2026-11-21") and `time` the restaurant's
   clock ("18:30"); a time before 04:00 is after that day's midnight. Refusals: 404 `unknown_staff`,
   `unknown_booking`, `unknown_table`; 409 `too_many`, `not_booked`, `not_today`, `day_over`; 422 `no_name`,
   `long_text`, `bad_size`, `bad_phone`, `bad_day`, `bad_time`, `past_day`, `too_far`, `bad_why`,

@@ -10,7 +10,8 @@ Notes for the shift:
 - `POST /notes/seen` `{staff_id, note_ids}`: this person has seen these; the answer is `GET /notes` again.
 - `GET /notes/board` (manager token): the notes that are up, each with who has `seen` it (`staff_id`,
   `name`, `at_ms`) and who is `waiting`, and the `earlier` ones that came down in the last two weeks.
-- `POST /notes` `{text, lasts}` (manager token): puts a note up. 409 `too_many` past twelve at once.
+- `POST /notes` `{text, lasts, id}` (manager token): puts a note up. 409 `too_many` past twelve at once.
+  `id` is what the screen calls the note (`pos.api.once`): sent twice, it is put up once.
 - `PUT /notes/{id}` `{text, lasts}` (manager token): changes one that is up; new words show it to everybody
   again. 409 `ended` for one that has come down.
 - `DELETE /notes/{id}` (manager token): takes one down. It is kept.
@@ -20,7 +21,8 @@ The manager's log (all with a manager token):
 - `GET /logbook?subject=&q=&before=&limit=`: the entries, the newest first, with the `subjects` and how
   many entries each has. `subject` narrows to one, `q` to the entries holding every word of it, `before`
   (an entry's id) reads the page before; `more` says there is one.
-- `POST /logbook` `{subject, text, device}`: writes an entry.
+- `POST /logbook` `{subject, text, device, id}`: writes an entry. `id` is what the screen calls it
+  (`pos.api.once`): sent twice, it is written once.
 - `POST /logbook/{id}/strike`: strikes one out. Nothing in the log is changed or deleted.
 
 A change to the notes tells the screens on the change feed (`notes`), so a note written in the middle of
@@ -40,11 +42,16 @@ from .answers import gives
 from .answers.notes import Logbook, LogEntry, Note, NotesBoard, NotesUp, NoteTakenDown
 from .auth import Signing, acting, holder
 from .feed import ChangeFeed
+from .once import named
 
 
 class NoteIn(BaseModel):
     text: str
     lasts: str = "tonight"
+
+
+class NewNoteIn(NoteIn):
+    id: str | None = named("the note")
 
 
 class SeenIn(BaseModel):
@@ -56,6 +63,7 @@ class EntryIn(BaseModel):
     subject: str
     text: str
     device: str = ""
+    id: str | None = named("the entry")
 
 
 class Needs(Signing, Protocol):
@@ -103,10 +111,11 @@ def add_shift_notes(app: FastAPI) -> None:
         return notes().board(staff())
 
     @app.post("/notes", responses=gives(Note))
-    def write_note(grant: Annotated[Grant, Depends(holder("notes"))], body: NoteIn) -> dict[str, Any]:
-        """A manager puts a note up for everybody to see once."""
+    def write_note(grant: Annotated[Grant, Depends(holder("notes"))], body: NewNoteIn) -> dict[str, Any]:
+        """A manager puts a note up for everybody to see once. Sent twice under the same `id`, it is put up
+        once."""
         try:
-            note = notes().write(body.text, body.lasts, by_id=grant.staff_id, by=grant.name)
+            note = notes().write(body.text, body.lasts, by_id=grant.staff_id, by=grant.name, note_id=body.id)
         except Refused as err:
             raise refused(err) from err
         except ReadOnlyError as err:
@@ -153,9 +162,11 @@ def add_shift_notes(app: FastAPI) -> None:
 
     @app.post("/logbook", responses=gives(LogEntry))
     def write_entry(grant: Annotated[Grant, Depends(holder("logbook"))], body: EntryIn) -> dict[str, Any]:
-        """A manager writes an entry in the log."""
+        """A manager writes an entry in the log. Sent twice under the same `id`, it is written once."""
         try:
-            entry = notes().log_write(body.subject, body.text, by_id=grant.staff_id, by=grant.name, device=body.device)
+            entry = notes().log_write(
+                body.subject, body.text, by_id=grant.staff_id, by=grant.name, device=body.device, entry_id=body.id
+            )
         except Refused as err:
             raise refused(err) from err
         except ReadOnlyError as err:

@@ -213,9 +213,10 @@ mixin _StaffApi on PosTransport {
       NotesBoard.fromJson(await _get('/notes/board', headers: _bearer(token)));
 
   /// A manager puts a note up. [lasts] is `tonight` (it comes down when the night is over) or `stays`.
-  /// 409 `too_many` when as many are up as the hub allows.
-  Future<ShiftNote> writeNote(String token, {required String text, required String lasts}) async =>
-      ShiftNote.fromJson(await _post('/notes', {'text': text, 'lasts': lasts}, headers: _bearer(token)));
+  /// 409 `too_many` when as many are up as the hub allows. [id] is what the screen calls the note
+  /// (`MadeOnce`): sent twice, it is put up once.
+  Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id}) async =>
+      ShiftNote.fromJson(await _post('/notes', {'text': text, 'lasts': lasts, 'id': ?id}, headers: _bearer(token)));
 
   /// A manager changes a note that is up. New words show it to everybody again. 409 `ended` for one that
   /// has come down meanwhile.
@@ -244,11 +245,22 @@ mixin _StaffApi on PosTransport {
     ),
   );
 
-  /// A manager writes an entry in the log, under one of the hub's subjects.
-  Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device}) async =>
-      LogEntry.fromJson(
-        await _post('/logbook', {'subject': subject, 'text': text, 'device': device ?? ''}, headers: _bearer(token)),
-      );
+  /// A manager writes an entry in the log, under one of the hub's subjects. [id] is what the screen calls the
+  /// entry (`MadeOnce`): sent twice, it is written once.
+  Future<LogEntry> writeLogEntry(
+    String token, {
+    required String subject,
+    required String text,
+    String? device,
+    String? id,
+  }) async => LogEntry.fromJson(
+    await _post('/logbook', {
+      'subject': subject,
+      'text': text,
+      'device': device ?? '',
+      'id': ?id,
+    }, headers: _bearer(token)),
+  );
 
   /// A manager strikes an entry out. It stays in the log, readable, with who struck it and when.
   Future<LogEntry> strikeLogEntry(String token, String entryId) async =>

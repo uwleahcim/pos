@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../dish_names.dart';
+import '../made_once.dart';
 import '../menu.dart';
 import '../menu_search.dart';
 import '../waste.dart';
@@ -46,6 +47,9 @@ class _WasteDialogState extends State<WasteDialog> {
   String? _reason;
   String? _message;
   bool _busy = false;
+  // The entry goes under an id of this box's making: tapped again after no answer came it is the same
+  // entry, and the log has it once.
+  final _once = MadeOnce<(String?, String?, String, int, String, String)>();
 
   /// The most dishes offered under what is typed: the keyboard leaves a phone room for no more.
   static const _offered = 5;
@@ -124,16 +128,22 @@ class _WasteDialogState extends State<WasteDialog> {
       _busy = true;
       _message = null;
     });
+    final variantId = picked?.variant.variantId, entryId = picked?.entry.entryId;
+    final name = picked?.name ?? _what.text.trim(), note = _note.text.trim();
     try {
-      final entry = await widget.api.logWaste(
-        staffId: widget.staffId,
-        variantId: picked?.variant.variantId,
-        entryId: picked?.entry.entryId,
-        name: picked?.name ?? _what.text.trim(),
-        qty: qty,
-        reason: reason,
-        note: _note.text.trim(),
-        device: widget.device,
+      final entry = await _once.send(
+        (variantId, entryId, name, qty, reason, note),
+        (id) => widget.api.logWaste(
+          staffId: widget.staffId,
+          variantId: variantId,
+          entryId: entryId,
+          name: name,
+          qty: qty,
+          reason: reason,
+          note: note,
+          device: widget.device,
+          id: id,
+        ),
       );
       if (mounted) Navigator.of(context).pop(entry);
     } on ApiException catch (err) {
