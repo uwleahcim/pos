@@ -23,7 +23,16 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
         for (final place in from.places)
           if (layout[place.table.id] == null) place,
     ];
-    final rings = _rings = _Rings.of(plan, layout, colors: posColors, faded: faded, cameFrom: cameFrom);
+    final rings = _rings = _Rings.of(
+      plan,
+      layout,
+      colors: posColors,
+      faded: faded,
+      cameFrom: cameFrom,
+      // A quarter of a pixel of the screen at a time: finer than the eye follows.
+      fine: MediaQuery.devicePixelRatioOf(context) * 4,
+      still: MediaQuery.disableAnimationsOf(context),
+    );
     final frames = _room == null ? layout.rooms(above: _RoomOutline.nameHigh + 4) : const <String, Rect>{};
     Widget tile(TablePlace place, {bool leaves = false}) => _TableTile(
       place: place,
@@ -74,15 +83,15 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
               size: place.box.size,
               child: tile(place),
             ),
-          // Every table's countdown ring, in one layer of its own: a second going by repaints this and
-          // nothing else, and only when a ring moved.
+          // Every table's countdown ring, in one layer of its own: the rings moving repaints this and
+          // nothing else, and only when one of them would look different.
           if (rings.all.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(
                 child: RepaintBoundary(
                   child: CustomPaint(
                     key: const ValueKey('timer-rings'),
-                    painter: _RingsPainter(rings: rings, clock: _clock, look: _ringsLook, glide: _glided),
+                    painter: _RingsPainter(rings: rings, clock: _ringsClock, look: _ringsLook, glide: _glided),
                   ),
                 ),
               ),

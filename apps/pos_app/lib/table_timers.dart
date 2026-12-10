@@ -118,6 +118,7 @@ class TableTimers {
       stage: timer.stage,
       level: level,
       left: elapsed >= span ? 0 : 1 - elapsed / span,
+      spanMs: span,
       // Minutes left round up (59 seconds to go is still "1m"), minutes over round down.
       minutes: elapsed >= span ? (elapsed - span) ~/ 60000 : (span - elapsed + 59999) ~/ 60000,
       elapsedMinutes: elapsed ~/ 60000,
@@ -142,6 +143,7 @@ class Countdown {
     required this.stage,
     required this.level,
     required this.left,
+    required this.spanMs,
     required this.minutes,
     required this.elapsedMinutes,
   });
@@ -151,6 +153,9 @@ class Countdown {
 
   /// How much of the ring is left: 1 as the wait starts, 0 when time is up.
   final double left;
+
+  /// How long the ring takes from whole to nothing, in ms: how fast it moves.
+  final int spanMs;
 
   /// Whole minutes left while [left] is above 0, whole minutes over once it is not.
   final int minutes;
