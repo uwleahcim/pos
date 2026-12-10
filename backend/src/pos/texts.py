@@ -45,10 +45,13 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
+import psycopg
+
 from . import db, migrations
 from .sync.oplog import phone_digits
 from .text_links import links_in
 from .text_media import kind_of
+from .words import one_line
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +80,10 @@ Twilio's name for their text."""
 HEARD_A_MINUTE = 120
 """The most calls of Twilio's in a minute that the hub asks Twilio about at once. More than that wait for
 the next asking, a few seconds on: nobody gets the hub to ask without end."""
+UNKEPT_AN_HOUR = 500
+"""The most texts in an hour that the hub's lines say could not be written down (`Listener`): as many as one
+asking brings. Each is said once in the hour, and past that many nothing more is said until one of them is
+an hour old: a fault that meets every text does not fill the lines."""
 
 RECEIVED, WAITING, SENT, DELIVERED, READ, FAILED = "received", "waiting", "sent", "delivered", "read", "failed"
 _RANK = {WAITING: 0, SENT: 1, DELIVERED: 2, READ: 3}
@@ -1164,6 +1171,10 @@ class Listener:
     changes, and `hear` asks for that one text at once. The asking goes on beside it: it is the net under
     a call that did not arrive.
 
+    Each text is written down by itself. One that the hub's rules or its database will not take is said once
+    in the hub's lines and passed by: Twilio lists it again at every asking for a quarter of an hour
+    (`WINDOW_MS`), and the texts that came after it must not wait behind it.
+
     `source` gives what Twilio is asked with now, None while the hub has no Twilio account. `screens` says
     how many screens are on: with none the asking slows down."""
 
@@ -1193,6 +1204,7 @@ class Listener:
         self.called_ms: int | None = None
         """When Twilio last called the hub about a text; None where it never has."""
         self._called: list[float] = []  # when the calls of the last minute came
+        self._unkept: dict[str, float] = {}  # the texts said to be unwritten in the last hour, and when
         self._lock = threading.Lock()
 
     def about(self) -> dict[str, Any]:
@@ -1218,11 +1230,11 @@ class Listener:
         self.ok, self.at_ms, self._asked_ms = True, now_ms, now_ms
         changed = 0
         for told in reversed(heard):  # Twilio lists the newest first: they are written down as they came
-            try:
-                if self.texts.take(told, pictures=source.pictures_of):
-                    changed += 1
-            except ReadOnlyError:
-                break
+            took = self._take(told, source)
+            if took is None:
+                break  # the hub cannot write now: the next asking has the rest
+            if took:
+                changed += 1
         if changed:
             self.texts.tell()  # the screens read what came
         if now_ms - self._tidied_ms > 3600 * 1000:
@@ -1253,13 +1265,37 @@ class Listener:
         told = source.one(sid)
         if told is None:
             return False
-        try:
-            changed = self.texts.take(told, pictures=source.pictures_of)
-        except ReadOnlyError:
+        if not self._take(told, source):
             return False
-        if changed:
-            self.texts.tell()
-        return changed
+        self.texts.tell()
+        return True
+
+    def _take(self, told: Mapping[str, Any], source: Hears) -> bool | None:
+        """Hands one text to `Texts.take`, by itself: whether anything changed, and None where the hub cannot
+        write now (a standby, a database that is away), which is where an asking stops.
+
+        What a text makes go wrong by what is in it is that text's alone: a value no rule or store takes, a
+        row the database refuses. It is said once, with the place in the code and without the error's words,
+        which can quote what the customer wrote, and it counts as unchanged: the asking goes on to the next
+        text, and this one is tried again while Twilio lists it."""
+        try:
+            return self.texts.take(told, pictures=source.pictures_of)
+        except ReadOnlyError:
+            return None
+        except (ValueError, TypeError, LookupError, ArithmeticError, psycopg.Error) as err:
+            if not self.texts.store.writable():
+                return None
+            sid = one_line(str(told.get("sid") or ""))[:40]
+            now = self._ticks()
+            with self._lock:
+                self._unkept = {name: at for name, at in self._unkept.items() if at > now - 3600}
+                say = sid not in self._unkept and len(self._unkept) < UNKEPT_AN_HOUR
+                if say:
+                    self._unkept[sid] = now
+            if say:
+                trace = "".join(traceback.format_tb(err.__traceback__)[-3:])
+                log.error("texts: text %s could not be written down (%s)\n%s", sid, type(err).__name__, trace)
+            return False
 
     def due(self) -> bool:
         """Whether it is time to ask: every few seconds with a screen on, less often with none."""

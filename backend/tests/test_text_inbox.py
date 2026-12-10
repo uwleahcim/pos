@@ -5,12 +5,15 @@ does; nothing here reaches the internet. The numbers and the account are made up
 
 from __future__ import annotations
 
+import json
+import logging
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from typing import Any
 from urllib.parse import parse_qs
 
 import httpx
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -161,7 +164,7 @@ class FakeTwilio:
             following = (
                 f"{base}.json?DateSent%3E={asked['DateSent>']}&PageSize={size}&Page={page + 1}" if more else None
             )
-            return httpx.Response(200, json={"messages": rows, "next_page_uri": following})
+            return as_sent({"messages": rows, "next_page_uri": following})
         if path.endswith("/Media.json"):
             name = path.split("/")[-2]
             self.asked.append(name)
@@ -178,6 +181,13 @@ class FakeTwilio:
     @property
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self)
+
+
+def as_sent(told: Any) -> httpx.Response:
+    """An answer of Twilio's with everything past ASCII written as an escape (`\\ud83d`, `\\u0000`): the way
+    half of a surrogate pair and a NUL travel in JSON. httpx's own `json=` writes UTF-8, which has no half
+    pair to write."""
+    return httpx.Response(200, content=json.dumps(told).encode("ascii"), headers={"content-type": "application/json"})
 
 
 def _at(message: dict[str, Any]) -> float:
@@ -636,6 +646,119 @@ def test_a_twilio_that_cannot_be_asked_is_said_and_asked_again():
     twilio.refuse = None
     assert bench.ask(5) == 1
     assert bench.listener.about() == {"ok": True, "at_ms": NOW_MS + 10_000} and bench.messenger.heard_fault == ""
+
+
+# Audit of 2026-12-10 (third pass, 1): a customer's text with half an emoji or a NUL in it could not be
+# written into PostgreSQL. Every asking ended at it, and the texts that came after it waited until it was a
+# quarter of an hour old and Twilio listed it no more. In memory it was kept, and with half an emoji in it
+# the list of the conversations could then not be written as an answer.
+
+
+@pytest.mark.parametrize(
+    ("came", "kept"),
+    [
+        ("No peanuts please\ud83d", "No peanuts please"),
+        ("\ude00No peanuts please", "No peanuts please"),
+        ("No pea\x00nuts please", "No peanuts please"),
+        ("No peanuts please \U0001f95c", "No peanuts please \U0001f95c"),
+    ],
+    ids=["first half of an emoji", "second half of an emoji", "a NUL", "a whole emoji"],
+)
+def test_a_customer_s_text_is_written_down_without_what_no_store_keeps(came, kept):
+    twilio = FakeTwilio(row(3, "And a wonton soup"), row(2, came, ago=30), row(1, "One General Tso", ago=60))
+    bench = Bench(twilio)
+    assert bench.ask() == 3
+    assert bench.bodies() == ["One General Tso", kept, "And a wonton soup"]
+    assert bench.ask(5) == 0, "and it is the same text at the next asking"
+    for answered in (bench.texts.threads(), bench.texts.threads(q="peanuts"), bench.thread()):
+        json.dumps(answered, ensure_ascii=False).encode("utf-8")  # what a screen is answered with can be written
+
+
+def unwritable(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch, *names: str, error: type[Exception] = ValueError
+) -> list[str]:
+    """From here on the store of `bench` cannot write the texts Twilio knows by these names: the names it
+    was asked to write, as they came."""
+    add = bench.texts.store.add
+    tried: list[str] = []
+
+    def refusing(text: Any, **more: Any) -> Any:
+        tried.append(text.sid)
+        if text.sid in names:
+            raise error(f"cannot keep {text.body!r}")
+        return add(text, **more)
+
+    monkeypatch.setattr(bench.texts.store, "add", refusing)
+    return tried
+
+
+def said(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "pos.texts"]
+
+
+@pytest.mark.parametrize("error", [ValueError, TypeError, KeyError, OverflowError, psycopg.errors.DataError])
+def test_a_text_that_cannot_be_written_down_does_not_hold_up_the_texts_after_it(monkeypatch, caplog, error):
+    twilio = FakeTwilio(row(3, "And a wonton soup"), row(2, "Gate code 4117", ago=30), row(1, "General Tso", ago=60))
+    bench = Bench(twilio)
+    add = bench.texts.store.add
+    unwritable(bench, monkeypatch, sid(2), error=error)
+    with caplog.at_level(logging.ERROR, logger="pos.texts"):
+        assert bench.ask() == 2, "the one before it and the one after it"
+        assert bench.bodies() == ["General Tso", "And a wonton soup"] and bench.told == 1
+        assert bench.listener.about() == {"ok": True, "at_ms": NOW_MS}, "Twilio did answer"
+        assert bench.ask(5) == 0 and bench.ask(5) == 0
+    (line,) = said(caplog)  # once, not at every asking
+    assert f"text {sid(2)} could not be written down ({error.__name__})" in line and "refusing" in line
+    assert "4117" not in line and "Gate" not in line, "nothing of what the customer wrote"
+    monkeypatch.setattr(bench.texts.store, "add", add)
+    assert bench.ask(5) == 1, "Twilio lists it for a quarter of an hour: it is written down once it can be"
+    assert bench.bodies() == ["General Tso", "Gate code 4117", "And a wonton soup"]
+
+
+def test_a_hub_that_can_write_no_more_in_the_middle_of_an_asking_stops_there_and_has_the_rest_at_the_next(
+    monkeypatch, caplog
+):
+    twilio = FakeTwilio(row(3, "And a wonton soup"), row(2, "Two egg rolls too", ago=30), row(1, "Hello", ago=60))
+    bench = Bench(twilio)
+    store = bench.texts.store
+    add, writable = store.add, store.writable
+    tried = unwritable(bench, monkeypatch, sid(2), sid(3))
+    monkeypatch.setattr(store, "writable", lambda: not (tried and tried[-1] == sid(2)))  # away from that text on
+    with caplog.at_level(logging.ERROR, logger="pos.texts"):
+        assert bench.ask() == 1
+    assert tried == [sid(1), sid(2)], "the text after it was not tried"
+    assert said(caplog) == [], "it is no fault of a text's"
+    monkeypatch.setattr(store, "add", add)
+    monkeypatch.setattr(store, "writable", writable)
+    assert bench.ask(5) == 2
+    assert bench.bodies() == ["Hello", "Two egg rolls too", "And a wonton soup"]
+
+
+def test_twilio_s_call_about_a_text_that_cannot_be_written_down_changes_nothing_and_is_said_once(monkeypatch, caplog):
+    bench = Bench()
+    monkeypatch.setattr(bench.messenger, "one", lambda name: row(2, "Gate code 4117"))
+    add = bench.texts.store.add
+    unwritable(bench, monkeypatch, sid(2))
+    with caplog.at_level(logging.ERROR, logger="pos.texts"):
+        assert bench.listener.hear(sid(2)) is False and bench.listener.hear(sid(2)) is False
+    assert bench.told == 0 and bench.bodies() == []
+    assert len(said(caplog)) == 1 and "4117" not in said(caplog)[0]
+    monkeypatch.setattr(bench.texts.store, "add", add)
+    assert bench.listener.hear(sid(2)) is True and bench.told == 1
+    assert bench.bodies() == ["Gate code 4117"]
+
+
+def test_a_fault_that_meets_every_text_does_not_fill_the_hub_s_lines(monkeypatch, caplog):
+    monkeypatch.setattr("pos.texts.UNKEPT_AN_HOUR", 2)
+    twilio = FakeTwilio(row(3, "Three"), row(2, "Two", ago=30), row(1, "One", ago=60))
+    bench = Bench(twilio)
+    unwritable(bench, monkeypatch, sid(1), sid(2), sid(3), sid(4))
+    with caplog.at_level(logging.ERROR, logger="pos.texts"):
+        assert bench.ask() == 0 and bench.ask(5) == 0 and bench.ask(1000) == 0
+        assert [line.split()[2] for line in said(caplog)] == [sid(1), sid(2)], "two an hour, each once"
+        twilio.add(row(4, "Four", ago=-3700))
+        assert bench.ask(2695) == 0
+    assert [line.split()[2] for line in said(caplog)] == [sid(1), sid(2), sid(4)], "an hour on, the next is said"
 
 
 def test_a_hub_without_twilio_asks_nobody():
