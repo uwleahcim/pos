@@ -70,6 +70,7 @@ import 'voids.dart';
 import 'reservations.dart';
 import 'waitlist.dart';
 import 'waste.dart';
+import 'words.dart';
 
 part 'api/calls.dart';
 part 'api/delivery.dart';

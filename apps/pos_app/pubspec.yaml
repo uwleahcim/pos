@@ -41,6 +41,9 @@ dependencies:
   # Material Design's widgets. They were part of Flutter itself (`package:flutter/material.dart`) until
   # Flutter 3.50 moved them into this package.
   material_ui: ^1.12.0
+  # Words are cut to a length between two characters, never through an emoji (lib/words.dart). Flutter
+  # itself is built on this package; the files that hold no widget name it for themselves.
+  characters: ^1.4.0
   http: ^1.2.0
   path_provider: ^2.1.0
   shared_preferences: ^2.3.0

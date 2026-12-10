@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../address_list.dart';
 import '../address_parts.dart';
 import '../takeout.dart';
+import '../words.dart';
 import 'address_box.dart';
 import 'state_box.dart';
 
@@ -277,18 +278,19 @@ class _AddressFieldsState extends State<AddressFields> {
     }
   }
 
-  /// A box takes no more letters than the whole line has room for ([eventTextMax]): what is pasted is cut
-  /// to fit, and what is there can always be taken away.
+  /// A box takes no more letters than the whole line has room for ([eventTextMax], counted as the hub
+  /// counts them): what is pasted is cut to fit, between two characters ([cut]), and what is there can
+  /// always be taken away.
   TextInputFormatter _room(AddressParts Function(AddressParts now, String text) put) =>
       TextInputFormatter.withFunction((was, to) {
         if (to.text.length <= was.text.length) return to;
-        final over = put(_now, oneLine(to.text)).line.length - eventTextMax;
+        final over = put(_now, oneLine(to.text)).line.runes.length - eventTextMax;
         if (over <= 0) return to;
-        final keep = to.text.length - over;
-        if (keep <= was.text.length) return was;
+        final kept = cut(to.text, to.text.runes.length - over);
+        if (kept.length <= was.text.length) return was;
         return TextEditingValue(
-          text: to.text.substring(0, keep),
-          selection: TextSelection.collapsed(offset: keep),
+          text: kept,
+          selection: TextSelection.collapsed(offset: kept.length),
         );
       });
 

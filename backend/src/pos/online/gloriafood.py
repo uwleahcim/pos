@@ -46,6 +46,7 @@ from typing import Any
 
 import httpx
 
+from ..words import kept
 from .accounts import MAIN
 
 NAME = "gloriafood"
@@ -156,7 +157,9 @@ def _orders(text: str, *, alone: bool = False) -> list[Mapping[str, Any]]:
         return FetchFailed(reason, _kept(text))
 
     try:
-        data = json.loads(text)
+        # without what no store keeps (a NUL, half of an emoji a form cut through): an order that held one
+        # could be written down by no hub, and the open orders could be answered to no screen
+        data = kept(json.loads(text))
     except ValueError:
         xml = text.lstrip().startswith("<")
         raise unread("it came as XML, and the hub reads JSON" if xml else "it is not JSON") from None

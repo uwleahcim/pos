@@ -62,6 +62,7 @@ void main() {
   test('a server is named on a table by a first name, with an initial when there is more to the name', () {
     expect(shortName('Amy'), 'Amy');
     expect(shortName('Mike Wu'), 'Mike W');
+    expect(shortName('Yuki 𠮷田'), 'Yuki 𠮷'); // a letter Dart holds as two units stays one letter
     expect(shortName('  Mary  Jo   van Dyke '), 'Mary D');
     expect(shortName(''), '');
     expect(shortName(null), '');

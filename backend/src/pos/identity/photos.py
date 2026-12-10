@@ -24,6 +24,7 @@ from typing import Any
 from .. import db, migrations
 from ..files import write_whole
 from ..sync.pgstore import ReadOnlyError
+from ..words import keepable
 
 log = logging.getLogger(__name__)
 
@@ -131,10 +132,9 @@ def file_of(photo_id: str) -> str:
 
 
 def _text(value: str | None) -> str | None:
-    """What a screen sent as PostgreSQL can keep it: no NUL, no half of a surrogate pair."""
-    if value is None:
-        return None
-    return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    """What a screen sent as PostgreSQL can keep it: no NUL, no half of a surrogate pair. A body comes
+    without them (`pos.api.bodies`); an id in a path does not."""
+    return None if value is None else keepable(value)
 
 
 class PgPhotoStore(PhotoStore):
