@@ -139,3 +139,57 @@ def test_an_https_port_that_cannot_be_opened_leaves_plain_http_serving(tmp_path:
         errors = hub.stderr.read() if hub.stderr else ""
         hub.wait()
     assert "could not be opened; plain http only" in errors
+
+
+def _answer(conn: ssl.SSLSocket) -> bytes:
+    """One whole answer off a connection that stays open: its head, and as much body as the head says."""
+    got = b""
+    while b"\r\n\r\n" not in got:
+        more = conn.recv(65536)
+        if not more:
+            return got  # closed on us
+        got += more
+    head, _, body = got.partition(b"\r\n\r\n")
+    length = next(
+        int(line.split(b":")[1]) for line in head.split(b"\r\n") if line.lower().startswith(b"content-length")
+    )
+    while len(body) < length:
+        more = conn.recv(65536)
+        if not more:
+            break
+        body += more
+    return head + b"\r\n\r\n" + body
+
+
+def test_a_connection_nobody_calls_on_is_kept_longer_than_a_screen_keeps_one(tmp_path: Path):
+    # The hub closed an idle connection after uvicorn's own five seconds. A screen on https did not learn of
+    # it, sent its next call on that connection and was never answered ("no backend answers", after two
+    # seconds). The hub now keeps one for longer than the app's client does (15 seconds), so the screen closes.
+    from pos.serve import KEEP_ALIVE
+
+    assert KEEP_ALIVE > 15
+    env = _env(POS_SECRET="the-location-s-own-secret", POS_TLS_DIR=str(tmp_path / "tls"))
+    hub, plain, secure = _start(env)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{plain}", timeout=10) as client:
+
+            def up() -> bool:
+                try:
+                    return client.get("/screens/tls").status_code == 200
+                except httpx.TransportError:
+                    return False
+
+            assert waited(up, 30), "the hub did not start"
+            trusted = ssl.create_default_context(cadata=client.get("/screens/tls").json()["ca"])
+        ask = b"GET /health HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n"
+        with socket.create_connection(("127.0.0.1", secure), timeout=5) as raw:
+            with trusted.wrap_socket(raw, server_hostname="127.0.0.1") as one:  # one connection, held by hand
+                one.sendall(ask)
+                assert _answer(one).startswith(b"HTTP/1.1 200")
+                time.sleep(6.5)  # past the five seconds after which the hub used to close it
+                one.sendall(ask)
+                assert _answer(one).startswith(b"HTTP/1.1 200")
+    finally:
+        if hub.poll() is None:
+            hub.kill()
+        hub.wait()

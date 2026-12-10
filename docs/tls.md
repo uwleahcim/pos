@@ -69,6 +69,14 @@ is for, and why a held authority is never replaced by what a hub says later. A s
 opens the hub's certificate (the location's secret was changed: every screen is enrolled again then anyway)
 says so under Encrypted; **Forget** takes it off the screen, which then takes the hub's afresh.
 
+**The screen closes an idle connection, never the hub.** The hub keeps a connection nobody calls on for 75
+seconds (`KEEP_ALIVE` in `pos.serve`); the app lets go of one after 3 (`idleFor` in `hub_tls.dart`; 15, the
+system's own, in an app older than that). When the hub closed first, after uvicorn's own 5 seconds, a screen
+on https did not learn of it: its next call went out on the connection the hub had let go of and was never
+answered, and the screen said "no backend answers" after its two seconds. Every call that came more than five
+seconds after the one before it failed that way, from the day the screens went over to https until
+2026-12-10. Either side's change is enough by itself: an updated hub cures screens that are not updated yet.
+
 ## From the hub's terminal
 
 ```

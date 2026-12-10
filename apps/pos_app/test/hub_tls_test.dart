@@ -225,6 +225,39 @@ void main() {
       client.close();
     });
 
+    test(
+      'a connection no call is on is let go of before a hub would close it, and the next call opens another',
+      () async {
+        // The hub closed an idle connection after five seconds and the screen did not learn of it: the call
+        // after that was never answered. The screen now closes first.
+        expect(idleFor, lessThan(const Duration(seconds: 5)));
+        final ports = <int>[];
+        final counting = await HttpServer.bindSecure(
+          InternetAddress.loopbackIPv4,
+          0,
+          SecurityContext()
+            ..useCertificateChainBytes(utf8.encode(fixture('hub.pem')))
+            ..usePrivateKeyBytes(utf8.encode(fixture('hub.key'))),
+        );
+        counting.listen((request) {
+          ports.add(request.connectionInfo!.remotePort);
+          request.response
+            ..write('hub')
+            ..close();
+        });
+        final client = trustingClient(ca);
+        final url = Uri.parse('https://127.0.0.1:${counting.port}/health');
+        await client.get(url);
+        await client.get(url);
+        expect(ports[1], ports[0]); // one after the other: the same connection
+        await Future<void>.delayed(idleFor + const Duration(milliseconds: 500));
+        expect((await client.get(url)).body, 'hub');
+        expect(ports[2], isNot(ports[0])); // let go of meanwhile: a new one
+        client.close();
+        await counting.close(force: true);
+      },
+    );
+
     test('another location\'s authority does not', () async {
       final client = trustingClient(fixture('other_ca.pem'));
       await expectLater(

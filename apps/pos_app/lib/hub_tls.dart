@@ -56,14 +56,27 @@ Uri? overTls(Uri url, int port) {
   return url.replace(scheme: 'https', port: port);
 }
 
+/// How long a connection to the hub that no call is on is kept before this screen lets go of it: less than
+/// any hub keeps one (5 seconds before the hub kept them for longer than a screen does; `KEEP_ALIVE` in
+/// `pos.serve`), so it is always the screen that closes. A hub that closed an idle https connection first
+/// did not reach the screen with it: the next call went out on the connection the hub had let go of, was
+/// never answered, and ran out of time ("no backend answers"), at every call that came more than five
+/// seconds after the one before.
+const idleFor = Duration(seconds: 3);
+
 /// A client that trusts the location's authority [caPem] and nothing else.
 http.Client trustingClient(String caPem) {
   final context = SecurityContext(withTrustedRoots: false)..setTrustedCertificatesBytes(utf8.encode(caPem));
   final client = HttpClient(context: context)
+    ..idleTimeout = idleFor
     // a certificate the authority did not sign is turned away, never asked about
     ..badCertificateCallback = ((_, _, _) => false);
   return IOClient(client);
 }
+
+/// The client a call in plain http goes out through: the system's, letting go of an idle connection as the
+/// trusting one does ([idleFor]).
+http.Client plainClient() => IOClient(HttpClient()..idleTimeout = idleFor);
 
 /// [request] once more, to [url]: the same method, headers and body. Only a plain [http.Request] is copied:
 /// that is the kind every call of the app's is.

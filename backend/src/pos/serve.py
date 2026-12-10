@@ -33,6 +33,13 @@ log = logging.getLogger(__name__)
 
 RECHECK = 24 * 3600.0
 """How often the certificate is looked at again."""
+KEEP_ALIVE = 75
+"""How many seconds a connection nobody calls on is kept open: longer than any screen keeps one (the app's
+client lets go of an idle one after 15 seconds, and after 3 once it knows of this), so it is always the
+screen that closes. When the hub closed first (uvicorn's own 5 seconds), a screen on https did not learn of
+it: its next call went out on the connection the hub had let go of and was never answered, and the screen
+said "no backend answers" after its two seconds, at every call that came more than five seconds after the
+one before it."""
 
 
 class _Beside(uvicorn.Server):
@@ -87,6 +94,7 @@ def _config(app: Any, host: str, port: int, **more: Any) -> uvicorn.Config:
         host=host,
         port=port,
         limit_concurrency=800,
+        timeout_keep_alive=KEEP_ALIVE,
         timeout_graceful_shutdown=3,
         log_level="info",
         proxy_headers=False,
