@@ -7,6 +7,7 @@ import 'package:pos_app/screens/screens_screen.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 
 import 'hub.dart';
+import 'keychain.dart';
 import 'location_rows.dart';
 
 /// Each screen's own key (docs/screens.md), on the screens: a manager enrolls this screen from its Settings
@@ -87,6 +88,7 @@ void main() {
       expect(t.hub.screensAuth, 'Bearer tok-admin', reason: 'the enrollment carries the session the PIN bought');
       expect(find.text('This screen is enrolled'), findsOneWidget);
       expect(textOf(tester, 'screen-line'), startsWith('Enrolled as t1 by Mike'));
+      expect(textOf(tester, 'screen-line'), isNot(contains('keychain')), reason: 'this device has none for the app');
       expect(find.text('Enroll again'), findsOneWidget);
       // from here every call carries the key
       await t.api.devicesSeen();
@@ -124,6 +126,42 @@ void main() {
       await tester.pumpAndSettle();
       await bringUpSetting(tester, 'terminal:this-screen');
       expect(textOf(tester, 'screen-line'), contains('does not know this key: enroll again'));
+    });
+
+    testWidgets('on a device with a keychain the line says the key is there, for this device alone', (tester) async {
+      final keychain = Keychain();
+      final t = await terminal(tester, keys: keychain.keys);
+      await t.settings.saveScreenKey(key: 'key-s1', screenId: 's1', name: 't1', by: 'Mike');
+      expect(keychain.held, {'screen_key': 'key-s1'});
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(
+        textOf(tester, 'screen-line'),
+        startsWith('Enrolled as t1 by Mike. Its key is in this device\'s keychain, for this device alone.'),
+      );
+    });
+
+    testWidgets('a key the keychain did not take is said, and where it is instead', (tester) async {
+      final keychain = Keychain()..refuses = true;
+      final t = await terminal(tester, keys: keychain.keys);
+      await t.settings.saveScreenKey(key: 'key-s1', screenId: 's1', name: 't1', by: 'Mike');
+      tester.view.physicalSize = wholeSettings;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(settings: t.settings, api: t.api),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await bringUpSetting(tester, 'terminal:this-screen');
+      expect(textOf(tester, 'screen-line'), contains('The keychain did not take its key'));
+      expect(textOf(tester, 'screen-line'), contains('which a backup of this device carries'));
+      expect(t.settings.screenKey, 'key-s1', reason: 'the screen is enrolled all the same');
     });
 
     testWidgets('the line says until when the key is good, and whether this hub makes it again', (tester) async {

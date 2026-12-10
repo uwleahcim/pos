@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/customers.dart' show customerDigits, phoneDigits;
+import 'package:pos_app/device_keys.dart';
 import 'package:pos_app/menu_admin.dart' show keyOf;
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/phone.dart';
@@ -8763,10 +8764,11 @@ class Terminal {
 /// is today pushes Save out with the next card added above it.
 const wholeSettings = Size(900, 4000);
 
-Future<Terminal> terminal(WidgetTester tester, {String role = 'manager'}) async {
+/// A terminal and the pretend hub it talks to; with [keys], on a device that has a keychain for its secrets.
+Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceKeys? keys}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs);
+  final settings = Settings(device: 't1', endpoints: ['http://hub:8000'], prefs: prefs, keys: keys);
   final hub = Hub();
   // over https (docs/tls.md) the same hub answers: what came that way is written down
   final api = PosApi(

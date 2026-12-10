@@ -144,7 +144,14 @@ mixin _SettingsSecurity on _SettingsCore {
         : ' Key good until ${keyDay(expires, DateTime.now())}, '
               '${standing!.listed ? 'made again as the screen is used' : 'and this hub has no list to make it again from'}.';
     final rule = standing == null || key != 'ok' ? '' : ' ${standing.ruleLine}.';
-    return 'Enrolled as ${settings.screenName}$by$when.$trouble$good$rule';
+    // on an iPhone or iPad, where the key is kept (docs/security.md, "What a backup of the device carries")
+    final kept = switch (settings.keyInKeychain) {
+      true => ' Its key is in this device\'s keychain, for this device alone.',
+      false =>
+        ' The keychain did not take its key: it is in the app\'s settings, which a backup of this device carries.',
+      null => '',
+    };
+    return 'Enrolled as ${settings.screenName}$by$when.$kept$trouble$good$rule';
   }
 
   /// The idle lock: the minutes this screen may go untouched, as buttons; kept with Save.
