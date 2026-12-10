@@ -45,7 +45,10 @@ updated (`sudo hubctl update`) and that is all.
 - **A setting is read from the database once in two seconds** at the most, each by itself; a save on
   this hub is known at once. A save on the location's other hub is known here within two seconds.
 - **Nothing reads the database on the server's loop.** A handler that is `async def` hands a read to a
-  thread (`run_in_threadpool`), or a slow database holds up every screen's stream.
+  thread (`run_in_threadpool`), or a slow database holds up every screen's stream. The gate every call
+  passes is held to it too (`pos.api.screens`): it asked the list of enrolled screens on the loop, read
+  again every five seconds and written to once a minute for each screen, until the audit of 2026-12-09
+  found it.
 - **The menu is read as one picture** (`REPEATABLE READ`, read only), an 86 is written down before it
   goes on this hub's board, and a standby answers 503 `read_only` to an 86 and to a save. A dish sold
   down to nothing by an order is written down first too. The board itself is never changed in place: a

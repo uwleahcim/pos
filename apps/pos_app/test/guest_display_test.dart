@@ -1645,6 +1645,33 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('a word nothing answered is said again shortly, with the hub never lost', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = Settings(device: 'mac1', endpoints: ['http://hub:8000']);
+      final hub = Hub();
+      final live = LiveHub(hub);
+      final api = PosApi(settings, client: live.client);
+      api.showing.start();
+      await tester.pump();
+      await tester.pump();
+      expect(hub.showingSaid, [('mac1', null)]);
+      live.down = true; // one call the hub was too slow with
+      api.showing.open('o7');
+      await tester.pump();
+      await tester.pump();
+      expect(hub.showingSaid.last, ('mac1', null));
+      live.down = false; // and it answers again: no feed dropped, so nothing says it was found again
+      await tester.pump(Showing.retryAfter);
+      await tester.pump();
+      expect(hub.showingSaid.last, ('mac1', 'o7'));
+      final said = hub.showingSaid.length;
+      await tester.pump(Showing.retryAfter * 2);
+      expect(hub.showingSaid.length, said); // taken: not said again
+      live.close();
+      api.dispose();
+      await tester.pump();
+    });
+
     testWidgets('a hub older than guest displays is asked once per order and never minded', (tester) async {
       final t = await terminal(tester);
       t.hub.guestDisplays = false;

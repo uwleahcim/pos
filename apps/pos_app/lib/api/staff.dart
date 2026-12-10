@@ -1,5 +1,10 @@
 part of '../api.dart';
 
+/// How long a call that carries a PIN waits for its hub: the hub tries the PIN against each person on the staff
+/// in turn, and each try is slow on purpose (`PIN_HASH_ITERATIONS`), so a wrong PIN, or a hub with a long
+/// list on a small computer, takes longer than the 2 seconds a read waits ([PosTransport.timeout]).
+const _pinTimeout = Duration(seconds: 6);
+
 /// What a PIN pad says when the hub locked it (423 `locked`): for how long, as the hub says it (`seconds`).
 /// A device's own lock is a minute; the lock on everything from one address, or on every pad at once,
 /// doubles each time, up to a quarter of an hour (docs/staff.md, "Wrong PINs").
@@ -46,7 +51,7 @@ mixin _StaffApi on PosTransport {
 
   /// Who this PIN belongs to; 401 for a wrong PIN, 423 while the device is locked out.
   Future<Map<String, dynamic>> signIn({required String device, String? pin, String? tagUid}) =>
-      _post('/signin', {'device': device, 'pin': ?pin, 'tag_uid': ?tagUid});
+      _post('/signin', {'device': device, 'pin': ?pin, 'tag_uid': ?tagUid}, timeout: _pinTimeout);
 
   /// Stores an event photo; sending the same photo twice is harmless.
   Future<Map<String, dynamic>> putPhoto(Map<String, dynamic> photo) => _post('/events/photos', photo);
@@ -59,7 +64,12 @@ mixin _StaffApi on PosTransport {
     required String pin,
     required String orderId,
     String purpose = 'adjust',
-  }) => _post('/approvals', {'device': device, 'pin': pin, 'order_id': orderId, 'purpose': purpose});
+  }) => _post('/approvals', {
+    'device': device,
+    'pin': pin,
+    'order_id': orderId,
+    'purpose': purpose,
+  }, timeout: _pinTimeout);
 
   /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone, or while no
   /// hub answers. Read with the session the history itself was read with ([token]).
@@ -79,7 +89,7 @@ mixin _StaffApi on PosTransport {
   /// handed the power to. The answer says which `powers` its owner holds (a hub older than the table says
   /// nothing: there only a manager gets a token).
   Future<Map<String, dynamic>> adminSession({required String device, required String pin, String? power}) =>
-      _post('/admin/session', {'device': device, 'pin': pin, 'power': ?power});
+      _post('/admin/session', {'device': device, 'pin': pin, 'power': ?power}, timeout: _pinTimeout);
 
   // The time clock (docs/time-clock.md). --------------------------------------------------------------------
 
@@ -115,7 +125,12 @@ mixin _StaffApi on PosTransport {
     String action = 'state',
     String? punchId,
   }) async => ClockStand.fromJson(
-    await _post('/timeclock/punch', {'device': device, 'pin': pin, 'action': action, 'punch_id': ?punchId}),
+    await _post('/timeclock/punch', {
+      'device': device,
+      'pin': pin,
+      'action': action,
+      'punch_id': ?punchId,
+    }, timeout: _pinTimeout),
   );
 
   /// The hours of the shifts that began from [sinceMs] up to [untilMs] (manager token): who is on the clock

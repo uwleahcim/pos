@@ -12,6 +12,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
+from pos.api.screens import SCREEN
+from pos.identity.screens import EnrolledScreens, ScreenKeys
 from pos.identity.staff import Directory, Staff
 from pos.identity.tokens import Tokens
 from pos.menu.service import MenuService, load_definitions
@@ -110,3 +112,57 @@ def test_a_search_for_printers_reads_the_printers_that_are_set_off_the_loop(monk
     assert answer.status_code == 200, answer.text
     assert asked.searched == [(["10.27.1.0/24"], 9100)]  # the network of the printer that is set
     assert seen == []
+
+
+class Asking(EnrolledScreens):
+    """A list of screens that says, as one kept in the database does, whether it has a screen at hand, and
+    remembers where it was asked: on the server's loop, or on a thread."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.handy = False
+        self.on_the_loop: list[str] = []
+
+    def at_hand(self, screen_id: str) -> bool:
+        return self.handy
+
+    def _where(self, what: str) -> None:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self.on_the_loop.append(what)
+
+    def standing(self, screen_id: str) -> str | None:
+        self._where("standing")
+        return super().standing(screen_id)
+
+    def heard(self, screen_id: str) -> None:
+        self._where("heard")
+        super().heard(screen_id)
+
+
+def gated() -> tuple[TestClient, Asking, dict[str, str]]:
+    screens = Asking()
+    keys = ScreenKeys("the location")
+    app = create_app(OpStore(), settings=SettingStore(), screens=screens, screen_keys=keys)
+    c = TestClient(app)
+    screens.enroll("s1", "ipad1", "office")
+    made, _ = keys.issue("s1", "ipad1")
+    return c, screens, {SCREEN: made}
+
+
+def test_the_gate_asks_the_list_of_screens_off_the_loop_when_it_would_ask_the_database():
+    # Audit of 2026-12-09, second pass: the gate read the list (and wrote when a screen was last heard
+    # from) on the loop, at every call it was due, and every screen's calls stalled behind it.
+    c, screens, sent = gated()
+    assert c.get("/devices", headers=sent).status_code == 200
+    assert screens.get("s1").seen_ms is not None  # it was asked, and heard the screen
+    assert screens.on_the_loop == []
+
+
+def test_the_gate_reads_a_list_it_has_at_hand_on_the_loop_without_a_thread():
+    c, screens, sent = gated()
+    screens.handy = True
+    assert c.get("/devices", headers=sent).status_code == 200
+    assert screens.on_the_loop == ["standing", "heard"]

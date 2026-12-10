@@ -248,6 +248,12 @@ class EnrolledScreens:
             if row is not None:
                 self._rows[screen_id] = replace(row, seen_ms=now)
 
+    def at_hand(self, screen_id: str) -> bool:
+        """Whether `standing` and `heard` for this screen are answered from memory just now, with nothing to
+        ask of the database: the gate then reads a call's key on the server's loop, and on a thread otherwise
+        (`pos.api.screens.ScreenGate`). Always, for the list in memory."""
+        return True
+
 
 REFRESH_SECONDS = 5.0
 """How long a hub goes on the list it read last (each screen's id, live or revoked): a revoke on the other
@@ -353,6 +359,16 @@ class PgEnrolledScreens(EnrolledScreens):
                 )
         except (errors.ReadOnlySqlTransaction, errors.UndefinedTable):
             pass  # the standby learns it from the primary
+
+    def at_hand(self, screen_id: str) -> bool:
+        """Whether the list read last is fresh and this screen's `seen_ms` is not due to be written: else
+        `standing` or `heard` asks the database, and is to be called off the server's loop."""
+        now = self._ticking()
+        with self._lock:
+            fresh = self._standing_at is not None and 0 <= now - self._standing_at < self._refresh
+            last = self._heard_at.get(screen_id)
+        heard = last is not None and 0 <= now - last < HEARD_EVERY
+        return fresh and heard
 
     def _forget(self) -> None:
         with self._lock:

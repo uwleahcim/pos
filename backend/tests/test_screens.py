@@ -492,3 +492,34 @@ def test_a_screen_is_enrolled_under_a_device_name_by_the_one_pattern():
     kept the same as the first. It is the pattern itself now."""
     assert NAME.pattern == DEVICE.pattern
     assert NAME.fullmatch("ipad3") and not NAME.fullmatch("ipad 3") and not NAME.fullmatch("x" * 41)
+
+
+# --- the list in the database, at hand or not -----------------------------------------------------------------
+
+
+@both.only("postgres")
+def test_the_list_in_the_database_has_a_screen_at_hand_while_neither_the_list_nor_its_last_word_is_due():
+    ticks, wall = Clock(0.0), Clock()
+    screens = both.store(
+        lambda: EnrolledScreens(),
+        lambda dsn: PgEnrolledScreens(dsn, clock=wall, ticking=ticks, refresh=5.0),
+        lent=True,
+    )
+    assert isinstance(screens, PgEnrolledScreens)
+    screens.enroll("s1", "ipad1", "office")
+    assert not screens.at_hand("s1")  # never read
+    assert screens.standing("s1") == "live"
+    assert not screens.at_hand("s1")  # read, never heard from
+    screens.heard("s1")
+    assert screens.at_hand("s1")
+    ticks.now += 5
+    assert not screens.at_hand("s1")  # the list is read again
+    assert screens.standing("s1") == "live"
+    assert screens.at_hand("s1")
+    ticks.now += 56
+    assert screens.standing("s1") == "live"
+    assert not screens.at_hand("s1")  # the list is fresh, and the screen's last word is written again
+    screens.heard("s1")
+    assert screens.at_hand("s1")
+    screens.revoke("s1", "office")
+    assert not screens.at_hand("s1")  # a revoke here holds at once

@@ -121,11 +121,11 @@ mixin _GuestsApi on PosTransport {
   }
 
   /// Tells the hub which order this screen has open, or with null that it has none (`POST
-  /// /guest-display/showing`). Whether the hub took it: false when nothing answered or the hub is older
-  /// than guest displays, which is never a reason to say the hub is away.
-  Future<bool> sayShowing(String? orderId) async {
+  /// /guest-display/showing`). Whether the hub took it: false from a hub older than guest displays (or one
+  /// that refused it), null when nothing answered. Neither is ever a reason to say the hub is away.
+  Future<bool?> sayShowing(String? orderId) async {
     final (status, _) = await _aside('/guest-display/showing', {'device': settings.device, 'order_id': orderId});
-    return status == 200;
+    return status == null ? null : status == 200;
   }
 
   /// What the guest display linked to the screen [of] shows now (docs/guest-display.md): the order that

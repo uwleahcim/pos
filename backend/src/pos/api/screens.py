@@ -141,7 +141,7 @@ class ScreenGate:
         keys, screens = state.screen_keys, state.screens
         sent = next((raw.decode("latin-1") for name, raw in scope.get("headers") or () if name == SCREEN.encode()), "")
         token = sent.strip()
-        standing, renewed = _standing(keys, screens, token)
+        standing, renewed = await _read_key(keys, screens, token)
         terminal = standing[1] is not None and standing[1].terminal
         if (
             not encrypted(scope)
@@ -163,6 +163,20 @@ class ScreenGate:
             await self.app(scope, receive, _with_key(send, renewed) if renewed else send)
         finally:
             _state.reset(mark)
+
+
+async def _read_key(
+    keys: ScreenKeys, screens: EnrolledScreens, token: str
+) -> tuple[tuple[str, ScreenGrant | None], str | None]:
+    """`_standing`, on the server's loop while the list of screens has it at hand, and on a thread when it
+    would ask the database (the list read again every few seconds, a screen's `seen_ms` written once a
+    minute): a call to the database on the loop holds up every call and every screen's stream for as long
+    as the database takes, and with every connection of the pool taken, for half a minute (audit of
+    2026-12-09, second pass; tests/test_off_the_loop.py)."""
+    grant = keys.read(token, run_out=True) if token else None
+    if grant is not None and not grant.terminal and not screens.at_hand(grant.screen_id):
+        return await run_in_threadpool(_standing, keys, screens, token)
+    return _standing(keys, screens, token)
 
 
 def _standing(
