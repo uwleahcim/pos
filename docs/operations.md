@@ -513,9 +513,17 @@ sent to the declarations.
   a discount chosen, a charge chosen, a discount taken off, tax exempt, points), and the order screen says
   what it does with each: a sixth it says nothing of is an error to the analyzer. Each type says in one
   place which keys it puts on the operation (`toOp`). The same test reads `lib/screens/` for a map that opens with a
-  reason, and names the two things a builder is still handed as a map: the fields of an order that
-  changed (its details, its stage, its driver; about forty of them, each form's own) and what the menu
-  was asked for a dish. The pretend hub below reads those as it reads everything.
+  reason, and names the three things a builder is still handed as a map: the fields a new order opens
+  with, the fields an order's details change (`looseFieldsOp`), and what the menu was asked for a dish.
+  The pretend hub below reads those as it reads everything.
+- **A field of an order is named from one list.** `lib/order_fields.dart` names each field a screen sets,
+  with what it holds in its type (`Fields.stage` holds words, `Fields.outAt` a whole number) and whether it
+  can be taken off the order again (`Fields.driver.off`). A form says what it changed as a `Changed` of
+  them, and `fieldsOp` takes nothing else, so the analyzer refuses a field that is not in the list and a
+  value of another kind. `test/order_fields_test.dart` holds every field of the list to the hub's
+  declaration: its key, its kind, and whether it may be cleared. A delivery handed to its driver or taken
+  back and a to-go order's stage are said so. The order's details and a new order are the two that are
+  not yet.
 - **`apps/pos_app/test/operations.json`** is the declarations as the hub's tests write them out: for each
   kind the name of its type, and every type it is made of. The hub's tests write it
   (`POS_ROUTES_WRITE=1 pytest tests/contract`) and fail when it is out of date. So a declared kind that

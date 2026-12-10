@@ -14,6 +14,7 @@ import 'bag.dart';
 import 'bags.dart';
 import 'kitchen_word.dart';
 import 'line_ops.dart' show Op;
+import 'order_fields.dart';
 import 'pricing.dart' show DiscountSaid;
 import 'takeout.dart' show PayChoice;
 import 'voids.dart' show VoidWord;
@@ -39,8 +40,13 @@ Op reopenOp({String? by, String? byId, String? approval}) =>
 
 // --- its fields ----------------------------------------------------------------------------------------------------
 
-/// The fields of an order that [changed], and who changed them. A field set to null is taken off.
-Op fieldsOp(Map<String, dynamic> changed, {String? by, String? byId}) => ('set_field', {...changed, ..._who(by, byId)});
+/// The fields of an order that [changed] (lib/order_fields.dart), and who changed them.
+Op fieldsOp(Changed changed, {String? by, String? byId}) => ('set_field', {...changed.carried, ..._who(by, byId)});
+
+/// The fields of an order that [changed], from a form that still says them as a map: the order's details.
+/// A field set to null is taken off. A form that names its fields asks [fieldsOp].
+Op looseFieldsOp(Map<String, dynamic> changed, {String? by, String? byId}) =>
+    ('set_field', {...changed, ..._who(by, byId)});
 
 /// How many guests sit at the table.
 Op guestsOp(int guests, {String? by, String? byId}) => ('set_field', {'guests': guests, ..._who(by, byId)});
@@ -62,7 +68,8 @@ Op seatOp({required String table, int? guests, String? server, String? serverId,
 );
 
 /// What goes in the bag of a to-go order, as it was answered.
-Op bagOp(List<BagItem> answer, {String? by, String? byId}) => fieldsOp({'bag': bagField(answer)}, by: by, byId: byId);
+Op bagOp(List<BagItem> answer, {String? by, String? byId}) =>
+    ('set_field', {'bag': bagField(answer), ..._who(by, byId)});
 
 /// What the bags of a to-go order are called, by their numbers.
 Op bagNamesOp(Map<int, String> names) => ('set_field', {bagNamesField: bagNamesToField(names)});
@@ -90,7 +97,7 @@ Op taxExemptOp({
 );
 
 /// The sales tax is charged on the check again.
-Op taxedAgainOp({String? by, String? byId}) => fieldsOp({'tax_exempt': null}, by: by, byId: byId);
+Op taxedAgainOp({String? by, String? byId}) => ('set_field', {'tax_exempt': null, ..._who(by, byId)});
 
 // --- its dishes ----------------------------------------------------------------------------------------------------
 
