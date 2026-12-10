@@ -378,9 +378,14 @@ typedef GuestDisplaySeen = ({String device, String of, bool own});
 ///
 /// Nothing is said until [start]: the app starts it, a test need not. The hub is told again whenever it is
 /// found again (it keeps this in memory and may have restarted), and told "nothing" when the app comes up,
-/// so an order that was open when the app was closed does not stay on the guest's screen.
+/// so an order that was open when the app was closed does not stay on the guest's screen. A word nothing
+/// answered is said again every [retryAfter] until a hub takes it: the hub may have been slow with that one
+/// call and never lost, and the guest's screen would stay empty until the order screen changed.
 class Showing {
   Showing(this._api);
+
+  static const retryAfter = Duration(seconds: 3);
+  Timer? _retry;
 
   final PosApi _api;
   Session? _session;
@@ -438,7 +443,15 @@ class Showing {
         final word = now;
         if (_told && word == _said) continue;
         if (!_api.settings.isConfigured) break;
-        if (!await _api.sayShowing(word)) break; // nothing answered: said again when the hub is found again
+        final took = await _api.sayShowing(word);
+        if (took == null) {
+          // nothing answered: said again shortly, and when the hub is found again
+          _retry?.cancel();
+          _retry = Timer(retryAfter, _tell);
+          break;
+        }
+        if (!took) break; // a hub older than guest displays: never minded
+        _retry?.cancel();
         _told = true;
         _said = word;
       } while (_again);
@@ -449,6 +462,7 @@ class Showing {
 
   void dispose() {
     _started = false;
+    _retry?.cancel();
     _session?.removeListener(_tell);
     unawaited(_live?.cancel());
   }

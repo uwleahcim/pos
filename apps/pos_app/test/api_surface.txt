@@ -340,7 +340,7 @@ PosApi.savedTaxes: Check? get savedTaxes
 PosApi.savedTaxesFor: Check? savedTaxesFor(String? orderType)
 PosApi.sayPaid: Future<PaidCheck> sayPaid(String token, String orderId, String guest, {required bool pays})
 PosApi.sayPayer: Future<TableGuests> sayPayer(String staffId, String orderId, String party, {required bool pays})
-PosApi.sayShowing: Future<bool> sayShowing(String? orderId)
+PosApi.sayShowing: Future<bool?> sayShowing(String? orderId)
 PosApi.sayTurn: Future<List<String>> sayTurn(String staffId, String serverId, {required bool on})
 PosApi.screenStanding: Future<ScreenStanding> screenStanding()
 PosApi.seatBooking: Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''})
