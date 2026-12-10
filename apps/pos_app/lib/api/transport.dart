@@ -485,6 +485,37 @@ abstract class PosTransport {
     }
   }
 
+  /// How often the connections to the hub are kept warm ([keepWarm]): sooner than this screen lets go of an
+  /// idle one (a minute, at a hub that keeps its own for 75 seconds: `keptFor` in hub_tls.dart).
+  static const _warmEvery = Duration(seconds: 45);
+
+  /// How many connections are kept warm: as many calls as opening a table sends at once.
+  static const _warmed = 4;
+  Timer? _warming;
+
+  /// Keeps a few connections to the hub open for as long as the app runs, so that a tap after any pause,
+  /// however long, goes out on a connection that is there already and waits for none to be made (over
+  /// https, a new one is several trips to the hub and back before the call itself leaves). Every
+  /// [_warmEvery], [_warmed] small calls (`GET /health`) leave at once: each takes a connection of its own,
+  /// the idle ones first, and so each is kept from running out. A help and no more, as [_aside] is: a hub
+  /// that does not answer one is never said to be away for it, and no terminal moves by it.
+  ///
+  /// Nothing until it is called: the app does, a test need not.
+  void keepWarm() {
+    if (_warming != null || _disposed) return;
+    _warming = Timer.periodic(_warmEvery, (_) => _warm());
+    _warm();
+  }
+
+  void _warm() {
+    final endpoints = settings.endpoints;
+    final base = _on ?? (endpoints.isEmpty ? null : endpoints.first);
+    if (base == null || _disposed) return;
+    for (var i = 0; i < _warmed; i++) {
+      unawaited(_client.get(Uri.parse('$base/health')).timeout(timeout).then((_) {}, onError: (Object _) {}));
+    }
+  }
+
   /// How often, on a backup, the backends ahead of it in the list are asked whether they are back.
   static const probeEvery = Duration(seconds: 10);
 

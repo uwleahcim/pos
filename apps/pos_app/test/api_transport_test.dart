@@ -54,6 +54,45 @@ void main() {
     api.dispose();
   });
 
+  test('keepWarm: a few small calls at once, now and every 45 seconds, and never a word about a hub that is away', () {
+    fakeAsync((async) {
+      var up = true;
+      final asked = <String>[];
+      final api = PosApi(
+        two(),
+        clock: () => start,
+        client: MockClient((request) async {
+          asked.add('${request.url.host}${request.url.path}');
+          return up ? ok() : refused(request);
+        }),
+      );
+      async.flushMicrotasks();
+      expect(asked, isEmpty, reason: 'nothing until the app starts it');
+      api.keepWarm();
+      api.keepWarm(); // started once, however often it is said
+      async.flushMicrotasks();
+      expect(asked, List.filled(4, 'hub/health'), reason: 'at once, so each takes a connection of its own');
+      async.elapse(const Duration(seconds: 44));
+      expect(asked, hasLength(4));
+      async.elapse(const Duration(seconds: 1));
+      expect(asked, hasLength(8));
+      // the hub is away: the calls fail quietly, the hub is not said to be away for them, nothing moves
+      up = false;
+      async.elapse(const Duration(seconds: 45));
+      expect(asked, List.filled(12, 'hub/health'));
+      expect(api.connection.value.error, isNull);
+      expect(api.connection.value.endpoint, isNull);
+      // on the backup, it is the backup's connections that are kept
+      up = true;
+      api.connection.value = const Connection(endpoint: hub2);
+      async.elapse(const Duration(seconds: 45));
+      expect(asked.sublist(12), List.filled(4, 'hub2/health'));
+      api.dispose();
+      async.elapse(const Duration(minutes: 2));
+      expect(asked, hasLength(16), reason: 'nothing once the app has let go of it');
+    });
+  });
+
   test('failback: back on the usual address once it has answered failbackAfter times, probeEvery apart', () {
     fakeAsync((async) {
       var back = false;

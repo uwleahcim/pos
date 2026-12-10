@@ -158,6 +158,7 @@ class PosApi extends PosTransport
 
   void dispose() {
     _disposed = true;
+    _warming?.cancel();
     _showing?.dispose();
     _live?.dispose();
     _client.close(); // closes the client the app was given

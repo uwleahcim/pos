@@ -92,6 +92,8 @@ Future<void> main() async {
   // The hub tells this screen what changed, the moment it does, over one connection held open: the screens
   // stop asking every two seconds while it is up, and go back to asking whenever it is not.
   api.live.start();
+  // A few connections to the hub are kept open, so the first tap after a pause waits for none to be made.
+  api.keepWarm();
   // Which order is open here, told to the hub as it is opened and left: a guest display linked to this
   // screen shows it (docs/guest-display.md). Nothing while nobody is signed in.
   api.showing.start(session: session);

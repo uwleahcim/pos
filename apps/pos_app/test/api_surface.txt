@@ -207,6 +207,7 @@ PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
 PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
 PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
 PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name, Map<String, String>? details})
+PosApi.keepWarm: void keepWarm()
 PosApi.kitchenMinutes: Future<KitchenMinutes?> kitchenMinutes()
 PosApi.kitchenNotes: Future<KitchenNotes?> kitchenNotes()
 PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown
@@ -420,6 +421,7 @@ PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
 PosTransport.health: Future<Map<String, dynamic>> health()
+PosTransport.keepWarm: void keepWarm()
 PosTransport.learnAuthority: final bool learnAuthority
 PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
 PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})

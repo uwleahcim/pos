@@ -69,6 +69,22 @@ is for, and why a held authority is never replaced by what a hub says later. A s
 opens the hub's certificate (the location's secret was changed: every screen is enrolled again then anyway)
 says so under Encrypted; **Forget** takes it off the screen, which then takes the hub's afresh.
 
+**The screen closes an idle connection, never the hub.** The hub keeps a connection nobody calls on for 75
+seconds (`KEEP_ALIVE` in `pos.serve`) and says so with every answer (`Keep-Alive: timeout=75`). The app keeps
+its connections 15 seconds less than the hub says, so a tap up to a minute after the last one goes out on a
+connection that is open already, with nothing to set up first; from a hub that says nothing it lets go after 3
+seconds (`keptFor` and `idleFor` in `hub_tls.dart`). An app older than that keeps one for 15 seconds, the
+system's own. When the hub closed first, after uvicorn's own 5 seconds, a screen on https did not learn of
+it: its next call went out on the connection the hub had let go of and was never answered, and the screen
+said "no backend answers" after its two seconds. Every call that came more than five seconds after the one
+before it failed that way, from the day the screens went over to https until 2026-12-10. Either side's change
+is enough by itself: an updated hub cures screens that are not updated yet.
+
+**A few connections are kept warm.** Every 45 seconds the app sends four small calls at once (`GET /health`;
+`keepWarm` in `lib/api/transport.dart`), so four connections to the hub stay open however long nobody taps,
+and opening a table after a long pause waits for no connection to be made. The calls are a help and no more:
+a hub that does not answer one is not said to be away for it.
+
 ## From the hub's terminal
 
 ```
