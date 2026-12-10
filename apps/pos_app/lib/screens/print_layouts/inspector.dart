@@ -376,6 +376,28 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
             ],
           ),
           const SizedBox(height: 10),
+          Text('Round the total up', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final (step, words) in const [(1, 'Next \$1'), (5, 'Next \$5'), (10, 'Next \$10')])
+                FilterChip(
+                  key: ValueKey('tip-round:${el.id}:$step'),
+                  label: Text(words),
+                  selected: el.roundUps.contains(step),
+                  onSelected: (on) {
+                    final next = [
+                      for (final s in const [1, 5, 10])
+                        if (s == step ? on : el.roundUps.contains(s)) s,
+                    ];
+                    _updateElement(el.id, (c) => c.copyWith(roundUps: next));
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
           Wrap(
             spacing: 6,
             runSpacing: 6,

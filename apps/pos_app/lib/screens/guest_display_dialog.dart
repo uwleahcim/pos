@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../guest_display.dart';
+import '../money.dart';
 import 'compact.dart';
 import 'under_a_box.dart';
 
 /// The tip rules of the guest displays, as a manager sets them (docs/guest-display.md): whether a tip is
-/// suggested under the total, up to six percentages and what they are percentages of, the dollar amounts a
-/// small check suggests instead, and whether the guest taps one (with a "No tip" button or without). Saved on
+/// suggested under the total, up to six percentages and what they are percentages of, round-ups of the total
+/// to the next $1, $5 or $10, the dollar amounts a small check suggests instead, and whether the guest taps one (with a "No tip" button or without). Saved on
 /// the hub; every guest display follows at once.
 ///
 /// "Every display" is the location's own set. Each display the hub knows of stands beside it: one may be
@@ -39,6 +40,7 @@ class _Form {
       base = kept.base,
       tap = kept.tap,
       noTip = kept.noTip,
+      roundUps = {...kept.roundUps},
       percents = [
         for (var i = 0; i < GuestDisplayRules.most; i++)
           TextEditingController(text: i < kept.percents.length ? '${kept.percents[i]}' : ''),
@@ -58,6 +60,9 @@ class _Form {
   String base;
   bool tap;
   bool noTip;
+
+  /// The round-ups picked: 1, 5 and 10, any of them.
+  final Set<int> roundUps;
   final List<TextEditingController> percents;
   final TextEditingController under;
   final List<TextEditingController> amounts;
@@ -131,13 +136,32 @@ class _Form {
     return null;
   }
 
+  /// The round-ups picked, smallest first.
+  List<int> get roundUpList => roundUps.toList()..sort();
+
+  /// What is wrong with the round-ups: more suggestions than a display shows, with the percentages or with
+  /// a small check's amounts. Null when nothing is.
+  String? get roundUpProblem {
+    final most = GuestDisplayRules.most;
+    final (percents, amounts) = (percentList, amountList);
+    if (roundUps.isEmpty) return null;
+    if (percents != null && percents.length + roundUps.length > most) {
+      return 'Up to $most suggestions: the percentages and the round-ups together. Leave one out.';
+    }
+    if ((smallUnder ?? 0) > 0 && amounts != null && amounts.length + roundUps.length > most) {
+      return 'Up to $most suggestions on a small check: its amounts and the round-ups together. Leave one out.';
+    }
+    return null;
+  }
+
   /// The set as typed, or null while something in it is wrong.
   GuestDisplayRules? get rules {
     final (percents, under, amounts) = (percentList, smallUnder, amountList);
-    if (percents == null || under == null || amounts == null) return null;
+    if (percents == null || under == null || amounts == null || roundUpProblem != null) return null;
     return GuestDisplayRules(
       tips: tips,
       percents: percents,
+      roundUps: roundUpList,
       base: base,
       tap: tap,
       noTip: tap && noTip,
@@ -292,6 +316,16 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
     );
   }
 
+  /// "$0.70 (to $42) and $3.70 (to $45)": what the round-ups come to on [total], as the hub works them out.
+  static String _roundUpSample(double total, List<int> steps) {
+    final words = [
+      for (final (to, tip) in roundUps((total * 100).round(), steps))
+        '\$${(tip / 100).toStringAsFixed(2)} (to \$${to ~/ 100})',
+    ];
+    if (words.length < 2) return words.join();
+    return '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
+  }
+
   static String _dollars(List<String> amounts) {
     final words = [for (final amount in amounts) GuestTips.dollar(amount)];
     if (words.length < 2) return words.join();
@@ -353,6 +387,33 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
             : 'On \$50.00 the display suggests $sample. A box left empty suggests one fewer.',
         key: const ValueKey('guest-tip-sample'),
         style: percents == null ? wrong : quiet,
+      ),
+      const SizedBox(height: 12),
+      Text('Round the total up', style: heading),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final step in const [1, 5, 10])
+            FilterChip(
+              key: ValueKey('guest-tip-round:$step'),
+              label: Text('To the next \$$step'),
+              selected: form.roundUps.contains(step),
+              onSelected: (on) => _changed(() => on ? form.roundUps.add(step) : form.roundUps.remove(step)),
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Text(
+        form.roundUpProblem ??
+            (form.roundUps.isEmpty
+                ? 'None: only the percentages. A round-up is the tip that brings the total up to a round figure.'
+                : 'After the percentages, the tip that brings the total with tax up to the next '
+                      '${_dollars([for (final step in form.roundUpList) '$step.00'])}: a total of \$41.30 '
+                      'suggests ${_roundUpSample(41.30, form.roundUpList)}.'),
+        key: const ValueKey('guest-tip-round-says'),
+        style: form.roundUpProblem == null ? quiet : wrong,
       ),
       const SizedBox(height: 12),
       Text('A percentage of', style: heading),

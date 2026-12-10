@@ -462,6 +462,7 @@ TIPS_ON = {"tips": True, "tip_percents": [18, 20, 25], "tip_base": "before_tax"}
 START = {
     "tips": False,
     "tip_percents": [18, 20, 25],
+    "tip_round_ups": [],
     "tip_base": "before_tax",
     "tip_tap": False,
     "no_tip": False,
@@ -666,6 +667,78 @@ def test_a_small_check_suggests_dollar_amounts_instead_of_cents():
     assert [row["amount"] for row in six["rows"]] == ["4.00", "6.00", "7.20", "8.00", "10.00", "12.00"]
 
 
+def test_a_round_up_takes_the_total_up_to_the_next_dollar_five_or_ten():
+    from decimal import Decimal
+
+    from pos.money import round_ups
+
+    def said(total: str, steps) -> list[tuple[int, str, str]]:
+        return [(step, f"{to}", f"{tip}") for step, to, tip in round_ups(Decimal(total), steps)]
+
+    assert said("42.80", [1, 5, 10]) == [(1, "43.00", "0.20"), (5, "45.00", "2.20"), (10, "50.00", "7.20")]
+    assert said("42.80", [10, 1]) == [(1, "43.00", "0.20"), (10, "50.00", "7.20")]  # smallest first
+    # a total that is round already goes to the next one: a tip of nothing is no suggestion
+    assert said("40.00", [1, 5, 10]) == [(1, "41.00", "1.00"), (5, "45.00", "5.00"), (10, "50.00", "10.00")]
+    # two steps that come to the same total are one suggestion, the smaller step's
+    assert said("44.30", [1, 5, 10]) == [(1, "45.00", "0.70"), (10, "50.00", "5.70")]
+    assert said("49.01", [1, 5, 10]) == [(1, "50.00", "0.99")]
+    assert said("0.00", [1]) == [] and said("12.00", []) == []
+    assert said("12.00", [2, 1]) == [(1, "13.00", "1.00")]  # no step but 1, 5 and 10
+
+
+def test_a_round_up_stands_after_the_percentages_and_goes_by_the_total_with_tax():
+    check = check_of(to_go())  # 40.00 of food, 42.80 with tax
+    rules = {**TIPS_ON, "tip_round_ups": [1, 5, 10]}
+    rows = tips_of(check, rules)["rows"]
+    assert rows == [
+        {"percent": 18, "amount": "7.20"},
+        {"percent": 20, "amount": "8.00"},
+        {"percent": 25, "amount": "10.00"},
+        {"percent": None, "round_up": 1, "to": "43.00", "amount": "0.20"},
+        {"percent": None, "round_up": 5, "to": "45.00", "amount": "2.20"},
+        {"percent": None, "round_up": 10, "to": "50.00", "amount": "7.20"},
+    ]
+    # the total with tax, whatever the percentages are of
+    assert tips_of(check, {**rules, "tip_base": "after_tax"})["rows"][3:] == rows[3:]
+    # on a small check too, after its dollar amounts: 3.75 with tax
+    small = tips_of(check_of(SMALL, "o2"), {**START, "tips": True, "small_amounts": ["1.00"], "tip_round_ups": [1, 5]})
+    assert small["rows"] == [
+        {"percent": None, "amount": "1.00"},
+        {"percent": None, "round_up": 1, "to": "4.00", "amount": "0.25"},
+        {"percent": None, "round_up": 5, "to": "5.00", "amount": "1.25"},
+    ]
+    # none to start
+    assert len(tips_of(check, {**START, "tips": True})["rows"]) == 3
+
+
+def test_a_manager_picks_the_round_ups_and_six_suggestions_are_the_most():
+    assert clean_guest_display({"tip_round_ups": [10, 1]})["tip_round_ups"] == [1, 10]  # smallest first
+    assert clean_guest_display({})["tip_round_ups"] == []
+    assert clean_guest_display({"tip_percents": [18, 20, 25], "tip_round_ups": [1, 5, 10]})["tip_round_ups"] == [
+        1,
+        5,
+        10,
+    ]
+    own = clean_guest_display({"devices": {"bar": {"tips": True, "tip_round_ups": [5]}}})
+    assert own["devices"]["bar"]["tip_round_ups"] == [5]
+    for bad in (
+        {"tip_round_ups": [2]},
+        {"tip_round_ups": [0]},
+        {"tip_round_ups": [True]},
+        {"tip_round_ups": ["5"]},
+        {"tip_round_ups": 5},
+        {"tip_round_ups": [5, 5]},
+        {"tip_percents": [15, 18, 20, 25], "tip_round_ups": [1, 5, 10]},  # seven suggestions
+        {"tip_percents": [18], "small_amounts": ["1.00", "2.00", "3.00", "4.00"], "tip_round_ups": [1, 5, 10]},
+        {"devices": {"bar": {"tip_round_ups": [3]}}},
+    ):
+        try:
+            clean_guest_display(bad)
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad} was let through")
+
+
 def test_a_display_follows_its_own_rules_where_it_has_some():
     setting = {**START, "tips": True, "devices": {"ipad1": {**START, "tips": True, "tip_percents": [10, 15]}}}
     assert rules_for(setting, "iPad1 ")["tip_percents"] == [10, 15]
@@ -812,6 +885,15 @@ def test_a_small_check_takes_the_dollar_amount_tapped():
     assert tap(c, "o2", amount="5.00").status_code == 409  # nor five dollars
     taken = tap(c, "o2", amount="2.00").json()["order"]
     assert taken["tip"] == {"amount": "2.00"} and taken["total"] == "5.75"  # 3.50 + 0.25 tax + 2.00
+
+
+def test_a_guest_taps_a_round_up_and_the_total_is_a_round_figure():
+    c, _ = hub(to_go(), settings=tapping(tip_round_ups=[1, 5]))
+    says(c, "mac1", "o1")
+    assert tap(c, round_up=10).status_code == 409  # not one the display shows
+    assert tap(c, amount="0.20").status_code == 409  # a round-up is tapped as one, not as an amount
+    taken = tap(c, round_up=5).json()["order"]
+    assert taken["tip"] == {"amount": "2.20"} and taken["total"] == "45.00"
 
 
 def test_a_tap_is_taken_only_for_what_the_display_shows():

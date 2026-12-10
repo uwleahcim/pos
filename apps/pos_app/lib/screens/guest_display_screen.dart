@@ -210,11 +210,19 @@ class _GuestDisplayScreenState extends State<GuestDisplayScreen> {
 
   /// The guest tapped a suggested tip, "No tip", or Change. The hub decides what comes of it; whatever it
   /// said, the screen then shows the check as it stands.
-  Future<void> _tip({int? percent, String? amount, bool none = false, bool change = false}) async {
+  Future<void> _tip({int? percent, String? amount, int? roundUp, bool none = false, bool change = false}) async {
     final order = _order;
     if (order == null || _tapping) return;
     setState(() => _tapping = true);
-    await widget.api.guestTip(widget.of, order.orderId, percent: percent, amount: amount, none: none, change: change);
+    await widget.api.guestTip(
+      widget.of,
+      order.orderId,
+      percent: percent,
+      amount: amount,
+      roundUp: roundUp,
+      none: none,
+      change: change,
+    );
     if (!mounted) return;
     await _reader.now();
     if (mounted) setState(() => _tapping = false);
@@ -735,8 +743,8 @@ class _DishRow extends StatelessWidget {
   }
 }
 
-/// A tap on the tip suggestions: one of a percentage, a dollar amount, "No tip", or Change.
-typedef _Tapped = Future<void> Function({int? percent, String? amount, bool none, bool change});
+/// A tap on the tip suggestions: one of a percentage, a dollar amount, a round-up, "No tip", or Change.
+typedef _Tapped = Future<void> Function({int? percent, String? amount, int? roundUp, bool none, bool change});
 
 /// The ground the sums stand on and the ink on it: the theme's own tint, and the green of what is paid once
 /// the order is paid in full.
@@ -898,7 +906,8 @@ class _Sums extends StatelessWidget {
 }
 
 /// The tips suggested, side by side: each percentage with what it comes to, and under them what they are
-/// percentages of; on a small check, dollar amounts. Up to four stand in one row, five or six in rows of
+/// percentages of; on a small check, dollar amounts; after them, any round-up of the total ("To $45" over
+/// "$0.70"). Up to four stand in one row, five or six in rows of
 /// three. Where the guest taps ([GuestTips.tap]) each is a button, with "No tip" under them where the rules
 /// have one; otherwise nothing here can be tapped, and the guest reads them and tips as they always did.
 ///
@@ -928,24 +937,31 @@ class _Tips extends StatelessWidget {
       side: BorderSide(color: tap ? Colors.transparent : ink.withValues(alpha: 0.35)),
       borderRadius: corners,
     );
-    Widget box(({int? percent, String amount}) row) {
+    Widget box(GuestTipRow row) {
       final percent = row.percent;
+      final step = row.roundUp;
+      // what stands over the amount: the percentage, or the total a round-up comes to
+      final over = percent != null ? '$percent%' : (step != null ? 'To ${GuestTips.dollar(row.to ?? '')}' : null);
       final words = Padding(
         padding: EdgeInsets.symmetric(vertical: unit * 0.4, horizontal: unit * 0.3),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (percent != null)
-              Text(
-                '$percent%',
-                style: TextStyle(fontSize: unit, fontWeight: FontWeight.w800, height: 1.2, color: on),
+            if (over != null)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  over,
+                  maxLines: 1,
+                  style: TextStyle(fontSize: unit, fontWeight: FontWeight.w800, height: 1.2, color: on),
+                ),
               ),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                percent == null ? GuestTips.dollar(row.amount) : '\$${row.amount}',
+                over == null ? GuestTips.dollar(row.amount) : '\$${row.amount}',
                 maxLines: 1,
-                style: percent == null
+                style: over == null
                     ? TextStyle(fontSize: unit * 1.05, fontWeight: FontWeight.w800, height: 1.25, color: on)
                     : TextStyle(
                         fontSize: unit * 0.9,
@@ -959,13 +975,23 @@ class _Tips extends StatelessWidget {
         ),
       );
       return Material(
-        key: ValueKey(percent == null ? 'guest-tip:\$${row.amount}' : 'guest-tip:$percent'),
+        key: ValueKey(
+          step != null
+              ? 'guest-tip:up:$step'
+              : percent == null
+              ? 'guest-tip:\$${row.amount}'
+              : 'guest-tip:$percent',
+        ),
         color: tap ? scheme.surface : Colors.transparent,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: tap
             ? InkWell(
-                onTap: busy ? null : () => onTip(percent: percent, amount: percent == null ? row.amount : null),
+                onTap: busy
+                    ? null
+                    : () => step != null
+                          ? onTip(roundUp: step)
+                          : onTip(percent: percent, amount: percent == null ? row.amount : null),
                 child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: words),
               )
             : words,

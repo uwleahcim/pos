@@ -581,6 +581,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry(
     'guest-display',
+    'Round the total up as a tip',
+    spot: Spot.key('guest-tip-round:1'),
+    also: 'tips gratuity round up nearest next dollar 1 5 10 even whole round figure',
+  ),
+  const SettingEntry(
+    'guest-display',
     'A tip is a percentage of',
     spot: Spot.key('guest-tip-base:before_tax'),
     also: 'tips before tax after tax pre-tax post-tax total',

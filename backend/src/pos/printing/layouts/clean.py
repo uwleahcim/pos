@@ -15,6 +15,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ...money import ROUND_UP_STEPS
 from .. import barcodes, sizes
 from ..script import BOX_STYLES, GRID_BORDERS, GRID_VALIGNS
 from .catalog import (
@@ -556,6 +557,13 @@ def clean_element(
                     pcts.append(p)
         else:
             pcts = [18, 20, 25]
+        raw_steps = raw.get("round_ups")
+        steps: list[int] = []
+        for step in raw_steps if isinstance(raw_steps, list | tuple) else ():
+            if isinstance(step, bool) or not isinstance(step, int) or step not in ROUND_UP_STEPS:
+                raise ValueError("tip round-ups are to the next $1, $5 or $10")
+            if step not in steps:
+                steps.append(step)
         tip_base = str(raw.get("tip_base") or "before_tax")
         if tip_base not in ("before_tax", "after_tax"):
             tip_base = "before_tax"
@@ -564,6 +572,7 @@ def clean_element(
             "kind": "tip_guide",
             "enabled": enabled,
             "percents": pcts,
+            "round_ups": sorted(steps),
             "tip_base": tip_base,
             "tip_line": bool(raw.get("tip_line", True)),
             "signature_line": bool(raw.get("signature_line", False)),

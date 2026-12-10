@@ -139,6 +139,7 @@ def added() -> list[dict[str, Any]]:
             "kind": "tip_guide",
             "enabled": True,
             "percents": [15, 25],
+            "round_ups": [1, 5, 10],
             "tip_base": "after_tax",
             "tip_line": False,
             "signature_line": False,

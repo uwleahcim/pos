@@ -3,7 +3,7 @@ for a guest to read, as a bill prints it: "1,250.00", with the comma. It is word
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from . import Money
 
@@ -26,7 +26,9 @@ class ShownSum(TypedDict):
 
 
 class TipRow(TypedDict):
-    percent: int | None  # null for a suggestion in dollars
+    percent: int | None  # null for a suggestion in dollars, and for a round-up
+    round_up: NotRequired[int]  # a round-up only: 1, 5 or 10, the tip takes the total up to the next multiple
+    to: NotRequired[str]  # a round-up only: the total with the tip ("45.00")
     amount: str
 
 
@@ -112,6 +114,7 @@ class TipRules(TypedDict):
 
     tips: bool
     tip_percents: list[int]
+    tip_round_ups: list[int]  # 1, 5, 10: round the total up to the next whole dollar, $5, $10
     tip_base: str  # before_tax | after_tax
     tip_tap: bool
     no_tip: bool

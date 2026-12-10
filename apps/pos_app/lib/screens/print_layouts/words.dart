@@ -37,7 +37,10 @@ mixin _PrintLayoutsWords on _PrintLayoutsCore {
       return '${textSizeLabel(el.size)}${el.bold ? ' · Bold' : ''}${first.isEmpty ? '' : ' · "$first"'}';
     }
     if (el.kind == 'tip_guide') {
-      final pcts = el.percents.isEmpty ? 'Blank tip lines' : el.percents.map((p) => '$p%').join(' / ');
+      final ups = [for (final s in el.roundUps) 'up to \$$s'];
+      final pcts = el.percents.isEmpty && ups.isEmpty
+          ? 'Blank tip lines'
+          : [...el.percents.map((p) => '$p%'), ...ups].join(' / ');
       return '$pcts · ${el.tipBase == 'after_tax' ? 'after tax' : 'before tax'}';
     }
     if (el.field.endsWith('_rule')) {

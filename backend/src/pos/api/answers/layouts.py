@@ -77,6 +77,7 @@ class LayoutText(_Element):
 class LayoutTipGuide(_Element):
     kind: Literal["tip_guide"]
     percents: list[int]
+    round_ups: list[int]  # 1, 5, 10: a tip that rounds the total up to the next whole dollar, $5, $10
     tip_base: str  # before_tax | after_tax
     tip_line: bool
     signature_line: bool

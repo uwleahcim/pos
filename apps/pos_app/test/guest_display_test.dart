@@ -156,6 +156,7 @@ void takesTaps(Hub hub, {Map<String, dynamic>? tips}) {
 Map<String, dynamic> rulesKept({
   bool tips = false,
   List<int> percents = const [18, 20, 25],
+  List<int> roundUps = const [],
   String base = 'before_tax',
   bool tap = false,
   bool noTip = false,
@@ -165,6 +166,7 @@ Map<String, dynamic> rulesKept({
 }) => {
   'tips': tips,
   'tip_percents': percents,
+  'tip_round_ups': roundUps,
   'tip_base': base,
   'tip_tap': tap,
   'no_tip': noTip,
@@ -177,14 +179,22 @@ Map<String, dynamic> rulesKept({
 Map<String, dynamic> ownKept({
   bool tips = false,
   List<int> percents = const [18, 20, 25],
+  List<int> roundUps = const [],
   String base = 'before_tax',
   bool tap = false,
   bool noTip = false,
   String under = '10.00',
   List<String> amounts = const ['1.00', '2.00', '3.00'],
-}) =>
-    rulesKept(tips: tips, percents: percents, base: base, tap: tap, noTip: noTip, under: under, amounts: amounts)
-      ..remove('devices');
+}) => rulesKept(
+  tips: tips,
+  percents: percents,
+  roundUps: roundUps,
+  base: base,
+  tap: tap,
+  noTip: noTip,
+  under: under,
+  amounts: amounts,
+)..remove('devices');
 
 /// The hub knows whose order this is: what to call them, and whether they have been here before.
 void known(Hub hub, String name, {bool back = false, String order = 'o7'}) =>
@@ -316,7 +326,11 @@ void main() {
       }).order!;
       final tips = order.tips!;
       expect((tips.base, tips.of), ('before_tax', '40.00'));
-      expect(tips.rows, [(percent: 18, amount: '7.20'), (percent: 20, amount: '8.00'), (percent: 25, amount: '10.00')]);
+      expect(tips.rows, [
+        (percent: 18, roundUp: null, to: null, amount: '7.20'),
+        (percent: 20, roundUp: null, to: null, amount: '8.00'),
+        (percent: 25, roundUp: null, to: null, amount: '10.00'),
+      ]);
       expect(tips.basis, r'On $40.00 before tax');
       expect(
         GuestTips.fromJson({
@@ -346,6 +360,14 @@ void main() {
       expect((rules.tips, rules.base), (true, 'after_tax'));
       expect(rules.percents, [15, 20]);
       expect(rules.summary, 'Suggests a tip of 15% and 20% of the total');
+      expect(rules.roundUps, isEmpty); // a hub from before round-ups
+      final rounding = GuestDisplayRules.fromJson({
+        ...rulesKept(tips: true, percents: [20]),
+        'tip_round_ups': [1, 5],
+      });
+      expect(rounding.roundUps, [1, 5]);
+      expect(rounding.summary, r'Suggests a tip of 20% before tax, or rounding up to the next $1 and $5');
+      expect(rounding.toJson(), rulesKept(tips: true, percents: [20], roundUps: [1, 5]));
       // a hub from before the newer rules: they are as a hub starts with them
       expect(rules.toJson(), rulesKept(tips: true, percents: [15, 20], base: 'after_tax'));
       expect((rules.tap, rules.noTip, rules.small), (false, false, true));
@@ -1035,6 +1057,38 @@ void main() {
       await tester.tap(find.byKey(const ValueKey(r'guest-tip:$1.00')));
       await tester.pump();
       expect(t.hub.guestTaps, hasLength(1));
+      await away(tester);
+    });
+
+    testWidgets('a round-up stands after the percentages, says the total it comes to, and a tap sends it', (
+      tester,
+    ) async {
+      final tips = {
+        ...tapTips(noTip: false, percents: [18]),
+        'rows': [
+          {'percent': 18, 'amount': '7.20'},
+          {'percent': null, 'round_up': 1, 'to': '43.00', 'amount': '0.20'},
+          {'percent': null, 'round_up': 5, 'to': '45.00', 'amount': '2.20'},
+        ],
+      };
+      final t = await pumpDisplay(tester, hub: (hub) => opens(hub, {...counterOrder(), 'tips': tips}));
+      final said = words(tester);
+      expect(said.sublist(said.indexOf('Add a tip?'), said.indexOf('Add a tip?') + 7), [
+        'Add a tip?',
+        '18%',
+        r'$7.20',
+        r'To $43',
+        r'$0.20',
+        r'To $45',
+        r'$2.20',
+      ]);
+      await tester.tap(find.byKey(const ValueKey('guest-tip:up:5')));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(t.hub.guestTaps, [
+        {'of': 'mac1', 'by': 't1', 'order_id': 'o7', 'round_up': 5},
+      ]);
       await away(tester);
     });
 
@@ -2143,6 +2197,44 @@ void main() {
       expect(says(tester, 'guest-small-says'), startsWith('Never: the smallest check suggests percentages too'));
       await press(tester, 'guest-display-save');
       expect(t.hub.guestDisplayRules, rulesKept(tips: true, under: '0.00', amounts: ['1.00', '2.50', '5.00']));
+    });
+
+    testWidgets('a round-up of the total to the next \$1, \$5 or \$10 is the manager\'s to add', (tester) async {
+      final t = await pumpLocation(tester, hub: (hub) => hub.guestDisplayRules!['tips'] = true);
+      await open(tester);
+      // none to start
+      for (final step in const [1, 5, 10]) {
+        expect(tester.widget<FilterChip>(find.byKey(ValueKey('guest-tip-round:$step'))).selected, isFalse);
+      }
+      expect(says(tester, 'guest-tip-round-says'), startsWith('None: only the percentages.'));
+      await press(tester, 'guest-tip-round:1');
+      await press(tester, 'guest-tip-round:10');
+      expect(
+        says(tester, 'guest-tip-round-says'),
+        r'After the percentages, the tip that brings the total with tax up to the next $1 and $10: a total of '
+        r'$41.30 suggests $0.70 (to $42) and $8.70 (to $50).',
+      );
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, roundUps: [1, 10]));
+      expect(
+        rowWords(tester),
+        startsWith(r'Suggests a tip of 18%, 20% and 25% before tax, or rounding up to the next $1 and $10'),
+      );
+
+      // six suggestions at most: four percentages and three round-ups are one too many
+      await open(tester);
+      await press(tester, 'guest-tip-round:5');
+      expect(canSave(tester), isTrue);
+      await type(tester, 'guest-tip-percent:3', '30');
+      expect(
+        says(tester, 'guest-tip-round-says'),
+        startsWith('Up to 6 suggestions: the percentages and the round-ups'),
+      );
+      expect(canSave(tester), isFalse);
+      await type(tester, 'guest-tip-percent:3', '');
+      expect(canSave(tester), isTrue);
+      await press(tester, 'guest-display-save');
+      expect(t.hub.guestDisplayRules, rulesKept(tips: true, roundUps: [1, 5, 10]));
     });
 
     testWidgets('guests tap to add the tip where a manager says so, with a "No tip" button or without', (tester) async {

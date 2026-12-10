@@ -7971,6 +7971,12 @@
      },
      "type": "array"
     },
+    "tip_round_ups": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
     "tip_tap": {
      "type": "boolean"
     },
@@ -7981,6 +7987,7 @@
    "required": [
     "tips",
     "tip_percents",
+    "tip_round_ups",
     "tip_base",
     "tip_tap",
     "no_tip",
@@ -10976,6 +10983,12 @@
      },
      "type": "array"
     },
+    "round_ups": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
     "signature_line": {
      "type": "boolean"
     },
@@ -10994,6 +11007,7 @@
     "enabled",
     "kind",
     "percents",
+    "round_ups",
     "tip_base",
     "tip_line",
     "signature_line",
@@ -26953,6 +26967,12 @@
        "type": "null"
       }
      ]
+    },
+    "round_up": {
+     "type": "integer"
+    },
+    "to": {
+     "type": "string"
     }
    },
    "required": [
@@ -26986,6 +27006,12 @@
      },
      "type": "array"
     },
+    "tip_round_ups": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
     "tip_tap": {
      "type": "boolean"
     },
@@ -26996,6 +27022,7 @@
    "required": [
     "tips",
     "tip_percents",
+    "tip_round_ups",
     "tip_base",
     "tip_tap",
     "no_tip",

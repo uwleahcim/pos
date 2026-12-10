@@ -71,7 +71,8 @@ Every amount on a check that is worked out to a part of a cent:
   of what it falls on, or dish by dish where the location's tax profile rounds that way. Dish by dish under
   Ceiling adds up to a cent a dish;
 - **the tips a bill suggests**: on the guest display and in the tip guide of a printed bill, which go by
-  the rule of the check they are for and so say the same amounts;
+  the rule of the check they are for and so say the same amounts. A tip that rounds the total up to the
+  next $1, $5 or $10 is whole cents already and is not rounded;
 - **a dish's price times how many**, which only matters for a price written finer than a cent, and the menu
   editor takes none. The same figure in the voids report and in the report of dishes taken off.
 
