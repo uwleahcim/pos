@@ -92,6 +92,10 @@ and the calls go as they always did.
   each time, said in the log once an hour.
 - The rule is the setting `screens` (`enrolled_only`). The gate reads it off the server's loop, on a thread,
   and goes on what it read for two seconds; a change made on this hub holds at once.
+- The list is read off the loop too. The gate goes on the list as it was read last for five seconds
+  (`REFRESH_SECONDS`) and writes down that a screen called once a minute (`HEARD_EVERY`). While neither is
+  due the list has the screen at hand (`at_hand`) and the key is read on the loop; otherwise on a thread,
+  so a slow database holds up the call that waits for it and no other.
 - In the app the key is kept with the device's other settings (`Settings.screenKey`, as the phone's secret
   is) and sent as `x-pos-screen` by the transport with every call (`lib/api/transport.dart`).
 
