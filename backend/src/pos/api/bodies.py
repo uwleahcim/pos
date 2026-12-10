@@ -23,6 +23,15 @@ cleaned value.
   machine (2026-12-09). Over the largest batch a screen sends (2,000 operations,
   `pos.api.limits.OPS_MOST`) it took 4 ms, of the 74 ms the hub took over that call.
 
+A number is another matter: one that JSON does not have is refused, and the call with it (422, as a body
+that is no JSON is answered). Python's reader takes three words for numbers that JSON has no word for
+(`NaN`, `Infinity`, `-Infinity`), and reads a number too big for a float (`1e400`) as infinity. PostgreSQL
+keeps none of them in a `jsonb` column: under any key of an order's step the write failed and the call was
+answered 500. The log in memory took the step, and with such a number for the ticket's number could then
+answer neither that order nor the list of open orders (the audit of 2026-12-10). Refused, and not taken
+out: there is nothing to put in its place, and no screen sends one (Dart's `jsonEncode` throws on each),
+so no tap is lost.
+
 What is no JSON body is not read here: a form (Twilio's calls), and a body a route reads as bytes
 (GloriaFood's push, which `pos.online.gloriafood` cleans the same way as it parses it; the menu's
 workbook). A path and a query are not cleaned: a call with a NUL in either is refused (`pos.api.urls`).
@@ -30,6 +39,8 @@ workbook). A path and a query are not cleaned: a call with a NUL in either is re
 
 from __future__ import annotations
 
+import json
+import math
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -39,12 +50,28 @@ from fastapi.routing import APIRoute
 from ..words import kept
 
 
+def _no_such_number(word: str) -> Any:
+    """`NaN`, `Infinity` or `-Infinity` where a value stands: Python's reader asks what it is to be."""
+    raise json.JSONDecodeError(f"{word} is no number in JSON", "", 0)
+
+
+def _finite(digits: str) -> float:
+    """A number written with a point or an exponent, as long as a float holds it. The digits are not said
+    back: they can be as long as the call."""
+    number = float(digits)
+    if math.isinf(number):
+        raise json.JSONDecodeError("a number too big to keep", "", 0)
+    return number
+
+
 class _Body(Request):
-    """A call whose JSON body is read as `kept` leaves it, once, however many ask for it."""
+    """A call whose JSON body is read once, however many ask for it: with no number JSON does not have in
+    it (a body that holds one is no JSON, and is answered so), and as `kept` leaves its text."""
 
     async def json(self) -> Any:
         if not hasattr(self, "_json"):
-            self._json = kept(await super().json())
+            read = json.loads(await self.body(), parse_constant=_no_such_number, parse_float=_finite)
+            self._json = kept(read)
         return self._json
 
 
