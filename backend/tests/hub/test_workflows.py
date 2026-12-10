@@ -120,15 +120,16 @@ def test_the_image_is_scanned_as_a_hub_would_build_it_today():
 
 
 def test_the_app_s_packages_are_asked_about_by_a_scanner_that_is_tried_first():
-    """The `app` job of the audit (the audit of 2026-12-10, third pass, 3): the packages the app is built
-    from were asked of no advisory database. The scanner is the image's, one version by its checksum for
-    both jobs. It is first shown a lock with a package that has a known flaw and must find one, so that a
-    scanner which reads no `pubspec.lock` any more does not call the app's lock clean for ever. Then the
-    app's own lock, red for a high or critical flaw that has a fix. A change to the lock asks again."""
+    """The `app-packages` job of the audit (the audit of 2026-12-10, third pass, 3): the packages the app is
+    built from were asked of no advisory database. The scanner is the image's, one version by its checksum
+    for both jobs. It is first shown a lock with a package that has a known flaw and must find one, so that
+    a scanner which reads no `pubspec.lock` any more does not call the app's lock clean for ever. Then the
+    app's own lock, red for a high or critical flaw that has a fix. A change to the lock asks again. The
+    job is not called `app`: ci has a job of that name."""
     told = yaml.safe_load((REPO / ".github" / "workflows" / "audit.yml").read_text())
-    for name in ("image", "app"):
+    for name in ("image", "app-packages"):
         assert not {"GRYPE_VERSION", "GRYPE_SHA256"} & set(told["jobs"][name].get("env", {})), "one pin for both"
-    job = told["jobs"]["app"]
+    job = told["jobs"]["app-packages"]
     assert job["env"] == {"GRYPE_MATCH_STOCK_USING_CPES": "false"}, "a package is not matched by its name alone"
     fetched, tried, scanned = (step["run"] for step in job["steps"] if "run" in step)
     assert fetched == next(step["run"] for step in told["jobs"]["image"]["steps"] if "sha256sum" in step.get("run", ""))
@@ -143,6 +144,8 @@ def test_the_app_s_packages_are_asked_about_by_a_scanner_that_is_tried_first():
     on = told[True]
     for event in ("push", "pull_request"):
         assert {lock, passed_over, ".github/workflows/audit.yml"} <= set(on[event]["paths"])
+    elsewhere = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+    assert not set(told["jobs"]) & set(elsewhere), "two checks of one name on a pull request"
 
 
 def test_the_scan_passes_over_nothing_without_a_reason():

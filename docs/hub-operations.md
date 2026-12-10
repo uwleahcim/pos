@@ -524,7 +524,7 @@ or the workflow changes. Its three jobs are red for different reasons.
   behind: eleven flaws rated high, each with a fix. Docker Hub's newest build of Python 3.12 was of
   28 November and had the same packages, so there was no pin to move. That is why the image now brings
   Debian's own packages up to date when it builds that layer, and why the date is there.
-- **`app`** asks about the packages from pub.dev the app is built from, each at the version
+- **`app-packages`** asks about the packages from pub.dev the app is built from, each at the version
   `apps/pos_app/pubspec.lock` names: the same scanner, reading the lock. Until 10 December 2026 nothing asked
   about them. Red: one of them has a flaw rated high or critical that has a fix. Its log names the package
   and the version that mends it. `flutter pub upgrade <package>` in `apps/pos_app`, the app's checks, a pull

@@ -12,7 +12,8 @@ name: audit
 # tunnel program and the Python packages again. What a hub is built from moves only when a pin does, and
 # this is what says that it is time.
 #
-# app: the packages from pub.dev the app is built from, each at the version apps/pos_app/pubspec.lock names.
+# app-packages: the packages from pub.dev the app is built from, each at the version
+# apps/pos_app/pubspec.lock names. (Not `app`: that is the job of ci that tests the app.)
 #
 # A workflow of its own and no job of ci: an advisory published this morning about a package nobody touched
 # would turn every pull request red, whatever it changes. What to do when this one is red:
@@ -93,7 +94,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/grype" docker:pos-backend:audit --config .github/grype.yaml --only-fixed --fail-on high
 
-  app:
+  app-packages:
     runs-on: ubuntu-latest
     env:
       # grype has no reader of advisories for Dart alone, and what has none is also matched by its name
