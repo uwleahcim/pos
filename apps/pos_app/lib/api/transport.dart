@@ -168,7 +168,7 @@ abstract class PosTransport {
     this.random,
     http.Client Function(String ca)? encrypted,
     this.learnAuthority = false,
-  }) : _plain = client ?? plainClient(),
+  }) : _plain = client ?? http.Client(),
        _trusting = encrypted ?? trustingClient,
        _clock = clock ?? DateTime.now;
 

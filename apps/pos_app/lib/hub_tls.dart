@@ -74,10 +74,6 @@ http.Client trustingClient(String caPem) {
   return IOClient(client);
 }
 
-/// The client a call in plain http goes out through: the system's, letting go of an idle connection as the
-/// trusting one does ([idleFor]).
-http.Client plainClient() => IOClient(HttpClient()..idleTimeout = idleFor);
-
 /// [request] once more, to [url]: the same method, headers and body. Only a plain [http.Request] is copied:
 /// that is the kind every call of the app's is.
 http.Request copiedTo(http.BaseRequest request, Uri url) {
