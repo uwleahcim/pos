@@ -34,9 +34,10 @@ log = logging.getLogger(__name__)
 RECHECK = 24 * 3600.0
 """How often the certificate is looked at again."""
 KEEP_ALIVE = 75
-"""How many seconds a connection nobody calls on is kept open: longer than any screen keeps one (the app's
-client lets go of an idle one after 15 seconds, and after 3 once it knows of this), so it is always the
-screen that closes. When the hub closed first (uvicorn's own 5 seconds), a screen on https did not learn of
+"""How many seconds a connection nobody calls on is kept open, said to the screens with every answer
+(`Keep-Alive: timeout=75`): longer than any screen keeps one (the app lets go of an idle one 15 seconds
+before the hub would; an app that does not read the header after 15 seconds, the system's own), so it is
+always the screen that closes. When the hub closed first (uvicorn's own 5 seconds), a screen on https did not learn of
 it: its next call went out on the connection the hub had let go of and was never answered, and the screen
 said "no backend answers" after its two seconds, at every call that came more than five seconds after the
 one before it."""
@@ -95,6 +96,9 @@ def _config(app: Any, host: str, port: int, **more: Any) -> uvicorn.Config:
         port=port,
         limit_concurrency=800,
         timeout_keep_alive=KEEP_ALIVE,
+        # said with every answer, so a screen keeps its connections almost as long and its next call goes out
+        # on one that is open already (`keptFor` in the app's hub_tls.dart)
+        headers=[("Keep-Alive", f"timeout={KEEP_ALIVE}")],
         timeout_graceful_shutdown=3,
         log_level="info",
         proxy_headers=False,

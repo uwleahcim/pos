@@ -56,13 +56,43 @@ Uri? overTls(Uri url, int port) {
   return url.replace(scheme: 'https', port: port);
 }
 
-/// How long a connection to the hub that no call is on is kept before this screen lets go of it: less than
-/// any hub keeps one (5 seconds before the hub kept them for longer than a screen does; `KEEP_ALIVE` in
-/// `pos.serve`), so it is always the screen that closes. A hub that closed an idle https connection first
-/// did not reach the screen with it: the next call went out on the connection the hub had let go of, was
-/// never answered, and ran out of time ("no backend answers"), at every call that came more than five
-/// seconds after the one before.
+/// How long a connection to the hub that no call is on is kept before this screen lets go of it, at a hub
+/// that does not say how long it keeps one itself: less than any such hub does (5 seconds), so it is always
+/// the screen that closes. A hub that closed an idle https connection first did not reach the screen with
+/// it: the next call went out on the connection the hub had let go of, was never answered, and ran out of
+/// time ("no backend answers"), at every call that came more than five seconds after the one before.
 const idleFor = Duration(seconds: 3);
+
+/// How much sooner than the hub this screen lets go of an idle connection, where the hub says how long it
+/// keeps one ([keptFor]).
+const idleAhead = Duration(seconds: 15);
+
+/// How long this screen keeps a connection no call is on, by what the hub's answer said of it (its
+/// `Keep-Alive` header, `timeout=75`): [idleAhead] less than the hub does, so the screen still closes first
+/// and the next tap, a minute after the last, goes out on a connection that is open already instead of
+/// making one. [idleFor] from a hub that says nothing, or names less than twice [idleAhead].
+Duration keptFor(String? keepAlive) {
+  final said = RegExp(r'(?:^|[,;\s])timeout\s*=\s*(\d{1,5})(?:$|[,;\s])').firstMatch(keepAlive?.toLowerCase() ?? '');
+  final hub = Duration(seconds: said == null ? 0 : int.parse(said.group(1)!));
+  return hub >= idleAhead * 2 ? hub - idleAhead : idleFor;
+}
+
+/// The client of [trustingClient]: it goes by what each answer says of how long the hub keeps a connection
+/// ([keptFor]). The answer's head is read before its body is through, so the connection the answer came on
+/// is kept by the new word already.
+class _Trusting extends IOClient {
+  _Trusting(this._client) : super(_client);
+
+  final HttpClient _client;
+
+  @override
+  Future<IOStreamedResponse> send(http.BaseRequest request) async {
+    final response = await super.send(request);
+    final keep = keptFor(response.headers['keep-alive']);
+    if (_client.idleTimeout != keep) _client.idleTimeout = keep;
+    return response;
+  }
+}
 
 /// A client that trusts the location's authority [caPem] and nothing else.
 http.Client trustingClient(String caPem) {
@@ -71,7 +101,7 @@ http.Client trustingClient(String caPem) {
     ..idleTimeout = idleFor
     // a certificate the authority did not sign is turned away, never asked about
     ..badCertificateCallback = ((_, _, _) => false);
-  return IOClient(client);
+  return _Trusting(client);
 }
 
 /// [request] once more, to [url]: the same method, headers and body. Only a plain [http.Request] is copied:

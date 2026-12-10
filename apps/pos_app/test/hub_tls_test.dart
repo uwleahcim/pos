@@ -225,38 +225,58 @@ void main() {
       client.close();
     });
 
-    test(
-      'a connection no call is on is let go of before a hub would close it, and the next call opens another',
-      () async {
-        // The hub closed an idle connection after five seconds and the screen did not learn of it: the call
-        // after that was never answered. The screen now closes first.
-        expect(idleFor, lessThan(const Duration(seconds: 5)));
-        final ports = <int>[];
-        final counting = await HttpServer.bindSecure(
-          InternetAddress.loopbackIPv4,
-          0,
-          SecurityContext()
-            ..useCertificateChainBytes(utf8.encode(fixture('hub.pem')))
-            ..usePrivateKeyBytes(utf8.encode(fixture('hub.key'))),
-        );
-        counting.listen((request) {
-          ports.add(request.connectionInfo!.remotePort);
-          request.response
-            ..write('hub')
-            ..close();
-        });
-        final client = trustingClient(ca);
-        final url = Uri.parse('https://127.0.0.1:${counting.port}/health');
-        await client.get(url);
-        await client.get(url);
-        expect(ports[1], ports[0]); // one after the other: the same connection
-        await Future<void>.delayed(idleFor + const Duration(milliseconds: 500));
-        expect((await client.get(url)).body, 'hub');
-        expect(ports[2], isNot(ports[0])); // let go of meanwhile: a new one
-        client.close();
-        await counting.close(force: true);
-      },
-    );
+    /// The connection (by the port it came from) of each of three calls: two one after the other, and one
+    /// a little over [idleFor] later, to a hub that says [keepAlive] of itself, or nothing.
+    Future<List<int>> portsOfThreeCalls({String? keepAlive}) async {
+      final ports = <int>[];
+      final counting = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        SecurityContext()
+          ..useCertificateChainBytes(utf8.encode(fixture('hub.pem')))
+          ..usePrivateKeyBytes(utf8.encode(fixture('hub.key'))),
+      );
+      counting.listen((request) {
+        ports.add(request.connectionInfo!.remotePort);
+        if (keepAlive != null) request.response.headers.set('keep-alive', keepAlive);
+        request.response
+          ..write('hub')
+          ..close();
+      });
+      final client = trustingClient(ca);
+      final url = Uri.parse('https://127.0.0.1:${counting.port}/health');
+      await client.get(url);
+      await client.get(url);
+      await Future<void>.delayed(idleFor + const Duration(milliseconds: 500));
+      expect((await client.get(url)).body, 'hub');
+      client.close();
+      await counting.close(force: true);
+      return ports;
+    }
+
+    test('a hub that does not say how long it keeps a connection: let go of before it would close it', () async {
+      // The hub closed an idle connection after five seconds and the screen did not learn of it: the call
+      // after that was never answered. The screen closes first, and the next call opens another.
+      expect(idleFor, lessThan(const Duration(seconds: 5)));
+      final ports = await portsOfThreeCalls();
+      expect(ports[1], ports[0]); // one after the other: the same connection
+      expect(ports[2], isNot(ports[0])); // let go of meanwhile: a new one
+    });
+
+    test('a hub that says it keeps one for 75 seconds: the next call goes out on the one that is open', () async {
+      final ports = await portsOfThreeCalls(keepAlive: 'timeout=75');
+      expect(ports, [ports[0], ports[0], ports[0]]); // nothing to make before the call: no wait for it
+    });
+
+    test('how long a connection is kept: less than the hub keeps it, by what the hub says', () {
+      expect(keptFor('timeout=75'), const Duration(seconds: 60));
+      expect(keptFor('timeout=75, max=100'), const Duration(seconds: 60));
+      expect(keptFor('max=5, Timeout = 40'), const Duration(seconds: 25));
+      // a hub that says nothing, or too little to stay ahead of, or nothing that can be read
+      for (final said in [null, '', 'timeout=5', 'timeout=29', 'xtimeout=75', 'timeout=abc', 'max=100']) {
+        expect(keptFor(said), idleFor, reason: '$said');
+      }
+    });
 
     test('another location\'s authority does not', () async {
       final client = trustingClient(fixture('other_ca.pem'));

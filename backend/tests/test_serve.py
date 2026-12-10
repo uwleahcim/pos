@@ -185,7 +185,10 @@ def test_a_connection_nobody_calls_on_is_kept_longer_than_a_screen_keeps_one(tmp
         with socket.create_connection(("127.0.0.1", secure), timeout=5) as raw:
             with trusted.wrap_socket(raw, server_hostname="127.0.0.1") as one:  # one connection, held by hand
                 one.sendall(ask)
-                assert _answer(one).startswith(b"HTTP/1.1 200")
+                first = _answer(one)
+                assert first.startswith(b"HTTP/1.1 200")
+                # said to the screen, which keeps its connections by it (the app's `keptFor`)
+                assert f"\r\nkeep-alive: timeout={KEEP_ALIVE}\r\n".encode() in first.lower()
                 time.sleep(6.5)  # past the five seconds after which the hub used to close it
                 one.sendall(ask)
                 assert _answer(one).startswith(b"HTTP/1.1 200")
