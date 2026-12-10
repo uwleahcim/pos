@@ -485,10 +485,25 @@ and then on an iPad that is enrolled:
 2. Close the app and open it again. The line is the same and the hub still takes the screen's calls: the key
    was read from the keychain.
 3. Where the iPad is a phone, the phone registers as before.
-4. Xcode's console has no line starting `POS: the support folder is not marked`.
-5. Xcode, Window, Devices and Simulators, the app, **Download Container**: in the package,
-   `AppData/Library/Preferences/org.chinasky.posApp.plist` has no `flutter.screen_key` and no
-   `flutter.phone_secret` (`plutil -p` prints the file).
+4. The Console app on the Mac, with the iPad chosen in its sidebar, `POS:` in the search field and the
+   stream started before the app is opened on the iPad, has no line starting
+   `POS: the support folder is not marked`.
+5. The settings file, copied off the iPad, has no secret in it. `devicectl` comes with Xcode, and Xcode 27
+   has no Devices and Simulators window to download the app's container from. With the iPad on a cable and
+   unlocked:
+
+   ```
+   xcrun devicectl list devices
+   xcrun devicectl device copy from --device <the iPad's identifier> --user mobile \
+     --domain-type appDataContainer --domain-identifier org.chinasky.posApp \
+     --source Library/Preferences/org.chinasky.posApp.plist --destination ~/Desktop/pos-settings.plist
+   plutil -p ~/Desktop/pos-settings.plist | grep -E "screen_key|phone_secret"
+   ```
+
+   Nothing printed is a pass. So is `"flutter.phone_secret" => ""` alone: a phone with no secret typed keeps
+   the empty value in the settings, and there is nothing in it to move. A `flutter.screen_key` line, or a
+   `flutter.phone_secret` with something in it, is a secret still in the file a backup carries. Delete the
+   copy afterwards.
 
 (`lib/device_keys.dart`, `lib/settings.dart`, `ios/Runner/AppDelegate.swift`; `test/device_keys_test.dart`,
 `test/platform_settings_test.dart`.)
