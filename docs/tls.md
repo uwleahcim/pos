@@ -80,6 +80,11 @@ said "no backend answers" after its two seconds. Every call that came more than 
 before it failed that way, from the day the screens went over to https until 2026-12-10. Either side's change
 is enough by itself: an updated hub cures screens that are not updated yet.
 
+**A few connections are kept warm.** Every 45 seconds the app sends four small calls at once (`GET /health`;
+`keepWarm` in `lib/api/transport.dart`), so four connections to the hub stay open however long nobody taps,
+and opening a table after a long pause waits for no connection to be made. The calls are a help and no more:
+a hub that does not answer one is not said to be away for it.
+
 ## From the hub's terminal
 
 ```

@@ -213,6 +213,7 @@ PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown
 PosApi.kitchenScreen: Future<KitchenBoard?> kitchenScreen(List<String> stations, {bool pass = false})
 PosApi.kitchenTimes: Future<KitchenTimes> kitchenTimes(String token, {String? from, String? to})
 PosApi.lastOrder: Future<Order?> lastOrder({required String phone})
+PosApi.keepWarm: void keepWarm()
 PosApi.learnAuthority: final bool learnAuthority
 PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
 PosApi.live: LiveFeed get live
@@ -420,6 +421,7 @@ PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
 PosTransport.health: Future<Map<String, dynamic>> health()
+PosTransport.keepWarm: void keepWarm()
 PosTransport.learnAuthority: final bool learnAuthority
 PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
 PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
