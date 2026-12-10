@@ -1,7 +1,9 @@
-# What the weekly scan of the hub's image passes over (.github/workflows/audit.yml, the job `image`).
+# What the weekly scans of the hub's image and of the app's packages pass over (.github/workflows/audit.yml,
+# the jobs `image` and `app`).
 #
-# A finding goes here only when no pin can be moved for it yet: the fix is in a version the image cannot be
-# built from today. Each one with its reason and the day it was written, so that it is looked at again:
+# A finding goes here only when no pin can be moved for it yet: the fix is in a version the image, or the
+# app, cannot be built from today. Each one with its reason and the day it was written, so that it is looked
+# at again:
 #
 #   ignore:
 #     - vulnerability: CVE-2026-00000

@@ -1,8 +1,8 @@
 name: audit
 
-# Two questions about what the hub's image is made of, asked of the advisory databases: is any of it known
-# to be unsafe at the version a hub would run? Whenever one of the files below changes, every Monday morning,
-# and on demand (Actions, audit, Run workflow).
+# Three questions about what the hub's image and the app are made of, asked of the advisory databases: is
+# any of it known to be unsafe at the version a restaurant would run? Whenever one of the files below
+# changes, every Monday morning, and on demand (Actions, audit, Run workflow).
 #
 # packages: the Python packages the image is built from (backend/requirements.lock) and the ones the tests
 # run with (backend/requirements-dev.lock), asked of the Python advisory database.
@@ -12,6 +12,8 @@ name: audit
 # tunnel program and the Python packages again. What a hub is built from moves only when a pin does, and
 # this is what says that it is time.
 #
+# app: the packages from pub.dev the app is built from, each at the version apps/pos_app/pubspec.lock names.
+#
 # A workflow of its own and no job of ci: an advisory published this morning about a package nobody touched
 # would turn every pull request red, whatever it changes. What to do when this one is red:
 # docs/hub-operations.md, "Moving the pins".
@@ -20,6 +22,7 @@ on:
   push:
     branches: [main]
     paths:
+      - apps/pos_app/pubspec.lock
       - backend/requirements.lock
       - backend/requirements-dev.lock
       - backend/Dockerfile
@@ -27,6 +30,7 @@ on:
       - .github/workflows/audit.yml
   pull_request:
     paths:
+      - apps/pos_app/pubspec.lock
       - backend/requirements.lock
       - backend/requirements-dev.lock
       - backend/Dockerfile
@@ -38,6 +42,14 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The scanner of the image and of the app is Anchore's grype, held at one version as the actions are, and
+  # checked against the checksum its release gives for this file before it runs (docs/hub-operations.md,
+  # "Moving the pins").
+  GRYPE_VERSION: "0.121.0"
+  GRYPE_SHA256: 64e07133d3486115de647a66581461dccf5c732748a0a3119077395565f15519
+  GRYPE_CHECK_FOR_APP_UPDATE: "false"
 
 jobs:
   packages:
@@ -62,12 +74,6 @@ jobs:
 
   image:
     runs-on: ubuntu-latest
-    env:
-      # The scanner is Anchore's grype, held at one version as the actions are, and checked against the
-      # checksum its release gives for this file before it runs (docs/hub-operations.md, "Moving the pins").
-      GRYPE_VERSION: "0.121.0"
-      GRYPE_SHA256: 64e07133d3486115de647a66581461dccf5c732748a0a3119077395565f15519
-      GRYPE_CHECK_FOR_APP_UPDATE: "false"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -86,3 +92,48 @@ jobs:
       - name: What the image is made of, asked for known flaws that have a fix
         run: |
           "$RUNNER_TEMP/grype" docker:pos-backend:audit --config .github/grype.yaml --only-fixed --fail-on high
+
+  app:
+    runs-on: ubuntu-latest
+    env:
+      # grype has no reader of advisories for Dart alone, and what has none is also matched by its name
+      # against every product in the CVE list. A package called `path` or `http` would get another product's
+      # flaws. Off: only what an advisory names as a package of pub.dev counts.
+      GRYPE_MATCH_STOCK_USING_CPES: "false"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: The scanner, checked before it runs
+        run: |
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/grype.tar.gz" \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "${GRYPE_SHA256}  $RUNNER_TEMP/grype.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/grype.tar.gz" -C "$RUNNER_TEMP" grype
+      # A scanner that read no pubspec.lock any more, or knew no advisory for pub.dev, would call the app's
+      # lock clean for ever. So it is first shown a lock with one package at a version every advisory database
+      # knows a flaw of (dio 4.0.0, GHSA-9324-jv53-9cc8, mended in 5.0.0), and has to find a flaw in it. The
+      # lock is written here and kept in no folder of the repository: nothing is built from it.
+      - name: The scanner, shown a package with a known flaw
+        run: |
+          mkdir "$RUNNER_TEMP/known"
+          cat > "$RUNNER_TEMP/known/pubspec.lock" <<'LOCK'
+          packages:
+            dio:
+              dependency: "direct main"
+              description:
+                name: dio
+                url: "https://pub.dev"
+              source: hosted
+              version: "4.0.0"
+          sdks:
+            dart: ">=2.12.0 <3.0.0"
+          LOCK
+          "$RUNNER_TEMP/grype" "file:$RUNNER_TEMP/known/pubspec.lock" -o json > "$RUNNER_TEMP/known.json"
+          jq -e '[.matches[] | select(.artifact.name == "dio")] | length > 0' "$RUNNER_TEMP/known.json" > /dev/null \
+            || { echo "The scanner found no flaw in dio 4.0.0: it cannot be trusted with the app's lock."; exit 1; }
+      # As for the image: red for a high or a critical flaw that has a fix. What is passed over, and why:
+      # .github/grype.yaml.
+      - name: What the app is built from, asked for known flaws that have a fix
+        run: |
+          "$RUNNER_TEMP/grype" file:apps/pos_app/pubspec.lock --config .github/grype.yaml --only-fixed --fail-on high

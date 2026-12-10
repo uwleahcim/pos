@@ -102,8 +102,8 @@ def test_the_image_is_scanned_as_a_hub_would_build_it_today():
     what the image is built from, or to what the scan passes over, asks again."""
     told = yaml.safe_load((REPO / ".github" / "workflows" / "audit.yml").read_text())
     job = told["jobs"]["image"]
-    assert re.fullmatch(r"\d+\.\d+\.\d+", job["env"]["GRYPE_VERSION"])
-    assert re.fullmatch(r"[0-9a-f]{64}", job["env"]["GRYPE_SHA256"])
+    assert re.fullmatch(r"\d+\.\d+\.\d+", told["env"]["GRYPE_VERSION"])
+    assert re.fullmatch(r"[0-9a-f]{64}", told["env"]["GRYPE_SHA256"])
     built, fetched, scanned = (step["run"] for step in job["steps"] if "run" in step)
     assert re.search(r"docker build --no-cache -t (\S+) backend\b", built)
     image = re.search(r"-t (\S+)", built).group(1)
@@ -117,6 +117,32 @@ def test_the_image_is_scanned_as_a_hub_would_build_it_today():
     for event in ("push", "pull_request"):
         assert {"backend/Dockerfile", passed_over, ".github/workflows/audit.yml"} <= set(on[event]["paths"])
     assert on["schedule"], "and every week, whatever changed"
+
+
+def test_the_app_s_packages_are_asked_about_by_a_scanner_that_is_tried_first():
+    """The `app` job of the audit (the audit of 2026-12-10, third pass, 3): the packages the app is built
+    from were asked of no advisory database. The scanner is the image's, one version by its checksum for
+    both jobs. It is first shown a lock with a package that has a known flaw and must find one, so that a
+    scanner which reads no `pubspec.lock` any more does not call the app's lock clean for ever. Then the
+    app's own lock, red for a high or critical flaw that has a fix. A change to the lock asks again."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "audit.yml").read_text())
+    for name in ("image", "app"):
+        assert not {"GRYPE_VERSION", "GRYPE_SHA256"} & set(told["jobs"][name].get("env", {})), "one pin for both"
+    job = told["jobs"]["app"]
+    assert job["env"] == {"GRYPE_MATCH_STOCK_USING_CPES": "false"}, "a package is not matched by its name alone"
+    fetched, tried, scanned = (step["run"] for step in job["steps"] if "run" in step)
+    assert fetched == next(step["run"] for step in told["jobs"]["image"]["steps"] if "sha256sum" in step.get("run", ""))
+    known = yaml.safe_load(re.search(r"<<'LOCK'\n(.*?)\nLOCK\n", tried, flags=re.S).group(1))
+    assert known["packages"]["dio"]["version"] == "4.0.0" and known["packages"]["dio"]["source"] == "hosted"
+    assert "--fail-on" not in tried and "jq -e " in tried and "exit 1" in tried, "red when nothing is found"
+    lock = re.search(r"grype\" file:(\S+) ", scanned).group(1)
+    assert lock == "apps/pos_app/pubspec.lock" and (REPO / lock).is_file()
+    assert "--only-fixed" in scanned and "--fail-on high" in scanned
+    passed_over = re.search(r"--config (\S+)", scanned).group(1)
+    assert (REPO / passed_over).is_file()
+    on = told[True]
+    for event in ("push", "pull_request"):
+        assert {lock, passed_over, ".github/workflows/audit.yml"} <= set(on[event]["paths"])
 
 
 def test_the_scan_passes_over_nothing_without_a_reason():

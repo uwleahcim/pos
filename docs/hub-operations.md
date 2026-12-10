@@ -486,10 +486,11 @@ day to move: a later one makes every hub build the layer again at its next `hubc
 | Cloudflare's tunnel program | `backend/Dockerfile`, `CLOUDFLARED_IMAGE` | Cloudflare keeps a version working for a year: at least that often. `POS_TUNNEL_IMAGE=cloudflare/cloudflared:<version>` in `/opt/pos/.env` moves one hub ahead of the pin |
 | The face models | `backend/Dockerfile`, by their SHA-256 | They do not change |
 | GitHub's actions | `.github/workflows/*.yml`, each by its commit with its release beside it | The commit GitHub shows for the newer release's tag, and the comment with it |
-| The scanner of the image | `.github/workflows/audit.yml`, `GRYPE_VERSION` and `GRYPE_SHA256` | The newer release's number, and the line for `grype_<version>_linux_amd64.tar.gz` in the `checksums.txt` of that release ([github.com/anchore/grype/releases](https://github.com/anchore/grype/releases)) |
+| The scanner of the image and of the app's packages | `.github/workflows/audit.yml`, `GRYPE_VERSION` and `GRYPE_SHA256` | The newer release's number, and the line for `grype_<version>_linux_amd64.tar.gz` in the `checksums.txt` of that release ([github.com/anchore/grype/releases](https://github.com/anchore/grype/releases)) |
+| The app's packages (no part of a hub: the screens run them) | `apps/pos_app/pubspec.lock`, which `flutter pub get` writes from `apps/pos_app/pubspec.yaml` | `flutter pub upgrade <package>` in `apps/pos_app` for one package, `flutter pub upgrade` for all of them, each as far as `pubspec.yaml` allows |
 
-**When the `audit` workflow is red.** It asks two things every Monday, and whenever a lock, the Dockerfile
-or the workflow changes. Its two jobs are red for different reasons.
+**When the `audit` workflow is red.** It asks three things every Monday, and whenever a lock, the Dockerfile
+or the workflow changes. Its three jobs are red for different reasons.
 
 - **`packages`** asks the Python advisory database about both locks. Red: a package the hub runs on has a
   known flaw at the version locked. Its log names the package and the version that mends it.
@@ -523,6 +524,22 @@ or the workflow changes. Its two jobs are red for different reasons.
   behind: eleven flaws rated high, each with a fix. Docker Hub's newest build of Python 3.12 was of
   28 November and had the same packages, so there was no pin to move. That is why the image now brings
   Debian's own packages up to date when it builds that layer, and why the date is there.
+- **`app`** asks about the packages from pub.dev the app is built from, each at the version
+  `apps/pos_app/pubspec.lock` names: the same scanner, reading the lock. Until 10 December 2026 nothing asked
+  about them. Red: one of them has a flaw rated high or critical that has a fix. Its log names the package
+  and the version that mends it. `flutter pub upgrade <package>` in `apps/pos_app`, the app's checks, a pull
+  request, and a new build of the app for the screens once it is merged. Where the mending version is one
+  `pubspec.yaml` does not allow yet, or another package holds it back, the finding goes in
+  `.github/grype.yaml` like one of the image's.
+
+  **The scanner is tried first.** Before the app's lock, the job shows the scanner a lock with one package
+  that has a known flaw (dio 4.0.0), and is red if the scanner finds none. A scanner that reads no
+  `pubspec.lock` any more, or knows no advisory for pub.dev, would otherwise call the app's lock clean for
+  ever. A newer scanner is where that would show: in the pull request that moves its pin.
+
+  **What it does not ask about.** Flutter and Dart themselves (`apps/pos_app/README.md`, "The Flutter the
+  app is built with"), and what the packages bring along for iOS, macOS and Android (CocoaPods, Gradle),
+  which no file of the repository names by version.
 
 The scanner is other people's program, run by CI. It is held at one version and checked against its
 checksum before it runs, it is given no secret, and the job's token reads the repository and does nothing
