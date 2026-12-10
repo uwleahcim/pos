@@ -18,6 +18,7 @@ import '../phone.dart';
 import '../print_relay.dart';
 import '../printers.dart';
 import '../push.dart';
+import '../screen_light.dart';
 import '../setting_search.dart';
 import '../settings.dart';
 import 'expressive.dart';
@@ -40,6 +41,7 @@ part 'settings/security.dart';
 part 'settings/faces.dart';
 part 'settings/calls.dart';
 part 'settings/printing.dart';
+part 'settings/light.dart';
 part 'settings/view.dart';
 
 /// Device name, backend addresses and the phone. Shown on first start, and from the orders screen afterwards.
@@ -69,6 +71,7 @@ class SettingsScreen extends StatefulWidget {
     this.finder,
     this.ownName = '',
     this.namesAt,
+    this.light,
   });
 
   final Settings settings;
@@ -108,6 +111,10 @@ class SettingsScreen extends StatefulWidget {
   /// Asks a found hub which screens it hears from; the hub itself when not given.
   final Future<List<String>?> Function(String base)? namesAt;
 
+  /// The device's screen: kept on, and its brightness left to follow the room (docs/screen-light.md); the
+  /// app's own when not given.
+  final ScreenLight? light;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -127,6 +134,7 @@ class _SettingsScreenState extends _SettingsCore
         _SettingsFaces,
         _SettingsCalls,
         _SettingsPrinting,
+        _SettingsLight,
         _SettingsView {
   @override
   void initState() {
@@ -146,11 +154,13 @@ class _SettingsScreenState extends _SettingsCore
     unawaited(_askStanding());
     unawaited(_askBillSettings());
     unawaited(_checkReadiness());
+    _watchRoom();
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_searchKey);
+    _stopWatchingRoom();
     widget.camera?.removeListener(_changed);
     _hubs?.removeListener(_hubsHeard);
     _hubs?.stop();

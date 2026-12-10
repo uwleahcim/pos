@@ -9,12 +9,14 @@ import UserNotifications
 /// The app runs its Flutter engine from launch, with no screen attached, so a VoIP push can wake it into the
 /// background and the phone can register with the PBX before anything shows; the scene (SceneDelegate) puts a
 /// view on the same engine when the app is brought up. The device's part in calls lives in `CallScreen`, and
-/// what it keeps of the terminal's secrets and leaves out of its backups in `DeviceKeys`.
+/// what it keeps of the terminal's secrets and leaves out of its backups in `DeviceKeys`, the screen kept on in
+/// `ScreenLight`.
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private(set) var engine: FlutterEngine!
   private(set) var calls: CallScreen!
   private(set) var deviceKeys: DeviceKeys!
+  private(set) var screen: ScreenLight!
 
   override func application(
     _ application: UIApplication,
@@ -30,6 +32,7 @@ import UserNotifications
     let ok = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     calls = CallScreen(messenger: engine.binaryMessenger)
     calls.start()
+    screen = ScreenLight(messenger: engine.binaryMessenger)
     return ok
   }
 
@@ -208,7 +211,7 @@ class CallScreen: NSObject, PKPushRegistryDelegate, CXProviderDelegate, UNUserNo
       result(nil)
     case "keepAwake":
       // nothing keeps a locked iPhone's app alive; a screen the app is on can stay lit for calls
-      UIApplication.shared.isIdleTimerDisabled = args["on"] as? Bool ?? false
+      IdleTimer.forCalls = args["on"] as? Bool ?? false
       result(nil)
     case "incoming":
       report(id: id, number: args["number"] as? String ?? "", name: args["name"] as? String ?? "") { shown in
@@ -455,5 +458,47 @@ class CallScreen: NSObject, PKPushRegistryDelegate, CXProviderDelegate, UNUserNo
     guard digits.count == 10 else { return number }
     let d = Array(digits)
     return "(\(String(d[0...2]))) \(String(d[3...5]))-\(String(d[6...9]))"
+  }
+}
+
+/// The two reasons the screen is kept lit while the app is in front: the phone's (`CallScreen`, while it is on
+/// or a desk phone is linked) and this device's setting (`ScreenLight`). Either one keeps it; neither lets go
+/// of the other's.
+enum IdleTimer {
+  static var forCalls = false {
+    didSet { apply() }
+  }
+  static var forScreen = false {
+    didSet { apply() }
+  }
+  static func apply() {
+    UIApplication.shared.isIdleTimerDisabled = forCalls || forScreen
+  }
+}
+
+/// The screen as the app holds it (lib/screen_light.dart, docs/screen-light.md). Kept on: the idle timer
+/// off, which holds off both the dim and the lock while the app is in front. Following the room is the
+/// system's own Auto-Brightness (Settings › Accessibility › Display & Text Size), which no app may switch or
+/// read; the app never sets `UIScreen.brightness`, which would override it until the device locks.
+class ScreenLight {
+  private let channel: FlutterMethodChannel
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "org.chinasky.pos/screen", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      let args = call.arguments as? [String: Any] ?? [:]
+      switch call.method {
+      case "keepOn":
+        IdleTimer.forScreen = args["on"] as? Bool ?? false
+        result(nil)
+      case "room", "adjustToRoom":
+        // Auto-Brightness is the system's alone: the app can neither read nor switch it
+        result(["way": "ios"])
+      case "allow", "openDisplaySettings":
+        result(nil)  // no page of the system's Settings may be opened by an app
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

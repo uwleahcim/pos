@@ -3,7 +3,7 @@ part of '../settings_screen.dart';
 /// What the Settings screen draws: its sections from top to bottom, each row with its key (the search finds a
 /// row by it), in the two-pane layout of categories on a wide screen, under the bar with the title or the
 /// search box, over the Save bar. A row is drawn by the part that keeps what it shows (`role.dart`,
-/// `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`); here is which rows there are, and in which
+/// `security.dart`, `faces.dart`, `calls.dart`, `printing.dart`, `light.dart`); here is which rows there are, and in which
 /// order.
 mixin _SettingsView
     on
@@ -14,7 +14,8 @@ mixin _SettingsView
         _SettingsSecurity,
         _SettingsFaces,
         _SettingsCalls,
-        _SettingsPrinting {
+        _SettingsPrinting,
+        _SettingsLight {
   /// The sections, as the rail of a wide screen lists them.
   List<SettingsCategory> get _categories => <SettingsCategory>[
     SettingsCategory(id: 'network', label: 'Terminal & network', icon: Icons.devices_outlined, anchor: _networkAnchor),
@@ -25,6 +26,12 @@ mixin _SettingsView
       label: 'Security & sign-in',
       icon: Icons.lock_clock_outlined,
       anchor: _securityAnchor,
+    ),
+    SettingsCategory(
+      id: 'screen',
+      label: 'Screen & brightness',
+      icon: Icons.brightness_6_outlined,
+      anchor: _screenAnchor,
     ),
     SettingsCategory(id: 'phone', label: 'Phone & calls', icon: Icons.phone_in_talk_outlined, anchor: _phoneAnchor),
     if (!widget.firstRun)
@@ -159,6 +166,19 @@ mixin _SettingsView
                   if (widget.api != null) _faceRow(),
                 ],
               ),
+            ],
+          ),
+          SettingsCategorySection(
+            id: 'screen',
+            selectedId: _selectedCategory,
+            children: [
+              SettingsSectionHeader(
+                key: _screenAnchor,
+                title: 'Screen & brightness',
+                icon: Icons.brightness_6_outlined,
+                first: _selectedCategory != null,
+              ),
+              ExpressiveCardGroup(children: [_keepOnRow(), _roomLightRow()]),
             ],
           ),
           SettingsCategorySection(

@@ -26,6 +26,7 @@ import 'print_relay.dart';
 import 'push.dart';
 import 'queue_store.dart';
 import 'ringer.dart';
+import 'screen_light.dart';
 import 'screens/lock_layer.dart';
 import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
@@ -101,6 +102,9 @@ Future<void> main() async {
   final tags = WedgeTagReader(onTag: faces.tag)..install();
   // A screen nobody touches for the minutes this device was given locks itself (docs/idle-lock.md).
   final idleLock = IdleLock(settings, session)..start();
+  // The screen kept on, and its brightness left to follow the room, as this device's Settings say
+  // (docs/screen-light.md).
+  final awake = ScreenAwake(settings, NativeScreenLight.shared)..start();
   // The device's own part in calls (docs/push-relay.md): the system's call screen on iOS, the service that
   // keeps the app alive with the screen off on Android, the sleep hold on a Mac.
   final screen = NativeCallScreen.forPlatform();
@@ -145,6 +149,7 @@ Future<void> main() async {
       phone.resumed();
       deskPhones.wakeUp();
       idleLock.check(); // a device that slept through its minutes comes back locked
+      awake.resumed(); // an iPhone can let go of a screen kept on while the app was away
     },
     // Back from the background (not a Mac window regaining focus): the connection the feed slept on is not
     // trusted, it is opened afresh.

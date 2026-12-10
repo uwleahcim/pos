@@ -9,8 +9,10 @@ import io.flutter.embedding.engine.FlutterEngine
 
 /// Shows over the lock screen and lights it up when brought up for a call (the full-screen notification,
 /// or Answer on it), and hands what was tapped on a notification to the app's phone over the call channel.
+/// The screen kept on and its brightness left to the room are the screen channel's (ScreenChannel).
 class MainActivity : FlutterActivity() {
     private var calls: CallChannel? = null
+    private var screen: ScreenChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,6 +30,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         calls = CallChannel(this, flutterEngine.dartExecutor.binaryMessenger).also { it.takeIntent(intent) }
+        screen = ScreenChannel(this, flutterEngine.dartExecutor.binaryMessenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -39,6 +42,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         calls?.close()
         calls = null
+        screen?.close()
+        screen = null
         super.onDestroy()
     }
 }

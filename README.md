@@ -64,6 +64,7 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [The home screen](docs/home-screen.md), [A terminal that finds its hub](docs/finding-hubs.md),
   [Which backend a screen talks to](docs/which-backend.md),
   [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md),
+  [Keeping the screen on, and brightness that follows the room](docs/screen-light.md),
   [One tap, one check](docs/one-tap-one-check.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),
   [Nothing shifts by itself](docs/nothing-shifts.md), [How much fits](docs/how-much-fits.md)

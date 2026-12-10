@@ -140,6 +140,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   later says its own time): `docs/time-sent.md`
 - Locking an idle screen (minutes per device, off to start; the sign-in pad comes over what was open and
   nothing is closed): `docs/idle-lock.md`
+- Keeping the screen on, and brightness that follows the room (a switch per device keeps the screen from
+  dimming or turning off by itself; the brightness is left to the device's own automatic brightness, which
+  the app switches on for Android and which an iPhone, iPad or Mac switch in their own settings):
+  `docs/screen-light.md`
 - Auto-confirm PINs (a PIN is taken on its fourth digit wherever one is asked for, as an iPhone takes a
   passcode: the sign-in pad, the time clock, a manager's approval, the back office; a switch under
   Location, on to start; off, a PIN waits for OK; a wrong PIN empties what was typed for the next try):
