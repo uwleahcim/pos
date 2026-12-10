@@ -4,7 +4,7 @@ import IOKit.pwr_mgt
 
 class MainFlutterWindow: NSWindow {
   private var calls: CallScreen?
-  private var screen: ScreenLight?
+  private var screenLight: ScreenLight?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -14,7 +14,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     calls = CallScreen(messenger: flutterViewController.engine.binaryMessenger, window: self)
-    screen = ScreenLight(messenger: flutterViewController.engine.binaryMessenger)
+    screenLight = ScreenLight(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
