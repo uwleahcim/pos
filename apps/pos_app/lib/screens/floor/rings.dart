@@ -110,7 +110,7 @@ class _Ring {
 
 /// The rings of the tables on the map, with the plan their countdowns are read from.
 class _Rings {
-  const _Rings(this.plan, this.all, this.colors);
+  const _Rings(this.plan, this.all, this.colors, {this.fine = 1, this.still = false});
 
   /// A ring for each table of [layout] that has a check waiting on a stage the location times.
   factory _Rings.of(
@@ -119,41 +119,72 @@ class _Rings {
     required PosColors colors,
     bool Function(String tableId)? faded,
     Rect? Function(TableSpot table)? cameFrom,
-  }) => _Rings(plan, [
-    for (final place in layout.places)
-      // Whether a table has a countdown does not depend on the time, only where it stands does.
-      if (plan.countdownAt(place.table.id, 0) != null)
-        _Ring.of(
-          place,
-          _stageStyle(colors, plan.checksAt(place.table.id).firstOrNull?.stage).$2,
-          faded: faded?.call(place.table.id) ?? false,
-          cameFrom: cameFrom?.call(place.table),
-        ),
-  ], colors);
+    double fine = 1,
+    bool still = false,
+  }) => _Rings(
+    plan,
+    [
+      for (final place in layout.places)
+        // Whether a table has a countdown does not depend on the time, only where it stands does.
+        if (plan.countdownAt(place.table.id, 0) != null)
+          _Ring.of(
+            place,
+            _stageStyle(colors, plan.checksAt(place.table.id).firstOrNull?.stage).$2,
+            faded: faded?.call(place.table.id) ?? false,
+            cameFrom: cameFrom?.call(place.table),
+          ),
+    ],
+    colors,
+    fine: fine,
+    still: still,
+  );
 
   final FloorPlan plan;
   final List<_Ring> all;
   final PosColors colors;
 
+  /// How many steps a ring is seen to take over a point of its length: it is repainted at each.
+  final double fine;
+
+  /// The person asked their device for less motion: the rings move once a second and the flash is a switch.
+  final bool still;
+
   bool has(String tableId) => all.any((ring) => ring.tableId == tableId);
 
-  /// A number that is the same for as long as the rings would be painted the same: each ring's level, how
-  /// much of it is left to the nearest point of its length, and for one that is out of time which half of
-  /// the flash it is in. The layer is repainted when this moves, so a floor of calm tables with long
-  /// countdowns repaints every few seconds, and one with a table out of time once a second.
-  int look(int nowMs) {
-    var look = 17;
+  /// How the rings stand at [nowMs]. `look` is a number that is the same for as long as they would be
+  /// painted the same: each ring's level, how much of it is left to the nearest step of its length, and for
+  /// one that is out of time how bright its flash is. The layer is repainted when that moves and not
+  /// otherwise. `levels` moves when a ring changes level, which is when the words on the map (a badge, the
+  /// count of tables to look at) have something new to say. `next` is how many ms it is until the soonest
+  /// ring takes its next step: 0 while one is flashing, null when none moves by itself.
+  ({int look, int levels, int? next}) read(int nowMs) {
+    var look = 17, levels = 17;
+    int? next;
     for (final ring in all) {
       final at = plan.countdownAt(ring.tableId, nowMs);
       if (at == null) continue;
-      final step = at.isUp ? -1 : (at.left * ring.metric.length).round();
-      look = Object.hash(look, at.level, step, at.level == TimerLevel.late && flashOn(nowMs));
+      final late = at.level == TimerLevel.late;
+      final steps = ring.metric.length * fine;
+      look = Object.hash(
+        look,
+        at.level,
+        at.isUp ? -1 : (at.left * steps).round(),
+        late ? (flash(nowMs) * 64).round() : 0,
+      );
+      levels = Object.hash(levels, at.level, at.isUp);
+      final wait = late ? 0 : (at.isUp || steps <= 0 ? null : (at.spanMs / steps).ceil());
+      if (wait != null && (next == null || wait < next)) next = wait;
     }
-    return look;
+    return (look: look, levels: levels, next: still ? null : next);
   }
 
-  /// A ring out of time flashes: bright one second, dim the next.
-  static bool flashOn(int nowMs) => (nowMs ~/ 1000).isEven;
+  /// How bright a ring out of time is at [nowMs], 1 at its brightest and 0 at its dimmest: it swells and
+  /// fades once every two seconds, bright on the even second and dim on the odd one.
+  double flash(int nowMs) =>
+      still ? ((nowMs ~/ 1000).isEven ? 1 : 0) : 0.5 + 0.5 * math.cos(nowMs % 2000 / 1000 * math.pi);
+
+  /// How much of its colour a ring out of time keeps at its dimmest.
+  static const dim = 0.35;
 }
 
 class _RingsPainter extends CustomPainter {
@@ -188,8 +219,8 @@ class _RingsPainter extends CustomPainter {
       final seen = ring.faded ? _Faded.to : 1.0;
       switch (at.level) {
         case TimerLevel.late:
-          // Time is up: the whole ring again, in red, flashing.
-          paint.color = colors.timerLate.withValues(alpha: (_Rings.flashOn(now) ? 1 : 0.35) * seen);
+          // Time is up: the whole ring again, in red, swelling and fading.
+          paint.color = colors.timerLate.withValues(alpha: (_Rings.dim + (1 - _Rings.dim) * rings.flash(now)) * seen);
           canvas.drawPath(ring.whole, paint);
         case TimerLevel.warn || TimerLevel.ok:
           final colour = at.level == TimerLevel.warn ? colors.timerWarn : ring.calm;

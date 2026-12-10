@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show PathMetric;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -43,8 +44,10 @@ part 'floor/mine.dart';
 /// o'clock as the table waits on its stage (seated with no order, dishes not sent, a course held, everything
 /// sent), amber when it is running out, whole again and flashing red once time is up, with a badge that says
 /// what and how long. The hub says what each table waits on and since when, and what each stage is given
-/// (`/settings/table_timers`); the map only runs the clock. The clock costs the map nothing it can avoid: the
-/// rings are one painted layer, repainted only when one of them would look different, and the few words that
+/// (`/settings/table_timers`); the map only runs the clock. The rings move by themselves, a fraction of a
+/// pixel at a time, and one out of time swells and fades (`floor/clock.dart`); a ring never grows back
+/// because a clock was put right by a second or two. The clock costs the map nothing it can avoid: the rings
+/// are one painted layer, repainted only when one of them would look different, and the few words that
 /// follow the clock (minutes, badges, the count of tables that need a look) are rebuilt one by one as theirs
 /// change. The tables are rebuilt when the hub has news, as before.
 ///
@@ -109,7 +112,6 @@ class FloorViewState extends _FloorCore
     with _FloorClock, _FloorReading, _FloorRooms, _FloorAttention, _FloorMap, _FloorBuild {
   Timer? _timer;
   Timer? _second;
-  bool _inFront = true; // no check, screen or dialog is open over the map
   StreamSubscription<LiveChange>? _live;
 
   /// How long the tables take from the whole floor to a room and back.
@@ -160,8 +162,7 @@ class FloorViewState extends _FloorCore
     unawaited(_live?.cancel());
     _reader.cancel();
     widget.outbox?.removeListener(_onOutbox);
-    _clock.dispose();
-    _ringsLook.dispose();
+    _endClock();
     _glide.dispose();
     _zoom.dispose();
     super.dispose();

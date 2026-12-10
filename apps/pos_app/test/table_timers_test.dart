@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io' show HttpDate;
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -185,6 +187,28 @@ void main() {
     api.dispose();
   });
 
+  test('an answer that was slow to come does not put the clock back', () async {
+    // The hub stamps its answer as it starts on it and the answer is nearly three seconds on its way: read
+    // as "the hub is three seconds behind", every ring on the map would grow until the next answer.
+    var slow = Duration.zero;
+    final api = PosApi(
+      Settings(device: 't1', endpoints: ['http://hub:8000']),
+      client: MockClient((request) async {
+        final date = HttpDate.format(DateTime.now());
+        await Future<void>.delayed(slow);
+        return http.Response('{}', 200, headers: {'date': date});
+      }),
+      timeout: const Duration(seconds: 5),
+    );
+    int off() => api.nowMs() - DateTime.now().millisecondsSinceEpoch;
+    await api.health();
+    expect(off(), 0);
+    slow = const Duration(milliseconds: 2800);
+    await api.health();
+    expect(off(), 0);
+    api.dispose();
+  });
+
   testWidgets('a table\'s ring drains, turns amber with a badge, then flashes red; a second redraws no table', (
     tester,
   ) async {
@@ -260,10 +284,10 @@ void main() {
 
     // A second in which nothing would look different repaints nothing.
     final layer = tester.renderObject(find.byKey(const ValueKey('timer-rings')));
-    now += 200;
+    now += 20;
     await tester.binding.delayed(const Duration(seconds: 1));
     expect(layer.debugNeedsPaint, isFalse);
-    now += 30000; // half a minute is a visible step of this ring
+    now += 30000; // half a minute is a good way round this ring
     await tester.binding.delayed(const Duration(seconds: 1));
     expect(layer.debugNeedsPaint, isTrue);
     await tester.pump();
@@ -306,6 +330,126 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('attention:A7')));
     await tester.pumpAndSettle();
     expect(tapped, ['A7']);
+
+    await tester.pumpWidget(const SizedBox()); // stops the timers
+    api.dispose();
+  });
+
+  testWidgets('a ring draws back a little at a time and never grows; one out of time swells and fades', (tester) async {
+    var now = held + 10 * minute;
+    final api = PosApi(
+      Settings(device: 't1', endpoints: ['http://hub:8000']),
+      client: MockClient(Hub().handle),
+    );
+    tester.view
+      ..physicalSize = roomy
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PosTheme.light(),
+        home: Scaffold(
+          body: FloorView(api: api, onTable: (plan, table) {}, now: () => now),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    double length() => ringsPainted(tester).single.$1;
+
+    // Six seconds, looked at ten times a second: the ring is shorter each time by what a tenth of a second
+    // takes off it (and a step of a quarter of a pixel), not by a second's worth when the second comes round.
+    final seen = <double>[length()];
+    for (var i = 0; i < 60; i++) {
+      now += 100;
+      await tester.pump(const Duration(milliseconds: 100));
+      seen.add(length());
+    }
+    final tenth = seen.first / 0.6 * 100 / (25 * minute);
+    final steps = [
+      for (var i = 1; i < seen.length; i++)
+        if (seen[i] != seen[i - 1]) seen[i - 1] - seen[i],
+    ];
+    expect(steps.length, greaterThanOrEqualTo(math.min(60, 6 / 0.25 * tenth * 10).floor() - 2));
+    expect(steps, everyElement(inExclusiveRange(0, 0.25 + 3 * tenth)));
+    expect(seen.first - seen.last, closeTo(60 * tenth, 0.3));
+
+    // The hub's clock is known to a second or so. Put right backwards by a little, the map waits for the
+    // time to catch up: the ring stands and does not grow.
+    final before = length();
+    now -= 2500;
+    await tester.pump(const Duration(seconds: 1));
+    expect(length(), before);
+    now += 1500;
+    await tester.pump(const Duration(seconds: 1));
+    expect(length(), before);
+    now += 3000; // past where it stood: it goes on from there
+    await tester.pump(const Duration(seconds: 1));
+    expect(length(), lessThan(before));
+    // A clock that was a minute out was wrong, and the ring goes with it.
+    final short = length();
+    now -= minute;
+    await tester.pump(const Duration(seconds: 1));
+    expect(length(), greaterThan(short + 1));
+
+    // Out of time, the ring is at its brightest on the even second and at its dimmest on the odd one, and
+    // on the way between the two in between: it is drawn frame by frame, not switched.
+    final late = PosColors.light.timerLate;
+    final second = (held + 26 * minute) ~/ 1000 + 1;
+    now = (second.isEven ? second : second + 1) * 1000;
+    await tester.pump(const Duration(seconds: 1));
+    final shades = <double>[ringsPainted(tester).single.$2.a];
+    for (var i = 0; i < 20; i++) {
+      now += 50;
+      await tester.pump(const Duration(milliseconds: 50));
+      shades.add(ringsPainted(tester).single.$2.a);
+    }
+    expect(shades.first, closeTo(late.a, 0.01));
+    expect(shades.last, closeTo(late.a * 0.35, 0.01));
+    for (var i = 1; i < shades.length; i++) {
+      expect(shades[i - 1] - shades[i], inInclusiveRange(0, 0.06), reason: 'the fade at frame $i');
+    }
+    expect(shades.toSet().length, greaterThan(15)); // (slowest at the two ends, where a frame may show nothing new)
+
+    await tester.pumpWidget(const SizedBox()); // stops the timers
+    api.dispose();
+  });
+
+  testWidgets('with less motion asked of the device, the rings move once a second and the flash is a switch', (
+    tester,
+  ) async {
+    final second = (held + 26 * minute) ~/ 1000 + 1;
+    var now = (second.isEven ? second : second + 1) * 1000;
+    final api = PosApi(
+      Settings(device: 't1', endpoints: ['http://hub:8000']),
+      client: MockClient(Hub().handle),
+    );
+    tester.view
+      ..physicalSize = roomy
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PosTheme.light(),
+        home: MediaQuery(
+          data: const MediaQueryData(size: Size(1280, 800), disableAnimations: true),
+          child: Scaffold(
+            body: FloorView(api: api, onTable: (plan, table) {}, now: () => now),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final late = PosColors.light.timerLate;
+    expect(ringsPainted(tester).single.$2, isSameColorAs(late));
+    now += 500;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ringsPainted(tester).single.$2, isSameColorAs(late));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    now += 500;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ringsPainted(tester).single.$2, isSameColorAs(late.withValues(alpha: 0.35)));
 
     await tester.pumpWidget(const SizedBox()); // stops the timers
     api.dispose();

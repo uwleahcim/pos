@@ -305,16 +305,17 @@ abstract class PosTransport {
   int nowMs() => DateTime.now().millisecondsSinceEpoch + _hubAheadMs;
   int _hubAheadMs = 0;
 
-  void _hearClock(String? date) {
+  /// [askedMs]: when the call left, by this device's own clock. The backend stamped its answer at some moment
+  /// between then and now, so the answer says how far ahead the hub is only to within the second the header
+  /// drops and the time the call took. What is held is kept for as long as an answer could agree with it:
+  /// a slow answer, or the second the header rounds to, moves no countdown.
+  void _hearClock(String? date, int askedMs) {
     final hub = httpDateMs(date);
     if (hub == null) return;
-    // The header drops the fraction of the second: half a second on average.
-    final ahead = hub + 500 - DateTime.now().millisecondsSinceEpoch;
-    if (ahead.abs() < 2000) {
-      _hubAheadMs = 0;
-    } else if ((ahead - _hubAheadMs).abs() > 1500) {
-      _hubAheadMs = ahead; // not moved by the second the header rounds to, so a countdown does not jitter
-    }
+    final least = hub - DateTime.now().millisecondsSinceEpoch, most = hub + 1000 - askedMs;
+    if (_hubAheadMs >= least - 500 && _hubAheadMs <= most + 500) return;
+    final ahead = (least + most) ~/ 2;
+    _hubAheadMs = ahead.abs() < 2000 ? 0 : ahead;
   }
 
   /// The last answer of each read a screen repeats: the name the backend gave it (its `ETag`) and what it
@@ -547,6 +548,7 @@ abstract class PosTransport {
     final standby = <String>{}; // each backend that said it only reads now
     for (final base in _candidates()) {
       final had = _answered[base] ?? 0;
+      final asked = DateTime.now().millisecondsSinceEpoch;
       final http.Response response;
       try {
         response = await send(base).timeout(timeout ?? this.timeout);
@@ -586,7 +588,7 @@ abstract class PosTransport {
       }
       _answered[base] = (_answered[base] ?? 0) + 1;
       _answeredBy(base, failed, standby);
-      _hearClock(response.headers['date']);
+      _hearClock(response.headers['date'], asked);
       _askAhead();
       return response;
     }

@@ -16,8 +16,11 @@ mixin _FloorReading on _FloorCore, _FloorClock {
       final plan = await widget.api.floor();
       // A backend with nothing new hands back the plan it gave last time: nothing to redraw then.
       if (mounted && !identical(plan, _plan)) {
-        _clock.value = _nowMs(); // a table that just changed counts from now, not from the last second
+        // A table that just changed counts from now, not from the last second.
+        _ringsClock.value = _clock.value = _nowMs();
         setState(() => _plan = plan);
+        // Its ring starts to move once it is on the map, not at the next second.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _drawRings());
       }
     } on ApiException {
       // The status bar shows the outage; the map keeps its last picture.
