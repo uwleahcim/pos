@@ -64,6 +64,7 @@ import httpx
 from .messaging import Message
 from .sync.oplog import e164
 from .texts import PICTURE_MAX, Picture, number_of
+from .words import kept
 
 log = logging.getLogger("pos.messaging")
 
@@ -694,8 +695,11 @@ class TwilioMessenger:
 
 
 def _json(answer: httpx.Response) -> dict[str, Any]:
+    """What Twilio answered, with every text in it as the hub can keep it (`pos.words.kept`): a customer's
+    words are a stranger's, and JSON carries a NUL and half of a surrogate pair like anything else. {} for
+    an answer that is no JSON, or none of the shape Twilio's answers have."""
     try:
-        told = answer.json()
+        told = kept(answer.json())
     except ValueError:
         return {}
     return told if isinstance(told, dict) else {}

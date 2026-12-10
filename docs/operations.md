@@ -105,6 +105,14 @@ an emoji that nobody could have read. An order from the website is cleaned the s
 the class of every route, and every call that changes something tried with such text on a hub that keeps
 everything in PostgreSQL.
 
+What Twilio answers is cleaned the same way, where it is parsed (`_json` in `backend/src/pos/twilio.py`): a
+customer's text is a stranger's words too. A hub on PostgreSQL could not write such a text down, and
+every asking ended at it: the texts that came after it waited until it was a quarter of an hour old (the
+audit of 2026-12-10). The listener also takes each text by itself now (`Listener` in
+`backend/src/pos/texts.py`). A text that the hub's rules or its database refuse for any other reason is
+passed by, and the hub's lines say so once, by Twilio's name for the text and without its words:
+`texts: text SM… could not be written down`. `backend/tests/test_text_inbox.py` holds both, on both stores.
+
 **A NUL in a call's address is refused.** A path names a thing by its id and a query says which ones are
 asked for, and no screen writes a NUL into either. Anybody on the network can write `%00` there, and
 PostgreSQL will not even look up a text with a NUL in it: 29 of the 58 calls that take an id in their path

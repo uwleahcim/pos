@@ -8,7 +8,7 @@ it takes for words at all, how long they may be, and what it says when they will
 `keepable` is for text that is kept as it came, line breaks and all: it takes out the two things no store
 of the hub can keep (the audit of 2026-12-09, "A note cut through an emoji"). `kept` does that for every
 text of something read from JSON: a call's body (`pos.api.bodies`), an order from the website
-(`pos.online.gloriafood`).
+(`pos.online.gloriafood`), and what Twilio answers, a customer's text among it (`pos.twilio`).
 """
 
 from __future__ import annotations

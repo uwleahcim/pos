@@ -112,6 +112,11 @@ are let in as well ([Instant delivery and pictures](#instant-delivery-and-pictur
   Twilio's own answer to STOP) is shown in the conversation too, marked "From the restaurant's number, not
   the POS".
 - With two hubs, the one that has the database asks. Both show the same conversations.
+- Each text is written down by itself. A NUL, or half of an emoji, in a customer's words is taken out as
+  Twilio's answer is read, since no store keeps either. A text that the hub's rules or its database refuse
+  for another reason does not hold up the ones after it: the hub's lines say
+  `texts: text SM… could not be written down` once, and the hub tries it again at every asking for as long
+  as Twilio lists it, a quarter of an hour. Twilio's console lists the account's messages, that one too.
 
 ## The first text to a number
 
