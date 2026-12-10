@@ -64,11 +64,8 @@ mixin _StaffApi on PosTransport {
     required String pin,
     required String orderId,
     String purpose = 'adjust',
-  }) => _post(
-    '/approvals',
-    {'device': device, 'pin': pin, 'order_id': orderId, 'purpose': purpose},
-    timeout: pinTimeout,
-  );
+  }) =>
+      _post('/approvals', {'device': device, 'pin': pin, 'order_id': orderId, 'purpose': purpose}, timeout: pinTimeout);
 
   /// The picture taken with a step (a JPEG), as long as the hub keeps it; null once it is gone, or while no
   /// hub answers. Read with the session the history itself was read with ([token]).
@@ -124,11 +121,12 @@ mixin _StaffApi on PosTransport {
     String action = 'state',
     String? punchId,
   }) async => ClockStand.fromJson(
-    await _post(
-      '/timeclock/punch',
-      {'device': device, 'pin': pin, 'action': action, 'punch_id': ?punchId},
-      timeout: pinTimeout,
-    ),
+    await _post('/timeclock/punch', {
+      'device': device,
+      'pin': pin,
+      'action': action,
+      'punch_id': ?punchId,
+    }, timeout: pinTimeout),
   );
 
   /// The hours of the shifts that began from [sinceMs] up to [untilMs] (manager token): who is on the clock
