@@ -207,13 +207,13 @@ PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
 PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
 PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
 PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name, Map<String, String>? details})
+PosApi.keepWarm: void keepWarm()
 PosApi.kitchenMinutes: Future<KitchenMinutes?> kitchenMinutes()
 PosApi.kitchenNotes: Future<KitchenNotes?> kitchenNotes()
 PosApi.kitchenNotesKnown: List<String> kitchenNotesKnown
 PosApi.kitchenScreen: Future<KitchenBoard?> kitchenScreen(List<String> stations, {bool pass = false})
 PosApi.kitchenTimes: Future<KitchenTimes> kitchenTimes(String token, {String? from, String? to})
 PosApi.lastOrder: Future<Order?> lastOrder({required String phone})
-PosApi.keepWarm: void keepWarm()
 PosApi.learnAuthority: final bool learnAuthority
 PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
 PosApi.live: LiveFeed get live
