@@ -123,9 +123,9 @@ Payment.paymentId: final String paymentId
 Payment.pending: final bool pending
 Payment.tendered: final String? tendered
 PosApi: class PosApi
-PosApi.addBooking: Future<Book> addBooking(String staffId, {required String name, required int size, required String day, required String time, String phone = '', String note = '', String table = ''})
+PosApi.addBooking: Future<Book> addBooking(String staffId, {required String name, required int size, required String day, required String time, String phone = '', String note = '', String table = '', String? id})
 PosApi.addOnlineAccount: Future<HubKeys> addOnlineAccount(String token, {required String name, required String key, bool test = false})
-PosApi.addParty: Future<Waitlist> addParty(String staffId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = ''})
+PosApi.addParty: Future<Waitlist> addParty(String staffId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = '', String? id})
 PosApi.addShift: Future<ClockShift> addShift(String token, {required String staffId, required int inMs, int? outMs, List<ClockBreak> breaks = const [], required String reason, String? device})
 PosApi.addStaff: Future<StaffList> addStaff(String token, {required String name, required String role, required String pin})
 PosApi.addressList: Future<AddressListSetting?> addressList()
@@ -217,7 +217,7 @@ PosApi.learnAuthority: final bool learnAuthority
 PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
 PosApi.live: LiveFeed get live
 PosApi.liveDrive: Future<LiveDrive?> liveDrive()
-PosApi.logWaste: Future<WasteEntry> logWaste({required String staffId, String? variantId, String? entryId, String name = '', required int qty, required String reason, String note = '', String? device})
+PosApi.logWaste: Future<WasteEntry> logWaste({required String staffId, String? variantId, String? entryId, String name = '', required int qty, required String reason, String note = '', String? device, String? id})
 PosApi.logbook: Future<Logbook> logbook(String token, {String? subject, String find = '', String? before})
 PosApi.matchNumbers: Future<PhoneMatches?> matchNumbers(String typed)
 PosApi.menuAudit: Future<List<Map<String, dynamic>>> menuAudit(String token, {int limit = 100})
@@ -412,8 +412,8 @@ PosApi.wasteDay: Future<WasteDay> wasteDay({String? day})
 PosApi.wasteReasons: Future<WasteReasons?> wasteReasons()
 PosApi.wasteReport: Future<WasteReport> wasteReport(String token, {String? from, String? to})
 PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked)
-PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device})
-PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts})
+PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device, String? id})
+PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id})
 PosTransport: abstract class PosTransport
 PosTransport.cache: final ReadCache? cache
 PosTransport.connection: final ValueNotifier<Connection> connection

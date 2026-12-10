@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../made_once.dart';
 import '../phone_list.dart';
 import '../waitlist.dart';
 import 'guests_picker.dart';
@@ -53,6 +54,9 @@ class _PartyDialogState extends State<PartyDialog> {
   late int? _quoted = widget.party?.quotedMinutes;
   bool _busy = false;
   String? _message;
+  // A new party goes under an id of this box's making: Add tapped again after no answer came is the same
+  // party, and the list has it once.
+  final _once = MadeOnce<(String, int, String, int?, String)>();
   // What the hub suggests telling a party that comes now; nothing until it has answered, and for a party
   // that is only being put right.
   WaitSuggestions _suggested = WaitSuggestions.none;
@@ -93,24 +97,29 @@ class _PartyDialogState extends State<PartyDialog> {
     });
     final api = widget.api;
     final party = widget.party;
+    final size = _size, phone = _phone.text.trim(), quoted = _quoted, note = _note.text.trim();
     try {
       final saved = party == null
-          ? await api.addParty(
-              widget.staffId,
-              name: name,
-              size: _size,
-              phone: _phone.text.trim(),
-              quotedMinutes: _quoted,
-              note: _note.text.trim(),
+          ? await _once.send(
+              (name, size, phone, quoted, note),
+              (id) => api.addParty(
+                widget.staffId,
+                name: name,
+                size: size,
+                phone: phone,
+                quotedMinutes: quoted,
+                note: note,
+                id: id,
+              ),
             )
           : await api.changeParty(
               widget.staffId,
               party.id,
               name: name,
-              size: _size,
-              phone: _phone.text.trim(),
-              quotedMinutes: _quoted,
-              note: _note.text.trim(),
+              size: size,
+              phone: phone,
+              quotedMinutes: quoted,
+              note: note,
             );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiException catch (err) {

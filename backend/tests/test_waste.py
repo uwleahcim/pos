@@ -193,6 +193,58 @@ def test_the_day_is_read_newest_first_with_what_stands_added_up():
     assert told["limits"] == {"name": NAME_MAX, "note": NOTE_MAX, "qty": QTY_MAX}
 
 
+def test_an_entry_sent_twice_is_written_once():
+    """A cook writes down two burnt quarts, the hub takes it, and the answer is lost on the way back. The
+    screen sends the call again under the id it gave the entry (`pos.api.once`)."""
+    h = Hub()
+    burnt = "0f" * 16
+    fields = {"variant_id": QUART, "qty": 2, "reason": "Burnt", "id": burnt}
+    first = h.log(at(18, 5), **fields)
+    assert (first["id"], first["at_ms"], first["value"]) == (burnt, at(18, 5), "49.90")
+    again = h.log(at(18, 6), **fields, staff="s2")
+    assert again == first  # as the first made it: when, and by whom
+    told = h.day()
+    assert [e["id"] for e in told["entries"]] == [burnt]
+    assert told["total"] == {"entries": 1, "count": 2, "value": "49.90", "unpriced": 0}  # counted once
+    assert h.report()["total"]["value"] == "49.90"
+    # another entry has another id, and one without an id is named by the hub, as it always was. `entry_id`
+    # is the dish's place on the menu still, and names no entry of the log
+    other = h.log(at(18, 7), variant_id="GTC:lunch", entry_id="lunch:L12", id="1e" * 16)
+    plain = h.log(at(18, 8), name="Tray of rice")
+    assert (other["id"], other["each"]) == ("1e" * 16, "9.95")
+    assert len(plain["id"]) == 32 and plain["id"] not in (burnt, other["id"])
+    assert [e["id"] for e in h.day()["entries"]] == [plain["id"], other["id"], burnt]
+
+    # struck out, and sent once more: it stays struck and counts in no total
+    h.now = at(18, 10)
+    assert h.strike(burnt).status_code == 200
+    late = h.log(at(18, 11), **fields)
+    assert late["struck_ms"] == at(18, 10)
+    assert [e["id"] for e in h.day()["entries"]] == [plain["id"], other["id"], burnt]
+    assert h.day()["total"] == {"entries": 2, "count": 2, "value": "9.95", "unpriced": 1}
+
+
+def test_an_entry_sent_twice_is_answered_though_the_day_is_full_now():
+    now = [at(18)]
+    log = WasteLog(both.store(WasteStore, PgWasteStore), now_ms=lambda: now[0])
+    rice = {"name": "Rice", "qty": 1, "reason": "Dropped", "reasons": ["Dropped"], "by_id": "s1", "by": "Amy"}
+    first = log.log(**rice, entry_id="0f" * 16)
+    for _ in range(MOST_A_DAY - 1):
+        log.log(**rice)
+    assert log.log(**rice, entry_id="0f" * 16) == first
+    with pytest.raises(Refused) as told:  # one that is new is still refused
+        log.log(**rice, entry_id="1e" * 16)
+    assert told.value.code == "too_many"
+    assert log.day()["total"]["entries"] == MOST_A_DAY
+
+
+@pytest.mark.parametrize("named", ["burnt", "0F" * 16, "0f" * 15, "0f" * 17, "../" * 8, "", 7], ids=repr)
+def test_an_entry_is_named_as_the_hub_names_its_own_or_not_at_all(named):
+    h = Hub()
+    assert h.log(at(18), ok=False, variant_id=QUART, id=named).status_code == 422
+    assert h.day()["entries"] == []
+
+
 def test_a_day_of_service_runs_past_midnight():
     h = Hub()
     h.log(at(23, 30), variant_id=WINGS)

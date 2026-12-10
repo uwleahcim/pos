@@ -169,6 +169,19 @@ loses power in the middle has the old file or the new one, never half of one.
   table with more than one (`event_photo`: `photo_id`, `file`, `seq`) says `ON CONFLICT DO NOTHING`
   with no column. One go in a test seldom shows it: `tests/failover/test_photos.py` sends eight at a
   time a hundred and fifty times over.
+- A call that makes a new thing takes the screen's own id for it, so that one sent twice is made once
+  (`backend/src/pos/api/once.py`). A call the hub took can still fail at the screen: the answer is lost on
+  the way back, or the app hears nothing from the hub's first address and asks its second with the same
+  body (`PosApi._send`). The screen cannot tell that from a call that never arrived, and whoever is at it
+  taps again. So the body carries `id`, 32 digits and letters a to f as the hub makes its own, the hub
+  makes the thing under it, and a call whose id is there already makes nothing and is answered with what
+  the first made, as it stands now. The party, the reservation, the note for the shift, the entry of the
+  manager's log and the entry of the waste log are made this way (audit of 9 December, finding 3); a punch
+  (`punch_id`), a change of points by hand, a text and every step of an order (`op_id`) were already. In
+  the app the id belongs to the words typed (`MadeOnce`, `apps/pos_app/lib/made_once.dart`): the same
+  words sent again go under the same id until the hub says the thing is made, and other words are another
+  thing. A call that only changes a thing that is there (`PUT /waitlist/{id}`) needs none: done twice, it
+  leaves what once left.
 
 ## Where the audit's reading did not hold
 

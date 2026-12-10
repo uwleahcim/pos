@@ -18,9 +18,10 @@
   wait to mark, one of `quotes`), `about_minutes`, `by` (`pace` or `longest`), `ahead`, `each_minutes`,
   `longest_minutes`, `seated` and `like`. It reads the clock, names nobody and changes nothing; a screen
   asks it when a party is being added.
-- `POST /waitlist` `{staff_id, name, size, phone, quoted_minutes, note}`: puts a party on the list.
-  409 `too_many` past sixty waiting.
-- `PUT /waitlist/{id}` (the same body): puts right what a waiting party told the host.
+- `POST /waitlist` `{staff_id, name, size, phone, quoted_minutes, note, id}`: puts a party on the list.
+  409 `too_many` past sixty waiting. `id` is what the screen calls the party (`pos.api.once`): sent twice,
+  it is put on the list once, and the second answer is the list with the party as it stands.
+- `PUT /waitlist/{id}` (the same body, without `id`): puts right what a waiting party told the host.
 - `POST /waitlist/{id}/called` `{staff_id, on}`: the party was told its table is ready (or `on: false`).
 - `POST /waitlist/{id}/seat` `{staff_id, table, order_id}`: the party sat down at that table; `order_id` is the
   check opened for it. 404 `unknown_table` for a table the floor plan does not have.
@@ -52,6 +53,7 @@ from ..waitlist import Party, ReadOnlyError, Refused, Waitlist
 from .answers import gives
 from .answers.host import PartyChanged, Tonight, WaitSuggestions
 from .auth import Signing, acting
+from .once import named
 from .seated import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
@@ -69,6 +71,10 @@ class PartyIn(WhoIn):
     phone: str = Field("", max_length=200)
     quoted_minutes: int | None = None
     note: str = Field("", max_length=400)
+
+
+class NewPartyIn(PartyIn):
+    id: str | None = named("the party")
 
 
 class CalledIn(WhoIn):
@@ -150,8 +156,9 @@ def add_waitlist(app: FastAPI) -> None:
         return waitlist().suggest()
 
     @app.post("/waitlist", responses=gives(PartyChanged))
-    def add_party(body: PartyIn, bonus: bool = False) -> dict[str, Any]:
-        """A party is put on the list, behind the ones already waiting."""
+    def add_party(body: NewPartyIn, bonus: bool = False) -> dict[str, Any]:
+        """A party is put on the list, behind the ones already waiting. Sent twice under the same `id`, it
+        is put there once."""
         staff = known(body.staff_id)
         return done(
             lambda: waitlist().add(
@@ -162,6 +169,7 @@ def add_waitlist(app: FastAPI) -> None:
                 note=body.note,
                 by_id=staff.staff_id,
                 by=staff.name,
+                party_id=body.id,
             ),
             bonus,
         )

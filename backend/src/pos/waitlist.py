@@ -424,11 +424,20 @@ class Waitlist:
         note: object = "",
         by_id: str,
         by: str,
+        party_id: str | None = None,
     ) -> Party:
-        """A party is put on the list, behind the ones already waiting. The hub's clock says when."""
+        """A party is put on the list, behind the ones already waiting. The hub's clock says when.
+
+        `party_id` is what the screen that adds it calls the party (`pos.api.once`). One that is there under
+        that id already is the same party sent again, by a screen that heard no answer the first time: it
+        is made once, and stands as it is, whatever was done with it since."""
+        if party_id is not None:
+            made = self.store.get(party_id)
+            if made is not None:
+                return made
         now = self.now_ms()
         party = Party(
-            uuid.uuid4().hex,
+            party_id or uuid.uuid4().hex,
             typed_line(name, NAME_MAX, "The name", needed=True),
             party_size(size),
             typed_phone(phone),

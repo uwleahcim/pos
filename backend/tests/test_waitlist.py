@@ -163,6 +163,58 @@ def test_sixty_parties_wait_at_most():
     assert err.value.code == "too_many"
 
 
+def test_a_party_sent_twice_is_on_the_list_once():
+    """The host adds a party, the hub takes it, and the answer is lost on the way back. The screen sends
+    the call again under the id it gave the party (`pos.api.once`)."""
+    c, wall = hub()
+    chen = "0f" * 16
+    first = add(c, "Chen", 4, quoted_minutes=20, id=chen)
+    assert first["id"] == chen and first["at_ms"] == at(18)
+    wall.now = at(18, 1)
+    again = c.post("/waitlist", json={"staff_id": "s1", "name": "Chen", "size": 4, "quoted_minutes": 20, "id": chen})
+    assert again.status_code == 200, again.text
+    assert again.json()["party"] == first  # as the first made it: its time, and who put it there
+    assert names(again.json()) == ["Chen"] and again.json()["counts"]["waiting"] == 1
+    # another party has another id, and one without an id is named by the hub, as it always was
+    garcia = add(c, "Garcia", 2, id="1e" * 16)
+    okafor = add(c, "Okafor", 6)
+    assert garcia["id"] == "1e" * 16 and len(okafor["id"]) == 32 and okafor["id"] not in (chen, garcia["id"])
+    assert names(tonight(c)) == ["Chen", "Garcia", "Okafor"]
+
+    # sent once more after the party sat down: it is not put back on the list, and the answer says where it sits
+    wall.now = at(18, 10)
+    c.post(f"/waitlist/{chen}/seat", json={"staff_id": "s4", "table": "A7", "order_id": "o-1"})
+    late = c.post("/waitlist", json={"staff_id": "s4", "name": "Chen", "size": 4, "quoted_minutes": 20, "id": chen})
+    assert late.status_code == 200, late.text
+    assert (late.json()["party"]["status"], late.json()["party"]["table"]) == ("seated", "A7")
+    assert names(late.json()) == ["Garcia", "Okafor"] and names(late.json(), "earlier") == ["Chen"]
+
+
+def test_a_party_sent_twice_is_answered_though_the_list_is_full_now():
+    waitlist, _ = list_at()
+    first = waitlist.add("Party 0", 2, by_id="s4", by="Holly", party_id="0f" * 16)
+    for n in range(1, MOST_WAITING):
+        waitlist.add(f"Party {n}", 2, by_id="s4", by="Holly")
+    assert waitlist.add("Party 0", 2, by_id="s4", by="Holly", party_id="0f" * 16) == first
+    with pytest.raises(Refused) as err:  # one that is new is still refused
+        waitlist.add("One more", 2, by_id="s4", by="Holly", party_id="1e" * 16)
+    assert err.value.code == "too_many"
+    assert len(waitlist.tonight()["waiting"]) == MOST_WAITING
+
+
+@pytest.mark.parametrize(
+    "named",
+    ["chen", "gf-12345678", "0F" * 16, "0f" * 15, "0f" * 17, "../" * 8, "0f" * 15 + "/x", "", 7],
+    ids=repr,
+)
+def test_a_party_is_named_as_the_hub_names_its_own_or_not_at_all(named):
+    """An id is part of an address (`PUT /waitlist/{id}`): only what the hub would have made is taken."""
+    c, _ = hub()
+    r = c.post("/waitlist", json={"staff_id": "s4", "name": "Chen", "size": 4, "id": named})
+    assert r.status_code == 422, r.text
+    assert tonight(c)["waiting"] == []
+
+
 def test_a_waiting_party_is_put_right_and_keeps_its_place():
     c, wall = hub()
     chen = add(c, "Chen", 4, quoted_minutes=20)

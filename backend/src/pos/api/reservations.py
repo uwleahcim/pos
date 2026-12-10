@@ -19,9 +19,11 @@
   that were made with this number, the soonest first (`booked`, each as above), with `today` and the number
   as it was compared (`phone`: its digits). For the screen that picks up a call: somebody calling about a
   table they booked lands on it. Nothing for a number too short to be one.
-- `POST /reservations` `{staff_id, name, size, day, time, phone, note, table}`: books a table. 422
-  `past_day` for a day that is over, `too_far` past a year ahead.
-- `PUT /reservations/{id}` (the same body): puts a standing reservation right.
+- `POST /reservations` `{staff_id, name, size, day, time, phone, note, table, id}`: books a table. 422
+  `past_day` for a day that is over, `too_far` past a year ahead. `id` is what the screen calls the
+  reservation (`pos.api.once`): sent twice, it is booked once, and the second answer is the book with the
+  reservation as it stands.
+- `PUT /reservations/{id}` (the same body, without `id`): puts a standing reservation right.
 - `POST /reservations/{id}/arrived` `{staff_id, on}`: the party is here and waits (or `on: false`).
 - `POST /reservations/{id}/seat` `{staff_id, table, order_id}`: the party sat down at that table;
   `order_id` is the check opened for it.
@@ -57,6 +59,7 @@ from ..sync.oplog import phone_digits
 from .answers import gives
 from .answers.host import BookingChanged, CallerBookings, DayBook
 from .auth import Signing, acting
+from .once import named
 from .seated import Bonuses, Noting, note_guest, with_dues
 
 if TYPE_CHECKING:
@@ -76,6 +79,10 @@ class BookingIn(WhoIn):
     phone: str = Field("", max_length=200)
     note: str = Field("", max_length=400)
     table: str = Field("", max_length=80)
+
+
+class NewBookingIn(BookingIn):
+    id: str | None = named("the reservation")
 
 
 class ArrivedIn(WhoIn):
@@ -184,8 +191,8 @@ def add_reservations(app: FastAPI) -> None:
         }
 
     @app.post("/reservations", responses=gives(BookingChanged))
-    def add_booking(body: BookingIn, bonus: bool = False) -> dict[str, Any]:
-        """A table is booked for a day and a time."""
+    def add_booking(body: NewBookingIn, bonus: bool = False) -> dict[str, Any]:
+        """A table is booked for a day and a time. Sent twice under the same `id`, it is booked once."""
         staff = known(body.staff_id)
         table, label = held(body.table)
         return done(
@@ -200,6 +207,7 @@ def add_reservations(app: FastAPI) -> None:
                 table_label=label,
                 by_id=staff.staff_id,
                 by=staff.name,
+                booking_id=body.id,
             ),
             bonus,
         )

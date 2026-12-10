@@ -60,7 +60,7 @@ GET    /kitchen/pass  200  read_kitchen_pass  5dea9fb0a45b
 GET    /kitchen/screen  200  read_kitchen_screen  f012b05b4bad
 GET    /live  200  live  1cc7f3821abd
 GET    /logbook  200  read_log  1491e984f77a
-POST   /logbook  200  write_entry  29b5dac9751d
+POST   /logbook  200  write_entry  652be175e5cc
 POST   /logbook/{entry_id}/strike  200  strike_entry  5a3f4026d4db
 GET    /maps/status  200  maps_status  9817fc42cf5d
 GET    /menu  200  read_menu  2643ff0b3a74
@@ -74,7 +74,7 @@ GET    /menu/revision  200  menu_revision  91042f98070b
 GET    /menu/search  200  search_menu  15bd6695d941
 GET    /messages  200  read_messages  201e9c9bc726
 GET    /notes  200  read_notes  4f35f8e5d184
-POST   /notes  200  write_note  f3bd495293cb
+POST   /notes  200  write_note  b02d3e73c3e0
 GET    /notes/board  200  read_board  46a5407b3d99
 POST   /notes/seen  200  see_notes  21c6a2c53b38
 DELETE /notes/{note_id}  200  take_note_down  061c140915e6
@@ -156,7 +156,7 @@ GET    /reports/suggestions  200  read_suggestions  d23209546811
 GET    /reports/today  200  read_today  7384e922ba30
 GET    /reports/waste  200  read_waste_report  51f356e2a150
 GET    /reservations  200  read_reservations  8eb0bdaa39c3
-POST   /reservations  200  add_booking  aabf20de9c3d
+POST   /reservations  200  add_booking  89f32e515fbd
 GET    /reservations/caller  200  caller_reservations  f4fd667753c1
 PUT    /reservations/{booking_id}  200  change_booking  cd21deedf961
 POST   /reservations/{booking_id}/arrived  200  booking_arrived  850260ee9b3d
@@ -272,7 +272,7 @@ HEAD   /twilio/{word}/media/{text_id}/{n}/{until}/{mark}  200  twilio_fetches_a_
 POST   /twilio/{word}/status  200  twilio_says_what_became  undescribed
 POST   /twilio/{word}/text  200  twilio_says_a_text_came  undescribed
 GET    /waitlist  200  read_waitlist  ce3042670d6a
-POST   /waitlist  200  add_party  c7242b9ab780
+POST   /waitlist  200  add_party  dfa7d87e677e
 GET    /waitlist/suggest  200  suggest_wait  cff6221d9629
 PUT    /waitlist/{party_id}  200  change_party  fdc958519636
 POST   /waitlist/{party_id}/back  200  party_back  6f1ec82c3980
@@ -280,5 +280,5 @@ POST   /waitlist/{party_id}/called  200  call_party  83ad38504620
 POST   /waitlist/{party_id}/left  200  party_left  96294a00b0c6
 POST   /waitlist/{party_id}/seat  200  seat_party  f19a7f22e0a8
 GET    /waste  200  read_waste  b5d7cb24d23f
-POST   /waste  200  write_waste  c4f2038031ab
+POST   /waste  200  write_waste  8aa93a347c98
 POST   /waste/{entry_id}/strike  200  strike_waste  b636ab8b2655

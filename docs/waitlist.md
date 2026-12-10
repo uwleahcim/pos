@@ -230,7 +230,10 @@ it as any check opened by mistake.
   `waitlist_party`; the rules, the limits and `tonight()`), `backend/src/pos/api/waitlist.py`
   (`GET /waitlist`, `POST /waitlist`, `PUT /waitlist/{id}`, `POST /waitlist/{id}/called`, `/seat`, `/left`,
   `/back`; each takes `staff_id`, answers the whole list with the party changed under `party`, and tells
-  the change feed `waitlist`). Refusals: 404 `unknown_staff`, `unknown_party`, `unknown_table`; 409
+  the change feed `waitlist`). `POST /waitlist` takes `id` too, the screen's own name for the party: sent
+  twice (no answer came the first time), the party is on the list once, and the second answer is the
+  list with the party as it stands (`pos.api.once`, `hub-reliability.md`).
+  Refusals: 404 `unknown_staff`, `unknown_party`, `unknown_table`; 409
   `too_many`, `not_waiting`; 422 `no_name`, `long_text`, `bad_size`, `bad_quote`, `bad_phone`; 503
   `read_only`. The answer carries no clock, so an unchanged list is a 304; `due_ms` and `amber_ms` are
   stamped by the hub and the app counts against `PosApi.nowMs()`. Every party in an answer carries `tags`:
@@ -250,7 +253,8 @@ it as any check opened by mistake.
 - App: `lib/waitlist.dart` (`Waitlist`, `WaitParty`, `WaitCounts`, `waitWords`),
   `lib/screens/waitlist_screen.dart` (`WaitlistScreen`, pops a `SeatParty`, or an `OpenReservations` for
   the reservation book),
-  `lib/screens/party_dialog.dart` (`PartyDialog`), `PosApi.waitlist`, `addParty`, `changeParty`,
+  `lib/screens/party_dialog.dart` (`PartyDialog`, which names a new party with `MadeOnce`, so Add tapped
+  again after no answer came is the same party), `PosApi.waitlist`, `addParty`, `changeParty`,
   `partyCalled`, `seatParty`, `partyLeft`, `partyBack`; `LiveChange.waitlist`; in
   `lib/screens/orders_screen.dart` the button (`orders/view.dart`), `_seatingParty`, `_seatPartyAt` and
   `_partySeated` (`orders/seating.dart`).

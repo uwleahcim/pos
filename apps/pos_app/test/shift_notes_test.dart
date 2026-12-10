@@ -575,12 +575,53 @@ void main() {
       await tapKey(tester, 'note-lasts:stays');
       expect(find.text('It stays up until a manager takes it down.'), findsOneWidget);
       await tapKey(tester, 'note-save');
-      expect(t.hub.notesWritten.single, {'text': 'Staff meeting Saturday at 3.', 'lasts': 'stays'});
+      expect(unnamed(t.hub.notesWritten.single), {'text': 'Staff meeting Saturday at 3.', 'lasts': 'stays'});
       expect(find.byKey(const ValueKey('note-up')), findsOneWidget);
       expect(find.text('Staff meeting Saturday at 3.'), findsOneWidget);
       expect(find.text('Mike, today 16:02 · Until taken down'), findsOneWidget);
       expect(find.text('Seen by 1 of 4 · not yet: Amy, Ben, Holly'), findsOneWidget);
       expect(t.hub.pins.length, 1, reason: 'the PIN is asked once');
+    });
+
+    testWidgets('a note nothing answered is offered again as it was typed, and is up once', (tester) async {
+      final t = await terminal(tester);
+      t.hub.shiftNotes = [];
+      await pumpNotes(tester, t);
+      await unlock(tester);
+      await tapKey(tester, 'note-write');
+      await tester.enterText(find.byKey(const ValueKey('note-text')), 'Staff meeting Saturday at 3.');
+      await tester.pump();
+      await tapKey(tester, 'note-lasts:stays');
+      t.hub.deaf = true; // the note gets there; the answer does not
+      await tapKey(tester, 'note-save');
+      expect(find.byKey(const ValueKey('notes-refused')), findsOneWidget);
+      expect(find.text('The hub is not answering'), findsWidgets); // said at once, and where the list is
+      expect(t.hub.shiftNotes, hasLength(1));
+
+      // the manager writes it again: the box has the words, and how long it is up, as they were typed
+      t.hub.deaf = false;
+      await tapKey(tester, 'note-write');
+      expect(
+        tester.widget<TextField>(find.byKey(const ValueKey('note-text'))).controller!.text,
+        'Staff meeting Saturday at 3.',
+      );
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('note-lasts:stays'))).selected, isTrue);
+      await tapKey(tester, 'note-save');
+      expect(find.byKey(const ValueKey('note-up')), findsOneWidget);
+      expect(t.hub.notesWritten, hasLength(2));
+      expect(unnamed(t.hub.notesWritten.first), unnamed(t.hub.notesWritten.last));
+      expect(t.hub.notesWritten.first['id'], t.hub.notesWritten.last['id']); // the same note, sent twice
+      expect(t.hub.shiftNotes, hasLength(1)); // and up once
+      expect(find.text('Staff meeting Saturday at 3.'), findsOneWidget);
+
+      // the next note starts empty, and is another note
+      await tapKey(tester, 'note-write');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('note-text'))).controller!.text, isEmpty);
+      await tester.enterText(find.byKey(const ValueKey('note-text')), 'Staff meeting Saturday at 3.');
+      await tester.pump();
+      await tapKey(tester, 'note-save');
+      expect(t.hub.notesWritten.last['id'], isNot(t.hub.notesWritten.first['id']));
+      expect(t.hub.shiftNotes, hasLength(2));
     });
 
     testWidgets('new words show a note to everybody again; only how long it is up does not', (tester) async {
@@ -842,7 +883,11 @@ void main() {
       expect(enabled(tester, 'log-save'), isFalse, reason: 'no subject is picked');
       await tapKey(tester, 'log-subject:kitchen');
       await tapKey(tester, 'log-save');
-      expect(t.hub.logWritten.single, {'subject': 'kitchen', 'text': 'Wok 2 burner is weak again.', 'device': 't1'});
+      expect(unnamed(t.hub.logWritten.single), {
+        'subject': 'kitchen',
+        'text': 'Wok 2 burner is weak again.',
+        'device': 't1',
+      });
       expect(find.byKey(const ValueKey('log-written')), findsOneWidget);
       expect(find.text('Kitchen · 16:02 · Mike'), findsOneWidget);
       expect(find.text('All 6'), findsOneWidget);
@@ -857,6 +902,41 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(t.hub.logWritten.length, 1);
+    });
+
+    testWidgets('an entry nothing answered is offered again as it was typed, and is in the log once', (tester) async {
+      final t = await terminal(tester);
+      t.hub.logbook = fiveEntries();
+      await pumpLog(tester, t);
+      await tapKey(tester, 'log-write');
+      await tester.enterText(find.byKey(const ValueKey('log-text')), 'Wok 2 burner is weak again.');
+      await tester.pump();
+      await tapKey(tester, 'log-subject:kitchen');
+      t.hub.deaf = true; // the entry gets there; the answer does not
+      await tapKey(tester, 'log-save');
+      expect(find.byKey(const ValueKey('log-refused')), findsOneWidget);
+      expect(find.text('The hub is not answering'), findsWidgets); // said at once, and where the log is
+      expect(t.hub.logbook, hasLength(6));
+
+      // the manager writes it again: the box has the subject and the words as they were typed
+      t.hub.deaf = false;
+      await tapKey(tester, 'log-write');
+      expect(
+        tester.widget<TextField>(find.byKey(const ValueKey('log-text'))).controller!.text,
+        'Wok 2 burner is weak again.',
+      );
+      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('log-subject:kitchen'))).selected, isTrue);
+      await tapKey(tester, 'log-save');
+      expect(find.byKey(const ValueKey('log-written')), findsOneWidget);
+      expect(t.hub.logWritten, hasLength(2));
+      expect(unnamed(t.hub.logWritten.first), unnamed(t.hub.logWritten.last));
+      expect(t.hub.logWritten.first['id'], t.hub.logWritten.last['id']); // the same entry, sent twice
+      expect(t.hub.logbook, hasLength(6)); // and in the log once
+      expect(find.text('Wok 2 burner is weak again.'), findsOneWidget);
+
+      // the next entry starts empty
+      await tapKey(tester, 'log-write');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('log-text'))).controller!.text, isEmpty);
     });
 
     testWidgets('a mistaken entry is struck out and stays readable; nothing is deleted', (tester) async {

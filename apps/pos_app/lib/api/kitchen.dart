@@ -105,7 +105,9 @@ mixin _KitchenApi on PosTransport {
   Future<WasteDay> wasteDay({String? day}) async => WasteDay.fromJson(await _get('/waste', query: {'day': ?day}));
 
   /// Somebody writes down food that was wasted: a dish of the menu ([variantId], which the hub names and
-  /// prices itself) or something typed ([name]), how many, and a reason of the location's list.
+  /// prices itself) or something typed ([name]), how many, and a reason of the location's list. [id] is
+  /// what the screen calls the entry (`MadeOnce`; [entryId] is the dish's place on the menu): sent twice,
+  /// it is written once.
   Future<WasteEntry> logWaste({
     required String staffId,
     String? variantId,
@@ -115,6 +117,7 @@ mixin _KitchenApi on PosTransport {
     required String reason,
     String note = '',
     String? device,
+    String? id,
   }) async => WasteEntry.fromJson(
     await _post('/waste', {
       'staff_id': staffId,
@@ -125,6 +128,7 @@ mixin _KitchenApi on PosTransport {
       'reason': reason,
       'note': note,
       'device': device ?? '',
+      'id': ?id,
     }),
   );
 

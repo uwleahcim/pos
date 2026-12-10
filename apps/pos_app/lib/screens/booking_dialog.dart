@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../floor.dart';
+import '../made_once.dart';
 import '../phone_list.dart';
 import '../reservations.dart';
 import '../takeout.dart' show dayName;
@@ -65,6 +66,9 @@ class _BookingDialogState extends State<BookingDialog> {
   late String _tableLabel = widget.booking?.tableLabel ?? '';
   bool _busy = false;
   String? _message;
+  // A new reservation goes under an id of this box's making: Book tapped again after no answer came is the
+  // same reservation, and the book has it once.
+  final _once = MadeOnce<(String, int, String, String, String, String, String)>();
 
   @override
   void dispose() {
@@ -164,28 +168,33 @@ class _BookingDialogState extends State<BookingDialog> {
     });
     final api = widget.api;
     final booking = widget.booking;
+    final size = _size, day = _day, phone = _phone.text.trim(), note = _note.text.trim(), table = _table;
     try {
       final saved = booking == null
-          ? await api.addBooking(
-              widget.staffId,
-              name: name,
-              size: _size,
-              day: _day,
-              time: time,
-              phone: _phone.text.trim(),
-              note: _note.text.trim(),
-              table: _table,
+          ? await _once.send(
+              (name, size, day, time, phone, note, table),
+              (id) => api.addBooking(
+                widget.staffId,
+                name: name,
+                size: size,
+                day: day,
+                time: time,
+                phone: phone,
+                note: note,
+                table: table,
+                id: id,
+              ),
             )
           : await api.changeBooking(
               widget.staffId,
               booking.id,
               name: name,
-              size: _size,
-              day: _day,
+              size: size,
+              day: day,
               time: time,
-              phone: _phone.text.trim(),
-              note: _note.text.trim(),
-              table: _table,
+              phone: phone,
+              note: note,
+              table: table,
             );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiException catch (err) {

@@ -5,11 +5,12 @@
   menu's price of one and of all of them; null for something typed), `note`, `by`, `by_id` and, when it was
   struck out, `struck_ms` and `struck_by`; `total` (what stands: `entries`, `count`, `value`, `unpriced`);
   and what the screen needs to write a new one: `reasons` (the location's list) and the `limits`.
-- `POST /waste` `{staff_id, variant_id, entry_id, name, qty, reason, note, device}`: writes an entry. With
-  `variant_id` the dish is the menu's: the hub names it and prices it from the menu, whatever `name` says.
-  Without one, `name` is what was typed, and there is no price. Who writes it is whoever signed in at the
-  screen, by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out`
-  with nobody signed in. 422 with the reason for a bad value.
+- `POST /waste` `{staff_id, variant_id, entry_id, name, qty, reason, note, device, id}`: writes an entry.
+  With `variant_id` the dish is the menu's: the hub names it and prices it from the menu, whatever `name`
+  says. Without one, `name` is what was typed, and there is no price. Who writes it is whoever signed in at
+  the screen, by the token of their sign-in and not by `staff_id` (`pos.api.auth.acting`): 401 `signed_out`
+  with nobody signed in. 422 with the reason for a bad value. `id` is what the screen calls the entry
+  (`pos.api.once`; `entry_id` names a dish of the menu): sent twice, it is written once.
 - `POST /waste/{id}/strike` `{staff_id}`: strikes an entry out. The person who wrote it may, on the day
   they wrote it (409 `not_yours`, `past`); a manager's token may strike any. Nothing is changed or deleted.
 - `GET /reports/waste?from=YYYY-MM-DD&to=YYYY-MM-DD` (manager token): the span added up, `days`, `reasons`
@@ -52,6 +53,7 @@ from ..waste import (
 from .answers import gives
 from .answers.waste import WasteDay, WasteEntry, WasteReasonsKept, WasteReport
 from .auth import Signing, a_manager, acting, holder, powers_of, session_of
+from .once import named
 
 if TYPE_CHECKING:
     from ..menu.service import MenuService
@@ -69,6 +71,7 @@ class WastedIn(BaseModel):
     reason: str = ""
     note: str = ""
     device: str = ""
+    id: str | None = named("the entry (`entry_id` names a dish of the menu)")
 
 
 class StrikeIn(BaseModel):
@@ -146,7 +149,7 @@ def add_waste_log(app: FastAPI) -> None:
     @app.post("/waste", responses=gives(WasteEntry))
     def write_waste(body: WastedIn) -> dict[str, Any]:
         """Somebody writes down food that was wasted: a dish of the menu or something typed, how many, and
-        why. It is no sale and touches none."""
+        why. It is no sale and touches none. Sent twice under the same `id`, it is written once."""
         staff_id, staff_name = known(body.staff_id)
         name, item, each = (body.name, None, None) if not body.variant_id else dish(body.variant_id, body.entry_id)
         try:
@@ -162,6 +165,7 @@ def add_waste_log(app: FastAPI) -> None:
                 by_id=staff_id,
                 by=staff_name,
                 device=body.device,
+                entry_id=body.id,
             )
         except Refused as err:
             raise refused(err) from err

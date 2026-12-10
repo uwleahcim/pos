@@ -476,14 +476,24 @@ class ShiftNotes:
             raise Refused("ended", "This note has come down. Write it again as a new note.")
         return note
 
-    def write(self, text: object, lasts: object = "tonight", *, by_id: str, by: str) -> Note:
-        """A manager puts a note up. They have seen it themselves."""
+    def write(
+        self, text: object, lasts: object = "tonight", *, by_id: str, by: str, note_id: str | None = None
+    ) -> Note:
+        """A manager puts a note up. They have seen it themselves.
+
+        `note_id` is what the screen that writes it calls the note (`pos.api.once`). One that is there under
+        that id already is the same note sent again, by a screen that heard no answer the first time: it is
+        put up once, and stands as it is."""
+        if note_id is not None:
+            made = self.store.note(note_id)
+            if made is not None:
+                return made
         now = self.now_ms()
         words = _words(text, TEXT_MAX, "A note")
         until = self._until(lasts, now)
         if len(self.store.notes(now)) >= MOST_NOTES:
             raise Refused("too_many", f"{MOST_NOTES} notes are up already. Take one down first.")
-        note = Note(uuid.uuid4().hex, words, by_id, by, now, until)
+        note = Note(note_id or uuid.uuid4().hex, words, by_id, by, now, until)
         self.store.put_note(note)
         self.store.saw(by_id, [note.note_id], now)
         return note
@@ -576,12 +586,22 @@ class ShiftNotes:
 
     # -- the manager's log
 
-    def log_write(self, subject: object, text: object, *, by_id: str, by: str, device: str = "") -> LogEntry:
-        """A manager writes an entry. The hub's clock stamps it."""
+    def log_write(
+        self, subject: object, text: object, *, by_id: str, by: str, device: str = "", entry_id: str | None = None
+    ) -> LogEntry:
+        """A manager writes an entry. The hub's clock stamps it.
+
+        `entry_id` is what the screen that writes it calls the entry (`pos.api.once`). One that is in the log
+        under that id already is the same entry sent again, by a screen that heard no answer the first time:
+        it is written once, and stands as it is."""
+        if entry_id is not None:
+            made = self.store.entry(entry_id)
+            if made is not None:
+                return made
         if subject not in SUBJECT_NAMES:
             raise Refused("bad_subject", "Pick what the entry is about.")
         words = _words(text, LOG_TEXT_MAX, "An entry")
-        entry = LogEntry(uuid.uuid4().hex, str(subject), words, by_id, by, self.now_ms(), device[:120])
+        entry = LogEntry(entry_id or uuid.uuid4().hex, str(subject), words, by_id, by, self.now_ms(), device[:120])
         self.store.put_entry(entry)
         return entry
 

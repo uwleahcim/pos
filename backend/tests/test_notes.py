@@ -252,6 +252,50 @@ def test_twelve_notes_at_most_are_up_at_once():
     assert len(mine(c)["notes"]) == MOST_NOTES == board(c)["most"]
 
 
+def test_a_note_sent_twice_is_put_up_once():
+    """A manager puts a note up, the hub takes it, and the answer is lost on the way back. The screen sends
+    the call again under the id it gave the note (`pos.api.once`)."""
+    c, wall = hub()
+    h = manager(c)
+    lobster = "0f" * 16
+    body = {"text": "Out tonight: lobster", "lasts": "tonight", "id": lobster}
+    first = c.post("/notes", json=body, headers=h)
+    assert first.status_code == 200, first.text
+    assert (first.json()["id"], first.json()["at_ms"]) == (lobster, at(16))
+    saw(c, "s1", lobster)
+    wall.now = at(16, 1)
+    again = c.post("/notes", json=body, headers=h)
+    assert again.status_code == 200, again.text
+    assert again.json() == first.json()  # as the first made it
+    assert [n["text"] for n in mine(c)["notes"]] == ["Out tonight: lobster"]
+    assert unseen(c, "s1") == []  # and nobody who has seen it is shown it again
+    assert [sorted(who["name"] for who in n["seen"]) for n in board(c)["notes"]] == [["Amy", "Mike"]]
+
+    # sent once more when twelve are up: it is answered, and one that is new is still refused
+    for n in range(1, MOST_NOTES):
+        put_up(c, f"Note {n}")
+    assert c.post("/notes", json=body, headers=h).json() == first.json()
+    assert refused(c.post("/notes", json={**body, "id": "1e" * 16}, headers=h)) == (409, "too_many")
+    # and after it was taken down: it is not put up again behind the manager's back
+    wall.now = at(19)
+    c.delete(f"/notes/{lobster}", headers=h)
+    late = c.post("/notes", json=body, headers=h)
+    assert late.status_code == 200 and late.json() == first.json()
+    assert "Out tonight: lobster" not in [n["text"] for n in mine(c)["notes"]]
+    assert len(mine(c)["notes"]) == MOST_NOTES - 1
+    assert [(n["text"], n["ended_ms"]) for n in board(c)["earlier"]] == [("Out tonight: lobster", at(19))]
+
+
+@pytest.mark.parametrize("named", ["lobster", "0F" * 16, "0f" * 15, "0f" * 17, "../" * 8, "", 7], ids=repr)
+def test_a_note_and_an_entry_are_named_as_the_hub_names_its_own_or_not_at_all(named):
+    c, _ = hub()
+    h = manager(c)
+    note = c.post("/notes", json={"text": "Out tonight: lobster", "lasts": "tonight", "id": named}, headers=h)
+    entry = c.post("/logbook", json={"subject": "money", "text": "Deposit matched.", "id": named}, headers=h)
+    assert (note.status_code, entry.status_code) == (422, 422), (note.text, entry.text)
+    assert mine(c)["notes"] == [] and log(c)["entries"] == []
+
+
 def test_the_managers_list_says_who_has_seen_each_note_and_who_has_not():
     c, wall = hub()
     note = put_up(c, "Out tonight: lobster")
@@ -413,6 +457,38 @@ def test_an_entry_is_struck_out_never_deleted():
         404,
         405,
     )
+
+
+def test_an_entry_sent_twice_is_written_once():
+    """A manager writes in the log, the hub takes it, and the answer is lost on the way back. The screen
+    sends the call again under the id it gave the entry (`pos.api.once`)."""
+    c, wall = hub(at(22))
+    h = manager(c)
+    short = "0f" * 16
+    body = {"subject": "money", "text": "Deposit was 20 short.", "device": "office", "id": short}
+    first = c.post("/logbook", json=body, headers=h)
+    assert first.status_code == 200, first.text
+    assert (first.json()["id"], first.json()["at_ms"]) == (short, at(22))
+    wall.now = at(22, 5)
+    again = c.post("/logbook", json=body, headers=h)
+    assert again.status_code == 200, again.text
+    assert again.json() == first.json()  # as the first made it
+    told = log(c)
+    assert counts(told) == {"money": 1} and told["count"] == 1
+    assert [e["id"] for e in told["entries"]] == [short]
+    # another entry has another id, and one without an id is named by the hub, as it always was
+    other = c.post("/logbook", json={**body, "id": "1e" * 16}, headers=h).json()
+    plain = write(c, "money", "Deposit matched.")
+    assert other["id"] == "1e" * 16 and len(plain["id"]) == 32 and plain["id"] not in (short, other["id"])
+    assert [e["id"] for e in log(c)["entries"]] == [plain["id"], other["id"], short]
+
+    # struck out, and sent once more: it stays struck, where it was, and is not written again
+    wall.now = at(22, 30)
+    c.post(f"/logbook/{short}/strike", headers=h)
+    late = c.post("/logbook", json=body, headers=h)
+    assert late.status_code == 200 and late.json()["struck_ms"] == at(22, 30)
+    assert [e["id"] for e in log(c)["entries"]] == [plain["id"], other["id"], short]
+    assert counts(log(c)) == {"money": 2}
 
 
 def test_the_rules_hold_without_the_wire():

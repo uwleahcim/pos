@@ -101,10 +101,11 @@ Future<(Terminal, List<Object?>)> pumpList(
   return (t, popped);
 }
 
-/// What a change to the list carried, without who made it.
+/// What a change to the list carried, without who made it, and for a new party without the id the screen
+/// named it by.
 Map<String, dynamic> carried(Hub hub, [int at = -1]) {
-  final (_, body) = at < 0 ? hub.waitPosts.last : hub.waitPosts[at];
-  return {...body}..remove('staff_id');
+  final (call, body) = at < 0 ? hub.waitPosts.last : hub.waitPosts[at];
+  return (call == 'POST /waitlist' ? unnamed(body) : {...body})..remove('staff_id');
 }
 
 /// The orders screen of [who] on a hub that keeps a waitlist, the clock of both reading now.
@@ -282,7 +283,7 @@ void main() {
       await tapKey(tester, 'party-save');
 
       expect(t.hub.waitPosts.single.$1, 'POST /waitlist');
-      expect(t.hub.waitPosts.single.$2, {
+      expect(unnamed(t.hub.waitPosts.single.$2), {
         'staff_id': 's4',
         'name': 'Chen',
         'size': 5,
@@ -444,6 +445,44 @@ void main() {
       expect(find.byType(WaitlistScreen), findsNothing);
       expect((popped.single! as SeatParty).party.name, 'Chen');
       expect(t.hub.waitPosts, isEmpty); // nothing is told until a table is tapped
+      await stop(tester);
+    });
+
+    testWidgets('a party nothing answered is the same party when Add is tapped again, and is on the list once', (
+      tester,
+    ) async {
+      final (t, _) = await pumpList(tester, parties: []);
+      await tapKey(tester, 'party-add');
+      await tester.enterText(key('party-name'), 'Chen');
+      await tester.pump();
+      t.hub.deaf = true; // the party gets there; the answer does not
+      await tapKey(tester, 'party-save');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        tester.widget<Text>(key('party-problem')).data,
+        'The hub cannot be reached, and the list is kept there. Try again in a moment.',
+      );
+      expect(t.hub.parties, hasLength(1));
+
+      t.hub.deaf = false;
+      await tapKey(tester, 'party-save');
+      expect(find.byType(AlertDialog), findsNothing);
+      final adds = [
+        for (final (call, body) in t.hub.waitPosts)
+          if (call == 'POST /waitlist') unnamed(body)..['id'] = body['id'],
+      ];
+      expect(adds, hasLength(2));
+      expect(adds.first, adds.last); // the same party under the same id, sent twice
+      expect(t.hub.parties, hasLength(1)); // and on the list once
+      expect(waiting(tester), ['Chen']);
+
+      // the next party is another one, whatever it is called
+      await tapKey(tester, 'party-add');
+      await tester.enterText(key('party-name'), 'Chen');
+      await tester.pump();
+      await tapKey(tester, 'party-save');
+      expect(t.hub.waitPosts.last.$2['id'], isNot(adds.first['id']));
+      expect(waiting(tester), ['Chen', 'Chen']);
       await stop(tester);
     });
 

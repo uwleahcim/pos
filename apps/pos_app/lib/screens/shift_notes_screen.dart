@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../made_once.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart';
 import 'expressive.dart';
@@ -48,6 +49,9 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
   String? _error;
   bool _old = false; // the hub is older than the notes
   int _asked = 0;
+  // A new note goes under an id of this screen's making, and what was typed is offered again until the hub
+  // says the note is up: written again after no answer came it is the same note, and it is up once.
+  final _once = MadeOnce<NoteDraft>();
 
   bool get _mayManage => _token != null || widget.api.powers.value.holds(widget.staff?.role, 'notes');
   DateTime get _now => widget.now?.call() ?? DateTime.now();
@@ -138,11 +142,11 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
   Future<void> _write() async {
     final typed = await showDialog<NoteDraft>(
       context: context,
-      builder: (_) => NoteFormDialog(textMax: _board?.textMax ?? 500),
+      builder: (_) => NoteFormDialog(draft: _once.unsent, textMax: _board?.textMax ?? 500),
     );
     if (typed == null || !mounted) return;
     await _change(
-      (token) => widget.api.writeNote(token, text: typed.text, lasts: typed.lasts),
+      (token) => _once.send(typed, (id) => widget.api.writeNote(token, text: typed.text, lasts: typed.lasts, id: id)),
       'The note is up. Everybody sees it once.',
       'note-up',
     );
@@ -426,10 +430,14 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
 /// A note being written, or one being changed: its words, and how long it is up. Pops a [NoteDraft], or
 /// nothing when it was closed.
 class NoteFormDialog extends StatefulWidget {
-  const NoteFormDialog({super.key, this.note, this.textMax = 500});
+  const NoteFormDialog({super.key, this.note, this.draft, this.textMax = 500});
 
   /// The note being changed; null writes a new one.
   final ShiftNote? note;
+
+  /// What was typed for a new note that the hub has not said is up (nothing answered, or it refused): the
+  /// box opens with it, so it need not be typed again.
+  final NoteDraft? draft;
   final int textMax;
 
   @override
@@ -437,8 +445,8 @@ class NoteFormDialog extends StatefulWidget {
 }
 
 class _NoteFormDialogState extends State<NoteFormDialog> {
-  late final _text = TextEditingController(text: widget.note?.text ?? '');
-  late String _lasts = widget.note?.lasts ?? 'tonight';
+  late final _text = TextEditingController(text: widget.note?.text ?? widget.draft?.text ?? '');
+  late String _lasts = widget.note?.lasts ?? widget.draft?.lasts ?? 'tonight';
 
   @override
   void dispose() {

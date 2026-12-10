@@ -276,9 +276,18 @@ class WasteLog:
         by_id: str,
         by: str,
         device: str = "",
+        entry_id: str | None = None,
     ) -> Wasted:
         """Somebody writes down what was wasted. `reasons` is the location's list: the entry keeps the
-        reason's words as they are listed now. The hub's clock stamps it."""
+        reason's words as they are listed now. The hub's clock stamps it.
+
+        `entry_id` is what the screen that writes it calls the entry (`pos.api.once`). One that is in the log
+        under that id already is the same entry sent again, by a screen that heard no answer the first time:
+        it is written once, and stands as it is, struck out or not."""
+        if entry_id is not None:
+            made = self.store.entry(entry_id)
+            if made is not None:
+                return made
         what = _line(name, NAME_MAX, "What was wasted", needed=True)
         if isinstance(qty, bool) or not isinstance(qty, int) or qty < 1:
             raise Refused("bad_qty", "How many is a whole number, 1 or more.")
@@ -294,7 +303,7 @@ class WasteLog:
         if len(self.store.between(*localtime.service_day(day))) >= MOST_A_DAY:
             raise Refused("too_many", f"{MOST_A_DAY} entries are in today's log already.")
         entry = Wasted(
-            uuid.uuid4().hex,
+            entry_id or uuid.uuid4().hex,
             now,
             what,
             qty,
