@@ -5,6 +5,7 @@ import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/foundation.dart';
 
 import 'local_network.dart';
+import 'words.dart';
 
 // Hubs found on the network (the owner, 2026-12-05: "Backend address should have a method to auto discover
 // hubs on the same network"). docs/finding-hubs.md.
@@ -92,7 +93,7 @@ final _machineName = RegExp(r'^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$');
 /// A name as it was announced, fit to be said on a button: one line, no longer than 40 letters.
 String _said(String name) {
   final plain = name.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
-  return plain.length > 40 ? plain.substring(0, 40).trim() : plain;
+  return cut(plain, 40).trim();
 }
 
 String? _hostOf(List<String> addresses, String? hostname) {

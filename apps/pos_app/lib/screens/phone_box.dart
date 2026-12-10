@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../customers.dart';
 import '../phone_list.dart';
+import '../words.dart';
 import 'drop_list.dart';
 import 'theme.dart';
 
@@ -245,7 +246,7 @@ class NameFromNumber {
   bool take(PhoneMatch guest) {
     var name = guest.name;
     final most = this.most;
-    if (most != null && name.length > most) name = name.substring(0, most).trimRight();
+    if (most != null && name.runes.length > most) name = cut(name, most).trimRight();
     final has = box.text.trim();
     if (name.isEmpty || has == name || (has.isNotEmpty && has != _put)) return false;
     box.text = name;

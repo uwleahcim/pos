@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import time
 from typing import Any, Protocol
 
@@ -55,7 +54,7 @@ def add_photos(app: FastAPI) -> None:
             raise HTTPException(413, {"error": "too_large"})
         try:
             jpeg = base64.b64decode(body.jpeg_b64, validate=True)
-        except binascii.Error as err:
+        except ValueError as err:  # what is no base64 (`binascii.Error`), and a letter outside ASCII
             raise HTTPException(422, {"error": "bad_base64"}) from err
         if not jpeg.startswith(b"\xff\xd8"):
             raise HTTPException(422, {"error": "not_jpeg"})

@@ -22,7 +22,7 @@ mixin _OnlineApi on PosTransport {
   /// Somebody ([by], by name) looked at the online orders to look at: they stay listed, and no screen says
   /// they are new any more. Answers how the online orders stand after it. 404 from a hub older than that.
   Future<OnlineStatus> onlineSeen(String by) async =>
-      OnlineStatus.fromJson(await _post('/online/seen', {'by': by.length > 80 ? by.substring(0, 80) : by}));
+      OnlineStatus.fromJson(await _post('/online/seen', {'by': cut(by, 80)}));
 
   /// Asks the website for orders now, out of the hub's own turn: the button "Ask now". Answers with what
   /// came of it and how the online orders stand after. The hub waits for the website, so this waits longer

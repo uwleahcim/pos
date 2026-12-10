@@ -13,6 +13,7 @@ import 'delivery_fee_test.dart' show carried, delivery, pumpForm, pumpOrder;
 import 'delivery_test.dart' show addressBoxes, addressOn, addressParts, created, elm, key, label, typed;
 import 'details.dart';
 import 'hub.dart';
+import 'words_test.dart' show halved;
 
 /// A delivery's address in its parts (docs/delivery.md, "The address in its parts"): five boxes where
 /// there was one, the street's with the list of addresses under it, and a tap on a line of that list
@@ -181,6 +182,21 @@ void main() {
       expect(typed(tester, unit), '');
       await enter(tester, street, '12 Elm St');
       expect(fields.address.text, '12 Elm St, Winchester, 01890');
+    });
+
+    testWidgets('what is pasted is cut between two characters, never through one', (tester) async {
+      final fields = await pumpFields(tester);
+      await enter(tester, city, 'Winchester');
+      await enter(tester, zip, '01890');
+      for (final pasted in ['12 Elm St ${'🌳' * 200}', '12 Elm ${'x' * 171}🌳🌳', '12 Elm ${'x' * 172}🇺🇸 St']) {
+        await enter(tester, street, pasted);
+        final line = fields.address.text;
+        expect(line.runes.length, lessThanOrEqualTo(200), reason: pasted);
+        expect(halved(line), isFalse, reason: pasted);
+        expect(halved(typed(tester, street)), isFalse, reason: pasted);
+        expect(line, endsWith(', Winchester, 01890'));
+        await enter(tester, street, '');
+      }
     });
   });
 

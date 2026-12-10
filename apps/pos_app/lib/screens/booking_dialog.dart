@@ -5,6 +5,7 @@ import '../floor.dart';
 import '../phone_list.dart';
 import '../reservations.dart';
 import '../takeout.dart' show dayName;
+import '../words.dart';
 import 'guests_picker.dart';
 import 'phone_bar.dart' show callStripRoom;
 import 'phone_box.dart';
@@ -76,7 +77,7 @@ class _BookingDialogState extends State<BookingDialog> {
   /// A name that came with a call, as the book takes one: on one line, and no longer than it keeps.
   static String _known(String name, int most) {
     final tidy = name.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return tidy.length > most ? tidy.substring(0, most).trimRight() : tidy;
+    return cut(tidy, most).trimRight();
   }
 
   String get _today => widget.book.today.isEmpty ? isoDay(DateTime.now()) : widget.book.today;

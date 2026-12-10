@@ -90,7 +90,22 @@ discount's `value`) is taken by its rule as it always was, and is now stored as 
   no course it can read sends nothing; a discount on a dish it cannot read is on nothing; a dish with no
   name has none; a seat or a course that is no seat or course is none, or on a changed dish the one it had.
 
-`backend/tests/contract/test_door.py` holds it. Every kind is sent with each of ten odd values under each
+**Text no store can keep is taken out first.** A NUL, and half of a surrogate pair (what is left of an
+emoji that was cut through the middle), are text PostgreSQL keeps in no column, and no answer can be
+written with half a pair in it. The app cut an allergy's note that way, at the box's limit. A hub on
+PostgreSQL answered that step 500 every time it was sent, and the screen sent nothing else until it was
+taken. The hub that keeps its log in memory stored the step and could then answer neither the order nor
+the open orders (the audit of 2026-12-09). So both are taken out of every JSON body as it is read, before
+the door and before any rule reads a word of it (`backend/src/pos/api/bodies.py`, which every route of the
+hub reads its body through): out of an order's operations, and out of every other call. Taken out and not
+refused, for the door's own reason: the tap is kept, and the allergy reaches the kitchen without half of
+an emoji that nobody could have read. An order from the website is cleaned the same way as it is parsed
+(`backend/src/pos/online/gloriafood.py`), and the app cuts no text through a character any more
+(`apps/pos_app/lib/words.dart`). `backend/tests/contract/test_bodies.py` holds it: the step on both logs,
+the class of every route, and every call that changes something tried with such text on a hub that keeps
+everything in PostgreSQL.
+
+`backend/tests/contract/test_door.py` holds the door. Every kind is sent with each of ten odd values under each
 of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an
 order of its own that was waiting for it, on the log in memory (on PostgreSQL two values a key: the door is
 the same code in front of either log). None may raise. What is stored is read against `DECLARED` as in

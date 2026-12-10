@@ -26,7 +26,8 @@ function that puts its routes on the hub (`add_orders(app)`), and `create_app` h
 
 and the ones that came with a feature, each under its own name (`kitchen`, `texts`, `shipday`, `waitlist`
 and the rest). What is shared by several stands apart: `auth` (who is calling and what they may), `limits`
-(how much a call may hold), `conditional` (a read that has not changed), `feed` (the change feed).
+(how much a call may hold), `bodies` (the text of a call, as the hub can keep it), `conditional` (a read that
+has not changed), `feed` (the change feed).
 
 A new part gets a module and a line in `create_app`, and a new call goes into its part's module, never in
 here: tests/test_assembly.py holds `create_app` to that, and tests/contract/routes.txt lists every call the
@@ -119,6 +120,7 @@ from .adjustments import add_adjustments
 from .answers import describe
 from .auth import Caller
 from .bills import NO_NAME, add_bills
+from .bodies import Kept
 from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
@@ -445,6 +447,9 @@ def create_app(
                 await run_in_threadpool(app.state.close_stores)
 
     app = FastAPI(title="POS backend", version="0.1.0 (phase 1)", lifespan=lifespan)
+    # Every route that is put on the hub from here on reads its call's JSON body without what no store can
+    # keep: a NUL, half of an emoji (pos.api.bodies). tests/contract/test_bodies.py holds every route to it.
+    app.router.route_class = Kept
 
     @app.exception_handler(RequestValidationError)
     async def not_as_asked(request: Request, err: RequestValidationError) -> JSONResponse:

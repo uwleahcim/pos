@@ -2,6 +2,8 @@
 /// delivery can be handed to.
 library;
 
+import 'package:characters/characters.dart';
+
 import 'floor.dart';
 
 /// One person on the staff, as the screens that put a name to a table need them.
@@ -135,5 +137,5 @@ extension ServedBy on TableCheck {
 String shortName(String? name) {
   final words = (name ?? '').trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty).toList();
   if (words.isEmpty) return '';
-  return words.length == 1 ? words.single : '${words.first} ${words.last.substring(0, 1).toUpperCase()}';
+  return words.length == 1 ? words.single : '${words.first} ${words.last.characters.first.toUpperCase()}';
 }

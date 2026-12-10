@@ -34,7 +34,7 @@ class ServiceBadge extends StatelessWidget {
     'google' => 'G',
     'mapbox' => 'M',
     'azure' => 'A',
-    _ => title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
+    _ => title.isEmpty ? '?' : title.characters.first.toUpperCase(),
   };
 
   /// The ring's colour for what is left.

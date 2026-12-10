@@ -6,7 +6,10 @@
 /// A dish with no mark is not a promise: the mark only knows what the menu data says a dish contains.
 library;
 
-/// How long the words typed beside the allergens may be, as the hub cuts them.
+import 'words.dart';
+
+/// How long the words typed beside the allergens may be, as the hub cuts them: in letters as the hub counts
+/// them ([cut]).
 const allergyNoteMax = 80;
 
 /// An allergen the menu names (`GET /menu/allergens`): one of the buttons the server picks from.
@@ -59,7 +62,7 @@ class Allergy {
 
   static String cleanNote(String note) {
     final oneLine = note.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return oneLine.length <= allergyNoteMax ? oneLine : oneLine.substring(0, allergyNoteMax).trimRight();
+    return cut(oneLine, allergyNoteMax).trimRight();
   }
 
   /// "Peanuts, Sesame - no oyster sauce", the way the kitchen's ticket words it. An allergen the menu no
