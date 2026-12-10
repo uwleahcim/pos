@@ -14168,7 +14168,14 @@
      "type": "string"
     },
     "event_guests": {
-     "type": "integer"
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "event_note": {
      "type": "string"

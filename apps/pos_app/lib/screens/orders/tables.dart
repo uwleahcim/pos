@@ -185,7 +185,11 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     final seating = await _askSeating(plan, table, give: give);
     if (seating == null || !mounted) return;
     await _create(
-      {'table': table.id, 'guests': ?seating.guests, 'order_type': 'dine_in'},
+      Changed([
+        Fields.table(table.id),
+        if (seating.guests case final guests?) Fields.guests(guests),
+        Fields.orderType('dine_in'),
+      ]),
       for_: seating.server,
       label: table.label,
     );

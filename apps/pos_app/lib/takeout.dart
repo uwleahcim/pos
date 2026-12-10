@@ -3,6 +3,7 @@
 library;
 
 import 'delivery_fee.dart';
+import 'order_fields.dart';
 
 /// The kitchen is behind tonight: [minutes] more on every quote made until [until] (the end of the night, as
 /// the hub works it out), set by the manager [by]. Orders already promised keep their time.
@@ -252,12 +253,12 @@ class EventDetails {
 
   /// What goes on the order. An address is kept only for a delivery; a field left empty is written empty,
   /// so one taken off an order is gone from it.
-  Map<String, dynamic> toFields() => {
-    'event_guests': guests,
-    'handover': handover,
-    'address': delivered ? address : '',
-    'event_note': note,
-  };
+  Changed toFields() => Changed([
+    Fields.eventGuests.orOff(guests),
+    Fields.handover(handover),
+    Fields.address(delivered ? address : ''),
+    Fields.eventNote(note),
+  ]);
 
   /// "30 guests · Delivery · 12 Main St, Winchester · Set up by 11:30, side door".
   String get words => [
@@ -278,6 +279,13 @@ class EventDetails {
   @override
   int get hashCode => Object.hash(guests, handover, delivered ? address : '', note);
 }
+
+/// How a to-go order leaves as its details were changed on the order: what its event needs (on any other
+/// order, whether it is picked up or delivered, where to and the note for the driver), and the delivery fee
+/// picked ([FeePick]) when that changed: null leaves the order's fee as it is. With a fee comes what the map
+/// said of the address ([Measured]), when the hub was asked; and the drive as the roads are right now
+/// ([DriveNow]), where the details asked for it.
+typedef Leaving = ({EventDetails event, String? fee, Measured? measured, DriveNow? drive});
 
 /// A text on one line, as the hub keeps it.
 String oneLine(Object? text) => (text?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');

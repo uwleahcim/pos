@@ -43,7 +43,11 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       setState(() => _seatingParty = null);
       unawaited(_partySeated(party, to, orderId));
       await _create(
-        {'table': to.id, 'guests': ?asked.guests, 'order_type': 'dine_in'},
+        Changed([
+          Fields.table(to.id),
+          if (asked.guests case final guests?) Fields.guests(guests),
+          Fields.orderType('dine_in'),
+        ]),
         for_: asked.server,
         label: to.label,
         orderId: orderId,

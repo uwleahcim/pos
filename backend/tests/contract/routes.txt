@@ -87,12 +87,12 @@ GET    /online/status  200  online_status  2a0da96ad4c1
 GET    /openapi.json  -  openapi  -
 HEAD   /openapi.json  -  openapi  -
 GET    /ops  200  pull_ops  bb5e19f73cfd
-GET    /orders  200  list_orders  00c83a9f8c65
+GET    /orders  200  list_orders  4bacee6b737e
 GET    /orders/ahead  200  read_orders_ahead  f53a648e067f
 GET    /orders/ahead/prep  200  read_prep  7b2b4e1c5579
 POST   /orders/ahead/prep/print  202  print_prep  b4cf8857d9ba
-GET    /orders/last  200  read_last_order  6b123bb473d6
-GET    /orders/{order_id}  200  read_order  153243d8f985
+GET    /orders/last  200  read_last_order  6d8e583dc957
+GET    /orders/{order_id}  200  read_order  bba633020eeb
 GET    /orders/{order_id}/again  200  read_same_again  cff2c36d7604
 POST   /orders/{order_id}/bag-labels  202  print_bag_labels  a8c0aaebeeea
 POST   /orders/{order_id}/bill  202  print_bill  1a3b374f59b5

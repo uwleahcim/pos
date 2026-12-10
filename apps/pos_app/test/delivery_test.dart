@@ -285,9 +285,14 @@ void main() {
       addTearDown(address.dispose);
       addTearDown(note.dispose);
       final brought = EventFields.read(address: address, note: note, handover: 'delivery');
-      expect(brought.toFields(), {'event_guests': null, 'handover': 'delivery', 'address': elm, 'event_note': bell});
+      expect(brought.toFields().carried, {
+        'event_guests': null,
+        'handover': 'delivery',
+        'address': elm,
+        'event_note': bell,
+      });
       final fetched = EventFields.read(address: address, note: note, handover: 'pickup');
-      expect(fetched.toFields(), {'event_guests': null, 'handover': 'pickup', 'address': '', 'event_note': ''});
+      expect(fetched.toFields().carried, {'event_guests': null, 'handover': 'pickup', 'address': '', 'event_note': ''});
     });
 
     test('the history says it was delivered, and whose the note is', () {

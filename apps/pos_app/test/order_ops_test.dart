@@ -28,13 +28,10 @@ void makes(Op op, String kind, Map<String, dynamic> data) {
 void main() {
   group('the order itself', () {
     test('a new order carries what it opens with, whose it is, and who opened it for somebody else', () {
-      makes(createOp({'table': 'A1', 'guests': 2}), 'create', {'table': 'A1', 'guests': 2});
-      makes(createOp({'table': 'A1'}, server: 'Amy', serverId: 's1'), 'create', {
-        'table': 'A1',
-        'server': 'Amy',
-        'server_id': 's1',
-      });
-      makes(createOp({'table': 'A1'}, server: 'Amy', serverId: 's1', by: 'Hana', byId: 's9'), 'create', {
+      final a1 = Changed([Fields.table('A1')]);
+      makes(createOp(Changed([Fields.table('A1'), Fields.guests(2)])), 'create', {'table': 'A1', 'guests': 2});
+      makes(createOp(a1, server: 'Amy', serverId: 's1'), 'create', {'table': 'A1', 'server': 'Amy', 'server_id': 's1'});
+      makes(createOp(a1, server: 'Amy', serverId: 's1', by: 'Hana', byId: 's9'), 'create', {
         'table': 'A1',
         'server': 'Amy',
         'server_id': 's1',
@@ -70,12 +67,12 @@ void main() {
       });
     });
 
-    test('the fields a form still says as a map go as they are said', () {
-      makes(looseFieldsOp({'phone': '5551234', 'customer_name': null}), 'set_field', {
+    test('what an order\'s details changed: a number typed, a name taken off, how it came', () {
+      makes(fieldsOp(Changed([Fields.phone('5551234'), Fields.customerName.off])), 'set_field', {
         'phone': '5551234',
         'customer_name': null,
       });
-      makes(looseFieldsOp({'channel': 'phone'}, by: 'Amy', byId: 's1'), 'set_field', {
+      makes(fieldsOp(Changed([Fields.channel('phone')]), by: 'Amy', byId: 's1'), 'set_field', {
         'channel': 'phone',
         'by': 'Amy',
         'by_id': 's1',

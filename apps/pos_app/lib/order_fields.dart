@@ -41,22 +41,120 @@ final class Said {
   final Object? value;
 }
 
-/// What is said of an order's fields in one go: what a form changed on it. A field said twice is set to
-/// what was said last.
+/// What is said of an order's fields in one go: what a form changed on it, or what a new order opens with.
+/// A field said twice is set to what was said last. It is never changed: [and], [only], [without] and the
+/// rest each give another.
 final class Changed {
   Changed(Iterable<Said> said) : _said = {for (final one in said) one.key: one.value};
+
+  const Changed.nothing() : _said = const {};
+
+  const Changed._(this._said);
 
   final Map<String, Object?> _said;
 
   bool get isEmpty => _said.isEmpty;
 
-  /// The fields as an operation carries them, by their keys. For the builders of lib/order_ops.dart and for
-  /// a test: a screen hands the [Changed] itself over.
+  /// Whether something is said of [field] here, be it that it is taken off.
+  bool says(Field<Object> field) => _said.containsKey(field.key);
+
+  /// What [field] is set to here: nothing where it is taken off, and where nothing is said of it.
+  T? of<T extends Object>(Field<T> field) => switch (_said[field.key]) {
+    final T value => value,
+    _ => null,
+  };
+
+  /// This, and what [more] says: where both say a field, [more] stands.
+  Changed and(Changed more) => Changed._({..._said, ...more._said});
+
+  /// What this says of [fields], and of no other.
+  Changed only(Iterable<Field<Object>> fields) {
+    final keys = {for (final field in fields) field.key};
+    return Changed._({
+      for (final MapEntry(:key, :value) in _said.entries)
+        if (keys.contains(key)) key: value,
+    });
+  }
+
+  /// This, saying nothing of [fields].
+  Changed without(Iterable<Field<Object>> fields) {
+    final keys = {for (final field in fields) field.key};
+    return Changed._({
+      for (final MapEntry(:key, :value) in _said.entries)
+        if (!keys.contains(key)) key: value,
+    });
+  }
+
+  /// What this says that [was] does not say the same: what a form changed, of what it read.
+  Changed otherThan(Changed was) => Changed._({
+    for (final MapEntry(:key, :value) in _said.entries)
+      if (value != was._said[key]) key: value,
+  });
+
+  /// Only what is set to something: a field taken off, and one set to no words, is left out. What a new
+  /// order opens with says nothing of what was left empty.
+  Changed get filled => Changed._({
+    for (final MapEntry(:key, :value) in _said.entries)
+      if (value != null && value != '') key: value,
+  });
+
+  /// The fields as an operation carries them, by their keys. For the builders of lib/order_ops.dart, for an
+  /// order shown before any hub has it, and for a test: a screen hands the [Changed] itself over.
   Map<String, dynamic> get carried => {..._said};
 }
 
 /// The fields a screen sets, by what they are for.
 abstract final class Fields {
+  // --- what kind of check it is -----------------------------------------------------------------------------------
+
+  /// `dine_in` or `takeout`.
+  static const orderType = Field<String>._('order_type');
+
+  /// A check with no table: a bar tab.
+  static const tab = Field<bool>._('tab');
+
+  /// The table's id on the floor, and how many sit at it.
+  static const table = Field<String>._('table');
+  static const guests = Field<int>._('guests');
+
+  /// Whose check it is, by name and by staff id.
+  static const server = Field<String>._('server');
+  static const serverId = Field<String>._('server_id');
+
+  // --- a to-go order's customer, and how it came ----------------------------------------------------------------
+
+  /// How it came: `counter`, `phone`, `catering`.
+  static const channel = Field<String>._('channel');
+
+  static const customerName = Loose<String>._('customer_name');
+  static const phone = Loose<String>._('phone');
+  static const email = Field<String>._('email');
+
+  /// The language its customer is written to in.
+  static const locale = Field<String>._('locale');
+
+  // --- when it is for ---------------------------------------------------------------------------------------------
+
+  /// The customer named its time.
+  static const forLater = Field<bool>._('for_later');
+
+  /// When it is promised for (ms), and how many minutes it was quoted.
+  static const promisedAt = Loose<int>._('promised_at');
+  static const quotedMinutes = Field<int>._('quoted_minutes');
+
+  // --- how it leaves ----------------------------------------------------------------------------------------------
+
+  /// `pickup` or `delivery`, where to, and the note for the driver or about the event.
+  static const handover = Field<String>._('handover');
+  static const address = Field<String>._('address');
+  static const eventNote = Field<String>._('event_note');
+
+  /// How many a catering order feeds. Not a table's [guests].
+  static const eventGuests = Loose<int>._('event_guests');
+
+  /// What the delivery costs, as a form picked it (`FeePick.field` of lib/delivery_fee.dart).
+  static const deliveryFee = Loose<Map<String, dynamic>>._('delivery_fee');
+
   /// Where a to-go order stands: `new`, `ready`, `out`, `picked_up`.
   static const stage = Field<String>._('stage');
 
@@ -68,5 +166,29 @@ abstract final class Fields {
   static const outAt = Field<int>._('out_at');
 
   /// Every field there is here, for the test that holds each to the hub's declaration.
-  static const all = <Field<Object>>[stage, driver, driverId, outAt];
+  static const all = <Field<Object>>[
+    orderType,
+    tab,
+    table,
+    guests,
+    server,
+    serverId,
+    channel,
+    customerName,
+    phone,
+    email,
+    locale,
+    forLater,
+    promisedAt,
+    quotedMinutes,
+    handover,
+    address,
+    eventNote,
+    eventGuests,
+    deliveryFee,
+    stage,
+    driver,
+    driverId,
+    outAt,
+  ];
 }

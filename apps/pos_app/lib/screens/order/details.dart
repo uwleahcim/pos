@@ -7,7 +7,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
   /// whether the customer named its time. An order nothing is written of yet takes them into what it opens
   /// with. While the kitchen has no ticket, an order whose channel changed, or that became one for later or
   /// one for now, is quoted afresh.
-  void _setDetails(Map<String, dynamic> changed, {Set<String> auto = const {}}) {
+  void _setDetails(Changed changed, {Set<Field<Object>> auto = const {}}) {
     final order = _order;
     if (order == null || changed.isEmpty) return;
     void customer() {
@@ -19,18 +19,33 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
 
     final opening = _opening;
     if (opening != null) {
-      final fields = {...opening, ...changed};
+      final fields = opening.and(changed);
       // the name the hub knows a caller by is nobody's word: an order that says no more is not kept for it
-      _openingAsCame = {..._openingAsCame, for (final key in auto) key: changed[key]};
+      _openingAsCame = _openingAsCame.and(changed.only(auto));
       setState(() => _opening = fields);
       customer();
       return;
     }
-    final fields = {...changed};
-    if (order.isTakeout && !order.isFired && (changed.containsKey('channel') || changed.containsKey('for_later'))) {
-      fields.addAll(_quoted({...order.fields, ...changed}));
+    var fields = changed;
+    if (order.isTakeout && !order.isFired && (changed.says(Fields.channel) || changed.says(Fields.forLater))) {
+      // quoted by the order as it is with what changed on it
+      fields = fields.and(
+        _quoted(
+          channel: changed.of(Fields.channel) ?? order.fields['channel']?.toString() ?? 'counter',
+          forLater: changed.says(Fields.forLater)
+              ? changed.of(Fields.forLater) == true
+              : order.fields['for_later'] == true,
+          promisedAt: changed.says(Fields.promisedAt)
+              ? changed.of(Fields.promisedAt)
+              : switch (order.fields['promised_at']) {
+                  final int at => at,
+                  _ => null,
+                },
+          delivery: order.fields['handover'] == 'delivery',
+        ),
+      );
     }
-    unawaited(_appendAll([looseFieldsOp(fields, by: _staffName, byId: _staffId)]).then((_) => customer()));
+    unawaited(_appendAll([fieldsOp(fields, by: _staffName, byId: _staffId)]).then((_) => customer()));
   }
 
   /// Whether this screen offers to change how a to-go order leaves (docs/delivery.md): the hub marks a
@@ -73,12 +88,14 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     if (order == null) return;
     final opening = _opening;
     if (opening != null) {
-      final fields = {
-        ...opening,
-        ...asked.event.toFields(),
-        // what the delivery costs: the band alone, and the hub fills in the amount
-        if (asked.fee case final fee?) 'delivery_fee': FeePick.field(fee, measured: asked.measured),
-      };
+      final fields = opening
+          .and(asked.event.toFields())
+          .and(
+            Changed([
+              // what the delivery costs: the band alone, and the hub fills in the amount
+              if (asked.fee case final fee?) Fields.deliveryFee(FeePick.field(fee, measured: asked.measured)),
+            ]),
+          );
       setState(() {
         _opening = fields;
         _openingDrive = asked.drive;
@@ -89,16 +106,18 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     final promised = order.promisedAt;
     final waits = !order.isFired || waitsForItsTime(order, DateTime.now());
     final live = _liveFor(order);
-    final was = had.toFields();
-    final now = asked.event.toFields();
-    final changed = <String, dynamic>{
-      // an order that became a catering order says how it leaves, though it is the pickup it started as
-      if (order.isCatering && order.fields['handover'] == null) 'handover': asked.event.handover,
-      for (final MapEntry(:key, :value) in now.entries)
-        if (value != was[key]) key: value,
-      // what the delivery costs, when another band (or none) was picked: the hub fills in the amount
-      if (asked.fee case final fee?) 'delivery_fee': FeePick.field(fee, measured: asked.measured),
-    };
+    var changed =
+        Changed([
+              // an order that became a catering order says how it leaves, though it is the pickup it started as
+              if (order.isCatering && order.fields['handover'] == null) Fields.handover(asked.event.handover),
+            ])
+            .and(asked.event.toFields().otherThan(had.toFields()))
+            .and(
+              Changed([
+                // what the delivery costs, when another band (or none) was picked: the hub fills in the amount
+                if (asked.fee case final fee?) Fields.deliveryFee(FeePick.field(fee, measured: asked.measured)),
+              ]),
+            );
     if (changed.isEmpty) return;
     String? said;
     final brought = asked.event.delivered;
@@ -113,19 +132,19 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
           quotes.baseFor(order.channel, delivery: had.delivered);
       final quoted = order.quotedMinutes + by;
       if (by != 0 && quoted > 0) {
-        changed['quoted_minutes'] = quoted;
+        changed = changed.and(Changed([Fields.quotedMinutes(quoted)]));
         final how = placed ? 'With the traffic now' : (brought ? 'Now a delivery' : 'Now a pickup');
         if (_namedTime(order) || promised == null) {
           final sooner = by > 0 ? '$by minutes sooner' : '${-by} minutes later';
           said = '$how: the kitchen starts it $sooner.';
         } else {
           final at = promised + by * 60000;
-          changed['promised_at'] = at;
+          changed = changed.and(Changed([Fields.promisedAt(at)]));
           said = '$how: ${brought ? 'there' : 'ready'} about ${clockTime(at)}.';
         }
       }
     }
-    unawaited(_append(looseFieldsOp(changed, by: _staffName, byId: _staffId)));
+    unawaited(_append(fieldsOp(changed, by: _staffName, byId: _staffId)));
     if (said != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()

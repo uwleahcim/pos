@@ -8,43 +8,46 @@ mixin _OrderSending on _OrderCore {
   /// The fields a new order is opened with, as they are sent: quoted from this minute if it is a to-go
   /// order, and saying only what was filled in. An order the customer comes for says nothing of how it
   /// leaves.
-  Map<String, dynamic> _opened(Map<String, dynamic> opening) {
+  Changed _opened(Changed opening) {
     // it is whoever puts the first thing on it who opens it: somebody else may have signed in since
-    final fields = {...opening, 'server': ?_staffName, 'server_id': ?_staffId};
-    if (fields['order_type'] == 'takeout') fields.addAll(_quoted(fields, drive: _openingDrive));
-    if (fields['for_later'] != true) fields.remove('for_later');
-    if (fields['channel'] != 'catering' && fields['handover'] != 'delivery') {
-      for (final key in const ['event_guests', 'handover', 'address', 'event_note', 'delivery_fee']) {
-        fields.remove(key);
-      }
-    } else if (fields['handover'] != 'delivery') {
-      fields.remove('delivery_fee');
-    }
-    fields.removeWhere((key, value) => value == null || value == '');
-    return fields;
+    var fields = opening.and(
+      Changed([if (_staffName case final name?) Fields.server(name), if (_staffId case final id?) Fields.serverId(id)]),
+    );
+    if (fields.of(Fields.orderType) == 'takeout') fields = fields.and(_quotedAfresh(fields, drive: _openingDrive));
+    final brought = fields.of(Fields.handover) == 'delivery';
+    return fields.without([
+      if (fields.of(Fields.forLater) != true) Fields.forLater,
+      if (fields.of(Fields.channel) != 'catering' && !brought) ...[
+        Fields.eventGuests,
+        Fields.handover,
+        Fields.address,
+        Fields.eventNote,
+      ],
+      if (!brought) Fields.deliveryFee,
+    ]).filled;
   }
 
   /// Whether a new order nothing is rung in on is kept when its screen is left: somebody said something of
   /// its customer (a name, a number, where it goes, when it is for). One that was only looked at is not.
-  bool _worthKeeping(Map<String, dynamic> opening) {
+  bool _worthKeeping(Changed opening) {
     final was = _openingAsCame;
-    Object? said(Map<String, dynamic> fields, String key) => switch (fields[key]) {
+    Object? said(Changed fields, Field<Object> field) => switch (fields.of(field)) {
       null || '' || false => null,
       final String text => text.trim().isEmpty ? null : text.trim(),
       final value => value.toString(),
     };
-    const customers = [
-      'customer_name',
-      'phone',
-      'email',
-      'address',
-      'event_note',
-      'event_guests',
-      'for_later',
-      'delivery_fee',
+    const customers = <Field<Object>>[
+      Fields.customerName,
+      Fields.phone,
+      Fields.email,
+      Fields.address,
+      Fields.eventNote,
+      Fields.eventGuests,
+      Fields.forLater,
+      Fields.deliveryFee,
     ];
-    return customers.any((key) => said(opening, key) != said(was, key)) ||
-        (opening['handover'] == 'delivery') != (was['handover'] == 'delivery');
+    return customers.any((field) => said(opening, field) != said(was, field)) ||
+        (opening.of(Fields.handover) == 'delivery') != (was.of(Fields.handover) == 'delivery');
   }
 
   static const _photographed = {

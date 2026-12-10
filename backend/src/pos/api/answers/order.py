@@ -121,7 +121,7 @@ class OrderFields(TypedDict, total=False):
     tab: bool
     tax_exempt: OrderTaxExempt | None
     bag: Bag | None
-    event_guests: int
+    event_guests: int | None  # how many a catering order feeds; null once the head count is taken off again
     handover: str  # pickup | delivery
     address: str
     event_note: str

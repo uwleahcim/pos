@@ -7,6 +7,7 @@ import '../address_list.dart';
 import '../api.dart';
 import '../customers.dart';
 import '../delivery_fee.dart';
+import '../order_fields.dart';
 import '../phone_list.dart';
 import '../points.dart';
 import '../reservations.dart';
@@ -18,13 +19,6 @@ import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'phone_box.dart';
 import 'theme.dart';
-
-/// How a to-go order leaves as its details were changed on the order: what its event needs (on any other
-/// order, whether it is picked up or delivered, where to and the note for the driver), and the delivery fee
-/// picked ([FeePick]) when that changed: null leaves the order's fee as it is. With a fee comes what the map
-/// said of the address ([Measured]), when the hub was asked; and the drive as the roads are right now
-/// ([DriveNow]), where the details asked for it.
-typedef Leaving = ({EventDetails event, String? fee, Measured? measured, DriveNow? drive});
 
 /// "Book a table" on a to-go order by phone (docs/reservations.md): what the order screen closes with when
 /// the caller wants a table and not food, the name and the number the order had, for the reservation form.
@@ -100,7 +94,7 @@ class OrderDetails extends StatefulWidget {
   /// Writes fields on the order: the name, the number, the channel, the language, and whether the customer
   /// named its time (`for_later`, `promised_at`). [auto] names the ones nobody said: the name the hub knows
   /// the number by went into a box nobody typed in.
-  final void Function(Map<String, dynamic> fields, {Set<String> auto}) onFields;
+  final void Function(Changed fields, {Set<Field<Object>> auto}) onFields;
 
   /// Writes how the order leaves; null on a bar tab.
   final void Function(Leaving leaving)? onLeaving;
@@ -405,29 +399,29 @@ class OrderDetailsState extends State<OrderDetails> {
 
   void _commitTexts() {
     final order = widget.order;
-    final changed = <String, dynamic>{};
+    final changed = <Said>[];
     final name = _clean(_name.text);
-    final auto = <String>{};
+    final auto = <Field<Object>>{};
     if (_nameDirty && name != _clean(order.customerName) && name != _nameSent) {
-      changed['customer_name'] = name;
+      changed.add(Fields.customerName(name));
       _nameSent = name;
-      if (_nameAuto) auto.add('customer_name');
+      if (_nameAuto) auto.add(Fields.customerName);
     }
     _nameDirty = false;
     final phone = _phone.text.trim();
     if (!_tab && _phoneDirty && phone != order.phone.trim() && phone != _phoneSent) {
-      changed['phone'] = phone;
+      changed.add(Fields.phone(phone));
       _phoneSent = phone;
     }
     _phoneDirty = false;
     final email = _mail(_email.text);
     if (!_tab && _emailDirty && email != _mail(order.email) && email != _emailSent) {
-      changed['email'] = email;
+      changed.add(Fields.email(email));
       _emailSent = email;
-      if (_emailAuto) auto.add('email');
+      if (_emailAuto) auto.add(Fields.email);
     }
     _emailDirty = false;
-    if (changed.isNotEmpty) widget.onFields(changed, auto: auto);
+    if (changed.isNotEmpty) widget.onFields(Changed(changed), auto: auto);
   }
 
   /// Asks once the typing pauses, not at every digit.
@@ -604,7 +598,7 @@ class OrderDetailsState extends State<OrderDetails> {
       _commitWhen();
     } else {
       setState(() => _catering = false);
-      if (channel != _order.channel) widget.onFields({'channel': channel});
+      if (channel != _order.channel) widget.onFields(Changed([Fields.channel(channel)]));
     }
     unawaited(_askDistance()); // a delivery that is now for now is told the drive
   }
@@ -617,7 +611,7 @@ class OrderDetailsState extends State<OrderDetails> {
       _timing = false;
       _preset = null;
     });
-    if (_order.forLater) widget.onFields({'for_later': false});
+    if (_order.forLater) widget.onFields(Changed([Fields.forLater(false)]));
     unawaited(_askDistance()); // one that is for now after all is told the drive
   }
 
@@ -667,11 +661,11 @@ class OrderDetailsState extends State<OrderDetails> {
     if (at == null || _past) return;
     final order = widget.order;
     final ms = at.millisecondsSinceEpoch;
-    final changed = <String, dynamic>{
-      if (_catering && order.channel != 'catering') 'channel': 'catering',
-      if (!order.forLater) 'for_later': true,
-      if (!order.forLater || order.promisedAt != ms) 'promised_at': ms,
-    };
+    final changed = Changed([
+      if (_catering && order.channel != 'catering') Fields.channel('catering'),
+      if (!order.forLater) Fields.forLater(true),
+      if (!order.forLater || order.promisedAt != ms) Fields.promisedAt(ms),
+    ]);
     if (changed.isEmpty) return;
     widget.onFields(changed);
     // what was said of its event while its time was still to pick
@@ -1596,7 +1590,7 @@ class OrderDetailsState extends State<OrderDetails> {
                     label: Text(label),
                     selected: (order.fields['locale'] ?? 'en') == code,
                     onSelected: (_) {
-                      if ((order.fields['locale'] ?? 'en') != code) widget.onFields({'locale': code});
+                      if ((order.fields['locale'] ?? 'en') != code) widget.onFields(Changed([Fields.locale(code)]));
                     },
                   ),
               ],

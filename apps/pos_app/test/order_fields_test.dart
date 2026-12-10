@@ -7,7 +7,8 @@
 //
 // Here: every field of that list is one the hub declares for a field that is set (`SetFieldSent` of
 // test/operations.json, which the hub's tests write) and for an order that opens (`CreateSent`), holds the
-// kind the hub declares, and can be taken off the order where the hub says it can and nowhere else.
+// kind the hub declares, and can be taken off the order where the hub says it can and nowhere else. And
+// what a form says of the fields (`Changed`) can be read, put together and compared without a key.
 
 import 'dart:convert';
 import 'dart:io';
@@ -23,17 +24,17 @@ final Map<String, dynamic> _schemas =
         as Map<String, dynamic>;
 
 /// What the hub declares of a key of [schema]: the kinds it may hold, `null` among them where it may be
-/// cleared. Null where it declares no such key.
+/// cleared, and `object` for a thing with keys of its own. Null where it declares no such key.
 Set<String>? _declared(String schema, String key) {
   final properties = (_schemas[schema] as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
   final said = properties[key];
   if (said is! Map<String, dynamic>) return null;
   final kinds = [if (said['anyOf'] case final List<dynamic> one) ...one.cast<Map<String, dynamic>>() else said];
-  return {for (final kind in kinds) '${kind['type'] ?? kind[r'$ref']}'};
+  return {for (final kind in kinds) kind.containsKey(r'$ref') ? 'object' : '${kind['type']}'};
 }
 
 /// A value of each kind a field's type can stand for.
-const _samples = <String, Object>{'string': 'words', 'integer': 7, 'boolean': true};
+const _samples = <String, Object>{'string': 'words', 'integer': 7, 'boolean': true, 'object': <String, dynamic>{}};
 
 void main() {
   test('every field is one the hub declares, for a field that is set and for an order that opens', () {
@@ -45,12 +46,16 @@ void main() {
     }
   });
 
-  test('a field holds the kind the hub declares for it, and no other', () {
+  test('a field holds one kind, and it is one the hub declares for it', () {
     for (final field in Fields.all) {
       final kinds = _declared('SetFieldSent', field.key)!.difference({'null'});
-      for (final MapEntry(key: kind, value: sample) in _samples.entries) {
-        expect(field.holds(sample), kinds.contains(kind), reason: '${field.key} and a $kind ($kinds declared)');
-      }
+      final held = [
+        for (final MapEntry(key: kind, value: sample) in _samples.entries)
+          if (field.holds(sample)) kind,
+      ];
+      expect(held, hasLength(1), reason: '${field.key}: it holds $held');
+      // (the hub keeps a table's id as it came, words or a number: the app's is words)
+      expect(kinds, contains(held.single), reason: '${field.key} holds a ${held.single} ($kinds declared)');
       expect(field.holds(null), isFalse, reason: '${field.key}: nothing is no value of a field');
     }
   });
@@ -84,6 +89,67 @@ void main() {
     expect(said.carried, {'stage': 'ready'});
   });
 
+  group('what was said of the fields can be read and put together', () {
+    final opening = Changed([
+      Fields.orderType('takeout'),
+      Fields.channel('phone'),
+      Fields.customerName('Chen'),
+      Fields.email(''),
+      Fields.eventGuests.off,
+    ]);
+
+    test('what a field is set to, and whether anything is said of it', () {
+      expect(opening.of(Fields.channel), 'phone');
+      expect(opening.of(Fields.eventGuests), isNull);
+      expect(opening.says(Fields.eventGuests), isTrue, reason: 'taken off is said');
+      expect(opening.of(Fields.phone), isNull);
+      expect(opening.says(Fields.phone), isFalse);
+      const Field<Object> any = Fields.customerName;
+      expect(opening.of(any), 'Chen', reason: 'read without knowing its kind');
+      expect(const Changed.nothing().isEmpty, isTrue);
+    });
+
+    test('two sayings together: the later one stands, and neither is changed by it', () {
+      final later = Changed([Fields.channel('catering'), Fields.forLater(true)]);
+      final both = opening.and(later);
+      expect(both.carried, {
+        'order_type': 'takeout',
+        'channel': 'catering',
+        'customer_name': 'Chen',
+        'email': '',
+        'event_guests': null,
+        'for_later': true,
+      });
+      expect(opening.of(Fields.channel), 'phone');
+      expect(later.says(Fields.customerName), isFalse);
+    });
+
+    test('only some fields of it, and all of it but some', () {
+      expect(opening.only([Fields.channel, Fields.phone]).carried, {'channel': 'phone'});
+      expect(opening.without([Fields.channel, Fields.eventGuests, Fields.email]).carried, {
+        'order_type': 'takeout',
+        'customer_name': 'Chen',
+      });
+    });
+
+    test('what differs from what was read: a field set otherwise, one taken off, one newly said', () {
+      final was = Changed([Fields.handover('pickup'), Fields.address(''), Fields.eventGuests(30)]);
+      final now = Changed([
+        Fields.handover('delivery'),
+        Fields.address(''),
+        Fields.eventGuests.off,
+        Fields.eventNote('Side door'),
+      ]);
+      expect(now.otherThan(was).carried, {'handover': 'delivery', 'event_guests': null, 'event_note': 'Side door'});
+      expect(was.otherThan(was).isEmpty, isTrue);
+    });
+
+    test('what a new order opens with says nothing of what was left empty or taken off', () {
+      expect(opening.filled.carried, {'order_type': 'takeout', 'channel': 'phone', 'customer_name': 'Chen'});
+      expect(Changed([Fields.forLater(false), Fields.guests(0)]).filled.carried, {'for_later': false, 'guests': 0});
+    });
+  });
+
   test('every field, set to a value of its kind, fits what the hub declares for a field that is set', () {
     for (final field in Fields.all) {
       final sample = _samples.values.firstWhere(field.holds);
@@ -99,5 +165,6 @@ Said _set(Field<Object> field, Object value) => switch (field) {
   final Field<String> words => words(value as String),
   final Field<int> number => number(value as int),
   final Field<bool> yes => yes(value as bool),
+  final Field<Map<String, dynamic>> thing => thing(value as Map<String, dynamic>),
   _ => throw StateError('${field.key}: a field of a kind this test has no sample of'),
 };
