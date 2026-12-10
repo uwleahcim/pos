@@ -117,6 +117,18 @@ the hub sees them. `backend/tests/contract/test_urls.py` holds it, on both logs 
 of every call's address on a hub that keeps everything in PostgreSQL. A form (Twilio's calls) is read by
 neither rule.
 
+**A number JSON does not have is refused.** Python's reader takes three words for numbers that JSON has no
+word for (`NaN`, `Infinity`, `-Infinity`), and reads a number too big for a float (`1e400`) as infinity.
+PostgreSQL keeps none of them in a `jsonb` column. Under any key of an order's step, a hub on PostgreSQL
+answered the call 500 from inside the log. The hub that keeps its log in memory took the step, and with
+such a number for the ticket's number it could then answer neither that order nor the open orders (the
+audit of 2026-12-10). A body that holds one is answered 422 `json_invalid`, as a body that is no JSON is,
+where every call's body is read (`backend/src/pos/api/bodies.py`), and nothing of the call is taken.
+Refused and not taken out: there is nothing to put in the number's place, and no screen sends one, since
+Dart's `jsonEncode` throws on each. A text that spells one (`"NaN"`) is a text, and a number too small for
+a float (`1e-400`) is read as 0, both as before. `backend/tests/contract/test_bodies.py` holds it on both
+logs, under five keys and deep inside a list.
+
 `backend/tests/contract/test_door.py` holds the door. Every kind is sent with each of ten odd values under each
 of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an
 order of its own that was waiting for it, on the log in memory (on PostgreSQL two values a key: the door is
