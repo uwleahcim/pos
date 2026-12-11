@@ -259,6 +259,37 @@ def test_the_spreadsheet_round_trip(client):
     assert junk.status_code == 422 and junk.json()["detail"]["error"] == "bad_workbook"
 
 
+def test_a_workbook_is_read_as_the_editor_reads_a_change(client):
+    """One cell of a workbook used to be saved as the spreadsheet program left it. A number where a name is
+    stopped every search of the menu, and a scale that is no number stopped every order with the dish on
+    it. A cell is read by its column now, and what the editor's own door would refuse is refused here."""
+    auth = signed_in(client)
+    rev = client.get("/admin/menu", headers=auth).json()["revision"]
+
+    def sent(sheet, key, column, value):
+        wb = load_workbook(io.BytesIO(client.get("/admin/menu/workbook", headers=auth).content))
+        at = [cell.value for cell in wb[sheet][1]].index(column)
+        next(row for row in wb[sheet].iter_rows(min_row=2) if row[0].value == key)[at].value = value
+        edited = io.BytesIO()
+        wb.save(edited)
+        params = {"dry_run": "false", "revision": rev}
+        return client.post("/admin/menu/workbook", params=params, content=edited.getvalue(), headers=auth)
+
+    scale = sent("Variants", "BB:regular", "recipe_scale", "NaN")
+    assert scale.status_code == 422 and scale.json()["detail"]["errors"] == ["variant BB:regular: bad price or scale"]
+    below = sent("Menu entries", "dinner:88", "price_overrides", "BB:regular=-5")
+    assert below.status_code == 422 and below.json()["detail"]["error"] == "bad_workbook"
+    assert client.get("/admin/menu", headers=auth).json()["revision"] == rev, "nothing of either was saved"
+    assert client.post("/menu/price", json={"variant_id": "BB:regular"}).json()["unit_price"] == "14.95"
+
+    named = sent("Items", "BB", "name_en", 88)
+    assert named.status_code == 200 and named.json()["revision"] == rev + 1
+    assert client.post("/menu/price", json={"variant_id": "BB:regular"}).json()["name"] == "88 (Regular)"
+    found = client.get("/menu/search", params={"q": "88"})
+    assert found.status_code == 200 and found.json()["hits"][0]["item"] == "BB"
+    assert client.get("/menu/search", params={"q": "chicken"}).json()["hits"]
+
+
 DSN = os.environ.get("POS_TEST_DATABASE_URL")
 
 
