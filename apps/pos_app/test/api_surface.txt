@@ -12,8 +12,9 @@ ApiException.unsure: final bool unsure
 ApiException.word: String? get word
 AppendResult: class AppendResult
 AppendResult.accepted: final List<String> accepted
+AppendResult.elsewhere: final Map<String, String> elsewhere
 AppendResult.fromJson: factory AppendResult.fromJson(json)
-AppendResult.new: const AppendResult({required accepted, refused})
+AppendResult.new: const AppendResult({required accepted, refused, elsewhere})
 AppendResult.refused: final Map<String, String> refused
 Connection: class Connection
 Connection.capturing: final bool capturing
@@ -459,6 +460,7 @@ Refusal.reasonNeeded: static const reasonNeeded
 Refusal.screenExpired: static const screenExpired
 Refusal.screenRevoked: static const screenRevoked
 Refusal.stopped: static const stopped
+Refusal.tableTaken: static const tableTaken
 Refusal.tooBig: static const tooBig
 Refusal.tooLong: static const tooLong
 Refusal.tooMany: static const tooMany

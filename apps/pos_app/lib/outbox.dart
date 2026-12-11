@@ -152,6 +152,11 @@ class Outbox extends ChangeNotifier {
   Future<void>? _inflight;
   Timer? _retry;
 
+  // The checks a screen is about to open, by order id ([willOpen]), and the ones of them the hub would not
+  // open because their table has a check: the check the table has, and the `create` as it was sent.
+  final Set<String> _opening = {};
+  final Map<String, (String, Map<String, dynamic>)> _elsewhere = {};
+
   int get pending => _pending.length;
   List<Map<String, dynamic>> get pendingOps => List.unmodifiable(_pending);
 
@@ -225,6 +230,10 @@ class Outbox extends ChangeNotifier {
       });
     }
     final ids = [for (final op in added) op['op_id'] as String];
+    // Something is rung in on a check the hub did not open, since its table has one ([tableHas]): it is a
+    // check after all, the table's second, and it is opened ahead of what was rung in (as it was stamped).
+    final unopened = _elsewhere.remove(orderId);
+    if (unopened != null) added.insert(0, _asked(unopened.$2));
     _pending.addAll(added);
     // A disk that takes no write is no reason to lose the tap: it is in the queue and goes from there.
     await _write(() => store.add(added));
@@ -287,7 +296,26 @@ class Outbox extends ChangeNotifier {
         return;
       }
       if (_disposed) return;
-      if (result.refused.isNotEmpty) lastRefusal = result.refused.values.first;
+      // A check opened by a tap on a table that has one already (docs/one-tap-one-check.md): the hub named
+      // the table's check. With something rung in on the new one meanwhile, it is a check after all, and
+      // is sent again as one that was asked for. Otherwise it never was one, and the screen that is about
+      // to show it shows the table's check ([tableHas]); where no screen is, it is said like any refusal.
+      final theirs = result.elsewhere[batch.first[idField]];
+      var shown = false;
+      if (theirs != null && batch.length == 1 && batch.first['kind'] == 'create') {
+        if (_pending.skip(1).any((op) => op['order_id'] == orderId)) {
+          _pending[0] = _asked(batch.first);
+          await _write(() => store.replace(_pending));
+          if (_disposed) return;
+          continue;
+        }
+        shown = _opening.remove(orderId);
+        if (shown) {
+          _elsewhere[orderId] = (theirs, batch.first);
+          if (_elsewhere.length > 50) _elsewhere.remove(_elsewhere.keys.first);
+        }
+      }
+      if (result.refused.isNotEmpty && !shown) lastRefusal = result.refused.values.first;
       _acceptances++;
       final at = _now();
       for (final op in batch) {
@@ -487,6 +515,29 @@ class Outbox extends ChangeNotifier {
     _accepted.removeWhere((entry) => entry.$1 <= mark && entry.$3['order_id'] == orderId);
     return _accepted.length != before;
   }
+
+  /// A screen is about to show the new check [orderId], which it opened by a tap on a table its map showed
+  /// free: should the hub say the table has a check already, the screen shows that one ([tableHas]), and
+  /// nothing is said of a refusal. Said before the check's `create` is queued.
+  void willOpen(String orderId) => _opening.add(orderId);
+
+  /// The check the hub says is at the table the new check [orderId] was opened for, or null: the hub did
+  /// not open [orderId], and whoever tapped the table is shown this one in its place. Null again once
+  /// something is rung in on [orderId] all the same: it is the table's second check then.
+  String? tableHas(String orderId) => _elsewhere[orderId]?.$1;
+
+  /// The new check [orderId] is opened although its table has one ([tableHas]): somebody is at work on it
+  /// already. It is sent again as a check that was asked for, the table's second. Nothing happens for a
+  /// check the hub said no such thing of.
+  Future<void> openAfterAll(String orderId) async {
+    if (_elsewhere.containsKey(orderId)) await addAll(orderId, const []);
+  }
+
+  /// A `create` without the word that its table looked free: a check somebody asked for.
+  static Map<String, dynamic> _asked(Map<String, dynamic> create) => {
+    ...create,
+    'data': {...create['data'] as Map<String, dynamic>}..remove('free'),
+  };
 
   /// Why the backend last refused an operation, until the operator dismisses it.
   String? lastRefusal;

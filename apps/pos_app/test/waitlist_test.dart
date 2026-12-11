@@ -783,6 +783,7 @@ void main() {
         'order_type': 'dine_in',
         'server': 'Amy',
         'server_id': 's1',
+        'free': true, // the map showed the table free (docs/one-tap-one-check.md)
       });
       expect(t.hub.waitPosts, isEmpty);
       await stop(tester);
