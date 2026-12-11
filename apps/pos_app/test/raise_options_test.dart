@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/menu_admin.dart';
@@ -63,6 +65,29 @@ List<(String, String?)> optionsSent(Map<String, dynamic> body) => [
 
 void main() {
   group('what a raise does to what the options add', () {
+    test('what the box answers with takes the options only with every category, whatever was asked for', () {
+      expect(const RaiseBy('5', RaiseRound.cent, null, options: true).options, isTrue);
+      expect(const RaiseBy('5', RaiseRound.cent, 'mains', options: true).options, isFalse);
+      expect(const RaiseBy('5', RaiseRound.cent, null).options, isFalse);
+      expect(const RaiseBy('5', RaiseRound.cent, 'mains').options, isFalse);
+    });
+
+    test('a choice that is a dish of the menu is called what the dish is called, in the example and its room', () {
+      final json = optionsCatalog();
+      final options = ((json['catalog'] as Map)['option'] as List).cast<Map<String, dynamic>>();
+      for (final option in options) {
+        option['price'] = option['id'] == 'side:EGGROLL' ? '2.00' : '0.00';
+      }
+      final catalog = MenuCatalog.fromJson(json);
+      final got = plan(catalog);
+      expect(got.like, (dish: 'Choice of side', size: 'Egg Roll (2)', was: '2.00', now: '2.20'));
+      expect(
+        raiseOptionsSays(got),
+        r'What options add: 1 of 1 goes up, like Choice of side, Egg Roll (2): $2.00 becomes $2.20.',
+      );
+      expect(longestRaiseOptionsSays(catalog, priceGroups(catalog)).first, contains('Choice of side, Egg Roll (2)'));
+    });
+
     test('every option that adds more than nothing goes up, reckoned from what the menu has', () {
       final got = plan(menu());
       expect(got.prices, {
@@ -202,6 +227,65 @@ void main() {
       // a menu with no option to raise keeps room for what it says of them all the same
       expect(longestRaiseOptionsSays(catalog, const []), contains(raiseOptionsStay(0)));
     });
+
+    test('the room is for the longest amount an option adds, wherever in the menu it stands', () {
+      final json = optionsCatalog();
+      final options = ((json['catalog'] as Map)['option'] as List).cast<Map<String, dynamic>>();
+      options.singleWhere((option) => option['id'] == 'rice:brown')['price'] = '12.00';
+      final catalog = MenuCatalog.fromJson(json);
+      expect(
+        longestRaiseOptionsSays(catalog, priceGroups(catalog)).first,
+        contains(r'Add-ons, Add scallops: $00.00 becomes $000.00.'),
+      );
+    });
+
+    test('the room has a line to spare: a sentence with a long word breaks into a line more than the longest', () {
+      // The longest name is of short words, and the option the box names first is one long word.
+      final json = optionsCatalog();
+      final options = ((json['catalog'] as Map)['option'] as List).cast<Map<String, dynamic>>();
+      options.singleWhere((option) => option['id'] == 'addons:shrimp')['names'] = {'en': 'Pneumonoultramicroscopic'};
+      options.singleWhere((option) => option['id'] == 'rice:brown')['names'] = {
+        'en': 'a b c d e f g h i j k l m n o p',
+      };
+      final catalog = MenuCatalog.fromJson(json);
+      final groups = priceGroups(catalog);
+      int lines(String words, double width) {
+        final painter = TextPainter(
+          text: TextSpan(text: words, style: const TextStyle(fontSize: 14)),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: width);
+        final count = painter.computeLineMetrics().length;
+        painter.dispose();
+        return count;
+      }
+
+      int most(Iterable<String> all, double width) => all.map((words) => lines(words, width)).reduce(math.max);
+      // everything the box can say of the options: with the switch off, and of a raise by each rounding
+      final says = <String>{for (var standing = 0; standing <= 4; standing++) raiseOptionsStay(standing)};
+      void raises() {
+        for (final by in ['1', '3', '5', '10', '12.5', '25', '50', '100']) {
+          for (final how in RaiseRound.values) {
+            says.add(raiseOptionsSays(raiseOptionsPlan(catalog, groups, percent: by, round: how)));
+          }
+        }
+      }
+
+      raises();
+      catalog.get('option', 'addons:sauce')!['price'] = '0.75'; // (one typed, for the sentence that says so)
+      raises();
+      final longest = longestRaiseOptionsSays(catalog, groups), room = raiseOptionsRoom(catalog, groups);
+      expect(room, [for (final words in longest) '$words\n']);
+      var over = 0;
+      for (var width = 150.0; width <= 1200; width++) {
+        final has = most(room, width);
+        for (final words in says) {
+          expect(lines(words, width), lessThanOrEqualTo(has), reason: '$width wide: $words');
+        }
+        // (without the line to spare, it would not have had the room)
+        if (most(says, width) > most(longest, width)) over++;
+      }
+      expect(over, greaterThan(0));
+    });
   });
 
   group('the box', () {
@@ -244,6 +328,17 @@ void main() {
       expect(
         said(tester, 'raise-options-says'),
         r'What options add: 4 of 4 go up, like Add-ons, Add shrimp: $3.00 becomes $3.30.',
+      );
+      // its room is that of the longest it can say for this menu, each with a line to spare
+      final catalog = menu();
+      expect(
+        [
+          for (final kept in tester.widgetList<Text>(
+            find.descendant(of: key('raise-options-says-room'), matching: find.byType(Text)),
+          ))
+            kept.data,
+        ],
+        [...raiseOptionsRoom(catalog, priceGroups(catalog)), said(tester, 'raise-options-says')],
       );
       await round(tester, 'quarter');
       expect(
@@ -330,6 +425,15 @@ void main() {
       expect((boxOf(tester, 'addons:sauce'), boxOf(tester, 'rice:brown')), ('0.50', '1.00'));
       expect(said(tester, 'prices-group-count:addons'), 'new price for 2 of 4');
       expect(said(tester, 'prices-group-count:rice'), 'new price for 0 of 2');
+      // and no raise stands in those two: the box counts the two that are still raised
+      await openRaise(tester);
+      await percent(tester, '10');
+      expect(
+        said(tester, 'raise-options-says'),
+        'What options add stays as it is, 2 of them as the raise before left them.',
+      );
+      await tester.tap(key('raise-cancel'));
+      await tester.pumpAndSettle();
       // typed now, one of them is somebody's own: the next raise goes around it
       await type(tester, 'rice:brown', '1.4');
       await openRaise(tester);
@@ -404,6 +508,28 @@ void main() {
       await openRaise(tester);
       expect(key('raise-back'), findsNothing);
       expect(hub.sent, isEmpty);
+    });
+
+    testWidgets('after the raise is taken back, an amount typed is somebody\'s own, also the very amount the raise '
+        'had put there', (tester) async {
+      await pumpPrices(tester, AddsHub());
+      await raiseAll(tester, '10');
+      await openRaise(tester);
+      await tester.tap(key('raise-back'));
+      await tester.pumpAndSettle();
+      await openGroup(tester, 'addons');
+      await type(tester, 'addons:shrimp', '3.30'); // what the raise had made of it
+      await open(tester, 'apps');
+      await sizes.type(tester, 'EGGROLL:regular', '5.45'); // and of the egg roll
+      await openRaise(tester);
+      await percent(tester, '5');
+      await options(tester);
+      expect(said(tester, 'raise-says'), contains('1 you typed yourself stays as typed.'));
+      expect(said(tester, 'raise-options-says'), contains('1 you typed yourself stays as typed.'));
+      await show(tester);
+      expect(await adds(tester, 'addons:shrimp'), '3.30');
+      await bring(tester, 'prices/EGGROLL:regular');
+      expect(sizes.boxOf(tester, 'EGGROLL:regular'), '5.45');
     });
 
     testWidgets('a raise that stands in the options alone can be taken back', (tester) async {

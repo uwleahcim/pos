@@ -252,6 +252,14 @@ List<String> longestRaiseOptionsSays(MenuCatalog catalog, Iterable<CostGroup> gr
   ];
 }
 
+/// The sentences whose room the box keeps for what it says of the options: the longest it can say
+/// ([longestRaiseOptionsSays]), each with a line to spare. A sentence of fewer letters can break into a line
+/// more than a longer one, where it has a long word the longer one has not (the name of an option), and a
+/// line the room did not have would be cut off.
+List<String> raiseOptionsRoom(MenuCatalog catalog, Iterable<CostGroup> groups) => [
+  for (final words in longestRaiseOptionsSays(catalog, groups)) '$words\n',
+];
+
 /// What the switch says under its name: what it does, or why it cannot be turned.
 const raiseOptionsCan = 'Each amount an option adds goes up by the same percent, rounded the same way.';
 const raiseOptionsOneCategory = 'Only with every category: an option is shared by the dishes of several.';
@@ -291,7 +299,10 @@ sealed class RaiseAnswer {
 }
 
 class RaiseBy extends RaiseAnswer {
-  const RaiseBy(this.percent, this.round, this.category, {this.options = false});
+  /// [options] counts only where the raise is of every category: an option is shared by the dishes of
+  /// several, so a raise of one category never takes the options with it, whatever is asked for here.
+  const RaiseBy(this.percent, this.round, this.category, {bool options = false})
+    : options = options && category == null;
   final String percent;
   final RaiseRound round;
 
@@ -354,7 +365,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
   void _show() {
     final percent = raiseTyped(_box.text);
     if (percent != null) {
-      Navigator.of(context).pop(RaiseBy(percent, _round, _category, options: _options && _category == null));
+      Navigator.of(context).pop(RaiseBy(percent, _round, _category, options: _options));
     }
   }
 
@@ -520,12 +531,11 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                   child: Text(says, key: const ValueKey('raise-says'), style: theme.textTheme.bodyMedium),
                 ),
                 const SizedBox(height: 8),
-                // What it comes to for the options, in a sentence of its own with room of its own: that of
-                // the longest it can say and a line to spare, since a shorter sentence can break into a line
-                // more than a longer one does.
+                // What it comes to for the options, in a sentence of its own with room of its own
+                // ([raiseOptionsRoom]).
                 _Kept(
                   key: const ValueKey('raise-options-says-room'),
-                  longest: [for (final words in longestRaiseOptionsSays(widget.catalog, widget.groups)) '$words\n'],
+                  longest: raiseOptionsRoom(widget.catalog, widget.groups),
                   style: theme.textTheme.bodyMedium!,
                   child: Text(optionsSay, key: const ValueKey('raise-options-says'), style: theme.textTheme.bodyMedium),
                 ),

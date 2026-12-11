@@ -221,8 +221,9 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             _raised[id] = price;
           }
         }
-        // what the options add, where that was asked for too: the same raise, kept track of the same way
-        if (options && category == null) {
+        // what the options add, where that was asked for too ([RaiseBy.options], never with one category):
+        // the same raise, kept track of the same way
+        if (options) {
           final adds = raiseOptionsPlan(
             catalog,
             priceGroups(catalog),
