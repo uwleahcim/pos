@@ -73,6 +73,14 @@ class OnlineOrigin(TypedDict):
     status: NotRequired[str]  # canceled: the website took the order back
 
 
+class OldPosOrigin(TypedDict):
+    """An order rung on the old DOS POS (docs/old-pos-orders.md): its number there and the business day it
+    was read on. Only the hub writes it."""
+
+    number: str
+    day: str
+
+
 class ShipdayState(TypedDict):
     """What Shipday last said of a delivery (docs/shipday.md). Only the hub writes it."""
 
@@ -131,6 +139,7 @@ class OrderFields(TypedDict, total=False):
     delivery_fee: DeliveryFee | None
     cent_rule: str  # how its check rounds to the cent (`pos.money.ROUNDINGS`); only the hub writes it
     online: OnlineOrigin
+    old_pos: OldPosOrigin
     shipday: ShipdayState
     shipday_ready: ShipdayReady
     shipday_sent: ShipdaySent
@@ -195,6 +204,15 @@ class PricedOnline(TypedDict):
     as_written: bool
 
 
+class PricedOldPos(TypedDict):
+    """A dish rung on the old DOS POS (`pos.oldpos.place`): the menu's own price where the old POS charged
+    another, or that it was read as the old POS wrote it, under its code there."""
+
+    menu_price: NotRequired[str]
+    as_written: NotRequired[bool]
+    code: NotRequired[str]
+
+
 class Priced(TypedDict):
     """The menu's snapshot of a dish at the time of sale (`pos.menu.service.MenuService.priced`), or an
     online dish read as the website wrote it (`pos.online.place`). What it costs to make is never in it."""
@@ -215,6 +233,7 @@ class Priced(TypedDict):
     typed: NotRequired[PricedTyped]
     uses: NotRequired[dict[str, int]]  # what one of it takes off the numbers left, where that is more than itself
     online: NotRequired[PricedOnline]
+    old_pos: NotRequired[PricedOldPos]
 
 
 class PricedBare(TypedDict):

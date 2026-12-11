@@ -42,6 +42,7 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [The to-go question](docs/to-go-question.md), [Bags](docs/bags.md), [Labels for the bags](docs/bag-labels.md),
   [The pickup board](docs/pickup-board.md), [Delivery orders](docs/delivery.md), [Shipday](docs/shipday.md),
   [Catering orders and the orders ahead](docs/catering.md), [Online orders](docs/online-orders.md),
+  [Orders from the old DOS POS](docs/old-pos-orders.md),
   [The guest display](docs/guest-display.md)
 - **The kitchen and paper:** [Printers and stations](docs/printing.md), [How big a line prints](docs/print-sizes.md),
   [How the print layout editor looks](docs/print-layouts-look.md),

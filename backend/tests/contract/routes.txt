@@ -69,7 +69,7 @@ POST   /menu/86  200  set_86  05f5007909f1
 GET    /menu/allergens  200  read_allergens  76363528d7e1
 GET    /menu/items  200  read_items  d549f0e11275
 GET    /menu/items/{item_id}  200  read_item  d18f9d9c6244
-POST   /menu/price  200  price_line  b2eefbcd6ed3
+POST   /menu/price  200  price_line  537532df45a1
 GET    /menu/revision  200  menu_revision  91042f98070b
 GET    /menu/search  200  search_menu  15bd6695d941
 GET    /messages  200  read_messages  201e9c9bc726
@@ -87,12 +87,12 @@ GET    /online/status  200  online_status  2a0da96ad4c1
 GET    /openapi.json  -  openapi  -
 HEAD   /openapi.json  -  openapi  -
 GET    /ops  200  pull_ops  bb5e19f73cfd
-GET    /orders  200  list_orders  4bacee6b737e
+GET    /orders  200  list_orders  94ec74b081d5
 GET    /orders/ahead  200  read_orders_ahead  f53a648e067f
 GET    /orders/ahead/prep  200  read_prep  7b2b4e1c5579
 POST   /orders/ahead/prep/print  202  print_prep  b4cf8857d9ba
-GET    /orders/last  200  read_last_order  6d8e583dc957
-GET    /orders/{order_id}  200  read_order  bba633020eeb
+GET    /orders/last  200  read_last_order  e2483d7ed261
+GET    /orders/{order_id}  200  read_order  f7345849842d
 GET    /orders/{order_id}/again  200  read_same_again  cff2c36d7604
 POST   /orders/{order_id}/bag-labels  202  print_bag_labels  a8c0aaebeeea
 POST   /orders/{order_id}/bill  202  print_bill  1a3b374f59b5

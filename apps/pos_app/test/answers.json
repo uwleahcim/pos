@@ -13054,6 +13054,21 @@
    ],
    "type": "object"
   },
+  "OldPosOrigin": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "number",
+    "day"
+   ],
+   "type": "object"
+  },
   "OnStaff": {
    "properties": {
     "assigns_tables": {
@@ -14197,6 +14212,9 @@
     },
     "note": {
      "type": "string"
+    },
+    "old_pos": {
+     "$ref": "#/components/schemas/OldPosOrigin"
     },
     "online": {
      "$ref": "#/components/schemas/OnlineOrigin"
@@ -17041,6 +17059,9 @@
      },
      "type": "object"
     },
+    "old_pos": {
+     "$ref": "#/components/schemas/PricedOldPos"
+    },
     "online": {
      "$ref": "#/components/schemas/PricedOnline"
     },
@@ -17262,6 +17283,20 @@
     "defaulted",
     "depth"
    ],
+   "type": "object"
+  },
+  "PricedOldPos": {
+   "properties": {
+    "as_written": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "menu_price": {
+     "type": "string"
+    }
+   },
    "type": "object"
   },
   "PricedOnline": {

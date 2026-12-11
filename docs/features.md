@@ -321,6 +321,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   an order that came both ways is one order; one that cannot go on prints a slip and is listed; what the
   website took is its own row, Paid online, in the day's money; a table booked on the website goes into
   the reservation book, once, marked online): `docs/online-orders.md`
+- Orders from the old DOS POS (the old terminals stay where orders are rung in; the hub reads a copy of their
+  shared file, never the file itself, and each order becomes a check here, dishes by the old POS's codes and
+  modifiers by its kitchen labels, at its prices, so this POS prints every ticket; half built, reading the
+  file waits on its format): `docs/old-pos-orders.md`
 - A check's history (every step of one check, oldest first: who did it, at which screen and when, who
   approved, and the picture taken with it; for a manager, from the check, The day or the voids report):
   `docs/check-history.md`
