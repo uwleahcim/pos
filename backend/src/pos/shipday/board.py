@@ -133,6 +133,11 @@ ETA_PLAN_MS = 60 * 60_000
 """An account that was refused the call is asked again after this long: the plan may have changed."""
 ETA_MISS_MS = 10 * 60_000
 """A delivery Shipday gave no answer for is asked after again after this long."""
+UNREAD = (ValueError, TypeError, LookupError, ArithmeticError, AttributeError)
+"""What reading one row of Shipday's can raise by what is in the row (`ShipdayBoard._row`). The readers raise
+at nothing they know of (`pos.shipday.read`): this is the net under them."""
+UNREAD_SAID_MS = 10 * 60_000
+"""A row that cannot be read is listed again at every round: the hub's lines say so this often at the most."""
 ETA_STATES = (STARTED, PICKED_UP, READY_TO_DELIVER)
 """Where a delivery has to stand for it to be on its way to anybody."""
 HOLD_FIRST_MS, HOLD_MOST_MS = 60_000, 10 * 60_000
@@ -263,6 +268,7 @@ class ShipdayBoard:
         # the delivery stood in Shipday (its step and driver) when they were made
         self._ready_missed: dict[int, tuple[int, int, tuple[str, int]]] = {}
         self._ready_itself: set[int] = set()  # told by the hub itself since a person last asked for it
+        self._unread_ms: int | None = None  # when the hub's lines last said that a row could not be read
         # by the number a check goes to Shipday under: who asked for it to be sent and when, and of a
         # sending whose answer did not come, when that was
         self._senders: dict[str, tuple[int, str]] = {}
@@ -349,7 +355,7 @@ class ShipdayBoard:
                 raw_drivers = source.carriers()
             except ShipdayFailed as err:
                 missed = err
-        orders = {order["id"]: order for raw in raw_orders if (order := order_of(raw)) is not None}
+        orders = {order["id"]: order for raw in raw_orders if (order := self._row(order_of, raw)) is not None}
         asks = not forced and missed is None
         finished, too_often = self._left(source, orders, now, asks=asks, about=about if missed is None else None)
         self._etas(source, orders, now, asks=asks and not too_often)
@@ -368,7 +374,7 @@ class ShipdayBoard:
             self._ready_missed = {ident: tried for ident, tried in self._ready_missed.items() if ident in orders}
             self._ready_itself &= orders.keys()
             if raw_drivers is not None:
-                self._drivers = [driver for raw in raw_drivers if (driver := driver_of(raw)) is not None]
+                self._drivers = [d for raw in raw_drivers if (d := self._row(driver_of, raw)) is not None]
                 self._drivers_ms = now
         self._told()
         if missed is not None:
@@ -377,6 +383,23 @@ class ShipdayBoard:
         if forced and self._leaving:
             self._wake.set()  # the hub's own round asks what became of them, now and not after its pause
         return {"asked": True, "answered": True, "reason": None, "said": ""}
+
+    def _row(
+        self, read: Callable[[Mapping[str, Any]], dict[str, Any] | None], raw: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """One row of an answer of Shipday's, read by itself (`order_of`, `driver_of`). A row that cannot be
+        read is left out as one without an id is, and the rows beside it are read: one row used to end the
+        round for every delivery (the audit of 2026-12-10, fourth pass, finding 2). The hub's lines say so
+        with the kind of the error and the place in the code, and nothing of what the row holds."""
+        try:
+            return read(raw)
+        except UNREAD as err:
+            now = self._now()
+            if self._unread_ms is None or not 0 <= now - self._unread_ms < UNREAD_SAID_MS:
+                self._unread_ms = now
+                where = "".join(traceback.format_tb(err.__traceback__)[-2:])
+                log.error("shipday: a row of its answer could not be read (%s)\n%s", type(err).__name__, where)
+            return None
 
     def _heard(self) -> None:
         """Shipday answered: whoever acts on what it says does so now (`on_round`). What goes wrong there is
@@ -754,7 +777,7 @@ class ShipdayBoard:
             became: dict[str, Any] | None = None
             try:
                 raw = source.order(last["number"]) if last["number"] else None
-                read = order_of(raw) if raw is not None else None
+                read = self._row(order_of, raw) if raw is not None else None
                 # the same order, and finished: one that Shipday still calls active has only left the list
                 if read is not None and read["id"] == ident and read["state"] in FINISHED:
                     became = read

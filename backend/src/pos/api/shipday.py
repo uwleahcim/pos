@@ -129,9 +129,14 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
+import traceback
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field, StrictBool
 from starlette.concurrency import run_in_threadpool
@@ -282,6 +287,61 @@ def deliveries_on_pos(app: FastAPI) -> list[OnPos]:
     return [delivery for delivery in found if delivery is not None]
 
 
+PASSED_BY = (ValueError, TypeError, LookupError, ArithmeticError, psycopg.Error)
+"""What one delivery can make go wrong by what is in it, in the hub's own work after a round: a value no rule
+or store takes, a row the database refuses (`Alone`)."""
+PASSED_AN_HOUR = 200
+"""The most deliveries in an hour that the hub's lines say were passed by: a fault that meets every delivery
+at every round does not fill them."""
+
+
+class Alone:
+    """Each delivery of a round by itself, in what the hub does of its own accord once Shipday answered
+    (`note_sent`, `follow`, `tell_ready`).
+
+    One delivery whose check could not be written on used to end the turn for every delivery listed after
+    it, at every round, for as long as Shipday listed it (the audit of 2026-12-10, fourth pass, finding 2).
+    What goes wrong by what one delivery holds (`PASSED_BY`) is that delivery's alone now. It is said in
+    the hub's lines once in an hour, by Shipday's id, the check's number, the kind of the error and the
+    place in the code, and never with the error's words, which can quote a customer. The deliveries after
+    it have their turn, and this one is tried again at the next round.
+
+    A database that is away is nobody's alone: it ends the turn as before, and the next round tries again."""
+
+    def __init__(self, ticks: Callable[[], float] = time.monotonic) -> None:
+        self._ticks = ticks
+        self._said: dict[tuple[str, str], float] = {}  # what was said of which delivery, and when
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def turn(self, what: str, delivery: Mapping[str, Any]) -> Iterator[None]:
+        """One delivery's turn at `what`: the words the hub's lines say it by."""
+        try:
+            yield
+        except psycopg.OperationalError:
+            raise  # the database is away, which is no one delivery's doing: the turn ends for all of them
+        except PASSED_BY as err:
+            ident = str(delivery.get("id"))
+            now = self._ticks()
+            with self._lock:
+                self._said = {key: at for key, at in self._said.items() if at > now - 3600}
+                news = (what, ident) not in self._said and len(self._said) < PASSED_AN_HOUR
+                if news:
+                    self._said[(what, ident)] = now
+            if news:
+                on = delivery.get("pos")
+                number = (on.get("order_no") if isinstance(on, Mapping) else None) or "?"
+                where = "".join(traceback.format_tb(err.__traceback__)[-3:])
+                log.error(
+                    "shipday: %s went wrong for its order %s, check #%s (%s)\n%s",
+                    what,
+                    ident,
+                    number,
+                    type(err).__name__,
+                    where,
+                )
+
+
 def moves_checks(app: FastAPI) -> bool:
     """Whether what Shipday says moves a check here: the location's setting, on to start."""
     hub: Needs = app.state
@@ -289,7 +349,7 @@ def moves_checks(app: FastAPI) -> bool:
     return settings.get(SETTING)["moves_checks"] is True
 
 
-def follow(app: FastAPI, clock: Clock) -> int:
+def follow(app: FastAPI, clock: Clock, alone: Alone | None = None) -> int:
     """Moves the POS's checks by what Shipday now says of their deliveries (`pos.shipday.follow`): picked
     up there is Out here, delivered there is Delivered here unless money is due. Called after every round
     Shipday answered. Answers how many checks it wrote on.
@@ -305,40 +365,42 @@ def follow(app: FastAPI, clock: Clock) -> int:
     store = hub.store
     picture = board.said()
     wrote = 0
+    alone = alone or Alone()
     for delivery in (*picture["orders"], *picture["done"]):
-        on = delivery["pos"]
-        if on is None or on["status"] != "open" or delivery["state"] not in FOLLOWED:
-            continue
-        state = store.view(on["order_id"])
-        if state is None:
-            continue
-        if state.last is not None:
-            clock.observe(state.last)  # after everything a screen wrote on it, whatever that screen's clock says
+        with alone.turn("moving its check as Shipday says", delivery):
+            on = delivery["pos"]
+            if on is None or on["status"] != "open" or delivery["state"] not in FOLLOWED:
+                continue
+            state = store.view(on["order_id"])
+            if state is None:
+                continue
+            if state.last is not None:
+                clock.observe(state.last)  # after everything a screen wrote on it, whatever that screen's clock says
 
-        def owes(state: OrderState = state) -> bool:  # this turn's check, whenever it is asked
-            return Decimal(check_for(state, hub.taxes, hub.pricing)["due"]) > 0
+            def owes(state: OrderState = state) -> bool:  # this turn's check, whenever it is asked
+                return Decimal(check_for(state, hub.taxes, hub.pricing)["due"]) > 0
 
-        ops, what = ops_following(
-            delivery,
-            state,
-            due=owes,
-            stamp=clock.now,
-            now_ms=store.now_ms(),
-        )
-        fresh = [op for op in ops if op.op_id not in store]
-        if not fresh:
-            continue  # said already: each step of a delivery is written once
-        try:
-            accepted = store.append(fresh, owes=(owed.TICKETS,))
-        except ReadOnlyError:
-            return wrote  # a hub that stands by writes nothing: the one that serves does this
-        if not accepted:
-            continue
-        wrote += 1
-        # the screens hear of it now, and what it changes for the kitchen prints; no text goes out for what
-        # Shipday moved (pos.api.owed)
-        owed.follow(app, accepted, (owed.TICKETS,))
-        log.warning("shipday: check #%s %s (its order %s)", on["order_no"] or "?", SAID[what], delivery["id"])
+            ops, what = ops_following(
+                delivery,
+                state,
+                due=owes,
+                stamp=clock.now,
+                now_ms=store.now_ms(),
+            )
+            fresh = [op for op in ops if op.op_id not in store]
+            if not fresh:
+                continue  # said already: each step of a delivery is written once
+            try:
+                accepted = store.append(fresh, owes=(owed.TICKETS,))
+            except ReadOnlyError:
+                return wrote  # a hub that stands by writes nothing: the one that serves does this
+            if not accepted:
+                continue
+            wrote += 1
+            # the screens hear of it now, and what it changes for the kitchen prints; no text goes out for what
+            # Shipday moved (pos.api.owed)
+            owed.follow(app, accepted, (owed.TICKETS,))
+            log.warning("shipday: check #%s %s (its order %s)", on["order_no"] or "?", SAID[what], delivery["id"])
     return wrote
 
 
@@ -384,7 +446,7 @@ def write_told(
     return True, ready
 
 
-def tell_ready(app: FastAPI, clock: Clock) -> int:
+def tell_ready(app: FastAPI, clock: Clock, alone: Alone | None = None) -> int:
     """Tells Shipday of every delivery whose check on the POS is marked Ready that it is ready for pickup
     (`pos.shipday.ready`), and writes on the check that it was told. Called after every round Shipday
     answered, inside that round. Answers how many it told.
@@ -403,30 +465,32 @@ def tell_ready(app: FastAPI, clock: Clock) -> int:
     told = 0
     deliveries = deliveries_on_pos(app)
     other_days = {each.order_id for each in deliveries if each.other_day}
+    alone = alone or Alone()
     for delivery in board.said(deliveries)["orders"]:
-        on = delivery["pos"]
-        if on is None or on["status"] != "open" or on["stage"] != "ready" or not delivery["can_ready"]:
-            continue
-        if on["order_id"] in other_days:
-            continue
-        ident = int(delivery["id"])
-        if ready_op_id(on["order_id"], ident) in store:
-            continue  # its check says it was told (and about another delivery since): once is once
-        state = store.view(on["order_id"])
-        if state is None or not waits(state):
-            continue
-        at = board.ready_by_itself(ident)
-        if at is None:
-            continue
-        told += 1
-        # Shipday was told. Where the check cannot be written on, the hub remembers it until it restarts
-        wrote, _ = write_told(app, clock, on["order_id"], ident, at, by=None)
-        log.warning(
-            "shipday: check #%s %s that Shipday was told it is ready (its order %s)",
-            on["order_no"] or "?",
-            "says" if wrote else "could not be written on to say",
-            ident,
-        )
+        with alone.turn("telling Shipday that it is ready", delivery):
+            on = delivery["pos"]
+            if on is None or on["status"] != "open" or on["stage"] != "ready" or not delivery["can_ready"]:
+                continue
+            if on["order_id"] in other_days:
+                continue
+            ident = int(delivery["id"])
+            if ready_op_id(on["order_id"], ident) in store:
+                continue  # its check says it was told (and about another delivery since): once is once
+            state = store.view(on["order_id"])
+            if state is None or not waits(state):
+                continue
+            at = board.ready_by_itself(ident)
+            if at is None:
+                continue
+            told += 1
+            # Shipday was told. Where the check cannot be written on, the hub remembers it until it restarts
+            wrote, _ = write_told(app, clock, on["order_id"], ident, at, by=None)
+            log.warning(
+                "shipday: check #%s %s that Shipday was told it is ready (its order %s)",
+                on["order_no"] or "?",
+                "says" if wrote else "could not be written on to say",
+                ident,
+            )
     return told
 
 
@@ -504,7 +568,7 @@ def write_sent(
     return bool(accepted)
 
 
-def note_sent(app: FastAPI, clock: Clock) -> int:
+def note_sent(app: FastAPI, clock: Clock, alone: Alone | None = None) -> int:
     """Writes on every check Shipday lists a delivery for under the check's own number, and that does not
     say so yet, that it was sent (`pos.shipday.send`). Called after every round Shipday answered. Such a
     delivery was sent by the location's other hub, or by a sending of this one whose answer never came and
@@ -515,21 +579,25 @@ def note_sent(app: FastAPI, clock: Clock) -> int:
     store = hub.store
     picture = board.said()
     wrote = 0
+    alone = alone or Alone()
     for delivery in (*picture["orders"], *picture["done"]):
-        on = delivery["pos"]
-        if on is None or on["by"] != BY_SENT or sent_op_id(on["order_id"]) in store:
-            continue
-        number = str(delivery["number"])
-        sender = board.sender_of(number)
-        if sender is not None:
-            by, at = sender  # a person at this hub tapped it: the tap is when it was sent
-        else:
-            by, at = None, delivery["placed_ms"] if isinstance(delivery["placed_ms"], int) else store.now_ms()
-        if write_sent(app, clock, on["order_id"], int(delivery["id"]), number, at, by=by):
-            wrote += 1
-            log.warning(
-                "shipday: check #%s says that it is in Shipday (its order %s)", on["order_no"] or "?", delivery["id"]
-            )
+        with alone.turn("writing on its check that it is in Shipday", delivery):
+            on = delivery["pos"]
+            if on is None or on["by"] != BY_SENT or sent_op_id(on["order_id"]) in store:
+                continue
+            number = str(delivery["number"])
+            sender = board.sender_of(number)
+            if sender is not None:
+                by, at = sender  # a person at this hub tapped it: the tap is when it was sent
+            else:
+                by, at = None, delivery["placed_ms"] if isinstance(delivery["placed_ms"], int) else store.now_ms()
+            if write_sent(app, clock, on["order_id"], int(delivery["id"]), number, at, by=by):
+                wrote += 1
+                log.warning(
+                    "shipday: check #%s says that it is in Shipday (its order %s)",
+                    on["order_no"] or "?",
+                    delivery["id"],
+                )
     return wrote
 
 
@@ -638,13 +706,15 @@ def add_shipday(app: FastAPI) -> None:
     board.on_change = lambda: hub.feed.changed(TOPIC)
     clock = Clock(DEVICE, lambda: hub.store.now_ms())
     writing = threading.Lock()  # the clock stamps for one writer at a time: the round's, or a person's change
+    alone = Alone()  # what the hub's lines said of a delivery lately, whichever round met it
 
     def heard() -> None:
-        """Shipday answered a round: its word moves the checks, and the checks marked Ready are told to it."""
+        """Shipday answered a round: its word moves the checks, and the checks marked Ready are told to it.
+        Each delivery by itself (`Alone`)."""
         with writing:
-            note_sent(app, clock)
-            follow(app, clock)
-            tell_ready(app, clock)
+            note_sent(app, clock, alone)
+            follow(app, clock, alone)
+            tell_ready(app, clock, alone)
 
     board.on_round = heard
 

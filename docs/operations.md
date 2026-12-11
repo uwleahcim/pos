@@ -113,6 +113,22 @@ audit of 2026-12-10). The listener also takes each text by itself now (`Listener
 passed by, and the hub's lines say so once, by Twilio's name for the text and without its words:
 `texts: text SM… could not be written down`. `backend/tests/test_text_inbox.py` holds both, on both stores.
 
+What Shipday answers is cleaned there too (`_read` in `backend/src/pos/shipday/client.py`), and so is what a
+map service answers (`read_answer` in `backend/src/pos/addresses.py`): a customer's name, a note, a driver's
+name and an address are a stranger's words. Half of an emoji in a name had `GET /shipday` answered 500 for
+as long as Shipday listed that delivery. In a driver's name, PostgreSQL refused the step that writes the
+driver on the check, at every round, and no delivery listed after it was followed (the audit of
+2026-12-10, fourth pass). Three things hold since. Nothing a row holds makes its reading raise
+(`backend/src/pos/shipday/read.py`): a number is one the hub can keep, an amount is under a thousand
+million, a moment is between 1970 and 2100, and anything else reads as none. A row that cannot be read all
+the same is left out and the rows beside it are read (`ShipdayBoard._row`). And the hub takes each delivery
+by itself in what it does after a round (`Alone` in `backend/src/pos/api/shipday.py`): one whose check
+cannot be written on is passed by and tried again at the next round, and the hub's lines say so once in an
+hour, by Shipday's id and the check's number and without the error's words:
+`shipday: moving its check as Shipday says went wrong for its order 7001, check #12 (DataError)`.
+`backend/tests/shipday/test_strangers.py` holds it on both logs, and `backend/tests/shipday/test_read.py`
+the reading.
+
 **A NUL in a call's address is refused.** A path names a thing by its id and a query says which ones are
 asked for, and no screen writes a NUL into either. Anybody on the network can write `%00` there, and
 PostgreSQL will not even look up a text with a NUL in it: 29 of the 58 calls that take an id in their path

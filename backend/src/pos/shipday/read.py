@@ -16,6 +16,12 @@ of these is `UNKNOWN`: a screen says so and guesses nothing.
 
 **When it arrives.** `etaTime` is a string Shipday's pages give no form for. One that reads as a moment is
 `eta_ms`; anything else that is short enough is handed on as Shipday wrote it (`eta_said`).
+
+**Nothing here raises**, whatever JSON can hold: a row is a stranger's words by the time it is read, and one
+row that could not be read used to end the round for every delivery (the audit of 2026-12-10, fourth pass,
+finding 2). A number is a number the hub can keep (`_int`), an amount is one a restaurant charges
+(`_money`), a moment is one of this century (`_this_century`), and a line holds nothing that cannot be
+printed, half of a surrogate pair included (`_line`).
 """
 
 from __future__ import annotations
@@ -24,9 +30,11 @@ import math
 import re
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, time
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
+
+from ..words import one_line
 
 NOT_ASSIGNED, NOT_ACCEPTED, NOT_STARTED_YET = "NOT_ASSIGNED", "NOT_ACCEPTED", "NOT_STARTED_YET"
 STARTED, PICKED_UP, READY_TO_DELIVER = "STARTED", "PICKED_UP", "READY_TO_DELIVER"
@@ -44,60 +52,79 @@ _CLOCK = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
 _PRINTABLE = re.compile(r"[^\x20-\x7e -￿]")
 
 
+BIGGEST = 2**63 - 1
+"""The biggest whole number the hub keeps (PostgreSQL's `bigint`): an id past it is no id."""
+MOST_MONEY = Decimal(10) ** 9
+"""An amount of a thousand million or more is no amount of a delivery's: read as none."""
+LATEST_MS = 4_102_444_800_000
+"""The first moment of the year 2100, UTC. A moment after it is a mistake of whoever wrote it, and one far
+enough after it has no day of service to be looked up under (`pos.shipday.match`)."""
+_WHOLE = re.compile(r"-?[0-9]{1,18}")
+
+
 def _line(value: Any, most: int) -> str:
-    """A word or a line of Shipday's as one line of text, no longer than `most`; nothing for what is none."""
+    """A word or a line of Shipday's as one line of text, no longer than `most`; nothing for what is none.
+    Whatever cannot be printed becomes a blank (`pos.words.one_line`), half of a surrogate pair too: no
+    store keeps one and no answer of the hub can be written with one in it."""
     if not isinstance(value, str | int | float) or isinstance(value, bool):
         return ""
-    return " ".join(_PRINTABLE.sub(" ", str(value)).split())[:most]
+    return one_line(_PRINTABLE.sub(" ", str(value)))[:most]
 
 
 def _int(value: Any) -> int | None:
+    """A whole number, as a number or written out in digits; None for anything else, and for one too big
+    to keep. (`str.isdigit` says yes to "²", which `int` refuses: the digits are told by their look.)"""
     if isinstance(value, bool):
         return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
-    return None
+    if isinstance(value, float):
+        value = int(value) if value.is_integer() else None
+    elif isinstance(value, str):
+        value = int(value.strip()) if _WHOLE.fullmatch(value.strip()) else None
+    return value if isinstance(value, int) and -BIGGEST <= value <= BIGGEST else None
 
 
 def _money(value: Any) -> str | None:
-    """An amount as Shipday sends one (a number, or a number written out), to the cent; None for none."""
+    """An amount as Shipday sends one (a number, or a number written out), to the cent; None for none, and
+    for one no delivery comes to (`MOST_MONEY`)."""
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         return None
     try:
         amount = Decimal(str(value).strip())
-    except InvalidOperation:
+        if not amount.is_finite() or amount.copy_abs() >= MOST_MONEY:
+            return None
+        return str(amount.quantize(Decimal("0.01")))
+    except ArithmeticError:  # no number at all (`InvalidOperation`), or one the arithmetic has no room for
         return None
-    if not amount.is_finite():
-        return None
-    return str(amount.quantize(Decimal("0.01")))
+
+
+def _this_century(ms: float) -> int | None:
+    """A count of milliseconds since 1970 as a moment, where it is one between 1970 and `LATEST_MS`."""
+    return int(ms) if 0 < ms <= LATEST_MS else None
 
 
 def moment(value: Any) -> int | None:
     """A moment as Shipday writes one, in wall-clock ms: a time of day with its day ("2019-11-29T11:43:59",
-    with or without a zone; without one it is UTC), or a count of milliseconds or seconds since 1970."""
+    with or without a zone; without one it is UTC), or a count of milliseconds or seconds since 1970. None
+    for anything else, and for a moment that is not between 1970 and 2100."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int | float):
-        if not math.isfinite(value) or value <= 0:
+        if not 1_000_000_000 <= value <= LATEST_MS:  # which no number that is not one passes either
             return None
         # ten digits are seconds, thirteen are milliseconds
-        return int(value) if value >= 100_000_000_000 else int(value * 1000) if value >= 1_000_000_000 else None
+        return _this_century(value if value >= 100_000_000_000 else value * 1000)
     if not isinstance(value, str) or not value.strip():
         return None
     text = value.strip()
-    if text.isdigit():
+    if _WHOLE.fullmatch(text):
         return moment(int(text))
     try:
         at = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=UTC)
+        return _this_century(at.timestamp() * 1000)
+    except (ValueError, OverflowError):
         return None
-    if at.tzinfo is None:
-        at = at.replace(tzinfo=UTC)
-    return int(at.timestamp() * 1000)
 
 
 def _wanted(log: Mapping[str, Any]) -> int | None:
@@ -113,7 +140,7 @@ def _wanted(log: Mapping[str, Any]) -> int | None:
         at = time(int(found.group(1)), int(found.group(2)), int(found.group(3) or 0))
     except ValueError:
         return None
-    return int(datetime.combine(on, at, UTC).timestamp() * 1000)
+    return _this_century(datetime.combine(on, at, UTC).timestamp() * 1000)
 
 
 def _part(raw: Mapping[str, Any], name: str) -> Mapping[str, Any]:
@@ -171,6 +198,8 @@ def order_of(raw: Mapping[str, Any]) -> dict[str, Any] | None:
     eta_ms = None if isinstance(eta_text, str) and _CLOCK.match(eta_text.strip()) else moment(eta_text)
     link = raw.get("trackingLink")
     tracking = link.strip() if isinstance(link, str) and link.strip().lower().startswith("https://") else ""
+    if not tracking.isprintable():
+        tracking = ""  # a line break or half a letter inside it: no link anybody can open
     return {
         "id": ident,
         "number": _line(raw.get("orderNumber"), NUMBER_MAX),
@@ -231,9 +260,9 @@ def minutes_of(progress: Mapping[str, Any]) -> int | None:
                 figure = float(figure.strip())
             except ValueError:
                 continue
-        if isinstance(figure, bool) or not isinstance(figure, int | float) or not math.isfinite(figure):
+        if isinstance(figure, bool) or not isinstance(figure, int | float):
             continue
-        if 0 <= figure <= 24 * 60:
+        if 0 <= figure <= 24 * 60:  # which no number that is not one passes either
             return math.ceil(figure)
     return None
 

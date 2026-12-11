@@ -207,11 +207,19 @@ class FakeShipday:
         self.calls: list[str] = []
         self.sent: list[httpx.Request] = []
 
+    @staticmethod
+    def _listed(found: Any, status: int = 200) -> httpx.Response:
+        """What it lists, written as JSON may be on the wire: every letter past ASCII as an escape, half of a
+        surrogate pair too, and `NaN` and `Infinity` as Python's own parser reads them. A test of what a
+        stranger can put into a name says it through this."""
+        written = json.dumps(found).encode("ascii")
+        return httpx.Response(status, content=written, headers={"content-type": "application/json"})
+
     def _refusal(self) -> httpx.Response | None:
         if self.refuses is True:
             return httpx.Response(200, json={"success": False, "response": "Carrier is not available."})
         if self.refuses:
-            return httpx.Response(self.refuses[0], json=self.refuses[1])
+            return self._listed(self.refuses[1], self.refuses[0])
         return None
 
     def _mark(self, ident: str, request: httpx.Request) -> httpx.Response:
@@ -362,9 +370,9 @@ class FakeShipday:
         if request.method != "GET":
             return httpx.Response(405, json={})
         if path == "/orders":
-            return httpx.Response(200, json=self.orders)
+            return self._listed(self.orders)
         if path == "/carriers":
-            return httpx.Response(200, json=self.carriers)
+            return self._listed(self.carriers)
         if path.startswith("/orders/"):
             number = path.removeprefix("/orders/")
             listed = self.orders if isinstance(self.orders, list) else [self.orders]
@@ -373,7 +381,7 @@ class FakeShipday:
                 found.append(self.finished[number])
             if not found and self.unknown != 200:
                 return httpx.Response(self.unknown, json={})
-            return httpx.Response(200, json=found)
+            return self._listed(found)
         if path.startswith("/order/progress/"):
             told = self.progress.get(path.removeprefix("/order/progress/"), 400)
             return httpx.Response(told, json={}) if isinstance(told, int) else httpx.Response(200, json=told)
