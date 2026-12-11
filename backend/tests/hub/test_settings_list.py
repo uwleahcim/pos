@@ -51,6 +51,7 @@ PRINTING = "Printing"
 PHONES = "Phones"
 MAPS = "Maps and delivery"
 ONLINE = "Online orders and texts"
+OLD_POS = "The old DOS POS"
 
 SAID: dict[str, tuple[str, str]] = {
     # --- the hub itself ---
@@ -89,8 +90,8 @@ SAID: dict[str, tuple[str, str]] = {
     "POS_BACKUPS_KEEP": (HUB_ITSELF, "How many backups `hubctl backup` leaves in `/var/backups/pos` (14 unless set)."),
     "COMPOSE_PROFILES": (
         HUB_ITSELF,
-        "Which of the optional services Docker Compose runs: `pbx` for the tunnel to the PBX. Docker Compose "
-        "reads it from the hub's file by itself.",
+        "Which of the optional services Docker Compose runs: `pbx` for the tunnel to the PBX, `oldpos` for the "
+        "cable from the old DOS POS. Docker Compose reads it from the hub's file by itself.",
     ),
     # --- who may call the hub ---
     "POS_API_FROM": (
@@ -260,6 +261,18 @@ SAID: dict[str, tuple[str, str]] = {
         MAPS,
         "Where the squares of the small map in a text's link preview come from (OpenStreetMap's unless set).",
     ),
+    # --- the old DOS POS ---
+    "POS_OLDPOS_DIR": (
+        OLD_POS,
+        "Where the mirror of the old DOS POS's order file is. With it the API puts the orders the old POS's relay "
+        "sends on this POS; without it, it looks at nothing. `hubctl oldpos on` writes it (`/oldpos`).",
+    ),
+    "POS_OLDPOS_PORT": (
+        OLD_POS,
+        "The hub's serial port the cable from the old POS's network is on, best by its `/dev/serial/by-id` name. "
+        "`hubctl oldpos on` writes it.",
+    ),
+    "POS_OLDPOS_BAUD": (OLD_POS, "That cable's speed, the same as the relay's `BAUD=` (38400 unless set)."),
     # --- online orders and texts ---
     "POS_GLORIAFOOD_KEY": (
         ONLINE,
@@ -294,7 +307,7 @@ SAID: dict[str, tuple[str, str]] = {
     ),
 }
 
-GROUPS = (HUB_ITSELF, CALLERS, STAFF, MENU, PRINTING, PHONES, MAPS, ONLINE)
+GROUPS = (HUB_ITSELF, CALLERS, STAFF, MENU, PRINTING, PHONES, MAPS, ONLINE, OLD_POS)
 
 # What the backend reads and the compose file hands to no service: a line for one of these in /opt/pos/.env
 # changes nothing on a hub. Each is here because somebody looked. Most say where the image or the compose

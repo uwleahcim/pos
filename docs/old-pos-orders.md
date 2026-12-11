@@ -5,20 +5,22 @@ plan is that those terminals stay the place orders are rung in for now. The hub 
 puts every order on this POS as a check of its own, and **this POS prints every ticket**. The old POS stops
 printing.
 
-**Status, 11 December 2026.** Three of the four parts are written and tested: the cable from the old network
-to the hub ([The cable](#the-cable)), reading the old POS's order file (`backend/src/pos/oldpos/reader.py`)
-and turning each order into a check here (`backend/src/pos/oldpos/place.py`, tests in
-`backend/tests/oldpos/`). A whole real day, 23 April 2026, was run through all three: see
-[A real day](#a-real-day). How the old POS itself opens the file was read out of its programs, and the cable
-is built to that: see [How the old POS uses its file](#how-the-old-pos-uses-its-file). What is left is the
-watcher that stores what the reader finds, and a trial beside the real POS. See
-[What is not built](#what-is-not-built).
+**Status, 11 December 2026.** Everything on the hub's side is written and tested: the cable from the old
+network to the hub ([The cable](#the-cable)), reading the old POS's order file
+(`backend/src/pos/oldpos/reader.py`), turning each order into a check here (`backend/src/pos/oldpos/place.py`),
+and the watcher that stores what changed so that the screens show it and the tickets print
+([The watcher](#the-watcher); tests in `backend/tests/oldpos/`). A whole real day, 23 April 2026, was run
+through all of it: see [A real day](#a-real-day). How the old POS itself opens the file was read out of its
+programs, and the cable is built to that: see
+[How the old POS uses its file](#how-the-old-pos-uses-its-file). None of it has run beside the real POS yet.
+See [What is not built](#what-is-not-built).
 
 ## The old file is never written
 
-The hub only ever reads a **copy** of the shared file. The old POS's own file is not opened for writing,
-locked or changed in any way. If the bridge stops, the old POS goes on as it does today. Only its tickets
-stop, because they come from this POS. See [When the bridge stops](#when-the-bridge-stops).
+The hub only ever reads a **mirror** of the shared file, which the cable brings it. The old POS's own file is
+not opened for writing, locked or changed in any way, and no other file of the old POS is opened at all. If
+the bridge stops, the old POS goes on as it does today. Only its tickets stop, because they come from this
+POS. See [When the bridge stops](#when-the-bridge-stops).
 
 ## How the hub reaches the file
 
@@ -44,7 +46,8 @@ gives the operations that make the two agree. So each read of the file adds only
 
 - **A new order** becomes a check: a table's order (`dine_in`, with its table and server) or a to-go one. It is
   sent to the kitchen at once. Its number on the old POS and the business day it was read are kept on it
-  (`old_pos`), because the old POS's numbers start again.
+  (`old_pos`), because the old POS's numbers start again. A to-go order's number here (`order_no`, on the
+  ticket and the list) **is the old POS's number**: see [The numbers](#the-numbers).
 - **A dish rung later** is added and sent by itself, as a second ticket.
 - **A dish voided on the old POS, or gone from its order,** is voided here, and the void ticket prints if the
   kitchen had it.
@@ -159,19 +162,83 @@ Tried in DOSBox on the real file of 23 April: a new order was at the hub 0.7 sec
 a dish added to an open order 1.8 seconds after. At 38,400 baud a usual order takes 0.2 seconds on the cable.
 The setting up, the settings and the first run beside the real POS are in `infra/hub/oldpos-relay/README.md`.
 
+On a hub the cable's end is a service of its own (`oldpos` in `infra/hub/docker-compose.yml`), started by
+`hubctl oldpos on`. It is on no network: the serial port and the mirror's folder are all it has. A USB serial
+adapter that is pulled and put back is opened again by itself when it comes back as the port it was. If
+`hubctl oldpos status` still says the relay is silent, `hubctl oldpos on` again opens it anew.
+
+## The watcher
+
+The API looks at the mirror every second (`backend/src/pos/oldpos/watch.py`, `backend/src/pos/api/oldpos.py`).
+A look that finds nothing new asks two files their size and time, and reads nothing.
+
+- **Only what changed is read again.** The watcher keeps a checksum of each record as it last took it. A
+  record that differs is read, run through `ops_for` against the check the hub holds, and what comes of it is
+  stored like a screen's operations: the screens hear of it and the tickets print (`pos.api.owed`, as for
+  online orders).
+- **A hub that starts again takes nothing twice.** It reads the whole mirror once, and `ops_for` finds every
+  check as it left it. Tried on the real day: the second pass and the pass after a restart changed nothing.
+- **A bridge that is switched on prints nothing old.** At `hubctl oldpos on` the day's file may hold a whole
+  day of orders, which the kitchen had from the old POS's own printers. So the watcher first waits until the
+  relay has sent the whole file as it stands (some twenty seconds for a full day). The orders the file holds
+  at that moment become checks **without tickets**. Everything rung after that moment prints, and so does a
+  dish added later to one of those orders, and the void of one of their dishes. An order that is changed in
+  the very seconds of the switching on goes with the quiet ones. `hubctl oldpos off` forgets where the day
+  stood, so the next `on` begins the same way.
+- **Everything else prints**, also late. A new day's file is no beginning: if the relay PC is switched on
+  after the day's first orders, they print when it comes up. After the relay or the hub was away for a while,
+  what was rung in between prints when it is back, the oldest first. That is right when the old POS's own
+  printing is off, because the kitchen has not had those orders. If the old POS's printing was put back on
+  meanwhile, `hubctl oldpos off` and `on` again takes the day as it stands without printing it.
+- **One order that cannot go on does not hold up the others.** It is said in the hub's log once and tried
+  again at every look.
+- **A record caught half written waits.** The reader leaves it out, and it is taken at the look after the
+  relay sends it whole.
+- **A day's file that gets shorter stops the day.** The old POS never shortens its file, so that is `FH.EXE`
+  having renumbered the orders ([above](#how-the-old-pos-uses-its-file)), or a file put back from a copy.
+  The watcher takes nothing more of that day and says so in `hubctl oldpos status`. The next day starts by
+  itself. `hubctl oldpos resume` takes the stopped day up as the file now is: every check whose number moved
+  is changed to what that number now holds, and the kitchen gets the voids and the tickets for it. It is for
+  a file that got shorter for a reason that left the numbers alone.
+- **The old POS's `MENU.DAT` has to be on the hub** (`hubctl oldpos menu`): the names of its modifiers, and of
+  dishes the menu here does not have, come from it. Without it nothing is taken. The relay never opens that
+  file on the network. It is copied to the hub by hand, once, and again when the old POS's menu changes.
+- **A standby hub takes nothing.** Its database takes no writes. The cable is on one hub: when another hub
+  takes over, the cable is moved to it and `hubctl oldpos on` is typed there.
+- **The bridge sends no text to a customer.** A to-go order carries the name and the phone number the old
+  POS has. If somebody marks it ready on a screen here, the customer is texted as for any to-go order.
+
+### The numbers
+
+A to-go order from the old POS keeps **the old POS's number** here: that is the number on the old terminal's
+screen, where the order is found again and paid. The old POS gives 1 to 900 in a day
+([above](#how-the-old-pos-uses-its-file)). So a hub that takes the old POS's orders numbers **its own** to-go
+orders (an online order, one rung on a screen here) **from 901**, and no number is out twice in a day
+(`pos.orders.numbers`, `after`). A hub without the bridge counts from 1 as before.
+
+### On the hub
+
+| Typed on the hub | What it does |
+| --- | --- |
+| `sudo hubctl oldpos on <serial port> [baud]` | Names the port the cable is on and starts listening. The port is best named by its `/dev/serial/by-id/...` name, which stays the same; a port on the hub's own board (`/dev/ttyS0`) cannot be pulled out. The speed is the relay's `BAUD` (38400 unless said). What the day's file already holds goes on without tickets. Typed again while it is on, it opens the port anew and nothing else changes. |
+| `sudo hubctl oldpos menu <MENU.DAT>` | Gives the hub the old POS's menu file |
+| `sudo hubctl oldpos status` | When the relay was last heard, the day's file and how many orders it has, how many of them went on without tickets when the bridge began, how often the relay found the file busy (`busy`) and how many changes only a slow sweep found (`late`), and whether a day is stopped |
+| `sudo hubctl oldpos resume` | Takes a stopped day up again |
+| `sudo hubctl oldpos off` | Stops listening. The API looks at nothing. The mirror stays, and where the day stood is forgotten. |
+
+The settings these write are in `docs/hub-settings.md` ("The old DOS POS"). The mirror is in a volume of its
+own (`pos-oldpos`) and is in no backup: the old POS has the file.
+
 ## What is not built
 
 1. **A trial beside the real POS.** The cable's two ends are written and were tried against each other in
    an emulator ([The cable](#the-cable)). They have not run beside the old POS. The first run is after
    closing, and it includes switching the relay PC off while orders are rung: the steps are in the relay's
    README.
-2. **The watcher on the hub**: when the mirror changes it reads the orders that changed, runs `ops_for` on
-   each and stores the result like a screen's operations, so the screens hear of it and the tickets print
-   (`pos.api.owed`, as for online orders). It stops and says so when a day's file gets shorter. It also needs
-   a `hubctl oldpos status` that says when the relay was last heard, and its `busy` and `late` counts.
-3. **Turning off the old POS's printing**: it is pointed at a port with nothing on it (`NUL`, or an unused
+2. **Turning off the old POS's printing**: it is pointed at a port with nothing on it (`NUL`, or an unused
    LPT). Whether the old POS still marks a dish sent when its printer is gone has to be tried on site.
-4. **The dishes that go on as written** (above): a table from the old POS's code to the dish here.
+3. **The dishes that go on as written** (above): a table from the old POS's code to the dish here.
+4. **Saying on the screens that the relay is silent.** `hubctl oldpos status` says it. No screen does yet.
 
 Paying and closing stay on the old POS. The checks here are for the kitchen and the screens. The reader
 knows when the old POS has an order paid; whether the check here should close then, so that the reports
@@ -179,6 +246,10 @@ here count those sales, is still to be decided.
 
 ## When the bridge stops
 
-The watcher (still to build) should say so on every screen when no copy has come for a minute while the old POS is open. The way back
-is to point the old POS's printing at its printers again. That is the reason to keep its printer settings
-written down before they are changed.
+The old POS goes on taking orders whatever happens on this side: nothing is ever asked of it. What stops is
+the tickets. `sudo hubctl oldpos status` says whether the relay is heard (it is silent after a minute without
+a word from it), and the relay PC's own screen says `hub SILENT` when the hub does not answer. When the
+bridge comes back, every order rung in between arrives and prints, the oldest first. The way back without
+the bridge is to point the old POS's printing at its printers again. That is the reason to keep its printer
+settings written down before they are changed. After that, `sudo hubctl oldpos off` keeps the hub from
+printing the same orders a second time when the relay is heard again.

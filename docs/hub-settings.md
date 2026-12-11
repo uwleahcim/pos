@@ -47,7 +47,7 @@ them. A key that can be typed in the app is, once typed there, the one in force 
 | `POS_API_MEMORY` | The most memory the API's container may take. | From `/opt/pos/.env`, taken by the compose file itself. | By hand; shown in `env.example` | the compose file |
 | `POS_DB_MEMORY` | The most memory the database's container may take. | From `/opt/pos/.env`, taken by the compose file itself. | By hand; shown in `env.example` | the compose file |
 | `POS_BACKUPS_KEEP` | How many backups `hubctl backup` leaves in `/var/backups/pos` (14 unless set). | From `/opt/pos/.env`, read by `hubctl`. | By hand; shown in `env.example` | `hubctl` |
-| `COMPOSE_PROFILES` | Which of the optional services Docker Compose runs: `pbx` for the tunnel to the PBX. Docker Compose reads it from the hub's file by itself. | From `/opt/pos/.env`, read by Docker Compose and `hubctl`. | `hubctl`; shown in `env.example` | Docker Compose, `hubctl` |
+| `COMPOSE_PROFILES` | Which of the optional services Docker Compose runs: `pbx` for the tunnel to the PBX, `oldpos` for the cable from the old DOS POS. Docker Compose reads it from the hub's file by itself. | From `/opt/pos/.env`, read by Docker Compose and `hubctl`. | `hubctl`; shown in `env.example` | Docker Compose, `hubctl` |
 
 ## Who may call the hub
 
@@ -155,6 +155,14 @@ them. A key that can be typed in the app is, once typed there, the one in force 
 | `POS_TUNNEL_IMAGE` | Another image to take Cloudflare's tunnel program from at `hubctl update` than the version `backend/Dockerfile` names. | From `/opt/pos/.env`, read by `hubctl`. | By hand; shown in `env.example` | `hubctl` |
 | `POS_MESSAGING` | Names no texting service any more: Twilio is typed in the app, and anything but `log` here is warned about at the start. | From `/opt/pos/.env`, to `api`; `log` when the file does not say. | By hand | `pos.messaging` |
 
+## The old DOS POS
+
+| Setting | What it says | On a hub | Set by | Read by |
+| --- | --- | --- | --- | --- |
+| `POS_OLDPOS_DIR` | Where the mirror of the old DOS POS's order file is. With it the API puts the orders the old POS's relay sends on this POS; without it, it looks at nothing. `hubctl oldpos on` writes it (`/oldpos`). | From `/opt/pos/.env`, to `api`. | `hubctl` | `pos.api.oldpos`, `pos.oldpos.cable` |
+| `POS_OLDPOS_PORT` | The hub's serial port the cable from the old POS's network is on, best by its `/dev/serial/by-id` name. `hubctl oldpos on` writes it. | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
+| `POS_OLDPOS_BAUD` | That cable's speed, the same as the relay's `BAUD=` (38400 unless set). | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
+
 ## What a hub's file cannot set
 
 24 of the names above are read by the backend and handed to no service, so on a hub each has the value
@@ -169,6 +177,6 @@ test (`NOT_FROM_THE_FILE`): a new setting has to be handed on in the compose fil
 
 ## What is on this page and what is not
 
-83 names: 73 the backend reads, and 10 more that only the hub's own files take. Not here: the
+86 names: 74 the backend reads, and 12 more that only the hub's own files take. Not here: the
 variables `hubctl` and `bootstrap.sh` keep for themselves while they run (`POS_HOME`, `POS_BACKUPS` and the
 like), which are no setting of a hub's.

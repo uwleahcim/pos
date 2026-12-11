@@ -507,7 +507,7 @@ def test_nothing_in_the_api_stores_a_step_without_saying_what_follows_it():
             )
         ]
         assert len(follows) >= len(appends), f"pos/api/{path.name} stores steps it does not hand to `follow`"
-    assert storing == {"guest_display": 1, "online": 2, "ops": 1, "shipday": 3}, storing
+    assert storing == {"guest_display": 1, "oldpos": 1, "online": 2, "ops": 1, "shipday": 3}, storing
 
 
 def test_the_tickets_and_texts_of_a_batch_are_made_in_one_place():
