@@ -23,6 +23,8 @@ class RefusedOp(TypedDict):
     error: str  # invalid_line, invalid_payment, invalid_adjustment, none_left, ...
     problems: NotRequired[list[RefusalProblem]]
     message: NotRequired[str]
+    # of a check opened at a table that has one (`table_taken`): the check the table has, to open in its place
+    order_id: NotRequired[str]
 
 
 class SentText(TypedDict):

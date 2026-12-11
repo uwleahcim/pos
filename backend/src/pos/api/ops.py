@@ -43,6 +43,7 @@ from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
 from ..orders.delivery_fee import fee_ops
 from ..orders.exempt import exempt_ops
+from ..orders.free_table import free_ops, seating
 from ..orders.moves import carried, carry_ops, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.on_hold import hold_ops, holding
@@ -519,6 +520,7 @@ class Needs(Signing, Protocol):
     numbers: OrderNumbers
     points_of: Callable[..., Any]
     pricing: PricingRules
+    seating: Lock
     settings: SettingStore
     spending: Lock
     store: OpStore | PgOpStore
@@ -570,7 +572,11 @@ def add_order_log(app: FastAPI) -> None:
         fresh = rule_ops(lambda: hub.settings.get("cent_rounding"), store.state, fresh)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
         # screens cannot both take it (pos.orders.moves)
-        with moving(hub.moving, fresh), holding(hub.holding, fresh):
+        with moving(hub.moving, fresh), holding(hub.holding, fresh), seating(hub.seating, fresh):
+            # a table one screen saw free and another has opened since gets no second check: the screen is
+            # told which check the table has, and opens that one (pos.orders.free_table)
+            fresh, refused_tables = free_ops(store, fresh)
+            unread += refused_tables
             fresh, refused_moves = carry_ops(store, fresh)
             # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
             # there is for everything (pos.orders.coursed)

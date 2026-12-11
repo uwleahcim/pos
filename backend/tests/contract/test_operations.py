@@ -93,7 +93,9 @@ def test_what_a_screen_sends_is_what_the_log_holds_but_for_three_things_said_in_
         other[kind] = {key for key in kept if sent[key] != kept[key]}
     # the token a manager's PIN gave, with every kind a server may not do alone
     approved = {"set_field", "void_line", "reopen", "void_order", "discount", "charge", "remove_charge"}
-    assert {kind for kind in KINDS if more[kind]} == approved and all(more[kind] == {"approval"} for kind in approved)
+    assert all(more[kind] == {"approval"} for kind in approved)
+    # what a screen's map showed of the table a tap opened a check at: read by the hub, kept by no log
+    assert more["create"] == {"free"} and {kind for kind in KINDS if more[kind]} == approved | {"create"}
     assert {kind for kind in KINDS if "approved_by" in keys(DECLARED[kind])} == approved
     # and two fields of the order: the fee a screen picks, the exemption it asks for
     fields = {"delivery_fee", "tax_exempt"}

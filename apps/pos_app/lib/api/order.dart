@@ -466,19 +466,32 @@ class Payment {
 }
 
 class AppendResult {
-  const AppendResult({required this.accepted, this.refused = const {}});
+  const AppendResult({required this.accepted, this.refused = const {}, this.elsewhere = const {}});
 
   /// What the hub answers to a batch of operations (`POST /orders/{id}/ops`).
-  factory AppendResult.fromJson(Map<String, dynamic> json) => AppendResult(
-    accepted: List<String>.from(json['accepted'] as List),
-    refused: {
-      for (final r in json['refused'] as List? ?? const [])
-        (r as Map<String, dynamic>)['op_id'] as String: [
-          for (final p in r['problems'] as List? ?? const []) (p as Map<String, dynamic>)['message'] as String? ?? '',
-        ].join('; '),
-    },
-  );
+  factory AppendResult.fromJson(Map<String, dynamic> json) {
+    final refused = [for (final r in json['refused'] as List? ?? const []) r as Map<String, dynamic>];
+    return AppendResult(
+      accepted: List<String>.from(json['accepted'] as List),
+      refused: {
+        for (final r in refused)
+          r['op_id'] as String: [
+            for (final p in r['problems'] as List? ?? const []) (p as Map<String, dynamic>)['message'] as String? ?? '',
+          ].join('; '),
+      },
+      elsewhere: {
+        for (final r in refused)
+          if (r['error'] == Refusal.tableTaken)
+            if (r['order_id'] case final String theirs when theirs.isNotEmpty) r['op_id'] as String: theirs,
+      },
+    );
+  }
 
   final List<String> accepted;
   final Map<String, String> refused; // op id -> why
+
+  /// Of the refused ones, each check opened at a table that has one already (`table_taken`), with the id
+  /// of the check the table has: the hub's word for which check to open in its place
+  /// (docs/one-tap-one-check.md).
+  final Map<String, String> elsewhere; // op id -> the order the table already has
 }

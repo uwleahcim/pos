@@ -22,8 +22,10 @@ the same but for three things a screen says in its own words and the hub writes 
 manager's `approval` (the token a PIN gave; the log holds who approved), the fee of a delivery (the band a
 screen picked or the amount it typed; the log holds what that costs here) and a tax exemption (for whom
 and under which certificate; the log holds who marked it and when as well). No stored operation carries a
-screen's word for any of the three, and the tests hold that too. And a screen may leave out the name of a
-dish it rings in (`item`), which the hub writes from its menu: in the log it is always there.
+screen's word for any of the three, and the tests hold that too. Nor does one carry what a screen's map
+showed of a table when a tap opened its check (`free`), which the hub reads and does not write down at
+all. And a screen may leave out the name of a dish it rings in (`item`), which the hub writes from its
+menu: in the log it is always there.
 
 Changing what a kind carries: a key an older reader can pass over is added here, and in the app where a
 screen writes it. A key renamed, or one whose meaning changes, is a new version of the operation
@@ -301,7 +303,11 @@ class _FieldsSent(TypedDict, total=False):
 
 
 class CreateSent(Create, _FieldsSent):  # type: ignore[misc]
-    """`create` as a screen sends it."""
+    """`create` as a screen sends it. `free` is what its map showed when the check was opened by a tap on a
+    table: no check there. The hub, which knows, takes no second check for the table on that word and
+    names the one it has (`pos.orders.free_table`); the log does not keep the word."""
+
+    free: NotRequired[bool]
 
 
 class SetFieldSent(SetField, Asked, _FieldsSent):  # type: ignore[misc]

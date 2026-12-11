@@ -30,8 +30,11 @@ it carries, as each answer does ([What the hub answers, written down](answers.md
   | `delivery_fee` as the band it picked or the amount it typed (`FeePicked`) | the fee as it is charged here (`DeliveryFee`) |
   | `tax_exempt` as for whom and under which certificate (`ExemptAsked`) | that, with who marked it, when, and the manager behind it (`OrderTaxExempt`) |
 
-  No stored operation carries a screen's word for any of the three. And a screen may leave one key to the
-  hub that the log always holds: the `item` of a dish it rings in, which the hub writes from its menu.
+  No stored operation carries a screen's word for any of the three. One more thing a screen says is read
+  by the hub and written down nowhere: `free` on a `create`, which is what the screen's map showed of the
+  table when a tap opened the check (`pos.orders.free_table`, [one-tap-one-check.md](one-tap-one-check.md)).
+  And a screen may leave one key to the hub that the log always holds: the `item` of a dish it rings in,
+  which the hub writes from its menu.
 - **The hub reads what a screen sends against its type**, key by key, before its rules judge it: see "At
   the door".
 - **Every test holds it.** Both order logs, the one in memory and the one in PostgreSQL, read each

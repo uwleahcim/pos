@@ -18978,6 +18978,9 @@
     "op_id": {
      "type": "string"
     },
+    "order_id": {
+     "type": "string"
+    },
     "problems": {
      "items": {
       "$ref": "#/components/schemas/RefusalProblem"

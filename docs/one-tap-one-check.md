@@ -40,6 +40,61 @@ out.
 **Only taps wait their turn.** A call that is picked up still opens the caller's order whatever else is
 opening (`lib/screens/orders/calls.dart`): the phone is not a second tap.
 
+## Two screens, one table
+
+One screen can stop its own second tap. It cannot stop another screen's. A floor map is as old as its last
+reading, and on a link that lags it shows a table free that somebody at another screen opened a few seconds
+ago. A tap there made a second check for the table, and nobody had asked for one. The hub is the one that
+knows, so the hub decides.
+
+**The screen says what it saw.** The check a screen opens by a tap on a table its map showed free carries
+`free: true` (`createOp(..., free: true)` in `lib/order_ops.dart`). That is the screen's word about the tap
+and nothing of the order: the hub reads it and does not keep it in the log
+([operations.md](operations.md)).
+
+**The hub opens no second check for such a tap** (`backend/src/pos/orders/free_table.py`). When the table
+has an open check, the new one is not stored. Its entry of `refused` says `table_taken` and names the check
+the table has (`order_id`), the first opened where there are several, which is the one the map lists
+first. Asking whether the table has a check and storing the new one are one step under a lock, so two
+screens that tap the same free table in the same moment are not both told it is theirs.
+
+A table may well have two checks, and still gets them: "New check at this table", a tab seated beside a
+party, a table moved onto a seated one. None of those says `free`, and each is stored as it always was.
+
+**Nothing rung in is lost over it**, which is why the rule is narrow:
+
+| Refused | Stored as before |
+| --- | --- |
+| a new check that comes alone, by a tap on a table the map showed free, when the table has an open check | the same check sent together with what was rung in on it (a screen that had no hub for a while): the table has two checks, and the map says so |
+| | a check the hub has heard of already |
+| | a to-go order and a bar tab, which are at no table |
+| | the check of a party seated from the waitlist or the reservation book: the list is told where the party sat, and that check is theirs |
+| | any check that does not say `free`: an app from before this change says it of none |
+
+**The screen shows the check the table has** in place of the one it made. Whoever tapped sees the table's
+check come up as if their map had been right, and nothing is said of a refusal. It depends on where the
+screen is when the hub's answer comes (`Outbox.willOpen`, `Outbox.tableHas`):
+
+- **before the new check's screen is up** (the usual case: the hub answers while the tap is still asking
+  how tables are taken here): the home screen puts up the table's check, and the new one is never seen;
+- **once the new check's screen is up and nothing is rung in**: that screen gives way (`TableTaken`) and
+  the home screen puts up the table's check in its place;
+- **something is rung in on the new check already**, or **something is open over its screen** (a dish
+  being chosen): nothing is closed under a finger and nothing rung in is dropped. The check is sent again
+  as one that was asked for (without `free`), and the table has two checks, as it would have had before.
+  Dishes can be moved to the other check, or the checks merged, the usual way.
+
+A host who seats a party **for a server** stays on the floor and is shown no check, so there the hub's
+words are said the way every operation the hub does not take is said: "Not added: This table already has
+an open check." in the line at the foot of the screen, and in the status window until it is dismissed.
+
+**Older hubs and older apps.** A hub from before this change does not know `free`, leaves it out and opens
+the check, as it always did. An app from before this change never says `free`, and the hub opens whatever
+it sends. So the order of updating does not matter, and the rule holds once both are updated.
+
+**One hub.** The lock is one hub's. Two hubs that each took a tap while they could not see each other both
+have a check for the table once they do, as before ([architecture.html](architecture.html)).
+
 ## For whoever changes the home screen
 
 - Something new that a **tap** opens a check with goes through `_oneTap` (the table's id with it when it
@@ -49,6 +104,12 @@ opening (`lib/screens/orders/calls.dart`): the phone is not a second tap.
   as before.
 - `test/repeat_taps_test.dart` has a pretend hub behind a slow wire (`Wire`), and counts the checks made and
   the screens up, the ones under another screen too (`checkScreens`).
+- Only a walk-in's tap on a table **the map shows free** says `free` (`_tapped` in
+  `lib/screens/orders/tables.dart`).
+  A new way to open a check at a table that somebody chose to have a second check at says nothing of it.
+  The pretend hub refuses as a hub does once a test says which check a table has (`Hub.seatedSince` in
+  `test/hub.dart`); `test/table_taken_test.dart` has each of the moments above, and
+  `backend/tests/orders/test_free_table.py` the hub's rule.
 
 ## Not done here
 

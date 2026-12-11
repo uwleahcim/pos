@@ -112,6 +112,10 @@ class Hub {
   bool tellsSent = true;
   final sent = <(String, Map<String, dynamic>)>[];
 
+  /// The tables another screen opened a check at since this screen read its map, each with that check's
+  /// id: what the hub knows and the map does not show yet ([_tableTaken]).
+  final seatedSince = <String, String>{};
+
   /// The operations of each call that brought some, as they came: what was sent together is one change.
   final batches = <List<Map<String, dynamic>>>[];
   final pins = <String>[];
@@ -6890,10 +6894,14 @@ class Hub {
       readOperations(ops); // each against what its kind declares (test/operations.dart)
       sent.addAll(ops.map((op) => (id, op)));
       batches.add(ops);
-      _apply(id, ops);
-      if (refuseMarks == null) _made(id, ops);
-      _moveOnFloor(id, ops);
+      final taken = _tableTaken(ops);
+      if (taken.isEmpty) {
+        _apply(id, ops);
+        if (refuseMarks == null) _made(id, ops);
+        _moveOnFloor(id, ops);
+      }
       final refused = [
+        ...taken,
         ..._exempt(id, ops),
         ..._spend(id, ops),
         if (refuseMarks != null)
@@ -8531,6 +8539,27 @@ class Hub {
       };
     }
     return refused;
+  }
+
+  /// What the hub says of a check a screen opened alone by a tap on a table its map showed free (`free`),
+  /// when another screen opened one there meanwhile ([seatedSince]): it is not taken, and the answer names
+  /// the check the table has (`table_taken`; `pos.orders.free_table`, docs/one-tap-one-check.md). Anything
+  /// else is not this rule's.
+  List<Map<String, dynamic>> _tableTaken(List<Map<String, dynamic>> ops) {
+    if (ops.length != 1 || ops.single['kind'] != 'create') return const [];
+    final data = (ops.single['data'] as Map).cast<String, dynamic>();
+    final theirs = data['free'] == true ? seatedSince[data['table']] : null;
+    if (theirs == null) return const [];
+    return [
+      {
+        'op_id': ops.single['op_id'],
+        'error': 'table_taken',
+        'order_id': theirs,
+        'problems': [
+          {'code': 'table_taken', 'message': 'This table already has an open check.'},
+        ],
+      },
+    ];
   }
 
   /// A floor a test set up follows its checks: one that moves sits at its new table, one emptied into

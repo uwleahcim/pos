@@ -193,6 +193,7 @@ REFUSED_OPERATIONS: frozenset[str] = frozenset(
         "invalid_void",
         "none_left",
         "order_voided",
+        "table_taken",
     }
 )
 """Each word an operation is refused with, in `refused` of what `POST /orders/{id}/ops` answers (202)."""

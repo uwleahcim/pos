@@ -3,7 +3,8 @@
 //
 // `test/refusals.json` is the hub's list of the words it refuses with, as the hub's tests write it out. Here:
 //
-// - every name of `Refusal` (lib/api/refusals.dart) is a listed word, and each is matched somewhere;
+// - every name of `Refusal` (lib/api/refusals.dart) is a listed word, of a refused call or of an operation
+//   refused in a batch that went well, and each is matched somewhere;
 // - where a line of the app says a status beside a name, it is a status the hub gives the word with;
 // - nothing under `lib/` reads a refusal's word but through `ApiException.word`, or matches one as bare text;
 // - a refusal a test writes out by hand carries a listed word, and the pretend hub's are read as they are
@@ -79,7 +80,8 @@ void main() {
     expect(
       {
         for (final MapEntry(key: name, value: word) in names.entries)
-          if (!listedRefusals.containsKey(word)) name: word,
+          // (a refused call's word, or the word of an operation refused in a batch that went well)
+          if (!listedRefusals.containsKey(word) && !listedRefusedOperations.contains(word)) name: word,
       },
       isEmpty,
       reason:
@@ -114,7 +116,8 @@ void main() {
           final word = names[found.group(1)!]!;
           for (final status in statuses) {
             read++;
-            if (!listedRefusals[word]!.contains(status)) {
+            // (the word of a refused operation comes with no status of its own: the batch went well)
+            if (!(listedRefusals[word] ?? const []).contains(status)) {
               other.add('$path:${at + 1}: "$word" with $status; the hub gives it with ${listedRefusals[word]}');
             }
           }

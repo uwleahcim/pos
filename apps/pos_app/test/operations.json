@@ -494,6 +494,9 @@
     "for_later": {
      "type": "boolean"
     },
+    "free": {
+     "type": "boolean"
+    },
     "guests": {
      "type": "integer"
     },

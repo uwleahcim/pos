@@ -482,6 +482,7 @@
   "invalid_reopen",
   "invalid_void",
   "none_left",
-  "order_voided"
+  "order_voided",
+  "table_taken"
  ]
 }

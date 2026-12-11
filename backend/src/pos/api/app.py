@@ -476,6 +476,8 @@ def create_app(
     app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
+    # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
+    app.state.seating = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
     app.state.floor_drawn = None  # the plan a manager drew, as last read from the settings (pos.floor.plan_of)
     app.state.store = store if store is not None else default_store()
