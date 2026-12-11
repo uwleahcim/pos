@@ -5,12 +5,12 @@ plan is that those terminals stay the place orders are rung in for now. The hub 
 puts every order on this POS as a check of its own, and **this POS prints every ticket**. The old POS stops
 printing.
 
-**Status, 11 December 2026.** Two of the three parts are written and tested: reading the old POS's order
-file (`backend/src/pos/oldpos/reader.py`) and turning each order into a check here
-(`backend/src/pos/oldpos/place.py`, tests in `backend/tests/oldpos/`). A whole real day, 23 April 2026, was
-run through both: see [A real day](#a-real-day). What is left is getting the file from the DOS network to the
-hub as orders are rung, and the watcher that stores what the reader finds. See
-[What is not built](#what-is-not-built).
+**Status, 11 December 2026.** Three of the four parts are written and tested: the cable from the old network
+to the hub ([The cable](#the-cable)), reading the old POS's order file (`backend/src/pos/oldpos/reader.py`)
+and turning each order into a check here (`backend/src/pos/oldpos/place.py`, tests in
+`backend/tests/oldpos/`). A whole real day, 23 April 2026, was run through all three: see
+[A real day](#a-real-day). What is left is the watcher that stores what the reader finds, and a trial beside
+the real POS. See [What is not built](#what-is-not-built).
 
 ## The old file is never written
 
@@ -23,8 +23,7 @@ stop, because they come from this POS. See [When the bridge stops](#when-the-bri
 NetWare Lite shares files over IPX with its own protocol. No modern operating system can open such a share:
 it is not SMB, and the NetWare emulators (mars_nwe and its kind) speak NetWare's server protocol, which
 NetWare Lite does not use. So the file is read by a DOS PC that is already on the share, and that PC hands
-the copy to the hub. Mike chose the serial cable on 10 December 2026; the wireless USB stick his earlier script
-read from ([What is not built](#what-is-not-built)) may make it unnecessary. The ways:
+what it reads to the hub. Mike chose the serial cable on 10 December 2026. The ways:
 
 | Way | What it takes | For | Against |
 | --- | --- | --- | --- |
@@ -97,13 +96,27 @@ the restaurant's menu:
 - One price differs from the menu's: R01 Can Soda, 2.00 on the old POS and 1.95 here. The old POS's stands.
 - Reading the same file a second time gave nothing to do, for every order.
 
+## The cable
+
+Copying the file is what used to bring the old POS down: a `COPY` opens the file for itself alone and holds
+it for the whole copy, and a terminal that is refused its file does not survive it. So nothing copies the
+file. `RELAY.EXE` (`infra/hub/oldpos-relay/`, a 15 KB DOS program with no driver) runs on a PC of the old
+network. It watches the folder's listing, which opens nothing; after the POS has written it opens the file
+read-only and shared, reads two orders, and closes it, within milliseconds; and it sends each order that is
+new or changed down the serial cable. The hub's end (`backend/src/pos/oldpos/cable.py`,
+`python -m pos.oldpos.cable /dev/ttyUSB0`) checks every frame by its checksum, asks again for a damaged one,
+and keeps a mirror of the day's file that the reader reads as it reads the file itself. When the two ends
+ever disagree about what the hub holds (a restart, a new day), the relay sends everything again.
+
+Tried in DOSBox on the real file of 23 April: a new order was at the hub 0.7 seconds after it was written,
+a dish added to an open order 2.7 seconds after. At 38,400 baud a usual order takes 0.2 seconds on the cable.
+The setting up and the whole trial are in `infra/hub/oldpos-relay/README.md`.
+
 ## What is not built
 
-1. **Getting the file to the hub.** The day's file grows to several hundred KB, and a whole copy over a
-   serial cable takes half a minute, too slow for a kitchen. So either a share the DOS PC can write and the
-   hub can read (Mike's earlier script read the day's file from a wireless USB stick's shared folder every
-   second: if that still works, it is the way), or a small program on the DOS PC that sends only the records
-   that changed down the serial cable.
+1. **A trial beside the real POS.** The cable's two ends are written and were tried against each other in
+   an emulator ([The cable](#the-cable)). They have not run beside the old POS. The first run is after
+   closing.
 2. **The watcher on the hub**: on each new copy it reads the file, runs `ops_for` on each order and stores the
    result like a screen's operations, so the screens hear of it and the tickets print (`pos.api.owed`, as for
    online orders). It also needs a `hubctl oldpos status` that says when the last copy came.
