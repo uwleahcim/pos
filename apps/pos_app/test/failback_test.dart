@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/print_layouts.dart';
+import 'package:pos_app/prices_ahead.dart';
 import 'package:pos_app/settings.dart';
 
 const hub = 'http://hub:8000', hub2 = 'http://hub2:8000';
@@ -388,6 +389,13 @@ void main() {
       'POST /orders/o1/bag-labels': (api) => api.printBagLabels('o1', 2),
       'POST /reports/day/print': (api) => api.printDay('t'),
       'POST /admin/menu/price-changes/print': (api) => api.printPriceChanges('t', 17),
+      'POST /admin/menu/prices-ahead': (api) => api.keepPricesAhead(
+        't',
+        day: '2027-01-01',
+        prices: const [PriceToKeep.size('WINGS:6pc', '10.95')],
+        revision: 7,
+      ),
+      'POST /admin/menu/prices-ahead/print': (api) => api.printPricesAhead('t', 3),
       'POST /print/test': (api) => api.testPrint('front'),
       'POST /print/log/reprint': (api) => api.reprint('t', 'job1'),
       'POST /print/layouts/sample': (api) => api.printLayoutSample(

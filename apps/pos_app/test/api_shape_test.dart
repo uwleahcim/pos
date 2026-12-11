@@ -124,7 +124,9 @@ void main() {
   test('the calls that are sent once are these, and no other', () {
     // What puts paper out, sends a text or dispatches a driver cannot be taken back or told from a second
     // time, so it passes `once: true` and is never sent to a second backend because the first was slow
-    // (docs/which-backend.md). A call that lost the word would print twice on a busy night.
+    // (docs/which-backend.md). A call that lost the word would print twice on a busy night. So do the new
+    // prices kept for a day: kept a second time they would be refused as waiting already, and the screen
+    // would say "not kept" of prices that are.
     final once = [
       for (final MapEntry(key: name, value: code) in apiCode().entries)
         if (code.contains('once: true')) name,
@@ -132,6 +134,7 @@ void main() {
     expect(
       once,
       [
+        'keepPricesAhead',
         'printBagLabels',
         'printBill',
         'printBillSample',
@@ -140,6 +143,7 @@ void main() {
         'printPackSheet',
         'printPrep',
         'printPriceChanges',
+        'printPricesAhead',
         'reprint',
         'sendText',
         'shipdaySend',
