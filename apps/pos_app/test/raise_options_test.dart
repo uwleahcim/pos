@@ -296,6 +296,11 @@ void main() {
       expect(find.text('What options add, too'), findsOneWidget);
       expect((toggle(tester).value, toggle(tester).onChanged != null), (false, true));
       expect(said(tester, 'raise-options-about'), raiseOptionsCan);
+      // its row begins where the sentences of the box begin, as a switch of the app does
+      expect(
+        tester.getTopLeft(find.text('What options add, too')).dx,
+        tester.getTopLeft(key('raise-options-says-room')).dx,
+      );
       expect(said(tester, 'raise-options-says'), ''); // nothing before a percent is typed
       await percent(tester, '10');
       expect(said(tester, 'raise-options-says'), 'What options add stays as it is.');
