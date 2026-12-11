@@ -1733,6 +1733,8 @@ Looking the distance up:
   of `not_found`, `unreachable`, `refused` or `limit`), `Geocodio` (the one service: `GET /distance` with
   `origin`, `destinations[]` and `mode=driving`, the key in the `Authorization` header and never in the
   address of the request) and `Lookups` (the answers of a day in memory, the daily most, `status()`).
+  A service's two numbers are read by `trip_of`: an answer of more than 1,000 miles, or of a drive
+  longer than a week, is no answer (`MILES_MOST`, `SECONDS_MOST`), and the next service is asked.
   `POS_MAPS_KEY`, `POS_MAPS` (`geocodio`), `POS_MAPS_URL` and `POS_MAPS_DAILY` in the environment;
   `create_app(lookups=...)` in a test.
 - The setting `delivery_fee` gains `origin` (the restaurant's own address, one line, at most 200 letters).

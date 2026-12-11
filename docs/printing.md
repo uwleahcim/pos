@@ -352,7 +352,7 @@ still known as a Star by step 3, without its model.
 
 A manager lays out the tickets, bills, pack sheets and labels in **Location settings › Ticket and bill
 layouts** (`pos.printing.layouts`; the sizes are in `print-sizes.md`, the editor in
-`print-layouts-look.md`). Two things hold for every layout that can be saved:
+`print-layouts-look.md`). Three things hold for every layout that can be saved:
 
 - **A row fits its paper.** A row shares its width among its columns by their weights, each 24 dots wide
   at the least, with the gap asked for between them. Where that comes to more than the row has (four
@@ -364,6 +364,14 @@ layouts** (`pos.printing.layouts`; the sizes are in `print-sizes.md`, the editor
   profile, and the hub's log names it, once a minute at the most (`PrintService._drawn`):
   `printing: drawing the layout 'Kitchen ticket' (printed with the standard fields) failed (ValueError: …)`.
   A draft tried out on the layouts' page is not printed as something else: its sample fails.
+- **A 2D barcode says all of its data, or is not printed.** A QR code holds 270 bytes of UTF-8, a PDF417
+  240, and a Data Matrix 140 that take no more than 144 of its codewords, which is 24 Chinese characters
+  (`pos.printing.barcodes.too_much`). Where an order's data comes to more, as `{maps_url}` can with a long
+  address, the paper prints without the code and its caption, and the hub's log says so with the sizes
+  alone, once a minute for a kind: `printing: a 2D barcode was left off a paper: its data is 152 bytes,
+  and a datamatrix holds 140`. A layout whose typed data is too long before any placeholder is filled in
+  is not saved, and the editor is told the two numbers. Until the audit of 2026-12-10 the code was made
+  of the start of its data, so a link cut short led somewhere else.
 
 Until the audit of 2026-12-10 a column past the edge of its row was not printed, and one in white on black
 there could not be drawn at all. Saving such a layout was accepted and its preview was shown, and from
