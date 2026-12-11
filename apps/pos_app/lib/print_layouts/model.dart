@@ -34,6 +34,43 @@ const graphicSizeLabels = {'small': 'Small', 'medium': 'Medium', 'large': 'Large
 
 const symbologyLabels = {'qr': 'QR code', 'pdf417': 'PDF417', 'datamatrix': 'Data Matrix'};
 
+/// How many bytes of UTF-8 a 2D barcode of each kind holds, and how many codewords a Data Matrix has for
+/// them: what the hub's encoders make (backend/src/pos/printing/barcodes.py).
+const codeBytes = {'qr': 270, 'pdf417': 240, 'datamatrix': 140};
+const dataMatrixCodewords = 144;
+
+/// Null where a 2D barcode of this kind holds all of [data]. Otherwise how much there is and how much the
+/// kind holds, in words for whoever edits the layout.
+///
+/// The hub makes no code of a part of its data: it leaves the code and its caption off the paper (`too_much`
+/// in backend/src/pos/printing/barcodes.py), and refuses a layout whose typed data is too long before any
+/// placeholder is filled in. This is a second copy of that rule, so that the paper the editor draws by itself
+/// leaves the same code off. The hub's worked examples hold it to the hub's (`codes` in
+/// backend/tests/contract/golden.json, test/golden_contract_test.dart).
+String? codeTooLong(String symbology, String data) {
+  final kind = codeBytes.containsKey(symbology) ? symbology : 'qr'; // a kind there is not is drawn as a QR code
+  final said = data.trim();
+  final bytes = utf8.encode(said.isEmpty ? ' ' : said);
+  final most = codeBytes[kind]!;
+  final label = symbologyLabels[kind]!;
+  if (bytes.length > most) return '${bytes.length} bytes, and a $label holds $most';
+  if (kind != 'datamatrix') return null;
+  // A Data Matrix has codewords: two figures side by side take one, a plain letter one, and each byte of any
+  // other letter two.
+  bool figure(int at) => at < bytes.length && bytes[at] >= 48 && bytes[at] <= 57;
+  var words = 0;
+  for (var at = 0; at < bytes.length; at++) {
+    if (figure(at) && figure(at + 1)) {
+      at++;
+      words++;
+    } else {
+      words += bytes[at] < 128 ? 1 : 2;
+    }
+  }
+  if (words <= dataMatrixCodewords) return null;
+  return '${bytes.length} bytes that take $words of its codewords, and a $label holds $dataMatrixCodewords';
+}
+
 const barcodePresetLabels = {
   'delivery_address': 'Delivery address (Maps)',
   'pay_check': 'Pay / check link',
@@ -471,6 +508,14 @@ class LayoutElement {
   /// Whether this 2D barcode encodes or links to a delivery order's street address.
   bool get usesDeliveryAddress =>
       data.contains('{address}') || data.contains('{address_url}') || data.contains('{maps_url}');
+
+  /// What the editor says under the data of a 2D barcode whose typed words are too long by themselves, before
+  /// any placeholder is filled in: no paper would have the code, and the hub does not save such a layout.
+  /// Null where they fit.
+  String? get dataTooLong {
+    final over = codeTooLong(symbology, data.replaceAll(RegExp(r'\{[a-z0-9_]+\}'), ''));
+    return over == null ? null : 'Too long before any placeholder is filled in: $over.';
+  }
 
   /// Which preset option this 2D barcode matches (`delivery_address`, `pay_check`, `order_lookup` or `custom`).
   String get barcodePreset {

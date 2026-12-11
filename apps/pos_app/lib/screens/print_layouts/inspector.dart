@@ -281,11 +281,13 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
           _SyncedTextField(
             fieldKey: ValueKey('barcode-data:${el.id}'),
             value: el.data,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Barcode URL or content',
               hintText: '{maps_url} or https://pay.example/{order_id}?due={due}',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
               isDense: true,
+              errorText: el.dataTooLong,
+              errorMaxLines: 3,
             ),
             onChanged: (val) => _updateElement(el.id, (c) => c.copyWith(data: val)),
           ),

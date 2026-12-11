@@ -40,6 +40,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from pos.printing import barcodes
 from pos.printing.layouts import (
     FIELD_CATALOG,
     clean_print_layouts,
@@ -104,6 +105,10 @@ def all_on(elements: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def text(eid: str, words: str, **how: Any) -> dict[str, Any]:
     said = {"size": "normal", "bold": False, "align": "left", "invert": False, **how}
     return {"id": eid, "kind": "custom_text", "enabled": True, "text": words, **said}
+
+
+TOO_LONG = "The hours, twice over"
+"""The caption of the barcode whose data does not fit its kind. It is on no paper, as its code is on none."""
 
 
 def added() -> list[dict[str, Any]]:
@@ -187,6 +192,17 @@ def added() -> list[dict[str, Any]]:
             "preset": "custom",
             "data": "{table}",
             "caption": "",
+            "size": "small",
+            "align": "center",
+        },
+        {
+            "id": "b-long",  # what it says comes to more than its kind holds: no code, and no caption either
+            "kind": "barcode_2d",
+            "enabled": True,
+            "symbology": "datamatrix",
+            "preset": "custom",
+            "data": "{restaurant_hours} / {restaurant_hours}",
+            "caption": TOO_LONG,
             "size": "small",
             "align": "center",
         },
@@ -501,6 +517,11 @@ def test_the_layouts_cover_what_they_are_for():
              for s in steps_of(p) if s["k"] == "barcode"]  # fmt: skip
     assert codes and all(set(code) == {"k", "sym", "data", "size", "align"} for code in codes)
     assert {code["sym"] for code in codes} == {"qr", "datamatrix", "pdf417"}
+    # a code whose data is more than its kind holds is on no paper, and neither is its caption: the app's own
+    # drawing leaves both off as well (the audit of 2026-12-10, fourth pass)
+    assert sum(el["id"] == "b-long" for layout in examples["layouts"] for el in layout["profile"]["elements"]) == 4
+    assert all(barcodes.too_much(code["sym"], code["data"]) is None for code in codes)
+    assert TOO_LONG not in written(examples).replace(f'"caption": "{TOO_LONG}"', "")
 
     # a field that sets itself off stands by itself, in a row and in a box, and is drawn there as it means to
     apart = {doc_type: [layout for layout in by_paper[doc_type] if layout["name"].endswith(("in a row", "in a box"))]

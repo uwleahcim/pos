@@ -7,6 +7,7 @@ import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/points.dart';
 import 'package:pos_app/pricing.dart';
+import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/split.dart';
 
 /// The worked examples the hub's own code wrote (backend/tests/contract/golden.json, held to that code by
@@ -259,6 +260,34 @@ void main() {
     ];
     expect(rows(cases['aim']), isNotEmpty);
     expect(wrong, isEmpty);
+  });
+
+  test('a 2D barcode holds its data here where the hub says it does', () {
+    // (the paper the layout editor draws by itself leaves off a code the hub would leave off)
+    final codes = rows(cases['codes']);
+    final wrong = [
+      for (final c in codes)
+        if ((codeTooLong(c['symbology'] as String, c['data'] as String) == null) != c['fits'])
+          '${c['symbology']}, ${utf8.encode(c['data'] as String).length} bytes: the hub says '
+              '${c['fits'] == true ? 'it fits' : 'it does not fit'}',
+    ];
+    expect(codes.length, greaterThan(90));
+    expect(codes.where((c) => c['fits'] == true), isNotEmpty);
+    expect(codes.where((c) => c['fits'] == false), isNotEmpty);
+    expect(wrong, isEmpty);
+    // and what the editor says under typed words that are too long before any placeholder is filled in
+    LayoutElement code(String symbology, String data) =>
+        LayoutElement(id: 'b', kind: 'barcode_2d', symbology: symbology, data: data);
+    expect(code('qr', '${'a' * 270}{order_no}{maps_url}').dataTooLong, isNull);
+    expect(
+      code('qr', '{order_no}${'a' * 271}').dataTooLong,
+      'Too long before any placeholder is filled in: 271 bytes, and a QR code holds 270.',
+    );
+    expect(
+      code('datamatrix', 'https://example.com/${'左' * 21}').dataTooLong,
+      'Too long before any placeholder is filled in: 83 bytes that take 146 of its codewords, '
+      'and a Data Matrix holds 144.',
+    );
   });
 
   group('what a check comes to while no hub answers', () {

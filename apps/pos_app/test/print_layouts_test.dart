@@ -215,6 +215,39 @@ void main() {
     expect(dishes.options['mod_size'], 'medium');
   });
 
+  testWidgets('a barcode whose typed data is more than its kind holds says so under the data', (tester) async {
+    // The hub prints no code of a part of its data, and does not save such a layout (audit of 2026-12-10,
+    // fourth pass). It also refuses to draw the draft, so the editor has only its own drawing, and nothing
+    // said why the save would fail.
+    await pumpLayouts(tester, size: const Size(1100, 2600), initialDocType: 'bill');
+    await tester.tap(byKey('layout-element-add'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('add-kind:barcode_2d'));
+    await tester.pumpAndSettle();
+    final card = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('sym:barcode_2d-'),
+    );
+    await show(tester, card.first);
+    final id = (card.evaluate().first.widget.key! as ValueKey<String>).value.split(':')[1];
+    const tooLong = 'Too long before any placeholder is filled in: ';
+
+    await tester.enterText(byKey('barcode-data:$id'), '${'a' * 270}{order_no}');
+    await tester.pumpAndSettle();
+    expect(find.textContaining(tooLong), findsNothing);
+
+    await tester.enterText(byKey('barcode-data:$id'), '${'a' * 271}{order_no}');
+    await tester.pumpAndSettle();
+    expect(find.text('${tooLong}271 bytes, and a QR code holds 270.'), findsOneWidget);
+
+    await tester.tap(byKey('sym:$id:pdf417'));
+    await tester.pumpAndSettle();
+    expect(find.text('${tooLong}271 bytes, and a PDF417 holds 240.'), findsOneWidget);
+
+    await tester.enterText(byKey('barcode-data:$id'), 'https://pay.pos.local/check/{order_no}');
+    await tester.pumpAndSettle();
+    expect(find.textContaining(tooLong), findsNothing);
+  });
+
   testWidgets('adds 2D barcodes (QR, PDF417, Data Matrix), logos, custom text, tip guide, divider & spacer', (
     tester,
   ) async {
