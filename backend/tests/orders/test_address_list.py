@@ -1017,6 +1017,17 @@ def test_what_mapbox_answers_is_read_with_care():
     assert world.mapbox().locate(HOME) is None and len(world.seen) == 1  # never asked where anything stands
 
 
+def test_half_an_emoji_in_what_a_map_service_answers_is_in_no_suggestion():
+    """An address is a stranger's words too. It was handed to the screen as it came, and an answer with
+    half of a surrogate pair in it cannot be written (the audit of 2026-12-10, fourth pass)."""
+    told = {"type": "FeatureCollection", "features": [feature("12 Elm\ud83d St\u0000")]}
+    wire = httpx.Response(200, content=json.dumps(told).encode("ascii"), headers={"content-type": "application/json"})
+    (one,) = Mapbox(TOKEN, client=httpx.Client(transport=httpx.MockTransport(lambda _: wire))).suggest("12 Elm")
+    assert (one.address, one.main) == ("12 Elm St, Winchester, MA 01890", "12 Elm St")
+    assert one.parts == Parts("12 Elm St", "", "Winchester", "MA", "01890")
+    "".join((one.address, one.main, one.rest)).encode("utf-8")  # raised: a text with half a pair has no bytes
+
+
 def test_azure_maps_is_sent_the_letters_typed_and_where_the_restaurant_stands(caplog):
     h = delivered()
     world = AzureWorld(found("12 Elm St"), found("12 Elmwood Rd"))

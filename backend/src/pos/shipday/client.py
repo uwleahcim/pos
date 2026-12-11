@@ -59,6 +59,8 @@ from urllib.parse import quote
 
 import httpx
 
+from ..words import kept
+
 NAME = "shipday"
 BASE = "https://api.shipday.com"
 TIMEOUT_SECONDS = 15.0
@@ -96,6 +98,14 @@ class ShipdayFailed(Exception):
         self.reason = reason
         self.said = said
         self.told = told
+
+
+def _read(text: str) -> Any:
+    """What Shipday answered, parsed, with every text in it as the hub can keep it (`pos.words.kept`): a
+    customer's name, a driver's and a note are a stranger's words, and JSON carries a NUL and half of a
+    surrogate pair like anything else (the audit of 2026-12-10, fourth pass, finding 2). None for an answer
+    that says nothing. `ValueError` for one that is no JSON, `RecursionError` for one nested past reading."""
+    return kept(json.loads(text)) if text.strip() else None
 
 
 def _told(data: Any) -> str:
@@ -159,8 +169,8 @@ class Shipday:
         if code != 200:
             raise ShipdayFailed(ERROR, f"Shipday answered with an error ({code})")
         try:
-            return json.loads(response.text) if response.text.strip() else None
-        except ValueError:
+            return _read(response.text)
+        except (ValueError, RecursionError):
             raise ShipdayFailed(UNREADABLE, "Shipday's answer could not be read") from None
 
     def _change(self, path: str, body: dict[str, Any] | None = None) -> None:
@@ -176,8 +186,8 @@ class Shipday:
         response = self._sent(method, path, body=body)
         code = response.status_code
         try:
-            data = json.loads(response.text) if response.text.strip() else None
-        except ValueError:
+            data = _read(response.text)
+        except (ValueError, RecursionError):
             data = None
         if code in (401, 403):
             raise ShipdayFailed(REFUSED, "Shipday refused the key", told=_told(data))

@@ -434,6 +434,18 @@ What it cannot do:
 - **The POS's own deliveries** (phone and counter orders) are in Shipday only once somebody sent them there
   ("Sending a POS delivery to Shipday"). Until then nothing moves them.
 
+**One delivery does not hold up the others.** The hub takes each delivery by itself, here and where it
+writes on a check that it is in Shipday or tells Shipday that one is ready. A delivery whose check cannot be
+written on, for what is in that delivery, is passed by and tried again at the next asking. The hub's lines
+say so once in an hour, by Shipday's id and the check's number:
+`shipday: moving its check as Shipday says went wrong for its order 7001, check #12 (ValueError)`. The
+deliveries after it move as always. A database that is away ends the turn for all of them, as before, and
+the next asking tries again.
+
+**What a stranger typed.** A customer's name, a note and a driver's name are read as one line with nothing
+in it that cannot be printed, half of an emoji included, and a number, an amount or a time that is none
+reads as nothing (`operations.md`, "Text no store can keep is taken out first").
+
 ## Sending a POS delivery to Shipday
 
 Mike chose this on 2026-11-28: "By a tap on the delivery" (the other ways offered were by itself when the

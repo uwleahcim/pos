@@ -3,9 +3,24 @@ give, the odd values their own examples carry, and nothing guessed where a value
 
 from __future__ import annotations
 
+import copy
+import json
+import re
+
 import pytest
 
-from pos.shipday.read import UNKNOWN, driver_of, minutes_of, moment, order_of, state_of, tracking_id
+from pos import localtime
+from pos.shipday.read import (
+    BIGGEST,
+    LATEST_MS,
+    UNKNOWN,
+    driver_of,
+    minutes_of,
+    moment,
+    order_of,
+    state_of,
+    tracking_id,
+)
 
 from .fake import ELM, TOM, at, carrier, minutes_away, order
 
@@ -169,3 +184,153 @@ def test_the_tracking_page_s_id_is_read_off_the_customer_s_link():
     assert tracking_id("https://example.com/track?lang=en&trackingId=abc123XYZ") == "abc123XYZ"
     assert tracking_id("https://dispatch.shipday.com/") is None
     assert tracking_id("") is None
+
+
+# --- nothing a row holds makes the reading raise (the audit of 2026-12-10, fourth pass, finding 2) -----------
+
+HALF = "\ud83d"  # the first half of an emoji, as a text cut through one ends
+ODD = (
+    None,
+    True,
+    [],
+    {},
+    -1,
+    "²",  # str.isdigit says yes, int says no
+    "--5",
+    "٣",
+    "9" * 4000,
+    10**400,  # a whole number JSON carries and no float holds
+    1e30,
+    float("inf"),
+    float("nan"),
+    99999999999999999,
+    "99999999999999999",
+    "1e999999999",
+    "9999-12-31T23:59:59",
+    "0001-01-01T00:00:00+23:59",
+    f"Tom{HALF}",
+    "Tom\x00 Reyes",
+    f"https://dispatch.example/track{HALF}",
+)
+"""What JSON can put where Shipday's pages say a number, a time, an amount or a word."""
+
+
+def _each_odd(row: dict):
+    """The row once for each of its values, at any depth, replaced by each odd thing."""
+
+    def places(holder, path=()):
+        for key in holder if isinstance(holder, dict) else range(len(holder)):
+            yield (*path, key)
+            if isinstance(holder[key], dict | list):
+                yield from places(holder[key], (*path, key))
+
+    for path in list(places(row)):
+        for odd in ODD:
+            changed = copy.deepcopy(row)
+            holder = changed
+            for key in path[:-1]:
+                holder = holder[key]
+            holder[path[-1]] = odd
+            yield path, odd, changed
+
+
+def _keepable(read: dict) -> None:
+    """What was read can be written as an answer and kept by PostgreSQL, and its moments have a day."""
+    text = json.dumps(read, ensure_ascii=False, allow_nan=False)
+    text.encode("utf-8")  # no half of a pair
+    assert "\x00" not in text and "\\u0000" not in text
+    assert -BIGGEST <= read["id"] <= BIGGEST
+    for name, value in read.items():
+        if name.endswith("_ms") and value is not None:
+            assert 0 < value <= LATEST_MS, (name, value)
+            localtime.service_day_of(value)
+        if name in ("total", "fee", "tip") and value is not None:
+            assert re.fullmatch(r"-?\d{1,9}\.\d\d", value), (name, value)
+
+
+def test_no_value_json_can_hold_makes_the_reading_of_an_order_raise():
+    whole = order(7001, "S-77", state="PICKED_UP", driver=TOM, picked_up=at(18, 20), wanted=at(18, 45), tracked="t1")
+    tried = 0
+    for path, odd, raw in _each_odd(whole):
+        read = order_of(raw)
+        if read is not None:
+            try:
+                _keepable(read)
+            except Exception as err:
+                raise AssertionError(f"{path} = {odd!r:.40}: {type(err).__name__}: {err}") from err
+        tried += 1
+    assert tried > 1000
+
+
+def test_no_value_json_can_hold_makes_the_reading_of_a_driver_or_of_the_minutes_raise():
+    for _path, _odd, raw in _each_odd(carrier(TOM)):
+        read = driver_of(raw)
+        if read is not None:
+            _keepable(read)
+    for _path, _odd, raw in _each_odd(minutes_away(12)):
+        minutes = minutes_of(raw)
+        assert minutes is None or (type(minutes) is int and 0 <= minutes <= 24 * 60)
+
+
+@pytest.mark.parametrize(
+    ("reads", "value"),
+    [
+        ("orderId", "²"),
+        ("orderId", "--5"),
+        ("orderId", "9" * 4000),
+        ("orderId", 2**63),
+        ("orderId", 1e300),
+    ],
+)
+def test_an_id_that_is_no_whole_number_the_hub_can_keep_is_no_order(reads, value):
+    assert order_of({**order(7001, "S-77"), reads: value}) is None
+
+
+def test_a_moment_is_one_of_this_century_or_none():
+    assert moment("²") is None  # raised: str.isdigit said yes
+    assert moment(99999999999999999) is None  # was handed on, and no day of service could be found for it
+    assert moment("99999999999999999") is None
+    assert moment("9999-12-31T23:59:59") is None
+    assert moment("1969-12-31T23:59:59") is None
+    assert moment(10**400) is None and moment(float("inf")) is None and moment(float("nan")) is None
+    assert moment("2099-12-31T23:59:59") == 4_102_444_799_000  # the last second that is one
+    wanted = {"expectedDeliveryDate": "9999-12-31", "expectedDeliveryTime": "23:59:59"}
+    assert order_of({**order(7001, "S-77"), "activityLog": wanted})["due_ms"] is None
+
+
+def test_an_amount_no_delivery_comes_to_is_none():
+    def total(value):
+        return order_of({**order(7001, "S-77"), "costing": {"totalCost": value}})["total"]
+
+    assert total(1e30) is None  # raised: thirty digits to the cent
+    assert total("1e999999999") is None and total("-1e999999999") is None and total(10**400) is None
+    assert total("NaN") is None and total(float("inf")) is None
+    assert total("999999999.99") == "999999999.99" and total(1_000_000_000) is None
+    assert total("1e-999999999") == "0.00" and total(42.75) == "42.75"
+
+
+def test_half_of_an_emoji_and_what_cannot_be_printed_is_in_no_line():
+    raw = order(7001, f"S-77{HALF}", name=f"Raj{HALF} P.", address=f"4 Oak{HALF} Road", driver=TOM)
+    raw["assignedCarrier"]["name"] = f"Tom Reyes {HALF}"
+    raw["deliveryInstruction"] = f"Side​ door ring {HALF}twice \U0001f600"
+    raw["etaTime"] = f"soon{HALF}"
+    read = order_of(raw)
+    assert (read["number"], read["name"], read["address"]) == ("S-77", "Raj P.", "4 Oak Road")
+    assert read["driver"]["name"] == "Tom Reyes" and read["eta_said"] == "soon"
+    assert read["note"] == "Side door ring twice"  # the emoji went as before: a kitchen printer has none
+    assert driver_of({**carrier(TOM), "name": f"Tom{HALF}", "phoneNumber": f"+1781{HALF}5550150"}) == {
+        **TOM,
+        "name": "Tom",
+        "phone": "+1781 5550150",
+        "on_shift": True,
+        "active": True,
+    }
+    assert order_of(order(7001, "S-77", name="José 左宗 O'Neil-Ñandú"))["name"] == "José 左宗 O'Neil-Ñandú"
+
+
+def test_a_tracking_link_with_something_unprintable_in_it_is_not_handed_on():
+    for link in (f"https://dispatch.example/track{HALF}", "https://dispatch.example/a\nb", "https://x.example/\x00"):
+        assert order_of({**order(7001, "S-77"), "trackingLink": link})["tracking"] == ""
+    assert order_of({**order(7001, "S-77"), "trackingLink": " https://x.example/t?id=abc def "})["tracking"] == (
+        "https://x.example/t?id=abc def"
+    )

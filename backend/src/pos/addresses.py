@@ -93,6 +93,7 @@ from . import db, localtime
 from .maps import ADDRESS_MAX, Asking, LookupFailed, let_go, plain_address
 from .orders.memo import OrderMemo
 from .sync.oplog import OrderEntry, OrderState, in_words, is_delivery, phone_digits
+from .words import kept
 
 log = logging.getLogger("pos.addresses")
 
@@ -505,9 +506,9 @@ def read_answer(
     nothing: Collection[int] = (404,),
     what: str = "the address list's map service",
 ) -> Mapping[str, Any]:
-    """What a service answered, read. Raises LookupFailed for anything but an answer; `nothing` are the
-    statuses this service says "no such address" with. The log says which service and how it went, and
-    never what it was asked; `what` is what the log calls the asking."""
+    """What a service answered, read, with its text as the hub can keep it (`pos.words.kept`). Raises
+    LookupFailed for anything but an answer; `nothing` are the statuses this service says "no such address"
+    with. The log says which service and how it went, never what it was asked; `what` is its name there."""
     try:
         answer = ask()
     except (httpx.HTTPError, RuntimeError) as err:
@@ -528,8 +529,8 @@ def read_answer(
         log.warning("%s (%s) answered %d", what, who, status)
         raise LookupFailed("unreachable", status)
     try:
-        data = answer.json()
-    except ValueError:
+        data = kept(answer.json())  # an address is a stranger's words: no NUL in it and no half of a pair
+    except (ValueError, RecursionError):
         log.warning("%s (%s) gave an answer that could not be read", what, who)
         raise LookupFailed("unreachable") from None
     return data if isinstance(data, Mapping) else {}

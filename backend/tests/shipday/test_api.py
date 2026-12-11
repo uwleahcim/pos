@@ -33,10 +33,10 @@ _ids = itertools.count(1)
 class Hub:
     """A hub with a manager and a server, a clock moved by hand, and a Shipday that is nobody's."""
 
-    def __init__(self, *, key: bool = False, location: str | None = None) -> None:
+    def __init__(self, *, key: bool = False, location: str | None = None, log=OpStore) -> None:
         self.now = at(18)
         self.shipday = FakeShipday()
-        self.store = OpStore(physical=lambda: self.now)
+        self.store = log(physical=lambda: self.now)  # in memory, unless a test is about the other log too
         vault = vault_from_env({"POS_SECRET": "the-location-s-own-secret", "POS_KEYS_FILE": "/nowhere/at/all"})
         self.keys = HubKeys(KeyStore(), vault, environ={}, now=lambda: self.now)
         if key:
