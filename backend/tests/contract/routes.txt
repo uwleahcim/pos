@@ -102,7 +102,7 @@ GET    /orders/{order_id}/calls  200  read_calls  f88d0fc9f917
 GET    /orders/{order_id}/calls/{call_id}/audio  200  read_call_audio  4954828e3834
 GET    /orders/{order_id}/check  200  read_check  ac987fac89eb
 GET    /orders/{order_id}/history  200  read_history  f93009a23ccc
-POST   /orders/{order_id}/ops  202  append_ops  c1e9c52e9b09
+POST   /orders/{order_id}/ops  202  append_ops  de0dd25fec46
 POST   /orders/{order_id}/pack-sheet  202  print_pack_sheet  2b104d25a6dc
 POST   /orders/{order_id}/payer  200  say_payer  ae113b46deee
 GET    /orders/{order_id}/points  200  read_spendable  254025fba715

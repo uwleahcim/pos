@@ -110,6 +110,15 @@ class SeatTab {
   final bool thenSignOut;
 }
 
+/// What the order screen is left with when the hub did not open its new check because the table has one
+/// already (another screen opened it since this one read its map): the id of the check the table has. The
+/// home screen shows that one in its place (docs/one-tap-one-check.md).
+class TableTaken {
+  const TableTaken(this.orderId);
+
+  final String orderId;
+}
+
 /// One order: its check as the backend prices it, and the menu whose taps append to it.
 class OrderScreen extends StatefulWidget {
   const OrderScreen({
@@ -236,6 +245,10 @@ class _OrderScreenState extends _OrderCore
       if (order != null && (change.texts || change.everything)) unawaited(_readTexts(order, again: true));
     });
     widget.outbox.addListener(_onOutbox);
+    // the hub's word that this check's table has one already came before this screen was listening
+    if (widget.outbox.tableHas(widget.orderId) != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onOutbox());
+    }
     // a guest display linked to this screen shows this order from now on (docs/guest-display.md)
     widget.api.showing.open(widget.orderId);
     _refresh();

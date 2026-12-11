@@ -184,6 +184,9 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     // Whoever takes tables takes this one by opening it. A host says whose it is as they seat the party.
     final seating = await _askSeating(plan, table, give: give);
     if (seating == null || !mounted) return;
+    // A table this map shows free says so: the hub opens no second check for one that another screen has
+    // opened since the map was read, and says which check it has (docs/one-tap-one-check.md). "New check
+    // at this table" says nothing of the kind, and is opened.
     await _create(
       Changed([
         Fields.table(table.id),
@@ -192,6 +195,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       ]),
       for_: seating.server,
       label: table.label,
+      free: checks.isEmpty,
     );
   }
 }

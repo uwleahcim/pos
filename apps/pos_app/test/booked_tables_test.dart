@@ -523,6 +523,7 @@ void main() {
         'server': 'Amy',
         'server_id': 's1',
         ...byHolly,
+        'free': true, // the map showed the table free (docs/one-tap-one-check.md)
       });
       expect(t.hub.bookPosts, isEmpty);
       expect(t.hub.bookings!.single['status'], 'booked');

@@ -27,9 +27,13 @@ Map<String, dynamic> _who(String? by, String? byId) => {'by': ?by, 'by_id': ?byI
 // --- the order itself ----------------------------------------------------------------------------------------------
 
 /// A new order, with the fields it is [opened] with (lib/order_fields.dart). Whose it is where that is known, and who opened it
-/// where it was opened for somebody else.
-Op createOp(Changed opened, {String? server, String? serverId, String? by, String? byId}) =>
-    ('create', {...opened.carried, 'server': ?server, 'server_id': ?serverId, ..._who(by, byId)});
+/// where it was opened for somebody else. [free] is the screen's word that it is opened by a tap on a table
+/// its map showed free: the hub opens no second check for a table another screen has opened since, and says
+/// which check the table has (docs/one-tap-one-check.md). Nothing is said of it otherwise.
+Op createOp(Changed opened, {String? server, String? serverId, String? by, String? byId, bool free = false}) => (
+  'create',
+  {...opened.carried, 'server': ?server, 'server_id': ?serverId, ..._who(by, byId), if (free) 'free': true},
+);
 
 /// The check is closed.
 Op closeOp() => ('close', <String, dynamic>{});

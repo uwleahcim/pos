@@ -118,15 +118,26 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
 
   /// Opens a new check with these fields, stamped with its server, and shows it. The server is whoever is
   /// signed in, unless a host or manager sat the party [for_] someone else: then the check is that person's,
-  /// the log keeps who sat it, and the screen stays on the floor for the next party.
-  Future<void> _create(Changed fields, {StaffMember? for_, String? label, String? orderId}) async {
+  /// the log keeps who sat it, and the screen stays on the floor for the next party. [free] says the check
+  /// is opened by a tap on a table this screen's map showed free (docs/one-tap-one-check.md).
+  Future<void> _create(Changed fields, {StaffMember? for_, String? label, String? orderId, bool free = false}) async {
     final staff = widget.session.staff;
     final given = for_ != null && for_.staffId != staff?.staffId;
     orderId ??= widget.outbox.newId();
+    // opened by a tap on a table the map showed free, and shown next: should the hub say the table has a
+    // check already, that one is shown ([_open]) and nothing is said of a refusal
+    if (free && !given) widget.outbox.willOpen(orderId);
     final [opId] = await widget.outbox.addAll(orderId, [
       given
-          ? createOp(fields, server: for_.name, serverId: for_.staffId, by: staff?.name, byId: staff?.staffId)
-          : createOp(fields, server: staff?.name, serverId: staff?.staffId),
+          ? createOp(
+              fields,
+              server: for_.name,
+              serverId: for_.staffId,
+              by: staff?.name,
+              byId: staff?.staffId,
+              free: free,
+            )
+          : createOp(fields, server: staff?.name, serverId: staff?.staffId, free: free),
     ]);
     unawaited(widget.photos.capture('create', opId: opId));
     if (!mounted) return;
@@ -166,6 +177,13 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
     final quoted = await quotes; // asked before the two above: it has been on its way meanwhile
     if (!mounted) return;
+    // The hub answered meanwhile that the table of this new check has one already, opened by another
+    // screen since the map was read: that check is the one to show (docs/one-tap-one-check.md).
+    if (widget.outbox.tableHas(orderId) case final theirs?) {
+      orderId = theirs;
+      opening = null;
+      onStarted = null;
+    }
     // what the list already knows of the check, so its screen offers the seats and the courses, or neither,
     // from its first moment: a to-go order and a bar tab have no seats and are not coursed
     final known = _orders.where((order) => order.orderId == orderId).firstOrNull;
@@ -202,6 +220,9 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     if (!mounted) return;
     // The call was about a table and not about food: the reservation form, or the reservation they have.
     switch (left) {
+      case TableTaken(orderId: final theirs):
+        // told once the new check was on the screen: the table's own check takes its place, as one tap
+        await _oneTap(() => _open(theirs));
       case BookForCaller wanted:
         await _bookForCaller(wanted);
       case Booking theirs:

@@ -15,6 +15,15 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
   /// A tap queued or the hub accepted something: redraw now, and read back once nothing is left to send.
   void _onOutbox() {
     if (!mounted) return;
+    // The hub did not open this check: its table has one already, opened by another screen since this one
+    // read its map (docs/one-tap-one-check.md). This screen gives way to that check, which the home
+    // screen shows in its place. Not while something is open over this screen (a dish being chosen):
+    // nothing is closed under a finger, and this check is opened after all, as the table's second.
+    final theirs = widget.outbox.tableHas(widget.orderId);
+    if (theirs != null) {
+      if (ModalRoute.isCurrentOf(context) ?? true) return Navigator.of(context).pop(TableTaken(theirs));
+      unawaited(widget.outbox.openAfterAll(widget.orderId));
+    }
     setState(() {});
     _sayIfBig();
     final waiting = widget.outbox.pendingOps.any((op) => op['order_id'] == widget.orderId);

@@ -40,8 +40,11 @@ class Wire {
   final bool Function(http.Request request) slow;
   bool lagging = false;
 
+  /// How long a slow call takes, where a test wants some slower than others; [lag] otherwise.
+  Duration Function(http.Request request)? takes;
+
   late final http.Client client = MockClient((request) async {
-    if (lagging && slow(request)) await Future<void>.delayed(lag);
+    if (lagging && slow(request)) await Future<void>.delayed(takes?.call(request) ?? lag);
     return hub.handle(request);
   });
 }

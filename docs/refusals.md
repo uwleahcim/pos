@@ -24,7 +24,7 @@ operations ([What an operation carries, written down](operations.md)).
   | The list | Where the word is | How many |
   | --- | --- | --- |
   | `REFUSALS` | under `detail.error`, in an answer of 400 or more from any route | 145 words, each with every status it comes with |
-  | `REFUSED_OPERATIONS` | under `error` of an entry of `refused`, in what `POST /orders/{id}/ops` answers (202) when it takes a batch and not all of it | 13 words |
+  | `REFUSED_OPERATIONS` | under `error` of an entry of `refused`, in what `POST /orders/{id}/ops` answers (202) when it takes a batch and not all of it | 14 words |
   | `AT_THE_DOOR` | under `error` at the top of the answer, between the hub and the door the website's orders come through (`pos.online.door`, `POST /online/push`) | 9 words, each with its status |
 
   Most words come with one status. Six come with more (`busy` is 409 where the hub is busy opening other
@@ -55,15 +55,17 @@ has seen them.
 
 ## The app's side
 
-Most refusals the app shows in the hub's own words. For 27 words it does something of its own: other words
+Most refusals the app shows in the hub's own words. For 28 words it does something of its own: other words
 on the screen, another call, or nothing at all (`clock_drift` stamps the operations again, `read_only`
-moves to the other hub, `unknown_staff` at a 404 means the hub is not an older one).
+moves to the other hub, `unknown_staff` at a 404 means the hub is not an older one, and `table_taken`, the
+one word of a refused operation among them, opens the check the table has:
+[one-tap-one-check.md](one-tap-one-check.md)).
 
 - **The words the app tells apart have names**, in `apps/pos_app/lib/api/refusals.dart`
   (`Refusal.unknownStaff`). A screen reads the word as `err.word` (`ApiException.word`) and matches it by
   name. The bare text is gone from the fifteen files that matched it.
 - **The names are held to the list** (`apps/pos_app/test/refusals_test.dart`). Every name is a word the
-  hub lists, and each is matched somewhere. Where a line says a status beside a name
+  hub lists, of a refused call or of a refused operation, and each is matched somewhere. Where a line says a status beside a name
   (`err.status == 404 && err.word == Refusal.noGuest`), it is a status the hub gives the word with. And
   the app's source is read for a word matched as bare text: a comparison of `err.word`, `err.message` or
   `['error']` with text, and text in a pattern of a `switch` on one of them.

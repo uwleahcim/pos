@@ -3,9 +3,10 @@ part of '../api.dart';
 // The words of the hub's refusals that the app tells apart by name (docs/refusals.md, "The app's side").
 //
 // A call the hub turns away is answered with one word under `detail.error` ([ApiException.word]), and the
-// hub lists every word it says (`backend/src/pos/api/refusals.py`). Most refusals the app shows in the
-// hub's own words. For the ones below it does something of its own: other words on the screen, another
-// call, or nothing at all. Each such word is written once, here, and matched by this name.
+// hub lists every word it says (`backend/src/pos/api/refusals.py`). An operation it does not take, in a
+// batch that went well, says one too, under `error` of its entry of `refused`. Most refusals the app shows
+// in the hub's own words. For the ones below it does something of its own: other words on the screen,
+// another call, or nothing at all. Each such word is written once, here, and matched by this name.
 //
 // `test/refusals_test.dart` holds each name to the hub's list as the hub's tests write it out
 // (`test/refusals.json`): a word the hub stops saying or says with another status fails there. A word the
@@ -75,6 +76,10 @@ abstract final class Refusal {
 
   /// A text to a customer who answered STOP.
   static const stopped = 'stopped';
+
+  /// A check opened by a tap on a table that has an open check already: an operation refused in a batch
+  /// that went well (an entry of `refused`), which names the check the table has.
+  static const tableTaken = 'table_taken';
 
   /// A text: its pictures are too big together.
   static const tooBig = 'too_big';

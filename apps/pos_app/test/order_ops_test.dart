@@ -40,6 +40,17 @@ void main() {
       });
     });
 
+    test('a check opened by a tap on a table the map showed free says so, and no other says anything of it', () {
+      final a1 = Changed([Fields.table('A1')]);
+      makes(createOp(a1, server: 'Amy', serverId: 's1', free: true), 'create', {
+        'table': 'A1',
+        'server': 'Amy',
+        'server_id': 's1',
+        'free': true,
+      });
+      expect(createOp(a1, server: 'Amy', serverId: 's1').$2.containsKey('free'), isFalse);
+    });
+
     test('closing says nothing more, and opening again says who and with whose approval', () {
       makes(closeOp(), 'close', {});
       makes(reopenOp(), 'reopen', {});

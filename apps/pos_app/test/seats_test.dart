@@ -184,11 +184,13 @@ void main() {
         // no question at all: the tap is the table's check, hers, and it counts no guests
         expect(find.text('Seat A8'), findsNothing);
         expect(find.byType(OrderScreen), findsOneWidget);
+        // (and the map showed the table free: docs/one-tap-one-check.md)
         expect(sentOne(t.hub, 'create').$2, {
           'table': 'A8',
           'order_type': 'dine_in',
           'server': 'Amy',
           'server_id': 's1',
+          'free': true,
         });
         expect(t.hub.sent.map((s) => s.$2['kind']), ['create']);
 
@@ -238,6 +240,7 @@ void main() {
         'server': 'Ben',
         'server_id': 's2',
         ...byHolly,
+        'free': true,
       });
       expect(find.byType(OrderScreen), findsNothing); // she stays on the floor for the next party
       expect(find.text("A8 is Ben's"), findsOneWidget);
