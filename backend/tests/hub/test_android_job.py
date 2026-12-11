@@ -124,6 +124,13 @@ N: android=http://schemas.android.com/apk/res/android (line=1)
       A: http://schemas.android.com/apk/res/android:allowBackup(0x01010280)=false
       A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063e)=@0x7f100000
       A: http://schemas.android.com/apk/res/android:networkSecurityConfig(0x01010527)=@0x7f100002
+      E: service (line=57)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="org.chinasky.pos_app.PhoneService"
+        A: http://schemas.android.com/apk/res/android:exported(0x01010010)=false
+        A: http://schemas.android.com/apk/res/android:stopWithTask(0x0101036a)=true
+        A: http://schemas.android.com/apk/res/android:foregroundServiceType(0x01010599)=0x40000000
+        E: property (line=62)
+          A: http://schemas.android.com/apk/res/android:name(0x01010003)="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
 """
 RULES = "      A: http://schemas.android.com/apk/res/android:dataExtractionRules(0x0101063e)=@0x7f100000\n"
 
@@ -157,6 +164,31 @@ def test_an_apk_that_lost_its_rules_for_what_leaves_the_device_fails(tmp_path):
     assert RULES in MANIFEST
     done = the_check(tmp_path, MANIFEST.replace(RULES, ""))
     assert done.returncode != 0 and "::error::" in done.stdout and "leave" in done.stdout
+
+
+ENDS = "        A: http://schemas.android.com/apk/res/android:stopWithTask(0x0101036a)=true\n"
+ANOTHER = """\
+      E: service (line=80)
+        A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.example.plugin.Upload"
+        A: http://schemas.android.com/apk/res/android:stopWithTask(0x0101036a)=true
+"""
+
+
+def test_an_apk_whose_phone_service_outlives_the_app_fails(tmp_path):
+    """The service shows "POS phone is on", and the phone is the app's own side, which ends with its screen
+    (the audit of 2026-12-10, fourth pass). A manifest merged over ours that dropped `stopWithTask`, or said
+    false, leaves the notification up after the app is swiped away. Another package's service says nothing
+    of ours, whichever of the two the manifest names first."""
+    assert ENDS in MANIFEST
+    for lost in ("", ENDS.replace("=true", "=false"), ENDS.replace("=true", "=(type 0x12)0x0")):
+        for manifest in (MANIFEST.replace(ENDS, lost), MANIFEST.replace(ENDS, lost) + ANOTHER):
+            done = the_check(tmp_path, manifest)
+            assert done.returncode != 0 and "::error::" in done.stdout and "stopWithTask" in done.stdout, lost
+        first = MANIFEST.replace("      E: service (line=57)\n", ANOTHER + "      E: service (line=57)\n")
+        assert ANOTHER in first and the_check(tmp_path, first.replace(ENDS, lost)).returncode != 0, lost
+    for kept in (MANIFEST + ANOTHER, MANIFEST.replace(ENDS, ENDS.replace("=true", "=(type 0x12)0xffffffff"))):
+        done = the_check(tmp_path, kept)
+        assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_what_the_check_asked_for_before_it_asks_for_still(tmp_path):

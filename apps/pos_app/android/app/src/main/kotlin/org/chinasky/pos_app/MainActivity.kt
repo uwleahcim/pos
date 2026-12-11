@@ -44,6 +44,9 @@ class MainActivity : FlutterActivity() {
         calls = null
         screen?.close()
         screen = null
+        // The app's Dart side ends with this screen, and the phone with it: the notification that says the
+        // phone is on goes too. The app turns it on again when it is next opened (`keepAwake`).
+        PhoneService.set(this, false)
         super.onDestroy()
     }
 }
