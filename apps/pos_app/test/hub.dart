@@ -770,6 +770,36 @@ class Hub {
   final pricePrints = <Map<String, dynamic>>[];
   String? pricePrinter = 'Takeout';
   Completer<void>? pricePrintHeld;
+
+  /// New prices that start on a day (docs/prices-ahead.md; `/admin/menu/prices-ahead`): the sets that wait
+  /// as the hub lists them, the soonest day first, and null is a hub older than them (404). They are for
+  /// whoever may edit the menu alone ([_noManager]). [pricesAheadAsks] counts the reads,
+  /// [pricesAheadDown] fails one as if no hub answered, and while [pricesAheadHeld] is set no answer to one
+  /// goes out until a test completes it.
+  ///
+  /// A `POST` keeps a set: its body goes to [pricesKept] and the session it came with to
+  /// [pricesKeptAuths]; the set is listed from then on, with each price named by its id (the hub names
+  /// them from its menu, which this one does not read) and kept by "Mike". [refusePricesKept] is what the
+  /// hub answers instead, a status and what stands under `detail`; [pricesKeptDeaf] takes the set and
+  /// lets no answer back; [pricesKeptHeld] holds the answer.
+  ///
+  /// A `DELETE` takes a set back: its number goes to [pricesTakenBack], 404 `no_such_set` for one that is
+  /// not listed, and [pricesStarted] are the sets whose day came meanwhile (409 `started`).
+  /// `POST .../print` keeps its body in [pricesAheadPrints] and answers the printer [pricePrinter], 409
+  /// `no_printer` when that is null, 404 `no_such_set` for a set that is not listed.
+  List<Map<String, dynamic>>? pricesAhead = [];
+  int pricesAheadAsks = 0;
+  bool pricesAheadDown = false;
+  Completer<void>? pricesAheadHeld;
+  final pricesKept = <Map<String, dynamic>>[];
+  final pricesKeptAuths = <String?>[];
+  (int, Map<String, dynamic>)? refusePricesKept;
+  bool pricesKeptDeaf = false;
+  Completer<void>? pricesKeptHeld;
+  final pricesTakenBack = <int>[];
+  final pricesStarted = <int>{};
+  final pricesAheadPrints = <Map<String, dynamic>>[];
+  Completer<void>? pricesBackHeld;
   final foodCostSaves = <Map<String, dynamic>>[];
   String? foodCostAuth;
   int foodCostAsks = 0;
@@ -6707,9 +6737,106 @@ class Hub {
     return json(text);
   }
 
+  static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
+
+  /// The calls of new prices that start on a day ([pricesAhead]).
+  Future<http.Response> _pricesAhead(http.Request request) async {
+    final path = request.url.path;
+    final auth = request.headers['authorization'];
+    final listed = pricesAhead;
+    if (listed == null) return json({'detail': 'Not Found'}, 404);
+    if (path == '/admin/menu/prices-ahead' && request.method == 'GET') {
+      if (pricesAheadDown) throw const SocketException('down');
+      pricesAheadAsks++;
+      if (pricesAheadHeld != null) await pricesAheadHeld!.future;
+      if (_noManager(auth) case final refused?) return refused;
+      return json({'waiting': pricesAhead});
+    }
+    if (path == '/admin/menu/prices-ahead' && request.method == 'POST') {
+      pricesKeptAuths.add(auth);
+      if (pricesKeptHeld != null) await pricesKeptHeld!.future;
+      if (_noManager(auth) case final refused?) return refused;
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      if (refusePricesKept case (final status, final detail)?) return json({'detail': detail}, status);
+      pricesKept.add(sent);
+      final prices = (sent['prices'] as List).cast<Map<String, dynamic>>();
+      final set = {
+        'id': 100 + pricesKept.length,
+        'day': sent['day'],
+        'saved_at': '2026-12-11T19:00:00',
+        'by': 'Mike',
+        'up': prices.length,
+        'down': 0,
+        'sizes': [
+          for (final price in prices)
+            if (price['kind'] == 'size')
+              {'category': 'Kept', 'dish': price['id'], 'size': null, 'was': '1.00', 'now': price['price']},
+        ],
+        'options': [
+          for (final price in prices)
+            if (price['kind'] == 'option')
+              {'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
+        ],
+      };
+      listed
+        ..add(set)
+        ..sort((a, b) => '${a['day']}'.compareTo('${b['day']}'));
+      if (pricesKeptDeaf) throw http.ClientException('no answer came back', request.url);
+      return json({'kept': set, 'waiting': listed}, 201);
+    }
+    if (path == '/admin/menu/prices-ahead/print' && request.method == 'POST') {
+      if (pricePrintHeld != null) await pricePrintHeld!.future;
+      if (_noManager(auth) case final refused?) return refused;
+      final asked = jsonDecode(request.body) as Map<String, dynamic>;
+      pricesAheadPrints.add(asked);
+      if (pricePrinter == null) {
+        return json({
+          'detail': {'error': 'no_printer', 'message': 'No printer is set up for this location.'},
+        }, 409);
+      }
+      if (!listed.any((set) => set['id'] == asked['id'])) {
+        return json({
+          'detail': {'error': 'no_such_set', 'message': 'Those prices do not wait any more.'},
+        }, 404);
+      }
+      return json({
+        'job_id': 'ahead-${pricesAheadPrints.length}',
+        'id': asked['id'],
+        'printed_at': {'id': 'front', 'name': pricePrinter},
+      }, 202);
+    }
+    final one = _aheadSet.firstMatch(path);
+    if (one != null && request.method == 'DELETE') {
+      if (pricesBackHeld != null) await pricesBackHeld!.future;
+      if (_noManager(auth) case final refused?) return refused;
+      final id = int.parse(one.group(1)!);
+      pricesTakenBack.add(id);
+      if (pricesStarted.contains(id)) {
+        listed.removeWhere((set) => set['id'] == id);
+        return json({
+          'detail': {
+            'error': 'started',
+            'message':
+                'Those prices started already: they are on the menu now. To change one, type it in its box '
+                'and press Save.',
+          },
+        }, 409);
+      }
+      if (!listed.any((set) => set['id'] == id)) {
+        return json({
+          'detail': {'error': 'no_such_set', 'message': 'Those prices are not kept here.'},
+        }, 404);
+      }
+      listed.removeWhere((set) => set['id'] == id);
+      return json({'taken_back': id, 'waiting': listed});
+    }
+    return json({'detail': 'Not Found'}, 404);
+  }
+
   Future<http.Response> answer(http.Request request) async {
     final path = request.url.path;
     if (path == '/orders') return json({'orders': orders});
+    if (path.startsWith('/admin/menu/prices-ahead')) return _pricesAhead(request);
     if (path.startsWith('/texts')) return _texts(request);
     if (path == '/customers/lookup') {
       final known = customers[phoneDigits(request.url.queryParameters['phone'])];

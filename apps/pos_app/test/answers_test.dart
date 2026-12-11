@@ -57,6 +57,7 @@ import 'package:pos_app/points.dart';
 import 'package:pos_app/powers.dart';
 import 'package:pos_app/prep_list.dart';
 import 'package:pos_app/price_changes.dart';
+import 'package:pos_app/prices_ahead.dart';
 import 'package:pos_app/pricing.dart';
 import 'package:pos_app/print_layouts.dart';
 import 'package:pos_app/print_log.dart';
@@ -168,6 +169,9 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PrepList': PrepList.fromJson,
   'PresenceKept': HandsFree.fromJson,
   'PriceChanges': PriceChanges.fromJson,
+  'PricesAhead': PricesAhead.fromJson,
+  'PricesKeptAhead': PricesAhead.fromJson,
+  'PricesTakenBack': PricesAhead.fromJson,
   'Priced': Priced.fromJson,
   'PricingRulesNow': PricingRules.fromJson,
   'PrintLayoutsKept': PrintLayoutsSettings.fromJson,
@@ -268,6 +272,10 @@ const Map<String, List<String>> reads = {
   'GET /admin/menu/audit': [], // read where it is asked: each change, for the editor's history
   'GET /admin/menu/price-changes': ['PriceChanges'],
   'POST /admin/menu/price-changes/print': [], // read where it is asked: the printer that took it
+  'GET /admin/menu/prices-ahead': ['PricesAhead'],
+  'POST /admin/menu/prices-ahead': ['PricesKeptAhead'], // the sets that wait now, the one kept among them
+  'DELETE /admin/menu/prices-ahead/{set_id}': ['PricesTakenBack'], // the sets that still wait
+  'POST /admin/menu/prices-ahead/print': [], // read where it is asked: the printer that took it
   'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
   'POST /admin/menu/workbook': [], // the app never asks: a spreadsheet is sent from a browser
   'POST /admin/session': [], // read where it is asked: the token, whose it is and what they hold

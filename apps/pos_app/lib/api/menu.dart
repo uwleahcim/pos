@@ -221,6 +221,58 @@ mixin _MenuApi on PosTransport {
       once: true,
     ),
   );
+
+  /// The new prices that wait for their day (docs/prices-ahead.md), the soonest day first, each with every
+  /// price as the menu has it now and as it will be. 404 from a hub older than prices kept for a day.
+  Future<PricesAhead> pricesAhead(String token) async =>
+      PricesAhead.fromJson(await _get('/admin/menu/prices-ahead', headers: _bearer(token)));
+
+  /// Keeps [prices] to start on [day] ("2027-01-01"). The menu is not changed: until the day everything
+  /// rings as it does, and on it the hub puts the prices on the menu by itself. [revision] is the menu's as
+  /// the editor read it. Returns the sets that wait, the new one among them. Sent once: prices kept twice
+  /// would be refused the second time as waiting already. 422 with a `message` for a day that is not after
+  /// today, a price that is none and a set with no new price in it; 409 with a `message` where one of them
+  /// waits for a new price already, and 409 without one when the menu was saved since [revision].
+  Future<PricesAhead> keepPricesAhead(
+    String token, {
+    required String day,
+    required List<PriceToKeep> prices,
+    required int revision,
+  }) async => PricesAhead.fromJson(
+    await _post(
+      '/admin/menu/prices-ahead',
+      {
+        'day': day,
+        'prices': [for (final price in prices) price.toJson()],
+        'revision': revision,
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
+  /// Takes a set back before its day, by the number the list gives it ([PricesAheadSet.id]): it never
+  /// starts. Returns the sets that still wait. 409 with a `message` once its prices are on the menu, 404
+  /// for a set the hub does not keep.
+  Future<PricesAhead> takePricesBack(String token, int id) async => PricesAhead.fromJson(
+    await _withFailover(
+      (base) => _client.delete(Uri.parse('$base/admin/menu/prices-ahead/$id'), headers: _bearer(token)),
+    ),
+  );
+
+  /// Prints the prices of one set that waits, at [printer] (the one this screen keeps for its bills, by
+  /// id) or, without one, where the location's bills print. Returns the name of the printer it was sent
+  /// to. 409 with a `message` when the location has no printer, 404 when the set waits no longer.
+  Future<String> printPricesAhead(String token, int id, {String? printer}) async => _printedAt(
+    await _post(
+      '/admin/menu/prices-ahead/print',
+      {'id': id, 'printer': ?printer},
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
+  );
 }
 
 /// The name a dish is saved under on the device ([ReadCache]): its id, the menu entry it was opened from,

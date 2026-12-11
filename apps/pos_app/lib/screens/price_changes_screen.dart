@@ -262,7 +262,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
                           children: [
                             Text(_when(save), key: ValueKey('price-save-when:$id'), style: theme.textTheme.titleMedium),
                             Text(
-                              'Saved by ${save.by} · ${wentWords(save.up, save.down)}',
+                              '${savedByWords(save, (widget.now ?? DateTime.now)())} · ${wentWords(save.up, save.down)}',
                               key: ValueKey('price-save-says:$id'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
