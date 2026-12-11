@@ -434,6 +434,26 @@ void main() {
       expect(changesOf(hub.sent.single), [('option', 'addons:shrimp', '3.10')]);
     });
 
+    testWidgets('what is no price, in a line built with an amount that was typed, takes the option back to what '
+        'the menu has', (tester) async {
+      final hub = AddsHub();
+      await pumpPrices(tester, hub);
+      await openGroup(tester, 'addons');
+      await type(tester, 'addons:shrimp', '3.5');
+      expect(find.text('Save 1'), findsOneWidget);
+      // the group shut and opened: the line is built anew, with the amount that was typed
+      await openGroup(tester, 'addons');
+      await openGroup(tester, 'addons');
+      expect(boxOf(tester, 'addons:shrimp'), '3.50');
+      await type(tester, 'addons:shrimp', '3.5.1');
+      expect(leaves(tester, 'addons:shrimp'), notAPriceWords);
+      // not the 3.50 the line was built with, which nobody saved: the option adds what the menu has
+      expect(find.text('Saved'), findsOneWidget);
+      expect(said(tester, 'prices-count'), 'New price for 0 of 11 sizes');
+      expect(said(tester, 'prices-group-count:addons'), 'new price for 0 of 4');
+      expect(hub.sent, isEmpty);
+    });
+
     testWidgets('an amount typed back to what the menu has is no change', (tester) async {
       final hub = AddsHub();
       await pumpPrices(tester, hub);
