@@ -9,8 +9,10 @@ printing.
 to the hub ([The cable](#the-cable)), reading the old POS's order file (`backend/src/pos/oldpos/reader.py`)
 and turning each order into a check here (`backend/src/pos/oldpos/place.py`, tests in
 `backend/tests/oldpos/`). A whole real day, 23 April 2026, was run through all three: see
-[A real day](#a-real-day). What is left is the watcher that stores what the reader finds, and a trial beside
-the real POS. See [What is not built](#what-is-not-built).
+[A real day](#a-real-day). How the old POS itself opens the file was read out of its programs, and the cable
+is built to that: see [How the old POS uses its file](#how-the-old-pos-uses-its-file). What is left is the
+watcher that stores what the reader finds, and a trial beside the real POS. See
+[What is not built](#what-is-not-built).
 
 ## The old file is never written
 
@@ -31,8 +33,8 @@ what it reads to the hub. Mike chose the serial cable on 10 December 2026. The w
 | **The LAN, with mTCP** | The same DOS PC with a packet driver shim (ODIPKT) so that IPX and TCP/IP share its card, and mTCP's FTP or HTTP tools sending the file to the hub | No extra cable | Two network stacks in 640 KB on one card: fiddly to set up, harder to fix at 7 pm on a Friday |
 | **Capture the printers** | A small box in place of each kitchen printer that passes the ticket text to the hub | The database format never matters | The hub sees tickets, not orders: no prices, no table moves, voids only as the old POS prints them |
 
-The relay PC can be a spare machine or one of the terminals, if the loop runs in the background. A spare is
-better: a terminal that is rebooted mid-rush would stop the copies.
+The relay PC is a spare machine, not one of the terminals: DOS runs one program at a time, and a terminal
+runs the POS.
 
 ## What the hub does with an order
 
@@ -79,6 +81,50 @@ Three things the reader goes by:
 - **A record caught half written is left out.** The copy is made while terminals write. A record whose
   dishes do not add up to its subtotal, or whose number is not its place, waits for the next copy.
 
+## How the old POS uses its file
+
+The old POS is WellGin Sci. & Tech.'s V.3.1. Mike's backup of its disks has its programs, and how they open
+the day's file was read out of them (disassembled: `DEAL.EXE` takes the orders, `DINE.EXE` is the menu each
+terminal starts in, `REPORT.EXE` is the management side). This is what the cable is built to.
+
+**Where the file is.** The server PC (`MAIN`) shares its `C:` drive as `CDRIVE`. Each terminal starts with
+`net login`, `net map g: cdrive`, `net time`, then `g:`, `cd \wellgin` and `dine`. The programs name the day's
+file by the date alone, so it is `G:\WELLGIN\042326` on a terminal.
+
+**The day.** `DINE.EXE` names the file by the date when it starts. Before 6 in the morning it stays on the day
+it was on. The first terminal to start on a new day makes the new file and clears the table layout and the
+spooled tickets.
+
+**Every use opens the file and closes it again.** Nothing holds it open between two things:
+
+| What the POS does | How it opens the file | When the file cannot be opened |
+| --- | --- | --- |
+| Takes the number of a new order (`DEAL.EXE`): the file's length gives the number, and the new record is written | Read and write, shared (deny none), inside a lock: `\WELL\PICTURE.MAS` opened for itself alone | Tries again at once, for ever, holding the lock |
+| Saves an order (`DEAL.EXE`): writes its one record | Write, **for itself alone** (deny all) | Tries again at once, for ever |
+| Reads an order (`DEAL.EXE`) | Read, shared (deny none) | Tries again at once, for ever |
+| Counts and reads the day for the reports (`REPORT.EXE`) | Read and write, for itself alone | Tries again at once, for ever |
+| Makes the new day's file (`DINE.EXE`) | Read and write, for itself alone | Goes on without it |
+
+In these programs every opening of the day's file names a sharing mode. None is DOS's "compatibility" mode,
+the one that would put DOS's "Abort, Retry, Fail?" on a terminal when it meets a shared reader.
+
+**What follows from it:**
+
+- **Whoever has the file open stops every terminal's saves for exactly that long.** A terminal that saves
+  while another program holds the file spins on the opening and does nothing else. Between terminals that
+  lasts milliseconds and nobody sees it.
+- **A copy of the whole file holds it for the whole copy**, and a copy that stalls (a wireless adapter whose
+  DOS driver hangs) holds it until that PC is restarted. That is the freeze the earlier copying caused.
+- **A reader that opens shared, reads an order or two and closes** is to the POS what another terminal is:
+  taking a number is not held up at all, and a save waits the milliseconds until the reader has closed.
+- **The POS has no time limit anywhere.** A reader that dies with the file open would hold every save until
+  the server lets go of the file. The relay's file is open for milliseconds at a time, which makes that
+  unlikely, not impossible: [the relay's README](../infra/hub/oldpos-relay/README.md) has the trial for it.
+- **A day holds 900 orders at most.** A terminal that takes a number past that never comes back from it.
+- **`FH.EXE` renumbers a day's orders** (it closes up the empty ones). Nothing runs it by itself, and it warns
+  when started. If it is ever run on the day in service, the numbers the hub knows the checks by no longer
+  hold: the watcher has to stop and say so when a day's file gets shorter, not make the checks follow.
+
 ## A real day
 
 The file of 23 April 2026 has 115 records. In all 114 orders the dishes add up to the order's subtotal, to
@@ -98,28 +144,31 @@ the restaurant's menu:
 
 ## The cable
 
-Copying the file is what used to bring the old POS down: a `COPY` opens the file for itself alone and holds
-it for the whole copy, and a terminal that is refused its file does not survive it. So nothing copies the
-file. `RELAY.EXE` (`infra/hub/oldpos-relay/`, a 15 KB DOS program with no driver) runs on a PC of the old
-network. It watches the folder's listing, which opens nothing; after the POS has written it opens the file
-read-only and shared, reads two orders, and closes it, within milliseconds; and it sends each order that is
-new or changed down the serial cable. The hub's end (`backend/src/pos/oldpos/cable.py`,
+Copying the file is what used to freeze the old POS: a copy holds the file for the whole copy, and a terminal
+that saves an order waits for as long as the file is held
+([How the old POS uses its file](#how-the-old-pos-uses-its-file)). So nothing copies the file. `RELAY.EXE`
+(`infra/hub/oldpos-relay/`, a 16 KB DOS program with no driver) runs on a PC of the old network. It watches
+the folder's listing, which opens nothing; after the POS has written it opens the file read-only and shared,
+reads two orders, and closes it, within milliseconds; and it sends each order that is new or changed down
+the serial cable, with the file closed. The hub's end (`backend/src/pos/oldpos/cable.py`,
 `python -m pos.oldpos.cable /dev/ttyUSB0`) checks every frame by its checksum, asks again for a damaged one,
 and keeps a mirror of the day's file that the reader reads as it reads the file itself. When the two ends
 ever disagree about what the hub holds (a restart, a new day), the relay sends everything again.
 
 Tried in DOSBox on the real file of 23 April: a new order was at the hub 0.7 seconds after it was written,
-a dish added to an open order 2.7 seconds after. At 38,400 baud a usual order takes 0.2 seconds on the cable.
-The setting up and the whole trial are in `infra/hub/oldpos-relay/README.md`.
+a dish added to an open order 1.8 seconds after. At 38,400 baud a usual order takes 0.2 seconds on the cable.
+The setting up, the settings and the first run beside the real POS are in `infra/hub/oldpos-relay/README.md`.
 
 ## What is not built
 
 1. **A trial beside the real POS.** The cable's two ends are written and were tried against each other in
    an emulator ([The cable](#the-cable)). They have not run beside the old POS. The first run is after
-   closing.
-2. **The watcher on the hub**: on each new copy it reads the file, runs `ops_for` on each order and stores the
-   result like a screen's operations, so the screens hear of it and the tickets print (`pos.api.owed`, as for
-   online orders). It also needs a `hubctl oldpos status` that says when the last copy came.
+   closing, and it includes switching the relay PC off while orders are rung: the steps are in the relay's
+   README.
+2. **The watcher on the hub**: when the mirror changes it reads the orders that changed, runs `ops_for` on
+   each and stores the result like a screen's operations, so the screens hear of it and the tickets print
+   (`pos.api.owed`, as for online orders). It stops and says so when a day's file gets shorter. It also needs
+   a `hubctl oldpos status` that says when the relay was last heard, and its `busy` and `late` counts.
 3. **Turning off the old POS's printing**: it is pointed at a port with nothing on it (`NUL`, or an unused
    LPT). Whether the old POS still marks a dish sent when its printer is gone has to be tried on site.
 4. **The dishes that go on as written** (above): a table from the old POS's code to the dish here.

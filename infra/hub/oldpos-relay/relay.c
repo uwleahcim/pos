@@ -3,13 +3,22 @@
  *
  * It runs on a DOS PC that is logged into the old POS's shared folder, reads the day's order file
  * (named by the date, 042326) and sends every order that is new or changed out of a COM port. It
- * never writes to the file, and it is built to stay out of the old POS's way (docs/old-pos-orders.md):
+ * never writes to the file, and it is built to stay out of the old POS's way (docs/old-pos-orders.md).
+ *
+ * What the old POS does, read out of its own programs (WellGin V3.1, DEAL.EXE): it opens the file for
+ * each thing it does and closes it again. A new order's number is taken with the file open shared; an
+ * order is saved with the file open for itself alone, and that opening is tried over and over until
+ * it succeeds. So while anything else has the file open, a terminal that saves waits, for exactly as
+ * long as the file is held. A copy of the whole file holds it for the whole copy. This holds it for
+ * the reading of an order or two:
  *
  *   - It looks at the folder's listing (size and time of the file) a few times a second. That does not
  *     open the file. It reads only after the POS has written, and on a slow sweep in between.
  *   - When it reads, it opens the file read-only and shared (deny none), reads one or two orders, and
- *     closes it: the file is open for milliseconds. It never reads the whole file in one go.
- *   - If the file cannot be opened, it waits a second and tries again. It never insists.
+ *     closes it: the file is open for milliseconds, as it is when another terminal saves. It never
+ *     reads the whole file in one go, and nothing is sent down the cable while the file is open.
+ *   - If the file cannot be opened, the POS has it: it waits a second and tries again. It never insists.
+ *   - It opens no other file of the POS's. (\WELL\PICTURE.MAS is the POS's own lock.)
  *   - It loads no driver and hooks no interrupt. The COM port is polled.
  *
  * The cable: 8 data bits, no parity, 1 stop bit, no flow control (a null-modem cable; three wires are
@@ -18,6 +27,7 @@
  *   to the hub:   A5 5A  type  seq  record(2)  length(2)  bytes...  crc(2)
  *                 type 'R': one order, its head (512 bytes) and the dishes in use (36 bytes each).
  *                 type 'H': hello: file name(6) records(2) settled(1) held(2) digest(2) version(1) busy(2)
+ *                           late(2)
  *   from the hub: 06 seq  got it       15 seq  damaged, send again       12 seq  send everything again
  *
  * Numbers are little-endian. The crc is CRC-16/CCITT (0x1021, start 0xFFFF) over type to the last
@@ -25,7 +35,8 @@
  * for everything again when the two ever disagree.
  *
  * Build (Open Watcom 2):  wcl -bt=dos -ms -0 -os -zq relay.c
- * Run:                    RELAY F:\POS [COM=1] [BAUD=38400] [PER=2] [GAP=4] [FILE=042326]
+ * Run:                    RELAY G:\WELLGIN [COM=1] [BAUD=38400] [PER=2] [GAP=4] [HOT=30] [ALL=300]
+ *                               [FILE=042326]
  *                         Esc stops it.
  */
 
@@ -40,7 +51,7 @@
 #include <share.h>
 #include <i86.h>
 
-#define VERSION   1
+#define VERSION   2
 #define RECORD    2384
 #define HEAD      512
 #define DISH      36
@@ -51,14 +62,13 @@
 #define F_HELD    1             /* the hub has this order as it was last read (crcs[]) */
 #define F_NEED    2             /* to be read again */
 #define F_PAID    4             /* paid on the POS: it changes rarely */
+#define F_SWEPT   8             /* to be read for a slow sweep, not because the folder's listing changed */
 
 #define ACK       0x06
 #define NAK       0x15
 #define RESEND    0x12
 
 #define SECOND    18L           /* BIOS clock ticks */
-#define HOT_EVERY (10 * SECOND) /* open orders are read again this often, written or not */
-#define ALL_EVERY (60 * SECOND) /* and every order this often */
 #define ECHO      46L           /* the folder's time has 2-second steps: look again 2.5 s after a change */
 
 static unsigned char  bufs[PER_MAX][RECORD];
@@ -71,7 +81,7 @@ static unsigned       port;
 static unsigned char  seq;
 static unsigned       records;          /* records in the file, the empty first one counted */
 static unsigned       cursor;
-static unsigned long  sent, errors, busy;
+static unsigned long  sent, errors, busy, late;
 static int            hub_up;
 
 /* --- the clock ------------------------------------------------------------------------------ */
@@ -198,12 +208,18 @@ static void forget(void)                /* the hub has nothing: every order is t
         flags[i] = F_NEED;
 }
 
-static void mark(int all)               /* the open orders, or all of them, are to be read again */
+/* The open orders, or all of them, are to be read again: because the POS wrote, or for a slow sweep. */
+static void mark(int all, int sweep)
 {
     unsigned i;
     for (i = 1; i < records; i++)
-        if (all || !(flags[i] & F_PAID) || i + 4 >= records)
+        if (all || !(flags[i] & F_PAID) || i + 4 >= records) {
+            if (!sweep)
+                flags[i] &= ~F_SWEPT;
+            else if (!(flags[i] & F_NEED))
+                flags[i] |= F_SWEPT;
             flags[i] |= F_NEED;
+        }
 }
 
 /* The next order to read, going down from where the last reading stopped and round again. */
@@ -227,21 +243,24 @@ static void send_order(unsigned i, const unsigned char *r)
     unsigned count = r[48] | (r[49] << 8);
     unsigned n;
     unsigned short crc;
-    int answer;
+    int answer, swept;
 
     if (count > DISHES || r[50] || r[51])
         count = DISHES;                 /* caught half written: all of it, the hub will see */
     n = HEAD + count * DISH;
     crc = crc16(r, n, 0xFFFF);
-    flags[i] &= ~(F_NEED | F_PAID);
+    swept = flags[i] & F_SWEPT;
+    flags[i] &= ~(F_NEED | F_PAID | F_SWEPT);
     if (r[258] == 1)
         flags[i] |= F_PAID;
     if ((flags[i] & F_HELD) && crcs[i] == crc)
         return;
     if (!hub_up) {                      /* nobody is listening: the hello finds the hub again */
-        flags[i] |= F_NEED;
+        flags[i] |= F_NEED | swept;
         return;
     }
+    if (swept && (flags[i] & F_HELD))
+        late++;                         /* it had changed, and only a slow sweep found it */
     answer = send_frame('R', i, r, n);
     if (answer == ACK) {
         crcs[i] = crc;
@@ -259,7 +278,7 @@ static void send_order(unsigned i, const unsigned char *r)
 
 static void hello(const char *name)
 {
-    unsigned char p[16];
+    unsigned char p[18];
     unsigned i, held = 0;
     unsigned short digest = 0;
     int settled = 1, answer;
@@ -279,7 +298,8 @@ static void hello(const char *name)
     p[11] = digest & 0xFF; p[12] = digest >> 8;
     p[13] = VERSION;
     p[14] = (unsigned char)(busy & 0xFF); p[15] = (unsigned char)((busy >> 8) & 0xFF);
-    answer = send_frame('H', 0, p, 16);
+    p[16] = (unsigned char)(late & 0xFF); p[17] = (unsigned char)((late >> 8) & 0xFF);
+    answer = send_frame('H', 0, p, 18);
     hub_up = (answer == ACK || answer == RESEND);
     if (answer == RESEND)
         forget();
@@ -313,34 +333,94 @@ static const char *option_text(int argc, char **argv, const char *key)
     return NULL;
 }
 
+/* The file's whole name: the folder, and the day. */
+static void join(char *path, const char *folder, const char *name)
+{
+    size_t len;
+    strncpy(path, folder, 80);
+    path[80] = 0;
+    len = strlen(path);
+    if (len && path[len - 1] != '\\' && path[len - 1] != ':')
+        strcat(path, "\\");
+    strcat(path, name);
+}
+
+static int exists(const char *path)     /* by the folder's listing: the file is not opened */
+{
+    struct find_t found;
+    return _dos_findfirst(path, _A_NORMAL | _A_RDONLY | _A_ARCH, &found) == 0;
+}
+
+/* The day's file is named by the date, as the POS names it: 042326. After midnight the POS stays on the
+ * day it was on until 6 in the morning, so until then yesterday's file is the day's while there is
+ * no file for today. */
+static void day_name(char *name, const char *folder)
+{
+    static unsigned char days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    struct dosdate_t d;
+    struct dostime_t t;
+    char path[100], before[8];
+    unsigned month, day, year;
+
+    _dos_getdate(&d);
+    _dos_gettime(&t);
+    month = d.month; day = d.day; year = d.year;
+    sprintf(name, "%02u%02u%02u", month, day, year % 100);
+    if (t.hour >= 6)
+        return;
+    join(path, folder, name);
+    if (exists(path))
+        return;
+    if (--day == 0) {
+        if (--month == 0) {
+            month = 12;
+            year--;
+        }
+        day = days[month - 1];
+        if (month == 2 && year % 4 == 0)        /* true of every year a PC's clock knows but 2100 */
+            day = 29;
+    }
+    sprintf(before, "%02u%02u%02u", month, day, year % 100);
+    join(path, folder, before);
+    if (exists(path))
+        strcpy(name, before);
+}
+
 int main(int argc, char **argv)
 {
     char path[100], name[8], was[8];
     const char *fixed;
     struct find_t found;
-    struct dosdate_t today;
     unsigned long seen_size = 0xFFFFFFFFL, last_hello, last_hot, last_all, last_shown, echo = 0, wait_until = 0, t0;
+    unsigned long hot_every, all_every;
     unsigned seen_time = 0, seen_date = 0, com, per, k, i, n, pending;
-    long baud, gap;
+    long baud, gap, hot, all;
     int fd, there, got;
-    size_t len;
 
     if (argc < 2) {
-        printf("RELAY folder [COM=1] [BAUD=38400] [PER=2] [GAP=4] [FILE=mmddyy]\n");
-        printf("  folder  where the old POS keeps the day's order file, e.g. F:\\POS\n");
+        printf("RELAY folder [COM=1] [BAUD=38400] [PER=2] [GAP=4] [HOT=30] [ALL=300] [FILE=mmddyy]\n");
+        printf("  folder  where the old POS keeps the day's order file, e.g. G:\\WELLGIN\n");
         printf("  PER     orders read each time the file is opened (1 to %d)\n", PER_MAX);
         printf("  GAP     clock ticks (1/18 s) between looks at the folder\n");
+        printf("  HOT     seconds between slow sweeps of the open orders, written or not\n");
+        printf("  ALL     seconds between slow sweeps of every order\n");
         return 1;
     }
     com = (unsigned)option(argc, argv, "COM", 1);
     baud = option(argc, argv, "BAUD", 38400L);
     per = (unsigned)option(argc, argv, "PER", 2);
     gap = option(argc, argv, "GAP", 4);
+    hot = option(argc, argv, "HOT", 30);
+    all = option(argc, argv, "ALL", 300);
     fixed = option_text(argc, argv, "FILE");
-    if (com < 1 || com > 4 || baud < 300 || baud > 115200L || per < 1 || per > PER_MAX || gap < 1) {
-        printf("RELAY: COM is 1 to 4, BAUD 300 to 115200, PER 1 to %d, GAP 1 or more\n", PER_MAX);
+    if (com < 1 || com > 4 || baud < 300 || baud > 115200L || per < 1 || per > PER_MAX || gap < 1
+            || hot < 2 || hot > 3600 || all < hot || all > 3600) {
+        printf("RELAY: COM is 1 to 4, BAUD 300 to 115200, PER 1 to %d, GAP 1 or more,\n", PER_MAX);
+        printf("       HOT 2 to 3600, ALL from HOT to 3600\n");
         return 1;
     }
+    hot_every = (unsigned long)hot * SECOND;
+    all_every = (unsigned long)all * SECOND;
 
     _harderr(critical);
     crc_table();
@@ -354,13 +434,12 @@ int main(int argc, char **argv)
         if (kbhit() && getch() == 27)
             break;
 
-        /* which file: today's, by the PC's own date */
+        /* which file: the day's, by the PC's own date */
         if (fixed != NULL) {
             strncpy(name, fixed, 6);
             name[6] = 0;
         } else {
-            _dos_getdate(&today);
-            sprintf(name, "%02u%02u%02u", (unsigned)today.month, (unsigned)today.day, today.year % 100);
+            day_name(name, argv[1]);
         }
         if (strcmp(name, was) != 0) {
             strcpy(was, name);
@@ -370,12 +449,7 @@ int main(int argc, char **argv)
             hello(name);                /* the hub hears which file before any order of it */
             last_hello = ticks();
         }
-        strncpy(path, argv[1], 80);
-        path[80] = 0;
-        len = strlen(path);
-        if (len && path[len - 1] != '\\' && path[len - 1] != ':')
-            strcat(path, "\\");
-        strcat(path, name);
+        join(path, argv[1], name);
 
         /* the folder's listing: this does not open the file */
         there = _dos_findfirst(path, _A_NORMAL | _A_RDONLY | _A_ARCH, &found) == 0;
@@ -390,19 +464,19 @@ int main(int argc, char **argv)
                 seen_size = found.size;
                 seen_time = found.wr_time;
                 seen_date = found.wr_date;
-                mark(0);                /* the POS wrote: the open orders are read again */
+                mark(0, 0);             /* the POS wrote: the open orders are read again */
                 echo = ticks();
             }
             if (echo && since(echo) >= ECHO) {
-                mark(0);
+                mark(0, 0);
                 echo = 0;
             }
-            if (since(last_hot) >= HOT_EVERY) {
-                mark(0);
+            if (since(last_hot) >= hot_every) {
+                mark(0, 1);
                 last_hot = ticks();
             }
-            if (since(last_all) >= ALL_EVERY) {
-                mark(1);
+            if (since(last_all) >= all_every) {
+                mark(1, 1);
                 last_all = ticks();
             }
         } else {
@@ -447,9 +521,9 @@ int main(int argc, char **argv)
             for (i = 1; i < records; i++)
                 if (!(flags[i] & F_HELD))
                     pending++;
-            printf("\r%s %s orders %u to send %u sent %lu hub %s busy %lu errors %lu   ",
+            printf("\r%s %s orders %u to send %u sent %lu hub %s busy %lu late %lu errors %lu  ",
                    name, there ? "" : "(no file yet)", records ? records - 1 : 0, pending, sent,
-                   hub_up ? "ok" : "SILENT", busy, errors);
+                   hub_up ? "ok" : "SILENT", busy, late, errors);
             fflush(stdout);
             last_shown = ticks();
         }

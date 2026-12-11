@@ -10,6 +10,7 @@ listens at the other end. It keeps a **mirror** of the day's file under the name
     from the relay:  A5 5A  type  seq  record(2)  length(2)  bytes...  crc(2)
                      'R'  one order: its head (512 bytes) and the dishes in use (36 bytes each)
                      'H'  hello: file name(6) records(2) settled(1) held(2) digest(2) version(1) busy(2)
+                          late(2), from version 2
     to the relay:    06 seq  got it     15 seq  damaged, send again     12 seq  send everything again
 
 The crc is CRC-16/CCITT (0x1021 from 0xFFFF) over `type` to the last byte. The relay sends an order again
@@ -79,6 +80,7 @@ class Cable:
         self.records = 0
         self.settled = False
         self.relay_busy = 0
+        self.relay_late = 0
         self.version = 0
         self.heard_at: float | None = None
         self.damaged = 0
@@ -145,6 +147,8 @@ class Cable:
             return NAK
         name = payload[:6].decode("ascii", "replace")
         self.records, settled, held, digest, self.version, self.relay_busy = struct.unpack_from("<HBHHBH", payload, 6)
+        if len(payload) >= 18:
+            (self.relay_late,) = struct.unpack_from("<H", payload, 16)
         self.settled = bool(settled)
         if not (name.isascii() and name.isdigit()):
             return ACK  # the relay has no file yet
@@ -182,6 +186,7 @@ class Cable:
             "orders_in": self.orders_in,
             "damaged": self.damaged,
             "relay_busy": self.relay_busy,
+            "relay_late": self.relay_late,
             "relay_version": self.version,
         }
 
