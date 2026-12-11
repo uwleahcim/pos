@@ -324,6 +324,41 @@ class MenuStore:
         with self._pool.connection() as conn:
             return conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
 
+    def price_rows(self, saves: int = 20) -> list[dict[str, Any]]:
+        """The rows of the last `saves` saves that changed a price (`pos.menu.price_changes`), newest save
+        first: what a size sells for (`kind` "size") or what an option adds or sets ("option"). Each says
+        when and by whom, the code its dish or its group has now (`owner`; None for one that is gone since),
+        its own code and names as the save left them, and the price before (`was`) and after (`now`). Every
+        row of one save has one `at`: a save is one transaction. A save that changed no price is not one of
+        them, and neither is a row that is new or gone: it has no price before, or none after. Nor is an
+        option whose number nobody is charged (one that is free, or takes its price from a dish), or one
+        whose way of pricing the save changed: what it was free at and what it adds are not one price."""
+        with self._pool.connection() as conn:
+            return conn.execute(
+                """
+                WITH changed AS (
+                  SELECT a.id, a.at, a.actor, 'size' AS kind, i.code AS owner, a.after->>'code' AS code,
+                         a.after->'names' AS names,
+                         (a.before->>'base_price')::numeric AS was, (a.after->>'base_price')::numeric AS now
+                    FROM audit_log a LEFT JOIN item i ON i.id::text = a.after->>'item_id'
+                   WHERE a.table_name = 'item_variant' AND a.action = 'update'
+                     AND (a.before->>'base_price')::numeric <> (a.after->>'base_price')::numeric
+                  UNION ALL
+                  SELECT a.id, a.at, a.actor, 'option', g.code, a.after->>'code', a.after->'names',
+                         (a.before->>'price')::numeric, (a.after->>'price')::numeric
+                    FROM audit_log a LEFT JOIN modifier_group g ON g.id::text = a.after->>'group_id'
+                   WHERE a.table_name = 'modifier_option' AND a.action = 'update'
+                     AND a.after->>'price_mode' IN ('delta', 'absolute')
+                     AND a.before->>'price_mode' = a.after->>'price_mode'
+                     AND (a.before->>'price')::numeric <> (a.after->>'price')::numeric
+                )
+                SELECT * FROM changed
+                 WHERE at IN (SELECT DISTINCT at FROM changed ORDER BY at DESC LIMIT %s)
+                 ORDER BY at DESC, id
+                """,
+                (saves,),
+            ).fetchall()
+
 
 LATER_TABLES = frozenset({"option_word"})
 """Tables the menu gained after the first hubs were installed. Only a primary makes tables, so a standby

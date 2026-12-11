@@ -39,6 +39,8 @@ class DayPaper:
     notes: tuple[str, ...] = ()  # under the day: "Printed 9:41 PM by Mike", "The day is still running"
     at: datetime = field(default_factory=localtime.now)
     reprinted_from: str | None = None  # the printer this was for, on the copy a fallback printer gets
+    title: str = "THE DAY"  # what the paper is, in large letters over the day
+    sort: str = "day"  # what the print log files it under: another paper of blocks says its own (`prices`)
 
 
 def _amount(value: Any, *, off: bool = False) -> str:
@@ -204,7 +206,7 @@ def render_day(paper: DayPaper, *, dots: int = 576, font: str | None = None, dia
         b.feed(1)
     for text in paper.head[:1]:
         b.line(text, bold=True, center=True)
-    b.line("THE DAY", big=True, bold=True, center=True)
+    b.line(paper.title, big=True, bold=True, center=True)
     b.line(paper.day, bold=True, center=True)
     for note in paper.notes:
         b.line(note, center=True)

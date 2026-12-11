@@ -130,9 +130,9 @@ def _called(order_no: int | None, customer: str) -> str:
 
 
 def describe(paper: Paper) -> dict[str, str]:
-    """What the print log says a paper is: its `sort` (ticket, bill, day, pack, prep, labels), for a ticket
-    its `kind`, what it is for in a few words (`title`: "Table 12", "#45 Wu", "Tab Sam"), the stations a
-    ticket is headed with (`head`) and its order."""
+    """What the print log says a paper is: its `sort` (ticket, bill, day or prices, pack, prep, labels), for
+    a ticket its `kind`, what it is for in a few words (`title`: "Table 12", "#45 Wu", "Tab Sam"), the stations
+    a ticket is headed with (`head`) and its order."""
     if isinstance(paper, Ticket):
         if paper.kind == "notice":
             title = paper.words[0] if paper.words else ""
@@ -154,7 +154,7 @@ def describe(paper: Paper) -> dict[str, str]:
             title = f"{paper.where}, {paper.detail}" if "(" in paper.detail else f"{paper.where} ({paper.detail})"
         return {"sort": "bill", "title": title, "order_id": paper.order_id}
     if isinstance(paper, DayPaper):
-        return {"sort": "day", "title": paper.day}
+        return {"sort": paper.sort, "title": paper.day}
     if isinstance(paper, PackSheet):
         return {"sort": "pack", "title": _called(paper.order_no, paper.customer), "order_id": paper.order_id}
     if isinstance(paper, PrepPaper):

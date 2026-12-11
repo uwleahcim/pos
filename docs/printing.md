@@ -386,8 +386,8 @@ then on the hub kept every order sent to that paper and made no ticket for it.
 
 **Location settings › Printers › Print log** (managers), and the paper button on each printer's card for
 that printer's prints alone. The hub writes down every paper it makes, whatever it is (a kitchen ticket, a
-change or a void, a bill, the day's report, a pack sheet, a prep list, bag labels, a test print), and keeps
-it for 14 days (`KEEP_DAYS` in `pos.printing.log`):
+change or a void, a bill, the day's report, a list of the prices that changed, a pack sheet, a prep list,
+bag labels, a test print), and keeps it for 14 days (`KEEP_DAYS` in `pos.printing.log`):
 
 - **The list**, newest first, by day: the time, what it was and what for ("Ticket · Table 12", "Bill ·
   Table 5 (4 guests)"), the printer it was made for and how it ended: **Printed**; **Printed after 2 failed
@@ -404,8 +404,8 @@ it for 14 days (`KEEP_DAYS` in `pos.printing.log`):
 - **By kind of print**, the line of chips under the printer: **All**, **Kitchen**, **Bar**, **Bills**,
   **Reprints**, **Other**. Kitchen and Bar are an order's tickets (new, changed, voided, moved, an allergy
   notice, a bag slip) by where their dishes are made; a ticket with dishes of both, on a printer that prints
-  for both, is under both. Other is everything else: the day's report, pack sheets, prep lists, bag labels,
-  notices, test prints. A reprint is under Reprints and still under what it repeats, so the bar's reprints
+  for both, is under both. Other is everything else: the day's report, a list of the prices that changed,
+  pack sheets, prep lists, bag labels, notices, test prints. A reprint is under Reprints and still under what it repeats, so the bar's reprints
   are among the bar's tickets. The chips work together with the printer and with Problems, and on a narrow
   phone the line slides sideways.
 - **Search**, the magnifier in the bar: the box takes the place of the title, and the log is searched when
@@ -513,6 +513,8 @@ or bar from the stations its printer prints for now, which is as near as an old 
 - The pack sheet and the prep list: `POST /orders/{id}/pack-sheet`, `GET /orders/ahead/prep` and
   `POST /orders/ahead/prep/print` are in `docs/catering.md`.
 - The labels of a to-go order's bags: `POST /orders/{id}/bag-labels` is in `docs/bag-labels.md`.
+- The prices a save of the menu changed: `POST /admin/menu/price-changes/print` is in
+  `docs/price-changes.md`.
 - The print log (manager; `pos.api.prints`): `GET /print/log?printer=&only=trouble&type=&q=&before=&limit=`
   is a page of it, newest first, with `next` to send as `before` for the page after, the `printers` a reprint
   may go to, `keeps_days`, and `types`, the types this restaurant's log is read by (`kitchen`, `bar` where

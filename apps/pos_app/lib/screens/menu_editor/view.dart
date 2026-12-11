@@ -174,6 +174,12 @@ mixin _MenuEditorView
                             aim: _aim,
                             onChanged: _changed,
                             onClose: () => setState(() => _prices = false),
+                            // (the prices that saves changed, with the session this editor has)
+                            onList: () => Navigator.of(context).push(
+                              PosPageRoute<void>(
+                                builder: (_) => PriceChangesScreen(api: widget.api, token: _token!),
+                              ),
+                            ),
                           )
                         : split
                         ? Row(

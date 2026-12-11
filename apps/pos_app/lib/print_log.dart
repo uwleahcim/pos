@@ -161,6 +161,7 @@ class PrintEntry {
   String get what => switch (sort) {
     'bill' => 'Bill',
     'day' => 'Day report',
+    'prices' => 'Price list',
     'pack' => 'Pack sheet',
     'prep' => 'Prep list',
     'labels' => 'Bag labels',

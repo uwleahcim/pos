@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Any, NotRequired, TypedDict
 
-from . import Number
+from . import Money, Number
+from .printing import PrinterNamed
 
 
 class MenuProblem(TypedDict):
@@ -319,4 +320,49 @@ class MenuAudit(TypedDict):
     changes: list[MenuAuditRow]
 
 
-__all__ = ["MenuAudit", "MenuRead", "MenuSaved", "WorkbookRead"]
+class PriceOfSize(TypedDict):
+    """What one size sells for, before a save and after it, named as the menu names it now."""
+
+    category: str | None  # None with `dish`: the dish is gone from the menu since
+    dish: str | None
+    size: str | None  # None for a dish with one size; of a dish that is gone, the name the size had
+    was: Money
+    now: Money
+
+
+class PriceOfOption(TypedDict):
+    """What one option adds (or what it sets the price to), before a save and after it."""
+
+    group: str | None  # None: the group is gone from the menu since
+    option: str
+    was: Money
+    now: Money
+
+
+class PriceSave(TypedDict):
+    """One save of the menu that changed a price, and every price it changed (`pos.menu.price_changes`)."""
+
+    save: int  # what names it to `POST /admin/menu/price-changes/print`
+    at: str  # when it was saved, ISO 8601 with its offset
+    by: str  # "Mike", "an import of the menu", "nobody named"
+    up: int  # how many prices it took up,
+    down: int  # and how many down
+    sizes: list[PriceOfSize]  # in menu order: category, dish, size
+    options: list[PriceOfOption]  # by group, in the group's order
+
+
+class PriceChanges(TypedDict):
+    """`GET /admin/menu/price-changes`: the last saves that changed a price, newest first."""
+
+    saves: list[PriceSave]
+
+
+class PricePaperPrinted(TypedDict):
+    """`POST /admin/menu/price-changes/print`: the paper of one save."""
+
+    job_id: str
+    save: int
+    printed_at: PrinterNamed
+
+
+__all__ = ["MenuAudit", "MenuRead", "MenuSaved", "PriceChanges", "PricePaperPrinted", "WorkbookRead"]
