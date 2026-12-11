@@ -44,10 +44,10 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 
 - **Print**, the button at the top of an open save, prints that save: at the printer this screen keeps for
   its bills, else where your bills print. The page says where it is printing.
-- The paper is headed **PRICES CHANGED** with the day the prices were saved, then a block for each
-  category with a row for each price ("Chicken Wings, 6 pieces" and "9.95 to 10.95"), the options by their
-  group, and at the foot when it was saved and by whom, how many prices went up and down, and when it was
-  printed and by whom.
+- The paper is headed with your restaurant's name and **PRICES CHANGED**, with the day the prices were
+  saved. Under that it says when they were saved and by whom, how many prices went up and down, and when
+  it was printed and by whom. Then a block for each category with a row for each price ("Chicken Wings,
+  6 pieces" and "9.95 to 10.95"), and the options by their group.
 - The **print log** lists it as a "Price list", under **Other**, and it can be printed again from
   there like any paper.
 - With no printer set up the page says so and nothing is printed. If the hub does not answer, the page
