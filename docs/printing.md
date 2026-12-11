@@ -371,7 +371,12 @@ layouts** (`pos.printing.layouts`; the sizes are in `print-sizes.md`, the editor
   alone, once a minute for a kind: `printing: a 2D barcode was left off a paper: its data is 152 bytes,
   and a datamatrix holds 140`. A layout whose typed data is too long before any placeholder is filled in
   is not saved, and the editor is told the two numbers. Until the audit of 2026-12-10 the code was made
-  of the start of its data, so a link cut short led somewhere else.
+  of the start of its data, so a link cut short led somewhere else. The layouts' page goes by the same
+  rule (`codeTooLong` in `apps/pos_app/lib/print_layouts/model.dart`): the paper it draws by itself has
+  no such code and no caption, and under the data of a barcode it says when the typed words alone are too
+  long, since the hub draws no sample of a layout it would not save. The two copies of the rule are held
+  together by the hub's worked examples (`codes` in `backend/tests/contract/golden.json`) and by a barcode
+  that does not fit among the sample papers (`b-long` in `backend/tests/contract/test_golden_layouts.py`).
 
 Until the audit of 2026-12-10 a column past the edge of its row was not printed, and one in white on black
 there could not be drawn at all. Saving such a layout was accepted and its preview was shown, and from

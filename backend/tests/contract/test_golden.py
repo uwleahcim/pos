@@ -31,6 +31,7 @@ from pos.orders.check import check_for
 from pos.orders.points import money_of
 from pos.orders.sales import aim_price, over_aim, percent
 from pos.orders.split import parts, placed, split_of
+from pos.printing import barcodes
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, replay
 from pos.tax import TaxProfile, massachusetts
@@ -700,6 +701,24 @@ def aim_cases() -> list[dict[str, Any]]:
     return cases
 
 
+CODES = {"qr": 270, "pdf417": 240, "datamatrix": 140}
+"""How many bytes each kind of 2D barcode holds (`pos.printing.barcodes`)."""
+
+
+def code_cases() -> list[dict[str, Any]]:
+    """Whether a 2D barcode holds its data. One that does not is left off its paper, and the layout editor
+    leaves it off the paper it draws by itself (`codeTooLong` in apps/pos_app/lib/print_layouts/model.dart)."""
+    said = []
+    for most in CODES.values():
+        said += ["", " ", "a" * most, f"  {'a' * most}\n", "a" * (most + 1), "7" * most, "7" * (most + 1)]
+        said += ["左" * (most // 3), "左" * (most // 3 + 1), "é" * (most // 2), "🍜" * (most // 4 + 1)]
+    said += ["左" * 24, "左" * 25, "https://example.com/" + "左" * 20, "https://example.com/" + "左" * 21]
+    said += ["12" * 70, "1a" * 70, "é" * 36, "é" * 37]
+    said += ["é" * 35 + more for more in ("12345678", "123456789", "1a2b", "1a2b3")]
+    cases = [{"symbology": kind, "data": data} for kind in CODES for data in dict.fromkeys(said)]
+    return [{**case, "fits": barcodes.too_much(case["symbology"], case["data"]) is None} for case in cases]
+
+
 def build() -> dict[str, Any]:
     return {
         "about": "Worked out by the hub's own code (backend/tests/contract/test_golden.py). Never edited by hand.",
@@ -709,6 +728,7 @@ def build() -> dict[str, Any]:
         "pricing": pricing_cases(),
         "estimate": estimate_cases(),
         "aim": aim_cases(),
+        "codes": code_cases(),
     }
 
 
@@ -732,6 +752,17 @@ def test_the_examples_are_what_the_hub_works_out():
 
 def test_the_examples_cover_what_they_are_for():
     """A case that quietly stopped showing its point shows nothing: each of these is why a case is there."""
+    codes = build()["codes"]
+    for kind, most in CODES.items():
+        fits = {case["data"]: case["fits"] for case in codes if case["symbology"] == kind}
+        assert fits["a" * most] and not fits["a" * (most + 1)] and fits[f"  {'a' * most}\n"], kind
+        assert {True, False} == set(fits.values()), kind
+    matrix = {case["data"]: case["fits"] for case in codes if case["symbology"] == "datamatrix"}
+    # a Data Matrix counts what its letters take, and not their bytes alone: under 140 bytes and too much
+    assert matrix["左" * 24] and not matrix["左" * 25] and matrix["é" * 36] and not matrix["é" * 37]
+    # (two figures side by side take the room of one letter)
+    assert matrix["12" * 70] and matrix["é" * 35 + "12345678"] and not matrix["é" * 35 + "123456789"]
+    assert matrix["é" * 35 + "1a2b"] and not matrix["é" * 35 + "1a2b3"]
     cases = {case["name"]: case for case in build()["estimate"]}
     two = cases["a beer and a second tea go on where drinks pay a tax of their own"]["expected"]
     assert [t["component"] for t in two["tax_lines"]] == ["state", "liquor"]

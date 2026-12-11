@@ -11895,5 +11895,622 @@
    "over": false,
    "meets": 398246
   }
+ ],
+ "codes": [
+  {
+   "symbology": "qr",
+   "data": "",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": " ",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "qr",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "77777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "12121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "éééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééé12345678",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééé123456789",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b",
+   "fits": true
+  },
+  {
+   "symbology": "qr",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b3",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": " ",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "77777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "12121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "éééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééé12345678",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééé123456789",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b",
+   "fits": true
+  },
+  {
+   "symbology": "pdf417",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b3",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": " ",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "7777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "77777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜🍜",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "左左左左左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "https://example.com/左左左左左左左左左左左左左左左左左左左左左",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "12121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212121212",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "éééééééééééééééééééééééééééééééééééé",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééééé",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééé12345678",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééé123456789",
+   "fits": false
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b",
+   "fits": true
+  },
+  {
+   "symbology": "datamatrix",
+   "data": "ééééééééééééééééééééééééééééééééééé1a2b3",
+   "fits": false
+  }
  ]
 }

@@ -205,6 +205,8 @@ List<List<PaperStep>> buildInstantPreview(
             text.split('\n').map((part) => part.trim()).where((part) => part.isNotEmpty).join(', ');
         final resolved = oneLine(interp(el.data));
         final data = resolved.isEmpty ? sample.orderId : resolved;
+        // (data that is more than its kind holds is no code on the hub, and its caption goes with it)
+        if (codeTooLong(el.symbology, data) != null) return;
         final cached = cachedBarcodes['${el.symbology}:${el.size}:${el.align}:$data'];
         steps.add(cached ?? fallbackBarcodeStep(el, data));
         final cap = oneLine(interp(el.caption));
