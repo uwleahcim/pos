@@ -18,6 +18,10 @@ location runs on the cloud.
 On a hub with a database the count itself is in it (`PgOrderNumbers`, the table `order_number`): the last
 number of each day of service, taken one at a time by whoever asks, so two programs on one database, a hub
 that starts again and the hub that takes over all count on from the same number.
+
+**Numbers that are somebody else's** (`after`). A hub that takes the old DOS POS's orders keeps their own
+numbers on them (docs/old-pos-orders.md), and the old POS gives 1 to 900. So such a hub is told to give no
+number at or under 900: its own orders of the day start at 901, and no number is out twice.
 """
 
 from __future__ import annotations
@@ -41,11 +45,15 @@ class _Store(Protocol):
 
 class OrderNumbers:
     """`now_ms` is the clock the day is told by (milliseconds since the epoch): the store's own, the one its
-    operations are checked against, unless another is given."""
+    operations are checked against, unless another is given. `after` gives the number a day's count starts
+    after (0 unless said): it is asked when a day is first counted."""
 
-    def __init__(self, store: _Store, *, now_ms: Callable[[], int] | None = None) -> None:
+    def __init__(
+        self, store: _Store, *, now_ms: Callable[[], int] | None = None, after: Callable[[], int] | None = None
+    ) -> None:
         self._store = store
         self._now_ms = now_ms if now_ms is not None else store.now_ms
+        self._after = after if after is not None else (lambda: 0)
         self._day: date | None = None
         self._last = 0
         self._lock = threading.Lock()
@@ -54,7 +62,7 @@ class OrderNumbers:
         with self._lock:
             day = localtime.service_day_of(self._now_ms())
             if day != self._day:
-                self._last = self._highest(day)
+                self._last = max(self._highest(day), self._after())
                 # After the count: a database that could not be read is asked again. And kept only by the
                 # hub in charge: the one that writes the numbers is the one that knows the last of them.
                 self._day = day if getattr(self._store, "role", "primary") == "primary" else None
@@ -102,8 +110,15 @@ class PgOrderNumbers(OrderNumbers):
     `read_only`, and the screen moves to the hub in charge. Promoted, it counts on from the row its primary
     left, and from the orders that reached it."""
 
-    def __init__(self, dsn: str, store: _Store, *, now_ms: Callable[[], int] | None = None) -> None:
-        super().__init__(store, now_ms=now_ms)
+    def __init__(
+        self,
+        dsn: str,
+        store: _Store,
+        *,
+        now_ms: Callable[[], int] | None = None,
+        after: Callable[[], int] | None = None,
+    ) -> None:
+        super().__init__(store, now_ms=now_ms, after=after)
 
         self._pool = db.pool(dsn)
         self._looked: date | None = None  # the day whose orders this program has looked through
@@ -117,7 +132,7 @@ class PgOrderNumbers(OrderNumbers):
             if day != self._looked and getattr(self._store, "role", "primary") != "primary":
                 # no look through the day's orders for a number that cannot be taken
                 raise ReadOnlyError("standby database")
-            floor = 0 if day == self._looked else self._highest(day)
+            floor = 0 if day == self._looked else max(self._highest(day), self._after())
             try:
                 last = self._take(day, floor)
             except ReadOnlyError:
@@ -163,8 +178,8 @@ class PgOrderNumbers(OrderNumbers):
             raise ReadOnlyError("standby database") from err
 
 
-def default_numbers(store: _Store) -> OrderNumbers:
+def default_numbers(store: _Store, *, after: Callable[[], int] | None = None) -> OrderNumbers:
     """Counted in PostgreSQL when DATABASE_URL is set (every hub and the cloud), in memory otherwise (tests,
     a laptop). `store` is the order log the day's orders are looked through in."""
     dsn = os.environ.get("DATABASE_URL")
-    return PgOrderNumbers(dsn, store) if dsn else OrderNumbers(store)
+    return PgOrderNumbers(dsn, store, after=after) if dsn else OrderNumbers(store, after=after)

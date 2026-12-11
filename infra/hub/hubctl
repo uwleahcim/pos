@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -1483,6 +1483,69 @@ case "${1:-status}" in
         ;;
     esac
     ;;
+  oldpos)
+    # The orders rung on the old DOS POS (docs/old-pos-orders.md). A DOS PC on the old POS's network sends
+    # them down a serial cable; `on` names the hub's serial port and starts the service that listens on it,
+    # `menu` gives the hub the old POS's own MENU.DAT (the words for its modifiers), `status` says how the
+    # bridge stands. Nothing here reaches the old POS: the hub only listens. A bridge that is switched on
+    # prints nothing of what the day's file already holds (the kitchen had that from the old POS's printers);
+    # `off` forgets where the day stood, so that the next `on` begins so again.
+    case "${2:-status}" in
+      on)
+        port="${3:-}"
+        baud="${4:-38400}"
+        # (a device's name as /dev has them, and nothing that /opt/pos/.env or Docker Compose would read into)
+        [[ "$port" =~ ^/dev/[A-Za-z0-9._:/+-]+$ && $# -le 4 && "$baud" =~ ^(9600|19200|38400|57600|115200)$ ]] || {
+          echo "usage: hubctl oldpos on <serial port> [9600|19200|38400|57600|115200]   (e.g. /dev/serial/by-id/usb-...; the relay's own BAUD)" >&2
+          exit 2
+        }
+        [[ -c "$POS_SYSROOT$port" ]] || { echo "hubctl: $port is not a serial port on this hub (ls /dev/serial/by-id)" >&2; exit 1; }
+        env_set POS_OLDPOS_PORT "$port"
+        env_set POS_OLDPOS_BAUD "$baud"
+        env_set POS_OLDPOS_DIR /oldpos
+        profile_on oldpos
+        compose up -d api
+        # made anew each time: a container keeps the port it was made with, also when the adapter has since
+        # come back as another one
+        compose up -d --force-recreate oldpos
+        echo "The hub listens for the old POS's relay on $port at $baud baud. hubctl oldpos status says what it hears."
+        echo "Orders the day's file already holds go on without tickets. What is rung from now on prints."
+        ;;
+      off)
+        [[ $# -eq 2 ]] || { echo "usage: hubctl oldpos off" >&2; exit 2; }
+        env_unset POS_OLDPOS_DIR
+        profile_off oldpos
+        compose --profile oldpos stop oldpos 2> /dev/null || true
+        compose --profile oldpos rm -f oldpos 2> /dev/null || true
+        compose up -d api
+        # after the API that looked at the mirror is gone: nothing writes down again what is forgotten here
+        compose exec -T api python -m pos.oldpos.watch /oldpos --forget > /dev/null || {
+          echo "hubctl: the hub could not forget where the old POS's day stood. Type hubctl oldpos off again before the next hubctl oldpos on: otherwise the orders rung in between all print when it is switched on." >&2
+          exit 1
+        }
+        echo "The hub no longer takes the old POS's orders. The port and the mirror stay as they are."
+        ;;
+      menu)
+        file="${3:-}"
+        [[ -n "$file" && $# -eq 3 ]] || { echo "usage: hubctl oldpos menu <the old POS's MENU.DAT>" >&2; exit 2; }
+        [[ -f "$file" && -s "$file" ]] || { echo "hubctl: $file is not a file with anything in it" >&2; exit 1; }
+        compose exec -T api sh -c 'cat > /oldpos/MENU.DAT.new && mv /oldpos/MENU.DAT.new /oldpos/MENU.DAT' < "$file"
+        echo "The hub has the old POS's menu. Give it again whenever the old POS's menu is changed."
+        ;;
+      status)
+        [[ $# -le 2 ]] || { echo "usage: hubctl oldpos status" >&2; exit 2; }
+        compose exec -T api python -m pos.oldpos.watch /oldpos
+        ;;
+      resume)
+        [[ $# -eq 2 ]] || { echo "usage: hubctl oldpos resume" >&2; exit 2; }
+        compose exec -T api python -m pos.oldpos.watch /oldpos --resume
+        ;;
+      *)
+        echo "usage: hubctl oldpos on <serial port> [baud] | off | menu <MENU.DAT> | status | resume" >&2
+        exit 2
+        ;;
+    esac
+    ;;
   screens)
     # The screens' own keys (docs/screens.md). A screen is enrolled in the app, on the screen itself, by a
     # manager; the list, a key taken back and the rule are theirs too (Location, Screens). This is the way
@@ -1960,7 +2023,7 @@ UNIT
     fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
     exit 2
     ;;
 esac

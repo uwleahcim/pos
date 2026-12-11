@@ -35,9 +35,9 @@ EVENING = OPENS + 17 * HOUR  # 9 in the evening
 AFTER_MIDNIGHT = OPENS + 20 * HOUR + HOUR // 2  # half past midnight: the 16th on the calendar
 
 
-def numbers(store: OpStore) -> OrderNumbers:
+def numbers(store: OpStore, **said) -> OrderNumbers:
     """The count of a hub on that order log."""
-    return both.store(lambda: OrderNumbers(store), lambda dsn: PgOrderNumbers(dsn, store))
+    return both.store(lambda: OrderNumbers(store, **said), lambda dsn: PgOrderNumbers(dsn, store, **said))
 
 
 class Hub:
@@ -158,3 +158,24 @@ def test_a_day_whose_orders_could_not_be_read_is_counted_when_they_can():
         count.next()
     away[0] = False
     assert count.next() == 3
+
+
+def test_a_hub_told_that_the_first_numbers_are_somebody_elses_starts_each_day_after_them():
+    """A hub that takes the old DOS POS's orders keeps the old POS's numbers on them, 1 to 900
+    (docs/old-pos-orders.md). Its own orders are numbered from 901, so no number is out twice in a day."""
+    at = [EVENING]
+    store = OpStore(physical=lambda: at[0])
+    count = numbers(store, after=lambda: 900)
+    assert [count.next() for _ in range(3)] == [901, 902, 903]
+    at[0] = CLOSES + HOUR  # the next day of service
+    assert count.next() == 901
+
+
+def test_started_again_such_a_hub_counts_on_from_its_own_numbers_and_not_from_the_other_s():
+    at = [EVENING]
+    store = OpStore(physical=lambda: at[0])
+    early = EVENING - 1_800_000_000_000
+    store.append([make_op("create", "old77", at=early, order_no=77, order_type="takeout")])
+    assert numbers(store, after=lambda: 900).next() == 901  # the old POS's 77 moves nothing
+    store.append([make_op("create", "own", at=early + 1, order_no=904, order_type="takeout")])
+    assert numbers(store, after=lambda: 900).next() == 905  # its own 904 does

@@ -116,6 +116,7 @@ def test_a_togo_order_and_one_with_nothing_to_cook():
     create = togo.ops[0].data
     assert create["order_type"] == "takeout"
     assert create["customer_name"] == "Wong"
+    assert (create["order_no"], create["stage"]) == (77, "new")  # the old POS's number is the one called
     assert read(OldOrder("78", kind="togo")).ops == ()
 
 

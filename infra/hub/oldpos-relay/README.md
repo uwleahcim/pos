@@ -1,8 +1,8 @@
 # RELAY.EXE: the old POS's orders, down a serial cable
 
 A DOS program for one PC on the old POS's network. It reads the day's order file off the shared folder and
-sends every order that is new or changed out of a COM port to the hub, where `python -m pos.oldpos.cable`
-listens (`backend/src/pos/oldpos/cable.py`). What the hub does with the orders is in
+sends every order that is new or changed out of a COM port to the hub, where the `oldpos` service listens
+(`hubctl oldpos on`; `backend/src/pos/oldpos/cable.py`). What the hub does with the orders is in
 [docs/old-pos-orders.md](../../../docs/old-pos-orders.md).
 
 `RELAY.EXE` here is built from `relay.c` with `build.sh` (Open Watcom 2, 8086 code: it runs on any PC that
@@ -72,7 +72,18 @@ the day's files (`042326`) are in `G:\WELLGIN`.
 
    `net time` sets the PC's clock from the server, and the day's file is found by the date. The defaults are
    COM1 at 38,400 baud. `RELAY G:\WELLGIN COM=2 BAUD=115200` picks another port and speed. Esc stops it.
-5. **On the hub**: `python -m pos.oldpos.cable /dev/ttyUSB0 --baud 38400` (the same speed).
+5. **On the hub**, once: the old POS's `MENU.DAT`, copied off the server PC by hand (a floppy, or any copy
+   made while the POS is closed), and the port the cable is on, at the relay's speed:
+
+   ```
+   sudo hubctl oldpos menu MENU.DAT
+   ls /dev/serial/by-id
+   sudo hubctl oldpos on /dev/serial/by-id/<the adapter> 38400
+   sudo hubctl oldpos status
+   ```
+
+   `status` says when the relay was last heard, how many orders the day has, and the relay's `busy` and
+   `late` counts.
 
 The relay's one line on the screen says how things stand:
 
@@ -104,9 +115,12 @@ the morning, so until then the relay reads yesterday's file while there is none 
 
 None of this has run beside the real POS. Before it is trusted with a service, with nobody waiting on food:
 
-1. Start the relay and the hub's end. The whole day's orders arrive, a minute at most.
+1. Start the relay and the hub's end (`sudo hubctl oldpos on ...`). The whole day's orders arrive, a minute
+   at most. They become checks on the screens and **print nothing**: the kitchen had them from the old POS.
+   `sudo hubctl oldpos status` says how many there were.
 2. Ring orders on two terminals as fast as they go, new ones and dishes added to open ones. The terminals
-   should feel as they always do. `busy` may count a few, `late` should stay at 0.
+   should feel as they always do, and each order's ticket comes out of this POS's printers a second or two
+   later. `busy` may count a few, `late` should stay at 0.
 3. **Pull the relay PC's network cable** while ringing. The terminals should go on saving.
 4. **Switch the relay PC off** while ringing, a few times. The terminals should go on saving. If one ever
    stands still on a save, switch the relay PC on again and note how long it took to come back: that is

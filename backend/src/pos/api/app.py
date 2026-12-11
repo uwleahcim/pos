@@ -83,6 +83,7 @@ from ..maps import Lookups, lookups_from_env
 from ..menu.service import MenuService
 from ..messaging import Messenger, Notifier
 from ..notes import ShiftNotes, default_note_store
+from ..oldpos.watch import Watch as OldPosWatch
 from ..online.gloriafood import push_key_from_env
 from ..online.inbox import default_inbox
 from ..online.service import OnlineOrders
@@ -152,6 +153,7 @@ from .limits import BodyCap
 from .menu import add_menu
 from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
+from .oldpos import add_old_pos, own_numbers_after, watch_from_env, watch_old_pos
 from .online import add_online_orders
 from .ops import add_order_log, number_orders
 from .orders import NO_LATER, Dues, add_orders
@@ -335,6 +337,7 @@ def create_app(
     recordings: Recordings | None = None,
     texts: Texts | None = None,
     shipday: ShipdayBoard | None = None,
+    oldpos: OldPosWatch | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -345,7 +348,8 @@ def create_app(
         streams end when the server is told to stop, so it can.
 
         What runs beside the API ends with it (`_end`, `_ended`): the four watchers (of the keys, the push
-        door, the staff, and of what is still owed for a stored step) are told to end and waited for; the
+        door, the staff, and of what is still owed for a stored step), and the one of the old POS's orders
+        on a hub that has its cable (`POS_OLDPOS_DIR`), are told to end and waited for; the
         five loops (the asking for texts, the online orders' round, Shipday's round, the look at the call
         recordings, the printers' second chance) and the screens' feed are told to stop together and each
         is waited for a moment, so that none runs into a database the hub has let go of; then the
@@ -400,12 +404,15 @@ def create_app(
         # What a call that failed, or this hub when it last stopped, left undone for a step the log has: the
         # tickets above all. Looked for now and every few seconds (pos.api.owed, docs/after-a-step.md).
         settling = asyncio.create_task(watch_owed(app)) if store is None else None
+        # The orders rung on the old DOS POS, on a hub that has the cable from its network: the mirror of
+        # its file is looked at every second (pos.api.oldpos, docs/old-pos-orders.md).
+        bridging = asyncio.create_task(watch_old_pos(app)) if oldpos is None and app.state.oldpos is not None else None
         unhook = end_on_stop(app.state.feed)
         try:
             yield
         finally:
             unhook()
-            told = [task for task in (watching, hearing, watching_staff, settling) if task is not None]
+            told = [task for task in (watching, hearing, watching_staff, settling, bridging) if task is not None]
             for task in told:
                 task.cancel()
             # Over, and not only told, before anything else is stopped. (A read of the database one of them
@@ -610,9 +617,7 @@ def create_app(
     # how far a delivery goes, asked of a map service when the hub has a key for one (docs/delivery.md)
     # (Mapbox and Azure Maps are handed in from here: `pos.roads` is built on `pos.maps`, not the other way)
     app.state.lookups = (
-        lookups
-        if lookups is not None
-        else lookups_from_env(outside, asked=map_counts, others=roads_from_env(outside))
+        lookups if lookups is not None else lookups_from_env(outside, asked=map_counts, others=roads_from_env(outside))
     )
     # the list of addresses under a box that is being typed in asks the same Google key, and Mapbox and Azure
     # Maps when Google gives no answer
@@ -630,8 +635,11 @@ def create_app(
         app.state.texts.location = app.state.location if app.state.location != NO_NAME else ""
     # The location's day (POS_TIMEZONE): order numbers count through it, and a caller's orders are looked up in it.
     app.state.today = today if today is not None else localtime.today
-    # Counted in the database on a hub (`order_number`): a restart and the hub that takes over count on.
-    app.state.numbers = numbers if numbers is not None else default_numbers(app.state.store)
+    # Counted in the database on a hub (`order_number`): a restart and the hub that takes over count on. A hub
+    # that takes the old DOS POS's orders counts its own from 901 (`own_numbers_after`).
+    app.state.numbers = (
+        numbers if numbers is not None else default_numbers(app.state.store, after=lambda: own_numbers_after(app))
+    )
     # The one line kept about a customer, by phone number; the rest of a customer is read from the order log.
     app.state.customers = customers if customers is not None else default_notes()
     # The customers the restaurant had before this POS, by phone number too: its own list, loaded at the
@@ -834,6 +842,7 @@ def create_app(
     add_texts(app)
     add_runs(app)
     add_online_orders(app, number_orders)
+    add_old_pos(app, oldpos if oldpos is not None else watch_from_env())
     add_shipday(app)
     add_hub_keys(app)
     add_address_list(app)

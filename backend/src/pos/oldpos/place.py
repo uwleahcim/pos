@@ -153,6 +153,12 @@ def ops_for(
         if old.void or not any(not line.void for line in old.lines):
             return Changed(order_id, ())  # nothing to cook: it goes on when it has a dish
         create = {**fields, "old_pos": {"number": old.number, "day": day}}
+        if old.kind != "table":
+            # The number called at the shelf is the old POS's: it is the one on the cashier's screen. The
+            # hub does not give it one of its own (`pos.api.ops.number_orders` is not asked).
+            create["stage"] = "new"
+            if old.number.isascii() and old.number.isdigit():
+                create["order_no"] = int(old.number)
         write("create", "create", {name: value for name, value in create.items() if value not in ("", None)})
     else:
         moved = {

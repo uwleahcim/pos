@@ -80,6 +80,11 @@ RUN install -d -m 0700 -o pos -g pos /door /tunnel \
 RUN install -d -m 0700 -o pos -g pos /recordings \
   && echo "Call recordings somebody listened to, kept a month. The PBX has them all. Not part of any backup." > /recordings/README \
   && chown pos:pos /recordings/README
+# Where the cable from the old DOS POS's network keeps its mirror of the day's order file, and the API reads
+# it (pos/oldpos; the `pos-oldpos` volume; docs/old-pos-orders.md). A new volume takes the folder as it is here.
+RUN install -d -m 0700 -o pos -g pos /oldpos \
+  && echo "The mirror of the old POS's order file, as the cable brings it. Not part of any backup: the old POS has it." > /oldpos/README \
+  && chown pos:pos /oldpos/README
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=build /install /usr/local
 COPY --from=models /models /app/models

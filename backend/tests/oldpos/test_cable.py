@@ -5,10 +5,28 @@ were tried against each other in a DOS emulator by hand (docs/old-pos-orders.md,
 from __future__ import annotations
 
 import json
+import os
+import pty
 import struct
 from pathlib import Path
 
-from pos.oldpos.cable import ACK, HELLO, NAK, ORDER, RESEND, STATUS, Cable, crc16, digest_of, frame
+import pytest
+
+from pos.oldpos.cable import (
+    ACK,
+    HELLO,
+    HUNG_UP,
+    NAK,
+    ORDER,
+    RESEND,
+    STATUS,
+    Cable,
+    crc16,
+    digest_of,
+    frame,
+    listen,
+    open_port,
+)
 from pos.oldpos.reader import RECORD, read_orders
 
 from .test_reader import MENU, dish, record
@@ -123,6 +141,32 @@ def test_how_things_stand_is_written_down(tmp_path: Path):
     assert (status["file"], status["held"], status["orders_in"], status["heard_at"]) == ("042326", 1, 1, 1002.0)
 
 
+def test_the_status_says_when_the_two_ends_last_agreed_that_the_mirror_is_the_whole_file(tmp_path: Path):
+    """What a hub that begins in the middle of a day goes by (pos.oldpos.watch): the file's length at the
+    relay's last hello that said the hub holds every order, when the hub did."""
+    end, clock = cable(tmp_path)
+
+    def status() -> dict:
+        return json.loads((tmp_path / "oldpos" / STATUS).read_text())
+
+    assert end.feed(hello(1, {7: 1}, records=3)) == bytes([RESEND, 1])  # the relay believes more than is held
+    assert status()["whole"] is None
+    clock.at += 2
+    end.feed(hello(2, records=3, settled=False))
+    end.feed(frame(ORDER, 3, 1, order(1)))
+    end.feed(frame(ORDER, 4, 2, order(2)))
+    assert status()["whole"] is None  # all is here, and the relay has not said so
+    clock.at += 0.3
+    assert end.feed(hello(5, dict(end.held), records=3)) == bytes([ACK, 5])
+    assert (status()["whole"], status()["whole_at"]) == (3, 1002.3)  # written at once, not a second later
+    clock.at += 2
+    end.feed(frame(ORDER, 6, 3, order(3)))  # a new order: the file is longer than what was agreed on
+    assert (status()["records"], status()["whole"], status()["whole_at"]) == (4, 3, 1002.3)
+    clock.at += 2
+    end.feed(hello(7, name=b"042426", records=1, settled=False))  # a new day's file
+    assert status()["whole"] is None
+
+
 def test_a_newer_relay_says_what_its_slow_sweeps_found(tmp_path: Path):
     end, _ = cable(tmp_path)
     older = DAY + struct.pack("<HBHHBH", 3, False, 0, 0, 1, 4)
@@ -131,3 +175,65 @@ def test_a_newer_relay_says_what_its_slow_sweeps_found(tmp_path: Path):
     newer = DAY + struct.pack("<HBHHBHH", 3, False, 0, 0, 2, 4, 7)
     assert end.feed(frame(HELLO, 2, 0, newer)) == bytes((ACK, 2))
     assert (end.version, end.relay_late, end.status()["relay_late"]) == (2, 7, 7)
+
+
+class Port:
+    """A serial port for `listen`: what it gives read by read (bytes, or an error to raise), how long each read
+    took, and what was written to it. When it has nothing more to give it is pulled."""
+
+    def __init__(self, *reads: tuple[bytes | OSError, float]) -> None:
+        self.reads = list(reads)
+        self.now = 0.0
+        self.written = b""
+
+    def read(self, fd: int, most: int) -> bytes:
+        if not self.reads:
+            raise OSError("pulled")
+        data, took = self.reads.pop(0)
+        self.now += took
+        if isinstance(data, OSError):
+            raise data
+        return data
+
+    def write(self, fd: int, data: bytes) -> int:
+        self.written += data
+        return len(data)
+
+    def clock(self) -> float:
+        return self.now
+
+
+def test_what_the_port_gives_is_answered_on_the_port_and_a_quiet_line_is_waited_on(tmp_path: Path):
+    quiet = (b"", 0.5)
+    sent = (frame(ORDER, 2, 1, order(1)), 0.01)
+    port = Port(quiet, (hello(1, records=2), 0.01), *[quiet] * (HUNG_UP * 3), sent)
+    cable = Cable(tmp_path)
+    with pytest.raises(OSError, match="pulled"):
+        listen(7, cable, read=port.read, write=port.write, clock=port.clock)
+    assert port.written == bytes([ACK, 1, ACK, 2])
+    assert (tmp_path / DAY.decode()).stat().st_size == 2 * RECORD
+
+
+def test_a_port_that_gives_nothing_at_once_again_and_again_has_hung_up(tmp_path: Path):
+    at_once = (b"", 0.0)
+    port = Port(*[at_once] * (HUNG_UP - 1), (b"", 0.5), *[at_once] * (HUNG_UP + 5))
+    with pytest.raises(OSError, match="hung up"):
+        listen(7, Cable(tmp_path), read=port.read, write=port.write, clock=port.clock)
+    assert len(port.reads) == 5  # the quiet read between began the count again
+
+
+def test_a_real_port_is_opened_raw_and_what_is_no_port_is_an_error_that_leaves_nothing_open():
+    ours, theirs = pty.openpty()
+    try:
+        fd = open_port(os.ttyname(theirs), 38400)
+        os.write(ours, b"\xa5\x5a\r\n\x03")
+        assert os.read(fd, 16) == b"\xa5\x5a\r\n\x03"  # as it came: no line ends changed, no ^C taken
+        assert os.read(fd, 16) == b""  # nothing more: the read gives up
+        os.close(fd)
+    finally:
+        os.close(ours)
+        os.close(theirs)
+    before = set(os.listdir("/proc/self/fd"))
+    with pytest.raises(OSError, match="not a serial port"):
+        open_port("/dev/null", 38400)
+    assert set(os.listdir("/proc/self/fd")) == before

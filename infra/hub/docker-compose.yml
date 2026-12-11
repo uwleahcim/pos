@@ -186,6 +186,10 @@ services:
       # The Cloudflare Tunnel's token ("The way in"), written by `hubctl online tunnel token`. The API does
       # not use it: it hands the tunnel whichever token is in force, this one or the one typed in the app.
       POS_TUNNEL_TOKEN: ${POS_TUNNEL_TOKEN:-}
+      # Where the mirror of the old DOS POS's order file is (docs/old-pos-orders.md): `/oldpos` on a hub
+      # with the cable from the old POS's network, written by `hubctl oldpos on`. Without it the API looks
+      # at nothing.
+      POS_OLDPOS_DIR: ${POS_OLDPOS_DIR:-}
     volumes:
       - ./apns:/apns:ro
       # The hub's key for the PBX's call recordings and the PBX's host key: a key of its own, which on the
@@ -207,6 +211,8 @@ services:
       # (pos.online.wayin). Each of the two is shared with that one service and nothing else.
       - pos-door:/door
       - pos-tunnel:/tunnel
+      # The mirror of the old DOS POS's order file, which the `oldpos` service writes and the API reads.
+      - pos-oldpos:/oldpos
     # The screens' way in, on every IPv4 address of the hub: Docker publishes a port past the hub's firewall
     # (ufw never sees it), so which networks reach it is said by rules of its own that Docker does heed
     # (infra/hub/pos-firewall; `hubctl firewall`; docs/hub-operations.md, "Who reaches the hub"). Those are
@@ -251,6 +257,31 @@ services:
         exec ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
           -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/pbx/known_hosts -i /pbx/id_ed25519 \
           -L 0.0.0.0:5038:127.0.0.1:5038 "$$POS_PBX_SSH"
+
+  oldpos:
+    # The hub's end of the serial cable from the old DOS POS's network (pos.oldpos.cable;
+    # docs/old-pos-orders.md, "The cable"). A DOS PC on that network sends each order that is new or changed;
+    # this checks every frame, answers, and keeps a mirror of the day's order file in /oldpos, which the API
+    # reads. Runs only with COMPOSE_PROFILES=oldpos and POS_OLDPOS_PORT (the serial port, best by its
+    # /dev/serial/by-id name) in /opt/pos/.env, both written by `hubctl oldpos on`. It is on no network at all:
+    # the port and the folder are all it has. `dialout` is the group a serial port belongs to.
+    <<: *held
+    image: pos-backend:local
+    profiles: ["oldpos"]
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    pids_limit: 64
+    network_mode: none
+    healthcheck:
+      disable: true # the image's check asks the API, which this container does not run
+    group_add:
+      - dialout
+    devices:
+      - "${POS_OLDPOS_PORT:-/dev/null}:/dev/oldpos"
+    volumes:
+      - pos-oldpos:/oldpos
+    command: ["python", "-m", "pos.oldpos.cable", "/dev/oldpos", "--baud", "${POS_OLDPOS_BAUD:-38400}", "--dir", "/oldpos"]
 
   door:
     # The push door (pos.online.door; docs/online-orders.md, "The door"): the one thing on the hub that a way
@@ -336,3 +367,4 @@ volumes:
   pos-door:
   pos-tunnel:
   pos-recordings:
+  pos-oldpos:

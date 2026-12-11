@@ -420,7 +420,9 @@ are never down together. `--reboot-at 05:10` names another time, `--reboot-at ne
 ## The hub's containers
 
 `infra/hub/docker-compose.yml`. Four services run all the time (the database, the API, the push door, the
-tunnel's keeper) and one when desk phones are linked (the tunnel to the PBX).
+tunnel's keeper), one when desk phones are linked (the tunnel to the PBX), and one when the cable from the
+old DOS POS is on this hub (`oldpos`, `docs/old-pos-orders.md`): that one is on no network at all, and has
+the serial port and the folder of its mirror and nothing else.
 
 **Kept apart.** Three networks, so that what the internet can reach is not a neighbour of the database:
 

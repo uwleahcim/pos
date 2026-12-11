@@ -142,8 +142,8 @@ def _made_by_a_hub(memory: Callable[..., Any], postgres: Callable[..., Any]) -> 
     """What stands in for `pos.api.app.default_…` while a test runs. What the hub hands it (the order
     numbers are handed the order log) goes to whichever version is made, after the database's address."""
 
-    def default(*given: Any) -> Any:
-        return store(lambda: memory(*given), lambda dsn: postgres(dsn, *given))
+    def default(*given: Any, **said: Any) -> Any:
+        return store(lambda: memory(*given, **said), lambda dsn: postgres(dsn, *given, **said))
 
     return default
 

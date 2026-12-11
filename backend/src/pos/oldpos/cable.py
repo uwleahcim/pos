@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import binascii
+import errno
 import json
 import logging
 import os
@@ -50,6 +51,10 @@ STALE = 1.0
 """Seconds after which the start of a frame that never ended is thrown away."""
 STATUS = "status.json"
 BAUDS = (9600, 19200, 38400, 57600, 115200)
+QUIET_READ = 0.05
+"""Seconds: a read that gave nothing sooner than this did not wait for the line (it waits half a second)."""
+HUNG_UP = 20
+"""Such reads in a row after which the port is taken for hung up."""
 
 
 def crc16(data: bytes, start: int = 0xFFFF) -> int:
@@ -79,6 +84,8 @@ class Cable:
         self.held: dict[int, int] = {}  # record -> crc of what was written for it
         self.records = 0
         self.settled = False
+        self.whole: int | None = None  # the file's records when the two ends last agreed that all are held here
+        self.whole_at: float | None = None
         self.relay_busy = 0
         self.relay_late = 0
         self.version = 0
@@ -139,6 +146,10 @@ class Cable:
         os.pwrite(self._fd, payload.ljust(RECORD, b"\0"), record * RECORD)
         self.held[record] = crc16(payload)
         self.orders_in += 1
+        if record >= self.records:
+            # a new order comes before the hello that counts it: the file is at least this long
+            self.records = record + 1
+            self._status_at = 0.0  # and whoever reads the status hears of it now
         return ACK
 
     def _hello(self, payload: bytes) -> int:
@@ -146,7 +157,10 @@ class Cable:
             self.damaged += 1
             return NAK
         name = payload[:6].decode("ascii", "replace")
+        before = self.records
         self.records, settled, held, digest, self.version, self.relay_busy = struct.unpack_from("<HBHHBH", payload, 6)
+        if self.records != before:
+            self._status_at = 0.0  # the file's length is news: the status is written now
         if len(payload) >= 18:
             (self.relay_late,) = struct.unpack_from("<H", payload, 16)
         self.settled = bool(settled)
@@ -157,6 +171,12 @@ class Cable:
         if held > len(self.held) or (self.settled and (held, digest) != (len(self.held), digest_of(self.held))):
             self.held.clear()
             return RESEND
+        if self.settled:
+            # The two ends agree: the mirror is the whole file as it stood at this hello. Said with the
+            # file's length then, for whoever has to know what was there before a moment (`pos.oldpos.watch`).
+            if self.whole_at is None:
+                self._status_at = 0.0  # news: the status is written now
+            self.whole, self.whole_at = self.records, self.heard_at
         return ACK
 
     # --- the mirror ----------------------------------------------------------------------------
@@ -169,6 +189,7 @@ class Cable:
         self._fd = os.open(self.directory / name, os.O_RDWR | os.O_CREAT, 0o640)
         self.name = name
         self.held = {}
+        self.whole, self.whole_at = None, None
         log.info("old POS: the day's file is %s", name)
 
     def close(self) -> None:
@@ -182,6 +203,8 @@ class Cable:
             "records": self.records,
             "held": len(self.held),
             "settled": self.settled,
+            "whole": self.whole,
+            "whole_at": self.whole_at,
             "heard_at": self.heard_at,
             "orders_in": self.orders_in,
             "damaged": self.damaged,
@@ -208,26 +231,64 @@ class Cable:
 
 
 def open_port(path: str, baud: int) -> int:
-    """The serial port, raw, 8N1, with reads that give up after half a second."""
+    """The serial port, raw, 8N1, with reads that give up after half a second. What is no serial port is an
+    `OSError` like a port that is not there."""
     import termios
 
     fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
-    speed = getattr(termios, f"B{baud}")
-    attrs = termios.tcgetattr(fd)
-    attrs[0] = 0  # input: as it comes
-    attrs[1] = 0  # output: as it is
-    attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
-    attrs[3] = 0
-    attrs[4] = attrs[5] = speed
-    attrs[6][termios.VMIN] = 0
-    attrs[6][termios.VTIME] = 5
-    termios.tcsetattr(fd, termios.TCSANOW, attrs)
-    termios.tcflush(fd, termios.TCIOFLUSH)
+    ready = False
+    try:
+        speed = getattr(termios, f"B{baud}")
+        attrs = termios.tcgetattr(fd)
+        attrs[0] = 0  # input: as it comes
+        attrs[1] = 0  # output: as it is
+        attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
+        attrs[3] = 0
+        attrs[4] = attrs[5] = speed
+        attrs[6][termios.VMIN] = 0
+        attrs[6][termios.VTIME] = 5
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
+        termios.tcflush(fd, termios.TCIOFLUSH)
+        ready = True
+    except termios.error as err:
+        raise OSError(errno.ENOTTY, f"{path} is not a serial port ({err})") from err
+    finally:
+        if not ready:
+            os.close(fd)
     return fd
 
 
+def listen(
+    fd: int,
+    cable: Cable,
+    *,
+    read: Callable[[int, int], bytes] = os.read,
+    write: Callable[[int, bytes], int] = os.write,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Hands the cable what the port gives, and the port what the cable answers, until the port is lost.
+
+    A read that gives nothing after its half second is a quiet line. One that gives nothing at once, time
+    after time, is a port that hung up: an adapter that was pulled reads so, for ever and without an error.
+    That is a lost port too, said as the `OSError` it would otherwise never be."""
+    at_once = 0
+    while True:
+        before = clock()
+        data = read(fd, 4096)
+        if data or clock() - before >= QUIET_READ:
+            at_once = 0
+        else:
+            at_once += 1
+            if at_once >= HUNG_UP:
+                raise OSError(errno.EIO, "the port hung up")
+        answer = cable.feed(data)
+        if answer:
+            write(fd, answer)
+
+
 def run(path: str, baud: int, directory: Path) -> None:
-    """Listens on the port for good. A port that goes away (the adapter was pulled) is opened again."""
+    """Listens on the port for good. A port that goes away (the adapter was pulled) is let go of, so that it
+    can come back under its own name, and opened again."""
     cable = Cable(directory)
     while True:
         try:
@@ -238,10 +299,7 @@ def run(path: str, baud: int, directory: Path) -> None:
             continue
         log.info("old POS: listening on %s at %d baud", path, baud)
         try:
-            while True:
-                answer = cable.feed(os.read(fd, 4096))
-                if answer:
-                    os.write(fd, answer)
+            listen(fd, cable)
         except OSError as err:
             log.warning("old POS: %s was lost (%s); opening it again", path, err)
             time.sleep(2)

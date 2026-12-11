@@ -61,6 +61,9 @@ HEAD = 512
 DISH = 36
 DISHES = 52
 MENU_RECORD = 200
+MOST_ORDERS = 900
+"""The highest number the old POS gives an order in a day: its `DEAL.EXE` takes none past it
+(docs/old-pos-orders.md, "How the old POS uses its file")."""
 TABLE = 8
 MARKS = {"~": "", "/": "NO ", "+": "EXTRA ", "-": "LIGHT ", "*": "ONLY "}
 """The mark in front of a modifier, and the word it prints as."""
@@ -206,4 +209,4 @@ def read_orders(data: bytes, menu: OldMenu) -> Reading:
     return Reading(tuple(orders), tuple(torn))
 
 
-__all__ = ["RECORD", "OldMenu", "Reading", "read_menu", "read_order", "read_orders", "station_of"]
+__all__ = ["MOST_ORDERS", "RECORD", "OldMenu", "Reading", "read_menu", "read_order", "read_orders", "station_of"]
