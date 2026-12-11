@@ -159,6 +159,31 @@ def _text_box(
     return int(left), int(top), int(right), int(bottom)
 
 
+def _row_that_fits(room: int, flexes: Sequence[int], gap: int, *, least_gap: int = 0) -> tuple[int, list[int]]:
+    """The gap and the columns of a row that asks for more than its `room` in dots: `Builder.grid` gives every
+    column 24 dots at the least and keeps the gap it was asked for, which inside a box on narrow paper, or
+    with narrow columns beside very wide ones, comes to more than the row has. A column past the edge was
+    not on the paper, and one in white on black there could not be drawn at all, so the paper did not print
+    (the audit of 2026-12-10, fourth pass).
+
+    The gap gives way first, down to `least_gap` (the rule between the columns of a row with a grid drawn
+    in), then the 24 dots. What is left is shared by `flexes` as before, and where the least of a narrow
+    column is more than its share, the widest columns pay for it. The columns and the gaps together come to
+    `room`, wherever `room` is a dot for each column and its gaps at the least."""
+    n = len(flexes)
+    gaps = n - 1
+    gap = max(least_gap, min(gap, (room - n * 24) // gaps)) if gaps else 0
+    avail = max(n, room - gap * gaps)
+    least = max(1, min(24, avail // n))
+    total = sum(flexes) or 1
+    widths = [max(least, (avail * fl) // total) for fl in flexes]
+    widths[-1] = max(least, avail - sum(widths[:-1]))
+    for _ in range(sum(widths) - avail):  # a dot at a time, so that columns of one weight stay one width
+        if max(widths) > least:
+            widths[widths.index(max(widths))] -= 1
+    return gap, widths
+
+
 class MadeWith(TypedDict, total=False):
     """What a builder is made with, for a builder that hands all of it on to `Builder` and says none of it
     again (`DrawnBuilder`, `pos.printing.star.StarBuilder`)."""
@@ -428,12 +453,9 @@ class Builder:
         total_flex = sum(flexes) or 1
 
         framed = eff_border in ("box", "grid")
-        if framed:
-            div_w = bw if eff_border == "grid" else eff_gap
-            avail = max(n * 24, self.dots - 2 * bw - div_w * (n - 1))
-        else:
-            div_w = eff_gap
-            avail = max(n * 24, self.dots - div_w * (n - 1))
+        rim = 2 * bw if framed else 0
+        div_w = bw if eff_border == "grid" else eff_gap
+        avail = max(n * 24, self.dots - rim - div_w * (n - 1))
 
         box_ws: list[int] = []
         used = 0
@@ -441,6 +463,8 @@ class Builder:
             w = avail - used if i == n - 1 else max(24, (avail * fl) // total_flex)
             box_ws.append(max(24, w))
             used += box_ws[-1]
+        if rim + used + div_w * (n - 1) > self.dots:
+            div_w, box_ws = _row_that_fits(self.dots - rim, flexes, div_w, least_gap=bw if eff_border == "grid" else 0)
 
         rendered: list[tuple[Image.Image | None, int, int, int, bool]] = []
         max_cell_h = 0
@@ -449,6 +473,9 @@ class Builder:
             pad_x = max(6, eff_pad) if (framed or inv) else 0
             pad_y = max(6, eff_pad) if (framed or inv) else 0
             inner_w = max(16, box_w - 2 * pad_x)
+            if pad_x + inner_w > box_w:  # what the column holds would leave it: the padding gives way
+                inner_w = max(1, min(16, box_w))
+                pad_x = (box_w - inner_w) // 2
             cb = DrawnBuilder(dots=inner_w, font=self._font_path, chars_per_line=max(6, inner_w // 12))
             play_steps(c.get("steps") or (), cb)
             if cb._strips:
@@ -486,7 +513,7 @@ class Builder:
                 cy = y0 + pad_y + max(0, avail_h - ch)
             else:
                 cy = y0 + pad_y
-            if inv:
+            if inv and x < self.dots:
                 draw.rectangle((x, y0, min(self.dots - 1, x + box_w - 1), y0 + max_cell_h - 1), fill=0)
                 if cimg is not None:
                     inv_img = ImageOps.invert(cimg.convert("L")).convert("1", dither=Image.Dither.NONE)
@@ -506,7 +533,8 @@ class Builder:
             draw.rectangle((self.dots - bw, margin_y, self.dots - 1, total_h - margin_y - 1), fill=0)
         if eff_border == "grid":
             for dx in div_xs:
-                draw.rectangle((dx, margin_y, min(self.dots - 1, dx + bw - 1), total_h - margin_y - 1), fill=0)
+                if dx < self.dots:
+                    draw.rectangle((dx, margin_y, min(self.dots - 1, dx + bw - 1), total_h - margin_y - 1), fill=0)
 
         return self.image(canvas)
 
