@@ -120,7 +120,8 @@ from the website, the addresses and the photos:
   written, so what an operation carries is declared as anything there;
 - the menu editor's calls (`pos.api.answers.menu_editor`): the whole menu by kind (`GET /admin/menu`), a
   type for each of the sixteen kinds of definition as `pos.menu.defs` keeps it, what a save and a
-  spreadsheet came to, and the audit log. A number of the menu is words in plain digits (`Number`). A row
+  spreadsheet came to, the audit log, and the prices that saves changed (`PriceChanges`, and what printing
+  one save answers). A number of the menu is words in plain digits (`Number`). A row
   of the audit log is declared by its own keys, and the changed row before and after as anything: it is
   the database's row of whichever table changed;
 - the host's two lists (`pos.api.answers.host`): a day's book and tonight's waitlist, each declared once

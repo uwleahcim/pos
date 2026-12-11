@@ -1,0 +1,127 @@
+# The prices that changed
+
+After new prices are saved, one page lists each price that changed, what it was and what it is. You read
+from it, or print it, while you change the menu on your website and your printed menu to say the same.
+
+Since 11 December 2026 (the Toast comparison). It follows "Every price raised by a percent"
+(`prices-page.md`): a raise changes hundreds of prices in one Save, and this is the list of them. **The hub
+and the app: update the hub first, then rebuild the apps.** No migration: the hub reads the log it has
+always kept of every save of the menu, so the saves made before this are listed too.
+
+**Nothing is sent anywhere.** The POS does not change the menu on your website or a printed menu, and it
+tells no other company a price. The list is for you to read or print.
+
+## Opening it
+
+A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the button beside
+"Raise prices by a percent" under the note at the top of the page. On a phone it stands under that button.
+
+The list is of what was **saved**. A price typed on the page and not saved yet is not in it.
+
+## The list
+
+- **A save a line, the newest first.** A line says when it was saved and by whom, and how many prices it
+  changed: "Today at 9:05 AM", "Saved by Mike · 12 prices went up, 1 went down". The last 20 saves that
+  changed a price are listed. A save that changed no price (a new dish, a name, a station) is not one of
+  them.
+- **The newest save is open** when the page comes up. A tap on a save opens it to its prices, and another
+  tap closes it. More than one may be open.
+- **An open save lists every price it changed**, in the order of your menu: a category, then its dishes,
+  each with the price before and after: "Chicken Wings, 6 pieces" and "$9.95 to $10.95". A dish with one
+  size is named alone: "Egg Roll (2)". After the dishes come **the options**, by their group, with what
+  each added before and adds now: "OPTIONS: ADD ONS", "Extra shrimp", "$3.00 to $3.50".
+- **Names are the ones your menu has today.** A dish you renamed since is listed by its new name, in the
+  category it is in now.
+- **A dish or an option you deleted since** is still listed, after the rest, under "No longer on the menu"
+  (for an option, "Options no longer on the menu"), by what the log has of it: the name its size had.
+- **Who saved** is the name of the person whose PIN the menu editor was opened with. A save that was made
+  by reading the menu's files in on the hub (`hubctl menu import`) says "an import of the menu".
+- **Read again**, the button at the top right, reads the list again. When prices are saved at another
+  terminal while the list is up, **nothing in the list moves**: the button gets a dot, and the list is the
+  new one once you press it.
+
+## Printing it
+
+- **Print**, the button at the top of an open save, prints that save: at the printer this screen keeps for
+  its bills, else where your bills print. The page says where it is printing.
+- The paper is headed with your restaurant's name and **PRICES CHANGED**, with the day the prices were
+  saved. Under that it says when they were saved and by whom, how many prices went up and down, and when
+  it was printed and by whom. Then a block for each category with a row for each price ("Chicken Wings,
+  6 pieces" and "9.95 to 10.95"), and the options by their group.
+- The **print log** lists it as a "Price list", under **Other**, and it can be printed again from
+  there like any paper.
+- With no printer set up the page says so and nothing is printed. If the hub does not answer, the page
+  says whether the paper may have printed all the same, so that it is not printed twice blindly.
+
+## Good to know
+
+- **It lists what a size sells for and what an option adds.** A price a menu has of its own for a size
+  (a lunch price) is not in the list yet: see "Not built".
+- A **size that is new** has no price before, so it is not listed as a change; neither is a size that was
+  deleted. The menu's History in the editor says both.
+- An **option that is free** is not listed, whatever number it keeps, and neither is an option in the save
+  that changed how it is priced (it was free and now adds $1.00, or it added to the price and now sets
+  it): the two numbers are not one price before and after. The menu's History says that too.
+- A price saved twice in two saves is in both, each with what it was before that save.
+- A save may be printed as long as it is among the last 100 that changed a price.
+- The times are the hub's, said in the time of the screen you read them on.
+- Reading the list and printing it change nothing in the menu.
+
+## Not built
+
+- **Sending the list**: by e-mail, to the website, or to a printer's file. It is read on the screen or
+  printed on the receipt printer.
+- **A menu's own prices** (what Lunch rings a size at) and **what a word costs** (Extra, Light) in the list.
+- **New and deleted sizes** in the list, with the one price they have.
+- **Several saves printed as one paper**, or the changes between two days added up ("from 9.95 on Monday to
+  11.95 today" where two saves each raised it).
+- **The list searched**, or one category of a save printed alone.
+- **More than the last 20 saves** on the page.
+- **A full page from an office printer** in place of the receipt paper.
+
+## For developers
+
+- **The hub decides everything.** `MenuStore.price_rows(saves)` (`backend/src/pos/menu/store.py`) reads the
+  rows of `audit_log` whose price is another before and after (`item_variant.base_price`; and
+  `modifier_option.price` where the option's `price_mode` is `delta` or `absolute` and the same before and
+  after), for the newest `saves` moments of the log, each with the code its dish or group has now. Every
+  row of one save has one `at`: a save is one transaction.
+  `pos.menu.price_changes.saves(rows, defs)` makes the list: newest first, each
+  save `{save, at, by, up, down, sizes[{category, dish, size, was, now}], options[{group, option, was,
+  now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
+  names it to whoever prints one. `size` is null for a dish with one size. `MenuService.price_changes`
+  answers nothing where the menu is kept in no database (the hub in memory, as the tests run it).
+- **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
+  (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202
+  `PricePaperPrinted`, 409 `no_printer`, 404 `no_such_save`. Money is written as the hub writes money.
+- **The paper** is `pos.printing.prices.price_paper`: a `DayPaper` (`pos/printing/day.py`) with a title and
+  a sort of its own. `DayPaper` gained `title` (default "THE DAY") and `sort` (default `day`), and the
+  print log's sorts gained `prices` ("Price list").
+- **The app**: `lib/price_changes.dart` reads the answer (`PriceChanges`, `PriceSave`, `PriceOfSize`,
+  `PriceOfOption`) and has the words the page and the paper share (`wentWords`, `saveDayWords`,
+  `wasToNow`). The calls are `PosApi.priceChanges` and `PosApi.printPriceChanges` (`lib/api/menu.dart`; the
+  print is sent once, like every print). The page is `lib/screens/price_changes_screen.dart`: one lazy
+  list of lines (a save's heading, and under an open one its Print, the names and the prices), because a
+  raise by a percent makes a save of every price of the menu. It listens to the hub's change feed for the
+  menu and reads behind the list; where the hub lists something else it marks Read again and moves
+  nothing (`nothing-shifts.md`).
+- **`PricesPage.onList`** (`lib/screens/menu_prices.dart`) is the button; the editor gives it
+  (`menu_editor/view.dart`) with the session it has. The page of every price has no session of its own.
+- `PrintEntry.what` (`lib/print_log.dart`) names the sort `prices`.
+
+## What is tested
+
+`backend/tests/menu/test_price_changes.py`: what the list makes of the log's rows (the order of the menu, a
+dish with one size, a dish and an option gone since, who saved, what went up and down, amounts to the cent,
+two saves apart), and against PostgreSQL the rows a real save leaves, also for a dish deleted since, an
+option that is free or priced another way since, and a save made through the location's other hub.
+`backend/tests/menu/test_price_changes_api.py`: the two calls (newest first, how many saves, who may ask,
+a hub with no log), the print where the bills print and at the printer asked for, what the paper says row
+by row, the restaurant's name at its top, the print log's sort and name, no printer, a save that is not in
+the list, and the calls against real saves in PostgreSQL. The contract tests hold the two answers and the word `no_such_save`.
+`apps/pos_app/test/price_changes_test.dart`: the answer read; the words; the saves newest first with the
+newest open; opening and closing; nothing saved yet; an older hub; a hub that does not answer; a session
+whose hour is over; Print, its printer, what the hub refuses and an answer that never comes; that nothing
+moves while a print is asked for; a save of six hundred prices built a screenful at a time; a small phone
+with large type and a wide screen; a save made at another terminal as a mark on Read again; and the button
+on the page of every price, beside the raise and under it on a phone.

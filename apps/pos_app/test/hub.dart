@@ -754,6 +754,22 @@ class Hub {
   bool menuSaveDown = false;
   Completer<void>? menuSaveHeld;
   void Function(Map<String, dynamic> sent)? onMenuSave;
+
+  /// The prices that saves of the menu changed (docs/price-changes.md; `GET /admin/menu/price-changes`):
+  /// the saves the hub lists, newest first, and null is a hub older than the list (404). They are read by
+  /// whoever may edit the menu alone ([_noManager]). [priceChangeAsks] is how many saves each read asked
+  /// for, [priceChangesDown] fails a read as if no hub answered, and while [priceChangesHeld] is set no
+  /// answer to one goes out until a test completes it. `POST /admin/menu/price-changes/print` keeps its
+  /// body in [pricePrints] and answers the printer [pricePrinter], 409 `no_printer` when that is null, and
+  /// 404 `no_such_save` for a save that is not among [priceChanges]; [pricePrintHeld] holds its answer
+  /// back.
+  List<Map<String, dynamic>>? priceChanges = [];
+  final priceChangeAsks = <String>[];
+  bool priceChangesDown = false;
+  Completer<void>? priceChangesHeld;
+  final pricePrints = <Map<String, dynamic>>[];
+  String? pricePrinter = 'Takeout';
+  Completer<void>? pricePrintHeld;
   final foodCostSaves = <Map<String, dynamic>>[];
   String? foodCostAuth;
   int foodCostAsks = 0;
@@ -7759,6 +7775,34 @@ class Hub {
         if (_noManager(request.headers['authorization']) case final refused?) return refused;
         if (adminMenu == null) return json({'detail': 'Internal Server Error'}, 500);
         return json(adminMenu!);
+      case '/admin/menu/price-changes':
+        if (priceChangesDown) throw const SocketException('down');
+        if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
+        priceChangeAsks.add(request.url.queryParameters['saves'] ?? '');
+        if (priceChangesHeld != null) await priceChangesHeld!.future;
+        if (_noManager(request.headers['authorization']) case final refused?) return refused;
+        return json({'saves': priceChanges});
+      case '/admin/menu/price-changes/print':
+        if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
+        if (pricePrintHeld != null) await pricePrintHeld!.future;
+        if (_noManager(request.headers['authorization']) case final refused?) return refused;
+        final asked = jsonDecode(request.body) as Map<String, dynamic>;
+        pricePrints.add(asked);
+        if (pricePrinter == null) {
+          return json({
+            'detail': {'error': 'no_printer', 'message': 'No printer is set up for this location.'},
+          }, 409);
+        }
+        if (!priceChanges!.any((save) => save['save'] == asked['save'])) {
+          return json({
+            'detail': {'error': 'no_such_save', 'message': 'That save is not in the list any more.'},
+          }, 404);
+        }
+        return json({
+          'job_id': 'prices-${pricePrints.length}',
+          'save': asked['save'],
+          'printed_at': {'id': 'front', 'name': pricePrinter},
+        }, 202);
       case '/admin/menu/changes':
         if (menuSaveDown) throw const SocketException('down');
         final auth = request.headers['authorization'];

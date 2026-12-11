@@ -44,8 +44,8 @@ some 20 to 30 seconds later, by itself: nobody taps anything.
 ## What is sent once
 
 Some calls cannot be taken back or told apart from a second time: a bill, a pack sheet, bag labels, the prep
-list, the day's report, a test ticket, a reprint, a bill sample, a text to a customer, a try of the texts,
-and a delivery made in Shipday.
+list, the day's report, a list of the prices that changed, a test ticket, a reprint, a bill sample, a text
+to a customer, a try of the texts, and a delivery made in Shipday.
 
 When a backend **has** such a call and does not answer (no answer in time, the connection cut after the
 call left, or the door in front of the hub answering 502 or 504 for a hub that said nothing back), nobody at

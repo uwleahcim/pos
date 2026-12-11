@@ -171,11 +171,13 @@ dish stood at $2.00 with an empty box, and Save sent that.
 - **Prices lowered by a percent**, or raised by an amount ("50 cents on everything"), or raised for one
   dish, for several categories picked together, or for the sizes over your food cost alone.
 - **What options add raised by a percent**, or a menu's own prices.
-- **A raise remembered** from one opening of the box to the next, or a list of the raises that were made:
-  the menu's History says each price that changed.
+- **A raise remembered** from one opening of the box to the next. What each save changed, price by
+  price, is a list of its own: **Prices that changed**, the button beside the raise
+  (`price-changes.md`).
 - **A new price that comes on at a date**, or by the clock.
 - The dishes that sell most first, or the sizes with a new price listed alone.
-- **Printing the list**, or sending it.
+- **Printing the whole page**, or sending it. The prices a save changed print from their own list
+  (`price-changes.md`).
 
 ## For developers
 
@@ -206,7 +208,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
   catalog and remembers in `_raised` which prices a raise put there, so the next raise replaces those and
   leaves what was typed; a catalog read again forgets them. `nearest` (`lib/money.dart`) is the rounding.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
-  the note at the top of its list; the page of every cost has nothing there.
+  the note at the top of its list; the page of every cost has nothing there. The page of every price has
+  the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed.
 - **A `CostRow` follows an amount put into its row from outside the box** (`_has`): its box then says that
   amount, whatever it held, also what was no amount, and that amount is what the row goes back to where
   nobody says what the menu has. Any other rebuild leaves the box as it is.

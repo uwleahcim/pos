@@ -25,7 +25,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Off-menu dishes and market prices](docs/off-menu-dish.md), [What goes with a dish](docs/goes-with.md),
   [Dish names in Chinese](docs/dish-names.md), [Allergies told at the table](docs/allergies.md),
   [What a dish costs to make](docs/cost-per-dish.md), [A food cost to aim for](docs/food-cost-aim.md),
-  [All the prices on one page](docs/prices-page.md), [How the menu editor looks](docs/menu-editor-look.md)
+  [All the prices on one page](docs/prices-page.md), [The prices that changed](docs/price-changes.md),
+  [How the menu editor looks](docs/menu-editor-look.md)
 - **Orders and checks:** [Orders that open with nothing asked](docs/order-details.md),
   [Holding a dish back](docs/hold.md), [When a dish was sent](docs/time-sent.md),
   [One-tap notes to the kitchen](docs/kitchen-notes.md), [Splitting a check](docs/split.md),

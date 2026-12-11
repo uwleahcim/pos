@@ -15,7 +15,8 @@ import 'raise_prices_dialog.dart';
 /// leave after the size's cost, and where the size is held to a food cost, the price that would meet it.
 /// It is a part of the menu editor and edits the editor's own catalog, so the editor's Save, Check and
 /// History are this page's too. A price is typed, or every price is raised by a percent where somebody
-/// asks for that ([RaisePricesDialog]); either way it is kept only once Save is pressed.
+/// asks for that ([RaisePricesDialog]); either way it is kept only once Save is pressed. What the saves
+/// changed, price by price, is a list of its own, opened from here (docs/price-changes.md).
 
 /// The sizes that have a price to type here, in menu order: every size but those of a dish whose price is
 /// typed each time it is rung.
@@ -68,7 +69,18 @@ const priceNoCost = DishPriceDialog.noCost;
 const priceTypedWhenRung = 'Its price is typed when it is rung, so there is none to type here.';
 
 class PricesPage extends SizesPage {
-  const PricesPage({super.key, required super.catalog, super.aim, required super.onChanged, required super.onClose});
+  const PricesPage({
+    super.key,
+    required super.catalog,
+    super.aim,
+    required super.onChanged,
+    required super.onClose,
+    this.onList,
+  });
+
+  /// Opens the list of the prices that saves changed (docs/price-changes.md): the editor does, with the
+  /// session it has. The page has no button for it without.
+  final VoidCallback? onList;
 
   @override
   State<PricesPage> createState() => _PricesPageState();
@@ -128,16 +140,26 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   }
 
   @override
-  Widget? underNote(BuildContext context, List<CostCategory> categories) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: TextButton.icon(
-        key: const ValueKey('prices-raise'),
-        onPressed: () => _raise(categories),
-        icon: const Icon(Icons.trending_up),
-        label: const Text('Raise prices by a percent'),
-      ),
+  Widget? underNote(BuildContext context, List<CostCategory> categories) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    // side by side; one under the other where a phone has no room for both
+    child: Wrap(
+      spacing: 8,
+      children: [
+        TextButton.icon(
+          key: const ValueKey('prices-raise'),
+          onPressed: () => _raise(categories),
+          icon: const Icon(Icons.trending_up),
+          label: const Text('Raise prices by a percent'),
+        ),
+        if (widget.onList case final open?)
+          TextButton.icon(
+            key: const ValueKey('prices-changed'),
+            onPressed: open,
+            icon: const Icon(Icons.history),
+            label: const Text('Prices that changed'),
+          ),
+      ],
     ),
   );
 

@@ -214,6 +214,9 @@
   "no_such_printer": [
    404
   ],
+  "no_such_save": [
+   404
+  ],
   "no_table": [
    422
   ],

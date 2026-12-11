@@ -201,6 +201,26 @@ mixin _MenuApi on PosTransport {
   Future<List<Map<String, dynamic>>> menuAudit(String token, {int limit = 100}) async =>
       ((await _get('/admin/menu/audit', query: {'limit': '$limit'}, headers: _bearer(token)))['changes'] as List)
           .cast<Map<String, dynamic>>();
+
+  /// The prices that saves of the menu changed, newest first (docs/price-changes.md): the last [saves] of
+  /// them, with every price before and after. 404 from a hub older than the list.
+  Future<PriceChanges> priceChanges(String token, {int saves = 20}) async => PriceChanges.fromJson(
+    await _get('/admin/menu/price-changes', query: {'saves': '$saves'}, headers: _bearer(token)),
+  );
+
+  /// Prints the prices one save changed, by the number the list gives the save ([PriceSave.save]), at
+  /// [printer] (the one this screen keeps for its bills, by id) or, without one, where the location's bills
+  /// print. Returns the name of the printer it was sent to. 409 with a `message` when the location has no
+  /// printer, 404 when the save is not in the list any more.
+  Future<String> printPriceChanges(String token, int save, {String? printer}) async => _printedAt(
+    await _post(
+      '/admin/menu/price-changes/print',
+      {'save': save, 'printer': ?printer},
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 6),
+      once: true,
+    ),
+  );
 }
 
 /// The name a dish is saved under on the device ([ReadCache]): its id, the menu entry it was opened from,
