@@ -204,6 +204,14 @@ this page is where a feature is described in a breath. Paths are from the top of
   where the bills print, to read from while the website's menu and the printed one are changed by hand;
   nothing is sent anywhere, and a save made at another terminal is a mark on Read again, never a line
   that comes in by itself): `docs/price-changes.md`
+- New prices that start on a day (a manager types the new prices on the page of every price, or raises
+  them by a percent, and instead of Save keeps them for a day picked on a calendar: until that day
+  everything rings at the price it has, and as that day's service begins at 4 in the morning the hub puts
+  them on the menu by itself, as a save "Prices that changed" lists with who kept it; what waits is listed
+  behind the button "Start on a day" with its day, who kept it and every price now and from the day, to
+  print and to take back before the day, and the button is marked with how many sets wait; a size or an
+  option waits for one new price at a time, what is rung already keeps its price, and nothing is sent
+  anywhere): `docs/prices-ahead.md`
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

@@ -220,6 +220,14 @@ opens**, and while it is off no option changes.
 - **Nothing in the box moves** while you type or turn the switch: the switch's line and the sentence for
   the options have their room from the start.
 
+## New prices kept for a day
+
+The prices in the boxes need not start today. **Start on a day**, the button between "Raise prices by a
+percent" and "Prices that changed", keeps them for a day you pick: until then everything rings at the
+price it has, and on that day the POS puts them on the menu by itself. The boxes then go back to the
+prices of today. While prices wait, the button is marked with how many sets do. All of it is in
+`prices-ahead.md`.
+
 ## A box that holds no amount
 
 Every box for dollars and cents in the menu editor goes by one rule: **what is no amount is not kept, and
@@ -255,7 +263,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
 - **A raise remembered** from one opening of the box to the next. What each save changed, price by
   price, is a list of its own: **Prices that changed**, the button beside the raise
   (`price-changes.md`).
-- **A new price that comes on at a date**, or by the clock.
+- **A new price that comes on by the clock** (lunch prices). New prices that come on at a day are built:
+  **Start on a day**, the button beside the raise (`prices-ahead.md`).
 - The dishes that sell most first, or the sizes with a new price listed alone.
 - **Printing the whole page**, or sending it. The prices a save changed print from their own list
   (`price-changes.md`).
@@ -304,7 +313,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
   long word (an option's name), and a line the room did not have would be cut off.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
   the note at the top of its list; the page of every cost has nothing there. The page of every price has
-  the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed.
+  the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed;
+  between the two, where it gives `PricesPage.ahead`, "Start on a day" with its mark (`prices-ahead.md`).
 - **A `CostRow` follows an amount put into its row from outside the box** (`_has`): its box then says that
   amount, whatever it held, also what was no amount, and that amount is what the row goes back to where
   nobody says what the menu has. Any other rebuild leaves the box as it is.
