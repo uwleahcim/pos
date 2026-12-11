@@ -413,11 +413,14 @@ library a package brings):
   hub, its printers and its phones on this network." The one kind of service the app looks for there is
   named (`NSBonjourServices`: a POS hub).
 
-**A hub that is found is shown, not trusted.** A terminal's Settings look for hubs on the network
-(`finding-hubs.md`), and anything on that network can say it is one, as anything on it can answer plain
-http: the network is the fence, and this adds no way over it. What is found is an address under the same
-rule as a typed one (a hub's own network, or it is not offered), it is used only once the person kept it
-with Save, and before that the app sends it one question with nothing in it: which screens it hears from.
+**A hub that is found is shown, not trusted.** A terminal's Settings look for hubs on the network, and ask
+the network's name service for a hub by name (`finding-hubs.md`). Anything on that network can say it is a
+hub, as anything on it can answer plain http, and the router can say where a name is, as it could for a
+name typed by hand: the network is the fence, and this adds no way over it. What is found is an address
+under the same rule as a typed one (a hub's own network, or it is neither asked nor offered), it is used
+only once the person kept it with Save, and before that the app sends it two questions with nothing of the
+terminal in them: whether it is a hub (`GET /health`, for one found by its name), and which screens it
+hears from.
 
 Not under this rule, because they are not http: a ticket sent to a printer (a connection to the printer's own
 port, with nobody's sign-in in it) and the phone (a secure WebSocket to the PBX).

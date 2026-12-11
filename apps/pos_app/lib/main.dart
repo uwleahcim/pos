@@ -16,6 +16,7 @@ import 'device_name.dart';
 import 'dish_names.dart';
 import 'face_signin.dart';
 import 'frames.dart';
+import 'hub_by_name.dart';
 import 'hub_finder.dart';
 import 'idle_lock.dart';
 import 'kitchen_bell.dart';
@@ -50,10 +51,11 @@ Future<void> main() async {
   FrameWatch.shared.start(); // counts the frames drawn late: Settings shows them under Smoothness
   final settings = await Settings.load();
   // A terminal that is being set up starts with the device's own name in the box of its name, and every
-  // terminal's Settings look for the hubs on its network while they are open (docs/finding-hubs.md). A
-  // terminal that has a name keeps it, so its device is not asked.
+  // terminal's Settings look for the hubs on its network while they are open, and ask the network for a hub
+  // by name, which finds one on another network too (docs/finding-hubs.md). A terminal that has a name
+  // keeps it, so its device is not asked.
   final ownName = settings.device.isEmpty ? nameOf(await askOwnDevice()) : '';
-  final finder = HubFinder.forPlatform();
+  final finder = withNames(HubFinder.forPlatform());
   // The last menu, dishes, floor and tax rates read stay on disk, so the screen can still take orders when
   // no backend answers (ADR 6).
   // learnAuthority: a screen takes the location's authority from its hub by itself (docs/tls.md)
