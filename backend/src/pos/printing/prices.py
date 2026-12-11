@@ -11,7 +11,7 @@ renderer prints it.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from itertools import groupby
 from typing import Any
 
@@ -50,6 +50,19 @@ def _rows(lines: Sequence[Mapping[str, Any]], *, options: bool = False) -> tuple
     return tuple((str(line["option"]) if options else _dish(line), f"{line['was']} to {line['now']}") for line in lines)
 
 
+def _blocks(prices: Mapping[str, Any]) -> list[Block]:
+    """A block for each category, in the order the sizes come, then one for each group of options."""
+    blocks = [
+        Block((category or GONE).upper(), _rows(list(lines)))
+        for category, lines in groupby(prices["sizes"], key=lambda line: line["category"])
+    ]
+    blocks += [
+        Block(f"{OPTIONS}: {group.upper()}" if group else f"{OPTIONS} {GONE}", _rows(list(lines), options=True))
+        for group, lines in groupby(prices["options"], key=lambda line: line["group"])
+    ]
+    return blocks
+
+
 def price_paper(
     save: Mapping[str, Any], *, head: tuple[str, ...] = (), at: datetime | None = None, by: str = ""
 ) -> DayPaper:
@@ -57,14 +70,7 @@ def price_paper(
     printed and for whom; when the prices were saved, and by whom, is the save's own."""
     at = at or localtime.now()
     saved = datetime.fromisoformat(save["at"]).astimezone(localtime.zone())
-    blocks = [
-        Block((category or GONE).upper(), _rows(list(lines)))
-        for category, lines in groupby(save["sizes"], key=lambda line: line["category"])
-    ]
-    blocks += [
-        Block(f"{OPTIONS}: {group.upper()}" if group else f"{OPTIONS} {GONE}", _rows(list(lines), options=True))
-        for group, lines in groupby(save["options"], key=lambda line: line["group"])
-    ]
+    blocks = _blocks(save)
     # printed another day than saved, the paper says which: the day at its top is the save's
     printed = clock_words(at) if at.date() == saved.date() else f"{at:%B} {at.day} at {clock_words(at)}"
     return DayPaper(
@@ -78,5 +84,47 @@ def price_paper(
         ),
         at=at,
         title=TITLE,
+        sort=SORT,
+    )
+
+
+AHEAD_TITLE = "PRICES TO START"
+
+
+def will(up: int, down: int) -> str:
+    """How many prices a day takes up and how many down, before it has come: "12 prices go up, 1 goes
+    down", "1 price goes up", "3 prices go down"; and of a day that changes nothing any more, that."""
+
+    def many(count: int) -> str:
+        return f"{count} price{' goes' if count == 1 else 's go'}"
+
+    if up and down:
+        return f"{many(up)} up, {down} {'goes' if down == 1 else 'go'} down"
+    if not up and not down:
+        return "No price changes: the menu has these prices already"
+    return f"{many(up)} up" if up else f"{many(down)} down"
+
+
+def ahead_paper(
+    kept: Mapping[str, Any], *, head: tuple[str, ...] = (), at: datetime | None = None, by: str = ""
+) -> DayPaper:
+    """The paper of new prices that wait for their day (`pos.menu.ahead.listed` gives the sets), for
+    whoever changes the website's menu and the printed one before that day: each price as the menu has it
+    now and as it will be. The day at its top is the day they start. `at` and `by` are when it is printed
+    and for whom."""
+    at = at or localtime.now()
+    kept_at = datetime.fromisoformat(kept["saved_at"]).astimezone(localtime.zone())
+    return DayPaper(
+        day=long_day(date.fromisoformat(kept["day"])),
+        blocks=tuple(_blocks(kept)),
+        head=head,
+        notes=(
+            "The prices start that day by themselves",
+            f"Kept {kept_at:%B} {kept_at.day} at {clock_words(kept_at)} by {kept['by']}",
+            will(kept["up"], kept["down"]),
+            f"Printed {at:%B} {at.day} at {clock_words(at)}{' by ' + by if by else ''}",
+        ),
+        at=at,
+        title=AHEAD_TITLE,
         sort=SORT,
     )

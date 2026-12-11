@@ -66,6 +66,7 @@ from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
+from ..menu import test_prices_ahead_api as prices_ahead
 from ..menu.test_price_changes import NOON, option, size
 from ..menu.test_price_changes_api import LATER as A_LATER_RAISE
 from ..menu.test_price_changes_api import RAISE as A_RAISE
@@ -1608,6 +1609,24 @@ def the_prices_that_changed() -> None:
     assert (printed["save"], printed["printed_at"]) == (morning["save"], {"id": "front", "name": "takeout"})
 
 
+def the_prices_kept_for_a_day() -> None:
+    """Three weeks before the new year the manager saves a quart's new price and brown rice's for January 1,
+    reads what waits, prints it for the staff, takes it back and keeps the quart's alone. Until the day
+    everything rings as it did; on it the price is on the menu by itself, and "Prices that changed" says
+    that save was kept ahead. (tests/menu/test_prices_ahead_api.py holds the rules.)"""
+    h = prices_ahead.Hub()
+    kept = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
+    assert (kept["day"], kept["up"], kept["down"]) == ("2027-01-01", 2, 0)
+    assert (len(kept["sizes"]), len(kept["options"])) == (1, 1)
+    assert h.waiting() == [kept] and h.rings() == "25.95"
+    printed = h.print(kept["id"]).json()
+    assert (printed["id"], printed["printed_at"]) == (kept["id"], {"id": "front", "name": "takeout"})
+    assert h.back(kept["id"]).json() == {"taken_back": kept["id"], "waiting": []}
+    h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART)
+    h.at = prices_ahead.DAWN
+    assert h.rings() == "28.45" and h.waiting() == []  # 27.45, and brown rice still at 1.00
+
+
 def the_hosts_book() -> None:
     """The host books two tables close together, puts one right, marks its party here and sits it down,
     writes the other off as a no-show and puts it back; and whoever picks up Linda's call is told the table
@@ -2111,6 +2130,10 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /admin/menu/changes": the_menu_editor,
     "GET /admin/menu/price-changes": the_prices_that_changed,
     "POST /admin/menu/price-changes/print": the_prices_that_changed,
+    "GET /admin/menu/prices-ahead": the_prices_kept_for_a_day,
+    "POST /admin/menu/prices-ahead": the_prices_kept_for_a_day,
+    "POST /admin/menu/prices-ahead/print": the_prices_kept_for_a_day,
+    "DELETE /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,

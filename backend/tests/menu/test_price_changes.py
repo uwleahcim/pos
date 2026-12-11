@@ -70,6 +70,7 @@ def test_a_save_lists_each_price_it_changed_old_and_new():
         {
             "save": 12,
             "at": "2026-12-08T14:05:00.123456+00:00",
+            "ahead": None,
             "by": "Mike",
             "up": 2,
             "down": 0,

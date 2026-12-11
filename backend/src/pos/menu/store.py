@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -32,6 +32,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .. import db
+from .ahead import CannotStart, Kept
 from .defs import (
     Allergen,
     AllergenDecl,
@@ -276,48 +277,7 @@ class MenuStore:
                 if current != expect:
                     raise StaleMenu(expect, current)
             existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
-            ids = _Ids()
-            _remember(existing, ids)
-            wanted = _rows(defs, ids)
-            counts = {"insert": 0, "update": 0, "delete": 0}
-            audit: list[tuple[str, str, str, Any, Any]] = []
-            for name in ORDER:
-                table = TABLES[name]
-                have = {_key(table, row): row for row in existing[name]}
-                want = {_key(table, row): row for row in wanted[name]}
-                for key, row in want.items():
-                    old = have.get(key)
-                    if old is None:
-                        _insert(conn, name, row)
-                        audit.append((name, _row_id(table, row), "insert", None, row))
-                        counts["insert"] += 1
-                    elif _plain(old) != _plain(row):
-                        _update(conn, table, row)
-                        audit.append((name, _row_id(table, row), "update", old, row))
-                        counts["update"] += 1
-            for name in reversed(ORDER):
-                table = TABLES[name]
-                want_keys = {_key(table, row) for row in wanted[name]}
-                for row in existing[name]:
-                    if _key(table, row) not in want_keys:
-                        _delete(conn, table, row)
-                        audit.append((name, _row_id(table, row), "delete", row, None))
-                        counts["delete"] += 1
-            for name, row_id, action, before, after in audit:
-                conn.execute(
-                    "INSERT INTO audit_log (actor, table_name, row_id, action, before, after)"
-                    " VALUES (%s, %s, %s, %s, %s, %s)",
-                    (
-                        actor,
-                        name,
-                        row_id,
-                        action,
-                        None if before is None else Jsonb(_plain(before)),
-                        None if after is None else Jsonb(_plain(after)),
-                    ),
-                )
-            saved = _revision(conn)
-        return SaveResult(saved, counts["insert"], counts["update"], counts["delete"])
+            return _write(conn, existing, defs, actor)
 
     def audit(self, limit: int = 50) -> list[dict[str, Any]]:
         """The latest changes, newest first."""
@@ -358,6 +318,188 @@ class MenuStore:
                 """,
                 (saves,),
             ).fetchall()
+
+    # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -----------------
+
+    def ahead_keep(
+        self,
+        day: date,
+        by: str | None,
+        rows: Sequence[Mapping[str, Any]],
+        *,
+        check: Callable[[Sequence[Kept]], None],
+        expect: int | None = None,
+    ) -> Kept:
+        """Keeps new prices for a day. Nothing of the menu changes. Under the menu's lock, so that what
+        `check` holds against the sets that wait (`pos.menu.ahead.free_of`) still holds when this one is
+        written: two that come at once are weighed one after the other. With `expect`, refused (StaleMenu)
+        unless the menu is still at that revision, as a save is. `ReadOnlyError` on a standby."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute("SELECT pg_advisory_xact_lock(7032)")
+                if expect is not None:
+                    current = _revision(conn)
+                    if current != expect:
+                        raise StaleMenu(expect, current)
+                check(_waiting(conn))
+                row = conn.execute(
+                    "INSERT INTO prices_ahead (starts_on, saved_by, prices) VALUES (%s, %s, %s) RETURNING *",
+                    (day, by, Jsonb([dict(one) for one in rows])),
+                ).fetchone()
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+        return _kept(cast(dict[str, Any], row))
+
+    def ahead_waiting(self) -> list[Kept]:
+        """The sets that wait for their day, the soonest day first and of one day the first kept first.
+        None on a database the table has not reached (a standby whose primary has not been updated yet)."""
+        try:
+            with self._pool.connection() as conn:
+                return _waiting(conn)
+        except errors.UndefinedTable:
+            return []
+
+    def ahead_due(self, day: date) -> bool:
+        """Whether a set waits whose day is `day` or before: what a hub asks at every look for news."""
+        try:
+            with self._pool.connection() as conn:
+                found = conn.execute(f"SELECT 1 FROM prices_ahead WHERE {_WAITS} AND starts_on <= %s LIMIT 1", (day,))
+                return found.fetchone() is not None
+        except errors.UndefinedTable:
+            return False
+
+    def ahead_start(
+        self,
+        day: date,
+        localizer: Localizer | None,
+        apply: Callable[[Definitions, Sequence[Mapping[str, Any]]], Definitions],
+    ) -> Kept | None:
+        """Starts the first set whose day has come (the earliest day, and of one day the first kept): its
+        prices are put on the menu as a save of the menu, in the name of whoever kept them, and the set is
+        written down as started, all in one transaction. So a set is on the menu and no longer waits, or
+        waits and is not on the menu; two hubs that look at once start it once (the menu's lock), and one
+        taken back in that moment is taken back or started, never both. `apply` makes the menu with the
+        prices on it (`pos.menu.ahead.applied`) from the menu read under the lock.
+
+        One set a call, so each start is a save of its own: every row a save writes to the log carries the
+        moment its transaction began, and that moment is what tells one save from the next
+        (`price_rows`). The set that was started, or None when none is due. `ReadOnlyError` on a standby:
+        the hub in charge starts them."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute("SET CONSTRAINTS ALL DEFERRED")
+                conn.execute("SELECT pg_advisory_xact_lock(7032)")  # the menu's writer
+                row = conn.execute(
+                    f"SELECT * FROM prices_ahead WHERE {_WAITS} AND starts_on <= %s"  # noqa: S608
+                    " ORDER BY starts_on, id LIMIT 1 FOR UPDATE",
+                    (day,),
+                ).fetchone()
+                if row is None:
+                    return None
+                one = _kept(row)
+                existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
+                saved = _write(conn, existing, apply(_definitions(existing, localizer), one.prices), one.saved_by)
+                conn.execute(
+                    "UPDATE prices_ahead SET started_at = now(), started_save = %s WHERE id = %s",
+                    (saved.revision if saved.changed else None, one.id),
+                )
+                return one
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+        except (errors.DataError, errors.IntegrityError) as err:
+            # what the set holds does not fit the menu's tables: undone with its transaction, and said as
+            # the one error a hub goes on selling through (`MenuService._start_ahead`)
+            raise CannotStart(f"the prices kept for {day} could not be written: {err}") from err
+
+    def ahead_back(self, set_id: int, by: str | None) -> str:
+        """Takes a set back before its day: it waits no longer, and stays written down with who took it back
+        and when. `back` (also where it had been taken back before), `started` for one that is on the menu
+        already, `unknown` for a set there never was. `ReadOnlyError` on a standby."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute(
+                    f"UPDATE prices_ahead SET back_at = now(), back_by = %s WHERE id = %s AND {_WAITS}",  # noqa: S608
+                    (by, set_id),
+                )
+                row = conn.execute("SELECT started_at FROM prices_ahead WHERE id = %s", (set_id,)).fetchone()
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+        except errors.UndefinedTable:
+            return "unknown"
+        if row is None:
+            return "unknown"
+        return "started" if row["started_at"] is not None else "back"
+
+    def ahead_starts(self) -> dict[int, datetime]:
+        """The saves of the menu that were the start of prices kept ahead, by the number "the prices that
+        changed" names a save by, each with when its prices were kept."""
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(
+                    "SELECT started_save, saved_at FROM prices_ahead WHERE started_save IS NOT NULL"
+                ).fetchall()
+        except errors.UndefinedTable:
+            return {}
+        return {int(row["started_save"]): row["saved_at"] for row in rows}
+
+
+_WAITS = "started_at IS NULL AND back_at IS NULL"
+"""A set of prices kept ahead waits while it has neither started nor been taken back."""
+
+
+def _kept(row: Mapping[str, Any]) -> Kept:
+    return Kept(int(row["id"]), row["starts_on"], row["saved_at"], row["saved_by"], tuple(row["prices"]))
+
+
+def _waiting(conn: Any) -> list[Kept]:
+    rows = conn.execute(f"SELECT * FROM prices_ahead WHERE {_WAITS} ORDER BY starts_on, id").fetchall()  # noqa: S608
+    return [_kept(row) for row in rows]
+
+
+def _write(conn: Any, existing: Mapping[str, list[dict[str, Any]]], defs: Definitions, actor: str | None) -> SaveResult:
+    """Makes the stored menu equal `defs`, on a connection that holds the menu's lock and read `existing`
+    (every table's rows) under it: what a save writes (`MenuStore.save`), and what the day of prices kept
+    ahead writes (`MenuStore.ahead_start`)."""
+    ids = _Ids()
+    _remember(existing, ids)
+    wanted = _rows(defs, ids)
+    counts = {"insert": 0, "update": 0, "delete": 0}
+    audit: list[tuple[str, str, str, Any, Any]] = []
+    for name in ORDER:
+        table = TABLES[name]
+        have = {_key(table, row): row for row in existing[name]}
+        want = {_key(table, row): row for row in wanted[name]}
+        for key, row in want.items():
+            old = have.get(key)
+            if old is None:
+                _insert(conn, name, row)
+                audit.append((name, _row_id(table, row), "insert", None, row))
+                counts["insert"] += 1
+            elif _plain(old) != _plain(row):
+                _update(conn, table, row)
+                audit.append((name, _row_id(table, row), "update", old, row))
+                counts["update"] += 1
+    for name in reversed(ORDER):
+        table = TABLES[name]
+        want_keys = {_key(table, row) for row in wanted[name]}
+        for row in existing[name]:
+            if _key(table, row) not in want_keys:
+                _delete(conn, table, row)
+                audit.append((name, _row_id(table, row), "delete", row, None))
+                counts["delete"] += 1
+    for name, row_id, action, before, after in audit:
+        conn.execute(
+            "INSERT INTO audit_log (actor, table_name, row_id, action, before, after) VALUES (%s, %s, %s, %s, %s, %s)",
+            (
+                actor,
+                name,
+                row_id,
+                action,
+                None if before is None else Jsonb(_plain(before)),
+                None if after is None else Jsonb(_plain(after)),
+            ),
+        )
+    return SaveResult(_revision(conn), counts["insert"], counts["update"], counts["delete"])
 
 
 LATER_TABLES = frozenset({"option_word"})

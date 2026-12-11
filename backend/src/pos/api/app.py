@@ -160,6 +160,7 @@ from .phones import add_phones
 from .photos import add_photos
 from .prep import add_prep
 from .price_changes import add_price_changes
+from .prices_ahead import add_prices_ahead
 from .print_layouts import add_print_layouts
 from .printing import add_printing
 from .prints import add_print_log
@@ -820,6 +821,7 @@ def create_app(
     add_print_layouts(app)
     add_menu_admin(app)
     add_price_changes(app)
+    add_prices_ahead(app)
     add_face_signin(app)
     add_time_clock(app)
     add_shift_notes(app)
