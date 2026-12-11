@@ -59,6 +59,9 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   (a lunch price) is not in the list yet: see "Not built".
 - A **size that is new** has no price before, so it is not listed as a change; neither is a size that was
   deleted. The menu's History in the editor says both.
+- An **option that is free** is not listed, whatever number it keeps, and neither is an option in the save
+  that changed how it is priced (it was free and now adds $1.00, or it added to the price and now sets
+  it): the two numbers are not one price before and after. The menu's History says that too.
 - A price saved twice in two saves is in both, each with what it was before that save.
 - A save may be printed as long as it is among the last 100 that changed a price.
 - The times are the hub's, said in the time of the screen you read them on.
@@ -80,9 +83,10 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 
 - **The hub decides everything.** `MenuStore.price_rows(saves)` (`backend/src/pos/menu/store.py`) reads the
   rows of `audit_log` whose price is another before and after (`item_variant.base_price`; and
-  `modifier_option.price` where the option's `price_mode` is `delta` or `absolute`), for the newest `saves`
-  moments of the log, each with the code its dish or group has now. Every row of one save has one `at`: a
-  save is one transaction. `pos.menu.price_changes.saves(rows, defs)` makes the list: newest first, each
+  `modifier_option.price` where the option's `price_mode` is `delta` or `absolute` and the same before and
+  after), for the newest `saves` moments of the log, each with the code its dish or group has now. Every
+  row of one save has one `at`: a save is one transaction.
+  `pos.menu.price_changes.saves(rows, defs)` makes the list: newest first, each
   save `{save, at, by, up, down, sizes[{category, dish, size, was, now}], options[{group, option, was,
   now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
   names it to whoever prints one. `size` is null for a dish with one size. `MenuService.price_changes`
@@ -109,11 +113,12 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 
 `backend/tests/menu/test_price_changes.py`: what the list makes of the log's rows (the order of the menu, a
 dish with one size, a dish and an option gone since, who saved, what went up and down, amounts to the cent,
-two saves apart), and against PostgreSQL the rows a real save leaves, also for a dish deleted since.
+two saves apart), and against PostgreSQL the rows a real save leaves, also for a dish deleted since, an
+option that is free or priced another way since, and a save made through the location's other hub.
 `backend/tests/menu/test_price_changes_api.py`: the two calls (newest first, how many saves, who may ask,
 a hub with no log), the print where the bills print and at the printer asked for, what the paper says row
-by row, the print log's sort, no printer, a save that is not in the list, and the calls against real saves
-in PostgreSQL. The contract tests hold the two answers and the word `no_such_save`.
+by row, the restaurant's name at its top, the print log's sort and name, no printer, a save that is not in
+the list, and the calls against real saves in PostgreSQL. The contract tests hold the two answers and the word `no_such_save`.
 `apps/pos_app/test/price_changes_test.dart`: the answer read; the words; the saves newest first with the
 newest open; opening and closing; nothing saved yet; an older hub; a hub that does not answer; a session
 whose hour is over; Print, its printer, what the hub refuses and an answer that never comes; that nothing

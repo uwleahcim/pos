@@ -330,7 +330,9 @@ class MenuStore:
         when and by whom, the code its dish or its group has now (`owner`; None for one that is gone since),
         its own code and names as the save left them, and the price before (`was`) and after (`now`). Every
         row of one save has one `at`: a save is one transaction. A save that changed no price is not one of
-        them, and neither is a row that is new or gone: it has no price before, or none after."""
+        them, and neither is a row that is new or gone: it has no price before, or none after. Nor is an
+        option whose number nobody is charged (one that is free, or takes its price from a dish), or one
+        whose way of pricing the save changed: what it was free at and what it adds are not one price."""
         with self._pool.connection() as conn:
             return conn.execute(
                 """
@@ -347,6 +349,7 @@ class MenuStore:
                     FROM audit_log a LEFT JOIN modifier_group g ON g.id::text = a.after->>'group_id'
                    WHERE a.table_name = 'modifier_option' AND a.action = 'update'
                      AND a.after->>'price_mode' IN ('delta', 'absolute')
+                     AND a.before->>'price_mode' = a.after->>'price_mode'
                      AND (a.before->>'price')::numeric <> (a.after->>'price')::numeric
                 )
                 SELECT * FROM changed

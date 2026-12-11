@@ -19,26 +19,31 @@ EVENING = datetime(2026, 12, 8, 23, 0, tzinfo=UTC)
 
 
 def menu() -> Definitions:
-    """A small menu, with its order on the menu not the order of its codes."""
+    """A small menu, with its order on the menu not the order of its codes: Crab Rangoon is the last of
+    the appetizers and the spice level the first of the groups, each against its code."""
     return Definitions().add(
         Category("mains", {"en": "Chef's Specials"}, sort=1),
         Category("apps", {"en": "Appetizers"}, sort=0),
         Category("drinks", {"en": "Drinks"}, sort=2),
         Item("WINGS", "apps", {"en": "Chicken Wings"}, sort=1),
         Item("EGGROLL", "apps", {"en": "Egg Roll (2)"}, sort=0),
+        Item("CRAB", "apps", {"en": "Crab Rangoon"}, sort=2),
         Item("GTC", "mains", {"en": "General Tso's Chicken", "kitchen": "GEN TSO"}, sort=0),
         Item("TSINGTAO", "drinks", {"en": "Tsingtao"}, sort=0),
         Variant("EGGROLL:regular", "EGGROLL", "regular", {"en": "Regular"}, D("5.45")),
+        Variant("CRAB:regular", "CRAB", "regular", {"en": "Regular"}, D("9.25")),
         Variant("WINGS:12pc", "WINGS", "12pc", {"en": "12 pieces"}, D("19.75"), sort=1),
         Variant("WINGS:6pc", "WINGS", "6pc", {"en": "6 pieces"}, D("10.95"), sort=0),
         Variant("GTC:quart", "GTC", "quart", {"en": "Quart"}, D("27.45"), sort=2),
         Variant("GTC:pint", "GTC", "pint", {"en": "Pint"}, D("15.35"), sort=1),
         Variant("TSINGTAO:bottle", "TSINGTAO", "bottle", {"en": "Bottle"}, D("7.15")),
-        Group("rice", {"en": "Rice"}, sort=1),
-        Group("addons", {"en": "Add-ons"}, sort=0),
+        Group("rice", {"en": "Rice"}, sort=2),
+        Group("addons", {"en": "Add-ons"}, sort=1),
+        Group("spice", {"en": "Spice level"}, sort=0),
         Option("addons:shrimp", "addons", "shrimp", {"en": "Extra shrimp"}, price=D("3.50"), sort=1),
         Option("addons:sauce", "addons", "sauce", {"en": "Extra sauce"}, price=D("0.75"), sort=0),
         Option("rice:fried", "rice", "fried", {"en": "Fried rice"}, price=D("2.50")),
+        Option("spice:hot", "spice", "hot", {"en": "Extra hot"}, price=D("0.50")),
     )
 
 
@@ -120,12 +125,14 @@ def test_the_prices_of_a_save_are_in_menu_order():
         size(4, MORNING, "GTC", "pint", "Pint", "13.95", "15.35"),
         size(5, MORNING, "WINGS", "6pc", "6 pieces", "9.95", "10.95"),
         size(6, MORNING, "EGGROLL", "regular", "Regular", "4.95", "5.45"),
+        size(7, MORNING, "CRAB", "regular", "Regular", "8.95", "9.25"),
     ]
     (save,) = saves(rows, menu())
     assert [(line["category"], line["dish"], line["size"]) for line in save["sizes"]] == [
         ("Appetizers", "Egg Roll (2)", None),  # a dish with one size has no size to name
         ("Appetizers", "Chicken Wings", "6 pieces"),
         ("Appetizers", "Chicken Wings", "12 pieces"),
+        ("Appetizers", "Crab Rangoon", None),  # where the menu has it, not where its code would put it
         ("Chef's Specials", "General Tso's Chicken", "Pint"),
         ("Chef's Specials", "General Tso's Chicken", "Quart"),
         ("Drinks", "Tsingtao", None),
@@ -138,15 +145,17 @@ def test_what_an_option_adds_is_listed_apart_by_its_group():
         option(2, MORNING, "addons", "shrimp", "Extra shrimp", "3", "3.5"),
         option(3, MORNING, "addons", "sauce", "Extra sauce", "0.5", "0.75"),
         size(4, MORNING, "EGGROLL", "regular", "Regular", "4.95", "5.45"),
+        option(5, MORNING, "spice", "hot", "Extra hot", "0.25", "0.5"),
     ]
     (save,) = saves(rows, menu())
     assert save["options"] == [
+        {"group": "Spice level", "option": "Extra hot", "was": "0.25", "now": "0.50"},  # the menu's first group
         {"group": "Add-ons", "option": "Extra sauce", "was": "0.50", "now": "0.75"},
         {"group": "Add-ons", "option": "Extra shrimp", "was": "3.00", "now": "3.50"},
         {"group": "Rice", "option": "Fried rice", "was": "2.00", "now": "2.50"},
     ]
     assert len(save["sizes"]) == 1
-    assert (save["up"], save["down"]) == (4, 0)
+    assert (save["up"], save["down"]) == (5, 0)
 
 
 def test_how_many_went_up_and_how_many_down():
@@ -312,3 +321,42 @@ def test_a_price_of_a_dish_deleted_since_is_in_the_rows_with_no_dish(stored):
     assert [(line["category"], line["dish"], line["size"], line["now"]) for line in save["sizes"]] == [
         (None, None, "Regular", "40.00")
     ]
+
+
+@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+def test_a_number_the_menu_does_not_charge_is_no_price(stored):
+    """An option that is free still keeps a number, and a save may move it: nobody paid it, so no price
+    changed. Neither is a save that changed how an option is priced one: what it was free at, or added, and
+    what it adds now are not one price before and after."""
+    assert stored.defs.options["addons:shrimp"].price_mode == "delta"
+    reprice(stored, "Mike (s3)", ("option", "addons:shrimp", {"price_mode": "free"}))
+    reprice(stored, "Mike (s3)", ("option", "addons:shrimp", {"price": "3.75"}))  # free still
+    assert stored.store.price_rows() == []
+    reprice(stored, "Mike (s3)", ("option", "addons:shrimp", {"price_mode": "delta", "price": "4.00"}))
+    assert stored.store.price_rows() == []  # it adds 4.00 from here on: it was free, not 3.75
+    reprice(stored, "Mike (s3)", ("option", "addons:shrimp", {"price_mode": "absolute", "price": "12.00"}))
+    assert stored.store.price_rows() == []  # and now it sets the price: 4.00 to 12.00 would say it tripled
+    reprice(stored, "Mike (s3)", ("option", "addons:shrimp", {"price": "12.50"}))
+    (row,) = stored.store.price_rows()
+    assert (row["kind"], row["code"], row["was"], row["now"]) == ("option", "shrimp", D("12.00"), D("12.50"))
+
+
+@pytest.mark.skipif(not DSN, reason="set POS_TEST_DATABASE_URL to run against PostgreSQL")
+def test_the_list_names_things_as_a_save_through_the_other_hub_left_them(stored):
+    """A location's two hubs keep one menu. A save made through the other one is in this hub's list at
+    once, under the names that save left, though this hub has not looked at the menu again by itself."""
+    from pos.menu.service import MenuService
+    from pos.menu.store import MenuStore
+
+    elsewhere = MenuStore(DSN)
+    try:
+        other = MenuService(store=elsewhere)
+        reprice(other, "Holly (s4)", ("variant", "GTC:quart", {"base_price": "31.50", "names": {"en": "Family"}}))
+    finally:
+        elsewhere.close()
+    assert stored.defs.localizer.text(stored.defs.variants["GTC:quart"].names, "en") == "Quart"  # not read yet
+    (save,) = stored.price_changes()
+    assert [(line["dish"], line["size"], line["now"]) for line in save["sizes"]] == [
+        ("General Tso's Chicken", "Family", "31.50")
+    ]
+    assert save["by"] == "Holly"

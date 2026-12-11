@@ -20,6 +20,7 @@ from pos.api.app import create_app
 from pos.identity.staff import Directory, Staff
 from pos.identity.tokens import Tokens
 from pos.menu.service import MenuService, load_definitions
+from pos.printing.log import called
 from pos.printing.prices import price_paper, went
 from pos.printing.printers import Printer
 from pos.printing.service import PrintService
@@ -179,11 +180,23 @@ def test_the_print_log_files_the_paper_as_a_price_list():
     assert (entry.sort, entry.title) == ("prices", "Tuesday, December 8, 2026")
     listed = h.c.get("/print/log", headers=h.manager).json()
     assert [(row["sort"], row["title"]) for row in listed["prints"]] == [("prices", "Tuesday, December 8, 2026")]
+    # the log calls it a price list, and is found by that
+    assert called(entry) == "Price list"
+    found = h.c.get("/print/log", params={"q": "price list"}, headers=h.manager).json()["prints"]
+    assert [row["job_id"] for row in found] == [job_id]
     # and a day's report is still a day's report
     day = h.c.post("/reports/day/print", json={}, headers=h.manager).json()["job_id"]
     entry, _ = h.printing.log.get(day)
-    assert entry.sort == "day"
+    assert (entry.sort, called(entry)) == ("day", "Day report")
     assert h.paper(day)[0] == "THE DAY"
+
+
+def test_the_paper_is_headed_with_the_restaurants_name_once_it_has_one():
+    h = Hub()
+    assert h.paper(h.print(17).json()["job_id"])[0] == "PRICES CHANGED"  # no name yet: nothing above the title
+    named = h.c.put("/settings/restaurant", json={"name": "China Sky"}, headers=h.manager)
+    assert named.status_code == 200, named.text
+    assert h.paper(h.print(17).json()["job_id"])[:2] == ["China Sky", "PRICES CHANGED"]
 
 
 def test_a_save_prints_at_the_printer_asked_for():

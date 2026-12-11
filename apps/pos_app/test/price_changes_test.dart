@@ -406,7 +406,9 @@ void main() {
     testWidgets('a save of every price is built a screenful at a time', (tester) async {
       await pumpList(tester, saves: [everyPrice(600), earlier()]);
       expect(said(tester, 'price-save-says:30'), 'Saved by Mike · 600 prices went up');
-      expect(rows(tester).length, lessThan(80), reason: 'six hundred prices are not laid out at once');
+      // counted with those built just past the foot of the screen, which a finder leaves out by itself
+      final built = find.byType(ReportLine, skipOffstage: false).evaluate().length;
+      expect(built, inInclusiveRange(rows(tester).length, 80), reason: 'six hundred prices are not laid out at once');
       expect(rows(tester).first, ('Dish 0', r'$10.00 to $10.50'));
       // the last of it, and the save after it, are reached by scrolling
       final list = find.descendant(of: key('price-changes-list'), matching: find.byType(Scrollable)).first;
