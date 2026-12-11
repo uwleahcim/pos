@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from ..money import money, number
 from . import defs as d
 from . import linked
+from .allergens import LEVELS
 from .defs import Definitions
 from .engine import MenuEngine
 from .resolved import Problem
@@ -349,8 +350,11 @@ def _references(defs: Definitions) -> list[Problem]:
         need(f"option {o.id}", "group", o.group, defs.groups)
         need(f"option {o.id}", "station", o.station, defs.stations)
         need(f"option {o.id}", "station", o.routes_to, defs.stations)
+        for asked in o.child_groups:
+            need(f"option {o.id}", "group", asked, defs.groups)
         if o.id != f"{o.group}:{o.code}":
             out.append(Problem("bad_id", f"option {o.id}: the id must be {o.group}:{o.code}"))
+    out.extend(_endless_questions(defs))
     for a in defs.attachments:
         need(f"attachment on {a.owner}", "group", a.group, defs.groups)
         need(
@@ -368,6 +372,11 @@ def _references(defs: Definitions) -> list[Problem]:
     for ov in defs.overrides:
         need(f"allergen override on {ov.owner}", "allergen", ov.allergen, defs.allergens)
         need("allergen override", ov.owner_kind, ov.owner, defs.items if ov.owner_kind == "item" else defs.variants)
+        if ov.level not in LEVELS:
+            # in memory the word was saved and no dish it is on could be priced; PostgreSQL's own type for
+            # the column refused it, with no words for the editor (the audit of 2026-12-10, fourth pass)
+            said = f"it must say {', '.join(LEVELS[:-1])} or {LEVELS[-1]}, not {ov.level!r}"
+            out.append(Problem("bad_level", f"allergen override on {ov.owner} for {ov.allergen}: {said}"))
     for r in defs.recipes:
         if r.id != f"{r.owner}@{r.version}":
             out.append(Problem("bad_id", f"recipe {r.id}: the id must be {r.owner}@{r.version}"))
@@ -380,6 +389,37 @@ def _references(defs: Definitions) -> list[Problem]:
                 out.append(Problem("duplicate", f"{kind} {k.key(v)} appears twice"))
             seen.add(key)
     return out
+
+
+def _endless_questions(defs: Definitions) -> list[Problem]:
+    """A choice can ask a further question (`Option.child_groups`). One that leads back to the question it
+    is a choice of has no end: the engine asks a question's default choices their own questions as it
+    resolves a dish, so a menu with such a choice could not be read, priced or listed until the choice was
+    put back (the audit of 2026-12-10, fourth pass, finding 3). Any way back is refused, by a default or
+    not, as the engine refuses a dish that offers itself. A choice that is switched off asks nothing."""
+    asks: dict[str, set[str]] = {}
+    for option in defs.options.values():
+        if option.active:
+            asks.setdefault(option.group, set()).update(option.child_groups)
+    found: list[Problem] = []
+    done: set[str] = set()
+    for first in sorted(asks):
+        if first in done:
+            continue
+        path = [first]  # the questions from the first to the one being looked at, and what each has left to ask
+        left = [iter(sorted(asks[first]))]
+        while path:
+            asked = next(left[-1], None)
+            if asked is None:
+                done.add(path.pop())
+                left.pop()
+            elif asked in path:
+                way = " -> ".join([*path[path.index(asked) :], asked])
+                found.append(Problem("cycle", f"a choice asks its own question again: {way}"))
+            elif asked not in done:
+                path.append(asked)
+                left.append(iter(sorted(asks.get(asked, ()))))
+    return found
 
 
 def problem_out(p: Problem) -> dict[str, Any]:

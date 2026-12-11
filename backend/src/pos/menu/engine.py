@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .allergens import profile_of
 from .defs import (
     MAX_FACTOR,
     ONE,
@@ -519,7 +520,9 @@ class MenuEngine:
         # --- explode, cost, allergens, kitchen lines, totals
         usage, own_cost = self._explode(ctx.working, qty, ctx.problems)
         children = tuple(ctx.children)
-        allergens = self._allergens({u.ingredient for u in usage}, ctx.stations, item, variant, children)
+        chosen = [w for w in ctx.working if w.source.startswith(("add:", "substitute:"))]  # what a choice put in
+        added = {u.ingredient for u in self._explode(chosen, 1, [])[0]}
+        allergens = profile_of(defs, {u.ingredient for u in usage}, added, ctx.stations, item, variant, children)
         kitchen = self._kitchen_lines(ctx, item, variant, qty, modifiers, children, origin, header, kitchen_name, notes)
         if origin == "slot" and fold_into:
             # the slot's label on the parent's line carries this dish and its choices (`_slot`)
@@ -1057,62 +1060,6 @@ class MenuEngine:
 
         walk(line)
         return [IngredientUsage(code, u.qty, u.purchased, u.unit, u.cost) for code, u in sorted(acc.items())]
-
-    # --- allergens -----------------------------------------------------------------------------
-
-    def _allergens(
-        self,
-        ingredients: set[str],
-        stations: set[str],
-        item: Item,
-        variant: Variant,
-        children: tuple[ResolvedLine, ...],
-    ) -> AllergenProfile:
-        defs = self.defs
-        tracked = set(defs.allergens)
-        contains: set[str] = set()
-        may: set[str] = set()
-        forced_free: set[str] = set()
-        sources: dict[str, list[str]] = {}
-        reviewed = True
-        for code in sorted(ingredients):
-            ing = defs.ingredients[code]
-            if ing.allergens_reviewed_at is None:
-                reviewed = False
-            for decl in ing.allergens:
-                (contains if decl.level == "contains" else may).add(decl.allergen)
-                sources.setdefault(decl.allergen, []).append(f"{code}:{decl.level}")
-        for code in sorted(stations):
-            station = defs.stations.get(code)
-            for allergen in sorted(station.cross_contact) if station else ():
-                may.add(allergen)
-                sources.setdefault(allergen, []).append(f"station:{code}")
-        for child in children:
-            contains |= child.allergens.contains
-            may |= child.allergens.may_contain
-            if child.allergens.unknown:
-                reviewed = False
-            for allergen, src in child.allergens.sources.items():
-                sources.setdefault(allergen, []).extend(f"{child.variant_id}/{s}" for s in src)
-        overrides = [o for o in defs.overrides if o.owner_kind == "item" and o.owner == item.code]
-        overrides += [o for o in defs.overrides if o.owner_kind == "variant" and o.owner == variant.id]
-        for ov in overrides:
-            contains.discard(ov.allergen)
-            may.discard(ov.allergen)
-            forced_free.discard(ov.allergen)
-            {"contains": contains, "may_contain": may, "free": forced_free}[ov.level].add(ov.allergen)
-            sources[ov.allergen] = [f"override:{ov.owner_kind}:{ov.reason}"]
-        may -= contains
-        rest = (tracked - contains - may) if tracked else set()
-        free = (rest if reviewed else set()) | (forced_free - contains - may)
-        unknown = rest - free
-        return AllergenProfile(
-            frozenset(contains),
-            frozenset(may),
-            frozenset(free),
-            frozenset(unknown),
-            {k: tuple(v) for k, v in sources.items()},
-        )
 
     # --- kitchen -------------------------------------------------------------------------------
 

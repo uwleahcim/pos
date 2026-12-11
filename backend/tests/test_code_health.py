@@ -40,7 +40,7 @@ SLACK = 100
 
 LONG = {
     "apps/pos_app/lib/screens/order_details.dart": 1718,
-    "backend/src/pos/menu/engine.py": 1666,
+    "backend/src/pos/menu/engine.py": 1613,
     "apps/pos_app/lib/screens/texts_screen.dart": 1619,
     "apps/pos_app/lib/screens/deliveries_screen.dart": 1562,
 }
