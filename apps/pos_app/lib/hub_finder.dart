@@ -65,6 +65,55 @@ abstract class HubSearch implements ValueListenable<HubsFound> {
   void stop();
 }
 
+/// Several ways of looking, as one finder: what any of them finds is offered, each hub once.
+class FindersTogether implements HubFinder {
+  const FindersTogether(this.finders);
+  final List<HubFinder> finders;
+
+  @override
+  HubSearch look() => _SearchesTogether([for (final finder in finders) finder.look()]);
+}
+
+/// The searches of [FindersTogether], as one. It is looking for as long as any of them is and none has found
+/// a hub; a way that could not look says so through the whole, which matters only while nothing is found
+/// (the line of hubs shows what was found before it shows why it could not look).
+class _SearchesTogether extends ValueNotifier<HubsFound> implements HubSearch {
+  _SearchesTogether(this._searches) : super(_whole(_searches)) {
+    for (final search in _searches) {
+      search.addListener(_heard);
+    }
+  }
+
+  final List<HubSearch> _searches;
+  bool _stopped = false;
+
+  static HubsFound _whole(List<HubSearch> searches) {
+    final hubs = inOrder([for (final search in searches) ...search.value.hubs]);
+    return HubsFound(
+      hubs: List.unmodifiable(hubs),
+      looking: hubs.isEmpty && searches.any((search) => search.value.looking),
+      trouble: [for (final search in searches) search.value.trouble].nonNulls.firstOrNull,
+    );
+  }
+
+  void _heard() {
+    if (_stopped) return;
+    final next = _whole(_searches);
+    if (listEquals(next.hubs, value.hubs) && next.looking == value.looking && next.trouble == value.trouble) return;
+    value = next;
+  }
+
+  @override
+  void stop() {
+    if (_stopped) return;
+    _stopped = true;
+    for (final search in _searches) {
+      search.removeListener(_heard);
+      search.stop();
+    }
+  }
+}
+
 /// What something that says it is a hub turns into, or null for what is not offered.
 ///
 /// The address is one the app sends plain http to (local_network.dart): of the addresses the hub's machine
@@ -84,9 +133,13 @@ FoundHub? hubFrom({
   final host = _hostOf(addresses, hostname);
   if (host == null) return null;
   final node = attributes['node'] ?? '';
-  final name = _machineName.hasMatch(node) ? node : _said(service);
+  final name = isMachineName(node) ? node : _said(service);
   return FoundHub(name: name.isEmpty ? host : name, address: 'http://$host:$port');
 }
+
+/// Whether [name] is one a machine can have on a network (`pos-hub1`): what a hub's own word for its name
+/// has to be before it is put on a button.
+bool isMachineName(String name) => _machineName.hasMatch(name);
 
 final _machineName = RegExp(r'^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$');
 

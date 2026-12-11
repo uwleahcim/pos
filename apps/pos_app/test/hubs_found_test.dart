@@ -74,9 +74,36 @@ void main() {
 
     search.value = const HubsFound();
     await tester.pump();
-    expect(find.text('No hub found on this network'), findsOneWidget);
+    expect(find.text('No hub found'), findsOneWidget);
     expect(find.text('Looking for hubs…'), findsNothing);
     expect(chip(tester, HubsFoundRow.none).onSelected, isNull);
+  });
+
+  testWidgets('with no hub found, whoever asks is told both ways it looked, and the name the network would know', (
+    tester,
+  ) async {
+    // (the owner, 2026-12-11: hubs on other networks. A hub there is found by its name, lib/hub_by_name.dart.)
+    final search = HandSearch();
+    await pumpRow(tester, search);
+    expect(chip(tester, HubsFoundRow.none).tooltip, contains('by name'));
+
+    search.value = const HubsFound();
+    await tester.pump();
+    final told = chip(tester, HubsFoundRow.none).tooltip!;
+    expect(told, contains('on this network'));
+    expect(told, contains('pos-hub1'));
+    expect(told, contains('typed below'));
+  });
+
+  testWidgets('a found hub says where it is, whichever network that is on', (tester) async {
+    await pumpRow(tester, HandSearch(const HubsFound(hubs: [hub1])));
+    expect(chip(tester, HubsFoundRow.keyOf(hub1)).tooltip, 'Found at http://172.19.1.179:8000. Tap to add it.');
+    expect(
+      tester
+          .widget<Tooltip>(find.ancestor(of: find.byIcon(Icons.wifi_find_outlined), matching: find.byType(Tooltip)))
+          .message,
+      'Hubs found from this device',
+    );
   });
 
   testWidgets('a device that may not look says so, and why to whoever asks', (tester) async {

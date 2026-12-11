@@ -380,7 +380,9 @@ found: the screens find this hub by themselves on its network (shown in a screen
 
 `found: the screens do NOT find this hub by themselves` means avahi is not installed or not running:
 `sudo apt-get install avahi-daemon`, `sudo systemctl enable --now avahi-daemon`, then `sudo hubctl update`.
-A screen on another network than the hub's does not find it either way; its address is typed there.
+A screen on another network than the hub's does not hear this. It finds the hub by its name instead, when
+that network has a way to the hub, the firewall above lets it in, and the router knows where `pos-hub1` is
+(`docs/finding-hubs.md`, "A hub on another network": one `ping` tells); otherwise the address is typed.
 
 **The screens' own keys.** The firewall says which networks reach the API; the screens' keys say which
 screens (`docs/screens.md`). A manager enrolls each iPad and Mac once, on the screen itself, and once the

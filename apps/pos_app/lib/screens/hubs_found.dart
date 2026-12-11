@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../hub_finder.dart';
 
-/// The hubs found on the network, in one line over the box the backend addresses are typed in
-/// (docs/finding-hubs.md). Each hub is a button with the name it goes by: a tap puts its address into the box,
-/// where a first hub, its standby and the cloud stand in the order a terminal tries them; a hub whose address
-/// is in the box is lit, and a tap takes it out again. Typing an address by hand works as before, and what
-/// was typed is what the buttons follow.
+/// The hubs found from this device (the ones that say they are on its network, and the ones the network
+/// knows by name: lib/hub_finder.dart, lib/hub_by_name.dart), in one line over the box the backend addresses
+/// are typed in (docs/finding-hubs.md). Each hub is a button with the name it goes by: a tap puts its address
+/// into the box, where a first hub, its standby and the cloud stand in the order a terminal tries them; a hub
+/// whose address is in the box is lit, and a tap takes it out again. Typing an address by hand works as
+/// before, and what was typed is what the buttons follow.
 ///
 /// The buttons are the app's own for a pick of several things (`theme.dart`'s chips: lit, no tick).
 ///
@@ -93,7 +94,7 @@ class _HubsFoundRowState extends State<HubsFoundRow> {
     return Row(
       children: [
         Tooltip(
-          message: 'Hubs found on this network',
+          message: 'Hubs found from this device',
           child: Icon(Icons.wifi_find_outlined, size: 20, color: scheme.onSurfaceVariant),
         ),
         const SizedBox(width: 10),
@@ -111,14 +112,15 @@ class _HubsFoundRowState extends State<HubsFoundRow> {
                       tooltip:
                           found.trouble ??
                           (found.looking
-                              ? 'Looking for a hub on the network this device is on'
-                              : 'No hub has said it is on this network. Its address can be typed below.'),
+                              ? 'Looking for a hub on this network, and for one the network knows by name'
+                              : 'No hub has said it is on this network, and the network knows none by name '
+                                    '(pos-hub1). Its address can be typed below.'),
                       label: Text(
                         found.trouble != null
                             ? 'Cannot look for hubs here'
                             : found.looking
                             ? 'Looking for hubs…'
-                            : 'No hub found on this network',
+                            : 'No hub found',
                       ),
                       onSelected: null,
                     ),
@@ -128,7 +130,7 @@ class _HubsFoundRowState extends State<HubsFoundRow> {
                       key: HubsFoundRow.keyOf(hub),
                       tooltip: holds(widget.addresses.text, hub)
                           ? '${hub.address} is among the addresses. Tap to take it out.'
-                          : 'Found on this network at ${hub.address}. Tap to add it.',
+                          : 'Found at ${hub.address}. Tap to add it.',
                       label: Text(said(hub)),
                       selected: holds(widget.addresses.text, hub),
                       onSelected: (on) => _tapped(hub, on),
