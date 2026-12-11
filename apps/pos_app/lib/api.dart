@@ -49,6 +49,7 @@ import 'phone.dart';
 import 'phone_list.dart';
 import 'points.dart';
 import 'powers.dart';
+import 'price_changes.dart';
 import 'pricing.dart';
 import 'printers.dart';
 import 'restaurant.dart';

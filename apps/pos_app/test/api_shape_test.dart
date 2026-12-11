@@ -139,6 +139,7 @@ void main() {
         'printLayoutSample',
         'printPackSheet',
         'printPrep',
+        'printPriceChanges',
         'reprint',
         'sendText',
         'shipdaySend',

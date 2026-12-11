@@ -387,6 +387,7 @@ void main() {
       'POST /orders/o1/pack-sheet': (api) => api.printPackSheet('o1'),
       'POST /orders/o1/bag-labels': (api) => api.printBagLabels('o1', 2),
       'POST /reports/day/print': (api) => api.printDay('t'),
+      'POST /admin/menu/price-changes/print': (api) => api.printPriceChanges('t', 17),
       'POST /print/test': (api) => api.testPrint('front'),
       'POST /print/log/reprint': (api) => api.reprint('t', 'job1'),
       'POST /print/layouts/sample': (api) => api.printLayoutSample(

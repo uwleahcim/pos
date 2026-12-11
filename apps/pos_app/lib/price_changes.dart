@@ -1,0 +1,173 @@
+import 'day_report.dart' show dollars;
+
+/// The prices that saves of the menu changed, as the hub lists them (`GET /admin/menu/price-changes`,
+/// docs/price-changes.md): each save that changed what a size sells for or what an option adds, newest
+/// first, with every such price before and after. It is for whoever has to say the same on the website's
+/// menu and on a printed one: the POS changes neither, and nothing of this is sent anywhere.
+///
+/// The hub reads its own log of the menu and decides everything here: which saves there are, their order,
+/// the order of the prices in one (the menu's), and how each thing is named. This is its answer read into
+/// names. An amount stays the hub's own words ("9.95"), and [dollars] writes one for a person.
+
+String _s(Object? value) => value is String ? value : '';
+String? _named(Object? value) => value is String && value.isNotEmpty ? value : null;
+int _i(Object? value) => value is int ? value : 0;
+List<Map<String, dynamic>> _rows(Object? value) => [
+  if (value is List)
+    for (final row in value)
+      if (row is Map) row.cast<String, dynamic>(),
+];
+
+/// "$9.95 to $10.95": a price before a save and after it, as the paper says it ("9.95 to 10.95").
+String wasToNow(String was, String now) => '${dollars(was)} to ${dollars(now)}';
+
+/// What a size of a dish sold for before a save, and what it sells for since.
+class PriceOfSize {
+  const PriceOfSize({this.category, this.dish, this.size, required this.was, required this.now});
+
+  factory PriceOfSize.fromJson(Map<String, dynamic> json) => PriceOfSize(
+    category: _named(json['category']),
+    dish: _named(json['dish']),
+    size: _named(json['size']),
+    was: _s(json['was']),
+    now: _s(json['now']),
+  );
+
+  /// The dish's category as the menu names it now; none for a dish that is gone from the menu since.
+  final String? category;
+
+  /// The dish as the menu names it now; none for one that is gone from the menu since.
+  final String? dish;
+
+  /// The size, where the dish has more than one: the price of a dish with one size is the dish's. Of a dish
+  /// that is gone it is the name the log has of the size.
+  final String? size;
+
+  final String was;
+  final String now;
+
+  /// What the price is the price of: "Chicken Wings, 6 pieces", "Egg Roll" for a dish with one size, and
+  /// of a dish that is gone from the menu what the log has of its size ("Large"), as the paper says it.
+  String get what => switch ((dish, size)) {
+    (final dish?, final size?) => '$dish, $size',
+    (final dish?, null) => dish,
+    (null, final size?) => size,
+    (null, null) => 'A dish',
+  };
+
+  String get prices => wasToNow(was, now);
+}
+
+/// What an option added before a save, and what it adds since.
+class PriceOfOption {
+  const PriceOfOption({this.group, required this.option, required this.was, required this.now});
+
+  factory PriceOfOption.fromJson(Map<String, dynamic> json) => PriceOfOption(
+    group: _named(json['group']),
+    option: _s(json['option']),
+    was: _s(json['was']),
+    now: _s(json['now']),
+  );
+
+  /// The option's group as the menu names it now; none for one that is gone from the menu since.
+  final String? group;
+  final String option;
+  final String was;
+  final String now;
+
+  String get prices => wasToNow(was, now);
+}
+
+/// One save of the menu that changed a price: when and by whom, and every price it changed.
+class PriceSave {
+  const PriceSave({
+    required this.save,
+    this.at,
+    this.by = '',
+    this.up = 0,
+    this.down = 0,
+    this.sizes = const [],
+    this.options = const [],
+  });
+
+  factory PriceSave.fromJson(Map<String, dynamic> json) => PriceSave(
+    save: _i(json['save']),
+    at: DateTime.tryParse(_s(json['at']))?.toLocal(),
+    by: _s(json['by']),
+    up: _i(json['up']),
+    down: _i(json['down']),
+    sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
+    options: [for (final row in _rows(json['options'])) PriceOfOption.fromJson(row)],
+  );
+
+  /// The hub's number for the save: what it is asked for by when one is to be printed.
+  final int save;
+
+  /// When it was saved, by this device's clock; none where the hub's word for it reads as no time.
+  final DateTime? at;
+
+  /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu").
+  final String by;
+
+  /// How many prices the save took up, and how many down.
+  final int up;
+  final int down;
+
+  /// The sizes whose price it changed, in the order of the menu; those of dishes gone since come last.
+  final List<PriceOfSize> sizes;
+
+  /// The options whose price it changed, by group in the order of the menu; those gone since come last.
+  final List<PriceOfOption> options;
+
+  /// How many prices it changed.
+  int get count => sizes.length + options.length;
+
+  /// The sizes by category, in the hub's order: a category, then its sizes. The dishes that are gone from
+  /// the menu since stand under no category (null).
+  List<(String?, List<PriceOfSize>)> get byCategory => _gathered(sizes, (size) => size.category);
+
+  /// The options by group, in the hub's order; those of a group that is gone since under none (null).
+  List<(String?, List<PriceOfOption>)> get byGroup => _gathered(options, (option) => option.group);
+}
+
+/// [lines] as the hub listed them, cut where the name [of] a line changes: the hub sorts, and what follows
+/// one name is that name's until another comes.
+List<(String?, List<T>)> _gathered<T>(List<T> lines, String? Function(T line) of) {
+  final gathered = <(String?, List<T>)>[];
+  for (final line in lines) {
+    if (gathered.isEmpty || gathered.last.$1 != of(line)) gathered.add((of(line), <T>[]));
+    gathered.last.$2.add(line);
+  }
+  return gathered;
+}
+
+/// The hub's list of the saves that changed a price, newest first.
+class PriceChanges {
+  const PriceChanges([this.saves = const []]);
+
+  factory PriceChanges.fromJson(Map<String, dynamic> json) =>
+      PriceChanges([for (final row in _rows(json['saves'])) PriceSave.fromJson(row)]);
+
+  final List<PriceSave> saves;
+}
+
+/// How many prices a save took up and how many down, as its paper says it: "12 prices went up, 1 went
+/// down", "1 price went up", "3 prices went down".
+String wentWords(int up, int down) {
+  String many(int count) => '$count ${count == 1 ? 'price' : 'prices'}';
+  if (up > 0 && down > 0) return '${many(up)} went up, $down went down';
+  return up > 0 ? '${many(up)} went up' : '${many(down)} went down';
+}
+
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// The day of a save beside [now]: "Today", "Yesterday", "Tue Dec 8", and "Dec 8, 2025" for one of another
+/// year.
+String saveDayWords(DateTime at, DateTime now) {
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days == 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  final date = '${_months[at.month - 1]} ${at.day}';
+  return at.year == now.year ? '${_weekdays[at.weekday - 1]} $date' : '$date, ${at.year}';
+}

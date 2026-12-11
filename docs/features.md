@@ -196,6 +196,12 @@ this page is where a feature is described in a breath. Paths are from the top of
   the whole menu or one category, rounded to the cent, to 25 cents, to the dollar or to the cents a price
   has now: the boxes show the raised prices to look over and type over, a price typed by hand stays, and
   nothing is kept before Save): `docs/prices-page.md`
+- The prices that changed (after new prices are saved, one page lists each price that changed, what it
+  was and what it is, a save at a time with the newest first: what a size sells for and what an option
+  adds, in the order of the menu, with who saved and how many prices went up and down; a save prints
+  where the bills print, to read from while the website's menu and the printed one are changed by hand;
+  nothing is sent anywhere, and a save made at another terminal is a mark on Read again, never a line
+  that comes in by itself): `docs/price-changes.md`
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that
