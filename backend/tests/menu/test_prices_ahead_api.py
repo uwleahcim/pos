@@ -650,6 +650,12 @@ def test_on_a_database_each_set_is_a_save_of_its_own_the_earlier_day_first(store
     h.kept("2027-01-02", ROLL)
     h.kept(NEW_YEAR, QUART)
     h.kept(NEW_YEAR, BROWN)
+    # they wait by their day, and of one day in the order they were kept: not in the order kept alone
+    assert [(one["day"], len(one["options"])) for one in h.waiting()] == [
+        (NEW_YEAR, 0),
+        (NEW_YEAR, 1),
+        ("2027-01-02", 0),
+    ]
     before = h.menu.revision
     h.at = datetime(2027, 1, 4, 12, 0, tzinfo=EASTERN)  # the hub was off for three days
     assert h.prices() == (D("27.45"), D("1.50")) and h.waiting() == []

@@ -19,6 +19,7 @@ import 'hub.dart';
 import 'option_cost_test.dart' show optionsCatalog;
 import 'price_changes_test.dart' show option, saved, size;
 import 'prices_page_test.dart' as page;
+import 'raise_prices_test.dart' show openRaise, raise;
 
 /// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page of
 /// every price are kept for a day, the hub puts them on the menu by itself on that day, and until then a
@@ -135,6 +136,7 @@ Future<Terminal> pumpAhead(
 /// Picks the day of December 2026 with the number [day] on the calendar that "Pick the day" opens.
 Future<void> pickDay(WidgetTester tester, int day) async {
   await tester.ensureVisible(key('prices-ahead-day'));
+  await tester.pump(); // (where the list had to move for it, the button is where it is drawn now)
   await tester.tap(key('prices-ahead-day'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('$day'));
@@ -145,6 +147,7 @@ Future<void> pickDay(WidgetTester tester, int day) async {
 
 Future<void> pressKeep(WidgetTester tester) async {
   await tester.ensureVisible(key('prices-ahead-keep'));
+  await tester.pump();
   await tester.tap(key('prices-ahead-keep'));
   await tester.pumpAndSettle();
 }
@@ -449,10 +452,32 @@ void main() {
       await tester.pump();
       expect(key('prices-ahead-list'), findsNothing);
       expect(key('prices-ahead-none'), findsNothing, reason: 'not "nothing waits" before the hub said so');
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNull, reason: 'it is being read');
       t.hub.pricesAheadHeld = null;
       held.complete();
       await tester.pumpAndSettle();
       expect(key('prices-ahead-set:3'), findsOneWidget);
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNotNull);
+    });
+
+    testWidgets('read again, the list stays up while the hub is asked, and the button waits', (tester) async {
+      final t = await pumpAhead(tester, waiting: [newYear()]);
+      final before = tester.getRect(key('prices-ahead-set:3'));
+      final held = Completer<void>();
+      t.hub
+        ..pricesAheadHeld = held
+        ..pricesAhead = [nextWeek(), newYear()];
+      await tester.tap(key('prices-ahead-refresh'));
+      await tester.pump();
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNull);
+      expect(tester.getRect(key('prices-ahead-set:3')), before, reason: 'the list is up as it was');
+      expect(key('prices-ahead-set:5'), findsNothing);
+      t.hub.pricesAheadHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(key('prices-ahead-set:5'), findsOneWidget);
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNotNull);
+      expect(t.hub.pricesAheadAsks, 2);
     });
   });
 
@@ -534,6 +559,21 @@ void main() {
       await tester.tap(key('prices-ahead-keep'), warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(t.hub.pricesKept, hasLength(1));
+    });
+
+    testWidgets('once they are kept the box is as tall as it was, whatever lines its words then take', (tester) async {
+      // (on a narrow screen "New price for 2 sizes and 1 option" takes a line more than "No box holds a new
+      // price": the box has the room of both from the start)
+      for (final (size, scale) in const [(Size(320, 700), 1.0), (Size(360, 740), 1.3), (Size(390, 844), 1.6)]) {
+        await pumpAhead(tester, waiting: [newYear()], fresh: typed, size: size, scale: scale);
+        await pickDay(tester, 15);
+        final box = tester.getSize(key('prices-ahead-box'));
+        await pressKeep(tester);
+        expect(said(tester, 'prices-ahead-fresh'), 'No box holds a new price');
+        expect(tester.getSize(key('prices-ahead-box')), box, reason: '$size at $scale');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('a day of another month and year is sent as that day', (tester) async {
@@ -951,6 +991,32 @@ void main() {
       await finish(tester, live, t);
     });
 
+    testWidgets('a price saved by hand elsewhere, of something that waits, is news too', (tester) async {
+      final (live, t) = await liveList(tester, [nextWeek()]);
+      expect(rows(tester), contains(('Tsingtao', r'$6.50 to $7.00')));
+      // the Tsingtao was saved at $6.75 at another terminal: the same set waits, and its line says another price
+      t.hub.pricesAhead = [
+        waits(
+          5,
+          '2026-12-18',
+          by: 'Holly',
+          at: '2026-12-10T21:40:00',
+          sizes: [size('Drinks', 'Tsingtao', null, '6.75', '7.00')],
+        ),
+      ];
+      live.changed(topics: ['menu']);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(marked(tester), isTrue);
+      expect(rows(tester), contains(('Tsingtao', r'$6.50 to $7.00')), reason: 'the list is as it was');
+      await tester.tap(key('prices-ahead-refresh'));
+      await tester.pumpAndSettle();
+      expect(marked(tester), isFalse);
+      expect(rows(tester), contains(('Tsingtao', r'$6.75 to $7.00')));
+      await finish(tester, live, t);
+    });
+
     testWidgets('a change of the menu that changed nothing that waits marks nothing', (tester) async {
       final (live, t) = await liveList(tester, [nextWeek()]);
       live.changed(topics: ['menu']);
@@ -1103,6 +1169,43 @@ void main() {
       expect(page.boxOf(tester, 'GTC:quart'), '27.45');
       expect(find.text('Save 1'), findsOneWidget);
       expect(tester.widget<Badge>(key('prices-ahead-mark')).isLabelVisible, isFalse);
+    });
+
+    testWidgets('a menu read again asks how many wait again: a set that started is off the mark', (tester) async {
+      final t = await pumpEditor(tester, waiting: [nextWeek()]);
+      expect(tester.widget<Badge>(key('prices-ahead-mark')).isLabelVisible, isTrue);
+      expect(t.hub.pricesAheadAsks, 1);
+      // its day came: the hub put its prices on the menu, and nothing waits
+      t.hub.pricesAhead = [];
+      await tester.tap(find.byTooltip('Reload'));
+      await tester.pumpAndSettle();
+      expect(t.hub.pricesAheadAsks, 2);
+      expect(tester.widget<Badge>(key('prices-ahead-mark')).isLabelVisible, isFalse);
+    });
+
+    testWidgets('a raise kept for a day stands in the boxes no longer: there is none to take back', (tester) async {
+      final t = await pumpEditor(tester);
+      await raise(tester, '10');
+      expect(said(tester, 'prices-count'), isNot(startsWith('New price for 0 of ')));
+      await openRaise(tester);
+      expect(key('raise-back'), findsOneWidget);
+      await tester.tap(key('raise-cancel'));
+      await tester.pumpAndSettle();
+
+      await page.bring(tester, 'prices-ahead');
+      await tester.tap(key('prices-ahead'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('prices-ahead-day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await pressKeep(tester);
+      expect(t.hub.pricesKept, hasLength(1));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(said(tester, 'prices-count'), startsWith('New price for 0 of '));
+      await openRaise(tester);
+      expect(key('raise-back'), findsNothing);
     });
 
     testWidgets('a set taken back on the screen takes the mark off the button', (tester) async {

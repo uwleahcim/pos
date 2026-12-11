@@ -241,7 +241,8 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   }
 
   /// Opens "Start on a day" with the new prices that stand in the boxes. Once they are kept there, the
-  /// boxes hold the menu's prices again ([pricesPutBack]) and no raise stands in them.
+  /// boxes hold the menu's prices again ([pricesPutBack]). A raise that stood in them stands no longer:
+  /// [_raise] finds each of its prices gone from its box, as it finds one that was typed over.
   Future<void> _startOnADay(AheadDoor door) async {
     final catalog = widget.catalog;
     final fresh = pricesToKeep(catalog);
@@ -258,8 +259,6 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             // (a menu read again meanwhile is another menu: its boxes hold what it has)
             if (!mounted || !identical(catalog, widget.catalog)) return;
             pricesPutBack(catalog, fresh);
-            _raised.clear();
-            _raisedOptions.clear();
             widget.onChanged();
           },
           onWaiting: (count) {

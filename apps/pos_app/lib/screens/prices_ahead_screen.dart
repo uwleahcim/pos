@@ -213,8 +213,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   /// What the hub says wait is on the screen from now on, and the page's button is told how many.
   void _show(PricesAhead list, {Set<int> open = const {}}) {
     setState(() {
+      // (a set that is gone leaves its number here: the hub gives a number once, so it opens nothing again)
       _open.addAll(open);
-      _open.retainAll({for (final set in list.waiting) set.id});
       _list = list;
       _old = false;
       _news = false;
