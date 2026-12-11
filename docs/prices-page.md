@@ -191,7 +191,8 @@ Since 11 December 2026. The box has a switch, **What options add, too**. **It is
 opens**, and while it is off no option changes.
 
 - **Turned on**, every option that adds more than nothing goes up by **the same percent, rounded the same
-  way**, reckoned from what the menu has it add, as a price is.
+  way**, reckoned from what the menu has it add, as a price is. An option that is off sale goes up with
+  the rest, as a dish off sale does.
 - **The box says what it comes to in a sentence of its own**, under what it says of the prices: "What
   options add: 4 of 4 go up, like Add-ons, Add shrimp: $3.00 becomes $3.30." It names the option's group
   and the option. Where rounding leaves some as they are it says how many, and where it leaves all of
