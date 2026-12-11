@@ -8,11 +8,15 @@ Since 8 December 2026 (the Toast comparison). It is the page of every cost over 
 (`cost-per-dish.md`, "All the costs on one page"), for the price. **The app only: the hub needs no update
 for it.** It is the save the menu editor always made.
 
+Since 11 December 2026 the page also lists **what the options add** (the extra shrimp, the brown rice),
+after the dishes, and the raise by a percent takes them along where you ask it to: "What the options add"
+and "What the options add, raised too" below.
+
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page**, the second line of the list of dishes,
 under "All the costs on one page". The line says how many prices wait to be saved: "New price for 3 of 564
-sizes".
+sizes", and "and 2 options" after it once what an option adds was changed.
 
 ## The page
 
@@ -38,12 +42,13 @@ sizes".
   a price, so it is not kept", and **the size keeps the price the menu has**, not something typed on the
   way there. Put it right and it counts again.
 - **A price typed back to what the menu has** is no change, and is not counted or sent.
-- **Search** finds a dish by its name or its code and shows it with its category open.
+- **Search** finds a dish by its name or its code and shows it with its category open, and an option the
+  same way, under its group.
 - **Nothing is kept until you press Save**, the same Save as the rest of the menu editor. It says how many
   things you changed ("Save 14") and sends them in one go, with anything else you changed in the editor.
   After it, the page is still open where you were, and each line says the new price as the menu's.
-- **Only the sizes whose price you changed are sent**, each with its new price. No cost changes, no name,
-  no other dish.
+- **Only the sizes whose price you changed are sent**, each with its new price, and the options whose
+  amount you changed. No cost changes, no name, no other dish.
 - **Dishes**, top left, or Back goes back to the list of dishes. A price typed on this page is the price on
   the dish's own page, and the other way round: it is one menu.
 - **A new price counts for what is rung from then on.** What is rung already keeps its price. Every screen
@@ -69,6 +74,45 @@ find the prices to raise:
 
 With nothing aimed for, the page has no flag, no filter and no amber: it is the list of prices with what
 each leaves.
+
+## What the options add
+
+Since 11 December 2026. A raise that leaves the extra shrimp at the old price is half a raise, so the page
+lists the options too, **after the last of the dishes**, under "What the options add".
+
+- **Each option group** has a heading, shut at first like a category, that says how many of its options
+  have a new amount: "new price for 1 of 4". Tap it and it opens in place.
+- **Each option has a line**: its name, **what the menu has it add** ("adds $3.00", or "no charge"), and a
+  box that holds the amount. You type the new one over it, as for a size. An option off sale is struck
+  through. A choice that is a dish of the menu is called what the dish is called.
+- **The box works as a size's box does.** It is never empty, takes digits and a point, Enter goes on to the
+  next box, and what is no price is said in red and not kept: the option then adds what the menu has.
+  An amount typed back to what the menu has is no change. **$0.00 is an amount**: the option then adds
+  nothing.
+- **What the menu has stays on the line** while another amount stands in the box.
+- **Where you typed what a portion of the option costs you** (the page of every cost), the line beside
+  the box says what the amount in it leaves: "Leaves $2.30 of the $3.50 it adds", "Costs $0.20 more than
+  the $1.00 it adds", or, at $0.00, "Costs you $1.20 and adds nothing". An option with no cost typed says
+  nothing there.
+- **The line at the top counts them**: "New price for 3 of 564 sizes and 2 options". It says how many
+  options changed and never of how many, as the page of every cost does. The editor's tile says the same.
+- **Search finds an option** by its name, and a group by its own name, which shows all of the group.
+- **The filter for sizes over your food cost lists sizes only.** An option is held to no food cost.
+- **One Save sends the options with the sizes**, each option as the menu editor always sent one. The
+  amount typed here is the one on the option group's own page ("Adds"), and the other way round.
+- **Not listed:**
+  - **An option that takes money off** ("No rice, $1.00 off"). No box of the app holds an amount under
+    nothing, so it stays as the menu has it.
+  - **An option the menu does not charge an amount for**: one set to be free, or to ring at the price of
+    another dish. The app writes neither; they come only from a menu loaded from a file.
+  - **A group with no option to list.**
+- **An option you added and have not saved** says "new option" where the menu's amount would stand, and
+  is not counted as a new price.
+- **Where a dish charges an amount of its own for an option** (the app has no screen for that; it can come
+  with a menu loaded from a file), that amount stays as it is. The box holds what the group adds.
+- **What a word costs** (Extra, Light) is not on this page.
+- On a hub from before it kept what an option costs, the options are listed and typed all the same, and
+  say nothing of what they leave.
 
 ## Good to know
 
@@ -130,15 +174,50 @@ the page fill with the raised prices, you look them over and type over any you l
     sale at a price in step with the rest.
   - **Not** a dish whose price is typed when it is rung, and **not** a size you added and have not saved:
     it has no price in the menu to raise.
-  - **Not what an option adds**, and **not a price a menu has of its own for a size** (a lunch price): the
-    line still says that one stays.
+  - **What an option adds only where you turn the switch on** ("What the options add, raised too",
+    below). **Not a price a menu has of its own for a size** (a lunch price): the line still says that one
+    stays.
   - **Not the menu on your website, and not a printed menu.**
 - **Nothing in the box moves while you type**: the sentences have their room from the start, for the
   longest they can come to for your menu.
 - **On a screen too small for all of the box** (a small phone, or large type) the box scrolls, and a bar at
   its side says there is more: what the raise comes to is at its foot.
-- **The box opens the same each time**: empty, on "Every category" and "To the cent". Nothing of the last
-  time is remembered.
+- **The box opens the same each time**: empty, on "Every category" and "To the cent", with the switch for
+  the options off. Nothing of the last time is remembered.
+
+### What the options add, raised too
+
+Since 11 December 2026. The box has a switch, **What options add, too**. **It is off each time the box
+opens**, and while it is off no option changes.
+
+- **Turned on**, every option that adds more than nothing goes up by **the same percent, rounded the same
+  way**, reckoned from what the menu has it add, as a price is.
+- **The box says what it comes to in a sentence of its own**, under what it says of the prices: "What
+  options add: 4 of 4 go up, like Add-ons, Add shrimp: $3.00 becomes $3.30." It names the option's group
+  and the option. Where rounding leaves some as they are it says how many, and where it leaves all of
+  them, "What options add does not go up: rounded, each adds what it adds now."
+- **Rounding works on a small amount as on a large one**, so look at the sentence: "To 25¢" takes $0.55
+  back to $0.50, and "To the dollar" takes $0.53 up to $1.00. Every new amount is in its box on the page
+  before anything is kept.
+- **Show the new prices** writes the new amounts into the options' boxes too. The line at the top counts
+  them, each line still says what the menu has, and you can type over any of them. **Nothing is kept
+  until you press Save.**
+- **An amount you typed yourself stays as typed**, and the box says how many: "1 you typed yourself stays
+  as typed."
+- **An option that adds nothing is not raised and not counted**: there is nothing to take a percent of.
+  Neither is one the page does not list, nor one you added and have not saved.
+- **Only with "Every category".** An option is shared by the dishes of several categories, so with one
+  category picked the switch cannot be turned, shows off, and says why. Back on "Every category" it is as
+  you had turned it.
+- **With the switch off, what options add stays as it is**, also where a raise before this one stands in
+  them. The box says so before you agree: "What options add stays as it is, 3 of them as the raise before
+  left them."
+- **Take the raise back** takes the options back with the prices: every amount still as the raise left it
+  is the menu's again, and what you typed stays.
+- On a menu where no option adds to a price, the switch cannot be turned and says "No option of the menu
+  adds to a price."
+- **Nothing in the box moves** while you type or turn the switch: the switch's line and the sentence for
+  the options have their room from the start.
 
 ## A box that holds no amount
 
@@ -164,13 +243,14 @@ dish stood at $2.00 with an empty box, and Save sent that.
 
 ## Not built
 
-- **What an option adds**, on this page: it is typed on the option group's own page, where a dish can
-  charge its own for it.
+- **An amount a dish charges of its own for an option**, and **what a word costs** (Extra, Light), typed
+  here. An option that takes money off has no box here either.
 - **A price a menu has of its own for a size**, typed here: the line says it and leaves it.
 - **A price filled in for you to meet your food cost**, for one size or for all that are over.
 - **Prices lowered by a percent**, or raised by an amount ("50 cents on everything"), or raised for one
   dish, for several categories picked together, or for the sizes over your food cost alone.
-- **What options add raised by a percent**, or a menu's own prices.
+- **What options add raised for one category alone**, or without the prices. **A menu's own prices**
+  raised.
 - **A raise remembered** from one opening of the box to the next. What each save changed, price by
   price, is a list of its own: **Prices that changed**, the button beside the raise
   (`price-changes.md`).
@@ -187,9 +267,15 @@ dish stood at $2.00 with an empty box, and Save sent that.
   that this page does too: the categories that open in place, Search, the filter, the line at the top, the
   headings with their flags, and the room everything keeps. A page is the state that says the rest:
   `keys`, `groupsOf`, `line`, `longestLine`, `filter`, `filtered`, `none`, `noneIcon`, `note`,
-  `headCount`, `longestHeadCount` and `sizeRow`. `CostsPage` is those for a cost, and behaves as it did.
+  `headCount`, `longestHeadCount` and `sizeRow`, and for the options `optionsTitle`, `optionsNote`,
+  `groupCount` and `optionRow`. `CostsPage` is those for a cost, and behaves as it did.
 - **`PricesPage`** (`lib/screens/menu_prices.dart`, new) is those for a price, with `pricedSizes`,
   `newPrice`, `pricesLine`, `longestPricesLine` and `overFilterWords`.
+- **What the options add** is in the same file: `addsAPrice` (whether an option has an amount to type
+  here: its `price_mode` is delta or absolute, or it says none, and its price is not under nothing),
+  `priceGroups` (the groups the page lists, as `CostGroup`s of those options), `newOptionPrice`,
+  `optionPriceLeavesWords` with `longestOptionPriceWords`, and the page's `optionRow`: a `CostRow` whose
+  `field` is `price`. `pricesLine` and `longestPricesLine` take the groups as a last, optional argument.
 - **`CostRow`** has two new optional parameters. `saved` is the row as the menu had it: while the box holds
   what is not kept, the row has that again (without it, what it had when its line was built). `locked` is
   a box that takes nothing.
@@ -207,6 +293,12 @@ dish stood at $2.00 with an empty box, and Save sent that.
   `RaiseBack` and changes nothing. The page (`_raise` in `menu_prices.dart`) writes the plan into the
   catalog and remembers in `_raised` which prices a raise put there, so the next raise replaces those and
   leaves what was typed; a catalog read again forgets them. `nearest` (`lib/money.dart`) is the rounding.
+- **The options in a raise** are the same file's `raiseOptionsPlan` (a `RaisePlan` by option id, whose
+  `like` names the group and the option), `raisableOptions`, `raiseOptionsSays`, `raiseOptionsStay` and
+  `longestRaiseOptionsSays`. The dialog is given `groups` and `raisedOptions`, and `RaiseBy.options` is
+  true only with no category. The page keeps `_raisedOptions` beside `_raised`. The sentence for the
+  options keeps the room of the longest it can say and a line to spare, since a shorter sentence can break
+  into a line more than a longer one.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
   the note at the top of its list; the page of every cost has nothing there. The page of every price has
   the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed.
@@ -223,10 +315,23 @@ dish stood at $2.00 with an empty box, and Save sent that.
 typed, counted and saved alone; what is no price, a key at a time too; a price typed back; a dish whose
 price is typed when it is rung; Enter and what is selected; Search; one menu with the page of every cost
 and the dish's own page; Reload; a save the hub refuses; leaving with prices typed; a menu's own price; a
-new size; a long menu; that no option is listed or searched for; the food cost aimed for, its flags and its
-filter; that nothing moves while a price is typed, on seven screens; and the page on four phones and a
-tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that a cost box that
-holds no amount leaves the cost the menu has, also in a line that was built anew.
+new size; a long menu; that the options come after the dishes and are searched for; the food cost aimed
+for, its flags and its filter; that nothing moves while a price is typed, on seven screens; and the page on
+four phones and a tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that
+a cost box that holds no amount leaves the cost the menu has, also in a line that was built anew.
+`apps/pos_app/test/option_prices_test.dart`: which options are listed and which are not; the line at the
+top and its longest; what the line beside an option's box says and the room it keeps; the groups shut and
+opened; an amount typed, counted and sent with the sizes by one Save; what is no price, a key at a time
+too; an amount typed back; Search; the filter; an option that is new; one menu with the group's own page
+and the editor's tile; a hub that keeps no cost for an option; that nothing moves while an amount is typed
+and as the line at the top grows, on seven screens; and the options on four phones and a desk.
+`apps/pos_app/test/raise_options_test.dart`: what a raise does to what the options add, each way of
+rounding; an amount typed and one a raise put there; what is not counted; what the box says and the
+longest it can say; the switch, off as the box opens; the options shown, typed over and saved, and the
+next raise reckoned from what was saved; a raise after a raise; one category; the switch off over a raise
+that stands; the raise taken back, also one that stands in the options alone; Reload; a menu with no
+option that adds anything; Enter; and that nothing in the box moves while it is typed in and the switch is
+turned, on seven screens.
 `apps/pos_app/test/raise_prices_test.dart`: what a raise comes to for one price, each way of rounding; the
 percent that is one; what a raise does to a menu, one category or all; what the box says; the button; that
 nothing is sent before Save and only raised sizes after; a price typed before and after a raise; a box on

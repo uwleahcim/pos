@@ -48,7 +48,7 @@ mixin _MenuEditorList on _MenuEditorCore {
             key: const ValueKey('prices-tile'),
             icon: Icons.sell_outlined,
             title: 'All the prices on one page',
-            subtitle: pricesLine(catalog, costCategories(catalog)),
+            subtitle: pricesLine(catalog, costCategories(catalog), null, priceGroups(catalog)),
             subtitleKey: const ValueKey('prices-tile-count'),
             lines: 2,
             end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),

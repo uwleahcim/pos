@@ -195,7 +195,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   for the sizes that are over; and every price raised by a percent when a manager asks for it there, for
   the whole menu or one category, rounded to the cent, to 25 cents, to the dollar or to the cents a price
   has now: the boxes show the raised prices to look over and type over, a price typed by hand stays, and
-  nothing is kept before Save): `docs/prices-page.md`
+  nothing is kept before Save; after the dishes the page lists what each option adds, with a box for it,
+  and the raise takes the options along by the same percent and rounding where a manager turns its switch
+  on): `docs/prices-page.md`
 - The prices that changed (after new prices are saved, one page lists each price that changed, what it
   was and what it is, a save at a time with the newest first: what a size sells for and what an option
   adds, in the order of the menu, with who saved and how many prices went up and down; a save prints
