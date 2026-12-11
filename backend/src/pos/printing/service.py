@@ -63,7 +63,7 @@ from .escpos import find_font
 from .held import Held, HeldTickets, Part
 from .jobs import LINES_END, JobStore, Lines, PrintJob, send_raw
 from .labels import BagLabels
-from .layouts import match_profile, render_paper_with_profile
+from .layouts import match_profile, render_paper_with_profile, standard_elements
 from .log import DAY_MS, KEEP_DAYS, Event, Print, PrintLog
 from .pack import PackSheet
 from .prep import PrepPaper, render_prep
@@ -101,6 +101,11 @@ log = logging.getLogger(__name__)
 
 _UNREAD = object()
 """Not looked up yet (in `PrintService.send`: the money of each bag's check)."""
+
+UNDRAWN = (ValueError, TypeError, LookupError, ArithmeticError, AttributeError, RuntimeError, OSError, MemoryError)
+"""What drawing a paper with a saved layout has raised or can: Pillow refuses a shape with a `ValueError`
+(the audit of 2026-12-10, fourth pass: a row past the edge of its box). `PrintService._drawn` prints the
+paper with the standard fields instead."""
 
 
 BAGS_SETTLE_MS = 15_000
@@ -1325,16 +1330,18 @@ class PrintService:
             loc, place = self.location_name(), place if place is not None else self.place()
         except Exception:  # noqa: BLE001 - a paper prints whether or not the restaurant's details can be read
             loc = ""
-        return render_paper_with_profile(
-            paper,
-            chosen,
-            logos=eff_logos,
-            dots=self._dots,
-            font=self._font,
-            dialect=dialect,
-            location=loc,
-            place=place,
-        )
+        how: dict[str, Any] = {"logos": eff_logos, "dots": self._dots, "font": self._font, "dialect": dialect}
+        how |= {"location": loc, "place": place}
+        try:
+            return render_paper_with_profile(paper, chosen, **how)
+        except UNDRAWN as err:
+            if profile is not None or chosen is None:
+                raise  # a draft somebody is trying out, or the standard paper itself: nothing else to print
+            # A saved layout that cannot be drawn never stops a paper from printing: it prints with the
+            # standard fields on the profile's own paper, and the log names the profile.
+            self._complain(f"drawing the layout {chosen.get('name')!r} (printed with the standard fields)", err)
+            plain = {**chosen, "elements": standard_elements(str(chosen.get("doc_type") or ""))}
+            return render_paper_with_profile(paper, plain, **how)
 
     def _rendered(
         self,

@@ -348,6 +348,27 @@ and every answer behind it:
 The hub must be able to send UDP to the printers (ports 161 and 22222) for the names; without it a Star is
 still known as a Star by step 3, without its model.
 
+## A paper prints whatever its layout holds
+
+A manager lays out the tickets, bills, pack sheets and labels in **Location settings › Ticket and bill
+layouts** (`pos.printing.layouts`; the sizes are in `print-sizes.md`, the editor in
+`print-layouts-look.md`). Two things hold for every layout that can be saved:
+
+- **A row fits its paper.** A row shares its width among its columns by their weights, each 24 dots wide
+  at the least, with the gap asked for between them. Where that comes to more than the row has (four
+  columns in a box with the widest margin on 58 mm paper, or narrow columns beside very wide ones), the
+  gap gives way first, down to nothing or to the 2 dots of the rule where a grid is drawn in, and then the
+  columns, the widest first (`pos.printing.escpos._row_that_fits`). What a column holds stays inside the
+  column: its padding gives way before that. A row that fits is drawn as it always was.
+- **A saved layout that cannot be drawn prints with the standard fields**, on the paper of its own
+  profile, and the hub's log names it, once a minute at the most (`PrintService._drawn`):
+  `printing: drawing the layout 'Kitchen ticket' (printed with the standard fields) failed (ValueError: …)`.
+  A draft tried out on the layouts' page is not printed as something else: its sample fails.
+
+Until the audit of 2026-12-10 a column past the edge of its row was not printed, and one in white on black
+there could not be drawn at all. Saving such a layout was accepted and its preview was shown, and from
+then on the hub kept every order sent to that paper and made no ticket for it.
+
 ## The print log
 
 **Location settings › Printers › Print log** (managers), and the paper button on each printer's card for
