@@ -340,6 +340,8 @@ DOORS = [
     ("time_clock", "get", f"/timeclock/report?since={T0}&until={T0 + 1000}", None),
     ("menu", "get", "/admin/menu", None),
     ("menu", "get", "/admin/menu/audit", None),
+    ("menu", "get", "/admin/menu/price-changes", None),
+    ("menu", "post", "/admin/menu/price-changes/print", {"save": 1}),  # no such save: 404 or 409 for whoever may
 ]
 LOCKED = [
     ("put", "/settings/quotes", {"minutes": {"counter": 5}, "pay_at_pickup": []}),

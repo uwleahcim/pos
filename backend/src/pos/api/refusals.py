@@ -92,6 +92,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "no_such_order": (404,),
     "no_such_print": (404,),
     "no_such_printer": (404,),
+    "no_such_save": (404,),
     "no_table": (422,),
     "no_tables": (422,),
     "no_taps": (409,),

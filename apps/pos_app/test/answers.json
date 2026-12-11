@@ -12,6 +12,7 @@
   "DELETE /timeclock/shifts/{shift_id}": "ClockShift",
   "GET /admin/menu": "MenuRead",
   "GET /admin/menu/audit": "MenuAudit",
+  "GET /admin/menu/price-changes": "PriceChanges",
   "GET /admin/staff": "StaffEnrollment",
   "GET /contests": "MyContests",
   "GET /customers/lookup": "CustomerCard",
@@ -138,6 +139,7 @@
   "POST /addresses/suggest": "AddressesSuggested",
   "POST /addresses/whole": "AddressWhole",
   "POST /admin/menu/changes": "MenuSaved",
+  "POST /admin/menu/price-changes/print": "PricePaperPrinted",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
   "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
@@ -16989,6 +16991,162 @@
    "required": [
     "switch",
     "away_seconds"
+   ],
+   "type": "object"
+  },
+  "PriceChanges": {
+   "properties": {
+    "saves": {
+     "items": {
+      "$ref": "#/components/schemas/PriceSave"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "saves"
+   ],
+   "type": "object"
+  },
+  "PriceOfOption": {
+   "properties": {
+    "group": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "option": {
+     "type": "string"
+    },
+    "was": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "group",
+    "option",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "PriceOfSize": {
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dish": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "size": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "category",
+    "dish",
+    "size",
+    "was",
+    "now"
+   ],
+   "type": "object"
+  },
+  "PricePaperPrinted": {
+   "properties": {
+    "job_id": {
+     "type": "string"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    },
+    "save": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "job_id",
+    "save",
+    "printed_at"
+   ],
+   "type": "object"
+  },
+  "PriceSave": {
+   "properties": {
+    "at": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "down": {
+     "type": "integer"
+    },
+    "options": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfOption"
+     },
+     "type": "array"
+    },
+    "save": {
+     "type": "integer"
+    },
+    "sizes": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfSize"
+     },
+     "type": "array"
+    },
+    "up": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "save",
+    "at",
+    "by",
+    "up",
+    "down",
+    "sizes",
+    "options"
    ],
    "type": "object"
   },

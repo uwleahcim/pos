@@ -66,6 +66,10 @@ from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
+from ..menu.test_price_changes import NOON, option, size
+from ..menu.test_price_changes_api import LATER as A_LATER_RAISE
+from ..menu.test_price_changes_api import RAISE as A_RAISE
+from ..menu.test_price_changes_api import Hub as PricesHub
 from ..online import hub as website
 from ..online import orders as website_orders
 from ..online import test_service as online_service
@@ -1586,6 +1590,24 @@ def the_menu_editor() -> None:
     assert c.get("/admin/menu/audit", headers=auth).json() == {"changes": []}
 
 
+def the_prices_that_changed() -> None:
+    """A morning's save took six prices up and one down, a later one raised one more, and one at noon
+    touched a dish and an option that are gone from the menu since. The manager reads the three and prints
+    the morning's. (This hub keeps its menu in no database, so its log of saves is made up, as
+    tests/menu/test_price_changes_api.py makes it; real saves are read there too, on a database.)"""
+    gone = [
+        size(31, NOON, None, "half", "Half", "21.95", "23.95"),
+        option(32, NOON, None, "tofu", "Add tofu", "2", "3"),
+    ]
+    h = PricesHub([*A_RAISE, *A_LATER_RAISE, *gone])
+    later, noon, morning = h.saves()
+    assert (morning["up"], morning["down"], len(morning["sizes"]), len(morning["options"])) == (6, 1, 5, 2)
+    assert (later["by"], later["sizes"][0]["size"]) == ("Holly", None)  # a dish with one size names none
+    assert (noon["sizes"][0]["dish"], noon["sizes"][0]["size"], noon["options"][0]["group"]) == (None, "Half", None)
+    printed = h.print(morning["save"]).json()
+    assert (printed["save"], printed["printed_at"]) == (morning["save"], {"id": "front", "name": "takeout"})
+
+
 def the_hosts_book() -> None:
     """The host books two tables close together, puts one right, marks its party here and sits it down,
     writes the other off as a no-show and puts it back; and whoever picks up Linda's call is told the table
@@ -2087,6 +2109,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /admin/menu": the_menu_editor,
     "GET /admin/menu/audit": the_menu_editor,
     "POST /admin/menu/changes": the_menu_editor,
+    "GET /admin/menu/price-changes": the_prices_that_changed,
+    "POST /admin/menu/price-changes/print": the_prices_that_changed,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,
