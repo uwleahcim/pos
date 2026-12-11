@@ -1,0 +1,209 @@
+"""The old DOS POS's order file, read into `OldOrder`s.
+
+The old POS keeps a day's orders in one file of fixed records (the day's file is named by its date, `042326`
+for 23 April 2026). The layout is Mike's, worked out from the bytes against the old POS's own screens, and it
+was checked against that day's file: 115 records, and in every one the dishes add up to the order's subtotal.
+
+**The file.** Records of 2,384 bytes, little-endian. Record `n` is order number `n`; record 0 is empty. A
+record is a 512-byte head and 52 dishes of 36 bytes each.
+
+The head, by offset (only what is read here; docs/old-pos-orders.md has the rest):
+
+| at | what |
+| --- | --- |
+| 2 | kind (int16): 8 a table, 1, 2 and 4 to go |
+| 8 | subtotal in cents (int32) |
+| 48 | how many of the 52 dishes are in use (int32); what lies past them is left over from older orders |
+| 136 | the order's number (int16) |
+| 138 | name (29 chars) |
+| 168, 209 | address, two lines (40 and 30 chars) |
+| 247 | server (3 chars) |
+| 258 | paid (1) |
+| 259 | phone (14 chars) |
+| 448 | table (3 chars: `K3`) |
+
+A dish:
+
+| at | what |
+| --- | --- |
+| 0 | price of one in cents, its modifiers in (int32) |
+| 4 | how many (int16) |
+| 6 | the dish's code (5 chars), the same code the menu here has |
+| 12, 18 | two modifiers: a mark (`~` plain, `/` no, `+` more, `-` less, `*` only) and the modifier's code (4 chars) |
+| 31 | sent to the kitchen (1) |
+| 32 | deleted (8) |
+
+A dish with no code but a modifier carries on the dish before it: two more modifiers for that dish. A
+modifier whose code starts with a NUL is nothing: the mark is left over.
+
+**The modifiers' names** are in the old POS's `MENU.DAT`: a 200-byte head and records of 200 bytes, each a
+code (6 chars) and a name (31 chars). A modifier `07` on a dish is the record `~07`, BRN RICE.
+
+**Only what was sent.** A dish is read once the old POS has sent it (`sent` is 1). So an order still being
+rung, and one held for a later time, come over when the old POS itself sends them.
+
+**A record caught half written.** The file is copied while the terminals write to it. A record whose dishes
+do not add up to its subtotal, or whose number is not its place in the file, is left out of this reading
+(`Reading.torn`) and read from the next copy.
+"""
+
+from __future__ import annotations
+
+import struct
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from decimal import Decimal
+
+from .place import OldLine, OldOrder
+
+RECORD = 2384
+HEAD = 512
+DISH = 36
+DISHES = 52
+MENU_RECORD = 200
+TABLE = 8
+MARKS = {"~": "", "/": "NO ", "+": "EXTRA ", "-": "LIGHT ", "*": "ONLY "}
+"""The mark in front of a modifier, and the word it prints as."""
+DELETED = 8
+PRINTERS = ((1, "wok1"), (4, "sushi"), (2, "fryer"), (128, "bar"), (8, "takeout"))
+"""The old POS's printers by their bit (chef, sushi bar, appetizers, bar, takeout counter), each as the station
+here that stands in its place (docs/original-pos.md), in the order a dish that printed at several is placed."""
+CENTS = Decimal(100)
+
+assert HEAD + DISHES * DISH == RECORD
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One reading of the order file: its orders, and the numbers of the records left out because they were
+    caught half written."""
+
+    orders: tuple[OldOrder, ...]
+    torn: tuple[int, ...] = ()
+
+
+def _text(raw: bytes) -> str:
+    return " ".join(raw.split(b"\0")[0].decode("cp437", "replace").split())
+
+
+@dataclass(frozen=True)
+class OldMenu:
+    """What the old POS's MENU.DAT says: its modifiers by code without the `~` (`07`: BRN RICE), and its
+    dishes' own names by code (`W13`: MAI TAI), for a dish the menu here does not have."""
+
+    modifiers: Mapping[str, str]
+    dishes: Mapping[str, str]
+
+
+def read_menu(menu_dat: bytes) -> OldMenu:
+    modifiers: dict[str, str] = {}
+    dishes: dict[str, str] = {}
+    for at in range(MENU_RECORD, len(menu_dat) - MENU_RECORD + 1, MENU_RECORD):
+        record = menu_dat[at : at + MENU_RECORD]
+        code, name = _text(record[0:6]), _text(record[6:37])
+        if not name.strip("-*"):
+            continue  # no name, or a row of dashes: a line the old POS draws between its modifiers
+        if code.startswith("~"):
+            if len(code) > 1:
+                modifiers.setdefault(code[1:], name)
+        elif code[:1].isalnum():
+            dishes.setdefault(code, name.lstrip("<> "))  # the bar's names begin with a mark that sorts them
+    return OldMenu(modifiers, dishes)
+
+
+def station_of(printers: int) -> str | None:
+    """Where the old POS printed a dish, from its printers' bits: the first kitchen printer of them, and
+    the takeout counter when it is the only one."""
+    for bit, station in PRINTERS:
+        if printers & bit:
+            return station
+    return None
+
+
+def _modifiers(dish: bytes, names: Mapping[str, str]) -> list[str]:
+    said = []
+    for at in (12, 18):
+        mark, code = chr(dish[at]), _text(dish[at + 1 : at + 5])
+        if not code or mark not in MARKS or code not in names:
+            continue
+        said.append(MARKS[mark] + names[code])
+    return said
+
+
+def read_order(record: bytes, place: int, menu: OldMenu) -> OldOrder | None:
+    """The order in one record, or None for a record that is empty or was caught half written."""
+    if len(record) != RECORD:
+        return None
+    kind, subtotal, count, number = (
+        struct.unpack_from("<h", record, 2)[0],
+        struct.unpack_from("<i", record, 8)[0],
+        struct.unpack_from("<i", record, 48)[0],
+        struct.unpack_from("<h", record, 136)[0],
+    )
+    if number != place or not 0 <= count <= DISHES:
+        return None
+    lines: list[OldLine] = []
+    added = 0
+    for slot in range(count):
+        dish = record[HEAD + slot * DISH : HEAD + (slot + 1) * DISH]
+        price, qty = struct.unpack_from("<ih", dish, 0)
+        code = _text(dish[6:11])
+        deleted = bool(dish[32] & DELETED)
+        if not deleted:
+            added += price * qty
+        mods = _modifiers(dish, menu.modifiers)
+        if not code:
+            if mods and lines and not deleted and not lines[-1].void:
+                # two more modifiers for the dish before it
+                last = lines[-1]
+                lines[-1] = replace(last, mods=(*last.mods, *mods))
+            continue
+        if not dish[31] and not deleted:
+            continue  # not sent yet: it comes over when the old POS sends it
+        lines.append(
+            OldLine(
+                slot + 1,
+                code,
+                max(1, qty),
+                Decimal(price) / CENTS,
+                tuple(mods),
+                name=menu.dishes.get(code, ""),
+                station=station_of(dish[35]),
+                void=deleted,
+            )
+        )
+    if added != subtotal:
+        return None
+    phone = _text(record[259:274])
+    address = " ".join(part for part in (_text(record[168:208]), _text(record[209:239])) if part)
+    table = kind == TABLE
+    return OldOrder(
+        number=str(number),
+        kind="table" if table else "togo",
+        table=_text(record[448:451]) if table else "",
+        server=_text(record[247:250]) if table else "",
+        name=_text(record[138:167]),
+        phone=phone if sum(c.isdigit() for c in phone) >= 7 else "",
+        address=address,
+        paid=record[258] == 1,
+        lines=tuple(lines),
+    )
+
+
+def read_orders(data: bytes, menu: OldMenu) -> Reading:
+    """Every order in a copy of the day's file. A copy cut short in its last record loses only that one."""
+    orders: list[OldOrder] = []
+    torn: list[int] = []
+    for place in range(1, (len(data) + RECORD - 1) // RECORD):
+        record = data[place * RECORD : (place + 1) * RECORD]
+        if not any(record[:HEAD]):
+            continue
+        order = read_order(record, place, menu)
+        if order is None:
+            torn.append(place)
+        else:
+            orders.append(order)
+    return Reading(tuple(orders), tuple(torn))
+
+
+__all__ = ["RECORD", "OldMenu", "Reading", "read_menu", "read_order", "read_orders", "station_of"]

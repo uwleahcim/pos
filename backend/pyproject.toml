@@ -79,7 +79,7 @@ name = "The order log knows of nothing built on it"
 type = "forbidden"
 source_modules = ["pos.sync", "pos.money", "pos.words"]
 forbidden_modules = [
-  "pos.api", "pos.orders", "pos.menu", "pos.printing", "pos.online", "pos.identity", "pos.phones", "pos.push",
+  "pos.api", "pos.orders", "pos.menu", "pos.printing", "pos.oldpos", "pos.online", "pos.identity", "pos.phones", "pos.push",
   "pos.shipday", "pos.floor", "pos.tax", "pos.settings",
 ]
 
@@ -88,7 +88,7 @@ name = "The menu knows of no order, printer, person or call"
 type = "forbidden"
 source_modules = ["pos.menu", "pos.tax"]
 forbidden_modules = [
-  "pos.api", "pos.orders", "pos.printing", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday",
+  "pos.api", "pos.orders", "pos.printing", "pos.oldpos", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday",
   "pos.floor", "pos.settings",
 ]
 
@@ -98,7 +98,7 @@ type = "forbidden"
 allow_indirect_imports = true  # by its own imports; identity reaches pos.keys, which knows every service
 source_modules = ["pos.orders"]
 forbidden_modules = [
-  "pos.api", "pos.printing", "pos.online", "pos.phones", "pos.push", "pos.shipday", "pos.settings",
+  "pos.api", "pos.printing", "pos.oldpos", "pos.online", "pos.phones", "pos.push", "pos.shipday", "pos.settings",
 ]
 
 [[tool.importlinter.contracts]]
@@ -112,7 +112,7 @@ name = "Printing knows of no call, online order or person"
 type = "forbidden"
 allow_indirect_imports = true  # by its own imports; identity reaches pos.keys, which knows every service
 source_modules = ["pos.printing"]
-forbidden_modules = ["pos.api", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday", "pos.settings"]
+forbidden_modules = ["pos.api", "pos.oldpos", "pos.online", "pos.identity", "pos.phones", "pos.push", "pos.shipday", "pos.settings"]
 
 [[tool.importlinter.contracts]]
 name = "A map service knows of no order, no customer and nothing built on it"
@@ -167,7 +167,7 @@ source_modules = [
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps", "pos.menu",
-  "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.sync", "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
@@ -187,7 +187,7 @@ forbidden_modules = [
   "pos.phone_list", "pos.point_changes",
   "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
-  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.phones",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.phones",
   "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tls",
 ]
 
@@ -212,7 +212,7 @@ forbidden_modules = [
   "pos.addresses", "pos.roads",
   "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
-  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.phones",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.phones",
   "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
 ]
 
@@ -230,7 +230,7 @@ forbidden_modules = [
   "pos.phone_list", "pos.point_changes",
   "pos.addresses", "pos.maps", "pos.roads",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
-  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.orders",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.orders",
   "pos.phones", "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
 ]
 
@@ -243,7 +243,7 @@ forbidden_modules = [
   "pos.phone_list", "pos.point_changes",
   "pos.addresses", "pos.maps", "pos.roads",
   "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
-  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.online", "pos.orders",
+  "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.orders",
   "pos.phones", "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
 ]
 
@@ -264,7 +264,7 @@ forbidden_modules = [
   "pos.addresses", "pos.maps", "pos.roads",
   "pos.messaging", "pos.text_links", "pos.text_media", "pos.texts", "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
-  "pos.floor", "pos.identity", "pos.keys", "pos.online", "pos.phones", "pos.push", "pos.settings", "pos.shipday",
+  "pos.floor", "pos.identity", "pos.keys", "pos.oldpos", "pos.online", "pos.phones", "pos.push", "pos.settings", "pos.shipday",
   "pos.tls",
 ]
 
@@ -275,7 +275,7 @@ source_modules = ["pos.floor"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
-  "pos.menu", "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
+  "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve",
   "pos.settings", "pos.shipday", "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.tls",
   "pos.twilio", "pos.waitlist", "pos.waste",
@@ -289,7 +289,7 @@ source_modules = ["pos.identity"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.maps", "pos.menu", "pos.messaging",
-  "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
@@ -305,9 +305,22 @@ source_modules = ["pos.online"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.messaging",
-  "pos.notes", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push", "pos.roads",
+  "pos.notes", "pos.oldpos", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push", "pos.roads",
   "pos.serve", "pos.settings", "pos.shipday", "pos.text_links", "pos.text_media", "pos.texts",
   "pos.timeclock", "pos.tls", "pos.twilio", "pos.waste",
+]
+
+[[tool.importlinter.contracts]]
+name = "The old POS's orders know the menu and the order log, and no other part"
+type = "forbidden"
+source_modules = ["pos.oldpos"]
+forbidden_modules = [
+  "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
+  "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
+  "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
+  "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
+  "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
+  "pos.waste",
 ]
 
 [[tool.importlinter.contracts]]
@@ -317,7 +330,7 @@ source_modules = ["pos.phones"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
-  "pos.menu", "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
+  "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
@@ -330,7 +343,7 @@ source_modules = ["pos.push"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
-  "pos.menu", "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
+  "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
   "pos.printing", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday", "pos.tax",
   "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste",
@@ -343,7 +356,7 @@ source_modules = ["pos.shipday"]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.menu",
-  "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
+  "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve",
   "pos.settings", "pos.tax", "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls",
   "pos.twilio", "pos.waitlist", "pos.waste",
@@ -356,8 +369,8 @@ source_modules = [
   "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.customers", "pos.customers_before", "pos.db",
   "pos.devices", "pos.files", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags",
   "pos.identity", "pos.internet", "pos.keys", "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations",
-  "pos.money", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
-  "pos.printing", "pos.push",
+  "pos.money", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
+  "pos.point_changes", "pos.printing", "pos.push",
   "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",
   "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste", "pos.words",

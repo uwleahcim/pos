@@ -515,6 +515,9 @@
     "offline": {
      "type": "boolean"
     },
+    "old_pos": {
+     "$ref": "#/schemas/OldPosOrigin"
+    },
     "online": {
      "$ref": "#/schemas/OnlineOrigin"
     },
@@ -944,6 +947,21 @@
    ],
    "type": "object"
   },
+  "OldPosOrigin": {
+   "properties": {
+    "day": {
+     "type": "string"
+    },
+    "number": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "number",
+    "day"
+   ],
+   "type": "object"
+  },
   "OnlineOrigin": {
    "properties": {
     "account": {
@@ -1101,6 +1119,9 @@
       "type": "string"
      },
      "type": "object"
+    },
+    "old_pos": {
+     "$ref": "#/schemas/PricedOldPos"
     },
     "online": {
      "$ref": "#/schemas/PricedOnline"
@@ -1318,6 +1339,20 @@
     "defaulted",
     "depth"
    ],
+   "type": "object"
+  },
+  "PricedOldPos": {
+   "properties": {
+    "as_written": {
+     "type": "boolean"
+    },
+    "code": {
+     "type": "string"
+    },
+    "menu_price": {
+     "type": "string"
+    }
+   },
    "type": "object"
   },
   "PricedOnline": {
@@ -1746,6 +1781,9 @@
     },
     "offline": {
      "type": "boolean"
+    },
+    "old_pos": {
+     "$ref": "#/schemas/OldPosOrigin"
     },
     "online": {
      "$ref": "#/schemas/OnlineOrigin"

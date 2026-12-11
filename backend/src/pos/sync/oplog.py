@@ -165,6 +165,9 @@ ORDER_FIELDS = frozenset(
         # restaurant calls it and that it is the one for testing, {account, store, test}. Only the hub
         # writes it.
         "online",
+        # An order rung on the old DOS POS (pos.oldpos.place): its number there and the business day it was
+        # read on, {number, day}. Only the hub writes it.
+        "old_pos",
         # What Shipday last said of a delivery that the hub wrote onto its check (pos.shipday.follow):
         # Shipday's own id and number for it, its word for where the delivery stands and when that was,
         # {id, number, state, at_ms}. Only the hub writes it.
