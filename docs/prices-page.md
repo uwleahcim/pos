@@ -296,10 +296,12 @@ dish stood at $2.00 with an empty box, and Save sent that.
   leaves what was typed; a catalog read again forgets them. `nearest` (`lib/money.dart`) is the rounding.
 - **The options in a raise** are the same file's `raiseOptionsPlan` (a `RaisePlan` by option id, whose
   `like` names the group and the option), `raisableOptions`, `raiseOptionsSays`, `raiseOptionsStay` and
-  `longestRaiseOptionsSays`. The dialog is given `groups` and `raisedOptions`, and `RaiseBy.options` is
-  true only with no category. The page keeps `_raisedOptions` beside `_raised`. The sentence for the
-  options keeps the room of the longest it can say and a line to spare, since a shorter sentence can break
-  into a line more than a longer one.
+  `longestRaiseOptionsSays`. The dialog is given `groups` and `raisedOptions`. **`RaiseBy.options` is
+  true only with no category, whatever it is made with**: the rule is in the answer itself, so neither
+  the box nor the page has to ask again. The page keeps `_raisedOptions` beside `_raised`. The sentence
+  for the options keeps the room `raiseOptionsRoom` says: the longest it can say, each **with a line to
+  spare**, since a sentence of fewer letters can break into a line more than a longer one where it has a
+  long word (an option's name), and a line the room did not have would be cut off.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
   the note at the top of its list; the page of every cost has nothing there. The page of every price has
   the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed.
