@@ -5,8 +5,11 @@ Nothing here reaches it."""
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
+import tracemalloc
+import zlib
 from typing import Any
 
 import httpx
@@ -238,6 +241,82 @@ def test_no_more_is_read_than_was_asked_for():
     came = net.outside().get("https://big.example.com/", most=5000)
     assert came is not None and len(came.data) == 5001, "one byte more than asked: the caller can tell it was cut"
     assert len(sent) < 10, "the rest was never taken"
+
+
+def packed_answer(data: bytes, how: str, *, at_once: int = 65536) -> Any:
+    """What answers a call with `data` as it is and says it is packed `how`, a piece of the wire at a time."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert request.headers["accept-encoding"] == "identity", "the hub asks for it plain"
+        pieces = (data[at : at + at_once] for at in range(0, len(data), at_once))
+        return httpx.Response(200, headers={"content-type": "text/html", "content-encoding": how}, content=pieces)
+
+    return answer
+
+
+def test_an_answer_that_comes_packed_is_unfolded_no_further_than_was_asked_for():
+    """The hub asks for a page plain, and a server may send it packed all the same. Each piece used to be
+    unfolded whole before the count was made: 65 KB of gzip was one piece of 64 MB, for a page the hub keeps
+    half a megabyte of. It is unfolded here now, a piece at a time and never past the most."""
+    net = Net()
+    plain = b"\0" * (64 * 1024 * 1024)
+    folded = gzip.compress(plain, 9)
+    assert len(folded) < 70_000
+    net.names["bomb.example.com"] = [OUT]
+    net.pages[("bomb.example.com", "/")] = packed_answer(folded, "gzip")
+    outside = net.outside()
+    tracemalloc.start()
+    try:
+        came = outside.get("https://bomb.example.com/", most=text_links.PAGE_MOST)
+        _, most_held = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert came is not None and len(came.data) == text_links.PAGE_MOST + 1, "cut, and the caller can tell"
+    assert most_held < 8 * text_links.PAGE_MOST, f"{most_held} bytes were held for a page of {text_links.PAGE_MOST}"
+
+
+@pytest.mark.parametrize("how", ["gzip", "x-gzip", "deflate", "GZip"])
+def test_a_small_page_that_comes_packed_is_read_all_the_same(how):
+    page = b"<html><head><title>Dumplings tonight</title></head></html>"
+    folded = gzip.compress(page) if "gzip" in how.lower() else zlib.compress(page)
+    net = Net()
+    net.names["packed.example.com"] = [OUT]
+    net.pages[("packed.example.com", "/")] = packed_answer(folded, how, at_once=7)
+    came = net.outside().get("https://packed.example.com/", most=1000)
+    assert came is not None and came.data == page
+    assert read_page(came) is not None and read_page(came)["title"] == "Dumplings tonight"
+
+
+ODD_ANSWERS = {
+    "packed a way the hub did not ask for and does not unfold": (b"whatever this is", "br"),
+    "packed another such way": (b"whatever this is", "zstd"),
+    "packed twice": (gzip.compress(gzip.compress(b"twice", mtime=0), mtime=0), "gzip, gzip"),
+    "says it is packed, and is not": (b"not packed at all", "gzip"),
+    "a true beginning, and then no packing at all": (gzip.compress(b"", mtime=0)[:10] + b"\xff" * 40, "gzip"),
+}
+
+
+@pytest.mark.parametrize("which", list(ODD_ANSWERS))
+def test_an_answer_packed_another_way_or_badly_is_not_read(which):
+    data, how = ODD_ANSWERS[which]
+    net = Net()
+    net.names["odd.example.com"] = [OUT]
+    net.pages[("odd.example.com", "/")] = packed_answer(data, how)
+    assert net.outside().get("https://odd.example.com/", most=1000) is None
+
+
+def test_a_link_with_half_an_emoji_in_it_is_no_link():
+    """Such a link raised where it was read. No text holds one any more (`pos.words.keepable`); the reader
+    does not fail on it all the same."""
+    assert links_in("see https://example.com/a\ud83d ok") == []
+    assert host_of("https://example.com/?q=\ud83d") == ""
+    assert net_is_not_called_for("https://example.com/\ud83d")
+
+
+def net_is_not_called_for(url: str) -> bool:
+    net = Net()
+    net.at("https://example.com/", content="here")
+    return net.outside().get(url, most=1000) is None and net.calls == []
 
 
 def test_a_look_that_takes_too_long_is_given_up():

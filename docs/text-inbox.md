@@ -260,7 +260,9 @@ care, because a link in a text is a stranger's too:
   lead elsewhere a moment later changes nothing.
 - A redirect is followed four times at the most, and each step is checked the same way.
 - No more is read than the start of a page (512 KB) or a picture of 3 MB, and none of it for longer than
-  12 seconds. No cookie is kept.
+  12 seconds. No cookie is kept. The hub asks for the bytes plain. An answer that comes packed all the
+  same (gzip, deflate) is unfolded by the hub itself, a piece at a time and never past that most: 65 KB of
+  gzip can unfold into 64 MB. An answer packed any other way is not read.
 - A picture is not handed on as it came: the hub opens it and writes it again, small, as a JPEG.
 - The hub says nothing of the restaurant: not its name, not who is asking, not the text.
 - A link that led to nothing is left alone for ten minutes, so a broken one is not tried at every look.

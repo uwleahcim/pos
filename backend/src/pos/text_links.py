@@ -13,7 +13,10 @@ stranger typed. The hub does (`Outside`), and with care, because a link in a tex
   name that is made to lead elsewhere a moment later changes nothing.
 - A redirect is followed a few times, and each step is looked at the same way.
 - No more is read than a page's start or a picture's size allows, and none of it for longer than a few
-  seconds. Nothing is kept between two calls: no cookie, no connection.
+  seconds. Nothing is kept between two calls: no cookie, no connection. The hub asks for the bytes plain.
+  An answer that comes packed all the same (gzip, deflate) is unfolded here, a piece at a time and never
+  past that most: a few thousand packed bytes can unfold into a great many. One packed another way is not
+  read.
 - A picture is not handed on as it came: the hub opens it and writes it again, small, as a JPEG.
 - The hub says nothing of the restaurant: not its name, not who is asking, not the text.
 
@@ -36,6 +39,7 @@ import re
 import socket
 import threading
 import time
+import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -83,6 +87,10 @@ MAP_ZOOM = 15
 MAP_SIZE = (512, 256)
 MAP_CREDIT = "© OpenStreetMap"
 
+PLAIN = ("", "identity")
+PACKED = ("gzip", "x-gzip", "deflate")
+"""How an answer may come: as it is, or packed one of the two ways the hub unfolds itself, with a most."""
+
 _LINK = re.compile(r"https://[^\s<>\"'`]+", re.IGNORECASE)
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _NUMBER = r"-?\d{1,3}(?:\.\d+)?"
@@ -122,7 +130,10 @@ def _split(url: str) -> tuple[str, str] | None:
         return None
     path = parts.path or "/"
     if any(ord(ch) < 0x21 or ord(ch) > 0x7E for ch in path + parts.query):
-        path, query = quote(path, safe="/%:@!$&'()*+,;=~-._"), quote(parts.query, safe="/%:@!$&'()*+,;=~-._?")
+        try:
+            path, query = quote(path, safe="/%:@!$&'()*+,;=~-._"), quote(parts.query, safe="/%:@!$&'()*+,;=~-._?")
+        except UnicodeError:  # half of an emoji: no address is written with one
+            return None
     else:
         query = parts.query
     return host, path + (f"?{query}" if query else "")
@@ -236,15 +247,24 @@ class Outside:
                 extensions={"sni_hostname": host},
                 timeout=httpx.Timeout(min(6.0, left), connect=min(4.0, left)),
             ) as answer:
+                # The bytes as they come, not as httpx would unfold them: it unfolds each piece whole, and
+                # 64 KB of gzip is 64 MB. What says it is packed is unfolded here, never past the most.
+                how = answer.headers.get("content-encoding", "").strip().lower()
+                if how not in PLAIN and how not in PACKED:
+                    return None  # packed a way the hub did not ask for and does not unfold
+                unfold = None if how in PLAIN else zlib.decompressobj(zlib.MAX_WBITS | 32)
+                pieces = answer.iter_raw()
+                if answer.is_stream_consumed:  # a test's stand-in, whole since it was made: nothing is left to unfold
+                    pieces, unfold = iter((answer.content,)), None
                 data = b""
-                for piece in answer.iter_bytes():
-                    data += piece
+                for piece in pieces:
+                    data += piece if unfold is None else unfold.decompress(piece, most + 1 - len(data))
                     if len(data) > most or self._ticks() > until:
                         break
                 if self._ticks() > until:
                     return None
                 return answer.status_code, {k.lower(): v for k, v in answer.headers.items()}, data[: most + 1]
-        except (httpx.HTTPError, OSError, ValueError):
+        except (httpx.HTTPError, OSError, ValueError, zlib.error):
             return None
 
 
