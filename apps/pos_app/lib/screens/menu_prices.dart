@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
-import '../money.dart' show cents;
+import '../money.dart' show Dec, cents, money;
 import 'dish_price_dialog.dart';
 import 'menu_costs.dart';
-import 'menu_editor.dart' show asksPrice, meetsAimWords;
+import 'menu_editor.dart' show asksPrice, meetsAimWords, optionName;
 import 'raise_prices_dialog.dart';
 
 /// Every price on one page (docs/prices-page.md): each dish and size of the menu
@@ -13,10 +13,12 @@ import 'raise_prices_dialog.dart';
 /// dish at a time. It is the page of every cost over again ([SizesPageState]), and what this file says is
 /// what a price differs in: the box is never empty, the line beside it says what the price in it would
 /// leave after the size's cost, and where the size is held to a food cost, the price that would meet it.
-/// It is a part of the menu editor and edits the editor's own catalog, so the editor's Save, Check and
-/// History are this page's too. A price is typed, or every price is raised by a percent where somebody
-/// asks for that ([RaisePricesDialog]); either way it is kept only once Save is pressed. What the saves
-/// changed, price by price, is a list of its own, opened from here (docs/price-changes.md).
+/// After the dishes come the option groups, and an option has a box that holds what it adds to the price of
+/// a dish ("What the options add"). It is a part of the menu editor and edits the editor's own catalog, so
+/// the editor's Save, Check and History are this page's too. A price is typed, or every price is raised by
+/// a percent where somebody asks for that ([RaisePricesDialog]); either way it is kept only once Save is
+/// pressed. What the saves changed, price by price, is a list of its own, opened from here
+/// (docs/price-changes.md).
 
 /// The sizes that have a price to type here, in menu order: every size but those of a dish whose price is
 /// typed each time it is rung.
@@ -33,23 +35,99 @@ bool newPrice(MenuCatalog catalog, Map<String, dynamic> size) {
   return was != null && was['base_price'] != size['base_price'];
 }
 
-/// "New price for 3 of 564 sizes": how many prices wait for Save, for the editor's tile and the page's top.
-/// Where the location aims for a food cost ([aim]), the line ends with how many sizes are over it at the
-/// prices that stand in the boxes: "· 5 over your 30%", as the page of every cost says it ([sizesOverWords]).
-String pricesLine(MenuCatalog catalog, Iterable<CostCategory> categories, [FoodCostAim? aim]) {
-  final sizes = pricedSizes(categories);
-  final changed = sizes.where((size) => newPrice(catalog, size)).length;
-  final over = aim == null ? '' : sizesOverWords(categories.fold(0, (n, category) => n + category.overOf(aim)), aim);
-  return 'New price for $changed of ${sizes.length} ${sizes.length == 1 ? 'size' : 'sizes'}$over';
+/// Whether an option has an amount to type on this page: one the menu adds to the price of a dish, or
+/// charges as it stands. Not one that takes money off (no box of the app holds an amount under nothing),
+/// and not the number of an option that is free or that rings at the price of another dish, which the menu
+/// does not charge.
+bool addsAPrice(Map<String, dynamic> option) {
+  final mode = option['price_mode'];
+  return (mode == null || mode == 'delta' || mode == 'absolute') && cents('${option['price'] ?? ''}') >= 0;
 }
 
-/// The longest [pricesLine] can become for this menu, a new price for every size and every size over, each
-/// figure written in the digit that is widest in most type. The page keeps the room this takes from the
-/// start, so the line can grow as prices are typed and nothing under it moves.
-String longestPricesLine(Iterable<CostCategory> categories, [FoodCostAim? aim]) {
+/// The option groups as the page lists them after the dishes: every group that has an option with an amount
+/// to type ([addsAPrice]), in the editor's order, with those options in the group's own.
+List<CostGroup> priceGroups(MenuCatalog catalog) {
+  final options = catalog.optionsByGroup();
+  return [
+    for (final group in catalog.groups())
+      if (options[group['code']]?.where(addsAPrice).toList() case final own? when own.isNotEmpty) CostGroup(group, own),
+  ];
+}
+
+/// Whether an option adds another amount now than the menu had for it when it was read. An option that is
+/// new had none, so its amount is not another.
+bool newOptionPrice(MenuCatalog catalog, Map<String, dynamic> option) {
+  final was = catalog.saved('option', option['id'] as String);
+  return was != null && was['price'] != option['price'];
+}
+
+/// How many of the options of [groups] add another amount than the menu had.
+int newOptionPrices(MenuCatalog catalog, Iterable<CostGroup> groups) =>
+    groups.fold(0, (n, group) => n + group.options.where((option) => newOptionPrice(catalog, option)).length);
+
+String _andOptions(int options) => options == 0 ? '' : ' and $options ${options == 1 ? 'option' : 'options'}';
+
+/// "New price for 3 of 564 sizes": how many prices wait for Save, for the editor's tile and the page's top.
+/// With another amount typed for some options ([groups], as the page lists them) it says how many, "and 2
+/// options", and never of how many. Where the location aims for a food cost ([aim]), the line ends with how
+/// many sizes are over it at the prices that stand in the boxes: "· 5 over your 30%", as the page of every
+/// cost says it ([sizesOverWords]).
+String pricesLine(
+  MenuCatalog catalog,
+  Iterable<CostCategory> categories, [
+  FoodCostAim? aim,
+  Iterable<CostGroup> groups = const [],
+]) {
+  final sizes = pricedSizes(categories);
+  final changed = sizes.where((size) => newPrice(catalog, size)).length;
+  final more = _andOptions(newOptionPrices(catalog, groups));
+  final over = aim == null ? '' : sizesOverWords(categories.fold(0, (n, category) => n + category.overOf(aim)), aim);
+  return 'New price for $changed of ${sizes.length} ${sizes.length == 1 ? 'size' : 'sizes'}$more$over';
+}
+
+/// The longest [pricesLine] can become for this menu, a new price for every size, another amount for every
+/// option and every size over, each figure written in the digit that is widest in most type. The page keeps
+/// the room this takes from the start, so the line can grow as prices are typed and nothing under it moves.
+String longestPricesLine(Iterable<CostCategory> categories, [FoodCostAim? aim, Iterable<CostGroup> groups = const []]) {
   final all = pricedSizes(categories).length;
+  final more = _andOptions(groups.fold(0, (n, group) => n + group.options.length));
   final over = aim == null ? '' : sizesOverWords(all, aim); // (every size over it)
-  return 'New price for $all of $all ${all == 1 ? 'size' : 'sizes'}$over'.replaceAll(RegExp(r'\d'), '0');
+  return 'New price for $all of $all ${all == 1 ? 'size' : 'sizes'}$more$over'.replaceAll(RegExp(r'\d'), '0');
+}
+
+/// What the page says over the option groups, and the note under that.
+const optionsAddTitle = 'What the options add';
+const optionsAddNote =
+    'What an option adds to the price of a dish each time it is picked: the extra shrimp, the brown rice. '
+    'Type the new amount, then press Save. An option that takes money off is not listed.';
+
+/// What the line beside an option's box says of the amount in the box, once a cost is typed for the option
+/// (the page of every cost): what a portion leaves of what it adds, or that it costs more than it adds, as
+/// the line beside its cost says it ([optionLeavesWords]); and of an amount of nothing, what the portion
+/// costs. Nothing while no cost is typed. In whole cents, never a double.
+String optionPriceLeavesWords(Map<String, dynamic> option) {
+  final said = option['cost'];
+  if (said == null || Dec.tryParse('$said') == null) return '';
+  if (cents('${option['price'] ?? ''}') > 0) return optionLeavesWords(option);
+  final cost = cents('$said');
+  return cost == 0 ? 'Costs you nothing' : 'Costs you \$${money(cost)} and adds nothing';
+}
+
+/// The sentences that line can come to say whatever amount is typed in the box, each at its longest and
+/// every digit as wide as the widest: what it leaves of an amount as long as the box takes, and the two
+/// that say its cost. One empty sentence of an option with no cost, whose line says nothing of an amount.
+List<String> longestOptionPriceWords(Map<String, dynamic> option) {
+  final said = option['cost'];
+  if (said == null || Dec.tryParse('$said') == null) return const [''];
+  final cost = money(cents('$said'));
+  return [
+    for (final words in [
+      'Leaves \$99999.99 of the \$99999.99 it adds',
+      'Costs \$$cost more than the \$$cost it adds',
+      'Costs you \$$cost and adds nothing',
+    ])
+      words.replaceAll(RegExp(r'\d'), '0'),
+  ];
 }
 
 /// What the page's filter is called: the sizes over the food cost they are held to. "Over your 30%" where
@@ -91,11 +169,18 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   /// replaces them and no others, and they are what "Take the raise back" takes back.
   final _raised = <String, String>{};
 
+  /// The same of what the options add, by option: the amounts a raise put in their boxes where somebody
+  /// asked for the options too.
+  final _raisedOptions = <String, String>{};
+
   @override
   void didUpdateWidget(PricesPage old) {
     super.didUpdateWidget(old);
     // (the menu read again, after a save or Reload, has no raise standing in it)
-    if (!identical(old.catalog, widget.catalog)) _raised.clear();
+    if (!identical(old.catalog, widget.catalog)) {
+      _raised.clear();
+      _raisedOptions.clear();
+    }
   }
 
   /// Asks for a percent, and writes the raised prices into the menu the page edits: the boxes then say
@@ -105,14 +190,21 @@ class _PricesPageState extends SizesPageState<PricesPage> {
     // A raised price that was typed over since is somebody's own, and a size that is gone has none: what is
     // left stands in its box as the raise put it.
     _raised.removeWhere((id, price) => catalog.get('variant', id)?['base_price'] != price);
+    _raisedOptions.removeWhere((id, price) => catalog.get('option', id)?['price'] != price);
     final answer = await showDialog<RaiseAnswer>(
       context: context,
-      builder: (_) => RaisePricesDialog(catalog: catalog, categories: categories, raised: Map.of(_raised)),
+      builder: (_) => RaisePricesDialog(
+        catalog: catalog,
+        categories: categories,
+        groups: priceGroups(catalog),
+        raised: Map.of(_raised),
+        raisedOptions: Map.of(_raisedOptions),
+      ),
     );
     // (a menu read again meanwhile is another menu: what was asked of the one before is not done to it)
     if (answer == null || !mounted || !identical(catalog, widget.catalog)) return;
     switch (answer) {
-      case RaiseBy(:final percent, :final round, :final category):
+      case RaiseBy(:final percent, :final round, :final category, :final options):
         final plan = raisePlan(
           catalog,
           costCategories(catalog),
@@ -129,12 +221,35 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             _raised[id] = price;
           }
         }
+        // what the options add, where that was asked for too ([RaiseBy.options], never with one category):
+        // the same raise, kept track of the same way
+        if (options) {
+          final adds = raiseOptionsPlan(
+            catalog,
+            priceGroups(catalog),
+            percent: percent,
+            round: round,
+            raised: _raisedOptions,
+          );
+          for (final MapEntry(key: id, value: price) in adds.prices.entries) {
+            catalog.get('option', id)!['price'] = price;
+            if (price == catalog.saved('option', id)!['price']) {
+              _raisedOptions.remove(id);
+            } else {
+              _raisedOptions[id] = price;
+            }
+          }
+        }
       case RaiseBack():
         // (what is left in [_raised] still stands in its box as the raise put it: see above)
         for (final id in _raised.keys) {
           catalog.get('variant', id)!['base_price'] = catalog.saved('variant', id)!['base_price'];
         }
+        for (final id in _raisedOptions.keys) {
+          catalog.get('option', id)!['price'] = catalog.saved('option', id)!['price'];
+        }
         _raised.clear();
+        _raisedOptions.clear();
     }
     widget.onChanged();
   }
@@ -166,17 +281,61 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   @override
   String get keys => 'prices';
 
-  /// (The dishes alone: what an option adds is typed on its group's own page.)
+  /// After the dishes, the options that have an amount to type.
   @override
-  List<CostGroup> groupsOf(MenuCatalog catalog) => const [];
+  List<CostGroup> groupsOf(MenuCatalog catalog) => priceGroups(catalog);
+
+  @override
+  String get optionsTitle => optionsAddTitle;
+
+  @override
+  String get optionsNote => optionsAddNote;
+
+  @override
+  String groupCount(CostGroup group) {
+    final changed = group.options.where((option) => newOptionPrice(widget.catalog, option)).length;
+    return 'new price for $changed of ${group.options.length}';
+  }
+
+  @override
+  Widget optionRow({required Key key, required Map<String, dynamic> option, required bool wide}) {
+    final catalog = widget.catalog;
+    final id = option['id'] as String;
+    final was = catalog.saved('option', id);
+    // (reckoned from what a portion costs, which no amount typed here changes: the room is the same
+    // whatever is typed)
+    final long = longestOptionPriceWords(option);
+    return CostRow(
+      key: key,
+      row: option,
+      saved: was,
+      boxKey: ValueKey('prices-option/$id'),
+      saidKey: ValueKey('prices-option-leaves/$id'),
+      name: optionName(catalog, option),
+      struck: option['active'] == false,
+      what: '',
+      // what the menu has it add, which stays there while another amount is typed
+      price: was == null ? 'new option' : optionAddsWords(was),
+      leaves: optionPriceLeavesWords,
+      longest: long.first,
+      alsoLong: long.sublist(1),
+      wide: wide,
+      onChanged: widget.onChanged,
+      field: 'price',
+      hint: 'Adds',
+      reads: priceTyped,
+      bad: notAPriceWords,
+      selects: true, // (never empty, as the box of a size's price)
+    );
+  }
 
   @override
   String line(List<CostCategory> categories, List<CostGroup> groups) =>
-      pricesLine(widget.catalog, categories, widget.aim);
+      pricesLine(widget.catalog, categories, widget.aim, groups);
 
   @override
   String longestLine(List<CostCategory> categories, List<CostGroup> groups) =>
-      longestPricesLine(categories, widget.aim);
+      longestPricesLine(categories, widget.aim, groups);
 
   /// The sizes over the food cost they are held to, where anything is aimed for; with no number to hold a
   /// size against there is nothing to pick out, and the page has no filter.
@@ -202,7 +361,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   String none(String query, {required bool filtering, required bool options}) => query.isNotEmpty
       ? filtering
             ? 'No dish matches "$query" among the sizes over the food cost you aim for.'
-            : 'No dish matches "$query".'
+            : 'No dish${options ? ' or option' : ''} matches "$query".'
       : filtering
       ? 'No size is over the food cost you aim for.'
       : 'The menu has no dishes yet.';

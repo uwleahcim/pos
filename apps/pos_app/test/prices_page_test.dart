@@ -270,9 +270,15 @@ void main() {
       expect(find.byType(TextField), findsOneWidget); // Search alone: no category is open
       expect(key('prices-missing'), findsNothing); // nothing is aimed for: no filter
       expect(key('prices-category-over:apps'), findsNothing); // and no place for a flag
-      expect(key('prices-options'), findsNothing); // the dishes alone
+      // after the dishes, the one option group of this menu, shut (`option_prices_test.dart` has the rest)
+      expect(key('prices-options'), findsOneWidget);
+      expect(said(tester, 'prices-group-count:rice'), 'new price for 0 of 1');
+      expect(
+        tester.getTopLeft(key('prices-options')).dy,
+        greaterThan(tester.getTopLeft(key('prices-category:drinks')).dy),
+      );
       expect(said(tester, 'prices-page-note'), pricesNote);
-      expect(tester.widget<TextField>(key('prices-search')).decoration?.hintText, 'Search dishes');
+      expect(tester.widget<TextField>(key('prices-search')).decoration?.hintText, 'Search dishes and options');
     });
 
     testWidgets('back from the page is back to the dishes, by its own button and by the bar\'s', (tester) async {
@@ -350,28 +356,36 @@ void main() {
         'from here.',
       );
       // (the line at the top has the room of the longest it can say with nothing aimed for, and no more)
-      expect(find.text('New price for 00 of 00 sizes'), findsOneWidget);
+      expect(find.text('New price for 00 of 00 sizes and 0 option'), findsOneWidget);
       // with nothing aimed for there is no filter, and Search has the row to itself
       expect(key('prices-missing'), findsNothing);
       expect(tester.getSize(key('prices-search')).width, 1400 - 32);
     });
 
-    testWidgets('what an option adds is not on this page, and a search does not look for one', (tester) async {
+    testWidgets('what the options add comes after the last of the dishes, and a search looks for an option too', (
+      tester,
+    ) async {
+      // (what a box of an option keeps and says is in `option_prices_test.dart`)
       await pumpPrices(tester, OptionsHub());
       expect(said(tester, 'prices-count'), 'New price for 0 of 11 sizes');
-      expect(tester.widget<TextField>(key('prices-search')).decoration!.hintText, 'Search dishes');
+      expect(tester.widget<TextField>(key('prices-search')).decoration!.hintText, 'Search dishes and options');
       for (final category in ['apps', 'mains', 'drinks', 'rice']) {
         await open(tester, category);
       }
-      final list = find.descendant(of: key('prices-list'), matching: find.byType(Scrollable)).first;
-      tester.state<ScrollableState>(list).position.jumpTo(tester.state<ScrollableState>(list).position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(key('prices/PFR:regular'), findsOneWidget); // the last line of the last category, and nothing after
-      expect(key('prices-options'), findsNothing);
-      expect(key('prices-group:addons'), findsNothing);
+      await bring(tester, 'prices-options');
+      expect(
+        tester.getTopLeft(key('prices-options')).dy,
+        greaterThan(tester.getBottomLeft(key('prices/PFR:regular')).dy),
+      );
+      await bring(tester, 'prices-group:addons');
+      expect(key('prices-option/addons:shrimp'), findsNothing); // shut, as a category is
       await tester.enterText(key('prices-search'), 'shrimp');
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-none'), 'No dish matches "shrimp".');
+      expect(key('prices-option/addons:shrimp'), findsOneWidget);
+      expect(key('prices-category:apps'), findsNothing);
+      await tester.enterText(key('prices-search'), 'zzz');
+      await tester.pumpAndSettle();
+      expect(said(tester, 'prices-none'), 'No dish or option matches "zzz".');
       expect(find.byIcon(Icons.search_off), findsOneWidget);
     });
 
@@ -563,7 +577,9 @@ void main() {
       expect(find.text('Save 1'), findsOneWidget);
     });
 
-    testWidgets('a search shows the dishes it finds with their category open, and no option', (tester) async {
+    testWidgets('a search shows the dishes it finds with their category open, and an option by its name', (
+      tester,
+    ) async {
       await pumpPrices(tester, CostsHub(costs: costs));
       await open(tester, 'drinks');
       await tester.enterText(key('prices-search'), 'wing');
@@ -577,11 +593,14 @@ void main() {
       await tester.enterText(key('prices-search'), 'LOBSTER');
       await tester.pumpAndSettle();
       expect(key('prices/LOBSTER:regular'), findsOneWidget);
-      // an option is not a dish: what it adds is typed on its group's own page
+      // an option is found by its name, under its group, with no dish beside it
       await tester.enterText(key('prices-search'), 'white');
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-none'), 'No dish matches "white".');
-      expect(key('prices-options'), findsNothing);
+      expect(key('prices-option/rice:white'), findsOneWidget);
+      expect(key('prices-category:mains'), findsNothing);
+      await tester.enterText(key('prices-search'), 'zzz');
+      await tester.pumpAndSettle();
+      expect(said(tester, 'prices-none'), 'No dish or option matches "zzz".');
       // the search emptied, the page is as it was: what was open is open
       await tester.enterText(key('prices-search'), '');
       await tester.pumpAndSettle();
@@ -801,7 +820,7 @@ void main() {
       await pumpPrices(tester, hub);
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes · 3 over your 30%');
       // (the room it keeps is that of every size over)
-      expect(find.text('New price for 00 of 00 sizes · 00 over your 00%'), findsOneWidget);
+      expect(find.text('New price for 00 of 00 sizes and 0 option · 00 over your 00%'), findsOneWidget);
       expect(said(tester, 'prices-page-note'), startsWith(pricesNote));
       expect(said(tester, 'prices-page-note'), contains('You aim for a food cost of 30%'));
       expect(said(tester, 'prices-page-note'), endsWith('No price changes by itself.'));

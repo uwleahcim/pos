@@ -318,10 +318,23 @@ class _Line {
 /// rest: what its keys begin with ([keys]), the option groups it lists after the dishes ([groupsOf]), the
 /// line at its top ([line], [longestLine]), its filter ([filter], [filtered]), what it says where it has
 /// nothing to list ([none], [noneIcon]), the note over its lines ([note]), what a category's heading counts
-/// ([headCount], [longestHeadCount]) and the line of one size ([sizeRow]).
+/// ([headCount], [longestHeadCount]), the line of one size ([sizeRow]), and of the options: the words that
+/// begin them ([optionsTitle], [optionsNote]), what a group's heading counts ([groupCount]) and the line of
+/// one option ([optionRow]).
 abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String get keys;
   List<CostGroup> groupsOf(MenuCatalog catalog);
+
+  /// What stands between the dishes and the option groups: a few words for what an option's box holds
+  /// here, and the note under them.
+  String get optionsTitle;
+  String get optionsNote;
+
+  /// What an option group's heading says of its options.
+  String groupCount(CostGroup group);
+
+  /// The line of one [option] of a group.
+  Widget optionRow({required Key key, required Map<String, dynamic> option, required bool wide});
   String line(List<CostCategory> categories, List<CostGroup> groups);
   String longestLine(List<CostCategory> categories, List<CostGroup> groups);
 
@@ -393,8 +406,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
         }
       }
     }
-    // The options, after the dishes. "No cost yet" is about the sizes: an option with no cost adds nothing,
-    // which is right for most of them, so none is listed as missing.
+    // The options, after the dishes. A filter is about the sizes, so none is listed with one on: an option
+    // with no cost adds nothing, which is right for most of them ("No cost yet"), and an option is held to
+    // no food cost ("Over your 30%").
     if (missing != null) return lines;
     final found = <_Line>[];
     for (final group in groups) {
@@ -584,14 +598,10 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                               children: [
                                 const Divider(height: 1),
                                 const SizedBox(height: 16),
-                                Text('What the options cost', style: theme.textTheme.titleSmall),
+                                Text(optionsTitle, style: theme.textTheme.titleSmall),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'What one portion of an option adds to what a dish costs you to make: the '
-                                  'extra shrimp, the brown rice. It is counted each time the option goes out on '
-                                  'a dish, also where the dish comes with it, twice for Extra and not for No. '
-                                  'Leave a box empty where the option is already in the dish\'s own cost, or '
-                                  'where you do not know: empty adds nothing.',
+                                  optionsNote,
                                   key: ValueKey('$keys-options-note'),
                                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                                 ),
@@ -604,7 +614,7 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                           return _HeadRow(
                             key: line.key(keys),
                             name: nameOf(group.group),
-                            count: group.costed == 0 ? 'none with a cost' : '${group.costed} with a cost',
+                            count: groupCount(group),
                             countKey: ValueKey('$keys-group-count:${group.code}'),
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
@@ -612,23 +622,7 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                           );
                         }
                         final option = line.option;
-                        if (option != null) {
-                          return CostRow(
-                            key: line.key(keys),
-                            row: option,
-                            saved: widget.catalog.saved('option', option['id'] as String),
-                            boxKey: ValueKey('$keys-option/${option['id']}'),
-                            saidKey: ValueKey('$keys-option-leaves/${option['id']}'),
-                            name: optionName(widget.catalog, option),
-                            struck: option['active'] == false,
-                            what: '',
-                            price: optionAddsWords(option),
-                            leaves: optionLeavesWords,
-                            longest: optionNotCharged,
-                            wide: wide,
-                            onChanged: widget.onChanged,
-                          );
-                        }
+                        if (option != null) return optionRow(key: line.key(keys), option: option, wide: wide);
                         final item = line.dish!.item;
                         // what it is held to: the dish's own number, else what its category is (its own, the
                         // one above it, or the location's)
@@ -659,6 +653,36 @@ class _CostsPageState extends SizesPageState<CostsPage> {
 
   @override
   List<CostGroup> groupsOf(MenuCatalog catalog) => costGroups(catalog);
+
+  @override
+  String get optionsTitle => 'What the options cost';
+
+  @override
+  String get optionsNote =>
+      'What one portion of an option adds to what a dish costs you to make: the extra shrimp, the brown rice. '
+      'It is counted each time the option goes out on a dish, also where the dish comes with it, twice for '
+      'Extra and not for No. Leave a box empty where the option is already in the dish\'s own cost, or where '
+      'you do not know: empty adds nothing.';
+
+  @override
+  String groupCount(CostGroup group) => group.costed == 0 ? 'none with a cost' : '${group.costed} with a cost';
+
+  @override
+  Widget optionRow({required Key key, required Map<String, dynamic> option, required bool wide}) => CostRow(
+    key: key,
+    row: option,
+    saved: widget.catalog.saved('option', option['id'] as String),
+    boxKey: ValueKey('costs-option/${option['id']}'),
+    saidKey: ValueKey('costs-option-leaves/${option['id']}'),
+    name: optionName(widget.catalog, option),
+    struck: option['active'] == false,
+    what: '',
+    price: optionAddsWords(option),
+    leaves: optionLeavesWords,
+    longest: optionNotCharged,
+    wide: wide,
+    onChanged: widget.onChanged,
+  );
 
   @override
   String line(List<CostCategory> categories, List<CostGroup> groups) => costsLine(categories, groups, widget.aim);
