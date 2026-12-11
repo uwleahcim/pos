@@ -345,7 +345,7 @@ class PrintLogged(TypedDict):
     printer: str  # the printer it was made for, as it stood then: its id,
     name: str  # what heads its tickets,
     address: str  # and where it is
-    sort: str  # ticket | bill | day | pack | prep | labels
+    sort: str  # ticket | bill | day | prices | pack | prep | labels
     kind: str  # of a ticket: new | modify | void | allergy | moved | bag | notice; "" for the rest
     title: str  # what it is for: "Table 12", "#45 WU"
     head: str  # the stations a ticket is headed with

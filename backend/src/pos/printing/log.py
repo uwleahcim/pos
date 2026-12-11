@@ -45,7 +45,14 @@ sheets, prep lists, bag labels, notices, test prints)."""
 PLACES = ("kitchen", "bar")
 """Where a ticket's dishes are made, as `PrintService` writes it on the ticket's print (`Print.places`)."""
 
-SORTS = {"bill": "Bill", "day": "Day report", "pack": "Pack sheet", "prep": "Prep list", "labels": "Bag labels"}
+SORTS = {
+    "bill": "Bill",
+    "day": "Day report",
+    "prices": "Price list",
+    "pack": "Pack sheet",
+    "prep": "Prep list",
+    "labels": "Bag labels",
+}
 KINDS = {
     "modify": "Change",
     "void": "Void",
@@ -87,7 +94,7 @@ class Event:
 class Print:
     """One print as the log keeps it. `job_id` is its job's; `at_ms` when the hub queued it. `printer`,
     `name` and `address` are the printer it was made for, as it stood then (its id, what heads its tickets,
-    where it is). `sort` says what kind of paper it is (ticket, bill, day, pack, prep, labels), `kind` what
+    where it is). `sort` says what kind of paper it is (ticket, bill, day, prices, pack, prep, labels), `kind` what
     kind of ticket (new, modify, void, allergy, moved, bag, notice), `title` what it is for ("Table 12",
     "#45 WU") and `head` the stations a ticket is headed with. Printed: `printed_ms`, by whom (`hub`, or
     the screen that carried it to the printer), and at which printer when it was not its own

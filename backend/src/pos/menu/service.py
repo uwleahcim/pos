@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
+from . import price_changes
 from .defs import Availability, Definitions, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .request import ComponentRequest, LineRequest, Selection
@@ -301,6 +302,15 @@ class MenuService:
             return name
         option = self.defs.options.get(target)
         return loc.text(self.defs.option_names(option), "en") if option else target
+
+    def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
+        """The last `saves` saves that changed a price, newest first, each with every price it changed,
+        before and after (`pos.menu.price_changes`). Named as the menu names things now, so the menu is
+        read again first. None on a hub that keeps its menu in no database: nothing logs its saves."""
+        if self.store is None:
+            return []
+        self.refresh(force=True)
+        return price_changes.saves(self.store.price_rows(saves), self.defs)
 
     def save(self, defs: Definitions, *, actor: str, expect: int | None = None) -> dict[str, int]:
         """Sell from `defs` from now on: stored (with the audit log) when there is a store, so every hub
