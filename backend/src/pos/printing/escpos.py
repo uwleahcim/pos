@@ -315,8 +315,10 @@ class Builder:
     ) -> Builder:
         from . import barcodes
 
-        w, h, bits = barcodes.encode_2d(symbology, data)
-        img = barcodes.barcode_image(w, h, bits, symbology=symbology, size=size, dots=self.dots, align=align)
+        code = barcodes.encode_2d(symbology, data)
+        if code is None:  # more than the kind holds: no code, and not one of the start of it
+            return self
+        img = barcodes.barcode_image(*code, symbology=symbology, size=size, dots=self.dots, align=align)
         return self.image(img)
 
     def bitmap(

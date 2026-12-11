@@ -147,8 +147,39 @@ def encode_logo(
 # 2D Barcode dispatch ---------------------------------------------------------------------------------------
 
 
-def encode_2d(symbology: str, data: str) -> tuple[int, int, str]:
-    """Encodes `data` into `(cols, rows, base64_bits)` for `qr`, `pdf417` or `datamatrix`."""
+QR_BYTES = 270
+PDF417_BYTES = 240
+DATAMATRIX_BYTES = 140
+"""How much each kind is given to hold, in bytes of UTF-8: the encoders below make the sizes up to there and
+no larger (a QR code up to Version 10, a Data Matrix up to 44 x 44, a PDF417 of five columns)."""
+
+
+def too_much(symbology: str, data: str) -> str | None:
+    """None where a code of this kind holds all of `data`. Otherwise how much there is and how much the kind
+    holds, in words with nothing of the data in them, for a log and for whoever edits a layout.
+
+    The encoders cut what is past their size, and a code of the start of its data is read as something
+    else: a link cut short leads somewhere else, and a Data Matrix said nothing from the 24th Chinese
+    character on (the audit of 2026-12-10, fourth pass). So data that does not fit is not made into a code
+    (`encode_2d`), and whoever draws the paper leaves the code off."""
+    raw = (data.strip() or " ").encode("utf-8")
+    if symbology == "datamatrix":
+        words, room = len(_dm_ascii_codewords(raw)), _DM_SPECS[-1][3]
+        if len(raw) <= DATAMATRIX_BYTES and words <= room:
+            return None
+        if len(raw) > DATAMATRIX_BYTES:
+            return f"{len(raw)} bytes, and a datamatrix holds {DATAMATRIX_BYTES}"
+        return f"{len(raw)} bytes that take {words} of its codewords, and a datamatrix holds {room}"
+    most = PDF417_BYTES if symbology == "pdf417" else QR_BYTES
+    kind = "pdf417" if symbology == "pdf417" else "qr"
+    return None if len(raw) <= most else f"{len(raw)} bytes, and a {kind} holds {most}"
+
+
+def encode_2d(symbology: str, data: str) -> tuple[int, int, str] | None:
+    """Encodes `data` into `(cols, rows, base64_bits)` for `qr`, `pdf417` or `datamatrix`. None where the
+    kind does not hold all of it (`too_much`): no code is made of a part of its data."""
+    if too_much(symbology, data) is not None:
+        return None
     text = data.strip() or " "
     if symbology == "datamatrix":
         grid = encode_datamatrix(text)
@@ -315,7 +346,7 @@ def _qr_penalty(grid: list[list[bool]]) -> int:
 
 def encode_qr(text: str) -> list[list[bool]]:
     """ISO/IEC 18004 QR Code boolean grid (`True` = dark module), Versions 1..10."""
-    raw = text.encode("utf-8")[:270]
+    raw = text.encode("utf-8")[:QR_BYTES]
     chosen = _QR_SPECS_M[-1]
     for spec in _QR_SPECS_M:
         ver, _, b1, d1, b2, d2, _ = spec
@@ -520,7 +551,7 @@ def _dm_ascii_codewords(raw: bytes) -> list[int]:
 
 def encode_datamatrix(text: str) -> list[list[bool]]:
     """ISO/IEC 16022 ECC 200 Data Matrix boolean grid (`True` = dark module)."""
-    data = _dm_ascii_codewords(text.encode("utf-8")[:140])
+    data = _dm_ascii_codewords(text.encode("utf-8")[:DATAMATRIX_BYTES])
     chosen = _DM_SPECS[-1]
     for spec in _DM_SPECS:
         if len(data) <= spec[3]:
@@ -723,7 +754,7 @@ def _pdf_ec(codewords: Sequence[int], ec_count: int = 8) -> list[int]:
 
 def encode_pdf417(text: str) -> list[list[bool]]:
     """Stacked 2D PDF417 barcode boolean grid (`True` = dark module)."""
-    raw = text.encode("utf-8")[:240]
+    raw = text.encode("utf-8")[:PDF417_BYTES]
     data_cw: list[int] = [924 if len(raw) % 6 == 0 and raw else 901]
     idx = 0
     while idx + 6 <= len(raw):

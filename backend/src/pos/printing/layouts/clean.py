@@ -518,6 +518,11 @@ def clean_element(
         if bsize not in ("small", "medium", "large"):
             raise ValueError(f"barcode element: invalid size {bsize!r}")
         data = str(raw.get("data") or "{order_id}").strip()[:MAX_TEXT_LEN] or "{order_id}"
+        # What is typed around the placeholders is on every paper. Where that alone is more than the kind
+        # holds, no paper would ever have the code (`render._fits` leaves off one that does not fit).
+        over = barcodes.too_much(sym, re.sub(r"\{[a-z0-9_]+\}", "", data))
+        if over is not None:
+            raise ValueError(f"barcode element: the data without its placeholders is {over}")
         caption = " ".join(str(raw.get("caption") or "").split())[:120]
         return {
             "id": eid,

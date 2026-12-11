@@ -150,7 +150,10 @@ class ScriptBuilder(Builder):
     ) -> Builder:
         from . import barcodes
 
-        w, h, bits = barcodes.encode_2d(symbology, data)
+        code = barcodes.encode_2d(symbology, data)
+        if code is None:  # more than the kind holds: no code, and not one of the start of it
+            return self
+        w, h, bits = code
         self.steps.append(
             {"k": "barcode", "sym": symbology, "data": data, "size": size, "align": align, "w": w, "h": h, "bits": bits}
         )

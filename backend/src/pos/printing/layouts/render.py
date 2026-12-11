@@ -10,6 +10,8 @@ way in: the standard renderer for a profile nobody changed, this one for the res
 
 from __future__ import annotations
 
+import logging
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
@@ -17,6 +19,7 @@ from typing import Any
 from ...money import cents, round_ups, rule_of
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
+from .. import barcodes
 from ..bill import ZERO, Bill, clock_words, day_words, render_bill
 from ..escpos import Builder
 from ..labels import BagLabels, render_labels
@@ -34,7 +37,11 @@ from .context import (
 )
 from .defaults import is_standard_profile
 
+log = logging.getLogger(__name__)
+
 _ADDRESS_TOKENS = ("{address}", "{address_url}", "{maps_url}")
+_LEFT_OFF_SAID: dict[str, float] = {}
+"""When the log last said that a code of a kind was left off a paper."""
 
 
 def _options(el: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -48,6 +55,20 @@ def _one_line(text: str) -> str:
     """What a placeholder of several lines (`{restaurant_hours}`) put into a 2D barcode or its caption, on
     one line."""
     return ", ".join(part.strip() for part in text.split("\n") if part.strip())
+
+
+def _fits(symbology: str, data: str) -> bool:
+    """Whether a 2D barcode of this kind holds all of the data. One that does not is left off its paper,
+    its caption with it: a code of the start of a link leads somewhere else, and the paper prints all the
+    same. The log says so once a minute for a kind, with the sizes alone, as the data can be an address."""
+    over = barcodes.too_much(symbology, data)
+    if over is None:
+        return True
+    now = time.monotonic()
+    if now - _LEFT_OFF_SAID.get(symbology, float("-inf")) >= 60:
+        _LEFT_OFF_SAID[symbology] = now
+        log.warning("printing: a 2D barcode was left off a paper: its data is %s", over)
+    return False
 
 
 def _render_custom_element(
@@ -78,6 +99,8 @@ def _render_custom_element(
             return
         data = _one_line(interpolate(raw_data, ctx)) or ctx.get("order_id") or "POS"
         sym = str(el.get("symbology") or "qr")
+        if not _fits(sym, data):
+            return
         size = str(el.get("size") or "medium")
         align = str(el.get("align") or "center")
         b.barcode_2d(data, symbology=sym, size=size, align=align)

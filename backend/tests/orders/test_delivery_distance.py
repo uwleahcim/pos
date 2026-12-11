@@ -1194,6 +1194,8 @@ def test_an_answer_with_the_numbers_at_the_top_is_read_too():
         (httpx.Response(200, json={"destinations": [{"query": ELM, "distance_miles": None}]}), "not_found"),
         (httpx.Response(200, json=["what"]), "not_found"),
         (httpx.Response(200, json={"destinations": [{"distance_miles": 4000, "duration_seconds": 9}]}), "not_found"),
+        # a drive of longer than a week: this one was taken as 8,333,333,333,333,333,333,333,333,333 minutes
+        (httpx.Response(200, json={"destinations": [{"distance_miles": 3.2, "duration_seconds": 5e29}]}), "not_found"),
     ],
 )
 def test_what_the_service_may_answer_instead(answer, reason, caplog):
@@ -1224,6 +1226,26 @@ def test_miles_to_a_hundredth_and_the_drive_to_the_nearest_minute():
     assert said == ["0.25", "0.26", "3.2", "3.2", "3.0", "12.5"]
     for bad in ((None, 60), (3.2, None), ("far", 60), (-1, 60), (3.2, -5), (True, 60), (float("inf"), 60), (1001, 60)):
         assert trip_of(*bad) is None, bad
+
+
+def test_a_drive_has_a_most_as_the_miles_have():
+    """The minutes had none (the audit of 2026-12-10, fourth pass): a service's 5e29 seconds was a drive of
+    that many minutes, and 6e29 could not be brought to minutes at all and raised."""
+    assert trip_of(3.2, 7 * 86_400) == Trip(Decimal("3.20"), 10_080)  # a week is the most
+    for seconds in (7 * 86_400 + 1, 5e29, 6e29, "1e30", "9" * 400, Decimal("1e999999"), 10**5000):
+        assert trip_of(3.2, seconds) is None, str(seconds)[:40]
+    assert trip_of(10**5000, 60) is None  # Python will not write out a whole number of 5,000 figures
+
+
+def test_a_drive_no_drive_takes_is_no_answer_and_the_second_service_is_asked():
+    """It raised what no lookup catches, so the form was answered 500, which that route says it never is,
+    and the second service was not asked."""
+    said = {"destinations": [{"distance_miles": 3.2, "duration_seconds": 6e29}]}
+    c, _, second = two(first=geocodio(lambda _: httpx.Response(200, json=said)))
+    told = far(c)
+    assert told.status_code == 200, told.text
+    assert (told.json()["miles"], told.json()["minutes"], told.json()["service"]) == ("3.3", 10, "google")
+    assert second.asked == [(HOME, ELM)]
 
 
 def test_the_key_comes_from_the_hubs_own_file():

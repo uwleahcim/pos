@@ -103,6 +103,9 @@ TENTH = Decimal("0.1")
 HUNDREDTH = Decimal("0.01")
 MILES_MOST = Decimal(1000)
 """An answer further than this is no delivery: the address was read as one somewhere else."""
+SECONDS_MOST = Decimal(7 * 86_400)
+"""Nor is a drive that takes longer than this, a week: a thousand miles take that at a walking pace. The
+number is a service's own, and one of thirty figures could not be brought to minutes at all."""
 
 GEOCODIO = "https://api.geocod.io/v2.1"
 GOOGLE = "https://routes.googleapis.com"
@@ -222,15 +225,15 @@ def miles_text(miles: Decimal) -> str:
 
 def trip_of(miles: Any, seconds: Any) -> Trip | None:
     """A service's two numbers, read: road miles to a hundredth and the drive in whole minutes. None when
-    either is no such number."""
+    either is no such number, or is past its most (`MILES_MOST`, `SECONDS_MOST`)."""
     try:
         far = Decimal(str(miles))
         took = Decimal(str(seconds))
-    except InvalidOperation:
+    except (InvalidOperation, ValueError):  # no number, or a whole number too long to be written out
         return None
     if isinstance(miles, bool) or isinstance(seconds, bool) or not far.is_finite() or not took.is_finite():
         return None
-    if far < 0 or took < 0 or far > MILES_MOST:
+    if far < 0 or took < 0 or far > MILES_MOST or took > SECONDS_MOST:
         return None
     minutes = int((took / 60).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return Trip(miles=far.quantize(HUNDREDTH, rounding=ROUND_HALF_UP), minutes=max(1, minutes))
