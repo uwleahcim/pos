@@ -121,3 +121,13 @@ def test_how_things_stand_is_written_down(tmp_path: Path):
     end.feed(frame(ORDER, 2, 1, order(1)))
     status = json.loads((tmp_path / "oldpos" / STATUS).read_text())
     assert (status["file"], status["held"], status["orders_in"], status["heard_at"]) == ("042326", 1, 1, 1002.0)
+
+
+def test_a_newer_relay_says_what_its_slow_sweeps_found(tmp_path: Path):
+    end, _ = cable(tmp_path)
+    older = DAY + struct.pack("<HBHHBH", 3, False, 0, 0, 1, 4)
+    assert end.feed(frame(HELLO, 1, 0, older)) == bytes((ACK, 1))
+    assert (end.version, end.relay_busy, end.relay_late) == (1, 4, 0)
+    newer = DAY + struct.pack("<HBHHBHH", 3, False, 0, 0, 2, 4, 7)
+    assert end.feed(frame(HELLO, 2, 0, newer)) == bytes((ACK, 2))
+    assert (end.version, end.relay_late, end.status()["relay_late"]) == (2, 7, 7)
