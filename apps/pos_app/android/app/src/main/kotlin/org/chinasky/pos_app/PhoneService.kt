@@ -15,6 +15,11 @@ import android.os.PowerManager
 /// Keeps the app alive with the screen off, so the phone stays registered with the PBX and a desk-phone pick-up
 /// reaches the screen: a foreground service with a quiet notification, and a partial wake lock so the connection
 /// is served while the screen sleeps. Runs while the phone is on or a desk phone is linked (`keepAwake`).
+///
+/// The service is the app's own and never runs without it: the phone is the app's Dart side, which ends with
+/// the screen (MainActivity). So Android does not start the service again by itself (START_NOT_STICKY), the
+/// manifest ends it with the app's task (stopWithTask), and MainActivity stops it as it goes. Before, the
+/// notification "POS phone is on" stood, and the wake lock was held, with no app behind them to ring.
 class PhoneService : Service() {
     private var lock: PowerManager.WakeLock? = null
 
@@ -47,14 +52,20 @@ class PhoneService : Service() {
         } else {
             startForeground(ID, notification)
         }
+        shown = true
+        if (!wanted) { // turned off between the asking and this beginning: it ends as it begins
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (lock == null) {
             val power = getSystemService(Context.POWER_SERVICE) as PowerManager
             lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pos:phone").also { it.acquire() }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        shown = false
         lock?.let { if (it.isHeld) it.release() }
         lock = null
         super.onDestroy()
@@ -64,13 +75,21 @@ class PhoneService : Service() {
         const val CHANNEL = "service"
         const val ID = 10
 
-        /// Starts or stops the service (idempotent).
+        /// Whether the app wants the service, and whether the service has shown its notification. Both are
+        /// read and written on the main thread alone.
+        private var wanted = false
+        private var shown = false
+
+        /// Starts or stops the service (idempotent). One that was asked for and has not begun yet is not
+        /// taken back here: Android ends an app that stops a foreground service before it showed its
+        /// notification. It ends itself as it begins (`onStartCommand`).
         fun set(context: Context, on: Boolean) {
+            wanted = on
             val intent = Intent(context, PhoneService::class.java)
             if (on) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                 else context.startService(intent)
-            } else {
+            } else if (shown) {
                 context.stopService(intent)
             }
         }
