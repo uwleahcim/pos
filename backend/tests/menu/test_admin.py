@@ -192,6 +192,49 @@ def test_a_save_that_breaks_the_menu_is_refused_whole(client):
     assert bad.status_code == 422 and bad.json()["detail"]["error"] == "bad_change"
 
 
+def refused(client, auth, change: dict) -> list[dict]:
+    """The words the editor is given for a change that is not saved, and the menu is as it was."""
+    rev = client.get("/admin/menu", headers=auth).json()["revision"]
+    tried = client.post("/admin/menu/changes", json={"changes": [change], "dry_run": True}, headers=auth)
+    r = client.post("/admin/menu/changes", json={"changes": [change], "revision": rev}, headers=auth)
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "menu_problems", r.text
+    assert tried.status_code == 200 and tried.json()["errors"] == r.json()["detail"]["errors"]
+    for path in ("/menu", "/menu/items"):
+        assert client.get(path).status_code == 200, path
+    assert client.get("/menu").json()["revision"] == rev
+    return r.json()["detail"]["errors"]
+
+
+FREE = {"owner_kind": "item", "owner": "GTC", "allergen": "crustacean", "level": "Free", "reason": "a pan of its own"}
+
+
+def test_a_choice_that_asks_its_own_question_is_not_saved(client):
+    """It was saved, and from then on the menu could not be read, priced or listed (the audit of
+    2026-12-10, fourth pass, finding 3)."""
+    auth = signed_in(client)
+    medium = next(
+        o for o in client.get("/admin/menu", headers=auth).json()["catalog"]["option"] if o["key"] == "spice:medium"
+    )
+    data = {k: v for k, v in medium.items() if k != "key"} | {"child_groups": ["spice"]}
+    assert refused(client, auth, {"kind": "option", "op": "put", "data": data}) == [
+        {"code": "cycle", "message": "a choice asks its own question again: spice -> spice"}
+    ]
+    priced = client.post("/menu/price", json={"variant_id": "GTC:quart", "entry_id": "dinner:87"})
+    assert priced.status_code == 200, priced.text
+
+
+def test_an_override_that_says_none_of_the_three_levels_is_not_saved(client):
+    """In memory it was saved, and no dish it was on could be priced or listed."""
+    said = "allergen override on GTC for crustacean: it must say contains, may_contain or free, not 'Free'"
+    auth = signed_in(client)
+    assert refused(client, auth, {"kind": "override", "op": "put", "data": FREE}) == [
+        {"code": "bad_level", "message": said}
+    ]
+    rev = client.get("/admin/menu", headers=auth).json()["revision"]
+    change = {"changes": [{"kind": "override", "op": "put", "data": FREE | {"level": "may_contain"}}], "revision": rev}
+    assert client.post("/admin/menu/changes", json=change, headers=auth).status_code == 200  # one of the three
+
+
 def test_the_spreadsheet_round_trip(client):
     auth = signed_in(client)
     rev = client.get("/admin/menu", headers=auth).json()["revision"]
@@ -250,5 +293,15 @@ def test_a_stored_save_names_the_manager_in_the_audit_log():
         )
         # the database refuses a save from a stale revision too, not only the API
         assert client.post("/admin/menu/changes", json=change, headers=auth).status_code == 409
+        # the level of an override is refused with words, before PostgreSQL's own type for it is: that was a
+        # 500 with none (the audit of 2026-12-10, fourth pass, finding 3)
+        said = "allergen override on GTC for crustacean: it must say contains, may_contain or free, not 'Free'"
+        rev = client.get("/admin/menu", headers=auth).json()["revision"]
+        change = {"changes": [{"kind": "override", "op": "put", "data": FREE}], "revision": rev}
+        r = client.post("/admin/menu/changes", json=change, headers=auth)
+        assert r.status_code == 422 and r.json()["detail"]["errors"] == [{"code": "bad_level", "message": said}]
+        change["changes"][0]["data"] = FREE | {"level": "may_contain"}
+        assert client.post("/admin/menu/changes", json=change, headers=auth).status_code == 200
+        assert [o.level for o in store.load().overrides if o.owner == "GTC"] == ["may_contain"]
     finally:
         store.close()

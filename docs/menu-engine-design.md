@@ -82,7 +82,7 @@ A modifier group is a reusable question, a modifier is an answer with a price an
 
 **Substitution, precisely.** `substitute` removes every component carrying the target role and adds the replacement. When `qty` is given, that quantity is used; when it is omitted, the replacement inherits the removed component's quantity, which the engine allows only when both share a unit dimension (mass for mass, count for count). If the recipe has no component with that role, the inventory effect is a no-op, the kitchen note still prints, and the admin screen warns at setup time ("3 items using this group have no `starch` role"). The price delta lives on the modifier and is independent of the recipe arithmetic. Allergens follow the components: the removed component's allergens leave `contains` unless another component carries them, the replacement's allergens arrive, and `may contain` from the station never drops.
 
-**Nesting.** An option's `child_groups` ask further questions once it is chosen: Make it a combo → Choose a side → Choose a drink. Depth is unlimited in the model; the resolved tree records the full path, and the UI reveals one level at a time.
+**Nesting.** An option's `child_groups` ask further questions once it is chosen: Make it a combo → Choose a side → Choose a drink. Depth is unlimited in the model; the resolved tree records the full path, and the UI reveals one level at a time. No question may lead back to itself, through a default choice or any other: such a menu is refused when it is saved (`cycle`, "a choice asks its own question again: spice -> spice"), since a default choice that asked its own question could never finish resolving.
 
 **Quantity.** When a group allows quantity, both the effects and the price delta multiply by the selection quantity, and `free_count` is consumed across the group's total units.
 
@@ -166,15 +166,18 @@ Allergens are declared once, on ingredients, and derived everywhere else; the en
 
 **Cross-contact by station.** Each kitchen station lists its `cross_contact` allergens: the fryer carries crustacean shellfish, fish and wheat; the sushi bar carries fish, shellfish and sesame. Every line routed through a station picks up those allergens as `may_contain`, and no modifier can remove them.
 
-**Overrides.** `item_allergen_override` rows (on an item or a variant) set an allergen to `contains`, `may_contain` or `free` with a reason, for what ingredients cannot express: a dish finished in shared peanut oil, or one the chef guarantees in a dedicated pan. A `free` override is a deliberate act that beats station cross-contact and is logged.
+**Overrides.** `item_allergen_override` rows (on an item or a variant) set an allergen to `contains`, `may_contain` or `free` with a reason, for what ingredients cannot express: a dish finished in shared peanut oil, or one the chef guarantees in a dedicated pan. A `free` override is a deliberate act that beats station cross-contact and is logged. An override speaks of the dish as the kitchen makes it. It says nothing of what a guest's choice puts into the dish, or of a dish inside it: General Tso's with an override that says free of shellfish contains shellfish with Add shrimp. A level that is none of the three words is refused when the menu is saved (`bad_level`).
 
 **Derivation for a configured line:**
 
 1. Explode the recipe after modifier effects down to stock ingredients.
 2. `contains` is the union of their `contains` declarations; `may_contain` is the union of their `may_contain` declarations plus the cross-contact of every station the line touches.
 3. Apply overrides, item level then variant level.
-4. Every other tracked allergen is `free` if every exploded ingredient has been reviewed, otherwise `unknown`.
+4. What a modifier added or substituted in declares again, for each allergen an override spoke of.
 5. For a combo, union the children and keep the per-child detail.
+6. Every other tracked allergen is `free` if every exploded ingredient has been reviewed, otherwise `unknown`.
+
+Until the audit of 2026-12-10 the engine applied the overrides last, after the children, and step 4 was not there: an override took an allergen off whatever had put it there. The steps are `profile_of` in `backend/src/pos/menu/allergens.py`, held by `backend/tests/menu/test_allergens.py`.
 
 | State | Meaning | Shown as |
 | --- | --- | --- |
