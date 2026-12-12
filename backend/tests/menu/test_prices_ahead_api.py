@@ -1034,8 +1034,8 @@ def test_on_a_database_a_set_that_started_or_was_taken_back_is_not_changed(store
 
 @needs_database
 def test_on_a_database_a_second_change_is_made_to_what_the_first_left(stored: Hub):
-    """Two terminals change one set: each change is weighed against the set as it is read under the menu's
-    lock, so the second sees what the first did, and the last one stands."""
+    """Two terminals change one set: each change is weighed against the set as it is read with its row
+    held, so the second sees what the first did, and the last one stands."""
     from pos.menu.store import MenuStore
 
     h = stored
@@ -1064,6 +1064,72 @@ def test_on_a_database_a_second_change_is_made_to_what_the_first_left(stored: Hu
     ]
     (listed,) = h.waiting()
     assert (listed["sizes"][0]["now"], listed["changed_by"]) == ("28.45", "Holly")
+
+
+@needs_database
+def test_on_a_database_a_change_waits_for_a_start_under_way_and_is_then_refused(stored: Hub):
+    """The day's start holds the set's row while it puts the prices on the menu. A change that comes in that
+    moment waits for it, and is then told the set has started: it is not written onto a set whose prices
+    are on the menu already (the answer would say a price waits that never will be the menu's)."""
+    import threading
+
+    import psycopg
+
+    h = stored
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    answers: list[Any] = []
+
+    def to_2795(one: ahead.Kept):
+        return ahead.changed(one, h.menu.defs, date(2026, 12, 11), prices=[{**QUART, "price": "27.95"}])
+
+    asked = threading.Thread(target=lambda: answers.append(h.menu.store.ahead_change(kept["id"], "Mike (s3)", to_2795)))
+    with psycopg.connect(DSN) as start:
+        start.execute("SELECT * FROM prices_ahead WHERE id = %s FOR UPDATE", (kept["id"],))  # as `ahead_start` holds it
+        asked.start()
+        asked.join(0.5)
+        assert asked.is_alive() and answers == []  # it waits
+        start.execute("UPDATE prices_ahead SET started_at = now() WHERE id = %s", (kept["id"],))
+    asked.join(10)
+    assert not asked.is_alive() and answers == ["started"]
+    (row,) = rows("SELECT * FROM prices_ahead")
+    assert [one["price"] for one in row["prices"]] == ["27.45", "1.50"] and row["changes"] == []
+
+
+@needs_database
+def test_a_database_that_takes_no_writes_says_so_of_prices_that_wait_in_the_menu_s_own_words(stored: Hub):
+    """A standby answers a write with PostgreSQL's own error. The store says it as the menu's (`ReadOnlyError`),
+    which a call answers as 503 `read_only`, and the screen goes to the hub in charge: of a keep, of a change
+    (also one that would change nothing: the row cannot be held there), of a take-back and of the start."""
+    from psycopg.rows import dict_row
+
+    from pos import db
+    from pos.menu.store import MenuStore
+
+    h = stored
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    standby = MenuStore.__new__(MenuStore)  # reads, and is refused every write, as a standby is
+    standby._pool = db.pool(f"{DSN}?options=-c%20default_transaction_read_only%3Don", row_factory=dict_row)
+
+    def change(price: str):
+        return lambda one: ahead.changed(one, h.menu.defs, date(2026, 12, 11), prices=[{**QUART, "price": price}])
+
+    try:
+        assert [one.id for one in standby.ahead_waiting()] == [kept["id"]]
+        with pytest.raises(ReadOnlyError):
+            standby.ahead_keep(date(2027, 2, 1), "Mike (s3)", [dict(ROLL)], check=lambda waiting: None)
+        with pytest.raises(ReadOnlyError):
+            standby.ahead_change(kept["id"], "Mike (s3)", change("27.95"))
+        with pytest.raises(ReadOnlyError):
+            standby.ahead_change(kept["id"], "Mike (s3)", change("27.45"))
+        with pytest.raises(ReadOnlyError):
+            standby.ahead_back(kept["id"], "Mike (s3)")
+        with pytest.raises(ReadOnlyError):
+            standby.ahead_start(date(2027, 1, 1), None, ahead.applied)
+    finally:
+        standby.close()
+    (row,) = rows("SELECT * FROM prices_ahead")
+    assert [one["price"] for one in row["prices"]] == ["27.45", "1.50"] and row["changes"] == []
+    assert (row["started_at"], row["back_at"]) == (None, None)
 
 
 @needs_database

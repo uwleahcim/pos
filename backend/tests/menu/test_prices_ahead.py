@@ -525,8 +525,13 @@ def test_a_price_of_something_the_set_has_none_for_is_refused():
     with refused("bad_price") as err:
         ahead.changed(one, menu(), TODAY, prices=[option("rice:fried", None)])
     assert err.value.message == "These prices have none for option 'rice:fried'. Read the list again."
-    with refused("bad_price"):  # a size is not an option of the same name
+    # a size is not an option of the same name: neither changed nor taken out as one
+    with refused("bad_price") as err:
         ahead.changed(one, menu(), TODAY, prices=[option("WINGS:6pc", "12.00")])
+    assert err.value.message == "These prices have none for option 'WINGS:6pc'. Read the list again."
+    with refused("bad_price") as err:
+        ahead.changed(one, menu(), TODAY, prices=[option("WINGS:6pc", None), size("addons:shrimp", None)])
+    assert err.value.message == "These prices have none for option 'WINGS:6pc'. Read the list again."
 
 
 @pytest.mark.parametrize("price", ["", "abc", "-1", "1.234", "100000", "1e3", True, [5], {}])

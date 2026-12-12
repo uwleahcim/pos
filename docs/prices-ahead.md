@@ -155,8 +155,10 @@ rest keeps waiting.
   one price must stay (`nothing_new`), a new price for what is gone from the menu is refused (it can be
   taken out). It answers the day, the prices and the entry to keep, or no entry where nothing is another:
   then nothing is written and the call answers as done. `MenuStore.ahead_change(set_id, by, change)` runs
-  it under the menu's lock with the row locked; `ahead_changed()` gives the last change of each set that
-  started, by its save, for "Prices that changed".
+  it with the set's row locked, as the start of a set holds it: a set is changed or started, never both
+  (the menu's own lock is not taken, so a change does not wait for a save of the menu).
+  `ahead_changed()` gives the last change of each set that started, by its save, for "Prices that
+  changed".
 - **The store** (`MenuStore`, `backend/src/pos/menu/store.py`): `ahead_keep`, `ahead_waiting`, `ahead_due`,
   `ahead_start`, `ahead_back`, `ahead_starts`. `ahead_start` starts **one** set in one transaction under
   the menu's lock: it reads the menu, applies the set, writes it as `_save` writes a save (so the audit

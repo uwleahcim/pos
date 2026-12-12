@@ -413,15 +413,16 @@ class MenuStore:
 
     def ahead_change(self, set_id: int, by: str | None, change: Change) -> Kept | str:
         """Changes a set that waits: `change` says what it is to be from now on (its day, its prices) from
-        the set read under the menu's lock (`pos.menu.ahead.changed`), and what the row keeps of the change
-        (`changes`, with when and by whom). Under that lock a set is changed or started, never both, and of
-        two changes that come at once the second is made to what the first left. Nothing of the menu
-        changes. The set as it stands afterwards (the same where nothing was another: nothing is written
-        then), `started` for one that is on the menu already, `unknown` for one that was taken back or
-        never was. What `change` refuses (`Refused`) is not written. `ReadOnlyError` on a standby."""
+        the set read with its row held (`pos.menu.ahead.changed`), and what the row keeps of the change
+        (`changes`, with when and by whom). The start of a set holds that row as well (`ahead_start`), and
+        taking one back writes it: so a set is changed or started, never both, and of two changes that come
+        at once the second is made to what the first left. Nothing of the menu changes, and the menu's own
+        lock is not taken: a change does not wait for a save of the menu. The set as it stands afterwards
+        (the same where nothing was another: nothing is written then), `started` for one that is on the
+        menu already, `unknown` for one that was taken back or never was. What `change` refuses (`Refused`)
+        is not written. `ReadOnlyError` on a standby."""
         try:
             with self._pool.connection() as conn, conn.transaction():
-                conn.execute("SELECT pg_advisory_xact_lock(7032)")
                 row = conn.execute("SELECT * FROM prices_ahead WHERE id = %s FOR UPDATE", (set_id,)).fetchone()
                 if row is None or row["back_at"] is not None:
                     return "unknown"
