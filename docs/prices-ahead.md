@@ -79,8 +79,8 @@ rest keeps waiting.
   box, with Save. If its day came while the box was open, the screen says so and reads the list again.
 - **Nothing is put on the menu by a change**, and nothing is sent anywhere. Until the day everything rings
   as it does now.
-- While the box is open nothing in it comes or goes as you type: what is no amount turns the frame of the
-  box red and leaves Change off.
+- While the box is open nothing in it moves as you type: the line under the price is there from the start,
+  and says "Not a price" of what is none, with the frame in red and Change off.
 - If the hub does not answer, the screen says whether the change may have been made all the same, and
   reads the list again. The hour of the manager's PIN running out asks for the PIN once and makes the same
   change. A hub older than this says "This hub cannot change prices that wait yet. Update the hub."
@@ -191,8 +191,9 @@ rest keeps waiting.
   its session as an `AheadDoor` (`menu_editor/view.dart`).
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
-  from the feed is a dot on Read again. In the box of a price no words come while typing, and while the
-  hub is asked for a change a wheel turns where the pencil or the button's sign was. The first change to a
+  from the feed is a dot on Read again. The box of a price has the line under it from the start
+  (`helperText: ' '`, "Under a box"), and while the hub is asked for a change a wheel turns where the pencil
+  or the button's sign was. The first change to a
   set adds "Changed today by ..." to its small line, which on a narrow phone can take a row more: that is
   the answer to a press, as a row taken out is.
 
