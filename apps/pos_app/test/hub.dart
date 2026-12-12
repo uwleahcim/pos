@@ -787,6 +787,14 @@ class Hub {
   /// not listed, and [pricesStarted] are the sets whose day came meanwhile (409 `started`).
   /// `POST .../print` keeps its body in [pricesAheadPrints] and answers the printer [pricePrinter], 409
   /// `no_printer` when that is null, 404 `no_such_set` for a set that is not listed.
+  ///
+  /// A `PUT` changes a set that waits: the set's number and the body go to [pricesChanged] and the session
+  /// to [pricesChangedAuths]. As the hub does, a price is found by the `id` of its line (422 `bad_price`
+  /// for one the set has not), a price of none or the one the menu has (`was`) takes the line out, a set
+  /// keeps one price at the least (422 `nothing_new`), and the set says who changed it ([pricesChangedBy])
+  /// and when. [pricesChangeOld] is a hub from before sets could be changed (405), [refusePricesChange]
+  /// what the hub answers instead, [pricesChangeDeaf] changes the set and lets no answer back, and
+  /// [pricesChangeHeld] holds the answer.
   List<Map<String, dynamic>>? pricesAhead = [];
   int pricesAheadAsks = 0;
   bool pricesAheadDown = false;
@@ -800,6 +808,13 @@ class Hub {
   final pricesStarted = <int>{};
   final pricesAheadPrints = <Map<String, dynamic>>[];
   Completer<void>? pricesBackHeld;
+  final pricesChanged = <(int, Map<String, dynamic>)>[];
+  final pricesChangedAuths = <String?>[];
+  String pricesChangedBy = 'Holly';
+  bool pricesChangeOld = false;
+  (int, Map<String, dynamic>)? refusePricesChange;
+  bool pricesChangeDeaf = false;
+  Completer<void>? pricesChangeHeld;
   final foodCostSaves = <Map<String, dynamic>>[];
   String? foodCostAuth;
   int foodCostAsks = 0;
@@ -6770,12 +6785,19 @@ class Hub {
         'sizes': [
           for (final price in prices)
             if (price['kind'] == 'size')
-              {'category': 'Kept', 'dish': price['id'], 'size': null, 'was': '1.00', 'now': price['price']},
+              {
+                'id': price['id'],
+                'category': 'Kept',
+                'dish': price['id'],
+                'size': null,
+                'was': '1.00',
+                'now': price['price'],
+              },
         ],
         'options': [
           for (final price in prices)
             if (price['kind'] == 'option')
-              {'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
+              {'id': price['id'], 'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
         ],
       };
       listed
@@ -6829,6 +6851,85 @@ class Hub {
       }
       listed.removeWhere((set) => set['id'] == id);
       return json({'taken_back': id, 'waiting': listed});
+    }
+    if (one != null && request.method == 'PUT') {
+      pricesChangedAuths.add(auth);
+      if (pricesChangeHeld != null) await pricesChangeHeld!.future;
+      if (pricesChangeOld) return json({'detail': 'Method Not Allowed'}, 405);
+      if (_noManager(auth) case final refused?) return refused;
+      final id = int.parse(one.group(1)!);
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      pricesChanged.add((id, sent));
+      if (refusePricesChange case (final status, final detail)?) return json({'detail': detail}, status);
+      if (pricesStarted.contains(id)) {
+        listed.removeWhere((set) => set['id'] == id);
+        return json({
+          'detail': {
+            'error': 'started',
+            'message':
+                'Those prices started already: they are on the menu now. To change one, type it in its box '
+                'and press Save.',
+          },
+        }, 409);
+      }
+      final at = listed.indexWhere((set) => set['id'] == id);
+      if (at < 0) {
+        return json({
+          'detail': {'error': 'no_such_set', 'message': 'Those prices do not wait any more.'},
+        }, 404);
+      }
+      // (a copy: what a screen read before is not changed under it)
+      final set = {
+        ...listed[at],
+        'sizes': [...(listed[at]['sizes'] as List).cast<Map<String, dynamic>>()],
+        'options': [...(listed[at]['options'] as List).cast<Map<String, dynamic>>()],
+      };
+      var another = false;
+      if (sent['day'] case final String day when day != set['day']) {
+        set['day'] = day;
+        another = true;
+      }
+      for (final price in ((sent['prices'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
+        final lines = (set[price['kind'] == 'size' ? 'sizes' : 'options']! as List).cast<Map<String, dynamic>>();
+        final n = lines.indexWhere((line) => line['id'] == price['id']);
+        if (n < 0) {
+          return json({
+            'detail': {
+              'error': 'bad_price',
+              'message': "These prices have none for ${price['kind']} '${price['id']}'. Read the list again.",
+            },
+          }, 422);
+        }
+        if (price['price'] == lines[n]['now']) continue;
+        another = true;
+        if (price['price'] == null || price['price'] == lines[n]['was']) {
+          lines.removeAt(n);
+        } else {
+          lines[n] = {...lines[n], 'now': price['price']};
+        }
+      }
+      final left = [...(set['sizes']! as List), ...(set['options']! as List)].cast<Map<String, dynamic>>();
+      if (left.isEmpty) {
+        return json({
+          'detail': {
+            'error': 'nothing_new',
+            'message': 'That would leave no new price in this set. Take the set back instead.',
+          },
+        }, 422);
+      }
+      if (another) {
+        bool up(Map<String, dynamic> line) => double.parse('${line['now']}') > double.parse('${line['was']}');
+        set
+          ..['up'] = left.where(up).length
+          ..['down'] = left.length - left.where(up).length
+          ..['changed_at'] = '2026-12-11T18:30:00'
+          ..['changed_by'] = pricesChangedBy;
+        listed
+          ..[at] = set
+          ..sort((a, b) => '${a['day']}'.compareTo('${b['day']}'));
+      }
+      if (pricesChangeDeaf) throw http.ClientException('no answer came back', request.url);
+      return json({'changed': another ? set : listed[at], 'waiting': listed});
     }
     return json({'detail': 'Not Found'}, 404);
   }

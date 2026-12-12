@@ -15,6 +15,9 @@ time before its day. This file holds the rules, with no database in them:
 - `applied`: the menu with a set's prices on it. A size or an option that is gone by then is passed over.
 - `listed`: the sets as a screen and a paper say them, each price as the menu has it now and as it will be,
   named and ordered as the menu names and orders things now.
+- `changed`: a set that waits, changed: one of its prices, a price taken out of it, or its day. A price can
+  be changed only where the set has one, the menu's own price for it takes it out, and a set keeps at least
+  one price (the whole set is taken back, not emptied).
 
 `InMemory` is where a hub with no database keeps the sets (`MenuStore` keeps them in PostgreSQL).
 """
@@ -74,10 +77,17 @@ class Kept:
     saved_at: datetime
     saved_by: str | None  # as the menu's log names who saved: "Mike (s3)"
     prices: tuple[Mapping[str, Any], ...]  # {kind, id, price, names}, as `asked` gives them
+    # each time it was changed while it waited, oldest first: {at, by, day: {was, now}, prices: [{kind, id,
+    # was, now}]}, with `day` and `prices` only where they were another (`changed`)
+    changes: tuple[Mapping[str, Any], ...] = ()
 
 
 Check = Callable[[Sequence[Kept]], None]
 """What is held against the sets that wait before another is kept (`free_of`); it raises `Refused`."""
+
+Change = Callable[[Kept], tuple[date, list[dict[str, Any]], dict[str, Any] | None]]
+"""What a set that waits is to be from now on (`changed`, with the menu and the day in it): its day, its
+prices, and what the row keeps of the change, None where nothing is another. It raises `Refused`."""
 
 
 def service_day(at: datetime) -> date:
@@ -221,6 +231,89 @@ def applied(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> Definitio
     return new
 
 
+def _called(defs: Definitions, price: Mapping[str, Any], locale: str = "en") -> str:
+    """What a sentence calls a price of a set: as the menu names the size or the option now (`_what`), and
+    for one that is gone from the menu the name it had when it was kept."""
+    kind, key = price.get("kind"), price.get("id")
+    if isinstance(key, str) and (key in defs.variants if kind == "size" else key in defs.options):
+        return _what(defs, str(kind), key, locale)
+    names = price.get("names")
+    return defs.localizer.text(names, locale) if isinstance(names, Mapping) and names else str(key)
+
+
+def _has(defs: Definitions, kind: object, key: str) -> Decimal | None:
+    """What the menu has now for a size or an option of a set; None for one that is gone from it, and for an
+    option whose number nobody is charged any more."""
+    if kind == "size":
+        variant = defs.variants.get(key)
+        return variant.base_price if variant is not None else None
+    option = defs.options.get(key)
+    return option.price if option is not None and charged(option) else None
+
+
+def changed(
+    kept: Kept, defs: Definitions, today: date, *, day: object = None, prices: object = None
+) -> tuple[date, list[dict[str, Any]], dict[str, Any] | None]:
+    """A set that waits as it is asked to be from now on: its day, its prices, and what is another, as the
+    set's row keeps it (`{day: {was, now}, prices: [{kind, id, was, now}]}`, each part only where it is
+    another; None where nothing is, and then nothing is written).
+
+    `day` is the day asked for ("2027-01-02"), held to what a day kept for is held to (`day_asked`); None
+    leaves the day. `prices` is a list of `{kind, id, price}`: the new price that is to wait for a size or
+    an option the set has a price for, or no price (None) to take it out of the set. A price the menu has
+    already is no new price, and takes it out as well. Refused (`Refused`) for a price of something the set
+    has none for (`bad_price`: another set is kept for that), one that is there twice or is no price, a new
+    price for what is gone from the menu, and a change that would leave the set with no price
+    (`nothing_new`: it is taken back whole)."""
+    starts = kept.day if day is None else day_asked(day, today)
+    entry: dict[str, Any] = {}
+    if starts != kept.day:
+        entry["day"] = {"was": kept.day.isoformat(), "now": starts.isoformat()}
+    if prices is None:
+        prices = ()
+    if not isinstance(prices, Sequence) or isinstance(prices, (str, bytes)):
+        raise Refused("bad_price", "No prices were sent.")
+    new = [dict(price) for price in kept.prices]
+    place = {(price.get("kind"), price.get("id")): n for n, price in enumerate(new)}
+    out: set[int] = set()
+    moved: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for row in prices:
+        kind, key = (row.get("kind"), row.get("id")) if isinstance(row, Mapping) else (None, None)
+        if kind not in ("size", "option") or not isinstance(key, str):
+            raise Refused("bad_price", "A price was sent for neither a size nor an option.")
+        n = place.get((kind, key))
+        if n is None:
+            raise Refused("bad_price", f"These prices have none for {kind} {key!r}. Read the list again.")
+        who = _called(defs, new[n])
+        if (kind, key) in seen:
+            raise Refused("bad_price", f"{who} was sent twice.")
+        seen.add((kind, key))
+        was = new[n].get("price")
+        amount: Decimal | None = None
+        if row.get("price") is not None:
+            amount = _amount(row.get("price"))
+            if amount is None:
+                raise Refused("bad_price", f"{who}: {row.get('price')!r} is not a price.")
+            has = _has(defs, kind, key)
+            if has is None:
+                raise Refused("bad_price", f"{who} is not on the menu any more: its price can only be taken out.")
+            if amount == has:
+                amount = None  # what the menu has already is no new price: it waits for nothing
+        if amount is None:
+            out.add(n)
+            moved.append({"kind": kind, "id": key, "was": was, "now": None})
+        elif amount != _amount(was):
+            new[n]["price"] = format(amount, "f")
+            moved.append({"kind": kind, "id": key, "was": was, "now": new[n]["price"]})
+    left = [price for n, price in enumerate(new) if n not in out]
+    if not left:
+        raise Refused("nothing_new", "That would leave no new price in this set. Take the set back instead.")
+    if moved:
+        entry["prices"] = moved
+    return starts, left, entry or None
+
+
 def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[dict[str, Any]]:
     """The sets as a screen and a paper say them, in the order given. Each says its day, when and by whom it
     was kept, and its prices as "the prices that changed" lists a save's (`price_changes.saves`): the sizes
@@ -228,7 +321,11 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
     from the day (`now`), and how many go up and how many down.
 
     It is what the day would do to the menu as it stands: a size or an option that is gone is not listed,
-    and neither is one the menu has at that price already. A set of which nothing is left lists nothing."""
+    and neither is one the menu has at that price already. A set of which nothing is left lists nothing.
+
+    Each price says what it is asked for by where it is to be changed (`id`: the size or the option as the
+    menu engine names it), and a set that was changed while it waited says when it last was and by whom
+    (`changed_at`, `changed_by`; both None for one nobody changed)."""
     out = []
     for one in sets:
         rows = []
@@ -237,7 +334,7 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
             key = price.get("id")
             if amount is None or not isinstance(key, str):
                 continue
-            row = {"id": n, "at": one.saved_at, "actor": one.saved_by, "now": amount}
+            row = {"id": n, "key": key, "at": one.saved_at, "actor": one.saved_by, "now": amount}
             if price.get("kind") == "size":
                 variant = defs.variants.get(key)
                 if variant is None or variant.base_price == amount:
@@ -268,12 +365,15 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
                 )
         made = price_changes.saves(rows, defs, locale)
         lines = made[0] if made else {"up": 0, "down": 0, "sizes": [], "options": []}
+        last = one.changes[-1] if one.changes else None
         out.append(
             {
                 "id": one.id,
                 "day": one.day.isoformat(),
                 "saved_at": one.saved_at.isoformat(),
                 "by": price_changes.by_whom(one.saved_by),
+                "changed_at": last.get("at") if last is not None else None,
+                "changed_by": price_changes.by_whom(last.get("by")) if last is not None else None,
                 "up": lines["up"],
                 "down": lines["down"],
                 "sizes": lines["sizes"],
@@ -333,6 +433,21 @@ class InMemory:
             for row in self._rows:
                 if row.kept.id == set_id and row.waits:
                     row.started_at, row.started_save = at, save
+
+    def ahead_change(self, set_id: int, by: str | None, at: datetime, change: Change) -> Kept | str:
+        """The set after `change`, or `STARTED` for one that is on the menu already and `UNKNOWN` for one
+        that waits no longer or never did."""
+        with self._lock:
+            row = next((row for row in self._rows if row.kept.id == set_id), None)
+            if row is None or row.back_at is not None:
+                return UNKNOWN
+            if row.started_at is not None:
+                return STARTED
+            day, prices, entry = change(row.kept)
+            if entry is not None:
+                entry = {"at": at.isoformat(), "by": by, **entry}
+                row.kept = replace(row.kept, day=day, prices=tuple(prices), changes=(*row.kept.changes, entry))
+            return row.kept
 
     def ahead_back(self, set_id: int, by: str | None, at: datetime) -> str:
         with self._lock:

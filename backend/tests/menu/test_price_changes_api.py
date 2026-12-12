@@ -57,6 +57,9 @@ class Log:
     def ahead_starts(self) -> dict[int, datetime]:
         return self.starts
 
+    def ahead_changed(self) -> dict[int, dict[str, Any]]:
+        return {}  # and nobody changed any of them while they waited
+
 
 RAISE = [
     size(11, MORNING, "EGGROLL", "regular", "Regular", "4.95", "5.45"),

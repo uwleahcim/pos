@@ -110,10 +110,15 @@ def ahead_paper(
 ) -> DayPaper:
     """The paper of new prices that wait for their day (`pos.menu.ahead.listed` gives the sets), for
     whoever changes the website's menu and the printed one before that day: each price as the menu has it
-    now and as it will be. The day at its top is the day they start. `at` and `by` are when it is printed
-    and for whom."""
+    now and as it will be. The day at its top is the day they start, and a set that was changed while it
+    waited says when it last was and by whom. `at` and `by` are when it is printed and for whom."""
     at = at or localtime.now()
     kept_at = datetime.fromisoformat(kept["saved_at"]).astimezone(localtime.zone())
+    changed: tuple[str, ...] = ()
+    if kept.get("changed_at"):  # somebody changed a price of it, or its day, while it waited
+        changed_at = datetime.fromisoformat(kept["changed_at"]).astimezone(localtime.zone())
+        who = f" by {kept['changed_by']}" if kept.get("changed_by") else ""
+        changed = (f"Changed {changed_at:%B} {changed_at.day} at {clock_words(changed_at)}{who}",)
     return DayPaper(
         day=long_day(date.fromisoformat(kept["day"])),
         blocks=tuple(_blocks(kept)),
@@ -121,6 +126,7 @@ def ahead_paper(
         notes=(
             "The prices start that day by themselves",
             f"Kept {kept_at:%B} {kept_at.day} at {clock_words(kept_at)} by {kept['by']}",
+            *changed,
             will(kept["up"], kept["down"]),
             f"Printed {at:%B} {at.day} at {clock_words(at)}{' by ' + by if by else ''}",
         ),
