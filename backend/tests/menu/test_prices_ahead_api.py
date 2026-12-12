@@ -83,6 +83,9 @@ class Hub:
                 feed()
 
         self.menu.on_change = counted
+        self.heard: list[str] = []  # what the screens were told changed, by the feed's name for each
+        say = app.state.feed.changed
+        app.state.feed.changed = lambda topic: (self.heard.append(topic), say(topic))[1]
         self.c = TestClient(app)
         self.manager = office(self.c)
 
@@ -132,6 +135,41 @@ class Hub:
 def refusal(answer: Any) -> tuple[int, str, str]:
     detail = answer.json()["detail"]
     return answer.status_code, detail["error"], detail.get("message", "")
+
+
+# --- what the screens are told -----------------------------------------------------------------------------------
+
+
+def test_what_waits_kept_changed_or_taken_back_is_told_to_the_screens_and_the_menu_is_not():
+    """The list of what waits may be up at another terminal: it is told at once that the list is another
+    (`prices_ahead`), and marks its "Read again". The menu did not change, and no screen is told it did."""
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    assert h.heard == ["prices_ahead"]
+    h.changed(kept["id"], {**QUART, "price": "27.95"})
+    assert h.heard == ["prices_ahead"] * 2
+    h.changed(kept["id"], day="2027-01-04")
+    assert h.heard == ["prices_ahead"] * 3
+    assert h.back(kept["id"]).status_code == 200
+    assert h.heard == ["prices_ahead"] * 4 and h.told == 0
+
+
+def test_what_was_refused_is_told_to_no_screen():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    started = h.kept("2026-12-12", ROLL)
+    del h.heard[:]
+    assert h.keep("2026-12-11", TEA).status_code == 422  # today
+    assert h.keep("2027-02-01", QUART).status_code == 409  # the quart waits already
+    assert h.change(kept["id"], {**TEA, "price": "2.50"}).status_code == 422  # the set has no price for the tea
+    assert h.change(kept["id"], {**QUART, "price": None}, {**BROWN, "price": None}).status_code == 422  # none left
+    assert h.change(99, {**QUART, "price": "27.95"}).status_code == 404
+    assert h.back(99).status_code == 404
+    assert h.heard == [] and h.waiting() == [started, kept]  # (reading the list tells nobody either)
+    h.at = datetime(2026, 12, 12, 4, 0, tzinfo=EASTERN)  # the day of the egg roll's set: it starts, as a save
+    assert h.change(started["id"], {**ROLL, "price": "4.25"}).status_code == 409
+    assert h.back(started["id"]).status_code == 409
+    assert h.heard == ["menu"] and h.told == 1
 
 
 # --- keeping -------------------------------------------------------------------------------------------------

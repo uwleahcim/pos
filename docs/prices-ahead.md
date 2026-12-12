@@ -49,8 +49,9 @@ $10.50". The options follow the dishes, by their group.
   made ready for that day. The print log lists it as a "Price list".
 - **The mark on "Start on a day"** on the page of every price is the number of sets that wait.
 - **Read again**, at the top right, reads the list again. A set kept, changed, taken back or started at
-  another terminal while the list is up moves nothing: the button gets a dot, and the list is the new one
-  once you press it.
+  another terminal while the list is up moves nothing: the button gets a dot at once, and the list is the
+  new one once you press it. (With two hubs, a terminal on the other hub gets its dot with the next change
+  of the menu, or reads the new list when Read again is pressed.)
 
 ## Changing what waits
 
@@ -193,7 +194,9 @@ rest keeps waiting.
   its session as an `AheadDoor` (`menu_editor/view.dart`).
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
-  from the feed is a dot on Read again. The box of a price has the line under it from the start
+  from the feed is a dot on Read again: the hub tells `prices_ahead` when a set is kept, changed or taken
+  back (`hub.feed.changed`, in the calls; the menu did not change, so `menu` is not told and no screen reads
+  the menu again), and `menu` when one starts. The box of a price has the line under it from the start
   (`helperText: ' '`, "Under a box"), and while the hub is asked for a change a wheel turns where the pencil
   or the button's sign was. The first change to a
   set adds "Changed today by ..." to its small line, which on a narrow phone can take a row more: that is

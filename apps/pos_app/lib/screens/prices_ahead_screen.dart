@@ -248,7 +248,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   void initState() {
     super.initState();
     _live = widget.api.live.changes.listen((change) {
-      if (change.menu || change.everything) _told();
+      if (change.menu || change.pricesAhead || change.everything) _told();
     });
     unawaited(_read());
   }
@@ -315,7 +315,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// The hub says the menu was saved (a set started, or it may be the 86 board): the list is read behind
+  /// The hub says that what waits changed (a set kept, changed or taken back, here or at another terminal)
+  /// or that the menu was saved (a set started, or it may be the 86 board): the list is read behind
   /// the one that is up, and where it says something else the button that reads it again is marked. Nothing
   /// in the list moves for it. A read that fails says nothing: the button says what is wrong when pressed.
   Future<void> _hear() async {

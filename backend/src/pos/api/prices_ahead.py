@@ -23,6 +23,10 @@ this is the shape of the calls. All five are for whoever may change the menu.
 
 Nothing here changes the menu: the hub does that by itself on the day (`MenuService.refresh`). And nothing is
 sent anywhere: the menu on the website and a printed menu are changed by whoever keeps them.
+
+A set that was kept, changed or taken back is told to the screens on the change feed (`prices_ahead`), so a
+list of what waits that is up at another terminal marks its "Read again" at once. The menu did not change,
+and `menu` is not told: no screen reads the menu again for it. The day's start is a save, told as `menu`.
 """
 
 from __future__ import annotations
@@ -48,6 +52,7 @@ from .answers.menu_editor import (
     PricesTakenBack,
 )
 from .auth import holder
+from .feed import ChangeFeed
 from .restaurant import greeting_of
 
 REFUSALS = {"already_waits": 409}
@@ -85,6 +90,7 @@ class Needs(Protocol):
 
     menu: MenuService
     printing: PrintService
+    feed: ChangeFeed
 
 
 def add_prices_ahead(app: FastAPI) -> None:
@@ -115,6 +121,7 @@ def add_prices_ahead(app: FastAPI) -> None:
             raise HTTPException(409, {"error": "stale", "revision": err.current}) from err
         except ReadOnlyError as err:
             raise read_only(err) from err
+        hub.feed.changed("prices_ahead")
         return {"kept": kept, "waiting": menu.prices_ahead()}
 
     def started() -> HTTPException:
@@ -148,6 +155,7 @@ def add_prices_ahead(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "no_such_set", "message": "Those prices do not wait any more."})
         if after == ahead.STARTED:
             raise started()
+        hub.feed.changed("prices_ahead")  # (also where nothing was another: the list read again says the same)
         return {"changed": after, "waiting": menu.prices_ahead()}
 
     @app.delete("/admin/menu/prices-ahead/{set_id}", responses=gives(PricesTakenBack))
@@ -162,6 +170,7 @@ def add_prices_ahead(app: FastAPI) -> None:
             raise HTTPException(404, {"error": "no_such_set", "message": "Those prices are not kept here."})
         if outcome == ahead.STARTED:
             raise started()
+        hub.feed.changed("prices_ahead")
         return {"taken_back": set_id, "waiting": menu.prices_ahead()}
 
     @app.post("/admin/menu/prices-ahead/print", status_code=202, responses=gives(PricesAheadPrinted, 202))

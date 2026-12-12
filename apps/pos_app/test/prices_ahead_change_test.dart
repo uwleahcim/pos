@@ -794,15 +794,16 @@ void main() {
     });
   });
 
-  group('a set changed at another terminal', () {
-    testWidgets('is a mark on Read again: the list says the change only when that is pressed', (tester) async {
+  group('what waits, changed at another terminal', () {
+    /// The list up on a terminal that follows the hub's feed, as the app does.
+    Future<(Hub, LiveHub, PosApi)> liveList(WidgetTester tester, List<Map<String, dynamic>> waiting) async {
       SharedPreferences.setMockInitialValues({});
       final settings = Settings(
         device: 't1',
         endpoints: ['http://hub:8000'],
         prefs: await SharedPreferences.getInstance(),
       );
-      final hub = Hub()..pricesAhead = [newYear()];
+      final hub = Hub()..pricesAhead = waiting;
       final live = LiveHub(hub);
       final api = PosApi(settings, client: live.client);
       await terminal(tester);
@@ -820,30 +821,85 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      bool marked() => tester.widget<Badge>(key('prices-ahead-news')).isLabelVisible;
-      expect(marked(), isFalse);
+      return (hub, live, api);
+    }
 
-      // the host moved the day at the office: the same set, the same prices, and who changed it
-      hub.pricesAhead = [
-        {...newYear(), 'changed_at': '2026-12-11T18:30:00', 'changed_by': 'Holly'},
-      ];
-      live.changed(topics: ['menu']);
+    /// The hub says on its feed that these changed, and the screen has had the time to look.
+    Future<void> told(WidgetTester tester, LiveHub live, List<String> topics) async {
+      live.changed(topics: topics);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(marked(), isTrue);
-      expect(said(tester, 'prices-ahead-set-says:3'), 'Kept today by Mike · 3 prices go up, 1 goes down');
-      await tester.tap(key('prices-ahead-refresh'));
-      await tester.pumpAndSettle();
-      expect(marked(), isFalse);
-      expect(
-        said(tester, 'prices-ahead-set-says:3'),
-        'Kept today by Mike · Changed today by Holly · 3 prices go up, 1 goes down',
-      );
+    }
+
+    Future<void> finish(WidgetTester tester, LiveHub live, PosApi api) async {
       await tester.pumpWidget(const SizedBox());
       live.close();
       api.dispose();
       await tester.pump();
+    }
+
+    bool marked(WidgetTester tester) => tester.widget<Badge>(key('prices-ahead-news')).isLabelVisible;
+
+    testWidgets('is a mark on Read again: the list says the change only when that is pressed', (tester) async {
+      final (hub, live, api) = await liveList(tester, [newYear()]);
+      expect(marked(tester), isFalse);
+      // the host moved a price at the office: the same set, and who changed it. The hub says what waits
+      // changed, not that the menu did
+      hub.pricesAhead = [
+        {...newYear(), 'changed_at': '2026-12-11T18:30:00', 'changed_by': 'Holly'},
+      ];
+      await told(tester, live, ['prices_ahead']);
+      expect(marked(tester), isTrue);
+      expect(said(tester, 'prices-ahead-set-says:3'), 'Kept today by Mike · 3 prices go up, 1 goes down');
+      await tester.tap(key('prices-ahead-refresh'));
+      await tester.pumpAndSettle();
+      expect(marked(tester), isFalse);
+      expect(
+        said(tester, 'prices-ahead-set-says:3'),
+        'Kept today by Mike · Changed today by Holly · 3 prices go up, 1 goes down',
+      );
+      await finish(tester, live, api);
+    });
+
+    testWidgets('a set kept or taken back there is a mark too, and the list stays as it was', (tester) async {
+      final (hub, live, api) = await liveList(tester, [newYear()]);
+      final before = tester.getRect(key('prices-ahead-set:3'));
+      hub.pricesAhead = [nextWeek(), newYear()]; // kept at the office, for a sooner day
+      await told(tester, live, ['prices_ahead']);
+      expect(marked(tester), isTrue);
+      expect(key('prices-ahead-set:5'), findsNothing, reason: 'the list is as it was');
+      expect(tester.getRect(key('prices-ahead-set:3')), before);
+      await tester.tap(key('prices-ahead-refresh'));
+      await tester.pumpAndSettle();
+      expect(marked(tester), isFalse);
+      expect(key('prices-ahead-set:5'), findsOneWidget);
+      hub.pricesAhead = [newYear()]; // and taken back again
+      await told(tester, live, ['prices_ahead']);
+      expect(marked(tester), isTrue);
+      expect(key('prices-ahead-set:5'), findsOneWidget, reason: 'the list is as it was');
+      await finish(tester, live, api);
+    });
+
+    testWidgets('a change made here is told to this screen too, and marks nothing', (tester) async {
+      final (hub, live, api) = await liveList(tester, [newYear()]);
+      await change(tester, wings, '12.50');
+      final asks = hub.pricesAheadAsks;
+      await told(tester, live, ['prices_ahead']); // the hub tells every screen, the one that asked as well
+      expect(hub.pricesAheadAsks, asks + 1, reason: 'it looked');
+      expect(marked(tester), isFalse);
+      expect(rows(tester)[1], ('Chicken Wings, 6 pieces', r'$9.95 to $12.50'));
+      await finish(tester, live, api);
+    });
+
+    testWidgets('what the hub says of something else is not read for', (tester) async {
+      final (hub, live, api) = await liveList(tester, [newYear()]);
+      final asks = hub.pricesAheadAsks;
+      hub.pricesAhead = [nextWeek(), newYear()];
+      await told(tester, live, ['settings', 'notes', 'floor', 'prints']);
+      expect(hub.pricesAheadAsks, asks);
+      expect(marked(tester), isFalse);
+      await finish(tester, live, api);
     });
   });
 
