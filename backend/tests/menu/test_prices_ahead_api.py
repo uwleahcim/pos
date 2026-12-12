@@ -1,4 +1,4 @@
-"""New prices that start on a day (docs/prices-ahead.md), on a hub: the four calls, the day itself, and the
+"""New prices that start on a day (docs/prices-ahead.md), on a hub: the five calls, the day itself, and the
 paper of a set. The rules alone are in `tests/menu/test_prices_ahead.py`.
 
 The hub here keeps its menu in memory, with a clock the test moves; the same is tried on PostgreSQL at the
@@ -100,6 +100,16 @@ class Hub:
         assert answer.status_code == 200, answer.text
         return answer.json()["waiting"]
 
+    def change(self, set_id: int, *prices: dict[str, Any], **more: Any) -> Any:
+        """Asks for a set that waits to be changed: these prices of it, and with `day=` its day."""
+        body = {"prices": list(prices), **more}
+        return self.c.put(f"/admin/menu/prices-ahead/{set_id}", json=body, headers=self.manager)
+
+    def changed(self, set_id: int, *prices: dict[str, Any], **more: Any) -> dict[str, Any]:
+        answer = self.change(set_id, *prices, **more)
+        assert answer.status_code == 200, answer.text
+        return answer.json()["changed"]
+
     def back(self, set_id: int) -> Any:
         return self.c.delete(f"/admin/menu/prices-ahead/{set_id}", headers=self.manager)
 
@@ -136,7 +146,10 @@ def test_new_prices_are_kept_for_a_day_and_the_menu_rings_as_it_did():
     (quart,) = kept["sizes"]
     assert (quart["category"], quart["dish"], quart["size"]) == ("Chef's Specials", "General Tso's Chicken", "Quart")
     assert (quart["was"], quart["now"]) == ("24.95", "27.45")
-    assert kept["options"] == [{"group": "Choice of rice", "option": "Brown rice", "was": "1.00", "now": "1.50"}]
+    assert kept["options"] == [
+        {"id": "rice:brown", "group": "Choice of rice", "option": "Brown rice", "was": "1.00", "now": "1.50"}
+    ]
+    assert (quart["id"], kept["changed_at"], kept["changed_by"]) == ("GTC:quart", None, None)
     # nothing of the menu moved, and no screen was told to read it again
     assert (h.menu.revision, h.told) == (revision, told)
     assert h.prices() == (D("24.95"), D("1.00")) and h.rings() == "25.95"
@@ -341,6 +354,211 @@ def test_a_set_there_never_was_cannot_be_taken_back():
     assert refusal(h.back(7)) == (404, "no_such_set", "Those prices are not kept here.")
 
 
+# --- changing what waits ---------------------------------------------------------------------------------------
+
+LATER = datetime(2026, 12, 20, 16, 30, tzinfo=EASTERN)
+"""A Sunday afternoon nine days on: when the prices that wait are looked over."""
+
+
+def test_one_price_of_a_set_is_changed_where_it_waits_and_the_menu_rings_as_it_did():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    other = h.kept("2027-02-01", ROLL)
+    revision, told = h.menu.revision, h.told
+    h.at = LATER
+    answer = h.change(kept["id"], {**QUART, "price": "27.95"})
+    assert answer.status_code == 200, answer.text
+    changed = answer.json()["changed"]
+    assert [(line["id"], line["was"], line["now"]) for line in changed["sizes"]] == [("GTC:quart", "24.95", "27.95")]
+    assert changed["options"] == kept["options"]  # brown rice waits as it did
+    # who kept it and when stays; who changed it and when is said beside it
+    assert (changed["id"], changed["day"], changed["saved_at"], changed["by"]) == (
+        kept["id"],
+        NEW_YEAR,
+        EVENING.isoformat(),
+        "Mike",
+    )
+    assert (changed["changed_at"], changed["changed_by"]) == (LATER.isoformat(), "Mike")
+    assert answer.json()["waiting"] == [changed, other] == h.waiting()
+    # nothing of the menu moved, and no screen was told to read it again
+    assert (h.menu.revision, h.told) == (revision, told) and h.rings() == "25.95"
+    h.at = DAWN
+    assert h.prices() == (D("27.95"), D("1.50")) and h.rings() == "29.45"
+
+
+def test_a_price_is_taken_out_of_a_set_and_stays_as_the_menu_has_it():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    changed = h.changed(kept["id"], {**BROWN, "price": None})
+    assert changed["sizes"] == kept["sizes"] and changed["options"] == [] and (changed["up"], changed["down"]) == (1, 0)
+    h.at = DAWN
+    assert h.prices() == (D("27.45"), D("1.00"))
+    # and brown rice is free for a set of another day, as after a take back
+    h2 = Hub()
+    first = h2.kept(NEW_YEAR, QUART, BROWN)
+    assert h2.keep("2027-02-01", BROWN).status_code == 409
+    h2.changed(first["id"], {**BROWN, "price": None})
+    assert h2.kept("2027-02-01", BROWN)["day"] == "2027-02-01"
+
+
+def test_the_price_the_menu_has_takes_it_out_of_the_set_too():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    changed = h.changed(kept["id"], {**QUART, "price": "24.95"})
+    assert changed["sizes"] == [] and changed["options"] == kept["options"]
+    h.at = DAWN
+    assert h.prices() == (D("24.95"), D("1.50"))
+
+
+def test_the_day_of_a_set_is_moved_and_it_starts_on_the_new_day():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    other = h.kept("2027-01-02", ROLL)
+    h.at = LATER
+    changed = h.changed(kept["id"], day="2027-01-04")
+    assert (changed["day"], changed["sizes"]) == ("2027-01-04", kept["sizes"])
+    assert (changed["changed_at"], changed["changed_by"]) == (LATER.isoformat(), "Mike")
+    assert h.waiting() == [other, changed]  # the soonest day first: it stands behind the other now
+    h.at = DAWN + timedelta(days=2)  # January 3: its old day is over and it has not started
+    assert h.prices()[0] == D("24.95") and [one["id"] for one in h.waiting()] == [kept["id"]]
+    h.at = datetime(2027, 1, 4, 4, 0, tzinfo=EASTERN)
+    assert h.prices()[0] == D("27.45") and h.waiting() == []
+
+
+def test_a_set_can_be_moved_to_an_earlier_day_down_to_tomorrow():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    assert h.changed(kept["id"], day="2026-12-12")["day"] == "2026-12-12"
+    h.at = datetime(2026, 12, 12, 4, 0, tzinfo=EASTERN)
+    assert h.prices()[0] == D("27.45")
+
+
+def test_the_day_and_prices_are_changed_in_one_call():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN, ROLL)
+    changed = h.changed(kept["id"], {**QUART, "price": "28"}, {**ROLL, "price": None}, day="2027-01-15")
+    assert changed["day"] == "2027-01-15"
+    assert [(line["id"], line["now"]) for line in changed["sizes"]] == [("GTC:quart", "28.00")]
+    assert [(line["id"], line["now"]) for line in changed["options"]] == [("rice:brown", "1.50")]
+
+
+def test_a_change_that_changes_nothing_is_answered_as_done_and_nothing_says_it_was_changed():
+    """What a screen sent twice (the answer to the first was lost) is no trouble the second time."""
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    h.at = LATER
+    for body in ({}, {"day": NEW_YEAR}, {"prices": [QUART]}, {"day": NEW_YEAR, "prices": [QUART, BROWN]}):
+        answer = h.c.put(f"/admin/menu/prices-ahead/{kept['id']}", json=body, headers=h.manager)
+        assert answer.status_code == 200 and answer.json() == {"changed": kept, "waiting": [kept]}
+    first = h.changed(kept["id"], {**QUART, "price": "27.95"})
+    h.at = LATER + timedelta(hours=1)
+    again = h.changed(kept["id"], {**QUART, "price": "27.95"})
+    assert again == first and again["changed_at"] == LATER.isoformat()  # the first time is when it was changed
+
+
+def test_the_last_change_is_the_one_a_set_says():
+    h = Hub(
+        staff=Directory(
+            [Staff.with_pin("s3", "Mike", "manager", "9999"), Staff.with_pin("s5", "Holly", "manager", "3333")]
+        ),
+        tokens=Tokens("test"),
+    )
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    h.at = LATER
+    h.changed(kept["id"], {**QUART, "price": "27.95"})
+    holly = office(h.c, pin="3333")
+    h.at = LATER + timedelta(days=1)
+    answer = h.c.put(f"/admin/menu/prices-ahead/{kept['id']}", json={"day": "2027-01-02"}, headers=holly)
+    changed = answer.json()["changed"]
+    assert (changed["by"], changed["changed_by"]) == ("Mike", "Holly")
+    assert changed["changed_at"] == (LATER + timedelta(days=1)).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        ("2026-12-20", "Pick a day after today. Prices that start today are saved with Save."),
+        ("2026-12-11", "Pick a day after today. Prices that start today are saved with Save."),
+        ("2027-12-22", "Pick a day within a year from now."),
+        ("someday", "Pick the day the new prices start."),
+    ],
+)
+def test_a_set_is_not_moved_to_a_day_that_will_not_do(day: str, message: str):
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    h.at = LATER  # today is December 20 by now: the day is weighed against the day of the change
+    assert refusal(h.change(kept["id"], {**QUART, "price": "28.00"}, day=day)) == (422, "bad_day", message)
+    assert h.waiting() == [kept]  # and the price that came with it was not changed either
+
+
+def test_a_price_that_will_not_do_is_refused_and_the_set_waits_as_it_did():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    assert refusal(h.change(kept["id"], {**QUART, "price": "lots"})) == (
+        422,
+        "bad_price",
+        "General Tso's Chicken, Quart: 'lots' is not a price.",
+    )
+    assert refusal(h.change(kept["id"], {**BROWN, "price": "1.75"}, {**ROLL, "price": "4.25"})) == (
+        422,
+        "bad_price",
+        "These prices have none for size 'EGGROLL:regular'. Read the list again.",
+    )
+    assert refusal(h.change(kept["id"], QUART, QUART))[:2] == (422, "bad_price")
+    assert h.waiting() == [kept]
+
+
+def test_the_last_price_is_not_taken_out_and_the_words_say_what_to_do():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    for price in (None, "24.95"):
+        assert refusal(h.change(kept["id"], {**QUART, "price": price})) == (
+            422,
+            "nothing_new",
+            "That would leave no new price in this set. Take the set back instead.",
+        )
+    assert h.waiting() == [kept]
+
+
+def test_a_set_that_started_is_not_changed_and_the_words_say_what_to_do():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    h.at = DAWN  # the change comes as the day does: the set starts first, as before the list is read
+    assert refusal(h.change(kept["id"], {**QUART, "price": "27.95"})) == (
+        409,
+        "started",
+        "Those prices started already: they are on the menu now. To change one, type it in its box and press Save.",
+    )
+    assert refusal(h.change(kept["id"], day="2027-01-04"))[:2] == (409, "started")
+    assert h.prices()[0] == D("27.45")
+
+
+def test_a_set_that_was_taken_back_or_never_was_is_not_changed():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    h.back(kept["id"])
+    gone = (404, "no_such_set", "Those prices do not wait any more.")
+    assert refusal(h.change(kept["id"], {**QUART, "price": "27.95"})) == gone
+    assert refusal(h.change(kept["id"] + 7, day="2027-01-04")) == gone
+    h.at = DAWN
+    assert h.prices()[0] == D("24.95")
+
+
+def test_a_body_that_is_no_change_is_not_read():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART)
+    path = f"/admin/menu/prices-ahead/{kept['id']}"
+    for body in (
+        {"day": 20270104},
+        {"prices": "all"},
+        {"prices": [["size", "GTC:quart"]]},
+        {"day": "2027-01-04 at dawn"},
+    ):
+        assert h.c.put(path, json=body, headers=h.manager).status_code == 422, body
+    assert h.c.put("/admin/menu/prices-ahead/first", json={}, headers=h.manager).status_code == 422
+    assert h.waiting() == [kept]
+
+
 # --- what is refused -------------------------------------------------------------------------------------------
 
 
@@ -421,7 +639,7 @@ def test_more_prices_than_a_menu_has_are_not_read():
     assert h.c.post("/admin/menu/prices-ahead", json={"prices": [QUART]}, headers=h.manager).status_code == 422
 
 
-def test_only_whoever_may_change_the_menu_keeps_reads_takes_back_or_prints():
+def test_only_whoever_may_change_the_menu_keeps_reads_changes_takes_back_or_prints():
     h = Hub()
     kept = h.kept(NEW_YEAR, QUART)
     amy = server(h.c)  # a server's sign-in at a screen is no back-office session
@@ -430,12 +648,14 @@ def test_only_whoever_may_change_the_menu_keeps_reads_takes_back_or_prints():
         body = {"day": "2027-02-01", "prices": [ROLL]}
         assert h.c.post("/admin/menu/prices-ahead", json=body, headers=headers).status_code == 401
         assert h.c.delete(f"/admin/menu/prices-ahead/{kept['id']}", headers=headers).status_code == 401
+        moved = h.c.put(f"/admin/menu/prices-ahead/{kept['id']}", json={"day": "2027-02-01"}, headers=headers)
+        assert moved.status_code == 401
         printed = h.c.post("/admin/menu/prices-ahead/print", json={"id": kept["id"]}, headers=headers)
         assert printed.status_code == 401
     assert h.waiting() == [kept] and h.printing.store.all() == []
 
 
-def test_a_standby_hub_keeps_and_takes_back_nothing_and_says_so(monkeypatch):
+def test_a_standby_hub_keeps_changes_and_takes_back_nothing_and_says_so(monkeypatch):
     h = Hub()
     kept = h.kept(NEW_YEAR, QUART)
 
@@ -444,9 +664,12 @@ def test_a_standby_hub_keeps_and_takes_back_nothing_and_says_so(monkeypatch):
 
     monkeypatch.setattr(h.menu._ahead, "ahead_keep", standby)
     monkeypatch.setattr(h.menu._ahead, "ahead_back", standby)
+    monkeypatch.setattr(h.menu._ahead, "ahead_change", standby)
     assert h.keep("2027-02-01", ROLL).json() == {"detail": {"error": "read_only"}}
     assert h.keep("2027-02-01", ROLL).status_code == 503
     assert h.back(kept["id"]).status_code == 503 and h.back(kept["id"]).json() == {"detail": {"error": "read_only"}}
+    moved = h.change(kept["id"], day="2027-02-01")
+    assert moved.status_code == 503 and moved.json() == {"detail": {"error": "read_only"}}
 
 
 # --- a set on paper ----------------------------------------------------------------------------------------------
@@ -541,6 +764,38 @@ def test_the_paper_says_the_day_they_start_when_they_were_kept_and_when_it_was_p
     assert [(block.title, block.rows) for block in paper.blocks] == [
         ("APPETIZERS", (("Egg Roll (2)", "4.95 to 5.45"),))
     ]
+
+
+def test_the_paper_of_a_set_that_was_changed_says_when_it_last_was_and_by_whom():
+    changed = a_set(changed_at="2026-12-20T21:30:00+00:00", changed_by="Holly")
+    paper = ahead_paper(changed, at=datetime(2026, 12, 21, 9, 0, tzinfo=EASTERN))
+    assert paper.notes == (
+        "The prices start that day by themselves",
+        "Kept December 11 at 10:30 PM by Mike",
+        "Changed December 20 at 4:30 PM by Holly",
+        "1 price goes up",
+        "Printed December 21 at 9:00 AM",
+    )
+    # nobody changed it: the paper is as it was
+    assert len(ahead_paper(a_set(changed_at=None, changed_by=None)).notes) == 4
+    nobody = ahead_paper(a_set(changed_at="2026-12-20T21:30:00+00:00", changed_by=None))
+    assert nobody.notes[2] == "Changed December 20 at 4:30 PM"
+
+
+def test_a_changed_set_prints_as_it_stands_now():
+    h = Hub()
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    h.at = LATER
+    h.changed(kept["id"], {**QUART, "price": "27.95"}, {**BROWN, "price": None}, day="2027-01-04")
+    text = h.paper(h.print(kept["id"]).json()["job_id"])
+    assert text[:2] == ["PRICES TO START", "Monday, January 4, 2027"]
+    assert text[2:6] == [
+        "The prices start that day by themselves",
+        "Kept December 11 at 7:00 PM by Mike",
+        "Changed December 20 at 4:30 PM by Mike",
+        "1 price goes up",
+    ]
+    assert any("27.95" in line for line in text) and not any("Brown rice" in line for line in text)
 
 
 @pytest.mark.parametrize(
@@ -685,6 +940,130 @@ def test_on_a_database_a_set_taken_back_never_starts_and_stays_written_down(stor
     h.at = datetime(2027, 2, 1, 4, 0, tzinfo=EASTERN)
     assert h.prices()[0] == D("27.45")
     assert refusal(h.back(again["id"]))[:2] == (409, "started")
+
+
+@needs_database
+def test_on_a_database_a_set_is_changed_in_its_row_and_what_it_was_stays_written_down(stored: Hub):
+    h = stored
+    kept = h.kept(NEW_YEAR, QUART, BROWN, ROLL)
+    before = h.menu.revision
+    (was,) = rows("SELECT * FROM prices_ahead")
+    first = h.changed(kept["id"], {**QUART, "price": "27.95"}, {**BROWN, "price": None})
+    second = h.changed(kept["id"], day="2027-01-04")
+    (row,) = rows("SELECT * FROM prices_ahead")
+    # the row is the set as it stands; who kept it and when is as it was, and it still waits
+    assert (row["id"], row["starts_on"], row["saved_at"], row["saved_by"]) == (
+        kept["id"],
+        date(2027, 1, 4),
+        was["saved_at"],
+        "Mike (s3)",
+    )
+    assert (row["started_at"], row["back_at"]) == (None, None)
+    assert [(one["id"], one["price"]) for one in row["prices"]] == [("GTC:quart", "27.95"), ("EGGROLL:regular", "3.95")]
+    assert row["prices"][0]["names"] == was["prices"][0]["names"] and row["prices"][1] == was["prices"][2]
+    # and each change is written after the one before it, with who and when, and what was another
+    one, two = row["changes"]
+    assert {key: value for key, value in one.items() if key != "at"} == {
+        "by": "Mike (s3)",
+        "prices": [
+            {"kind": "size", "id": "GTC:quart", "was": "27.45", "now": "27.95"},
+            {"kind": "option", "id": "rice:brown", "was": "1.50", "now": None},
+        ],
+    }
+    assert {key: value for key, value in two.items() if key != "at"} == {
+        "by": "Mike (s3)",
+        "day": {"was": "2027-01-01", "now": "2027-01-04"},
+    }
+    assert was["saved_at"] <= datetime.fromisoformat(one["at"]) <= datetime.fromisoformat(two["at"])
+    assert (first["changed_at"], second["changed_at"]) == (one["at"], two["at"])
+    assert (second["changed_by"], second["by"], second["day"]) == ("Mike", "Mike", "2027-01-04")
+    assert h.waiting() == [second]
+    # the menu was not touched: nothing in its log, and the quart rings as it did
+    assert h.menu.revision == before and rows("SELECT * FROM audit_log WHERE id > %s", before) == []
+    assert h.rings() == "25.95"
+    # the old day passes and nothing starts; on the new one the prices as they were left are a save
+    h.at = DAWN + timedelta(days=2)
+    assert h.prices() == (D("24.95"), D("1.00")) and h.menu.revision == before
+    h.at = datetime(2027, 1, 4, 4, 0, tzinfo=EASTERN)
+    assert h.prices() == (D("27.95"), D("1.00")) and h.waiting() == []
+    # "the prices that changed" says who kept them, and who changed them last while they waited
+    (save,) = h.c.get("/admin/menu/price-changes", headers=h.manager).json()["saves"]
+    assert (save["by"], save["ahead"], save["up"]) == ("Mike", was["saved_at"].isoformat(), 2)
+    assert (save["ahead_changed"], save["ahead_changed_by"]) == (two["at"], "Mike")
+
+
+@needs_database
+def test_on_a_database_a_change_that_changes_nothing_or_is_refused_writes_nothing(stored: Hub):
+    h = stored
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    (was,) = rows("SELECT * FROM prices_ahead")
+    assert h.changed(kept["id"], QUART, day=NEW_YEAR) == kept
+    assert refusal(h.change(kept["id"], {**QUART, "price": "27.95"}, {**ROLL, "price": "4.25"}))[:2] == (
+        422,
+        "bad_price",
+    )
+    assert refusal(h.change(kept["id"], {**QUART, "price": "27.95"}, day="2026-12-11"))[:2] == (422, "bad_day")
+    assert refusal(h.change(kept["id"], {**QUART, "price": None}, {**BROWN, "price": "1.00"}))[:2] == (
+        422,
+        "nothing_new",
+    )
+    assert rows("SELECT * FROM prices_ahead") == [was] and was["changes"] == []
+    # one that started says nobody changed it where "the prices that changed" lists its save
+    h.at = DAWN
+    (save,) = h.c.get("/admin/menu/price-changes", headers=h.manager).json()["saves"]
+    assert save["ahead"] is not None and (save["ahead_changed"], save["ahead_changed_by"]) == (None, None)
+
+
+@needs_database
+def test_on_a_database_a_set_that_started_or_was_taken_back_is_not_changed(stored: Hub):
+    h = stored
+    back = h.kept("2027-02-01", ROLL)
+    kept = h.kept(NEW_YEAR, QUART)
+    assert h.back(back["id"]).status_code == 200
+    assert refusal(h.change(back["id"], {**ROLL, "price": "4.25"})) == (
+        404,
+        "no_such_set",
+        "Those prices do not wait any more.",
+    )
+    assert refusal(h.change(kept["id"] + 50, day="2027-01-04"))[:2] == (404, "no_such_set")
+    h.at = DAWN
+    assert refusal(h.change(kept["id"], {**QUART, "price": "27.95"}))[:2] == (409, "started")
+    assert [row["changes"] for row in rows("SELECT * FROM prices_ahead ORDER BY id")] == [[], []]
+    assert h.prices()[0] == D("27.45")
+
+
+@needs_database
+def test_on_a_database_a_second_change_is_made_to_what_the_first_left(stored: Hub):
+    """Two terminals change one set: each change is weighed against the set as it is read under the menu's
+    lock, so the second sees what the first did, and the last one stands."""
+    from pos.menu.store import MenuStore
+
+    h = stored
+    kept = h.kept(NEW_YEAR, QUART, BROWN)
+    seen: list[list[str]] = []
+
+    def to(price: str):
+        def change(one: ahead.Kept):
+            seen.append([row["price"] for row in one.prices])
+            return ahead.changed(one, h.menu.defs, date(2026, 12, 11), prices=[{**QUART, "price": price}])
+
+        return change
+
+    second = MenuStore(DSN)
+    try:
+        first = h.menu.store.ahead_change(kept["id"], "Mike (s3)", to("27.95"))
+        last = second.ahead_change(kept["id"], "Holly (s5)", to("28.45"))
+        same = second.ahead_change(kept["id"], "Holly (s5)", to("28.45"))
+    finally:
+        second.close()
+    assert seen == [["27.45", "1.50"], ["27.95", "1.50"], ["28.45", "1.50"]]
+    assert isinstance(first, ahead.Kept) and isinstance(last, ahead.Kept) and same == last
+    assert [(entry["by"], entry["prices"][0]["was"], entry["prices"][0]["now"]) for entry in last.changes] == [
+        ("Mike (s3)", "27.45", "27.95"),
+        ("Holly (s5)", "27.95", "28.45"),
+    ]
+    (listed,) = h.waiting()
+    assert (listed["sizes"][0]["now"], listed["changed_by"]) == ("28.45", "Holly")
 
 
 @needs_database
@@ -835,3 +1214,27 @@ def test_a_save_that_was_a_start_says_when_its_prices_were_kept():
     assert [
         save["ahead"] for save in saves([size(11, MORNING, "EGGROLL", "regular", "Regular", "1", "2")], menu())
     ] == [None]
+
+
+def test_a_save_that_was_the_start_of_changed_prices_says_who_changed_them_last():
+    from pos.menu.price_changes import saves
+
+    from .test_price_changes import EVENING as LATER_SAVE
+    from .test_price_changes import MORNING, menu, size
+
+    rows = [
+        size(12, MORNING, "WINGS", "6pc", "6 pieces", "9.95", "10.95"),
+        size(21, LATER_SAVE, "EGGROLL", "regular", "Regular", "5.45", "5.5"),
+        size(30, LATER_SAVE + timedelta(days=1), "EGGROLL", "regular", "Regular", "5.5", "5.75"),
+    ]
+    kept = datetime(2026, 11, 20, 15, 0, tzinfo=UTC)
+    last = {"at": "2026-11-25T17:00:00+00:00", "by": "Holly (s4)", "day": {"was": "2026-12-01", "now": "2026-12-08"}}
+    made = saves(rows, menu(), ahead={12: kept, 30: kept}, changed={12: last, 21: last})
+    assert [(save["save"], save["ahead_changed"], save["ahead_changed_by"]) for save in made] == [
+        (30, None, None),  # a start nobody changed
+        (21, None, None),  # no start at all: a change of it means nothing
+        (12, "2026-11-25T17:00:00+00:00", "Holly"),
+    ]
+    # and a change nobody is named for says so
+    (nobody,) = saves(rows[:1], menu(), ahead={12: kept}, changed={12: {"at": "2026-11-25T17:00:00+00:00"}})
+    assert (nobody["ahead_changed"], nobody["ahead_changed_by"]) == ("2026-11-25T17:00:00+00:00", "nobody named")

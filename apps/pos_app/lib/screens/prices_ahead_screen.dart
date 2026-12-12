@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../day_report.dart' show dollars;
 import '../live.dart';
+import '../money.dart' show cents, money, typedCents;
 import '../price_changes.dart' show shortDayWords;
 import '../prices_ahead.dart';
 import 'expressive.dart';
@@ -15,8 +18,8 @@ import 'span_report.dart' show ReportLine;
 /// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page
 /// of every price are kept for a day picked here, and the hub puts them on the menu by itself as that
 /// day's service begins. Until then everything rings as it does. Under that, the sets that wait: each with
-/// its day, who kept it and every price as the menu has it now and as it will be, to read, to print, and to
-/// take back before the day.
+/// its day, who kept it and every price as the menu has it now and as it will be, to read, to print, to
+/// change (one price, a price taken out, or the day) and to take back before the day.
 ///
 /// The hub keeps the sets and decides everything in the list ([PricesAhead]); this screen shows it. Nothing
 /// here changes the menu, and nothing is sent anywhere: the menu on the website and a printed menu are
@@ -93,12 +96,22 @@ const pricesAheadHourOver = "The manager's hour here is over: go back and open t
 /// What a hub from before prices could be kept for a day is said to need.
 const pricesAheadOldHub = 'This hub cannot keep prices for a day yet. Update the hub.';
 
+/// What a hub from before a set that waits could be changed is said to need.
+const pricesAheadOldHubChange = 'This hub cannot change prices that wait yet. Update the hub.';
+
+/// What the box of a price says where it is the only one its set has: such a set is taken back whole.
+const pricesAheadOnlyPrice = 'It is the only price kept for that day: to drop it, take the prices back.';
+
+/// The most a price may be, in cents, as the hub takes one for a day (`MOST_PRICE`): what the box of a price
+/// takes on the page of every price.
+const pricesAheadMostCents = 9999999;
+
 /// What the note at the top says.
 const pricesAheadNote =
     'New prices kept here start by themselves on the day you pick, as that day\'s service begins at 4 in '
-    'the morning. Until then everything rings at the price it has now, and before the day you can take them '
-    'back. The menu on your website and a printed menu are not changed from here, and nothing is sent '
-    'anywhere.';
+    'the morning. Until then everything rings at the price it has now, and before the day you can change '
+    'them or take them back. The menu on your website and a printed menu are not changed from here, and '
+    'nothing is sent anywhere.';
 
 /// What stands where the count of new prices would, with none in the boxes, and how to get some there.
 const pricesAheadNoneFresh = 'No box holds a new price';
@@ -121,12 +134,31 @@ const pricesAheadUnsure =
     'The hub took too long to answer. The prices may have been kept all the same: look at the list here '
     'before you keep them a second time.';
 
+/// What is said when the hub took a change to a set that waits and no answer came back.
+const pricesAheadChangeUnsure =
+    'The hub took too long to answer. The change may have been made all the same: look at the list here '
+    'before you change it a second time.';
+
 /// "Kept today by Mike", "Kept yesterday by Mike", "Kept Dec 11 by Mike", and "Kept Dec 11, 2025 by Mike"
 /// for another year: who kept a set and when, beside [now].
 String keptWords(String by, DateTime? at, DateTime now) {
   final who = by.isEmpty ? '' : ' by $by';
   return at == null ? 'Kept$who' : 'Kept ${shortDayWords(at, now)}$who';
 }
+
+/// "Changed today by Holly", "Changed Dec 20 by Holly", "Changed Dec 20": who last changed a set while it
+/// waited and when, beside [now].
+String changedWords(String by, DateTime at, DateTime now) =>
+    'Changed ${shortDayWords(at, now)}${by.isEmpty ? '' : ' by $by'}';
+
+/// "Chicken Wings, 6 pieces: $12.50 from Friday, January 1." What is said once a price that waits was changed.
+String priceChangedSaid(String what, String price, String day) => '$what: ${dollars(price)} from $day.';
+
+/// "Brown rice is out of these prices and stays at $1.00." What is said once a price was taken out of a set.
+String priceOutSaid(String what, String has) => '$what is out of these prices and stays at ${dollars(has)}.';
+
+/// "These prices now start Monday, January 4." What is said once the day of a set was moved.
+String dayChangedSaid(String day) => 'These prices now start $day.';
 
 /// "3 new prices wait for Friday, January 1. Until then everything rings as it does now."
 String keptSaid(int count, String day) =>
@@ -159,10 +191,35 @@ class _Title extends _Line {
 }
 
 class _Price extends _Line {
-  const _Price(super.set, this.n, this.what, this.prices);
+  const _Price(
+    super.set,
+    this.n,
+    this.what,
+    this.prices, {
+    required this.kind,
+    required this.id,
+    this.was = '',
+    this.now = '',
+  });
   final int n;
   final String what;
   final String prices;
+
+  /// What the hub is asked for it by where its price is changed: "size" or "option", and the hub's name
+  /// for it. A hub from before a set could be changed names none ([id] is empty), and the line is read only.
+  final String kind;
+  final String id;
+
+  /// What the menu has for it now, and what waits for it, as the hub wrote the amounts.
+  final String was;
+  final String now;
+}
+
+/// What the box of a price was closed with: the price that is to wait from now on, or none to take it out.
+class _Asked {
+  const _Asked.price(String this.price);
+  const _Asked.out() : price = null;
+  final String? price;
 }
 
 class _PricesAheadScreenState extends State<PricesAheadScreen> {
@@ -175,6 +232,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   final _open = <int>{}; // the sets opened to their prices, by the hub's number for each
   final _printing = <int>{}; // the sets a print is being asked for
   final _taking = <int>{}; // the sets being taken back
+  final _changing = <int, String>{}; // the sets a change is being asked for, each with what: "day", or a price's name
   late List<PriceToKeep> _fresh = widget.fresh; // the new prices not kept yet
   DateTime? _day; // the day picked for them
   bool _keeping = false;
@@ -205,6 +263,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       '${set.id}',
       '${set.day}',
       set.by,
+      '${set.changedAt}',
+      set.changedBy,
       for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
@@ -302,19 +362,22 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     setState(() => _day = DateTime(picked.year, picked.month, picked.day));
   }
 
-  /// Asks the hub to keep the new prices for [day]; where it says the manager's hour is over, the PIN is
-  /// asked for once and the same prices are sent with the new session.
-  Future<PricesAhead> _send(DateTime day) async {
-    Future<PricesAhead> send() =>
-        widget.api.keepPricesAhead(widget.token(), day: dayText(day), prices: _fresh, revision: widget.revision);
+  /// Asks the hub for something with the manager's session; where it says the manager's hour is over, the
+  /// PIN is asked for once and the same is asked for with the new session, so what was typed is not lost.
+  Future<PricesAhead> _signedIn(Future<PricesAhead> Function() ask) async {
     try {
-      return await send();
+      return await ask();
     } on ApiException catch (err) {
       final signIn = widget.signIn;
       if (err.status != 401 || signIn == null || !mounted || !await signIn()) rethrow;
-      return send();
+      return ask();
     }
   }
+
+  /// Asks the hub to keep the new prices for [day].
+  Future<PricesAhead> _send(DateTime day) => _signedIn(
+    () => widget.api.keepPricesAhead(widget.token(), day: dayText(day), prices: _fresh, revision: widget.revision),
+  );
 
   Future<void> _keep() async {
     final day = _day;
@@ -401,6 +464,94 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
+  /// Asks the hub to change the set [id]: its [day], or the price [price] of it. [done] says what to say
+  /// once the hub has, from its list as it stands then. What the hub refuses is said in a box, in its own
+  /// words where it has some, and the list is read again where the set may be another than the one shown.
+  Future<void> _change(
+    int id,
+    String what, {
+    String? day,
+    WaitingPrice? price,
+    required String Function(PricesAheadSet? after) done,
+  }) async {
+    setState(() => _changing[id] = what);
+    try {
+      final list = await _signedIn(() => widget.api.changePricesAhead(widget.token(), id, day: day, prices: [?price]));
+      if (!mounted) return;
+      _asked++; // (a read that was out says what was true before this)
+      _changing.remove(id);
+      _show(list);
+      _say(done(list.waiting.where((set) => set.id == id).firstOrNull));
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _changing.remove(id));
+      final message = err.detail?['message'] as String?;
+      // (a set that started meanwhile, or that somebody took back, is no longer in the hub's list; and what
+      // may have been changed all the same is looked for at once)
+      if (err.status == 409 || err.status == 404 || err.unsure) unawaited(_read());
+      await _refused('Not changed', switch (err.status) {
+        // (the hub has it and said nothing back, itself or the door in front of it: nobody here can tell)
+        _ when err.unsure => pricesAheadChangeUnsure,
+        401 || 403 => pricesAheadHourOver,
+        405 => pricesAheadOldHubChange,
+        null => 'The hub is not answering: nothing was changed.',
+        _ => message ?? 'Could not change it: ${err.message}',
+      });
+    }
+  }
+
+  /// Another day for a set that waits, picked as the day of new prices is.
+  Future<void> _changeDay(PricesAheadSet set) async {
+    final now = _now;
+    final first = firstStartDay(now), last = lastStartDay(now);
+    final was = set.day;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: was == null || was.isBefore(first) || was.isAfter(last) ? first : was,
+      firstDate: first,
+      lastDate: last,
+      currentDate: DateTime(now.year, now.month, now.day),
+      helpText: 'These prices start on',
+    );
+    if (picked == null || !mounted) return;
+    final day = DateTime(picked.year, picked.month, picked.day);
+    if (day == was) return; // the day it has
+    await _change(
+      set.id,
+      'day',
+      day: dayText(day),
+      done: (after) => dayChangedSaid(startDayWords(after?.day ?? day, _now)),
+    );
+  }
+
+  /// Another price for one size or option of a set that waits, typed in a box; or the price taken out of
+  /// the set, so that it stays as the menu has it.
+  Future<void> _changePrice(PricesAheadSet set, _Price line) async {
+    final day = set.day == null ? 'their day' : startDayWords(set.day!, _now);
+    final asked = await showDialog<_Asked>(
+      context: context,
+      builder: (context) => _PriceBox(what: line.what, has: line.was, waits: line.now, day: day, only: set.count == 1),
+    );
+    if (asked == null || !mounted) return;
+    final price = asked.price;
+    await _change(
+      set.id,
+      '${line.kind}/${line.id}',
+      price: line.kind == 'size' ? WaitingPrice.size(line.id, price) : WaitingPrice.option(line.id, price),
+      done: (after) {
+        // What the hub's list says of it now: a price the menu has already is out of the set, typed or not.
+        final waits = after == null
+            ? null
+            : line.kind == 'size'
+            ? after.sizes.where((size) => size.id == line.id).firstOrNull?.now
+            : after.options.where((option) => option.id == line.id).firstOrNull?.now;
+        return waits == null
+            ? priceOutSaid(line.what, line.was)
+            : priceChangedSaid(line.what, waits, after?.day == null ? day : startDayWords(after!.day!, _now));
+      },
+    );
+  }
+
   Future<void> _print(PricesAheadSet set) async {
     setState(() => _printing.add(set.id));
     String said;
@@ -433,11 +584,26 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       var n = 0;
       for (final (category, sizes) in set.byCategory) {
         lines.add(_Title(set, n++, category ?? 'Dishes'));
-        lines.addAll([for (final size in sizes) _Price(set, n++, size.what, size.prices)]);
+        lines.addAll([
+          for (final size in sizes)
+            _Price(set, n++, size.what, size.prices, kind: 'size', id: size.id, was: size.was, now: size.now),
+        ]);
       }
       for (final (group, options) in set.byGroup) {
         lines.add(_Title(set, n++, group == null ? 'Options' : 'Options: $group'));
-        lines.addAll([for (final option in options) _Price(set, n++, option.option, option.prices)]);
+        lines.addAll([
+          for (final option in options)
+            _Price(
+              set,
+              n++,
+              option.option,
+              option.prices,
+              kind: 'option',
+              id: option.id,
+              was: option.was,
+              now: option.now,
+            ),
+        ]);
       }
     }
     return lines;
@@ -445,6 +611,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
 
   /// How far the lines under a set stand in: under its words, clear of its arrow.
   static const _in = 44.0;
+
+  /// How tall a price that can be pressed is at the least: room for a finger.
+  static const _lineTall = 40.0;
 
   /// From how wide a box on, Keep stands beside the button of the day and not under it.
   static const _besideAt = 460.0;
@@ -583,7 +752,11 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                               style: theme.textTheme.titleMedium,
                             ),
                             Text(
-                              '${keptWords(set.by, set.savedAt, _now)} · ${willWords(set.up, set.down)}',
+                              [
+                                keptWords(set.by, set.savedAt, _now),
+                                if (set.changedAt case final at?) changedWords(set.changedBy, at, _now),
+                                willWords(set.up, set.down),
+                              ].join(' · '),
                               key: ValueKey('prices-ahead-set-says:$id'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
@@ -599,6 +772,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         );
       case _Acts():
         final sending = _printing.contains(id), taking = _taking.contains(id);
+        final changing = _changing[id];
         return Padding(
           key: ValueKey('prices-ahead-acts:$id'),
           padding: const EdgeInsets.fromLTRB(_in, 0, 16, 4),
@@ -616,8 +790,16 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                 label: const Text('Print'),
               ),
               OutlinedButton.icon(
+                key: ValueKey('prices-ahead-move:$id'),
+                onPressed: changing != null || taking ? null : () => _changeDay(set),
+                icon: changing == 'day'
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.event_outlined, size: 18),
+                label: const Text('Change the day'),
+              ),
+              OutlinedButton.icon(
                 key: ValueKey('prices-ahead-back:$id'),
-                onPressed: taking ? null : () => _takeBack(set),
+                onPressed: taking || changing != null ? null : () => _takeBack(set),
                 icon: taking
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.undo, size: 18),
@@ -635,11 +817,37 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
             style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, letterSpacing: 0.6),
           ),
         );
-      case _Price(:final n, :final what, :final prices):
-        return Padding(
+      case _Price(:final n, :final what, :final prices, :final kind, id: final name):
+        // (a hub from before a set could be changed names no price: its lines are read, as they were)
+        if (name.isEmpty) {
+          return Padding(
+            key: ValueKey('prices-ahead-line:$id:$n'),
+            padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
+            child: ReportLine(what, prices),
+          );
+        }
+        // A row to press, with the pencil the app's other rows that can be changed have. While the hub is
+        // asked, the wheel turns where the pencil was: the row is as wide and as tall.
+        final changing = _changing[id];
+        final sign = changing == '$kind/$name'
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(Icons.edit_outlined, size: 16, color: scheme.onSurfaceVariant, semanticLabel: 'Change');
+        return InkWell(
           key: ValueKey('prices-ahead-line:$id:$n'),
-          padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
-          child: ReportLine(what, prices),
+          onTap: changing != null || _taking.contains(id) ? null : () => _changePrice(set, line),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: _lineTall),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(child: ReportLine(what, prices)),
+                  const SizedBox(width: 10),
+                  sign,
+                ],
+              ),
+            ),
+          ),
         );
     }
   }
@@ -742,4 +950,117 @@ class _RoomOf extends StatelessWidget {
             child,
           ],
         );
+}
+
+/// The box in which one price of a set that waits is changed: what it is the price of, what the menu has
+/// for it now, and the price that waits, to type over. "Take out" drops it from the set, so that it stays
+/// as the menu has it. Nothing in the box comes or goes while a price is typed: what is no amount turns the
+/// frame of the box red and leaves Change off.
+class _PriceBox extends StatefulWidget {
+  const _PriceBox({required this.what, required this.has, required this.waits, required this.day, required this.only});
+
+  final String what;
+
+  /// What the menu has now, and what waits, as the hub wrote the amounts.
+  final String has;
+  final String waits;
+
+  /// The day the set starts, as a sentence says it.
+  final String day;
+
+  /// It is the only price its set has: it cannot be taken out, the set is taken back.
+  final bool only;
+
+  @override
+  State<_PriceBox> createState() => _PriceBoxState();
+}
+
+class _PriceBoxState extends State<_PriceBox> {
+  late final _box = TextEditingController(text: widget.waits);
+
+  @override
+  void dispose() {
+    _box.dispose();
+    super.dispose();
+  }
+
+  /// What is typed, in cents; none for what the hub would not take as a price.
+  int? get _typed => typedCents(_box.text, most: pricesAheadMostCents);
+
+  void _done() {
+    final typed = _typed;
+    if (typed == null || typed == cents(widget.waits)) return;
+    Navigator.of(context).pop(_Asked.price(money(typed)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final typed = _typed;
+    final bad = typed == null && _box.text.trim().isNotEmpty;
+    final border = bad ? OutlineInputBorder(borderSide: BorderSide(color: scheme.error, width: 2)) : null;
+    return AlertDialog(
+      key: const ValueKey('prices-ahead-price'),
+      title: Text(widget.what),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'The menu has ${dollars(widget.has)} now. From ${widget.day}:',
+                key: const ValueKey('prices-ahead-price-says'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('prices-ahead-price-box'),
+                controller: _box,
+                autofocus: true,
+                selectAllOnFocus: true,
+                decoration: InputDecoration(
+                  prefixText: '\$',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                  enabledBorder: border,
+                  focusedBorder: border,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+                  LengthLimitingTextInputFormatter(8),
+                ],
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) => _done(),
+              ),
+              if (widget.only) ...[
+                const SizedBox(height: 12),
+                Text(
+                  pricesAheadOnlyPrice,
+                  key: const ValueKey('prices-ahead-price-only'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('prices-ahead-price-out'),
+          onPressed: widget.only ? null : () => Navigator.of(context).pop(const _Asked.out()),
+          child: const Text('Take out'),
+        ),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          key: const ValueKey('prices-ahead-price-change'),
+          onPressed: typed == null || typed == cents(widget.waits) ? null : _done,
+          child: const Text('Change'),
+        ),
+      ],
+    );
+  }
 }

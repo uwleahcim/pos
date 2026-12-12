@@ -305,6 +305,15 @@ def test_a_set_is_listed_with_its_day_who_kept_it_and_each_price_now_and_from_th
     (one,) = ahead.listed([kept(7, NEW_YEAR, *RAISE)], menu())
     assert (one["id"], one["day"], one["saved_at"], one["by"]) == (7, "2027-01-01", "2026-12-11T20:15:00+00:00", "Mike")
     assert (one["up"], one["down"]) == (6, 1)
+    assert (one["changed_at"], one["changed_by"]) == (None, None)  # nobody changed it while it waited
+    # each price says what it is asked for by where it is to be changed (`id`)
+    assert [line.pop("id") for line in one["sizes"]] == [
+        "EGGROLL:regular",
+        "WINGS:6pc",
+        "WINGS:12pc",
+        "GTC:quart",
+        "TSINGTAO:bottle",
+    ]
     assert one["sizes"] == [
         {"category": "Appetizers", "dish": "Egg Roll (2)", "size": None, "was": "5.45", "now": "5.95"},
         {"category": "Appetizers", "dish": "Chicken Wings", "size": "6 pieces", "was": "10.95", "now": "11.95"},
@@ -313,8 +322,8 @@ def test_a_set_is_listed_with_its_day_who_kept_it_and_each_price_now_and_from_th
         {"category": "Drinks", "dish": "Tsingtao", "size": None, "was": "7.15", "now": "6.95"},
     ]  # fmt: skip
     assert one["options"] == [
-        {"group": "Add-ons", "option": "Extra shrimp", "was": "3.50", "now": "4.00"},
-        {"group": "Rice", "option": "Fried rice", "was": "2.50", "now": "3.00"},
+        {"id": "addons:shrimp", "group": "Add-ons", "option": "Extra shrimp", "was": "3.50", "now": "4.00"},
+        {"id": "rice:fried", "group": "Rice", "option": "Fried rice", "was": "2.50", "now": "3.00"},
     ]
 
 
@@ -354,7 +363,7 @@ def test_a_set_of_which_nothing_is_left_is_still_listed_with_no_prices():
     assert ahead.listed([one], defs) == [
         {
             "id": 4, "day": "2027-01-01", "saved_at": "2026-12-11T20:15:00+00:00", "by": "nobody named",
-            "up": 0, "down": 0, "sizes": [], "options": [],
+            "changed_at": None, "changed_by": None, "up": 0, "down": 0, "sizes": [], "options": [],
         }
     ]  # fmt: skip
 
@@ -374,6 +383,215 @@ def test_things_are_named_as_the_menu_names_them_now():
         ("Starters", "Buffalo Wings", "Half dozen")
     ]
     assert [(line["group"], line["option"]) for line in listed["options"]] == [("Your rice", "Pork fried rice")]
+
+
+def test_a_set_that_was_changed_says_when_it_last_was_and_by_whom():
+    one = replace(
+        kept(1, NEW_YEAR, size("WINGS:6pc", "11.95")),
+        changes=(
+            {"at": "2026-12-14T15:00:00+00:00", "by": "Mike (s3)", "day": {"was": "2027-01-02", "now": "2027-01-01"}},
+            {"at": "2026-12-20T21:30:00+00:00", "by": "Holly (s4)", "prices": []},
+        ),
+    )
+    (listed,) = ahead.listed([one], menu())
+    assert (listed["changed_at"], listed["changed_by"]) == ("2026-12-20T21:30:00+00:00", "Holly")
+    assert (listed["saved_at"], listed["by"]) == ("2026-12-11T20:15:00+00:00", "Mike")  # who kept it stays
+
+
+def test_a_change_nobody_is_named_for_says_so():
+    one = replace(kept(1, NEW_YEAR, size("WINGS:6pc", "11.95")), changes=({"at": "2026-12-20T21:30:00+00:00"},))
+    (listed,) = ahead.listed([one], menu())
+    assert (listed["changed_at"], listed["changed_by"]) == ("2026-12-20T21:30:00+00:00", "nobody named")
+
+
+# --- a set that waits, changed ---------------------------------------------------------------------------------
+
+WAITS = (size("WINGS:6pc", "11.95"), size("GTC:quart", "29.95"), option("addons:shrimp", "4.00"))
+"""A set of two sizes and an option: the wings wait for 11.95 (the menu has 10.95), the quart for 29.95
+(27.45), the shrimp for 4.00 (3.50)."""
+
+
+def prices_of(rows) -> list[tuple[str, str]]:
+    return [(row["id"], row["price"]) for row in rows]
+
+
+def test_one_price_of_a_set_is_changed_and_the_rest_waits_as_it_did():
+    one = kept(1, NEW_YEAR, *WAITS)
+    day, rows, entry = ahead.changed(one, menu(), TODAY, prices=[size("WINGS:6pc", "12.5")])
+    assert day == NEW_YEAR
+    assert prices_of(rows) == [("WINGS:6pc", "12.50"), ("GTC:quart", "29.95"), ("addons:shrimp", "4.00")]
+    assert rows[0]["names"] == {"en": "6 pieces"} and rows[1:] == [dict(row) for row in one.prices[1:]]
+    assert entry == {"prices": [{"kind": "size", "id": "WINGS:6pc", "was": "11.95", "now": "12.50"}]}
+    # what was handed over is what it was: the set is changed where it is kept, not here
+    assert prices_of(one.prices) == [("WINGS:6pc", "11.95"), ("GTC:quart", "29.95"), ("addons:shrimp", "4.00")]
+
+
+def test_an_option_s_price_is_changed_the_same_way_and_a_price_may_go_under_the_menu_s():
+    one = kept(1, NEW_YEAR, *WAITS)
+    _, rows, entry = ahead.changed(one, menu(), TODAY, prices=[option("addons:shrimp", 3), size("GTC:quart", "25")])
+    assert prices_of(rows) == [("WINGS:6pc", "11.95"), ("GTC:quart", "25.00"), ("addons:shrimp", "3.00")]
+    assert entry == {
+        "prices": [
+            {"kind": "option", "id": "addons:shrimp", "was": "4.00", "now": "3.00"},
+            {"kind": "size", "id": "GTC:quart", "was": "29.95", "now": "25.00"},
+        ]
+    }
+
+
+def test_a_price_is_taken_out_of_a_set_and_the_rest_waits():
+    one = kept(1, NEW_YEAR, *WAITS)
+    _, rows, entry = ahead.changed(one, menu(), TODAY, prices=[size("GTC:quart", None)])
+    assert prices_of(rows) == [("WINGS:6pc", "11.95"), ("addons:shrimp", "4.00")]
+    assert entry == {"prices": [{"kind": "size", "id": "GTC:quart", "was": "29.95", "now": None}]}
+
+
+@pytest.mark.parametrize("price", ["10.95", "10.950", 10.95, " 10.95 "])
+def test_the_price_the_menu_has_now_is_no_new_price_and_takes_it_out_as_well(price: object):
+    one = kept(1, NEW_YEAR, *WAITS)
+    _, rows, entry = ahead.changed(one, menu(), TODAY, prices=[size("WINGS:6pc", price)])
+    assert prices_of(rows) == [("GTC:quart", "29.95"), ("addons:shrimp", "4.00")]
+    assert entry == {"prices": [{"kind": "size", "id": "WINGS:6pc", "was": "11.95", "now": None}]}
+
+
+def test_the_menu_s_price_of_now_counts_not_the_one_it_had_when_the_set_was_kept():
+    defs = menu()
+    one = kept(1, NEW_YEAR, *WAITS)
+    defs.variants["WINGS:6pc"] = replace(defs.variants["WINGS:6pc"], base_price=D("11.50"))
+    _, rows, _ = ahead.changed(one, defs, TODAY, prices=[size("WINGS:6pc", "10.95")])  # what it was once: a new price
+    assert prices_of(rows)[0] == ("WINGS:6pc", "10.95")
+    _, rows, _ = ahead.changed(one, defs, TODAY, prices=[size("WINGS:6pc", "11.50")])  # what it is now: out
+    assert [key for key, _ in prices_of(rows)] == ["GTC:quart", "addons:shrimp"]
+
+
+@pytest.mark.parametrize("price", ["11.95", "11.950", 11.95])
+def test_the_price_that_waits_already_changes_nothing_and_nothing_is_written_down(price: object):
+    one = kept(1, NEW_YEAR, *WAITS)
+    day, rows, entry = ahead.changed(one, menu(), TODAY, prices=[size("WINGS:6pc", price)])
+    assert (day, rows, entry) == (NEW_YEAR, [dict(row) for row in one.prices], None)
+
+
+def test_nothing_asked_for_changes_nothing():
+    one = kept(1, NEW_YEAR, *WAITS)
+    assert ahead.changed(one, menu(), TODAY) == (NEW_YEAR, [dict(row) for row in one.prices], None)
+    assert ahead.changed(one, menu(), TODAY, day="2027-01-01", prices=[])[2] is None
+
+
+def test_the_day_is_moved_and_every_price_waits_as_it_did():
+    one = kept(1, NEW_YEAR, *WAITS)
+    day, rows, entry = ahead.changed(one, menu(), TODAY, day="2027-01-04")
+    assert day == date(2027, 1, 4) and rows == [dict(row) for row in one.prices]
+    assert entry == {"day": {"was": "2027-01-01", "now": "2027-01-04"}}
+    sooner, _, entry = ahead.changed(one, menu(), TODAY, day="2026-12-12")  # the day after today: the soonest
+    assert sooner == date(2026, 12, 12) and entry == {"day": {"was": "2027-01-01", "now": "2026-12-12"}}
+
+
+def test_a_day_and_prices_changed_at_once_are_one_change():
+    one = kept(1, NEW_YEAR, *WAITS)
+    day, rows, entry = ahead.changed(
+        one, menu(), TODAY, day="2027-02-01", prices=[size("WINGS:6pc", "12.00"), option("addons:shrimp", None)]
+    )
+    assert day == date(2027, 2, 1) and prices_of(rows) == [("WINGS:6pc", "12.00"), ("GTC:quart", "29.95")]
+    assert entry == {
+        "day": {"was": "2027-01-01", "now": "2027-02-01"},
+        "prices": [
+            {"kind": "size", "id": "WINGS:6pc", "was": "11.95", "now": "12.00"},
+            {"kind": "option", "id": "addons:shrimp", "was": "4.00", "now": None},
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("day", "words"),
+    [
+        ("2026-12-11", "Pick a day after today. Prices that start today are saved with Save."),
+        ("2026-12-01", "Pick a day after today. Prices that start today are saved with Save."),
+        ("2027-12-13", "Pick a day within a year from now."),
+        ("soon", "Pick the day the new prices start."),
+        (20270104, "Pick the day the new prices start."),
+    ],
+)
+def test_the_day_a_set_is_moved_to_is_held_to_what_a_day_kept_for_is(day: object, words: str):
+    with refused("bad_day") as err:
+        ahead.changed(kept(1, NEW_YEAR, *WAITS), menu(), TODAY, day=day, prices=[size("WINGS:6pc", "12.00")])
+    assert err.value.message == words
+
+
+def test_a_price_of_something_the_set_has_none_for_is_refused():
+    """A set is changed in what it holds. A dish it has no price for gets a set of its own."""
+    one = kept(1, NEW_YEAR, *WAITS)
+    with refused("bad_price") as err:
+        ahead.changed(one, menu(), TODAY, prices=[size("EGGROLL:regular", "5.95")])
+    assert err.value.message == "These prices have none for size 'EGGROLL:regular'. Read the list again."
+    with refused("bad_price") as err:
+        ahead.changed(one, menu(), TODAY, prices=[option("rice:fried", None)])
+    assert err.value.message == "These prices have none for option 'rice:fried'. Read the list again."
+    with refused("bad_price"):  # a size is not an option of the same name
+        ahead.changed(one, menu(), TODAY, prices=[option("WINGS:6pc", "12.00")])
+
+
+@pytest.mark.parametrize("price", ["", "abc", "-1", "1.234", "100000", "1e3", True, [5], {}])
+def test_what_is_no_price_is_refused_in_a_change_too_and_the_words_name_the_dish(price: object):
+    with refused("bad_price") as err:
+        ahead.changed(kept(1, NEW_YEAR, *WAITS), menu(), TODAY, prices=[size("WINGS:6pc", price)])
+    assert err.value.message == f"Chicken Wings, 6 pieces: {price!r} is not a price."
+
+
+@pytest.mark.parametrize("row", [None, "WINGS:6pc", 5, {}, {"kind": "dish", "id": "WINGS"}, {"kind": "size", "id": 7}])
+def test_a_row_that_is_of_neither_a_size_nor_an_option_is_refused_in_a_change(row: object):
+    with refused("bad_price") as err:
+        ahead.changed(kept(1, NEW_YEAR, *WAITS), menu(), TODAY, prices=[row])
+    assert err.value.message == "A price was sent for neither a size nor an option."
+
+
+@pytest.mark.parametrize("prices", ["WINGS:6pc", 5, {"kind": "size"}, b"x"])
+def test_prices_that_are_no_list_are_refused_in_a_change(prices: object):
+    with refused("bad_price") as err:
+        ahead.changed(kept(1, NEW_YEAR, *WAITS), menu(), TODAY, prices=prices)
+    assert err.value.message == "No prices were sent."
+
+
+def test_one_price_sent_twice_in_a_change_is_refused():
+    with refused("bad_price") as err:
+        ahead.changed(
+            kept(1, NEW_YEAR, *WAITS), menu(), TODAY, prices=[size("WINGS:6pc", "12.00"), size("WINGS:6pc", None)]
+        )
+    assert err.value.message == "Chicken Wings, 6 pieces was sent twice."
+
+
+def test_the_last_price_of_a_set_is_not_taken_out_the_set_is_taken_back():
+    one = kept(1, NEW_YEAR, size("WINGS:6pc", "11.95"))
+    for price in (None, "10.95"):  # taken out, or the menu's own price
+        with refused("nothing_new") as err:
+            ahead.changed(one, menu(), TODAY, prices=[size("WINGS:6pc", price)])
+        assert err.value.message == "That would leave no new price in this set. Take the set back instead."
+    two = kept(2, NEW_YEAR, size("WINGS:6pc", "11.95"), size("GTC:quart", "29.95"))
+    with refused("nothing_new"):
+        ahead.changed(two, menu(), TODAY, prices=[size("WINGS:6pc", None), size("GTC:quart", "27.45")])
+    assert prices_of(ahead.changed(two, menu(), TODAY, prices=[size("WINGS:6pc", None)])[1]) == [("GTC:quart", "29.95")]
+
+
+def test_a_refused_change_changes_nothing_of_it_even_where_a_part_was_in_order():
+    one = kept(1, NEW_YEAR, *WAITS)
+    with refused("bad_price"):
+        ahead.changed(one, menu(), TODAY, day="2027-02-01", prices=[size("WINGS:6pc", "12.00"), size("GTC:quart", "x")])
+    assert (one.day, prices_of(one.prices)[0]) == (NEW_YEAR, ("WINGS:6pc", "11.95"))
+
+
+def test_what_is_gone_from_the_menu_can_be_taken_out_and_is_named_as_it_was_kept():
+    defs = menu()
+    one = kept(1, NEW_YEAR, size("CRAB:regular", "9.95"), option("rice:fried", "3.00"), size("WINGS:6pc", "11.95"))
+    del defs.variants["CRAB:regular"]
+    defs.options["rice:fried"] = replace(defs.options["rice:fried"], price_mode="free")
+    _, rows, entry = ahead.changed(one, defs, TODAY, prices=[size("CRAB:regular", None), option("rice:fried", None)])
+    assert prices_of(rows) == [("WINGS:6pc", "11.95")]
+    assert [(row["id"], row["now"]) for row in entry["prices"]] == [("CRAB:regular", None), ("rice:fried", None)]
+    # a new price for it is refused: there is nothing it could be the price of
+    with refused("bad_price") as err:
+        ahead.changed(one, defs, TODAY, prices=[size("CRAB:regular", "10.50")])
+    assert err.value.message == "Regular is not on the menu any more: its price can only be taken out."
+    with refused("bad_price") as err:  # an option nobody is charged for any more has no price to wait either
+        ahead.changed(one, defs, TODAY, prices=[option("rice:fried", "3.25")])
+    assert err.value.message == "Fried rice is not on the menu any more: its price can only be taken out."
 
 
 # --- kept in memory ------------------------------------------------------------------------------------------
@@ -440,3 +658,75 @@ def test_a_set_taken_back_waits_no_longer_and_taking_it_back_again_is_no_trouble
 def test_a_set_nobody_kept_cannot_be_taken_back():
     held, _ = book()
     assert held.ahead_back(1, "Mike (s3)", SAVED) == ahead.UNKNOWN
+
+
+def later(kept: Kept) -> tuple[date, list[dict[str, object]], dict[str, object] | None]:
+    """A change that moves a set to February 1 and leaves its prices."""
+    return date(2027, 2, 1), [dict(row) for row in kept.prices], {"day": {"was": "2027-01-01", "now": "2027-02-01"}}
+
+
+def test_a_set_in_memory_is_changed_and_says_when_and_by_whom():
+    held, shown = book()
+    rows = ahead.asked(menu(), [size("WINGS:6pc", "11.95")])
+    one = held.ahead_keep(NEW_YEAR, "Mike (s3)", rows, SAVED, shown.append)
+    other = held.ahead_keep(date(2027, 1, 15), "Mike (s3)", rows, SAVED, shown.append)
+    at = datetime(2026, 12, 20, 21, 30, tzinfo=UTC)
+    after = held.ahead_change(one.id, "Holly (s4)", at, later)
+    assert isinstance(after, Kept) and (after.id, after.day, after.saved_at, after.saved_by) == (
+        one.id,
+        date(2027, 2, 1),
+        SAVED,
+        "Mike (s3)",
+    )
+    assert after.prices == one.prices
+    assert after.changes == (
+        {"at": "2026-12-20T21:30:00+00:00", "by": "Holly (s4)", "day": {"was": "2027-01-01", "now": "2027-02-01"}},
+    )
+    # it waits for its new day, behind the other now
+    assert [(kept.id, kept.day) for kept in held.ahead_waiting()] == [
+        (other.id, date(2027, 1, 15)),
+        (one.id, date(2027, 2, 1)),
+    ]
+    assert held.ahead_due(date(2027, 1, 20)) == [held.ahead_waiting()[0]]
+    # a second change is written after the first
+    again = held.ahead_change(
+        one.id, "Mike (s3)", at, lambda kept: (NEW_YEAR, [dict(r) for r in kept.prices], {"x": 1})
+    )
+    assert isinstance(again, Kept) and [entry["by"] for entry in again.changes] == ["Holly (s4)", "Mike (s3)"]
+
+
+def test_a_change_that_changes_nothing_writes_nothing_in_memory():
+    held, shown = book()
+    one = held.ahead_keep(NEW_YEAR, "Mike (s3)", [], SAVED, shown.append)
+    assert held.ahead_change(one.id, "Holly (s4)", SAVED, lambda kept: (kept.day, [], None)) == one
+    assert held.ahead_waiting() == [one]
+
+
+def test_a_change_that_is_refused_changes_nothing_in_memory():
+    held, shown = book()
+    one = held.ahead_keep(NEW_YEAR, "Mike (s3)", [], SAVED, shown.append)
+
+    def no(kept: Kept):
+        raise Refused("bad_price", "no")
+
+    with refused("bad_price"):
+        held.ahead_change(one.id, "Holly (s4)", SAVED, no)
+    assert held.ahead_waiting() == [one]
+
+
+def test_a_set_that_started_or_was_taken_back_or_never_was_is_not_changed():
+    held, shown = book()
+    started = held.ahead_keep(NEW_YEAR, "Mike (s3)", [], SAVED, shown.append)
+    back = held.ahead_keep(NEW_YEAR, "Mike (s3)", [], SAVED, shown.append)
+    held.ahead_started(started.id, SAVED, 12)
+    held.ahead_back(back.id, "Mike (s3)", SAVED)
+    asked: list[Kept] = []
+
+    def never(kept: Kept):
+        asked.append(kept)
+        return later(kept)
+
+    assert held.ahead_change(started.id, "Holly (s4)", SAVED, never) == ahead.STARTED
+    assert held.ahead_change(back.id, "Holly (s4)", SAVED, never) == ahead.UNKNOWN
+    assert held.ahead_change(99, "Holly (s4)", SAVED, never) == ahead.UNKNOWN
+    assert asked == []  # and nobody was asked what it should be
