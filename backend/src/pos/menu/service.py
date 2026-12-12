@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import copy
 import functools
+import logging
 import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import datetime
@@ -22,14 +23,16 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import price_changes
-from .defs import Availability, Definitions, StaleMenu, Variant, money, portions
+from . import ahead, price_changes
+from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import ResolvedLine, ResolvedModifier
 
 if TYPE_CHECKING:
     from .store import MenuStore
+
+log = logging.getLogger(__name__)
 
 
 def _plain(value: Any) -> Any:
@@ -147,6 +150,10 @@ class MenuService:
 
     REFRESH_SECONDS = 2.0
 
+    AHEAD_AGAIN_SECONDS = 60.0
+    """How long a hub that could not start prices kept ahead leaves them be before it tries again: a standby,
+    whose hub in charge starts them, and a hub whose database said no."""
+
     def __init__(
         self, defs: Definitions | None = None, now: Callable[[], datetime] | None = None, store: MenuStore | None = None
     ) -> None:
@@ -168,6 +175,8 @@ class MenuService:
         self._refreshing = threading.Lock()  # one look at the database for news at a time
         self._still = False  # True on the copy an answer is worked out from (`_of_one_menu`)
         self._board = ""  # the 86 board's mark as this hub last read it (`MenuStore.marks`)
+        self._ahead = ahead.InMemory()  # the prices kept for a day, on a hub with no database to keep them
+        self._ahead_after = 0.0  # no look for prices to start before this (`time.monotonic`): the last one failed
         if store is not None:
             if store.role == "primary" and store.is_empty():
                 store.save(defs if defs is not None else load_definitions(), actor="import")
@@ -191,9 +200,12 @@ class MenuService:
         """Reads the menu again when its revision moved, and the 86 board when anything on it did: an 86 or
         a number left set through the location's other hub, which this one would otherwise sell from until
         it is restarted. Looked for at most every REFRESH_SECONDS, by one caller at a time. True when
-        either was news to this hub."""
+        either was news to this hub.
+
+        Each look begins with the prices kept for a day (`pos.menu.ahead`): where that day has come, they are
+        put on the menu first, and the look then finds the menu moved like after any save."""
         if self.store is None:
-            return False
+            return self._start_ahead()
         now = time.monotonic()
         if not force and now - self._checked < self.REFRESH_SECONDS:
             return False
@@ -201,6 +213,7 @@ class MenuService:
             return False  # somebody is looking already; a forced look (after a save) waits its turn
         try:
             self._checked = now
+            self._start_ahead()
             revision, board = self.store.marks()
             if revision != self.revision:
                 engine = MenuEngine(self.store.load(self.defs.localizer), now=self._now)
@@ -306,11 +319,91 @@ class MenuService:
     def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
         """The last `saves` saves that changed a price, newest first, each with every price it changed,
         before and after (`pos.menu.price_changes`). Named as the menu names things now, so the menu is
-        read again first. None on a hub that keeps its menu in no database: nothing logs its saves."""
+        read again first. A save that was the start of prices kept ahead says when they were kept. None on
+        a hub that keeps its menu in no database: nothing logs its saves."""
         if self.store is None:
             return []
         self.refresh(force=True)
-        return price_changes.saves(self.store.price_rows(saves), self.defs)
+        return price_changes.saves(self.store.price_rows(saves), self.defs, ahead=self.store.ahead_starts())
+
+    # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -------------------
+
+    def keep_ahead(self, day: object, prices: object, *, actor: str, expect: int | None = None) -> dict[str, Any]:
+        """Keeps new prices for a day: `day` as "2027-01-01", `prices` a list of `{kind, id, price}`. The
+        menu is not changed and nothing is told to a screen: until the day, everything rings as it did.
+        What was kept comes back as the list says it (`prices_ahead`). Refused (`ahead.Refused`) for a day
+        that is not after today or more than a year off, a price that is none, a set with no new price in
+        it, and a size or an option that waits for a new price already; `StaleMenu` where `expect` is given
+        and the menu moved since that revision; `ReadOnlyError` on a standby."""
+        self.refresh(force=True)
+        defs = self.defs
+        today = ahead.service_day(self._now())
+        starts = ahead.day_asked(day, today)
+        rows = ahead.asked(defs, prices)
+
+        def check(waiting: Sequence[ahead.Kept]) -> None:
+            ahead.free_of(rows, waiting, defs, today)
+
+        if self.store is None:
+            if expect is not None and expect != self.revision:
+                raise StaleMenu(expect, self.revision)
+            kept = self._ahead.ahead_keep(starts, actor, rows, self._now(), check)
+        else:
+            kept = self.store.ahead_keep(starts, actor, rows, check=check, expect=expect)
+        return ahead.listed([kept], defs)[0]
+
+    def prices_ahead(self) -> list[dict[str, Any]]:
+        """The sets of prices that wait for their day, the soonest day first, each with every price as the
+        menu has it now and as it will be (`ahead.listed`). The menu is read again first, and a set whose
+        day has come is started first: what is listed still waits."""
+        self.refresh(force=True)
+        waiting = self._ahead.ahead_waiting() if self.store is None else self.store.ahead_waiting()
+        return ahead.listed(waiting, self.defs)
+
+    def take_ahead_back(self, set_id: int, *, actor: str) -> str:
+        """Takes a set back before its day, so that it never starts: `ahead.BACK`, or `ahead.STARTED` for
+        one whose prices are on the menu already, or `ahead.UNKNOWN`. The menu is not changed either way.
+        A set whose day has come is started first, as before the list is read: on its day there is nothing
+        to take back (one that could not be started still waits, and can be). `ReadOnlyError` on a standby."""
+        self.refresh(force=True)
+        if self.store is None:
+            return self._ahead.ahead_back(set_id, actor, self._now())
+        return self.store.ahead_back(set_id, actor)
+
+    def _start_ahead(self) -> bool:
+        """Puts on the menu the prices kept for a day that has come: the day whose service is running, or
+        one before it (a hub that was off that morning starts them when it is back). Each set is a save of
+        its own, in the name of whoever kept it, the earliest day first. True when any was started.
+
+        A set that cannot be put on the menu (what it holds does not read as prices, or the menu's tables
+        would not take it) is written to the hub's log and tried again in a minute: the menu is still read
+        and sold from as it stands, and the set can be taken back. On a standby nothing is written: the hub
+        in charge starts them. A database that does not answer fails this look as it fails every look."""
+        if time.monotonic() < self._ahead_after:
+            return False
+        try:
+            day = ahead.service_day(self._now())
+            if self.store is None:
+                due = self._ahead.ahead_due(day)
+                for one in due:
+                    self.save(ahead.applied(self.defs, one.prices), actor=one.saved_by or "")
+                    self._ahead.ahead_started(one.id, self._now(), self.revision)
+                return bool(due)
+            if not self.store.ahead_due(day):
+                return False
+            started = False
+            while self.store.ahead_start(day, self.defs.localizer, ahead.applied) is not None:
+                started = True
+            return started
+        except ReadOnlyError:
+            self._ahead_after = time.monotonic() + self.AHEAD_AGAIN_SECONDS
+            return False
+        except (LookupError, ValueError, TypeError, ArithmeticError):
+            # a set that does not read as prices, or that the menu's tables would not take
+            # (`ahead.CannotStart`): the menu is sold from as it stands
+            log.exception("the prices kept for a day could not be started; tried again in a minute")
+            self._ahead_after = time.monotonic() + self.AHEAD_AGAIN_SECONDS
+            return False
 
     def save(self, defs: Definitions, *, actor: str, expect: int | None = None) -> dict[str, int]:
         """Sell from `defs` from now on: stored (with the audit log) when there is a store, so every hub

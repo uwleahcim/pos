@@ -83,6 +83,7 @@ class PriceSave {
   const PriceSave({
     required this.save,
     this.at,
+    this.ahead,
     this.by = '',
     this.up = 0,
     this.down = 0,
@@ -93,6 +94,7 @@ class PriceSave {
   factory PriceSave.fromJson(Map<String, dynamic> json) => PriceSave(
     save: _i(json['save']),
     at: DateTime.tryParse(_s(json['at']))?.toLocal(),
+    ahead: DateTime.tryParse(_s(json['ahead']))?.toLocal(),
     by: _s(json['by']),
     up: _i(json['up']),
     down: _i(json['down']),
@@ -106,7 +108,13 @@ class PriceSave {
   /// When it was saved, by this device's clock; none where the hub's word for it reads as no time.
   final DateTime? at;
 
-  /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu").
+  /// When its prices were kept, where the save was the start of prices kept for a day
+  /// (docs/prices-ahead.md): the hub made it by itself on that day, in the name of whoever kept them. None
+  /// for a save somebody pressed Save for, and from a hub older than prices kept for a day.
+  final DateTime? ahead;
+
+  /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
+  /// prices kept for a day, whoever kept them.
   final String by;
 
   /// How many prices the save took up, and how many down.
@@ -124,21 +132,21 @@ class PriceSave {
 
   /// The sizes by category, in the hub's order: a category, then its sizes. The dishes that are gone from
   /// the menu since stand under no category (null).
-  List<(String?, List<PriceOfSize>)> get byCategory => _gathered(sizes, (size) => size.category);
+  List<(String?, List<PriceOfSize>)> get byCategory => gathered(sizes, (size) => size.category);
 
   /// The options by group, in the hub's order; those of a group that is gone since under none (null).
-  List<(String?, List<PriceOfOption>)> get byGroup => _gathered(options, (option) => option.group);
+  List<(String?, List<PriceOfOption>)> get byGroup => gathered(options, (option) => option.group);
 }
 
 /// [lines] as the hub listed them, cut where the name [of] a line changes: the hub sorts, and what follows
 /// one name is that name's until another comes.
-List<(String?, List<T>)> _gathered<T>(List<T> lines, String? Function(T line) of) {
-  final gathered = <(String?, List<T>)>[];
+List<(String?, List<T>)> gathered<T>(List<T> lines, String? Function(T line) of) {
+  final cut = <(String?, List<T>)>[];
   for (final line in lines) {
-    if (gathered.isEmpty || gathered.last.$1 != of(line)) gathered.add((of(line), <T>[]));
-    gathered.last.$2.add(line);
+    if (cut.isEmpty || cut.last.$1 != of(line)) cut.add((of(line), <T>[]));
+    cut.last.$2.add(line);
   }
-  return gathered;
+  return cut;
 }
 
 /// The hub's list of the saves that changed a price, newest first.
@@ -157,6 +165,26 @@ String wentWords(int up, int down) {
   String many(int count) => '$count ${count == 1 ? 'price' : 'prices'}';
   if (up > 0 && down > 0) return '${many(up)} went up, $down went down';
   return up > 0 ? '${many(up)} went up' : '${many(down)} went down';
+}
+
+/// What the line of a save says of who made it: "Saved by Mike"; and of a save that was the start of prices
+/// kept for a day (docs/prices-ahead.md), which the hub made by itself on that day, who kept them and
+/// when: "Kept for this day by Mike on Dec 11", "... by Mike yesterday".
+String savedByWords(PriceSave save, DateTime now) {
+  final kept = save.ahead;
+  if (kept == null) return 'Saved by ${save.by}';
+  final day = shortDayWords(kept, now);
+  return 'Kept for this day by ${save.by} ${day == 'today' || day == 'yesterday' ? day : 'on $day'}';
+}
+
+/// A day gone by beside [now], in the middle of a sentence: "today", "yesterday", "Dec 8", and "Dec 8,
+/// 2025" for one of another year.
+String shortDayWords(DateTime at, DateTime now) {
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days == 0) return 'today';
+  if (days == 1) return 'yesterday';
+  final date = '${_months[at.month - 1]} ${at.day}';
+  return at.year == now.year ? date : '$date, ${at.year}';
 }
 
 const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

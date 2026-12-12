@@ -1,5 +1,6 @@
 {
  "calls": {
+  "DELETE /admin/menu/prices-ahead/{set_id}": "PricesTakenBack",
   "DELETE /admin/staff/{staff_id}/face": "Forgotten",
   "DELETE /admin/staff/{staff_id}/tag": "Forgotten",
   "DELETE /hub/keys/{name}": "HubKeysNow",
@@ -13,6 +14,7 @@
   "GET /admin/menu": "MenuRead",
   "GET /admin/menu/audit": "MenuAudit",
   "GET /admin/menu/price-changes": "PriceChanges",
+  "GET /admin/menu/prices-ahead": "PricesAhead",
   "GET /admin/staff": "StaffEnrollment",
   "GET /contests": "MyContests",
   "GET /customers/lookup": "CustomerCard",
@@ -140,6 +142,8 @@
   "POST /addresses/whole": "AddressWhole",
   "POST /admin/menu/changes": "MenuSaved",
   "POST /admin/menu/price-changes/print": "PricePaperPrinted",
+  "POST /admin/menu/prices-ahead": "PricesKeptAhead",
+  "POST /admin/menu/prices-ahead/print": "PricesAheadPrinted",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
   "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
@@ -17111,6 +17115,16 @@
   },
   "PriceSave": {
    "properties": {
+    "ahead": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "at": {
      "type": "string"
     },
@@ -17142,6 +17156,7 @@
    "required": [
     "save",
     "at",
+    "ahead",
     "by",
     "up",
     "down",
@@ -17522,6 +17537,120 @@
    "required": [
     "price",
     "menu_name"
+   ],
+   "type": "object"
+  },
+  "PricesAhead": {
+   "properties": {
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting"
+   ],
+   "type": "object"
+  },
+  "PricesAheadPrinted": {
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "job_id": {
+     "type": "string"
+    },
+    "printed_at": {
+     "$ref": "#/components/schemas/PrinterNamed"
+    }
+   },
+   "required": [
+    "job_id",
+    "id",
+    "printed_at"
+   ],
+   "type": "object"
+  },
+  "PricesAheadSet": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "day": {
+     "type": "string"
+    },
+    "down": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "integer"
+    },
+    "options": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfOption"
+     },
+     "type": "array"
+    },
+    "saved_at": {
+     "type": "string"
+    },
+    "sizes": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfSize"
+     },
+     "type": "array"
+    },
+    "up": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "day",
+    "saved_at",
+    "by",
+    "up",
+    "down",
+    "sizes",
+    "options"
+   ],
+   "type": "object"
+  },
+  "PricesKeptAhead": {
+   "properties": {
+    "kept": {
+     "$ref": "#/components/schemas/PricesAheadSet"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "kept",
+    "waiting"
+   ],
+   "type": "object"
+  },
+  "PricesTakenBack": {
+   "properties": {
+    "taken_back": {
+     "type": "integer"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "taken_back",
+    "waiting"
    ],
    "type": "object"
   },

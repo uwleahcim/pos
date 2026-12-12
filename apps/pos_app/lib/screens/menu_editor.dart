@@ -15,6 +15,7 @@ import 'middle_words.dart';
 import 'moment.dart';
 import 'pin_prompt.dart';
 import 'price_changes_screen.dart';
+import 'prices_ahead_screen.dart' show AheadDoor;
 import 'report_cards.dart';
 import 'theme.dart' show PosColors, PosPageRoute, PosTheme, PressableScale, markedInk;
 import 'under_a_box.dart';

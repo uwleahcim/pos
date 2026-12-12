@@ -1,12 +1,18 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart' show ApiException;
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart' show Dec, cents, money;
+import '../prices_ahead.dart';
 import 'dish_price_dialog.dart';
 import 'menu_costs.dart';
 import 'menu_editor.dart' show asksPrice, meetsAimWords, optionName;
+import 'prices_ahead_screen.dart';
 import 'raise_prices_dialog.dart';
+import 'theme.dart' show PosPageRoute;
 
 /// Every price on one page (docs/prices-page.md): each dish and size of the menu
 /// with a box that holds what it sells for, so prices are raised down the list in one sitting and not a
@@ -18,7 +24,29 @@ import 'raise_prices_dialog.dart';
 /// the editor's Save, Check and History are this page's too. A price is typed, or every price is raised by
 /// a percent where somebody asks for that ([RaisePricesDialog]); either way it is kept only once Save is
 /// pressed. What the saves changed, price by price, is a list of its own, opened from here
-/// (docs/price-changes.md).
+/// (docs/price-changes.md). And the prices that stand in the boxes can be kept for a day instead of saved
+/// for today: "Start on a day" (docs/prices-ahead.md).
+
+/// The new prices that stand in the boxes of the page, as the hub is asked to keep them for a day: every
+/// size whose price is another than the menu's, in menu order, then every option that adds another amount.
+/// A size or an option that is new has no price the menu had, and is not one of them: it is saved first.
+List<PriceToKeep> pricesToKeep(MenuCatalog catalog) => [
+  for (final size in pricedSizes(costCategories(catalog)))
+    if (newPrice(catalog, size)) PriceToKeep.size(size['id'] as String, '${size['base_price']}'),
+  for (final group in priceGroups(catalog))
+    for (final option in group.options)
+      if (newOptionPrice(catalog, option)) PriceToKeep.option(option['id'] as String, '${option['price']}'),
+];
+
+/// Puts each box that held one of [kept] back to the price the menu has: they were kept for a day, and Save
+/// must not save them for today as well.
+void pricesPutBack(MenuCatalog catalog, Iterable<PriceToKeep> kept) {
+  for (final price in kept) {
+    final (kind, field) = price.kind == 'size' ? ('variant', 'base_price') : ('option', 'price');
+    final row = catalog.get(kind, price.id), was = catalog.saved(kind, price.id);
+    if (row != null && was != null) row[field] = was[field];
+  }
+}
 
 /// The sizes that have a price to type here, in menu order: every size but those of a dish whose price is
 /// typed each time it is rung.
@@ -154,11 +182,16 @@ class PricesPage extends SizesPage {
     required super.onChanged,
     required super.onClose,
     this.onList,
+    this.ahead,
   });
 
   /// Opens the list of the prices that saves changed (docs/price-changes.md): the editor does, with the
   /// session it has. The page has no button for it without.
   final VoidCallback? onList;
+
+  /// The hub and the session the editor has, for prices that start on a day (docs/prices-ahead.md). The
+  /// page has no button for them without.
+  final AheadDoor? ahead;
 
   @override
   State<PricesPage> createState() => _PricesPageState();
@@ -173,14 +206,67 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   /// asked for the options too.
   final _raisedOptions = <String, String>{};
 
+  /// How many sets of prices wait for their day: the mark on "Start on a day". None until the hub said so,
+  /// and none on a hub from before prices were kept for a day.
+  int _waiting = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readWaiting());
+  }
+
   @override
   void didUpdateWidget(PricesPage old) {
     super.didUpdateWidget(old);
-    // (the menu read again, after a save or Reload, has no raise standing in it)
+    // (the menu read again, after a save or Reload, has no raise standing in it; and a set may have started)
     if (!identical(old.catalog, widget.catalog)) {
       _raised.clear();
       _raisedOptions.clear();
+      unawaited(_readWaiting());
     }
+  }
+
+  /// Asks the hub how many sets wait. A hub that does not say (an older one, one that does not answer)
+  /// leaves the mark as it is: the screen behind the button says what is wrong.
+  Future<void> _readWaiting() async {
+    final door = widget.ahead;
+    if (door == null) return;
+    try {
+      final list = await door.api.pricesAhead(door.token());
+      if (mounted && list.waiting.length != _waiting) setState(() => _waiting = list.waiting.length);
+    } on ApiException {
+      return;
+    }
+  }
+
+  /// Opens "Start on a day" with the new prices that stand in the boxes. Once they are kept there, the
+  /// boxes hold the menu's prices again ([pricesPutBack]). A raise that stood in them stands no longer:
+  /// [_raise] finds each of its prices gone from its box, as it finds one that was typed over.
+  Future<void> _startOnADay(AheadDoor door) async {
+    final catalog = widget.catalog;
+    final fresh = pricesToKeep(catalog);
+    await Navigator.of(context).push(
+      PosPageRoute<void>(
+        builder: (_) => PricesAheadScreen(
+          api: door.api,
+          token: door.token,
+          signIn: door.signIn,
+          now: door.now,
+          fresh: fresh,
+          revision: catalog.revision,
+          onKept: () {
+            // (a menu read again meanwhile is another menu: its boxes hold what it has)
+            if (!mounted || !identical(catalog, widget.catalog)) return;
+            pricesPutBack(catalog, fresh);
+            widget.onChanged();
+          },
+          onWaiting: (count) {
+            if (mounted && count != _waiting) setState(() => _waiting = count);
+          },
+        ),
+      ),
+    );
   }
 
   /// Asks for a percent, and writes the raised prices into the menu the page edits: the boxes then say
@@ -255,28 +341,47 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   }
 
   @override
-  Widget? underNote(BuildContext context, List<CostCategory> categories) => Padding(
-    padding: const EdgeInsets.only(top: 4),
-    // side by side; one under the other where a phone has no room for both
-    child: Wrap(
-      spacing: 8,
-      children: [
-        TextButton.icon(
-          key: const ValueKey('prices-raise'),
-          onPressed: () => _raise(categories),
-          icon: const Icon(Icons.trending_up),
-          label: const Text('Raise prices by a percent'),
-        ),
-        if (widget.onList case final open?)
+  Widget? underNote(BuildContext context, List<CostCategory> categories) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      // side by side; one under the other where a phone has no room for them
+      child: Wrap(
+        spacing: 8,
+        children: [
           TextButton.icon(
-            key: const ValueKey('prices-changed'),
-            onPressed: open,
-            icon: const Icon(Icons.history),
-            label: const Text('Prices that changed'),
+            key: const ValueKey('prices-raise'),
+            onPressed: () => _raise(categories),
+            icon: const Icon(Icons.trending_up),
+            label: const Text('Raise prices by a percent'),
           ),
-      ],
-    ),
-  );
+          if (widget.ahead case final door?)
+            TextButton.icon(
+              key: const ValueKey('prices-ahead'),
+              onPressed: () => _startOnADay(door),
+              // How many sets wait is a mark on the button's sign: it lies over the sign and takes no room,
+              // so the answer of the hub moves nothing. In the colour of a count, not of trouble.
+              icon: Badge(
+                key: const ValueKey('prices-ahead-mark'),
+                isLabelVisible: _waiting > 0,
+                label: Text(_waiting > 99 ? '99+' : '$_waiting'),
+                backgroundColor: scheme.primary,
+                textColor: scheme.onPrimary,
+                child: const Icon(Icons.event_outlined),
+              ),
+              label: const Text('Start on a day'),
+            ),
+          if (widget.onList case final open?)
+            TextButton.icon(
+              key: const ValueKey('prices-changed'),
+              onPressed: open,
+              icon: const Icon(Icons.history),
+              label: const Text('Prices that changed'),
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   String get keys => 'prices';

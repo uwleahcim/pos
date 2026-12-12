@@ -13,8 +13,9 @@ tells no other company a price. The list is for you to read or print.
 
 ## Opening it
 
-A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the button beside
-"Raise prices by a percent" under the note at the top of the page. On a phone it stands under that button.
+A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the last of the
+three buttons under the note at the top of the page, after "Raise prices by a percent" and "Start on a
+day". On a phone the three stand one under the other.
 
 The list is of what was **saved**. A price typed on the page and not saved yet is not in it.
 
@@ -36,6 +37,9 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   (for an option, "Options no longer on the menu"), by what the log has of it: the name its size had.
 - **Who saved** is the name of the person whose PIN the menu editor was opened with. A save that was made
   by reading the menu's files in on the hub (`hubctl menu import`) says "an import of the menu".
+- **A save that was the start of prices kept for a day** (`prices-ahead.md`) says so in place of "Saved
+  by": "Kept for this day by Mike on Dec 11", with the day the prices were kept. It is listed at the time
+  the hub started them, 4:00 AM of their day.
 - **Read again**, the button at the top right, reads the list again. When prices are saved at another
   terminal while the list is up, **nothing in the list moves**: the button gets a dot, and the list is the
   new one once you press it.
@@ -89,7 +93,8 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   `pos.menu.price_changes.saves(rows, defs)` makes the list: newest first, each
   save `{save, at, by, up, down, sizes[{category, dish, size, was, now}], options[{group, option, was,
   now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
-  names it to whoever prints one. `size` is null for a dish with one size. `MenuService.price_changes`
+  names it to whoever prints one. `size` is null for a dish with one size. `ahead` is when the prices were
+  kept, for a save that was the start of prices kept for a day, else null. `MenuService.price_changes`
   answers nothing where the menu is kept in no database (the hub in memory, as the tests run it).
 - **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
   (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202

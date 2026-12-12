@@ -55,6 +55,7 @@ from . import (
     m006_enrolled_screens,
     m007_op_versions,
     m008_what_is_owed,
+    m009_prices_ahead,
 )
 
 log = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(6, "enrolled screens", m006_enrolled_screens.SQL),
     Migration(7, "op versions", m007_op_versions.SQL),
     Migration(8, "what is owed", m008_what_is_owed.SQL),
+    Migration(9, "prices ahead", m009_prices_ahead.SQL),
 )
 """Every step, oldest first, numbered from 1 without a gap. A step that a hub may have applied is never
 changed or taken out (tests/migrations/test_registry.py holds each to what it was): what has to change is the

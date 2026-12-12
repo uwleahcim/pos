@@ -23,7 +23,7 @@ operations ([What an operation carries, written down](operations.md)).
 
   | The list | Where the word is | How many |
   | --- | --- | --- |
-  | `REFUSALS` | under `detail.error`, in an answer of 400 or more from any route | 145 words, each with every status it comes with |
+  | `REFUSALS` | under `detail.error`, in an answer of 400 or more from any route | 150 words, each with every status it comes with |
   | `REFUSED_OPERATIONS` | under `error` of an entry of `refused`, in what `POST /orders/{id}/ops` answers (202) when it takes a batch and not all of it | 14 words |
   | `AT_THE_DOOR` | under `error` at the top of the answer, between the hub and the door the website's orders come through (`pos.online.door`, `POST /online/push`) | 9 words, each with its status |
 

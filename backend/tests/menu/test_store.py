@@ -22,7 +22,8 @@ TABLES = (
     "audit_log recipe_component recipe item_allergen_override ingredient_allergen ingredient availability_state "
     "menu_entry menu_section menu modifier_attachment modifier_option option_word modifier_group item_variant item "
     "category "
-    "station allergen unit"
+    "station allergen unit "
+    "prices_ahead"
 ).split()
 
 

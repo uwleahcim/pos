@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -39,11 +40,19 @@ def _amount(value: Decimal) -> str:
     return format(value.quantize(Decimal("0.01")), "f")
 
 
-def saves(rows: Iterable[Mapping[str, Any]], defs: Definitions, locale: str = "en") -> list[dict[str, Any]]:
+def saves(
+    rows: Iterable[Mapping[str, Any]],
+    defs: Definitions,
+    locale: str = "en",
+    *,
+    ahead: Mapping[int, datetime] | None = None,
+) -> list[dict[str, Any]]:
     """The saves the `rows` are of, newest first. A save says when and by whom, how many prices it took up
     and how many down, the sizes whose price it changed in the order of the menu (category, dish, size)
     and the options likewise (group, option). `save` is the largest number the log gave a row of it, which
-    names the save to whoever wants one of them printed.
+    names the save to whoever wants one of them printed. A save that nobody pressed Save for that day, the
+    start of prices kept for a day (`pos.menu.ahead`; `ahead` has those saves by their number), says when
+    its prices were kept (`ahead`): they were saved then, by the same person, to start the day of `at`.
 
     A dish, a size, a group or an option is named as the menu names it now. A dish that has one size has
     no size to name (`size` is None): its price is the dish's. One that is gone from the menu since is still
@@ -104,10 +113,13 @@ def saves(rows: Iterable[Mapping[str, Any]], defs: Definitions, locale: str = "e
         of_save = grouped[at]
         sizes = sorted((size_line(row) for row in of_save if row["kind"] == "size"), key=lambda line: line[0])
         options = sorted((option_line(row) for row in of_save if row["kind"] == "option"), key=lambda line: line[0])
+        number = max(row["id"] for row in of_save)
+        kept = (ahead or {}).get(number)
         out.append(
             {
-                "save": max(row["id"] for row in of_save),
+                "save": number,
                 "at": at.isoformat(),
+                "ahead": kept.isoformat() if kept is not None else None,
                 "by": by_whom(of_save[0]["actor"]),
                 "up": sum(1 for row in of_save if row["now"] > row["was"]),
                 "down": sum(1 for row in of_save if row["now"] < row["was"]),

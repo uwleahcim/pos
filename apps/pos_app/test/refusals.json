@@ -32,6 +32,9 @@
   "already_in": [
    409
   ],
+  "already_waits": [
+   409
+  ],
   "bad_action": [
    422
   ],
@@ -63,6 +66,9 @@
    422
   ],
   "bad_preference": [
+   422
+  ],
+  "bad_price": [
    422
   ],
   "bad_punch": [
@@ -217,6 +223,9 @@
   "no_such_save": [
    404
   ],
+  "no_such_set": [
+   404
+  ],
   "no_table": [
    422
   ],
@@ -291,6 +300,9 @@
    403,
    409
   ],
+  "nothing_new": [
+   422
+  ],
   "nothing_on_check": [
    409
   ],
@@ -358,6 +370,9 @@
    401
   ],
   "stale": [
+   409
+  ],
+  "started": [
    409
   ],
   "stopped": [

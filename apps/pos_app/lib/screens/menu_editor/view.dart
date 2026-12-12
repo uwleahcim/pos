@@ -180,6 +180,9 @@ mixin _MenuEditorView
                                 builder: (_) => PriceChangesScreen(api: widget.api, token: _token!),
                               ),
                             ),
+                            // (prices that start on a day, with the same session: read each time it is
+                            // used, as the PIN asked for again where the hour is over gives another)
+                            ahead: AheadDoor(api: widget.api, token: () => _token!, signIn: _signIn),
                           )
                         : split
                         ? Row(

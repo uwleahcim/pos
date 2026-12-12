@@ -344,6 +344,9 @@ class PriceSave(TypedDict):
 
     save: int  # what names it to `POST /admin/menu/price-changes/print`
     at: str  # when it was saved, ISO 8601 with its offset
+    # When its prices were kept, for a save nobody pressed Save for that day: the start of prices kept for a
+    # day (`pos.menu.ahead`), by whoever kept them (`by`). None for a save somebody made then and there.
+    ahead: str | None
     by: str  # "Mike", "an import of the menu", "nobody named"
     up: int  # how many prices it took up,
     down: int  # and how many down
@@ -365,4 +368,57 @@ class PricePaperPrinted(TypedDict):
     printed_at: PrinterNamed
 
 
-__all__ = ["MenuAudit", "MenuRead", "MenuSaved", "PriceChanges", "PricePaperPrinted", "WorkbookRead"]
+class PricesAheadSet(TypedDict):
+    """New prices kept for a day (`pos.menu.ahead`): one set, as it stands against the menu of now. A size or
+    an option that is gone from the menu since is not in it, nor one the menu has at that price already."""
+
+    id: int  # what names it to the calls that take it back and print it
+    day: str  # the day the prices start, "2027-01-01"
+    saved_at: str  # when they were kept, ISO 8601 with its offset
+    by: str  # who kept them: "Mike"
+    up: int  # how many prices the day takes up,
+    down: int  # and how many down
+    sizes: list[PriceOfSize]  # `was`: what the menu has now; `now`: what it has from the day
+    options: list[PriceOfOption]
+
+
+class PricesAhead(TypedDict):
+    """`GET /admin/menu/prices-ahead`: the sets that wait for their day, the soonest day first."""
+
+    waiting: list[PricesAheadSet]
+
+
+class PricesKeptAhead(TypedDict):
+    """`POST /admin/menu/prices-ahead`: the set that was kept, and the list with it."""
+
+    kept: PricesAheadSet
+    waiting: list[PricesAheadSet]
+
+
+class PricesTakenBack(TypedDict):
+    """`DELETE /admin/menu/prices-ahead/{set_id}`: the set that was taken back, and the list without it."""
+
+    taken_back: int
+    waiting: list[PricesAheadSet]
+
+
+class PricesAheadPrinted(TypedDict):
+    """`POST /admin/menu/prices-ahead/print`: the paper of one set."""
+
+    job_id: str
+    id: int
+    printed_at: PrinterNamed
+
+
+__all__ = [
+    "MenuAudit",
+    "MenuRead",
+    "MenuSaved",
+    "PriceChanges",
+    "PricePaperPrinted",
+    "PricesAhead",
+    "PricesAheadPrinted",
+    "PricesKeptAhead",
+    "PricesTakenBack",
+    "WorkbookRead",
+]

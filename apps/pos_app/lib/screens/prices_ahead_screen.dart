@@ -1,0 +1,745 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../live.dart';
+import '../price_changes.dart' show shortDayWords;
+import '../prices_ahead.dart';
+import 'expressive.dart';
+import 'fold_away.dart';
+import 'middle_words.dart';
+import 'reading_column.dart';
+import 'span_report.dart' show ReportLine;
+
+/// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page
+/// of every price are kept for a day picked here, and the hub puts them on the menu by itself as that
+/// day's service begins. Until then everything rings as it does. Under that, the sets that wait: each with
+/// its day, who kept it and every price as the menu has it now and as it will be, to read, to print, and to
+/// take back before the day.
+///
+/// The hub keeps the sets and decides everything in the list ([PricesAhead]); this screen shows it. Nothing
+/// here changes the menu, and nothing is sent anywhere: the menu on the website and a printed menu are
+/// changed by whoever keeps them.
+///
+/// Nothing on the screen moves by itself (docs/nothing-shifts.md): the words over the two buttons have the
+/// room of what they say once the prices are kept, the button of the day is as wide whatever day it says,
+/// and a set kept or started at another terminal while the list is up is a mark on the button that reads
+/// it again.
+///
+/// Opened from the menu editor's page of every price, with the manager's session the editor has.
+class PricesAheadScreen extends StatefulWidget {
+  const PricesAheadScreen({
+    super.key,
+    required this.api,
+    required this.token,
+    this.signIn,
+    this.fresh = const [],
+    this.revision = 0,
+    this.onKept,
+    this.onWaiting,
+    this.now,
+  });
+
+  final PosApi api;
+
+  /// The manager's session, read each time it is used: the editor signs in again when its hour is over.
+  final String Function() token;
+
+  /// Asks for the manager's PIN again where the hub says the hour is over while prices are being kept, so
+  /// that what was typed is not lost; true once signed in. Without it the screen says the hour is over.
+  final Future<bool> Function()? signIn;
+
+  /// The new prices that stand in the boxes of the page of every price: what "Keep for that day" keeps.
+  final List<PriceToKeep> fresh;
+
+  /// The menu's revision as the editor read it: the prices were typed against that menu.
+  final int revision;
+
+  /// The prices were kept: the page puts its boxes back to the prices the menu has, so that Save does not
+  /// save them for today as well.
+  final VoidCallback? onKept;
+
+  /// How many sets wait, each time the hub says: the mark on the page's button.
+  final ValueChanged<int>? onWaiting;
+
+  /// What time it is, for the first day that can be picked and for "today"; the device's clock when left out.
+  final DateTime Function()? now;
+
+  @override
+  State<PricesAheadScreen> createState() => _PricesAheadScreenState();
+}
+
+/// What the page of every price hands over to open [PricesAheadScreen]: the hub, and the manager's session
+/// of whoever opened the page.
+class AheadDoor {
+  const AheadDoor({required this.api, required this.token, this.signIn, this.now});
+
+  final PosApi api;
+
+  /// The manager's session, read each time it is used.
+  final String Function() token;
+
+  /// Asks for the manager's PIN again; true once signed in ([PricesAheadScreen.signIn]).
+  final Future<bool> Function()? signIn;
+
+  /// What time it is; the device's clock when left out.
+  final DateTime Function()? now;
+}
+
+/// What the screen says when the hub turns the session away.
+const pricesAheadHourOver = "The manager's hour here is over: go back and open the menu editor again.";
+
+/// What a hub from before prices could be kept for a day is said to need.
+const pricesAheadOldHub = 'This hub cannot keep prices for a day yet. Update the hub.';
+
+/// What the note at the top says.
+const pricesAheadNote =
+    'New prices kept here start by themselves on the day you pick, as that day\'s service begins at 4 in '
+    'the morning. Until then everything rings at the price it has now, and before the day you can take them '
+    'back. The menu on your website and a printed menu are not changed from here, and nothing is sent '
+    'anywhere.';
+
+/// What stands where the count of new prices would, with none in the boxes, and how to get some there.
+const pricesAheadNoneFresh = 'No box holds a new price';
+const pricesAheadNoneFreshHow =
+    'To start prices on a day: go back, type the new prices in their boxes or raise them by a percent, and '
+    'come here before you press Save.';
+
+/// What stands under the count of new prices.
+const pricesAheadFreshHow =
+    'Pick the day they start, then keep them for it. The boxes go back to the prices of today, and nothing '
+    'changes until that day.';
+
+/// What the hub's refusal of a menu that was saved meanwhile is said as: it has no words of its own.
+const pricesAheadStale =
+    'The menu was saved since you opened it, here or at another terminal. Go back, reload the menu, and type '
+    'the new prices again.';
+
+/// What is said when the hub took the prices and no answer came back.
+const pricesAheadUnsure =
+    'The hub took too long to answer. The prices may have been kept all the same: look at the list here '
+    'before you keep them a second time.';
+
+/// "Kept today by Mike", "Kept yesterday by Mike", "Kept Dec 11 by Mike", and "Kept Dec 11, 2025 by Mike"
+/// for another year: who kept a set and when, beside [now].
+String keptWords(String by, DateTime? at, DateTime now) {
+  final who = by.isEmpty ? '' : ' by $by';
+  return at == null ? 'Kept$who' : 'Kept ${shortDayWords(at, now)}$who';
+}
+
+/// "3 new prices wait for Friday, January 1. Until then everything rings as it does now."
+String keptSaid(int count, String day) =>
+    '$count ${count == 1 ? 'new price waits' : 'new prices wait'} for $day. Until then everything rings as it '
+    'does now.';
+
+/// A line of the list under the note and the box of the new prices: the heading of a set, and under an
+/// open one its buttons, the names its prices stand under and the prices.
+sealed class _Line {
+  const _Line(this.set);
+  final PricesAheadSet set;
+}
+
+class _Head extends _Line {
+  const _Head(super.set, {required this.first, required this.underPrices});
+  final bool first;
+
+  /// The set listed before it is open: this heading stands under that one's last price.
+  final bool underPrices;
+}
+
+class _Acts extends _Line {
+  const _Acts(super.set);
+}
+
+class _Title extends _Line {
+  const _Title(super.set, this.n, this.words);
+  final int n;
+  final String words;
+}
+
+class _Price extends _Line {
+  const _Price(super.set, this.n, this.what, this.prices);
+  final int n;
+  final String what;
+  final String prices;
+}
+
+class _PricesAheadScreenState extends State<PricesAheadScreen> {
+  PricesAhead? _list; // what the hub listed, once it answered
+  String? _stopped; // why the list could not be read
+  bool _old = false; // a hub from before prices were kept for a day
+  bool _reading = false;
+  int _asked = 0;
+  bool _news = false; // the hub lists something else since: a mark on the button that reads it again
+  final _open = <int>{}; // the sets opened to their prices, by the hub's number for each
+  final _printing = <int>{}; // the sets a print is being asked for
+  final _taking = <int>{}; // the sets being taken back
+  late List<PriceToKeep> _fresh = widget.fresh; // the new prices not kept yet
+  DateTime? _day; // the day picked for them
+  bool _keeping = false;
+  late final _told = Paced(const Duration(seconds: 1), _hear);
+  StreamSubscription<LiveChange>? _live;
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _live = widget.api.live.changes.listen((change) {
+      if (change.menu || change.everything) _told();
+    });
+    unawaited(_read());
+  }
+
+  @override
+  void dispose() {
+    unawaited(_live?.cancel());
+    _told.cancel();
+    super.dispose();
+  }
+
+  /// Everything a list says, in one line: two lists that say the same are the same list.
+  static String _mark(PricesAhead list) => [
+    for (final set in list.waiting) ...[
+      '${set.id}',
+      '${set.day}',
+      set.by,
+      for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
+      for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
+    ],
+  ].join('|');
+
+  /// What the hub says wait is on the screen from now on, and the page's button is told how many.
+  void _show(PricesAhead list, {Set<int> open = const {}}) {
+    setState(() {
+      // (a set that is gone leaves its number here: the hub gives a number once, so it opens nothing again)
+      _open.addAll(open);
+      _list = list;
+      _old = false;
+      _news = false;
+      _reading = false;
+      _stopped = null;
+    });
+    widget.onWaiting?.call(list.waiting.length);
+  }
+
+  /// Reads the list: as the screen opens, and when somebody asks for it again.
+  Future<void> _read() async {
+    final ask = ++_asked;
+    setState(() {
+      _stopped = null;
+      _reading = true;
+    });
+    try {
+      final list = await widget.api.pricesAhead(widget.token());
+      if (!mounted || ask != _asked) return;
+      // The soonest set is open as the list comes up the first time.
+      final soonest = _list == null ? list.waiting.firstOrNull?.id : null;
+      _show(list, open: {?soonest});
+    } on ApiException catch (err) {
+      if (!mounted || ask != _asked) return;
+      setState(() {
+        _reading = false;
+        _old = err.status == 404;
+        _stopped = switch (err.status) {
+          401 || 403 => pricesAheadHourOver,
+          404 => pricesAheadOldHub,
+          null => 'The hub is not answering.',
+          _ => (err.detail?['message'] as String?) ?? err.message,
+        };
+      });
+    }
+  }
+
+  /// The hub says the menu was saved (a set started, or it may be the 86 board): the list is read behind
+  /// the one that is up, and where it says something else the button that reads it again is marked. Nothing
+  /// in the list moves for it. A read that fails says nothing: the button says what is wrong when pressed.
+  Future<void> _hear() async {
+    final shown = _list;
+    if (shown == null || _reading || _keeping) return;
+    final ask = _asked;
+    try {
+      final list = await widget.api.pricesAhead(widget.token());
+      if (!mounted || ask != _asked) return;
+      final news = _mark(list) != _mark(shown);
+      if (news != _news) setState(() => _news = news);
+    } on ApiException {
+      return;
+    }
+  }
+
+  void _say(String words) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(key: const ValueKey('prices-ahead-said'), content: Text(words)));
+  }
+
+  /// What could not be done, in a box to read and close: the hub's own words where it has some.
+  Future<void> _refused(String title, String words) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('prices-ahead-refused'),
+      title: Text(title),
+      content: Text(words, key: const ValueKey('prices-ahead-refused-words')),
+      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
+    ),
+  );
+
+  Future<void> _pickDay() async {
+    final now = _now;
+    final first = firstStartDay(now), last = lastStartDay(now);
+    final was = _day;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: was == null || was.isBefore(first) || was.isAfter(last) ? first : was,
+      firstDate: first,
+      lastDate: last,
+      currentDate: DateTime(now.year, now.month, now.day),
+      helpText: 'New prices start on',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _day = DateTime(picked.year, picked.month, picked.day));
+  }
+
+  /// Asks the hub to keep the new prices for [day]; where it says the manager's hour is over, the PIN is
+  /// asked for once and the same prices are sent with the new session.
+  Future<PricesAhead> _send(DateTime day) async {
+    Future<PricesAhead> send() =>
+        widget.api.keepPricesAhead(widget.token(), day: dayText(day), prices: _fresh, revision: widget.revision);
+    try {
+      return await send();
+    } on ApiException catch (err) {
+      final signIn = widget.signIn;
+      if (err.status != 401 || signIn == null || !mounted || !await signIn()) rethrow;
+      return send();
+    }
+  }
+
+  Future<void> _keep() async {
+    final day = _day;
+    if (day == null || _fresh.isEmpty || _keeping) return;
+    final before = {for (final set in _list?.waiting ?? const <PricesAheadSet>[]) set.id};
+    setState(() => _keeping = true);
+    try {
+      final list = await _send(day);
+      if (!mounted) return;
+      final count = _fresh.length;
+      _asked++; // (a read that was out says what was true before this)
+      widget.onKept?.call();
+      setState(() {
+        _fresh = const [];
+        _day = null;
+        _keeping = false;
+      });
+      // the set that was kept stands open, as it is what was just done
+      _show(list, open: {for (final set in list.waiting) set.id}.difference(before));
+      _say(keptSaid(count, startDayWords(day, _now)));
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _keeping = false);
+      final message = err.detail?['message'] as String?;
+      await _refused('Not kept', switch (err.status) {
+        401 || 403 => pricesAheadHourOver,
+        404 => pricesAheadOldHub,
+        null when err.unsure => pricesAheadUnsure,
+        null => 'The hub is not answering: nothing was kept.',
+        409 when message == null => pricesAheadStale,
+        _ => message ?? 'The prices could not be kept: ${err.message}',
+      });
+      // (what may have been kept all the same is looked for at once)
+      if (mounted && err.unsure) unawaited(_read());
+    }
+  }
+
+  Future<void> _takeBack(PricesAheadSet set) async {
+    final day = set.day == null ? 'their day' : startDayWords(set.day!, _now);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('prices-ahead-back-ask'),
+        title: const Text('Take these prices back?'),
+        content: Text(
+          '${set.count == 1 ? 'The 1 price' : 'The ${set.count} prices'} kept for $day will not start. '
+          'The menu keeps the prices it has now.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Leave them')),
+          FilledButton(
+            key: const ValueKey('prices-ahead-back-yes'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Take back'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _taking.add(set.id));
+    try {
+      final list = await widget.api.takePricesBack(widget.token(), set.id);
+      if (!mounted) return;
+      _asked++;
+      _taking.remove(set.id);
+      _show(list);
+      _say('Taken back: nothing starts on $day from those prices.');
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _taking.remove(set.id));
+      final message = err.detail?['message'] as String?;
+      _say(switch (err.status) {
+        401 || 403 => pricesAheadHourOver,
+        null when err.unsure => tookTooLong(
+          err,
+          may: 'The prices may have been taken back',
+          again: 'taking them back',
+        )!,
+        null => 'The hub is not answering: nothing was taken back',
+        _ => message ?? 'Could not take the prices back: ${err.message}',
+      });
+      // (a set that started meanwhile, or that somebody else took back, is no longer in the hub's list)
+      if (err.status == 409 || err.status == 404 || err.unsure) unawaited(_read());
+    }
+  }
+
+  Future<void> _print(PricesAheadSet set) async {
+    setState(() => _printing.add(set.id));
+    String said;
+    try {
+      final own = widget.api.settings.billPrinter;
+      final at = await widget.api.printPricesAhead(widget.token(), set.id, printer: own.isEmpty ? null : own);
+      said = at.isEmpty ? 'The prices are printing' : 'The prices are printing at $at';
+    } on ApiException catch (err) {
+      said = switch (err.status) {
+        401 || 403 => pricesAheadHourOver,
+        null when err.unsure => tookTooLong(err, may: 'The prices may still have printed', again: 'printing')!,
+        null => 'The hub is not answering: nothing was printed',
+        _ => (err.detail?['message'] as String?) ?? 'Could not print: ${err.message}',
+      };
+    }
+    if (!mounted) return;
+    setState(() => _printing.remove(set.id));
+    _say(said);
+  }
+
+  /// The lines of the list as it stands: every set's heading, and under an open one what it changes. The
+  /// names the prices stand under are the paper's: a category, then the options by their group.
+  List<_Line> _lines(PricesAhead list) {
+    final lines = <_Line>[];
+    for (final (index, set) in list.waiting.indexed) {
+      final underPrices = index > 0 && _open.contains(list.waiting[index - 1].id);
+      lines.add(_Head(set, first: index == 0, underPrices: underPrices));
+      if (!_open.contains(set.id)) continue;
+      lines.add(_Acts(set));
+      var n = 0;
+      for (final (category, sizes) in set.byCategory) {
+        lines.add(_Title(set, n++, category ?? 'Dishes'));
+        lines.addAll([for (final size in sizes) _Price(set, n++, size.what, size.prices)]);
+      }
+      for (final (group, options) in set.byGroup) {
+        lines.add(_Title(set, n++, group == null ? 'Options' : 'Options: $group'));
+        lines.addAll([for (final option in options) _Price(set, n++, option.option, option.prices)]);
+      }
+    }
+    return lines;
+  }
+
+  /// How far the lines under a set stand in: under its words, clear of its arrow.
+  static const _in = 44.0;
+
+  /// From how wide a box on, Keep stands beside the button of the day and not under it.
+  static const _besideAt = 460.0;
+
+  /// The box of the new prices: how many stand in the boxes of the page, the day, and Keep. It has the
+  /// room of what it says with none in the boxes too, which is what it says once they are kept.
+  Widget _keepBox(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final sizes = _fresh.where((price) => price.kind == 'size').length;
+    final none = _fresh.isEmpty;
+    final title = theme.textTheme.titleMedium;
+    final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final day = _day;
+    // (once they are kept the words are the ones for none: room for either from the start)
+    final had = widget.fresh.isNotEmpty;
+    final hadSizes = widget.fresh.where((price) => price.kind == 'size').length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Card(
+        key: const ValueKey('prices-ahead-box'),
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _RoomOf(
+                also: [
+                  if (had) ...[
+                    Text(newPricesWords(hadSizes, widget.fresh.length - hadSizes), style: title),
+                    Text(pricesAheadNoneFresh, style: title),
+                  ],
+                ],
+                child: Text(
+                  none ? pricesAheadNoneFresh : newPricesWords(sizes, _fresh.length - sizes),
+                  key: const ValueKey('prices-ahead-fresh'),
+                  style: title,
+                ),
+              ),
+              const SizedBox(height: 2),
+              _RoomOf(
+                also: [
+                  if (had) ...[Text(pricesAheadFreshHow, style: small), Text(pricesAheadNoneFreshHow, style: small)],
+                ],
+                child: Text(
+                  none ? pricesAheadNoneFreshHow : pricesAheadFreshHow,
+                  key: const ValueKey('prices-ahead-fresh-how'),
+                  style: small,
+                ),
+              ),
+              const SizedBox(height: 10),
+              // The day's button takes the room the row has left, and on a phone the whole row with Keep
+              // under it: how wide it is never hangs on the day it says.
+              LayoutBuilder(
+                builder: (context, box) {
+                  final dayButton = OutlinedButton.icon(
+                    key: const ValueKey('prices-ahead-day'),
+                    onPressed: none || _keeping ? null : _pickDay,
+                    icon: const Icon(Icons.event_outlined, size: 18),
+                    label: Text(
+                      day == null ? 'Pick the day' : startDayShort(day, _now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                  final keepButton = FilledButton.icon(
+                    key: const ValueKey('prices-ahead-keep'),
+                    onPressed: none || day == null || _keeping ? null : _keep,
+                    // (while it is asked for, the wheel turns where the sign was: the button is as wide)
+                    icon: _keeping
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.schedule, size: 18),
+                    label: const Text('Keep for that day'),
+                  );
+                  return box.maxWidth >= _besideAt
+                      ? Row(
+                          children: [
+                            Expanded(child: dayButton),
+                            const SizedBox(width: 8),
+                            keepButton,
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [dayButton, const SizedBox(height: 8), keepButton],
+                        );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, _Line line) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final set = line.set;
+    final id = set.id;
+    switch (line) {
+      case _Head(:final first, :final underPrices):
+        final open = _open.contains(id);
+        final day = set.day;
+        return Column(
+          key: ValueKey('prices-ahead-set:$id'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // (the last price of the set before it does not stand on the line between the two)
+            if (underPrices) const SizedBox(height: 10),
+            if (!first) const Divider(height: 1),
+            InkWell(
+              key: ValueKey('prices-ahead-set-row:$id'),
+              onTap: () => setState(() => open ? _open.remove(id) : _open.add(id)),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      FoldArrow(
+                        out: open,
+                        size: 20,
+                        color: scheme.primary,
+                        semanticLabel: open ? 'Close' : 'Its prices',
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              day == null ? 'Set $id' : 'Starts ${startDayWords(day, _now)}',
+                              key: ValueKey('prices-ahead-set-when:$id'),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            Text(
+                              '${keptWords(set.by, set.savedAt, _now)} · ${willWords(set.up, set.down)}',
+                              key: ValueKey('prices-ahead-set-says:$id'),
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      case _Acts():
+        final sending = _printing.contains(id), taking = _taking.contains(id);
+        return Padding(
+          key: ValueKey('prices-ahead-acts:$id'),
+          padding: const EdgeInsets.fromLTRB(_in, 0, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              // (while one is asked for, the wheel turns where its sign was: the button is as wide)
+              FilledButton.tonalIcon(
+                key: ValueKey('prices-ahead-print:$id'),
+                onPressed: sending ? null : () => _print(set),
+                icon: sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.print_outlined, size: 18),
+                label: const Text('Print'),
+              ),
+              OutlinedButton.icon(
+                key: ValueKey('prices-ahead-back:$id'),
+                onPressed: taking ? null : () => _takeBack(set),
+                icon: taking
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.undo, size: 18),
+                label: const Text('Take back'),
+              ),
+            ],
+          ),
+        );
+      case _Title(:final n, :final words):
+        return Padding(
+          key: ValueKey('prices-ahead-line:$id:$n'),
+          padding: const EdgeInsets.fromLTRB(_in, 10, 16, 2),
+          child: Text(
+            words.toUpperCase(),
+            style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, letterSpacing: 0.6),
+          ),
+        );
+      case _Price(:final n, :final what, :final prices):
+        return Padding(
+          key: ValueKey('prices-ahead-line:$id:$n'),
+          padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
+          child: ReportLine(what, prices),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final list = _list;
+    final Widget body;
+    if (_stopped case final words?) {
+      body = MiddleWords(
+        key: ValueKey(_old ? 'prices-ahead-old' : 'prices-ahead-stopped'),
+        icon: _old ? Icons.system_update_alt : Icons.cloud_off_outlined,
+        words: words,
+        under: OutlinedButton(onPressed: _read, child: const Text('Try again')),
+      );
+    } else if (list == null) {
+      body = const Center(child: ExpressiveLoadingIndicator());
+    } else {
+      final lines = _lines(list);
+      // the note, the box of the new prices, what the list is of; then the sets, or that there are none
+      const over = 3;
+      body = ListView.builder(
+        key: const ValueKey('prices-ahead-list'),
+        padding: const EdgeInsets.only(bottom: 32),
+        itemCount: over + (lines.isEmpty ? 1 : lines.length),
+        itemBuilder: (context, n) => switch (n) {
+          0 => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Text(
+              pricesAheadNote,
+              key: const ValueKey('prices-ahead-note'),
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          1 => _keepBox(context),
+          2 => Padding(
+            key: const ValueKey('prices-ahead-waiting'),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text('Waiting for their day', style: theme.textTheme.titleSmall),
+          ),
+          _ when lines.isEmpty => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Text(
+              'No prices wait for a day.',
+              key: const ValueKey('prices-ahead-none'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          _ => _line(context, lines[n - over]),
+        },
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Start on a day'),
+        actions: [
+          IconButton(
+            key: const ValueKey('prices-ahead-refresh'),
+            tooltip: _news ? 'The list changed since: read again' : 'Read again',
+            onPressed: _reading ? null : _read,
+            // The news is a mark on the button: it lies over the button and takes no room, so a set kept or
+            // started elsewhere moves nothing here. In the colour of a count, not of trouble.
+            icon: Badge(
+              key: const ValueKey('prices-ahead-news'),
+              isLabelVisible: _news,
+              backgroundColor: scheme.primary,
+              child: const Icon(Icons.refresh),
+            ),
+          ),
+        ],
+      ),
+      body: ReadingColumn(child: body),
+    );
+  }
+}
+
+/// [child] in the room of the largest of itself and [also], which are laid out and never drawn: what
+/// stands under or beside it is where it will be whichever of them it comes to say.
+class _RoomOf extends StatelessWidget {
+  const _RoomOf({required this.child, this.also = const []});
+
+  final Widget child;
+  final List<Widget> also;
+
+  @override
+  Widget build(BuildContext context) => also.isEmpty
+      ? child
+      : Stack(
+          children: [
+            for (final other in also)
+              Visibility(
+                visible: false,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: ExcludeSemantics(child: other),
+              ),
+            child,
+          ],
+        );
+}

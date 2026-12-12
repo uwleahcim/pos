@@ -1,0 +1,176 @@
+import 'price_changes.dart';
+
+/// New prices that start on a day (docs/prices-ahead.md), as the hub lists them
+/// (`GET /admin/menu/prices-ahead`): each set of prices a manager saved for a day that has not come, the
+/// soonest day first, with every price as the menu has it now and as it will be from that day.
+///
+/// The hub keeps the sets, starts each on its day by itself and decides everything here: which sets wait,
+/// their order, which of a set's prices would still change the menu, and how each thing is named. This is
+/// its answer read into names. An amount stays the hub's own words ("9.95").
+
+String _s(Object? value) => value is String ? value : '';
+int _i(Object? value) => value is int ? value : 0;
+List<Map<String, dynamic>> _rows(Object? value) => [
+  if (value is List)
+    for (final row in value)
+      if (row is Map) row.cast<String, dynamic>(),
+];
+
+/// A day as the hub writes one, "2027-01-01", read as that day on this device's calendar; null for what
+/// is no day.
+DateTime? dayOf(Object? value) {
+  final found = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(_s(value));
+  if (found == null) return null;
+  final day = DateTime(int.parse(found[1]!), int.parse(found[2]!), int.parse(found[3]!));
+  // (a month of 13 or a day of 40 reads as another day than was written: no day)
+  return dayText(day) == value ? day : null;
+}
+
+/// A day as the hub is told one: "2027-01-01".
+String dayText(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+
+/// One set of new prices that waits for its day.
+class PricesAheadSet {
+  const PricesAheadSet({
+    required this.id,
+    this.day,
+    this.savedAt,
+    this.by = '',
+    this.up = 0,
+    this.down = 0,
+    this.sizes = const [],
+    this.options = const [],
+  });
+
+  factory PricesAheadSet.fromJson(Map<String, dynamic> json) => PricesAheadSet(
+    id: _i(json['id']),
+    day: dayOf(json['day']),
+    savedAt: DateTime.tryParse(_s(json['saved_at']))?.toLocal(),
+    by: _s(json['by']),
+    up: _i(json['up']),
+    down: _i(json['down']),
+    sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
+    options: [for (final row in _rows(json['options'])) PriceOfOption.fromJson(row)],
+  );
+
+  /// The hub's number for the set: what it is asked for by when one is printed or taken back.
+  final int id;
+
+  /// The day its prices start, as that day's service begins; none where the hub's word reads as no day.
+  final DateTime? day;
+
+  /// When the prices were kept, by this device's clock; none where the hub's word reads as no time.
+  final DateTime? savedAt;
+
+  /// Who kept them.
+  final String by;
+
+  /// How many prices the day takes up, and how many down, of the menu as it stands.
+  final int up;
+  final int down;
+
+  /// The sizes whose price changes on the day, in the order of the menu: [PriceOfSize.was] is what the menu
+  /// has now, [PriceOfSize.now] what it has from the day.
+  final List<PriceOfSize> sizes;
+
+  /// The options whose price changes on the day, by group in the order of the menu.
+  final List<PriceOfOption> options;
+
+  /// How many prices the day changes.
+  int get count => sizes.length + options.length;
+
+  /// The sizes by category, in the hub's order.
+  List<(String?, List<PriceOfSize>)> get byCategory => gathered(sizes, (size) => size.category);
+
+  /// The options by group, in the hub's order.
+  List<(String?, List<PriceOfOption>)> get byGroup => gathered(options, (option) => option.group);
+}
+
+/// The hub's list of the sets that wait, the soonest day first.
+class PricesAhead {
+  const PricesAhead([this.waiting = const []]);
+
+  factory PricesAhead.fromJson(Map<String, dynamic> json) =>
+      PricesAhead([for (final row in _rows(json['waiting'])) PricesAheadSet.fromJson(row)]);
+
+  final List<PricesAheadSet> waiting;
+}
+
+/// A new price as the hub is asked to keep it for a day: of a size ("size", "WINGS:6pc") or of an option
+/// ("option", "addons:shrimp"), and what it sells for, or adds, from that day.
+class PriceToKeep {
+  const PriceToKeep.size(this.id, this.price) : kind = 'size';
+  const PriceToKeep.option(this.id, this.price) : kind = 'option';
+
+  final String kind;
+  final String id;
+  final String price;
+
+  Map<String, String> toJson() => {'kind': kind, 'id': id, 'price': price};
+}
+
+/// How many prices a set takes up and how many down on its day, as its paper says it: "12 prices go up,
+/// 1 goes down", "1 price goes up", "3 prices go down"; and of a set of which nothing is left to change,
+/// that the menu has its prices already.
+String willWords(int up, int down) {
+  String many(int count, {required String one, required String more}) =>
+      '$count ${count == 1 ? 'price $one' : 'prices $more'}';
+  if (up > 0 && down > 0) return '${many(up, one: 'goes', more: 'go')} up, $down ${down == 1 ? 'goes' : 'go'} down';
+  if (up > 0) return '${many(up, one: 'goes', more: 'go')} up';
+  if (down > 0) return '${many(down, one: 'goes', more: 'go')} down';
+  return 'No price changes: the menu has these prices already';
+}
+
+/// "New price for 3 sizes and 2 options", "New price for 1 size", "New price for 1 option": how many new
+/// prices stand in the boxes of the page of every price, to be kept for a day.
+String newPricesWords(int sizes, int options) {
+  final parts = [
+    if (sizes > 0) '$sizes ${sizes == 1 ? 'size' : 'sizes'}',
+    if (options > 0) '$options ${options == 1 ? 'option' : 'options'}',
+  ];
+  return 'New price for ${parts.join(' and ')}';
+}
+
+const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const _months = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// A day prices start on, beside [now]: "Friday, January 1", and "Friday, January 1, 2027" for one of
+/// another year.
+String startDayWords(DateTime day, DateTime now) {
+  final words = '${_weekdays[day.weekday - 1]}, ${_months[day.month - 1]} ${day.day}';
+  return day.year == now.year ? words : '$words, ${day.year}';
+}
+
+/// The same day short, for a button: "Tue, Dec 15", and "Fri, Jan 1, 2027" for one of another year.
+String startDayShort(DateTime day, DateTime now) {
+  final words = '${_weekdays[day.weekday - 1].substring(0, 3)}, ${_months[day.month - 1].substring(0, 3)} ${day.day}';
+  return day.year == now.year ? words : '$words, ${day.year}';
+}
+
+/// The first day prices can be kept for: the day after the one whose service is running. A day begins when
+/// its service does, at four in the morning, as the hub counts it: at one at night it is still yesterday.
+DateTime firstStartDay(DateTime now) {
+  final service = now.subtract(const Duration(hours: 4));
+  return DateTime(service.year, service.month, service.day + 1);
+}
+
+/// The last day prices can be kept for: a year from the day whose service is running (the hub takes one of
+/// up to 366 days on).
+DateTime lastStartDay(DateTime now) {
+  final first = firstStartDay(now);
+  return DateTime(first.year, first.month, first.day + 364);
+}

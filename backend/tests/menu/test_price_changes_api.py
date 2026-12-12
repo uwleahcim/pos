@@ -41,6 +41,7 @@ class Log:
     def __init__(self, rows: list[dict[str, Any]]) -> None:
         self.rows = rows
         self.asked: list[int] = []
+        self.starts: dict[int, datetime] = {}  # the saves that were the start of prices kept for a day
 
     def marks(self) -> tuple[int, str]:
         return 0, ""  # the menu has not moved: nothing is read again
@@ -49,6 +50,12 @@ class Log:
         self.asked.append(saves)
         kept = sorted({row["at"] for row in self.rows}, reverse=True)[:saves]
         return [row for row in self.rows if row["at"] in kept]
+
+    def ahead_due(self, day: Any) -> bool:
+        return False  # no prices wait for a day here: tests/menu/test_prices_ahead_api.py
+
+    def ahead_starts(self) -> dict[int, datetime]:
+        return self.starts
 
 
 RAISE = [

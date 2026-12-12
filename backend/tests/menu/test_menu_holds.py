@@ -55,6 +55,9 @@ class Kept:
     def marks(self) -> tuple[int, str]:
         return self.rev, repr(sorted(self.board.items()))
 
+    def ahead_due(self, day: Any) -> bool:
+        return False  # no prices wait for a day here: tests/menu/test_prices_ahead_api.py
+
     def availability(self) -> dict[str, Availability]:
         board = dict(self.board)
         self.while_reading_board()  # what happens elsewhere before the answer is back
