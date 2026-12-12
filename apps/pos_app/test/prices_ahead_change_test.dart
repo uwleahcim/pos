@@ -84,10 +84,13 @@ Future<void> change(WidgetTester tester, String line, String text) async {
   await pressOver(tester, 'prices-ahead-price-change');
 }
 
-/// Whether the frame of the box of a price is in the colour of trouble.
+/// Whether the box of a price says that it holds none: the line under it, and with it the frame in the
+/// colour of a mistake.
 bool red(WidgetTester tester) {
-  final frame = tester.widget<TextField>(key('prices-ahead-price-box')).decoration!.enabledBorder;
-  return frame is OutlineInputBorder && frame.borderSide.color == theme.colorScheme.error;
+  final says = tester.widget<TextField>(key('prices-ahead-price-box')).decoration!;
+  expect(says.helperText, ' ', reason: 'the line under the box is there from the start');
+  expect(says.errorText, anyOf(isNull, pricesAheadNoPrice));
+  return says.errorText != null;
 }
 
 void main() {
@@ -298,9 +301,7 @@ void main() {
       expect(find.text(r'Chicken Wings, 6 pieces is out of these prices and stays at $9.95.'), findsOneWidget);
     });
 
-    testWidgets('what is no price leaves Change off and turns the frame red, and nothing in the box moves', (
-      tester,
-    ) async {
+    testWidgets('what is no price leaves Change off and is said under the box, in room that was there', (tester) async {
       final t = await pumpAhead(tester, waiting: [newYear()]);
       await press(tester, wings);
       List<Rect> where() => [
@@ -314,7 +315,7 @@ void main() {
           tester.getRect(key(name)),
       ];
       final before = where();
-      final words = find.descendant(of: key('prices-ahead-price'), matching: find.byType(Text)).evaluate().length;
+      final box = tester.getSize(key('prices-ahead-price-box'));
       for (final (text, bad) in const [
         ('1.2.3', true),
         ('12.345', true), // (no price has a third place)
@@ -329,11 +330,8 @@ void main() {
         expect(red(tester), bad, reason: text);
         expect(enabled(tester, 'prices-ahead-price-change'), text == '11', reason: text);
         expect(where(), before, reason: 'nothing moves for "$text"');
-        expect(
-          find.descendant(of: key('prices-ahead-price'), matching: find.byType(Text)).evaluate().length,
-          words,
-          reason: 'no words come or go for "$text"',
-        );
+        expect(tester.getSize(key('prices-ahead-price-box')), box, reason: 'the box with its line, for "$text"');
+        expect(find.text(pricesAheadNoPrice), bad ? findsOneWidget : findsNothing, reason: text);
       }
       expect(t.hub.pricesChanged, isEmpty);
     });
@@ -676,13 +674,11 @@ void main() {
     });
 
     testWidgets('a day the hub will not take is said in its words, and the set keeps its day', (tester) async {
-      const words =
-          'Tsingtao already has a new price that waits for December 30. Take those prices back first, or pick '
-          'another day.';
+      const words = 'Pick a day after today. Prices that start today are saved with Save.';
       final t = await pumpAhead(
         tester,
         waiting: [nextWeek()],
-        hub: (hub) => hub.refusePricesChange = (409, {'error': 'already_waits', 'message': words}),
+        hub: (hub) => hub.refusePricesChange = (422, {'error': 'bad_day', 'message': words}),
       );
       await press(tester, 'prices-ahead-move:5');
       await tester.tap(find.text('30'));

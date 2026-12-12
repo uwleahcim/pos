@@ -6,10 +6,12 @@ with nobody touching it that morning.
 
 Since 11 December 2026 (the Toast comparison). It follows "All the prices on one page" and "Every price
 raised by a percent" (`prices-page.md`) and "The prices that changed" (`price-changes.md`). **The hub and
-the app: update the hub first (it brings migration 9, one new table), then rebuild the apps.**
+the app: update the hub first (it brings migration 9, one new table), then rebuild the apps.** Since 12
+December 2026 what waits can be changed before its day ("Changing what waits" below): the hub again first
+(migration 10, one new column), then the apps.
 
-**Nothing starts that you did not keep for that day**, what waits is listed with its day and can be taken
-back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
+**Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
+or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
 change the menu on your website or a printed menu, and it tells no other company a price.
 
 ## Keeping new prices for a day
@@ -41,13 +43,49 @@ $10.50". The options follow the dishes, by their group.
 - **Take back** takes the whole set back after asking once: it never starts, and the menu keeps the prices
   it has. A set that has started cannot be taken back; a price it brought is changed like any price, in
   its box, with Save.
+- **A price in it, or its day, can be changed** while it waits: "Changing what waits", below.
 - **Print** prints the set where the bills print (or at the printer this screen keeps for its bills),
   headed **PRICES TO START** with the day: to read from while the website's menu and the printed one are
   made ready for that day. The print log lists it as a "Price list".
 - **The mark on "Start on a day"** on the page of every price is the number of sets that wait.
-- **Read again**, at the top right, reads the list again. A set kept, taken back or started at another
-  terminal while the list is up moves nothing: the button gets a dot, and the list is the new one once
-  you press it.
+- **Read again**, at the top right, reads the list again. A set kept, changed, taken back or started at
+  another terminal while the list is up moves nothing: the button gets a dot, and the list is the new one
+  once you press it.
+
+## Changing what waits
+
+You look the January raise over a week before it starts and one price is off. You fix that one, and the
+rest keeps waiting.
+
+- **One price.** In an open set every price is a row with a small pencil. Press it: a box says what the
+  menu has now ("The menu has $9.95 now. From Friday, January 1, 2027:") and holds the price that waits.
+  Type the new one and press **Change**. The list then says "$9.95 to $12.50", and a line at the bottom
+  says "Chicken Wings, 6 pieces: $12.50 from Friday, January 1, 2027."
+- **A price taken out.** **Take out**, in the same box, drops that one price from the set: it stays as the
+  menu has it, and the rest starts on the day. A price typed back to what the menu has now is taken out
+  the same way, because there is nothing left to change that day.
+- **The day.** **Change the day**, between Print and Take back, opens the calendar on the day the set
+  has. Pick another (tomorrow at the earliest, a year at the most) and every price of the set waits for
+  that day. The list is in the order of the days again.
+- **Who changed it** stands on the set's small line from then on, after who kept it: "Kept Dec 11 by Mike ·
+  Changed today by Holly · 10 prices go up, 1 goes down". The paper says both too, and once the prices have
+  started, "Prices that changed" says "Kept for this day by Mike on Dec 11, changed by Holly on Dec 20".
+  The hub keeps every change with who made it and when, not only the last.
+- **A set keeps one price at the least.** The only price of a set cannot be taken out (the box says so):
+  take the set back.
+- **No price is added to a set.** A new price for a dish that is not in it is kept as a set of its own
+  for the same day, from the page of every price.
+- **A set that has started is not changed.** Its prices are on the menu: one of them is changed in its
+  box, with Save. If its day came while the box was open, the screen says so and reads the list again.
+- **Nothing is put on the menu by a change**, and nothing is sent anywhere. Until the day everything rings
+  as it does now.
+- While the box is open nothing in it comes or goes as you type: what is no amount turns the frame of the
+  box red and leaves Change off.
+- If the hub does not answer, the screen says whether the change may have been made all the same, and
+  reads the list again. The hour of the manager's PIN running out asks for the PIN once and makes the same
+  change. A hub older than this says "This hub cannot change prices that wait yet. Update the hub."
+- Two people changing the same set at two terminals: the last change stands, and the dot on Read again
+  tells the other.
 
 ## On the day
 
@@ -87,7 +125,9 @@ $10.50". The options follow the dishes, by their group.
 
 - **Words beside a price's box** on the page saying that a new price waits for it. The list behind "Start
   on a day" says it.
-- **Changing a set**: its day, or one price in it. Take it back and keep it again.
+- **Adding a price to a set that waits.** Keep it as a second set for the same day.
+- **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
+- **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
 - **A set that ends**: prices for a week that go back by themselves (a holiday menu). Two sets do it, where
   no size is in both at once.
 - **Prices by the clock** (lunch prices) and **a menu's own prices** kept for a day.
@@ -106,6 +146,17 @@ $10.50". The options follow the dishes, by their group.
   `saved_by`, `prices` as JSON `[{kind, id, price, names}]`, `started_at`, `started_save`, `back_at`,
   `back_by`) and a partial index of the sets that wait. A set is never deleted: taken back and started are
   marks on its row.
+- **Migration 10**, `m010_prices_ahead_changes.py`: the column `changes` on `prices_ahead`, JSON, `[]` for
+  a set nobody changed, else one entry a change, oldest first: `{at, by, day: {was, now}, prices: [{kind,
+  id, was, now}]}`, each part only where it is another, `now` null for a price taken out. The code reads it
+  with `row.get("changes")`: a standby the step has not reached lists its sets as unchanged.
+- **The rule of a change** is `ahead.changed(kept, defs, today, day=, prices=)`: the day by `day_asked`; a
+  price only for what the set has one for (`bad_price`), a price of none or the menu's own takes it out,
+  one price must stay (`nothing_new`), a new price for what is gone from the menu is refused (it can be
+  taken out). It answers the day, the prices and the entry to keep, or no entry where nothing is another:
+  then nothing is written and the call answers as done. `MenuStore.ahead_change(set_id, by, change)` runs
+  it under the menu's lock with the row locked; `ahead_changed()` gives the last change of each set that
+  started, by its save, for "Prices that changed".
 - **The store** (`MenuStore`, `backend/src/pos/menu/store.py`): `ahead_keep`, `ahead_waiting`, `ahead_due`,
   `ahead_start`, `ahead_back`, `ahead_starts`. `ahead_start` starts **one** set in one transaction under
   the menu's lock: it reads the menu, applies the set, writes it as `_save` writes a save (so the audit
@@ -120,20 +171,30 @@ $10.50". The options follow the dishes, by their group.
   (`{kept, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 409 `already_waits`, and 409 where
   `revision` is stale; `DELETE /admin/menu/prices-ahead/{id}` answers `PricesTakenBack`, 404
   `no_such_set`, 409 `started`; `POST /admin/menu/prices-ahead/print {id, printer}` answers 202
-  `PricesAheadPrinted`, 409 `no_printer`, 404 `no_such_set`. A set is `{id, day, saved_at, by, up, down,
-  sizes, options}`, its lines shaped as a save's in "Prices that changed".
-- **"Prices that changed"**: `price_changes.saves(..., ahead=)` gives each save `ahead`, when the set it
-  started was kept, or null. The paper is `pos.printing.prices.ahead_paper`.
+  `PricesAheadPrinted`, 409 `no_printer`, 404 `no_such_set`; `PUT /admin/menu/prices-ahead/{id}` `{day,
+  prices: [{kind, id, price}]}` (each part may be left out, `price` null takes one out) answers
+  `PricesAheadChanged` (`{changed, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 404
+  `no_such_set`, 409 `started`: no word that was not there. A set is `{id, day, saved_at, by, changed_at,
+  changed_by, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
+  `id` each, the size or the option as the menu engine names it.
+- **"Prices that changed"**: `price_changes.saves(..., ahead=, changed=)` gives each save `ahead`, when the
+  set it started was kept, or null, and `ahead_changed`, `ahead_changed_by` where that set was changed
+  while it waited. The paper is `pos.printing.prices.ahead_paper`.
 - **The app**: `lib/prices_ahead.dart` reads the answer and has the words of days (`startDayWords`,
   `startDayShort`, `firstStartDay`, `lastStartDay`: a device's day starts at 4 AM too). The calls are
-  `PosApi.pricesAhead`, `keepPricesAhead` (sent once), `takePricesBack`, `printPricesAhead`
-  (`lib/api/menu.dart`). The screen is `lib/screens/prices_ahead_screen.dart`. The page
+  `PosApi.pricesAhead`, `keepPricesAhead` (sent once), `changePricesAhead` (sent once: of a change the hub
+  took and did not answer, the screen says it may have been made, never that it was not), `takePricesBack`,
+  `printPricesAhead` (`lib/api/menu.dart`). The screen is `lib/screens/prices_ahead_screen.dart`; a price
+  is a row to press only where the hub named it (`PriceOfSize.id`), and the box of a price is `_PriceBox`. The page
   (`lib/screens/menu_prices.dart`) gives it the new prices of its boxes (`pricesToKeep`), puts the boxes
   back once they are kept (`pricesPutBack`) and counts the sets for the mark; the editor hands the page
   its session as an `AheadDoor` (`menu_editor/view.dart`).
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
-  from the feed is a dot on Read again.
+  from the feed is a dot on Read again. In the box of a price no words come while typing, and while the
+  hub is asked for a change a wheel turns where the pencil or the button's sign was. The first change to a
+  set adds "Changed today by ..." to its small line, which on a narrow phone can take a row more: that is
+  the answer to a press, as a row taken out is.
 
 ## What is tested
 
@@ -149,6 +210,18 @@ were kept. `backend/tests/migrations/test_m009_prices_ahead.py`: migration 9 on 
 a second time, on one from before the migrations, on a database that has the table and no record of the
 step, a menu the step has not reached, and a database that takes no writes. The contract tests hold the
 four answers and the five new words.
+Changing what waits: `test_prices_ahead.py` has the rule (each price against the set, taken out, the
+menu's own price, the last price, what is gone from the menu, the day, a change that changes nothing) and
+`test_prices_ahead_api.py` the call (who may ask, each refusal, a set that started or was taken back, a
+standby, the list and the paper saying who changed it, the day's order, two changes one after the other,
+and against PostgreSQL every change kept on the row and "Prices that changed" saying who changed it last).
+`backend/tests/migrations/test_m010_prices_ahead_changes.py`: migration 10 as migration 9 is tested, and a
+set kept before the step read as unchanged. `apps/pos_app/test/prices_ahead_change_test.dart`: what is
+read of a changed set; the row and its pencil; the box (what it says, what is sent, Take out, the menu's
+own price, what is no price, Enter, Cancel, the only price of a set); each answer of the hub (a refusal,
+a set that started or is gone, an older hub, no answer, an answer that never comes, the PIN asked once);
+nothing moving while the hub is asked; Change the day; small phones, large type and the keyboard up; a
+set changed at another terminal as a mark; and the line of "Prices that changed".
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a

@@ -99,6 +99,9 @@ const pricesAheadOldHub = 'This hub cannot keep prices for a day yet. Update the
 /// What a hub from before a set that waits could be changed is said to need.
 const pricesAheadOldHubChange = 'This hub cannot change prices that wait yet. Update the hub.';
 
+/// What the line under the box of a price says of what is none, as a price box of the menu editor does.
+const pricesAheadNoPrice = 'Not a price';
+
 /// What the box of a price says where it is the only one its set has: such a set is taken back whole.
 const pricesAheadOnlyPrice = 'It is the only price kept for that day: to drop it, take the prices back.';
 
@@ -954,8 +957,9 @@ class _RoomOf extends StatelessWidget {
 
 /// The box in which one price of a set that waits is changed: what it is the price of, what the menu has
 /// for it now, and the price that waits, to type over. "Take out" drops it from the set, so that it stays
-/// as the menu has it. Nothing in the box comes or goes while a price is typed: what is no amount turns the
-/// frame of the box red and leaves Change off.
+/// as the menu has it. Nothing in the box moves while a price is typed: the line under it is there from
+/// the start, empty, and says "Not a price" of what is none (docs/nothing-shifts.md, "Under a box"), with
+/// the frame in the colour of a mistake and Change off.
 class _PriceBox extends StatefulWidget {
   const _PriceBox({required this.what, required this.has, required this.waits, required this.day, required this.only});
 
@@ -999,7 +1003,6 @@ class _PriceBoxState extends State<_PriceBox> {
     final scheme = theme.colorScheme;
     final typed = _typed;
     final bad = typed == null && _box.text.trim().isNotEmpty;
-    final border = bad ? OutlineInputBorder(borderSide: BorderSide(color: scheme.error, width: 2)) : null;
     return AlertDialog(
       key: const ValueKey('prices-ahead-price'),
       title: Text(widget.what),
@@ -1024,8 +1027,9 @@ class _PriceBoxState extends State<_PriceBox> {
                   prefixText: '\$',
                   isDense: true,
                   border: const OutlineInputBorder(),
-                  enabledBorder: border,
-                  focusedBorder: border,
+                  // (a line that is always there: what is wrong is said in it, and nothing under it moves)
+                  helperText: ' ',
+                  errorText: bad ? pricesAheadNoPrice : null,
                 ),
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 textInputAction: TextInputAction.done,
@@ -1037,7 +1041,7 @@ class _PriceBoxState extends State<_PriceBox> {
                 onSubmitted: (_) => _done(),
               ),
               if (widget.only) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 4),
                 Text(
                   pricesAheadOnlyPrice,
                   key: const ValueKey('prices-ahead-price-only'),

@@ -212,6 +212,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   print and to take back before the day, and the button is marked with how many sets wait; a size or an
   option waits for one new price at a time, what is rung already keeps its price, and nothing is sent
   anywhere): `docs/prices-ahead.md`
+- A price that waits, changed (in a set that waits for its day, a manager presses one price and types
+  another, takes that one price out so that it stays as the menu has it, or moves the day the whole set
+  starts, without taking the set back and typing every price again; the set says who changed it last and
+  when, the hub keeps every change, a set that has started is not changed, and nothing is put on the menu
+  before the day): `docs/prices-ahead.md`, "Changing what waits"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that
