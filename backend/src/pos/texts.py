@@ -19,6 +19,12 @@ hub asks for that one text at once (`Listener.hear`) instead of finding it at it
 hub when the text goes out. They are kept as long as the pictures somebody looked at; Twilio has them after
 that, like a customer's.
 
+**Files the staff send** (`pos.text_out`) are kept the same way. One of a kind a text carries (a PDF, a
+contact card, a short sound) goes in the text like a picture. Any other (a spreadsheet, a Word file, a
+file too heavy for a text) stays on the hub, and the text ends in a link to it instead, good for as long
+as the hub keeps the file. What makes a link is handed to `compose`: it is the hub's name on the internet
+and a secret of the hub's, and this module knows neither.
+
 **STOP.** A customer who answers STOP (or one of the phone companies' other words for it) is sent nothing
 more by Twilio until they text START. The conversation says so, and `compose` refuses to write to them: a
 text Twilio would throw away is not shown as sent.
@@ -47,7 +53,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from . import db, migrations
+from . import db, migrations, text_out
 from .sync.oplog import phone_digits
 from .text_links import links_in
 from .text_media import kind_of
@@ -75,6 +81,10 @@ SEND_MOST = 5
 SEND_BYTES = 4_500_000
 """The most the pictures of one text may weigh together, in bytes: Twilio takes five million of a whole text."""
 OWN = "out:"
+LINKED = "file:"
+"""What says which file a link leads to is kept under this, before the link's token, beside the pictures:
+the text's id and the file's number in it (`POINTER`)."""
+POINTER = "text/x-pointer"
 """What the pictures the staff sent are kept under, before the text's id: a customer's are kept under
 Twilio's name for their text."""
 HEARD_A_MINUTE = 120
@@ -192,17 +202,42 @@ def clean_name(value: object) -> str:
 
 @dataclass(frozen=True)
 class Picture:
-    """One picture (or sound, or card) a text carries: Twilio's name for it and what it says it is."""
+    """One picture (or sound, or card, or file) a text carries: Twilio's name for it and what it says it
+    is."""
 
     sid: str
     """Twilio's name for it; empty for a picture the staff sent, which the hub keeps itself (`OWN`)."""
     type: str = ""
+    name: str = ""
+    """What a file the staff sent is called. Empty for a picture, and for whatever a customer sent: the
+    phone companies carry no names."""
+    link: str = ""
+    """For a file the staff sent that no text carries: the token of the link it went as. Empty for
+    whatever went in the text itself."""
 
     def as_json(self, n: int) -> dict[str, Any]:
         """`kind`: what it is to a screen (`pos.text_media.kind_of`: a picture, a sound, a video, a card, an
-        invitation, pages, words, or a file that is named and not opened). `image` says the same of a
-        picture, for a screen from before the kinds."""
-        return {"n": n, "type": self.type, "image": self.type.startswith("image/"), "kind": kind_of(self.type)}
+        invitation, pages, words, a spreadsheet, a document, a presentation, or a file that is named and
+        not opened). `image` says the same of a picture, for a screen from before the kinds. `name`: what
+        a file the staff sent is called; `link`: it went as a link in the text's words and not in the
+        text."""
+        return {
+            "n": n,
+            "type": self.type,
+            "image": self.type.startswith("image/"),
+            "kind": kind_of(self.type),
+            "name": self.name,
+            "link": bool(self.link),
+        }
+
+    def kept(self) -> dict[str, str]:
+        """As it is written down with its text."""
+        said = {"sid": self.sid, "type": self.type}
+        if self.name:
+            said["name"] = self.name
+        if self.link:
+            said["link"] = self.link
+        return said
 
 
 @dataclass(frozen=True)
@@ -230,6 +265,13 @@ class Text:
     device: str = ""
     seq: int = 0
 
+    def links(self) -> list[str]:
+        """The links in its words that the hub looks at (`pos.text_links`). Not the links to its own
+        files: those are the hub's, the file is shown beside the words, and the hub does not ask itself
+        for it by way of the internet."""
+        own = [f"/f/{picture.link}/" for picture in self.pictures if picture.link]
+        return [url for url in links_in(self.body) if not any(mine in url for mine in own)]
+
     def as_json(self) -> dict[str, Any]:
         return {
             "id": self.text_id,
@@ -241,7 +283,7 @@ class Text:
             "channel": self.channel,
             "pictures": [picture.as_json(n) for n, picture in enumerate(self.pictures)],
             "pictures_n": self.pictures_n,
-            "links": links_in(self.body),
+            "links": self.links(),
             "code": self.code,
             "said": self.said,
             "kind": self.kind,
@@ -485,7 +527,14 @@ def _pictures_of(value: Any) -> tuple[Picture, ...]:
     if not isinstance(value, list):
         return ()
     return tuple(
-        Picture(str(row.get("sid") or ""), str(row.get("type") or "")) for row in value if isinstance(row, Mapping)
+        Picture(
+            str(row.get("sid") or ""),
+            str(row.get("type") or ""),
+            str(row.get("name") or ""),
+            str(row.get("link") or ""),
+        )
+        for row in value
+        if isinstance(row, Mapping)
     )
 
 
@@ -575,7 +624,7 @@ class PgTextStore(TextStore):
         from psycopg import errors
         from psycopg.types.json import Jsonb
 
-        pictures = Jsonb([{"sid": p.sid, "type": p.type} for p in text.pictures])
+        pictures = Jsonb([p.kept() for p in text.pictures])
         try:
             with self._pool.connection() as conn:
                 row = conn.execute(
@@ -641,7 +690,7 @@ class PgTextStore(TextStore):
         values: list[Any] = []
         for name, value in fields.items():
             if name == "pictures":
-                value = Jsonb([{"sid": p.sid, "type": p.type} for p in value])
+                value = Jsonb([p.kept() for p in value])
             elif name == "sid":
                 value = value or None
             values.append(value)
@@ -998,27 +1047,43 @@ class Texts:
         text_id: str = "",
         name: str = "",
         pictures: Sequence[bytes] = (),
+        files: Sequence[tuple[str, bytes]] = (),
+        link: Callable[[str, int], tuple[str, str]] | None = None,
     ) -> tuple[Text, bool]:
         """A text a person typed, written down as waiting to go: the text, and whether it is new (False for
         one a screen sent twice under the same id: it is not sent again). `pictures` go with it and are kept
-        on the hub, for Twilio to fetch and for the screens to show. Refused for no number, neither words
-        nor a picture, too many of either, a picture that is none a text carries, and a customer who
-        answered STOP."""
+        on the hub, for Twilio to fetch and for the screens to show.
+
+        `files` (each its name and what it holds) are kept the same way. One a text carries goes in the
+        text (`pos.text_out.carried_as`), while the text's files that are no pictures stay under
+        `text_out.CARRIED_BYTES` together. Any other goes as a link at the end of the words: `link` makes
+        one, of the file's name as a link may hold it and of until when it is to be good (seconds), and
+        gives the link's token and the link. A text's pictures come first in what it carries, then the
+        files that went in it, then the ones that went as links.
+
+        Refused for no number, neither words nor a picture nor a file, too many of them, a picture that is
+        none a text carries, an empty file, a file that needs a link where none can be made (`no_way`), and
+        a customer who answered STOP."""
         phone = number_of(to)
         if phone is None:
             raise Refused("no_number", "That is not a number a text can go to.")
         words = clean_body(body)
-        if not words and not pictures:
+        if not words and not pictures and not files:
             raise Refused("no_text", "A text needs some words.")
         if text_id and not _TEXT_ID.fullmatch(text_id):
             raise Refused("bad_id", "That is no id for a text.")
-        if len(pictures) > SEND_MOST:
-            raise Refused("too_many", f"A text carries {SEND_MOST} pictures at the most.")
+        if len(pictures) + len(files) > SEND_MOST:
+            what = "pictures and files" if files else "pictures"
+            raise Refused("too_many", f"A text carries {SEND_MOST} {what} at the most.")
         kinds = [picture_kind(data) for data in pictures]
         if not all(kinds):
             raise Refused("bad_picture", "A text carries a JPEG, a PNG or a GIF. That picture is none of them.")
-        if sum(len(data) for data in pictures) > SEND_BYTES:
-            raise Refused("too_big", "Those pictures are too big together for one text.")
+        if any(not data for _, data in files):
+            raise Refused("bad_file", "That file is empty.")
+        if sum(len(data) for data in pictures) + sum(len(data) for _, data in files) > SEND_BYTES:
+            what = "pictures and files" if files else "pictures"
+            raise Refused("too_big", f"Those {what} are too big together for one text.")
+        went_in, went_as_links = self._sorted(files)
         with self._lock:
             if text_id:
                 again = self.store.get(text_id)
@@ -1027,13 +1092,29 @@ class Texts:
             thread = self.store.thread(phone)
             if thread is not None and thread.stopped_ms is not None:
                 raise Refused("stopped", "They answered STOP: no text goes to them until they text START.")
+            now_ms = self._now_ms()
+            carried = [Picture("", kind or "") for kind in kinds]
+            held = list(pictures)
+            for called, type_, data in went_in:
+                carried.append(Picture("", type_, called))
+                held.append(data)
+            links: list[str] = []
+            for called, type_, data in went_as_links:
+                if link is None:
+                    raise Refused("no_way", "That file needs the hub's way in from the internet.")
+                token, url = link(
+                    text_out.plain_name(called, text_out.LINK_NAME_MOST, type_), (now_ms + PICTURES_KEPT_MS) // 1000
+                )
+                carried.append(Picture("", type_, called, token))
+                held.append(data)
+                links.append(url)
             before, after = self.wrap(phone)
+            said = "\n".join([words, *links]).strip()
             # a picture alone still says who it is from the first time: the name without its colon
-            head = f"{before}{words}" if words else before.rstrip().removesuffix(":")
+            head = f"{before}{said}" if said else before.rstrip().removesuffix(":")
             whole = f"{head}{after}".strip()
             if len(whole) > BODY_MAX:
                 raise Refused("too_long", f"A text holds {BODY_MAX} letters at the most.")
-            now_ms = self._now_ms()
             text = Text(
                 text_id or uuid.uuid4().hex,
                 phone,
@@ -1041,9 +1122,9 @@ class Texts:
                 whole,
                 now_ms,
                 WAITING,
-                channel="mms" if pictures else "sms",
-                pictures=tuple(Picture("", kind or "") for kind in kinds),
-                pictures_n=len(pictures),
+                channel="mms" if pictures or went_in else "sms",
+                pictures=tuple(carried),
+                pictures_n=len(carried),
                 by_id=by_id,
                 by_name=by_name,
                 device=device[:80],
@@ -1052,8 +1133,11 @@ class Texts:
             if kept is None:
                 raise Refused("bad_id", "That id is another text's.")
             try:
-                for n, data in enumerate(pictures):
-                    self.store.keep_picture(f"{OWN}{kept.text_id}", n, kinds[n] or "", data, now_ms)
+                for n, data in enumerate(held):
+                    self.store.keep_picture(f"{OWN}{kept.text_id}", n, carried[n].type, data, now_ms)
+                    if carried[n].link:
+                        where = f"{kept.text_id}/{n}".encode()
+                        self.store.keep_picture(f"{LINKED}{carried[n].link}", 0, POINTER, where, now_ms)
             except Exception:
                 self.store.drop(kept.text_id)  # a text whose pictures the hub does not hold cannot go
                 raise
@@ -1062,9 +1146,46 @@ class Texts:
         self.tell()
         return kept, True
 
+    @staticmethod
+    def _sorted(
+        files: Sequence[tuple[str, bytes]],
+    ) -> tuple[list[tuple[str, str, bytes]], list[tuple[str, str, bytes]]]:
+        """The files of a text by the way each goes: in the text, and as a link. Each with its name as it
+        is kept and what it is. A picture among them goes in the text whatever it weighs: Twilio makes a
+        picture as small as the customer's phone company wants it. The others go in while they fit."""
+        went_in: list[tuple[str, str, bytes]] = []
+        as_links: list[tuple[str, str, bytes]] = []
+        room = text_out.CARRIED_BYTES
+        for called, data in files:
+            called = text_out.clean_name(called) or "file"
+            picture = picture_kind(data)
+            if picture is not None:
+                went_in.append((called, picture, data))
+                continue
+            type_ = text_out.type_of(called, data)
+            if text_out.carried_as(called, data) is not None and len(data) <= room:
+                room -= len(data)
+                went_in.append((called, type_, data))
+            else:
+                as_links.append((called, type_, data))
+        return went_in, as_links
+
+    def linked_file(self, token: str) -> tuple[str, str, bytes] | None:
+        """The file a link leads to, by the link's token: its name, what it is, and the file. None where
+        the hub wrote no such token down, and where it keeps the file no longer."""
+        pointer = self.store.picture(f"{LINKED}{token}", 0)
+        if pointer is None or pointer[0] != POINTER:
+            return None
+        text_id, _, number = pointer[1].decode("ascii", "replace").rpartition("/")
+        text = self.store.get(text_id) if number.isdigit() else None
+        if text is None or int(number) >= len(text.pictures) or text.pictures[int(number)].link != token:
+            return None
+        kept = self.store.picture(f"{OWN}{text_id}", int(number))
+        return None if kept is None else (text.pictures[int(number)].name, kept[0], kept[1])
+
     def sent_picture(self, text_id: str, n: int) -> tuple[str, bytes] | None:
-        """A picture the staff sent with a text, as the hub keeps it: what it is, and the picture. None
-        where the hub holds none (it was never there, or it is older than the hub keeps them)."""
+        """A picture or a file the staff sent with a text, as the hub keeps it: what it is, and the picture.
+        None where the hub holds none (it was never there, or it is older than the hub keeps them)."""
         return self.store.picture(f"{OWN}{text_id}", n)
 
     def read(self, phone: str, *, by: str) -> Thread | None:

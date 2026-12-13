@@ -6,7 +6,7 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
-	<!-- Texts: a picture for a customer is a file the person at the screen chooses; the app reads that one. -->
+	<!-- Texts: a picture or a file for a customer is one the person at the screen chooses; the app reads that one. -->
 	<key>com.apple.security.files.user-selected.read-only</key>
 	<true/>
 	<key>com.apple.security.device.camera</key>

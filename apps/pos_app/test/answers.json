@@ -2195,6 +2195,42 @@
    ],
    "type": "object"
   },
+  "CardSheet": {
+   "properties": {
+    "all": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "more": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "rows",
+    "more",
+    "all"
+   ],
+   "type": "object"
+  },
   "CarriedFrom": {
    "properties": {
     "discount_id": {
@@ -26456,6 +26492,7 @@
       "invite",
       "words",
       "pages",
+      "sheet",
       "file"
      ],
      "type": "string"
@@ -26496,6 +26533,9 @@
     "note": {
      "type": "string"
     },
+    "of": {
+     "type": "string"
+    },
     "org": {
      "type": "string"
     },
@@ -26517,6 +26557,15 @@
        "type": "null"
       }
      ]
+    },
+    "sheets": {
+     "items": {
+      "$ref": "#/components/schemas/CardSheet"
+     },
+     "type": "array"
+    },
+    "slides": {
+     "type": "integer"
     },
     "starts_ms": {
      "anyOf": [
@@ -26603,8 +26652,14 @@
     "kind": {
      "type": "string"
     },
+    "link": {
+     "type": "boolean"
+    },
     "n": {
      "type": "integer"
+    },
+    "name": {
+     "type": "string"
     },
     "type": {
      "type": "string"
@@ -26614,7 +26669,9 @@
     "n",
     "type",
     "image",
-    "kind"
+    "kind",
+    "name",
+    "link"
    ],
    "type": "object"
   },
@@ -26876,6 +26933,21 @@
     "bytes": {
      "type": "integer"
     },
+    "carried": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "file_bytes": {
+     "type": "integer"
+    },
+    "files": {
+     "type": "boolean"
+    },
+    "link_days": {
+     "type": "integer"
+    },
     "most": {
      "type": "integer"
     },
@@ -26886,7 +26958,11 @@
    "required": [
     "pictures",
     "most",
-    "bytes"
+    "bytes",
+    "files",
+    "carried",
+    "file_bytes",
+    "link_days"
    ],
    "type": "object"
   },

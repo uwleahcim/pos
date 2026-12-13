@@ -121,3 +121,101 @@ INVITE = (
     b"END:VEVENT\r\n"
     b"END:VCALENDAR\r\n"
 )
+
+
+# --- Office files, as a computer writes them (`pos.text_docs`) ---------------------------------------------------
+
+
+def zipped(parts: dict[str, bytes | str], *, packed: bool = True) -> bytes:
+    """A ZIP of these parts, in this order."""
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED if packed else zipfile.ZIP_STORED) as file:
+        for name, data in parts.items():
+            file.writestr(name, data)
+    return out.getvalue()
+
+
+def workbook(sheets: dict[str, list[list[object]]] | None = None, *, hidden: tuple[str, ...] = ()) -> bytes:
+    """A workbook as Excel writes one (`.xlsx`), made by the program the menu's export is made with. A cell
+    that is a pair is a value and the way Excel is to show it: `(12.5, "$#,##0.00")`."""
+    from openpyxl import Workbook
+
+    book = Workbook()
+    book.remove(book.active)
+    filled = sheets or {"Order": [["Dish", "How many"], ["Crab Rangoon", 40], ["Lo Mein, pork", 12]]}
+    for name, rows in filled.items():
+        sheet = book.create_sheet(name)
+        for row in rows:
+            sheet.append([cell[0] if isinstance(cell, tuple) else cell for cell in row])
+            for at, cell in enumerate(row, start=1):
+                if isinstance(cell, tuple):
+                    sheet.cell(row=sheet.max_row, column=at).number_format = cell[1]
+        if name in hidden:
+            sheet.sheet_state = "hidden"
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+_W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+_TYPES = '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'
+
+
+def word(body: str | None = None) -> bytes:
+    """A Word file (`.docx`) whose main part holds `body`: two paragraphs and a table where none is given."""
+    body = body or (
+        "<w:p><w:r><w:t>Catering for the Lee wedding</w:t></w:r></w:p>"
+        '<w:p><w:r><w:t xml:space="preserve">40 guests, </w:t></w:r><w:r><w:t>June 12</w:t></w:r></w:p>'
+        "<w:tbl>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Dish</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>Trays</w:t></w:r></w:p></w:tc></w:tr>"
+        "<w:tr><w:tc><w:p><w:r><w:t>Lo Mein</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>3</w:t></w:r></w:p></w:tc></w:tr>"
+        "</w:tbl>"
+        "<w:p><w:r><w:t>Two vegetarians</w:t><w:br/><w:t>No peanuts</w:t></w:r></w:p>"
+    )
+    main = f'<?xml version="1.0" encoding="UTF-8"?><w:document {_W}><w:body>{body}</w:body></w:document>'
+    return zipped({"[Content_Types].xml": _TYPES, "word/document.xml": main})
+
+
+_P = (
+    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+)
+
+
+def slides(*said: list[str], listed: bool = True) -> bytes:
+    """A presentation (`.pptx`): each slide the lines it says. They are kept in the file back to front and
+    shown in the order given, as the file's own list says (`listed`; without it there is no such list)."""
+    said = said or (["Banquet menu", "Spring 2027"], ["Appetizers", "Crab Rangoon"])
+    parts: dict[str, bytes | str] = {"[Content_Types].xml": _TYPES}
+    ids, rels = "", ""
+    for n, lines in enumerate(said, start=1):
+        kept = len(said) + 1 - n  # the first slide shown is the last one in the file
+        ids += f'<p:sldId id="{255 + n}" r:id="rId{n}"/>'
+        rels += f'<Relationship Id="rId{n}" Type="slide" Target="slides/slide{kept}.xml"/>'
+        body = "".join(f"<a:p><a:r><a:t>{line}</a:t></a:r></a:p>" for line in lines)
+        parts[f"ppt/slides/slide{kept}.xml"] = f'<?xml version="1.0"?><p:sld {_P}><p:cSld>{body}</p:cSld></p:sld>'
+    listing = f"<p:sldIdLst>{ids}</p:sldIdLst>" if listed else ""
+    parts["ppt/presentation.xml"] = f'<?xml version="1.0"?><p:presentation {_P}>{listing}</p:presentation>'
+    if listed:
+        parts["ppt/_rels/presentation.xml.rels"] = (
+            '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f"{rels}</Relationships>"
+        )
+    return zipped(parts)
+
+
+RTF = (
+    rb"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fswiss Helvetica;}}{\colortbl;\red255\green0\blue0;}"
+    rb"{\info{\title Secret title}{\author Somebody}}{\*\generator Riched20 10.0;}"
+    rb"\pard\f0\fs24 Catering quote\par Caf\'e9 for 40, \u8364?12 each\par "
+    rb"{\pict\wmetafile8 0100090000035c00}Braces \{like these\} stay\tab and a tab\par }"
+)
+"""A letter as a word processor writes RTF: what it says of itself first, then three lines."""
+
+OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504)
+"""How an Excel or a Word file from before 2007 begins, and one with a password on it."""

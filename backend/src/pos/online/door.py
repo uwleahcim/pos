@@ -14,6 +14,11 @@ pos.online.door:door_from_env`, the `door` service in infra/hub/docker-compose.y
   API's answer is handed back: a few fixed letters for the first two, the picture for the third and
   nothing else of any answer.
 
+- `GET /f/<token>/<name>` is a customer's phone following the link in a text to a file the restaurant
+  sent them (`pos.online.file_links`). The token carries a mark and a day, and the door checks both
+  itself: only a token the hub made, that has not run out, is asked for at the API, and the file is
+  handed back as something to keep, never as a page to show.
+
 Everything else is answered 404 with nothing in it: every other path, every other method, and so is every
 call while the hub has no key for pushes, and every call of Twilio's kind while it has no word for Twilio.
 There is no page that says what this is.
@@ -24,7 +29,8 @@ key's SHA-256 and not the key. The door looks at the file with every call, so a 
 app (Location, Keys and connections) opens the door at once, and one that is removed shuts it; the door is
 never restarted for it. A door that was told nothing yet goes by `POS_GLORIAFOOD_PUSH_KEY`, as it always
 did. A file that cannot be read keeps the door shut. The word for Twilio is told the same way, in a second
-file beside the first (`/door/twilio.json`), and without that file no call of Twilio's kind gets in.
+file beside the first (`/door/twilio.json`), and without that file no call of Twilio's kind gets in. The key
+the links to files are marked with is in that second file too, and without it no link leads anywhere.
 
 A push without the key is answered here, 401, and that is the end of it: it is not read, and nothing of it
 is handed on, however many come (docs/security.md, "The door"). The door is on the internet and the API is
@@ -40,7 +46,7 @@ which is handed on to the API as a push with nothing in it so that the API sees 
 
 Nothing is kept here and nothing is written to a log but the line a server writes for each call (the time,
 the path, the answer's number): no header, no body, no key. The hub's word for Twilio is in a path, so it is
-taken out of that line before the line is written (`pos.online.twilio_way.hush`).
+taken out of that line before the line is written (`pos.online.twilio_way.hush`), and so is a link's token.
 """
 
 from __future__ import annotations
@@ -58,9 +64,10 @@ import httpx
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
+from . import file_links
 from .gloriafood import PUSH_MOST, allowed, push_key_from_env
 from .tunnel import digest_of
-from .twilio_way import CALL_MOST, PATHS, SENT_KINDS, TWIML, hush
+from .twilio_way import CALL_MOST, PATHS, SENT_KINDS, SENT_NAME, TWIML, hush
 
 PATH = "/online/push"
 INSIDE = "http://api:8000"
@@ -84,6 +91,18 @@ SIGNATURE_MOST = 200
 PICTURE_MOST = 6_000_000
 """The most of a picture that is handed out, in bytes: Twilio takes five million of a whole text."""
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_KIND = re.compile(r"^[a-z0-9][a-z0-9.+-]{0,80}/[a-z0-9][a-z0-9.+-]{0,80}$")
+_NAMED = re.compile(r'^(attachment|inline); filename="[A-Za-z0-9._-]{1,64}"$')
+"""What the API may say a linked file is and is called: nothing else of its headers is handed on."""
+KEPT_APART = {
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "sandbox; default-src 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+}
+"""What goes with every file a link hands out: it is not kept on the way, it is what it says it is and
+nothing else, it runs nothing, and no search engine lists it."""
 
 Scope = MutableMapping[str, Any]
 Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
@@ -97,6 +116,13 @@ class Told:
         self._path = path
         self._stamp: tuple[int, int, int] | None = None
         self._digest: str | None = None
+        self._links: str | None = None
+
+    def links(self) -> str | None:
+        """The key the links to files are marked with, where the file beside Twilio's word holds one and
+        holds the word too. None otherwise: no link leads anywhere then."""
+        _, digest = self.now()
+        return self._links if digest is not None else None
 
     def now(self) -> tuple[bool, str | None]:
         """Whether the door was told anything, and the key's SHA-256: None when the hub has no key for
@@ -110,15 +136,18 @@ class Told:
             return True, None
         stamp = (found.st_mtime_ns, found.st_size, found.st_ino)
         if stamp != self._stamp:
-            digest = None
+            digest, links = None, None
             try:
                 told = json.loads(self._path.read_bytes()[:1000])
                 given = told.get("sha256") if isinstance(told, dict) else None
                 if isinstance(given, str) and _DIGEST.fullmatch(given):
                     digest = given
+                key = told.get("links") if isinstance(told, dict) else None
+                if isinstance(key, str) and file_links.KEY.fullmatch(key):
+                    links = key
             except (OSError, ValueError):
-                digest = None
-            self._stamp, self._digest = stamp, digest
+                digest, links = None, None
+            self._stamp, self._digest, self._links = stamp, digest, links
         return True, self._digest
 
 
@@ -237,6 +266,9 @@ class Door:
 
     async def _answer(self, request: Request) -> Response:
         if request.url.path != PATH:
+            linked = file_links.PATH.fullmatch(request.url.path)
+            if linked is not None:
+                return await self._file(request, linked[1])
             return await self._from_twilio(request)
         if request.method != "POST":
             return Response(status_code=404)
@@ -321,6 +353,9 @@ class Door:
             return Response(TWIML, 200, media_type="text/xml")
         kind = inside.headers.get("content-type", "").split(";")[0].strip().lower()
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}  # the picture's
+        named = inside.headers.get("content-disposition", "")
+        if SENT_NAME.fullmatch(named):
+            headers["Content-Disposition"] = named  # a file's name, for the customer's phone to show it under
         if request.method == "HEAD":
             # what the picture is and how much it weighs, by what the API says of it; nothing of it came
             weighs = inside.headers.get("content-length", "")
@@ -328,6 +363,38 @@ class Door:
                 return Response(status_code=502)
             return Response(b"", 200, media_type=kind, headers={**headers, "Content-Length": weighs})
         if kind not in SENT_KINDS or len(inside.content) > PICTURE_MOST:
+            return Response(status_code=502)
+        return Response(inside.content, 200, media_type=kind, headers=headers)
+
+    async def _file(self, request: Request, token: str) -> Response:
+        """A customer's phone following a link to a file. Not found unless the token is one the hub made
+        and has not run out: the door sees that by the token's own mark, and asks the API for nothing
+        before. What comes back is the file, what it is, what it is called, and nothing else of the
+        API's answer."""
+        key = self._twilio.links() if self._twilio is not None else None
+        if key is None or request.method not in ("GET", "HEAD"):
+            return Response(status_code=404)
+        if not file_links.good(key, token, self._now() / 1000):
+            return Response(status_code=404)
+        try:
+            inside = await self._inside().request(request.method, self._inside_at + request.url.path)
+        except httpx.TimeoutException:
+            return Response(status_code=504)
+        except httpx.HTTPError:
+            return Response(status_code=502)
+        if inside.status_code != 200:
+            return Response(status_code=404 if inside.status_code in (404, 410) else 502)
+        kind = inside.headers.get("content-type", "").split(";")[0].strip().lower()
+        named = inside.headers.get("content-disposition", "")
+        if not _KIND.fullmatch(kind) or not _NAMED.fullmatch(named):
+            return Response(status_code=502)
+        headers = {**KEPT_APART, "Content-Disposition": named}
+        if request.method == "HEAD":
+            weighs = inside.headers.get("content-length", "")
+            if not weighs.isdigit() or int(weighs) > file_links.FILE_MOST:
+                return Response(status_code=502)
+            return Response(b"", 200, media_type=kind, headers={**headers, "Content-Length": weighs})
+        if len(inside.content) > file_links.FILE_MOST:
             return Response(status_code=502)
         return Response(inside.content, 200, media_type=kind, headers=headers)
 

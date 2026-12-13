@@ -171,11 +171,13 @@ class WayIn:
         if self._tunnel is not None:
             self._tunnel_told = self._hand_token(self._tunnel / TOKEN_FILE, token)
 
-    def hand_twilio(self, word: str | None) -> None:
+    def hand_twilio(self, word: str | None, links: str | None = None) -> None:
         """The hub's word for Twilio's calls in force now, or none: the door is told, so that a call whose
-        path carries the word gets in and no other of that kind does."""
+        path carries the word gets in and no other of that kind does. `links` is the key the marks on the
+        links to files are made with (`pos.online.file_links`): with it the door lets a customer's phone
+        fetch a file by its link, and without it there is no such path."""
         if self._door is not None:
-            said = json.dumps({"sha256": digest_of(word) if word else None})
+            said = json.dumps({"sha256": digest_of(word) if word else None, "links": links if word else None})
             self._twilio_told = self._write(self._door / TWILIO_FILE, said, "the door, of Twilio's word,")
 
     def _write(self, path: Path, text: str, whom: str) -> bool:

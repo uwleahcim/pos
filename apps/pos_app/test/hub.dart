@@ -6443,7 +6443,8 @@ class Hub {
   /// with (status, error, words), [textPictures] the pictures by text and place (`t1/0`), and [textAsks]
   /// how often the count for the button was asked for. [textSend] is what a text typed here can carry
   /// (`pictures` true once Twilio can fetch them from the hub); null is a hub from before pictures in the
-  /// staff's texts, which says nothing of it.
+  /// staff's texts, which says nothing of it. One that says nothing of `files` is a hub from before files
+  /// in the staff's texts ([sendsFiles] is what a hub that knows of them says once it can be reached).
   List<Map<String, dynamic>>? textThreads;
   final textsOf = <String, List<Map<String, dynamic>>>{};
   bool textsOn = true;
@@ -6456,8 +6457,41 @@ class Hub {
   int textAsks = 0;
   Map<String, dynamic>? textSend = {'pictures': false, 'most': 5, 'bytes': 4500000};
 
+  /// What a hub that sends files says a text can carry (docs/text-inbox.md, "Files the staff send"): the
+  /// endings of the kinds the phone companies carry in a text, and how much of them together.
+  static const sendsFiles = <String, dynamic>{
+    'pictures': true,
+    'most': 5,
+    'bytes': 4500000,
+    'files': true,
+    'carried': ['pdf', 'csv', 'vcf', 'ics', 'rtf', 'mp3', 'm4a', 'amr', 'ogg', 'wav', 'mp4', 'mov', '3gp'],
+    'file_bytes': 600000,
+    'link_days': 30,
+  };
+
+  /// The token in a link to a file the staff sent: 28 letters, as the hub makes them.
+  static const textLinkToken = 'q7Jm2Xw9LkT4bVn8Rz3cHd5FyGpA';
+
+  /// What a file the staff send is, by the ending of its name.
+  static String typeOf(String name) => switch (name.split('.').last.toLowerCase()) {
+    'pdf' => 'application/pdf',
+    'csv' => 'text/csv',
+    'vcf' => 'text/vcard',
+    'ics' => 'text/calendar',
+    'rtf' => 'text/rtf',
+    'txt' => 'text/plain',
+    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'mp3' => 'audio/mpeg',
+    'mp4' => 'video/mp4',
+    _ => 'application/octet-stream',
+  };
+
   /// What a text carries besides pictures, and what its links lead to (docs/text-inbox.md, "What a text can
-  /// carry" and "Links in a text"). [textCards] is what the hub read of a file, by text and place (`t1/0`);
+  /// carry" and "Links in a text"). [textCards] is what the hub read of a file, by text and place (`t1/0`),
+  /// and [textSentCards] what it reads of a file sent from a screen, by the file's name ([textSentPages]:
+  /// the first page it makes of a PDF sent from a screen);
   /// [textCardRefusals] what it refuses one with instead (status, error, words). [textMade] is a file as the
   /// hub makes it for a screen, by text, place and what (`t1/0/sound`, `t1/0/page/2`); one it has none of is
   /// refused as a file it cannot read. [textLinks] is what a link leads to, by text and place, and
@@ -6466,6 +6500,8 @@ class Hub {
   /// is a hub older than it, which says nothing of previews. [textFilesOld] is a hub from before all this:
   /// its texts name no kind and no links, and it knows neither a card nor a made file.
   final textCards = <String, Map<String, dynamic>>{};
+  final textSentCards = <String, Map<String, dynamic>>{};
+  final textSentPages = <String, List<int>>{};
   final textCardRefusals = <String, (int, String, String)>{};
   final textMade = <String, List<int>>{};
   final textLinks = <String, Map<String, dynamic>>{};
@@ -6483,7 +6519,11 @@ class Hub {
     'text/vcard' || 'text/x-vcard' || 'text/directory' => 'card',
     'text/calendar' => 'invite',
     'application/pdf' => 'pages',
-    'text/plain' || 'text/csv' => 'words',
+    'text/plain' || 'text/csv' || 'text/rtf' => 'words',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || 'application/vnd.ms-excel' => 'sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || 'application/msword' => 'doc',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation' ||
+    'application/vnd.ms-powerpoint' => 'slides',
     _ => 'file',
   };
 
@@ -6500,6 +6540,8 @@ class Hub {
     String by = '',
     String channel = 'sms',
     List<String> pictures = const [],
+    Map<int, String> names = const {}, // what a file the staff sent is called, by its place
+    Set<int> asLinks = const {}, // the places of the files that went as a link
     List<String> links = const [],
     int? code,
     String said = '',
@@ -6513,7 +6555,14 @@ class Hub {
     'channel': channel,
     'pictures': [
       for (final (n, type) in pictures.indexed)
-        {'n': n, 'type': type, 'image': type.startsWith('image/'), 'kind': kindOf(type)},
+        {
+          'n': n,
+          'type': type,
+          'image': type.startsWith('image/'),
+          'kind': kindOf(type),
+          'name': names[n] ?? '',
+          'link': asLinks.contains(n),
+        },
     ],
     'pictures_n': pictures.length,
     'links': links,
@@ -6571,7 +6620,7 @@ class Hub {
           for (final file in value as List)
             {
               for (final MapEntry(key: name, value: said) in (file as Map).entries)
-                if (name != 'kind') name: said,
+                if (name != 'kind' && name != 'name' && name != 'link') name: said,
             },
         ]
       else if (key != 'links')
@@ -6719,8 +6768,26 @@ class Hub {
         'detail': {'error': refused.$2, 'message': refused.$3},
       }, refused.$1);
     }
-    final typed = body['body'] as String;
     final sent = [for (final picture in body['pictures'] as List? ?? const []) base64Decode(picture as String)];
+    // A file goes in the text where its kind is carried and the text's files still fit, as a link at the
+    // end of the words otherwise. A text lists its pictures, then the files in it, then the linked ones.
+    final carried = (textSend?['carried'] as List?)?.cast<String>() ?? const <String>[];
+    var room = textSend?['file_bytes'] as int? ?? 0;
+    final inside = <(String, List<int>)>[], linked = <(String, List<int>)>[];
+    for (final file in (body['files'] as List? ?? const []).cast<Map<String, dynamic>>()) {
+      final name = file['name'] as String, data = base64Decode(file['data'] as String);
+      if (carried.contains(name.split('.').last.toLowerCase()) && data.length <= room) {
+        room -= data.length;
+        inside.add((name, data));
+      } else {
+        linked.add((name, data));
+      }
+    }
+    final files = [...inside, ...linked];
+    final typed = [
+      body['body'] as String,
+      for (final (name, _) in linked) 'https://hub.example.com/f/$textLinkToken/${name.replaceAll(' ', '-')}',
+    ].where((line) => line.isNotEmpty).join('\n');
     final by = (roster ?? const <Map<String, dynamic>>[]).where((row) => row['staff_id'] == staffId).firstOrNull;
     final text = aText(
       body['id'] as String,
@@ -6731,11 +6798,19 @@ class Hub {
       inbound: false,
       state: 'waiting',
       by: by?['name'] as String? ?? '',
-      channel: sent.isEmpty ? 'sms' : 'mms',
-      pictures: [for (final _ in sent) 'image/jpeg'],
+      channel: sent.isEmpty && inside.isEmpty ? 'sms' : 'mms',
+      pictures: [for (final _ in sent) 'image/jpeg', for (final (name, _) in files) typeOf(name)],
+      names: {for (final (n, (name, _)) in files.indexed) sent.length + n: name},
+      asLinks: {for (var n = 0; n < linked.length; n++) sent.length + inside.length + n},
     );
-    for (final (n, picture) in sent.indexed) {
+    for (final (n, picture) in [...sent, for (final (_, data) in files) data].indexed) {
       textPictures['${body['id']}/$n'] = picture;
+    }
+    // the hub reads a file the staff sent as it reads a customer's
+    for (final (n, (name, _)) in files.indexed) {
+      final at = '${body['id']}/${sent.length + n}';
+      textCards[at] = textSentCards[name] ?? {'is': 'file'};
+      if (textSentPages[name] case final page?) textMade['$at/page'] = page;
     }
     texts.add(text);
     final had = thread();

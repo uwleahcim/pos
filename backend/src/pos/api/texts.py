@@ -12,7 +12,10 @@ the power.
   number the restaurant texts from, where it is one), `unread` (how many conversations hold something
   nobody has opened) and `listening` (`ok`: whether Twilio answered when it was last asked for new texts;
   `at_ms`: when it last did; `said`: why not) and `send` (`pictures`: a text can carry pictures, because
-  Twilio can fetch them from this hub; `most`: how many; `bytes`: how big together).
+  Twilio can fetch them from this hub; `most`: how many pictures and files; `bytes`: how big together;
+  `files`: other files can go too; `carried`: the endings of the files that go in the text itself, any
+  other goes as a link; `file_bytes`: how big the files in a text may be together before one goes as a
+  link all the same; `link_days`: for how many days such a link works).
 - `GET /texts/unread?staff_id=`: `on` and `unread` alone, for a button's badge.
 - `GET /texts/with/{number}?staff_id=&before_ms=&limit=`: one conversation: `thread`, its `texts` the oldest
   first (the newest hundred, or those before `before_ms`), `more`, and `wrap` (`before`, `after`): what the
@@ -20,17 +23,22 @@ the power.
   middle of the texts of one moment (it is then longer than `limit`), so the page before it, asked for
   by the moment of its oldest text, leaves none out. Each text: `id`, `inbound`,
   `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`,
-  `mms`, `rcs`), `pictures` (`n`, `type`, `image`, `kind`), `links` (the links in its words that the hub
-  looks at), `code` and `said` for one that failed, `kind` (empty: a
+  `mms`, `rcs`), `pictures` (`n`, `type`, `image`, `kind`, and of a file the staff sent its `name` and
+  whether it went as a `link`), `links` (the links in its words that the hub looks at; never the link to
+  one of its own files), `code` and `said` for one that failed, `kind` (empty: a
   person typed it; `ready`, `out`, `delayed`: the POS's own text to an order; `elsewhere`: sent from the
   restaurant's number by something else), `order_id` and `by`.
-- `POST /texts/with/{number}` `{staff_id, body, device, id, name, pictures}`: sends a text. `id` is the
-  screen's own name for it (so a tap sent twice is one text), `name` what the screen knows the customer by,
-  `pictures` up to five pictures to go with it, each a JPEG, a PNG or a GIF as base64 (the words may then be
-  empty). The answer is the text, `waiting`: what becomes of it is told on the change feed. 409 `no_service`
-  without a Twilio account, 409 `stopped` for a customer who answered STOP, 409 `no_way` for a picture on a
-  hub Twilio cannot fetch it from, 422 `no_number`, `no_text`, `too_long`, `too_many`, `too_big`,
-  `bad_picture`.
+- `POST /texts/with/{number}` `{staff_id, body, device, id, name, pictures, files}`: sends a text. `id` is
+  the screen's own name for it (so a tap sent twice is one text), `name` what the screen knows the customer
+  by, `pictures` pictures to go with it, each a JPEG, a PNG or a GIF as base64 (the words may then be
+  empty), `files` any other files, each `{name, data}` with `data` as base64: five pictures and files
+  together at the most. A file of a kind a text carries goes in the text (a PDF, a CSV, a contact card,
+  an invitation, an RTF file, a sound, a video; while a text's files stay small enough together); any
+  other is kept on the hub and the text's words end in a link to it (`GET /f/...` below), which the answer's
+  `body` shows. The answer is the text, `waiting`: what becomes of it is told on the change feed. 409
+  `no_service` without a Twilio account, 409 `stopped` for a customer who answered STOP, 409 `no_way` for a
+  picture or a file on a hub that cannot be reached from the internet, 422 `no_number`, `no_text`,
+  `too_long`, `too_many`, `too_big`, `bad_picture`, `bad_file`.
 - `POST /texts/with/{number}/read` `{staff_id}`: the conversation was opened: its texts are read.
 - `GET /texts/picture/{id}/{n}?staff_id=`: a picture a text carries. A customer's is fetched from Twilio
   the first time somebody looks and kept a month; one the staff sent is on the hub from the moment it was
@@ -44,8 +52,10 @@ the power.
   the hub's: a screen that is told so does not go looking for another hub).
 - `GET /texts/card/{id}/{n}?staff_id=`: what a file that is no picture is, read by the hub
   (`pos.text_media.describe`): `is` (`sound`, `video` with `seconds`; `contact`; `place`; `invite`;
-  `words`; `pages` with how many; `file` for what the hub cannot read, which a screen names and does not
-  open).
+  `words`, which says `of` what where they are a Word file's, a presentation's or an RTF file's; `pages`
+  with how many; `sheet` with the first rows of a spreadsheet's `sheets`; `file` for what the hub cannot
+  read, which a screen names and does not open). The hub goes by what the file is and not by what it was
+  called: a PDF that came as "some bytes" is `pages`.
 - `GET /texts/link/{id}/{n}?staff_id=`: what the text's link number `n` leads to (`pos.text_links`): `is`
   (`video`, `place`, `page`, or `none`), with `site`, `title` and so on, and `image` (whether
   `GET /texts/link/{id}/{n}/image` has a picture for it). The hub looks the first time somebody asks and
@@ -66,7 +76,15 @@ its path carries the hub's word for Twilio.
   used with its Auth Token the call must carry Twilio's signature (`X-Twilio-Signature`,
   `pos.online.twilio_way.signed`): 403 without it, and Twilio is asked nothing.
 - `GET /twilio/{word}/media/{text}/{n}/{until}/{mark}`: Twilio fetches a picture the staff are sending. The
-  address is good for an hour and only as the hub made it.
+  address is good for an hour and only as the hub made it. A file that goes in a text is fetched the same
+  way, and is handed over with its name.
+
+**A customer's own call**, which comes through the push door too and is in no list of the API's calls:
+
+- `GET /f/{token}/{name}`: the file a link in a text leads to (`pos.online.file_links`), for whoever has
+  the link, until the link runs out (thirty days). It is handed over as a file to keep (a PDF may be shown),
+  under its own name. 404 and nothing else for a token the hub did not make, one that ran out, and a file
+  the hub keeps no longer.
 """
 
 from __future__ import annotations
@@ -87,13 +105,18 @@ from pydantic import BaseModel, Field
 from .. import db, localtime
 from ..identity.powers import holds
 from ..identity.staff import Staff
+from ..online.file_links import good, link_key
 from ..online.twilio_way import CALL_MOST, TWIML, Knocks, TwilioWay, same, signed
-from ..text_links import Previews, links_in, place_of
+from ..text_links import Previews, place_of
 from ..text_media import (
     CARD,
+    DOC,
+    FILE,
     PAGES,
     PAGES_MOST,
     PICTURES,
+    SHEET,
+    SLIDES,
     SOUND,
     VIDEO,
     Busy,
@@ -104,10 +127,12 @@ from ..text_media import (
     kind_of,
     read_place,
 )
+from ..text_out import CARRIED, CARRIED_BYTES, LINK_NAME_MOST, TWILIO_NAME_MOST, plain_name
 from ..texts import (
     BODY_MAX,
     OWN,
     PAGE,
+    PICTURES_KEPT_MS,
     SEND_BYTES,
     SEND_MOST,
     THREADS,
@@ -153,6 +178,13 @@ PICTURE_TYPED = SEND_BYTES * 4 // 3 + 16
 """The most letters one picture may have as it comes from a screen (base64 of the most a text carries)."""
 
 
+class FileIn(BaseModel):
+    """A file to go with a text: what it is called, and what it holds as base64."""
+
+    name: str = Field("", max_length=300)
+    data: str = Field(max_length=PICTURE_TYPED)
+
+
 class TextIn(BaseModel):
     staff_id: str = Field(max_length=120)
     body: str = Field("", max_length=BODY_MAX * 2)
@@ -160,6 +192,7 @@ class TextIn(BaseModel):
     id: str = Field("", max_length=64)
     name: str = Field("", max_length=200)
     pictures: list[Annotated[str, Field(max_length=PICTURE_TYPED)]] = Field(default_factory=list, max_length=SEND_MOST)
+    files: list[FileIn] = Field(default_factory=list, max_length=SEND_MOST)
 
 
 class ReadIn(BaseModel):
@@ -207,7 +240,7 @@ def add_texts(app: FastAPI) -> None:
         return phone
 
     def refused(err: Refused) -> HTTPException:
-        status = 409 if err.code == "stopped" else 422
+        status = 409 if err.code in ("stopped", "no_way") else 422
         return HTTPException(status, {"error": err.code, "message": err.message})
 
     def listening() -> dict[str, Any]:
@@ -224,8 +257,18 @@ def add_texts(app: FastAPI) -> None:
         return float(hub.store.now_ms()) / 1000
 
     def sends() -> dict[str, Any]:
-        """What a text of the staff's can carry: pictures where Twilio can fetch them from this hub."""
-        return {"pictures": twilio() is not None and way() is not None, "most": SEND_MOST, "bytes": SEND_BYTES}
+        """What a text of the staff's can carry: pictures where Twilio can fetch them from this hub, and
+        other files where it can, or a customer's phone can by a link."""
+        reached = twilio() is not None and way() is not None
+        return {
+            "pictures": reached,
+            "most": SEND_MOST,
+            "bytes": SEND_BYTES,
+            "files": reached,
+            "carried": list(CARRIED),
+            "file_bytes": CARRIED_BYTES,
+            "link_days": PICTURES_KEPT_MS // 86_400_000,
+        }
 
     def number() -> str:
         """The number the restaurant texts from, where the account names one (a Messaging Service picks)."""
@@ -272,25 +315,36 @@ def add_texts(app: FastAPI) -> None:
     @app.post("/texts/with/{number}", responses=gives(CustomerText))
     def send_text(number: str, body: TextIn) -> dict[str, Any]:
         """A person's text to a customer: written down in the conversation and handed to Twilio. Its
-        pictures are kept on the hub, and Twilio is told where to fetch each."""
+        pictures and files are kept on the hub. Twilio is told where to fetch each one that goes in the
+        text; a file no text carries goes as a link at the end of the words."""
         person = reader(body.staff_id)
         messenger = twilio()
         if messenger is None:
             message = "This hub has no Twilio account yet: Location, Keys and connections."
             raise HTTPException(409, {"error": "no_service", "message": message})
         out = way()
-        if body.pictures and out is None:
-            message = "A picture needs the hub's way in from the internet: Location, Keys and connections."
+        if (body.pictures or body.files) and out is None:
+            what = "A file" if body.files else "A picture"
+            message = f"{what} needs the hub's way in from the internet: Location, Keys and connections."
             raise HTTPException(409, {"error": "no_way", "message": message})
+        if len(body.pictures) + len(body.files) > SEND_MOST:
+            raise refused(Refused("too_many", f"A text carries {SEND_MOST} pictures and files at the most."))
         # Weighed as the letters they come as, before any is decoded: each four letters are three bytes,
         # give or take two at a picture's end (docs/security.md, "How much the hub takes").
-        if sum(len(typed) // 4 * 3 - 2 for typed in body.pictures) > SEND_BYTES:
-            raise refused(Refused("too_big", "Those pictures are too big together for one text."))
+        typed_all = [*body.pictures, *(file.data for file in body.files)]
+        if sum(len(typed) // 4 * 3 - 2 for typed in typed_all) > SEND_BYTES:
+            what = "pictures and files" if body.files else "pictures"
+            raise refused(Refused("too_big", f"Those {what} are too big together for one text."))
         try:
             pictures = [base64.b64decode(typed, validate=True) for typed in body.pictures]
         except (binascii.Error, ValueError):
             message = "That picture did not arrive whole. Try it again."
             raise HTTPException(422, {"error": "bad_picture", "message": message}) from None
+        try:
+            files = [(file.name, base64.b64decode(file.data, validate=True)) for file in body.files]
+        except (binascii.Error, ValueError):
+            message = "That file did not arrive whole. Try it again."
+            raise HTTPException(422, {"error": "bad_file", "message": message}) from None
         try:
             text, new = texts().compose(
                 number,
@@ -301,14 +355,23 @@ def add_texts(app: FastAPI) -> None:
                 text_id=body.id,
                 name=body.name,
                 pictures=pictures,
+                files=files,
+                link=None if out is None else out.file_link,
             )
         except Refused as err:
             raise refused(err) from err
         except ReadOnlyError as err:
             raise HTTPException(503, {"error": "read_only"}) from err
         if new:
+            # Twilio fetches what goes in the text; a file that went as a link is in the words already
             media = (
-                () if out is None else tuple(out.picture_url(text.text_id, n, clock()) for n in range(len(pictures)))
+                ()
+                if out is None
+                else tuple(
+                    out.picture_url(text.text_id, n, clock())
+                    for n, carried in enumerate(text.pictures)
+                    if not carried.link
+                )
             )
             messenger.deliver(text.text_id, text.phone, text.body, media)
         return text.as_json()
@@ -351,6 +414,10 @@ def add_texts(app: FastAPI) -> None:
         fetched from Twilio once it is there no longer."""
         store = texts().store
         kept = store.picture(under, n) if under else None
+        if kept is None and text.pictures[n].link:
+            # it went as a link and never to Twilio: once the hub keeps it no longer, nobody has it
+            message = "The hub keeps a file it sent for a month, and this one is older."
+            raise HTTPException(404, {"error": "unknown_picture", "message": message})
         if kept is None:
             messenger = twilio()
             named = text.pictures[n].sid
@@ -408,7 +475,10 @@ def add_texts(app: FastAPI) -> None:
             raise HTTPException(422, {"error": "not_read", "message": "The hub makes no such thing of a file."})
         is_ = kind_of(text.pictures[n].type)
         moving = (SOUND, VIDEO)  # a phone's voice clip often comes called a video: the file says which
-        fits = {"sound": moving, "video": moving, "still": moving, "page": (PAGES,), "map": (CARD,)}
+        # a file is read by what it is and not by what it was called (`pos.text_media.describe`): a PDF or
+        # a card that came as "some bytes", or under an Office file's name, is asked for as what it is
+        unsaid = (FILE, SHEET, DOC, SLIDES)
+        fits = {"sound": moving, "video": moving, "still": moving, "page": (PAGES, *unsaid), "map": (CARD, *unsaid)}
         if is_ not in fits[as_]:
             raise HTTPException(422, {"error": "not_read", "message": "That file is not one of those."})
         if as_ == "map" and not previews_on()["maps"]:
@@ -434,7 +504,8 @@ def add_texts(app: FastAPI) -> None:
     @app.get("/texts/card/{text_id}/{n}", responses=gives(TextCard))
     def read_card(text_id: str, n: int, staff_id: str = Query(..., max_length=120)) -> dict[str, Any]:
         """What a file that is no picture is, read by the hub: a sound or a video and how long, a contact,
-        a place, an invitation, words, a PDF's pages; `file` for what the hub cannot read."""
+        a place, an invitation, words, a PDF's pages, a spreadsheet's cells; `file` for what the hub cannot
+        read."""
         reader(staff_id)
         text, under = carried(text_id, n)
         is_ = kind_of(text.pictures[n].type)
@@ -445,13 +516,15 @@ def add_texts(app: FastAPI) -> None:
             found = describe(is_, data, tools, place_of=place_of, here=localtime.zone())
             return "application/json", json.dumps(found).encode()
 
-        answer: dict[str, Any] = json.loads(made(under, n, "card", make)[1])
+        # `card2`: what was read before the hub read Office files, and looked at what a file is, is read
+        # again
+        answer: dict[str, Any] = json.loads(made(under, n, "card2", make)[1])
         return answer
 
     def linked(text_id: str, n: int) -> tuple[Text, str]:
         """A text and its link number `n`: 404 where there is none, 409 where previews are off."""
         text = texts().store.get(text_id)
-        links = [] if text is None else links_in(text.body)
+        links = [] if text is None else text.links()
         if text is None or not 0 <= n < len(links):
             raise HTTPException(404, {"error": "unknown_link", "message": "There is no such link."})
         if not previews_on()["links"]:
@@ -588,6 +661,36 @@ def add_texts(app: FastAPI) -> None:
         if kept is None:
             return Response(status_code=404)
         headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+        text = texts().store.get(text_id)
+        called = text.pictures[n].name if text is not None and 0 <= n < len(text.pictures) else ""
+        if called:
+            # a file goes under its name, in the few letters Twilio takes of one
+            headers["Content-Disposition"] = f'attachment; filename="{plain_name(called, TWILIO_NAME_MOST, kept[0])}"'
         if request.method == "HEAD":
             return Response(b"", media_type=kept[0], headers={**headers, "Content-Length": str(len(kept[1]))})
         return Response(kept[1], media_type=kept[0], headers=headers)
+
+    # --- a customer's own call, which comes through the push door too (`pos.online.file_links`) -------------------
+
+    @app.api_route("/f/{token}/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+    def customer_fetches_a_file(token: str, name: str, request: Request) -> Response:
+        """The file a link in a text leads to, for whoever has the link: a customer's phone. The name in
+        the address is for the person who reads the link; the token alone says which file. Not found for a
+        token the hub did not make, one that ran out, and a file the hub keeps no longer."""
+        secret: dict[str, str] | None = hub.way_secret
+        if not secret or not good(link_key(secret["seal"]), token, clock()):
+            return Response(status_code=404)
+        found = texts().linked_file(token)
+        if found is None:
+            return Response(status_code=404)
+        called, kind, data = found
+        shown = "inline" if kind == "application/pdf" else "attachment"
+        headers = {
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Content-Disposition": f'{shown}; filename="{plain_name(called, LINK_NAME_MOST, kind)}"',
+        }
+        if request.method == "HEAD":
+            return Response(b"", media_type=kind, headers={**headers, "Content-Length": str(len(data))})
+        return Response(data, media_type=kind, headers=headers)
