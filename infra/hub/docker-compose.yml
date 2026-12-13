@@ -190,6 +190,10 @@ services:
       # with the cable from the old POS's network, written by `hubctl oldpos on`. Without it the API looks
       # at nothing.
       POS_OLDPOS_DIR: ${POS_OLDPOS_DIR:-}
+      # `off` where the old POS still prints its own tickets (its stations on this computer, with their print
+      # bridge): its orders go on here and print nothing. Written by `hubctl oldpos on <folder>` and
+      # `hubctl oldpos print on|off`.
+      POS_OLDPOS_PRINT: ${POS_OLDPOS_PRINT:-on}
     volumes:
       - ./apns:/apns:ro
       # The hub's key for the PBX's call recordings and the PBX's host key: a key of its own, which on the
@@ -282,6 +286,32 @@ services:
     volumes:
       - pos-oldpos:/oldpos
     command: ["python", "-m", "pos.oldpos.cable", "/dev/oldpos", "--baud", "${POS_OLDPOS_BAUD:-38400}", "--dir", "/oldpos"]
+
+  oldpos-folder:
+    # The old DOS POS's day file read straight from its own folder, on a hub that runs on the same computer as
+    # the old POS's DOSBox-X stations (pos.oldpos.folder; docs/old-pos-orders.md, "On the same computer").
+    # It keeps the same mirror in /oldpos the cable's end keeps. The folder (`pos-cdrive/WELLGIN`) is mounted
+    # read-only and nothing else of the old POS is: it can never write there. Runs only with
+    # COMPOSE_PROFILES=oldpos-folder and POS_OLDPOS_FOLDER in /opt/pos/.env, both written by
+    # `hubctl oldpos on <folder>`, with POS_OLDPOS_GID, the folder's group, so that it may read the files.
+    # On no network at all, and small: the box also runs the stations.
+    <<: *held
+    image: pos-backend:local
+    profiles: ["oldpos-folder"]
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 32
+    network_mode: none
+    healthcheck:
+      disable: true # the image's check asks the API, which this container does not run
+    group_add:
+      - "${POS_OLDPOS_GID:-65534}"
+    volumes:
+      - "${POS_OLDPOS_FOLDER:-/nonexistent}:/source:ro"
+      - pos-oldpos:/oldpos
+    command: ["python", "-m", "pos.oldpos.folder", "/source", "--dir", "/oldpos"]
 
   door:
     # The push door (pos.online.door; docs/online-orders.md, "The door"): the one thing on the hub that a way

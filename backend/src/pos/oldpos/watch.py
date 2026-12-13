@@ -318,10 +318,17 @@ def words(directory: Path, now: float) -> tuple[list[str], bool]:
     day = day_of(name) if isinstance(name, str) else None
     heard = relay.get("heard_at")
     ago = now - heard if isinstance(heard, (int, float)) else None
+    folder = relay.get("source") == "folder"
     if ago is None or ago > SILENT_SECONDS:
         well = False
         since = "never" if ago is None else f"{int(ago // 60)} min ago"
-        out.append(f"The relay is SILENT: last heard {since}. Is the relay PC on, and the serial cable in?")
+        if folder:
+            why = relay.get("problem") or "is the oldpos service running?"
+            out.append(f"The old POS's folder is NOT being read: last read {since} ({why}).")
+        else:
+            out.append(f"The relay is SILENT: last heard {since}. Is the relay PC on, and the serial cable in?")
+    elif folder:
+        out.append(f"The old POS's folder was read {int(ago)} s ago.")
     else:
         out.append(f"The relay was heard {int(ago)} s ago.")
     if day is None:
@@ -330,16 +337,20 @@ def words(directory: Path, now: float) -> tuple[list[str], bool]:
         out.append(f"The day's file is {name} ({day}): {max(0, int(relay.get('records') or 0) - 1)} orders.")
     kept = kept_in(directory)
     if day is not None and kept is None:
+        sending = "the folder is read" if folder else "the relay is sending the day"
         out.append(
-            f"The bridge is beginning: the relay is sending the day as it stands ({relay.get('held', 0)} orders "
-            "so far). Those go on without tickets; what is rung after that prints."
+            f"The bridge is beginning: {sending} as it stands ({relay.get('held', 0)} orders so far). "
+            "Those go on without tickets; what is rung after that prints."
         )
     elif kept is not None and kept.get("file") == name and isinstance(kept.get("began"), int) and kept["began"] > 0:
         out.append(
             f"The bridge began on this day with {kept['began']} orders already rung: those went on without tickets."
         )
     busy, late = relay.get("relay_busy", 0), relay.get("relay_late", 0)
-    out.append(f"The relay found the file busy {busy} times, and {late} changes only on a slow sweep.")
+    if folder:
+        out.append(f"{busy} reads caught a station writing an order, and took it at the next read.")
+    else:
+        out.append(f"The relay found the file busy {busy} times, and {late} changes only on a slow sweep.")
     if relay.get("damaged"):
         out.append(f"{relay['damaged']} frames came damaged and were sent again.")
     if not (directory / MENU).exists():

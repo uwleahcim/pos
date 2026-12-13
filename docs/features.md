@@ -346,7 +346,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   network sends each new or changed order down a serial cable, never copying the file and never holding it
   open, and each order becomes a check here within a second or two, dishes by the old POS's codes and
   modifiers by its kitchen labels, at its prices and under its own number, so this POS prints every ticket;
-  `hubctl oldpos on`; built and tried on a real day's file, not yet beside the real POS):
+  `hubctl oldpos on`; built and tried on a real day's file, not yet beside the real POS; where the old POS
+  runs as DOSBox-X stations on the hub's own computer, the hub reads their folder read-only instead, and the
+  orders print nothing here because the stations print their own: `hubctl oldpos on <WELLGIN folder>`):
   `docs/old-pos-orders.md`
 - A check's history (every step of one check, oldest first: who did it, at which screen and when, who
   approved, and the picture taken with it; for a manager, from the check, The day or the voids report):

@@ -79,3 +79,49 @@ def test_status_and_resume_are_asked_of_the_api_s_container(hub):
     assert asked == [WATCH, WATCH, [*WATCH, "--resume"]]
     done = hub.hubctl("oldpos", "forget")
     assert done.returncode == 2 and "usage: hubctl oldpos" in done.stderr
+
+
+FOLDER = "/home/pos/pos-multi/pos-cdrive/WELLGIN"
+
+
+def wellgin(hub) -> str:
+    """The old POS's folder on this computer, as its stations keep it: here, with its MENU.DAT."""
+    folder = hub.root / FOLDER.lstrip("/")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "MENU.DAT").write_bytes(b"\0" * 400)
+    return FOLDER
+
+
+def test_on_a_folder_reads_it_read_only_and_prints_nothing_here(hub):
+    done = hub.hubctl("oldpos", "on", wellgin(hub) + "/")
+    assert done.returncode == 0, done.stderr
+    env = hub.env()
+    assert (env["POS_OLDPOS_FOLDER"], env["POS_OLDPOS_DIR"], env["POS_OLDPOS_PRINT"]) == (FOLDER, "/oldpos", "off")
+    assert env["POS_OLDPOS_GID"].isdigit()
+    profiles = env["COMPOSE_PROFILES"].split(",")
+    assert "oldpos-folder" in profiles and "oldpos" not in profiles
+    ups = [c["argv"][c["argv"].index("up") :] for c in hub.calls("docker", "up")]
+    assert ups == [["up", "-d", "api"], ["up", "-d", "--force-recreate", "oldpos-folder"]]
+
+
+def test_a_folder_that_is_not_the_old_pos_s_starts_nothing(hub, tmp_path):
+    (hub.root / "srv/empty").mkdir(parents=True)
+    assert hub.hubctl("oldpos", "on", "/srv/empty").returncode == 1
+    assert hub.hubctl("oldpos", "on", "/srv/$(reboot)").returncode == 2
+    assert hub.hubctl("oldpos", "on", wellgin(hub), "x").returncode == 2
+    assert "POS_OLDPOS_FOLDER" not in hub.env()
+
+
+def test_off_stops_the_folder_s_reader_too(hub):
+    assert hub.hubctl("oldpos", "on", wellgin(hub)).returncode == 0
+    assert hub.hubctl("oldpos", "off").returncode == 0
+    assert "oldpos-folder" not in hub.env().get("COMPOSE_PROFILES", "").split(",")
+    assert any("oldpos-folder" in c["argv"] and "stop" in c["argv"] for c in hub.calls("docker"))
+
+
+def test_print_on_and_off(hub):
+    assert hub.hubctl("oldpos", "print", "on").returncode == 0
+    assert hub.env()["POS_OLDPOS_PRINT"] == "on"
+    assert hub.hubctl("oldpos", "print", "off").returncode == 0
+    assert hub.env()["POS_OLDPOS_PRINT"] == "off"
+    assert hub.hubctl("oldpos", "print", "maybe").returncode == 2

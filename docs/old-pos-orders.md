@@ -15,6 +15,41 @@ programs, and the cable is built to that: see
 [How the old POS uses its file](#how-the-old-pos-uses-its-file). None of it has run beside the real POS yet.
 See [What is not built](#what-is-not-built).
 
+**13 December 2026: on the same computer.** The old POS no longer runs on its DOS terminals. Its six stations run
+as DOSBox-X on one Ubuntu box, all on one shared folder (`pos-cdrive`), and print through their own print bridge.
+A hub on that box reads the day's file straight from the folder: no relay PC and no cable. See
+[On the same computer](#on-the-same-computer). What follows the cable's sections still holds for everything
+after the mirror.
+
+## On the same computer
+
+`hubctl oldpos on /home/pos/pos-multi/pos-cdrive/WELLGIN` (a folder in place of a serial port) starts
+`oldpos-folder` (`backend/src/pos/oldpos/folder.py`) in place of the cable's end. It keeps the same mirror and
+status, so the watcher and the API take the orders exactly as they take the cable's.
+
+- **Read-only, three ways.** The folder is mounted read-only into a container that has nothing else of the old
+  POS and no network. The file is opened read-only and closed again at once. It takes no lock.
+- **It never holds a station up.** The stations' record locks and sharing modes (`share=true`) are the host's
+  advisory locks. A reader that takes none neither waits for them nor holds them, so a station saving an order
+  never waits for it, which a copy over NetWare Lite did.
+- **A record caught while a station writes it waits.** The file is read twice, one read after the other, and a
+  record goes into the mirror only when both reads agree. One that differs is read again a second later. The
+  reader's own check (the dishes add up to the subtotal, the number is the place) still applies.
+- **Light.** Once a second the file is asked its size and time; it is read (2 MB at most, from memory) only when
+  they changed, and every 30 seconds in case. The folder's listing is read every 10 seconds for a new day's file.
+  The container may use a quarter of one core: the box also runs six stations.
+- **The day's file** is the newest one named by a date, as the stations name it, and none dated more than a day
+  ahead of the clock.
+- **The old POS's `MENU.DAT`** is copied from the folder whenever it changes: `hubctl oldpos menu` is not needed.
+- **Nothing prints here** (`POS_OLDPOS_PRINT=off`, which `hubctl oldpos on <folder>` writes). The stations print
+  every ticket through their print bridge, as they did before the hub read them. The orders go on as checks
+  and the screens hear of them within two seconds. `hubctl oldpos print on` would print them here as well.
+- **Nothing of the stations' other files is opened**: not `UTIL` (where a stray file can print), not the held
+  orders' `B<n>`, not the customers.
+
+`hubctl oldpos status` says when the folder was last read, the day's file and its orders, and how many reads
+caught a station in the middle of a write. `hubctl oldpos off` stops the reader.
+
 ## The old file is never written
 
 The hub only ever reads a **mirror** of the shared file, which the cable brings it. The old POS's own file is
@@ -240,9 +275,21 @@ own (`pos-oldpos`) and is in no backup: the old POS has the file.
 3. **The dishes that go on as written** (above): a table from the old POS's code to the dish here.
 4. **Saying on the screens that the relay is silent.** `hubctl oldpos status` says it. No screen does yet.
 
-Paying and closing stay on the old POS. The checks here are for the kitchen and the screens. The reader
-knows when the old POS has an order paid; whether the check here should close then, so that the reports
-here count those sales, is still to be decided.
+## Changed and paid on the old POS only
+
+Mike decided on 13 December 2026: an order from the old POS is the old POS's. The screens here show it and
+change nothing of it, and it closes here when the old POS has it paid.
+
+- **View only.** A screen's operation on such a check is refused (`invalid_operation`, "This order is the old
+  DOS POS's: change it and take its payment there"): no dish, void, discount, payment or move. The kitchen
+  screens' own word that a dish is made (`done`) and the to-go stage alone (the pickup board's Ready) go
+  through, because they change no dish and no money (`backend/src/pos/oldpos/gate.py`).
+- **Paid there, closed here.** When the old POS marks the order paid, whatever the check here still owes is
+  paid "elsewhere" with the note "Paid on the old POS", and the check closes. So the reports here count the
+  sale, under Paid elsewhere. The amount is this POS's own reckoning of the check (the old POS's prices, this
+  POS's tax), not the old POS's total.
+- **Changed after it was paid**, or opened again on the old POS: the check is opened again here, changed, and
+  paid and closed again (a second payment for what was added) when the old POS says paid.
 
 ## When the bridge stops
 

@@ -273,6 +273,22 @@ SAID: dict[str, tuple[str, str]] = {
         "`hubctl oldpos on` writes it.",
     ),
     "POS_OLDPOS_BAUD": (OLD_POS, "That cable's speed, the same as the relay's `BAUD=` (38400 unless set)."),
+    "POS_OLDPOS_FOLDER": (
+        OLD_POS,
+        "The old POS's `WELLGIN` folder on this computer, where its DOSBox-X stations keep the day's file. Mounted "
+        "read-only into `oldpos-folder`, which reads it in place of the cable. `hubctl oldpos on <folder>` writes it.",
+    ),
+    "POS_OLDPOS_GID": (
+        OLD_POS,
+        "The group of that folder, which `oldpos-folder` is given so that it may read the stations' files. "
+        "`hubctl oldpos on <folder>` writes it.",
+    ),
+    "POS_OLDPOS_PRINT": (
+        OLD_POS,
+        "`off`: the old POS's orders go on this POS and print nothing here, because the old POS prints its own. "
+        "`on` (unless set): they print here. `hubctl oldpos on <folder>` writes `off`; `hubctl oldpos print` "
+        "changes it.",
+    ),
     # --- online orders and texts ---
     "POS_GLORIAFOOD_KEY": (
         ONLINE,

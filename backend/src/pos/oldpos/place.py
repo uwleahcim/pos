@@ -102,7 +102,7 @@ class OldOrder:
     name: str = ""
     phone: str = ""
     address: str = ""
-    paid: bool = False  # on the old POS, where the guest pays; nothing is done with it here yet
+    paid: bool = False  # on the old POS, where the guest pays: the check here closes then (pos.api.oldpos)
     lines: tuple[OldLine, ...] = ()
     void: bool = False
 

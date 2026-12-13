@@ -162,6 +162,9 @@ them. A key that can be typed in the app is, once typed there, the one in force 
 | `POS_OLDPOS_DIR` | Where the mirror of the old DOS POS's order file is. With it the API puts the orders the old POS's relay sends on this POS; without it, it looks at nothing. `hubctl oldpos on` writes it (`/oldpos`). | From `/opt/pos/.env`, to `api`. | `hubctl` | `pos.api.oldpos`, `pos.oldpos.cable` |
 | `POS_OLDPOS_PORT` | The hub's serial port the cable from the old POS's network is on, best by its `/dev/serial/by-id` name. `hubctl oldpos on` writes it. | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
 | `POS_OLDPOS_BAUD` | That cable's speed, the same as the relay's `BAUD=` (38400 unless set). | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
+| `POS_OLDPOS_FOLDER` | The old POS's `WELLGIN` folder on this computer, where its DOSBox-X stations keep the day's file. Mounted read-only into `oldpos-folder`, which reads it in place of the cable. `hubctl oldpos on <folder>` writes it. | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
+| `POS_OLDPOS_GID` | The group of that folder, which `oldpos-folder` is given so that it may read the stations' files. `hubctl oldpos on <folder>` writes it. | From `/opt/pos/.env`, taken by the compose file itself. | `hubctl` | the compose file |
+| `POS_OLDPOS_PRINT` | `off`: the old POS's orders go on this POS and print nothing here, because the old POS prints its own. `on` (unless set): they print here. `hubctl oldpos on <folder>` writes `off`; `hubctl oldpos print` changes it. | From `/opt/pos/.env`, to `api`; `on` when the file does not say. | `hubctl` | `pos.api.oldpos` |
 
 ## What a hub's file cannot set
 
@@ -177,6 +180,6 @@ test (`NOT_FROM_THE_FILE`): a new setting has to be handed on in the compose fil
 
 ## What is on this page and what is not
 
-86 names: 74 the backend reads, and 12 more that only the hub's own files take. Not here: the
+89 names: 75 the backend reads, and 14 more that only the hub's own files take. Not here: the
 variables `hubctl` and `bootstrap.sh` keep for themselves while they run (`POS_HOME`, `POS_BACKUPS` and the
 like), which are no setting of a hub's.
