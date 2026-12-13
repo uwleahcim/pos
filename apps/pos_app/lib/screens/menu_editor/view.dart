@@ -183,6 +183,9 @@ mixin _MenuEditorView
                             // (prices that start on a day, with the same session: read each time it is
                             // used, as the PIN asked for again where the hour is over gives another)
                             ahead: AheadDoor(api: widget.api, token: () => _token!, signIn: _signIn),
+                            // (what waited when the menu was read, and what "Start on a day" listed since)
+                            waiting: _ahead,
+                            onWaiting: (list) => setState(() => _ahead = list),
                           )
                         : split
                         ? Row(

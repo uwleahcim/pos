@@ -32,8 +32,14 @@ const textMax = 1600;
 
 /// A picture (or another file) a text carries. The hub hands it over by the text's id and [n].
 class TextPicture {
-  const TextPicture({required this.n, this.type = '', this.image = false, String? kind})
-    : kind = kind ?? (image ? FileKind.picture : FileKind.file);
+  const TextPicture({
+    required this.n,
+    this.type = '',
+    this.image = false,
+    String? kind,
+    this.name = '',
+    this.link = false,
+  }) : kind = kind ?? (image ? FileKind.picture : FileKind.file);
 
   factory TextPicture.fromJson(Map<String, dynamic> json) {
     final image = json['image'] == true;
@@ -44,6 +50,8 @@ class TextPicture {
       image: image,
       // a hub from before the kinds says only whether it is a picture: anything else is then a file
       kind: kind is String && kind.isNotEmpty ? kind : null,
+      name: _s(json['name']),
+      link: json['link'] == true,
     );
   }
 
@@ -56,8 +64,15 @@ class TextPicture {
   final bool image;
 
   /// What it is to a screen ([FileKind]): a picture, a sound, a video, a card, an invitation, pages, words,
-  /// or a file, which is named and not opened.
+  /// a spreadsheet, a document, a presentation, or a file, which is named and not opened.
   final String kind;
+
+  /// What a file the staff sent is called. Empty for a picture and for whatever a customer sent: the phone
+  /// companies carry no names.
+  final String name;
+
+  /// The staff sent it as a link at the end of the text's words: no phone company carries it in a text.
+  final bool link;
 }
 
 /// One text, in or out.
@@ -232,16 +247,32 @@ class TextListening {
 
 /// What a text of the staff's can carry besides words (`send` of the hub's answers).
 class TextSends {
-  const TextSends({this.known = false, this.pictures = false, this.most = 5, this.bytes = 4500000});
+  const TextSends({
+    this.known = false,
+    this.pictures = false,
+    this.most = 5,
+    this.bytes = 4500000,
+    this.filesKnown = false,
+    this.files = false,
+    this.carried = const [],
+    this.fileBytes = 600000,
+    this.linkDays = 30,
+  });
 
   factory TextSends.fromJson(Object? json) {
     if (json is! Map) return const TextSends();
-    final most = _i(json['most']), bytes = _i(json['bytes']);
+    final most = _i(json['most']), bytes = _i(json['bytes']), fileBytes = _i(json['file_bytes']);
+    final linkDays = _i(json['link_days']);
     return TextSends(
       known: true,
       pictures: json['pictures'] == true,
       most: most > 0 ? most : 5,
       bytes: bytes > 0 ? bytes : 4500000,
+      filesKnown: json['files'] is bool,
+      files: json['files'] == true,
+      carried: _strings(json['carried']),
+      fileBytes: fileBytes > 0 ? fileBytes : 600000,
+      linkDays: linkDays > 0 ? linkDays : 30,
     );
   }
 
@@ -252,9 +283,59 @@ class TextSends {
   /// pictures"). False until a manager has set that up.
   final bool pictures;
 
-  /// How many pictures one text carries at the most, and how many bytes they may be together.
+  /// How many pictures and files one text carries at the most, and how many bytes they may be together.
   final int most;
   final int bytes;
+
+  /// The hub knows of other files in the staff's texts (docs/text-inbox.md, "Files the staff send"). A hub
+  /// from before them says nothing, and would send a text without its file: no file is offered there.
+  final bool filesKnown;
+
+  /// A file can go now: the hub can be reached from the internet, as for a picture.
+  final bool files;
+
+  /// The endings of the files that go in a text itself (`pdf`, `vcf`); any other goes as a link. And how
+  /// many bytes a text's files that are no pictures may be together before one goes as a link all the same.
+  final List<String> carried;
+  final int fileBytes;
+
+  /// For how many days a link to a file works: as long as the hub keeps the file.
+  final int linkDays;
+}
+
+/// About how many letters a link to a file adds to a text's words: the hub's name, the link's token and
+/// the file's name. The hub counts the real ones when the text is sent.
+const linkLetters = 130;
+
+/// What came of choosing files for a text, for the line over the box: which go as a link ([links], their
+/// names) and why, and how many were left out: [heavy] too big for a text, [empty] with nothing in them,
+/// [over] more than a text carries. Null where every file simply goes in the text.
+String? filesChosenWords({
+  required List<String> links,
+  required int heavy,
+  required int empty,
+  required int over,
+  required TextSends sends,
+}) {
+  final said = <String>[];
+  if (links.isNotEmpty) {
+    final one = links.length == 1;
+    final which = one ? '${links.single} goes as a link' : '${links.length} files go as links';
+    said.add(
+      '$which at the end of the text: a text itself carries only pictures, small PDFs and contacts. '
+      '${one ? 'The link works' : 'The links work'} for ${sends.linkDays} days.',
+    );
+  }
+  if (over > 0) said.add('A text carries ${sends.most} pictures and files at the most: the others were left out.');
+  if (heavy > 0) {
+    final most = (sends.bytes / 1000000).toStringAsFixed(1);
+    said.add(
+      '${heavy == 1 ? 'One was' : '$heavy were'} left out: too big. A text\'s pictures and files are $most MB '
+      'together at the most.',
+    );
+  }
+  if (empty > 0) said.add('${empty == 1 ? 'One was' : '$empty were'} left out: there is nothing in it.');
+  return said.isEmpty ? null : said.join(' ');
 }
 
 /// The list of conversations (`GET /texts`).
@@ -497,9 +578,10 @@ String? textRefusal(String word) => switch (word) {
   Refusal.noService => 'This hub has no Twilio account yet. A manager types it under Location › Keys and connections.',
   Refusal.tooLong => 'That is too long for one text. Send it as two.',
   Refusal.noNumber => 'That is not a number a text can go to.',
-  Refusal.tooMany => 'That is more pictures than one text carries. Take one off and send it again.',
-  Refusal.tooBig => 'Those pictures are too big together for one text. Take one off and send it again.',
+  Refusal.tooMany => 'That is more pictures and files than one text carries. Take one off and send it again.',
+  Refusal.tooBig => 'Those are too big together for one text. Take one off and send it again.',
   Refusal.badPicture => 'One of those is not a picture a text can carry. Take it off and send it again.',
+  Refusal.badFile => 'One of those files is empty or did not arrive whole. Take it off and send it again.',
   _ => null,
 };
 

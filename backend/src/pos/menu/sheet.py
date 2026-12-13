@@ -25,7 +25,7 @@ from openpyxl import Workbook, load_workbook
 
 from ..money import ZERO, number
 from ..money import money as amount
-from . import admin
+from . import admin, kitchen_names
 from .defs import Definitions, Entry, Item, Variant, money
 
 ITEM_COLUMNS = (
@@ -40,6 +40,10 @@ ITEM_COLUMNS = (
     "tags",
     "active",
 )
+ITEM_LATER = ("kitchen_zh",)
+"""Columns the Items sheet gained since, after the rest so that a sheet written before them is still read:
+the dish's Chinese name for its ticket (`kitchen` is the English one, `kitchen_names`). A sheet without the
+column is one from when `kitchen` held both, and is read that way."""
 VARIANT_COLUMNS = ("id", "item", "code", "name_en", "kitchen", "base_price", "recipe_scale", "plu", "active")
 ENTRY_COLUMNS = ("id", "menu", "number", "section", "item", "variants", "price_overrides", "visible", "featured")
 
@@ -106,7 +110,7 @@ def export_workbook(defs: Definitions, path: Path | str) -> Path:
     wb = Workbook()
     items = wb.active
     items.title = "Items"
-    items.append(ITEM_COLUMNS)
+    items.append(ITEM_COLUMNS + ITEM_LATER)
     for item in sorted(defs.items.values(), key=lambda i: (i.sort, i.code)):
         items.append(
             [
@@ -120,6 +124,7 @@ def export_workbook(defs: Definitions, path: Path | str) -> Path:
                 item.station or "",
                 _join(item.tags),
                 "yes" if item.active else "no",
+                item.names.get("kitchen_zh", ""),
             ]
         )
     variants = wb.create_sheet("Variants")
@@ -160,16 +165,19 @@ def export_workbook(defs: Definitions, path: Path | str) -> Path:
     return path
 
 
-def _rows(sheet: Any, columns: tuple[str, ...]) -> Iterator[dict[str, Any]]:
-    """A sheet's rows under its heading, each by its column's name. openpyxl ships no types: a sheet is read
-    as anything."""
+def _rows(sheet: Any, columns: tuple[str, ...], later: tuple[str, ...] = ()) -> Iterator[dict[str, Any]]:
+    """A sheet's rows under its heading, each by its column's name. `later` are columns the sheet gained
+    since, which follow the rest: a row has those its sheet is headed with, and a sheet from before them has
+    none. openpyxl ships no types: a sheet is read as anything."""
     header = [str(c.value).strip() if c.value is not None else "" for c in sheet[1]]
     if tuple(header[: len(columns)]) != columns:
         raise ValueError(f"{sheet.title}: expected columns {columns}, found {tuple(header)}")
+    there = tuple(header[len(columns) : len(columns) + len(later)])
+    names = columns + (later if there == later else ())
     for row in sheet.iter_rows(min_row=2, values_only=True):
         if row is None or all(v in (None, "") for v in row):
             continue
-        yield dict(zip(columns, row, strict=False))
+        yield dict(zip(names, row, strict=False))
 
 
 def _yes(value: object) -> bool:
@@ -184,7 +192,7 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
     new = copy.copy(defs)
     new.items, new.variants, new.entries = dict(defs.items), dict(defs.variants), list(defs.entries)
     try:
-        item_rows = list(_rows(wb["Items"], ITEM_COLUMNS))
+        item_rows = list(_rows(wb["Items"], ITEM_COLUMNS, ITEM_LATER))
         variant_rows = list(_rows(wb["Variants"], VARIANT_COLUMNS))
         entry_rows = list(_rows(wb["Menu entries"], ENTRY_COLUMNS))
     except (KeyError, ValueError) as err:
@@ -193,8 +201,14 @@ def import_workbook(defs: Definitions, path: Path | str, dry_run: bool = True) -
 
     for row in item_rows:
         code, category = _text(row["code"]), _text(row["category"])
-        cells = (("en", row["name_en"]), ("zh", row["name_zh"]), ("kitchen", row["kitchen"]))
-        names = {k: said for k, v in cells if (said := _text(v))}
+        cells = (
+            ("en", row["name_en"]),
+            ("zh", row["name_zh"]),
+            ("kitchen", row["kitchen"]),
+            ("kitchen_zh", row.get("kitchen_zh")),
+        )
+        # (a sheet from before the Chinese ticket name had a column holds both in `kitchen`: read as the two)
+        names = dict(kitchen_names.apart({k: said for k, v in cells if (said := _text(v))}))
         if not code:
             report.errors.append(f"an item of {category or 'no category'} has no code")
             continue

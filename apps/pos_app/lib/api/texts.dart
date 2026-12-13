@@ -36,10 +36,14 @@ mixin _TextsApi on PosTransport {
 
   /// Sends a text to a customer. [id] is this screen's own name for it, so a tap sent twice is one text;
   /// [name] is what the screen knows the customer by. [pictures] go with it (JPEG, PNG or GIF, as many and
-  /// as heavy as the hub's `send` says); with a picture the words may be empty. The answer is the text,
-  /// `waiting`: what becomes of it is told on the change feed. 409 `no_service` without a Twilio account,
-  /// 409 `stopped` for a customer who answered STOP, 409 `no_way` for a picture on a hub Twilio cannot
-  /// fetch it from, 422 `no_number`, `no_text`, `too_long`, `too_many`, `too_big`, `bad_picture`.
+  /// as heavy as the hub's `send` says); with a picture the words may be empty. [files] are any other
+  /// files, each under its name, only for a hub whose `send` knows of files ([TextSends.filesKnown]; an
+  /// older one would send the text without them): the hub puts one in the text where the phone companies
+  /// carry its kind, and otherwise ends the words in a link to it, which the answer's body shows. The
+  /// answer is the text, `waiting`: what becomes of it is told on the change feed. 409 `no_service`
+  /// without a Twilio account, 409 `stopped` for a customer who answered STOP, 409 `no_way` for a picture
+  /// or a file on a hub that cannot be reached from the internet, 422 `no_number`, `no_text`, `too_long`,
+  /// `too_many`, `too_big`, `bad_picture`, `bad_file`.
   Future<TextMessage> sendText(
     String staffId,
     String phone, {
@@ -48,6 +52,7 @@ mixin _TextsApi on PosTransport {
     String name = '',
     String device = '',
     List<Uint8List> pictures = const [],
+    List<({String name, Uint8List bytes})> files = const [],
   }) async => TextMessage.fromJson(
     await _post(
       '/texts/with/${Uri.encodeComponent(phone)}',
@@ -58,9 +63,13 @@ mixin _TextsApi on PosTransport {
         'id': id,
         'name': name,
         if (pictures.isNotEmpty) 'pictures': [for (final picture in pictures) base64Encode(picture)],
+        if (files.isNotEmpty)
+          'files': [
+            for (final file in files) {'name': file.name, 'data': base64Encode(file.bytes)},
+          ],
       },
-      // pictures are a few megabytes over the restaurant's own network
-      timeout: Duration(seconds: pictures.isEmpty ? 6 : 30),
+      // pictures and files are a few megabytes over the restaurant's own network
+      timeout: Duration(seconds: pictures.isEmpty && files.isEmpty ? 6 : 30),
       // [id] makes a second tap one text on the hub that has the first; another hub would send it again
       once: true,
     ),
@@ -114,10 +123,10 @@ mixin _TextsApi on PosTransport {
   }
 
   /// What a file of a text that is no picture is, read by the hub: a sound or a video and how long, a
-  /// contact, a place, an invitation, words, a PDF's pages. A [TextCard.unread] for one the hub cannot read
-  /// (with the hub's words where it said why: no program for it), and from a hub from before the cards;
-  /// one marked [TextCard.again] where the hub was only busy. Null while no hub answers: whoever asks may
-  /// ask again.
+  /// contact, a place, an invitation, words, a PDF's pages, a spreadsheet's cells. A [TextCard.unread] for
+  /// one the hub cannot read (with the hub's words where it said why: no program for it), and from a hub
+  /// from before the cards; one marked [TextCard.again] where the hub was only busy. Null while no hub
+  /// answers: whoever asks may ask again.
   Future<TextCard?> textCard(String staffId, String textId, int n) async {
     try {
       final response = await _send(

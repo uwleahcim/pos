@@ -2,10 +2,11 @@
 /// (docs/text-inbox.md, "What a text can carry" and "Links in a text").
 ///
 /// A phone attaches whatever its owner picks: a photo, a voice clip, a video, a contact, a place, a PDF, an
-/// invitation. The hub sorts each by what it is ([TextPicture.kind]), reads it ([TextCard]) and makes it into
-/// something every screen shows: a sound as an MP3, a video as an MP4 with a still, a PDF as its pages. It
-/// also looks at what a link in a text leads to ([LinkPreview]): a video, a place, a page. The hub makes
-/// every rule; this is its answers read into names, and the words the screens say about them.
+/// invitation, a spreadsheet, a Word file. The hub sorts each by what it is ([TextPicture.kind]), reads it
+/// ([TextCard]) and makes it into something every screen shows: a sound as an MP3, a video as an MP4 with a
+/// still, a PDF as its pages, a spreadsheet as its cells, a document as its words. It also looks at what a
+/// link in a text leads to ([LinkPreview]): a video, a place, a page. The hub makes every rule; this is its
+/// answers read into names, and the words the screens say about them.
 library;
 
 import 'phone.dart' show formatPhoneNumber;
@@ -26,7 +27,33 @@ abstract final class FileKind {
   static const invite = 'invite';
   static const pages = 'pages';
   static const words = 'words';
+  static const sheet = 'sheet';
+  static const doc = 'doc';
+  static const slides = 'slides';
   static const file = 'file';
+}
+
+/// One sheet of a spreadsheet as the hub read it: its [name] (none for a CSV file) and its first [rows],
+/// each a list of cells as a person would read them. [more]: the sheet goes on past what was read.
+class CardSheet {
+  const CardSheet({this.name = '', this.rows = const [], this.more = false});
+
+  factory CardSheet.fromJson(Map<String, dynamic> json) => CardSheet(
+    name: _s(json['name']),
+    rows: [
+      if (json['rows'] is List)
+        for (final row in json['rows'] as List)
+          if (row is List) [for (final cell in row) cell is String ? cell : (cell == null ? '' : '$cell')],
+    ],
+    more: json['more'] == true,
+  );
+
+  final String name;
+  final List<List<String>> rows;
+  final bool more;
+
+  /// How many cells its widest row has.
+  int get columns => rows.fold(0, (most, row) => row.length > most ? row.length : most);
 }
 
 /// One number of a contact card, with what it is for ("mobile", "work") where the card says.
@@ -41,9 +68,11 @@ class CardPhone {
 ///
 /// [what] says which of the fields mean anything: `sound` and `video` ([seconds]); `contact` ([name], [org],
 /// [phones], [emails], [address], [note]); `place` ([name], [address], [lat], [lng], [url]); `invite`
-/// ([title], [startsMs], [endsMs], [allDay], [where], [about]); `words` ([words], [more]); `pages` ([pages],
-/// [morePages]); and `file` for what the hub cannot read, which a screen names and does not open ([said]:
-/// why, where the hub said).
+/// ([title], [startsMs], [endsMs], [allDay], [where], [about]); `words` ([words], [more], and [of] where
+/// they are a Word file's, a presentation's with its [slides], or an RTF file's); `pages` ([pages],
+/// [morePages]); `sheet` ([sheets], [moreSheets], [of]); and `file` for what the hub cannot read, which a
+/// screen names and does not open ([said]: why, where the hub said; [of] `old` for an Office file from
+/// before 2007 or one with a password).
 class TextCard {
   const TextCard({
     this.what = 'file',
@@ -68,6 +97,10 @@ class TextCard {
     this.more = false,
     this.pages = 0,
     this.morePages = 0,
+    this.of = '',
+    this.sheets = const [],
+    this.moreSheets = 0,
+    this.slides = 0,
     this.said = '',
     this.again = false,
   });
@@ -107,6 +140,14 @@ class TextCard {
       more: what == 'words' && json['more'] == true,
       pages: _i(json['pages']),
       morePages: what == 'pages' ? _i(json['more']) : 0,
+      of: _s(json['of']),
+      sheets: [
+        if (json['sheets'] is List)
+          for (final sheet in json['sheets'] as List)
+            if (sheet is Map) CardSheet.fromJson(sheet.cast<String, dynamic>()),
+      ],
+      moreSheets: what == 'sheet' ? _i(json['more']) : 0,
+      slides: _i(json['slides']),
     );
   }
 
@@ -146,6 +187,17 @@ class TextCard {
   /// How many pages of a PDF the hub shows, and how many more it has.
   final int pages;
   final int morePages;
+
+  /// What kind of file the words or the cells are out of: `word`, `powerpoint`, `rtf`; `excel`, `csv`. And
+  /// `old` beside a file the hub does not open: an Office file from before 2007, or one with a password.
+  final String of;
+
+  /// A spreadsheet's first sheets, and how many more it has.
+  final List<CardSheet> sheets;
+  final int moreSheets;
+
+  /// How many slides a presentation has.
+  final int slides;
   final String said;
 
   /// The hub could not read it just now and may the next time: it is asked again, not remembered so.
@@ -158,6 +210,10 @@ class TextCard {
   bool get isInvite => what == FileKind.invite;
   bool get isWords => what == FileKind.words;
   bool get isPages => what == FileKind.pages;
+  bool get isSheet => what == FileKind.sheet;
+
+  /// An Office file from before 2007, or one with a password on it: named, and not opened.
+  bool get isOld => what == FileKind.file && of == 'old';
 
   /// The place is known by its two numbers: a map can be drawn of it.
   bool get located => lat != null && lng != null;
@@ -286,6 +342,9 @@ String kindWords(String kind) => switch (kind) {
   FileKind.invite => 'An invitation',
   FileKind.pages => 'A PDF',
   FileKind.words => 'A text file',
+  FileKind.sheet => 'A spreadsheet',
+  FileKind.doc => 'A document',
+  FileKind.slides => 'A presentation',
   _ => 'A file',
 };
 
@@ -297,6 +356,9 @@ String _many(String kind, int n) => switch (kind) {
   FileKind.invite => '$n invitations',
   FileKind.pages => '$n PDFs',
   FileKind.words => '$n text files',
+  FileKind.sheet => '$n spreadsheets',
+  FileKind.doc => '$n documents',
+  FileKind.slides => '$n presentations',
   _ => '$n files',
 };
 
@@ -334,3 +396,24 @@ String pagesWords(TextCard card) {
   if (card.morePages > 0) return 'PDF · the first ${card.pages} of ${card.pages + card.morePages} pages';
   return card.pages == 1 ? 'PDF · 1 page' : 'PDF · ${card.pages} pages';
 }
+
+/// A spreadsheet in words: "Spreadsheet · 12 rows", "CSV · the first 200 rows", "Spreadsheet · 3 sheets".
+String sheetWords(TextCard card) {
+  final what = card.of == 'csv' ? 'CSV' : 'Spreadsheet';
+  final sheets = card.sheets.length + card.moreSheets;
+  if (sheets > 1) return '$what · $sheets sheets';
+  if (card.sheets.isEmpty) return what;
+  final first = card.sheets.first, rows = first.rows.length;
+  if (first.more) return '$what · the first $rows rows';
+  return rows == 1 ? '$what · 1 row' : '$what · $rows rows';
+}
+
+/// What a document's words are out of, over them: "Word document", "Presentation · 12 slides". Nothing for
+/// a plain text file, which is only its words.
+String documentWords(TextCard card) => switch (card.of) {
+  'word' => 'Word document',
+  'powerpoint' =>
+    card.slides <= 0 ? 'Presentation' : 'Presentation · ${card.slides == 1 ? '1 slide' : '${card.slides} slides'}',
+  'rtf' => 'Document',
+  _ => '',
+};

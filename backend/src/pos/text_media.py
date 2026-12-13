@@ -11,7 +11,12 @@ shows a contact card. So the hub makes each into something every screen shows:
 - **A contact card** (`CARD`) is read here: a person's name and numbers, or the place an iPhone shares as a
   card (`pos.text_links.place_of` reads its map link). **An invitation** (`INVITE`) and **plain words**
   (`WORDS`) are read here too.
-- **A picture** (`PICTURE`) goes as it is; anything else is `FILE`, which is named and not opened.
+- **A spreadsheet** (`SHEET`), **a document** (`DOC`) and **a presentation** (`SLIDES`) are read here as
+  well, by `pos.text_docs`: the cells of a workbook or a CSV, the words of a Word file, an RTF file or a
+  presentation's slides.
+- **A picture** (`PICTURE`) goes as it is; anything else is `FILE`. A phone company often says nothing of
+  what a file is ("some bytes"), so a `FILE` is looked at before it is given up on: one that begins as a
+  PDF, a contact card or an Office file is read as that. What is left is named and not opened.
 
 **What comes in is a stranger's.** Whatever a text carries was made by whoever has the restaurant's number,
 and the programs that read sound, video and PDFs have had their share of files made to break them. So:
@@ -39,6 +44,7 @@ from datetime import UTC, datetime, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from . import text_docs
 from .words import one_line
 
 log = logging.getLogger(__name__)
@@ -54,13 +60,45 @@ PICTURE, SOUND, VIDEO, CARD, INVITE, PAGES, WORDS, FILE = (
     "file",
 )
 """What a file in a text is, to a screen."""
+SHEET, DOC, SLIDES = "sheet", "doc", "slides"
+"""The three more that came with the Office files: a spreadsheet, a document, a presentation."""
 
-PICTURES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif"})
+PICTURES = frozenset(
+    {"image/jpeg", "image/png", "image/gif", "image/webp", "image/heic", "image/heif", "image/bmp", "image/x-ms-bmp"}
+)
 """The pictures a screen is handed as they are."""
 _CARDS = frozenset({"text/vcard", "text/x-vcard", "text/directory", "application/vcard"})
 _INVITES = frozenset({"text/calendar", "application/ics"})
-_WORDS = frozenset({"text/plain", "text/csv"})
+_WORDS = frozenset({"text/plain"})
 _SOUNDS = frozenset({"application/ogg"})
+_OFFICE = "application/vnd.openxmlformats-officedocument."
+_SHEETS = frozenset(
+    {
+        "text/csv",
+        "application/csv",
+        "application/vnd.ms-excel",
+        "application/vnd.ms-excel.sheet.macroenabled.12",
+        _OFFICE + "spreadsheetml.sheet",
+    }
+)
+_DOCS = frozenset(
+    {
+        "application/msword",
+        "application/vnd.ms-word.document.macroenabled.12",
+        _OFFICE + "wordprocessingml.document",
+        "application/rtf",
+        "text/rtf",
+        "text/richtext",
+    }
+)
+_DECKS = frozenset(
+    {
+        "application/vnd.ms-powerpoint",
+        "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+        _OFFICE + "presentationml.presentation",
+        _OFFICE + "presentationml.slideshow",
+    }
+)
 
 SOUND_SECONDS = 900
 """The most of a sound that is made playable: a quarter of an hour."""
@@ -104,6 +142,12 @@ def kind_of(type_: object) -> str:
         return PAGES
     if said in _WORDS:
         return WORDS
+    if said in _SHEETS:
+        return SHEET
+    if said in _DOCS:
+        return DOC
+    if said in _DECKS:
+        return SLIDES
     return FILE
 
 
@@ -682,9 +726,23 @@ def describe(
 ) -> dict[str, Any]:
     """What one file of a text is, read: what a screen needs to show it. `{"is": "sound" | "video",
     seconds}`, a contact or a place (`read_card`), an invitation (`read_invite`), words (`read_words`),
-    `{"is": "pages", pages, more}` for a PDF, and `{"is": "file"}` for whatever the hub cannot read: that is
-    named on the screen and not opened. `NoTool` on a machine without the program for it."""
+    `{"is": "pages", pages, more}` for a PDF, a spreadsheet's cells (`{"is": "sheet", sheets}`) and a
+    document's or a presentation's words (`pos.text_docs`), and `{"is": "file"}` for whatever the hub cannot
+    read: that is named on the screen and not opened (`"of": "old"` says it is an Office file from before
+    2007, or one with a password on it). `NoTool` on a machine without the program for it."""
     nothing = {"is": FILE}
+    if kind in (SHEET, DOC, SLIDES, FILE):
+        # Read by what the file is, not by what it was called: a phone company calls half of what it
+        # carries "some bytes". A PDF or a card that came under another name is read as what it is.
+        if data.startswith(b"%PDF-"):
+            kind = PAGES
+        elif data[:200].lstrip(b"\xef\xbb\xbf \r\n\t").upper().startswith(b"BEGIN:VCARD"):
+            kind = CARD
+        else:
+            found = text_docs.read(data)
+            if found is None and kind == SHEET:
+                found = text_docs.read_table(data)  # called a spreadsheet and no workbook: a CSV
+            return found or nothing
     if kind in (SOUND, VIDEO):
         seen = tools.look(data)
         if seen is None:
@@ -706,6 +764,7 @@ def describe(
 
 __all__ = [
     "CARD",
+    "DOC",
     "FILE",
     "Busy",
     "INVITE",
@@ -713,6 +772,8 @@ __all__ = [
     "PAGES_MOST",
     "PICTURE",
     "PICTURES",
+    "SHEET",
+    "SLIDES",
     "SOUND",
     "VIDEO",
     "WORDS",

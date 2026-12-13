@@ -16,7 +16,9 @@ the dishes come, and an option the editor added stays. When the files name a dis
 language the stored one has no name in (the Chinese names and kitchen labels from the restaurant's original
 POS, `legacy_pos.json`), or send a dish to a station where the stored dish inherits its category's, the
 stored row takes the name or the station (`fill`); a name the editor typed, in any language, and a station
-the editor set stay. When the files leave a group's choices off some stations' tickets (the cooks do not
+the editor set stay. A dish's two ticket names (English and Chinese, `kitchen_names`) are one name for
+this: a dish that has either keeps what it has, so a ticket name a manager emptied in the editor is not
+put back. When the files leave a group's choices off some stations' tickets (the cooks do not
 read the rice or the soup a dish comes with), a stored group nobody has set takes those stations; one a
 manager set in the editor, to anything, stays. On a hub: `hubctl menu import [--apply]`.
 """
@@ -30,6 +32,7 @@ from dataclasses import replace
 
 from . import admin, linked
 from .defs import Definitions, Entry, Section
+from .kitchen_names import KITCHEN_KEYS, is_kitchen
 from .service import load_definitions
 
 OLD_NAMES = {"dinner": {"en": "Menu", "zh": "菜单"}}
@@ -113,10 +116,12 @@ def fill(merged: Definitions, bundled: Definitions) -> list[str]:
 
     A dish, category or section with no name in a language the files name it in takes that name (the
     Chinese name and the kitchen label the original POS printed); a name it already has, in any language,
-    stays, so what the editor typed wins. A dish inheriting its category's station takes the files' station
-    when the files send it elsewhere (sweet and sour chicken to the fryer); a station the editor set stays. A
-    choice that sends the dish to a second station in the files does so on the hub too, unless the editor set
-    one."""
+    stays, so what the editor typed wins. The names of a dish's ticket (`kitchen_names`: one for each
+    language) are filled together or not at all: a dish with either of them has had its ticket named, by
+    the files before or by a manager, and a manager who left the Chinese one empty meant it. A dish
+    inheriting its category's station takes the files' station when the files send it elsewhere (sweet and
+    sour chicken to the fryer); a station the editor set stays. A choice that sends the dish to a second
+    station in the files does so on the hub too, unless the editor set one."""
     filled: list[str] = []
     for kind, attr in (("item", "items"), ("category", "categories"), ("section", "sections")):
         held_all = getattr(merged, attr)
@@ -124,7 +129,12 @@ def fill(merged: Definitions, bundled: Definitions) -> list[str]:
             held = held_all.get(key)
             if held is None:
                 continue
-            missing_names = {k: v for k, v in wanted.names.items() if v and not held.names.get(k)}
+            ticket_named = any(held.names.get(k) for k in KITCHEN_KEYS)
+            missing_names = {
+                k: v
+                for k, v in wanted.names.items()
+                if v and not held.names.get(k) and not (ticket_named and is_kitchen(k))
+            }
             if missing_names:
                 held = replace(held, names={**held.names, **missing_names})
                 filled.append(f"{kind} {key} named {', '.join(sorted(missing_names))}")

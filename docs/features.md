@@ -86,6 +86,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   `docs/restaurant-details.md`
 - How big a line of a ticket or a bill prints (ten sizes on a slider in Ticket and bill layouts, and Tall and
   Wide, which stretch any of them; what an Epson and a Star do with each): `docs/print-sizes.md`
+- A dish's two names for its kitchen ticket (a box for the English one and a box for the Chinese one in the
+  menu editor; a ticket or a pack sheet prints both, English alone or Chinese alone, by two switches of its
+  layout's Dishes, and both side by side or above and below, either language first; the menu that was there
+  is read as the two): `docs/kitchen-names.md`
 - Splitting a check (by seat in one tap, dishes moved or shared between checks, evenly; what each check
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's
@@ -217,6 +221,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   starts, without taking the set back and typing every price again; the set says who changed it last and
   when, the hub keeps every change, a set that has started is not changed, and nothing is put on the menu
   before the day): `docs/prices-ahead.md`, "Changing what waits"
+- What waits, beside each box (on the page of every price, a price that waits for its day says so in a
+  line beside its box, with the amount and the day, and a heading says under its count how many of its
+  prices wait, so a price typed and saved today over one that waits is no surprise on the day; the page
+  only says it and changes nothing, and it says what waited when the menu was read, or what was done on
+  "Start on a day" since): `docs/prices-ahead.md`, "What waits, beside each box"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

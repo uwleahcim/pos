@@ -4,6 +4,7 @@ import '../api.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart' as m;
+import '../prices_ahead.dart' show PricesAhead;
 import '../printers.dart';
 import '../settings.dart';
 import 'comes_over.dart';

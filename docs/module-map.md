@@ -155,7 +155,7 @@ would let these three rules count the whole chain as well.
 
 ## The modules at the root
 
-Thirty-four modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
+Thirty-six modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
 nothing said which of them may know of which, beyond the rules for the map services above. Each is of a
 group now, and each group has its rules. A group is a list of modules in a contract, not a folder: the
 modules stand where they stood.
@@ -165,7 +165,7 @@ modules stand where they stood.
 | What everything stands on | `cleaning`, `db`, `devices`, `files`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
 | Places | `maps`, `addresses`, `roads` | `roads` over `addresses` over `maps` | the guests, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tls` |
 | Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `orders`, `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
-| Texting | `text_links`, `text_media`, `texts`, `messaging`, `twilio` | `twilio` over `texts` and `messaging` over `text_links` and `text_media` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
+| Texting | `text_docs`, `text_links`, `text_media`, `text_out`, `texts`, `messaging`, `twilio` | `twilio` over `texts` and `messaging` over `text_out` over `text_links` and `text_media` over `text_docs` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | The books of the house | `notes`, `reservations`, `timeclock`, `waitlist`, `waste` | none knows another, but for `reservations`, which takes down a party as `waitlist` does | `orders`, the guests, places, texting, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | The guest display | `guest_display` | | the guests, places, texting, the books; `floor`, `identity`, `keys`, `online`, `phones`, `push`, `settings`, `shipday`, `tls` |
 
@@ -190,7 +190,10 @@ Two things moved to make these rules true of the code:
   now, the lowest of the three, and the list from before asks it there.
 - **Texting does not know of online orders.** `text_links` took three names from `pos.online.wayin`: what a
   name on the internet looks like, whether an address is on the internet, and what a call to one carries.
-  They are in `pos.internet`, which both may know of.
+  They are in `pos.internet`, which both may know of. The same holds for a link to a file a text cannot
+  carry (2026-12-13): the token is made in `pos.online.file_links`, which the push door shares, and
+  `pos.texts.Texts.compose` is handed the function that makes one (`link`) by the route. It imports
+  nothing of `pos.online`.
 
 **No guest module knows of an order.** This stood on the list below ("guests and orders know of each other")
 and was settled on 2026-12-09: orders are built on the guests. The guest list with what each guest spent and

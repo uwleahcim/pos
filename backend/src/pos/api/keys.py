@@ -143,6 +143,7 @@ from ..keys import (
 from ..maps import Lookups, fallback_from_env, maps_from_env
 from ..messaging import Messenger, about_of, messenger_from_env
 from ..online.accounts import MAIN, SETTING, Account, account_of_slot, accounts_of, clean_accounts, name_of, new_id
+from ..online.file_links import link_key
 from ..online.gloriafood import GloriaFood
 from ..online.service import OnlineOrders
 from ..online.twilio_way import Knocks, TwilioWay
@@ -299,7 +300,10 @@ def hand_texts_way(app: FastAPI, *, tell: bool = True) -> None:
     hub.way_secret = dict(held) if held is not None and good else None
     if tell:
         wayin: WayIn = hub.wayin
-        wayin.hand_twilio(held["key"] if held is not None and good else None)
+        if held is not None and good:
+            wayin.hand_twilio(held["key"], link_key(held["seal"]))
+        else:
+            wayin.hand_twilio(None)
 
 
 def texts_way(app: FastAPI) -> TwilioWay | None:

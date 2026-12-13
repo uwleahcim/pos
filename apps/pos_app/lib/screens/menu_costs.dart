@@ -355,6 +355,11 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String headCount(CostCategory category);
   String longestHeadCount(CostCategory category);
 
+  /// What a heading says under its count, of something no box changes (how many of its prices wait for a
+  /// day): nothing on a page that has none to say, and the heading then has no line for it.
+  String headUnder(CostCategory category) => '';
+  String groupUnder(CostGroup group) => '';
+
   /// What stands under the note at the top of the list, for a page that has something to do to all its
   /// [categories] at once (every price raised by a percent); nothing on a page that has not.
   Widget? underNote(BuildContext context, List<CostCategory> categories) => null;
@@ -576,6 +581,8 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                             longestCount: own.isEmpty
                                 ? null
                                 : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
+                            under: headUnder(category),
+                            underKey: ValueKey('$keys-category-under:${category.code}'),
                             countKey: ValueKey('$keys-category-count:${category.code}'),
                             // with an aim anywhere every heading keeps the flag's place, also that of a
                             // category held to nothing: the headings stand in one line
@@ -616,6 +623,8 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                             name: nameOf(group.group),
                             count: groupCount(group),
                             countKey: ValueKey('$keys-group-count:${group.code}'),
+                            under: groupUnder(group),
+                            underKey: ValueKey('$keys-group-under:${group.code}'),
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
                             onTap: searching ? null : () => _toggle('group:${group.code}'),
@@ -772,6 +781,8 @@ class _HeadRow extends StatelessWidget {
     required this.count,
     this.longestCount,
     required this.countKey,
+    this.under = '',
+    this.underKey,
     this.over,
     this.overKey,
     this.aim,
@@ -788,6 +799,12 @@ class _HeadRow extends StatelessWidget {
   /// the count is never cut short. Null keeps the count to two lines, as wide and as tall as its words.
   final String? longestCount;
   final Key countKey;
+
+  /// What the heading says under its count, in the colour of what is counted: how many of its prices wait
+  /// for a day. A line of its own, there as the heading is built or not at all: nothing typed in a box
+  /// changes it, so it needs no room kept, and a heading with nothing to say here is as it was.
+  final String under;
+  final Key? underKey;
 
   /// How many of its sizes are over the food cost the location aims for ([aim], whole percent; null where
   /// its dishes do not all go by one number). Null where there is no aim, and for an option group: the
@@ -822,6 +839,21 @@ class _HeadRow extends StatelessWidget {
       overflow: longest == null ? TextOverflow.ellipsis : TextOverflow.clip,
       style: small,
     );
+    final counted = longest == null
+        ? said
+        : Stack(
+            alignment: Alignment.centerRight,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  longest,
+                  textAlign: TextAlign.end,
+                  style: small?.copyWith(color: Colors.transparent),
+                ),
+              ),
+              said,
+            ],
+          );
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -843,19 +875,19 @@ class _HeadRow extends StatelessWidget {
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: countWidth - flagWidth),
-                child: longest == null
-                    ? said
-                    : Stack(
-                        alignment: Alignment.centerRight,
+                child: under.isEmpty
+                    ? counted
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ExcludeSemantics(
-                            child: Text(
-                              longest,
-                              textAlign: TextAlign.end,
-                              style: small?.copyWith(color: Colors.transparent),
-                            ),
+                          counted,
+                          Text(
+                            under,
+                            key: underKey,
+                            textAlign: TextAlign.end,
+                            style: small?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
                           ),
-                          said,
                         ],
                       ),
               ),
@@ -919,6 +951,8 @@ class CostRow extends StatefulWidget {
     required this.price,
     required this.leaves,
     this.meets,
+    this.waits = '',
+    this.waitsKey,
     required this.longest,
     this.alsoLong = const [],
     required this.wide,
@@ -974,6 +1008,12 @@ class CostRow extends StatefulWidget {
   /// that would meet it; nothing of a size within it. Null where nothing is held against an aim: no aim is
   /// set, the price is typed when the dish is rung, or the row is an option.
   final String Function(Map<String, dynamic> row)? meets;
+
+  /// What the row says over that line of an amount that waits for its day ("$10.95 waits for Fri, Jan 1"):
+  /// a line of its own, there as the row is built or not at all. Nothing typed in the box changes it, and
+  /// a row with nothing to say here has no room for it.
+  final String waits;
+  final Key? waitsKey;
 
   /// The longest sentence that line can come to say, which it keeps room for from the start; and others
   /// it can come to say that may break into more lines than that one where the row is narrow ([alsoLong]):
@@ -1142,6 +1182,23 @@ class _CostRowState extends State<CostRow> {
       ),
     );
 
+    // Over it, where an amount waits for its day, a line that says so, in the colour of what is counted and
+    // not of trouble. It is whole however narrow the row: it takes the lines it needs.
+    final said = widget.waits.isEmpty
+        ? leaves
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.waits,
+                key: widget.waitsKey,
+                style: small.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
+              ),
+              leaves,
+            ],
+          );
+
     if (widget.wide) {
       return Padding(
         padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 2, widget.inset, 2),
@@ -1167,7 +1224,7 @@ class _CostRowState extends State<CostRow> {
             const SizedBox(width: 16),
             box,
             const SizedBox(width: 16),
-            Expanded(flex: 4, child: leaves),
+            Expanded(flex: 4, child: said),
           ],
         ),
       );
@@ -1185,7 +1242,7 @@ class _CostRowState extends State<CostRow> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(sizeName.isEmpty ? price : '$sizeName · $price', maxLines: 2, overflow: TextOverflow.ellipsis),
-                    leaves,
+                    said,
                   ],
                 ),
               ),

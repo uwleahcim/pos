@@ -30,6 +30,7 @@ from .defs import (
     menu_open,
     money,
 )
+from .kitchen_names import joined, said, with_choices
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import (
     AllergenProfile,
@@ -234,9 +235,9 @@ def one_line(labels: Sequence[tuple[Any, ...]]) -> str:
         j = i + 1
         while j < len(labels) and labels[j][0] > depth:
             j += 1
-        out.append(f"{text} ({one_line(labels[i + 1 : j])})" if j > i + 1 else text)
+        out.append(said("{} ({})", text, one_line(labels[i + 1 : j])) if j > i + 1 else text)
         i = j
-    return " · ".join(out)
+    return joined(" · ", out)
 
 
 PREFIXES: dict[str, str] = {"no": "NO", "extra": "EXTRA", "side": "SIDE", "light": "LIGHT"}
@@ -252,7 +253,7 @@ def prefixed_label(prefix: str | None, kitchen_label: str | None, name: str) -> 
     it carries an instruction, under its name."""
     if prefix is None:
         return kitchen_label or ""
-    return f"{PREFIXES[prefix]} {kitchen_label or name}"
+    return said("{} {}", PREFIXES[prefix], kitchen_label or name)
 
 
 def _factor_problems(where: str, word: str, factor: Decimal, group_id: str | None = None) -> list[Problem]:
@@ -438,7 +439,7 @@ class MenuEngine:
 
         # --- the recipe: ingredient components to the working list, nested items to child lines
         kitchen_name = loc.kitchen(names)
-        own_header = f"{entry.number} {kitchen_name}" if entry and entry.number else kitchen_name
+        own_header = said("{} {}", entry.number, kitchen_name) if entry and entry.number else kitchen_name
         recipe, scaled = defs.recipe_for_variant(variant)
         scale = variant.recipe_scale if scaled else ONE
         requests = {c.component_id: c for c in components}
@@ -767,7 +768,7 @@ class MenuEngine:
                 continue
             if sq > 1:
                 # two of the same choice read as a count in front: "2x CHKN FINGR", "2x EXTRA SPARE RIBS"
-                label = f"{sq}x {label or defs.localizer.text(defs.option_names(opt), 'en')}"
+                label = said("{}x {}", sq, label or defs.localizer.text(defs.option_names(opt), "en"))
             if opt.price_mode == "free" or prefix == "no":
                 delta = ZERO
             elif opt.price_mode == "delta":
@@ -901,7 +902,7 @@ class MenuEngine:
         if child.notes:
             under.append((0, child.notes, ()))  # the note on the dish reads with it, on whichever line names it
         if sq > 1:
-            label = f"{sq}x {label}"
+            label = said("{}x {}", sq, label)
         return ResolvedModifier(
             group.code,
             opt.id,
@@ -1086,11 +1087,10 @@ class MenuEngine:
         hidden = tuple(off for _, _, off in listed) if any(off for _, _, off in listed) else ()
         own = not (item.kind == "combo" and children)
         if own and station:
-            text = f"{qty} {kitchen_name}"
+            text = said("{} {}", qty, kitchen_name)
             if len(self.defs.variants_of(item.code)) > 1:
-                text += f" ({loc.kitchen(variant.names)})"
-            if listed:
-                text += " · " + one_line(listed)
+                text = said("{} ({})", text, loc.kitchen(variant.names))
+            text = with_choices(text, one_line(listed))
             lines.append(
                 KitchenLine(
                     station,
@@ -1110,7 +1110,7 @@ class MenuEngine:
                     KitchenLine(
                         mod.station,
                         qty * mod.qty,
-                        f"{qty * mod.qty} {mod.kitchen_label or mod.option_id}",
+                        said("{} {}", qty * mod.qty, mod.kitchen_label or mod.option_id),
                         (),
                         header,
                         "modifier",
@@ -1127,7 +1127,7 @@ class MenuEngine:
                 if kl.origin in ("line", "slot", "component") and kl.station != station_code:
                     lines.append(replace(kl, station=station_code, origin="route"))
             if not any(kl.station == station_code for kl in lines):
-                text = f"{qty} {kitchen_name}" + (" · " + one_line(listed) if listed else "")
+                text = with_choices(said("{} {}", qty, kitchen_name), one_line(listed))
                 lines.append(
                     KitchenLine(
                         station_code, qty, text, labels, header, "route", note=notes, depths=depths, hidden=hidden

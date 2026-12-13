@@ -235,7 +235,7 @@ String optionName(MenuCatalog catalog, Map<String, dynamic> option, [String loca
   final names = (option['names'] as Map?)?.cast<String, dynamic>() ?? const {};
   final linked = option['linked_variant'] as String?;
   final variant = linked == null ? null : catalog.get('variant', linked);
-  if (variant == null || names.entries.any((e) => e.key != 'kitchen' && '${e.value}'.isNotEmpty)) {
+  if (variant == null || names.entries.any((e) => !kitchenNames.contains(e.key) && '${e.value}'.isNotEmpty)) {
     return nameOf(option, locale);
   }
   final dish = nameOf(catalog.get('item', variant['item'] as String), locale);

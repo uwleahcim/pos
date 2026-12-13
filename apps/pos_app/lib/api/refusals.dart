@@ -17,6 +17,9 @@ abstract final class Refusal {
   /// The time clock: this person is on the clock already.
   static const alreadyIn = 'already_in';
 
+  /// A text: one of its files is empty, or did not arrive whole.
+  static const badFile = 'bad_file';
+
   /// A text: one of its pictures is no JPEG, PNG or GIF.
   static const badPicture = 'bad_picture';
 
@@ -44,7 +47,7 @@ abstract final class Refusal {
   /// A text: the hub has no account to send it with.
   static const noService = 'no_service';
 
-  /// A text with pictures: the hub has no way in from the internet for them to be fetched by.
+  /// A text with pictures or files: the hub has no way in from the internet for them to be fetched by.
   static const noWay = 'no_way';
 
   /// A sign-in from a screen with no key of its own, at a hub that takes enrolled screens only.

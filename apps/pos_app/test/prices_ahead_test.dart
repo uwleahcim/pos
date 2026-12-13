@@ -124,7 +124,7 @@ Future<Terminal> pumpAhead(
         fresh: fresh,
         revision: 7,
         onKept: () => keptTimes++,
-        onWaiting: counts.add,
+        onWaiting: (list) => counts.add(list.waiting.length),
         now: now,
       ),
     ),
@@ -948,7 +948,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: theme,
-          home: PricesAheadScreen(api: api, token: () => 'tok-admin', onWaiting: counts.add, now: now),
+          home: PricesAheadScreen(
+            api: api,
+            token: () => 'tok-admin',
+            onWaiting: (list) => counts.add(list.waiting.length),
+            now: now,
+          ),
         ),
       );
       await tester.pumpAndSettle();

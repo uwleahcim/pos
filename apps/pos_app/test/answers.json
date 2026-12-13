@@ -2195,6 +2195,42 @@
    ],
    "type": "object"
   },
+  "CardSheet": {
+   "properties": {
+    "all": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "more": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "name",
+    "rows",
+    "more",
+    "all"
+   ],
+   "type": "object"
+  },
   "CarriedFrom": {
    "properties": {
     "discount_id": {
@@ -10407,13 +10443,25 @@
     "all_orders": {
      "type": "boolean"
     },
+    "english_first": {
+     "type": "boolean"
+    },
     "highlight_unpaid": {
      "type": "boolean"
     },
     "mod_size": {
      "type": "string"
     },
+    "names_stacked": {
+     "type": "boolean"
+    },
+    "show_chinese": {
+     "type": "boolean"
+    },
     "show_discounts": {
+     "type": "boolean"
+    },
+    "show_english": {
      "type": "boolean"
     },
     "show_label": {
@@ -13132,6 +13180,23 @@
     "state",
     "in_ms"
    ],
+   "type": "object"
+  },
+  "OneLanguage": {
+   "properties": {
+    "header": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "labels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
    "type": "object"
   },
   "OnlineAccountAdded": {
@@ -17430,6 +17495,12 @@
   },
   "PricedKitchenLine": {
    "properties": {
+    "alone": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OneLanguage"
+     },
+     "type": "object"
+    },
     "depths": {
      "items": {
       "type": "integer"
@@ -26491,6 +26562,7 @@
       "invite",
       "words",
       "pages",
+      "sheet",
       "file"
      ],
      "type": "string"
@@ -26531,6 +26603,9 @@
     "note": {
      "type": "string"
     },
+    "of": {
+     "type": "string"
+    },
     "org": {
      "type": "string"
     },
@@ -26552,6 +26627,15 @@
        "type": "null"
       }
      ]
+    },
+    "sheets": {
+     "items": {
+      "$ref": "#/components/schemas/CardSheet"
+     },
+     "type": "array"
+    },
+    "slides": {
+     "type": "integer"
     },
     "starts_ms": {
      "anyOf": [
@@ -26638,8 +26722,14 @@
     "kind": {
      "type": "string"
     },
+    "link": {
+     "type": "boolean"
+    },
     "n": {
      "type": "integer"
+    },
+    "name": {
+     "type": "string"
     },
     "type": {
      "type": "string"
@@ -26649,7 +26739,9 @@
     "n",
     "type",
     "image",
-    "kind"
+    "kind",
+    "name",
+    "link"
    ],
    "type": "object"
   },
@@ -26911,6 +27003,21 @@
     "bytes": {
      "type": "integer"
     },
+    "carried": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "file_bytes": {
+     "type": "integer"
+    },
+    "files": {
+     "type": "boolean"
+    },
+    "link_days": {
+     "type": "integer"
+    },
     "most": {
      "type": "integer"
     },
@@ -26921,7 +27028,11 @@
    "required": [
     "pictures",
     "most",
-    "bytes"
+    "bytes",
+    "files",
+    "carried",
+    "file_bytes",
+    "link_days"
    ],
    "type": "object"
   },

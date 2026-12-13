@@ -35,8 +35,14 @@ fetches within seconds) and a mark (`TwilioWay.mark`): an HMAC over those three 
 hub's (`seal`), which is in no address. Whoever sees one picture's address cannot make another's, nor one
 that is good for longer.
 
+**A file goes the way a picture goes** where a text carries its kind (`SENT_KINDS`; a PDF, a contact card,
+a short sound), under the same kind of address, with its name beside it (`SENT_NAME`). A file no text
+carries is not Twilio's to fetch at all: the text holds a link to it, and the customer's phone fetches it
+from the door under a path of its own (`TwilioWay.file_link`, `pos.online.file_links`).
+
 **The word stays out of the logs.** A server writes a line for every call, with its path, and the word is in
-the path. `hush` takes it out of those lines, at the door and at the API, before they are written.
+the path. `hush` takes it out of those lines, at the door and at the API, before they are written. The token
+of a link to a file is taken out the same way.
 
 **Trying it** (`Knocks`): the hub calls its own text address with a word made for that one try, at the door
 and from outside, and knows the word when it arrives, as it does for GloriaFood's way in. At its own door
@@ -58,6 +64,8 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from .file_links import link_key, make_token, path_of
+
 WORD = re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 """The hub's word for Twilio, and its second secret: letters, digits, `-` and `_`, 43 as the hub makes them."""
 TEXT_ID = r"[A-Za-z0-9_-]{8,64}"
@@ -71,29 +79,53 @@ PICTURE_FOR_SECONDS = 3600
 KNOCK_SECONDS = 60
 TWIML = b'<?xml version="1.0" encoding="UTF-8"?><Response/>'
 """What Twilio is answered: "nothing to send back". The staff answer a customer, not the hub."""
-SENT_KINDS = ("image/jpeg", "image/png", "image/gif")
-"""What a picture the restaurant sends may be: the three kinds every phone company takes in a text."""
+SENT_KINDS = (
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "application/pdf",
+    "text/csv",
+    "text/vcard",
+    "text/calendar",
+    "text/rtf",
+    "audio/mpeg",
+    "audio/mp4",
+    "audio/amr",
+    "audio/ogg",
+    "audio/vnd.wave",
+    "video/mp4",
+    "video/quicktime",
+    "video/3gpp",
+)
+"""What a file the restaurant sends in a text may be: the three kinds of picture every phone company takes,
+and the other kinds on Twilio's list that the hub knows by how they begin (`pos.text_out.carried_as`).
+The door hands Twilio nothing else."""
+SENT_NAME = re.compile(r'^attachment; filename="[A-Za-z0-9._-]{1,20}"$')
+"""How a file's name is said to Twilio beside the file, so the customer's phone shows it under that name:
+no more than twenty letters, and only such as Twilio's pages take."""
 
 
-_IN_A_LINE = re.compile(r"/twilio/[A-Za-z0-9_-]{8,}")
+_IN_A_LINE = re.compile(r"/(twilio|f)/[A-Za-z0-9_-]{8,}")
+"""The hub's word for Twilio in a path, and the token of a link to a file (`pos.online.file_links`)."""
 
 
 class _Hushed(logging.Filter):
-    """Takes the hub's word for Twilio out of a server's line about a call before the line is written."""
+    """Takes the hub's word for Twilio, and the token of a link to a file, out of a server's line about a
+    call before the line is written."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
             record.args = tuple(
-                _IN_A_LINE.sub("/twilio/-", part) if isinstance(part, str) else part for part in record.args
+                _IN_A_LINE.sub(r"/\1/-", part) if isinstance(part, str) else part for part in record.args
             )
         if isinstance(record.msg, str):
-            record.msg = _IN_A_LINE.sub("/twilio/-", record.msg)
+            record.msg = _IN_A_LINE.sub(r"/\1/-", record.msg)
         return True
 
 
 def hush(name: str = "uvicorn.access") -> None:
-    """From now on the server's lines about its calls say `/twilio/-/text` where the word was. Once is
-    enough, and more often does no harm."""
+    """From now on the server's lines about its calls say `/twilio/-/text` where the word was, and `/f/-/`
+    where a link's token was. Once is enough, and more often does no harm."""
     lines = logging.getLogger(name)
     if not any(isinstance(known, _Hushed) for known in lines.filters):
         lines.addFilter(_Hushed())
@@ -156,6 +188,12 @@ class TwilioWay:
     def good(self, text_id: str, n: int, until: int, mark: str, now: float) -> bool:
         """Whether a picture's address is one the hub made, and still good."""
         return until >= now and same(self.mark(text_id, n, until), mark)
+
+    def file_link(self, name: str, until: int) -> tuple[str, str]:
+        """A new link to a file no text carries (`pos.online.file_links`), good until `until` (seconds):
+        its token, and the link as it goes into the text. `name` is the file's, in letters a link holds."""
+        token = make_token(link_key(self.seal), until)
+        return token, f"https://{self.address}{path_of(token, name)}"
 
 
 def signature(token: str, url: str, form: Iterable[tuple[str, str]]) -> str:
@@ -227,6 +265,7 @@ __all__ = [
     "PATHS",
     "PICTURE_FOR_SECONDS",
     "SENT_KINDS",
+    "SENT_NAME",
     "TWIML",
     "WORD",
     "Knocks",

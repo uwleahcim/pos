@@ -15,7 +15,8 @@ from pos.menu.bar import add_bar
 from pos.menu.defs import Definitions
 from pos.menu.engine import MenuEngine
 from pos.menu.gloriafood import BUNDLED, STATIONS, load_gloriafood, load_restaurant_menu, settings_from
-from pos.menu.legacy import LEGACY, add_legacy, import_legacy, kitchen_label
+from pos.menu.kitchen_names import alone
+from pos.menu.legacy import LEGACY, add_legacy, import_legacy, kitchen_names_of
 from pos.menu.request import LineRequest, Selection
 from pos.menu.service import MenuService
 
@@ -37,11 +38,14 @@ def sell(engine: MenuEngine, variant: str, *selections: tuple[str, str] | tuple[
     return line
 
 
-def test_the_label_the_kitchen_reads_is_the_chinese_name_then_the_original_pos_s_label():
-    assert kitchen_label("腰果蝦", "SHMP CASHEW r") == "腰果蝦 SHMP CASHEW r"
-    assert kitchen_label("腰果蝦", None) == "腰果蝦"
-    assert kitchen_label(None, "sr:KAPPA MAKI") == "sr:KAPPA MAKI"
-    assert kitchen_label(None, None) is None
+def test_a_dish_s_ticket_has_the_original_pos_s_label_as_its_english_name_and_the_chinese_name_as_its_chinese():
+    assert kitchen_names_of({"zh": "腰果蝦", "kitchen": "SHMP CASHEW r"}) == {
+        "kitchen": "SHMP CASHEW r",
+        "kitchen_zh": "腰果蝦",
+    }
+    assert kitchen_names_of({"zh": "腰果蝦"}) == {"kitchen_zh": "腰果蝦"}
+    assert kitchen_names_of({"kitchen": "sr:KAPPA MAKI"}) == {"kitchen": "sr:KAPPA MAKI"}
+    assert kitchen_names_of({}) == {}
 
 
 def test_the_whole_menu_loads_clean_with_everything_the_file_adds():
@@ -57,7 +61,7 @@ def test_the_whole_menu_loads_clean_with_everything_the_file_adds():
     for code, spec in data["items"].items():
         item = defs.items[code]
         assert item.names.get("zh") == spec.get("zh")
-        assert item.names.get("kitchen") == kitchen_label(spec.get("zh"), spec.get("kitchen"))
+        assert (item.names.get("kitchen"), item.names.get("kitchen_zh")) == (spec.get("kitchen"), spec.get("zh"))
         if "station" in spec:
             assert item.station == spec["station"]
     for spec in data["new"]:
@@ -88,6 +92,11 @@ def test_dishes_print_in_chinese_with_the_old_label_and_cook_where_the_original_
     assert [(k.station, k.text) for k in lunch.kitchen_lines] == [
         ("wok1", "1 L甜酸雞 LUN:SWEET & SOUR CHKN"),
         ("soup", "1 日本湯 MISO SOUP"),
+    ]
+    # each line knows itself in one language alone, for a ticket whose layout prints one
+    assert [(alone(k.text, "en"), alone(k.text, "zh")) for k in lunch.kitchen_lines] == [
+        ("1 LUN:SWEET & SOUR CHKN", "1 L甜酸雞"),
+        ("1 MISO SOUP", "1 日本湯"),
     ]
     assert sell(engine, "A15:regular").kitchen_lines[0].station == "wok1"  # the soongs left the fryer
     assert sell(engine, "L21:regular").kitchen_lines[0].station == "sushi"  # the sushi lunches left the wok

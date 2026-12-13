@@ -164,6 +164,16 @@ class PricedModifier(TypedDict):
     note: NotRequired[bool]  # true: not a choice but the kitchen note on the dish above it
 
 
+class OneLanguage(TypedDict):
+    """What a ticket prints of a kitchen line when its layout prints dishes another way than both names
+    with the Chinese first (one language, or the English first), where that is not the line's own words
+    (`pos.menu.kitchen_names`)."""
+
+    label: NotRequired[str]
+    labels: NotRequired[list[str]]
+    header: NotRequired[str]
+
+
 class PricedKitchenLine(TypedDict):
     """What one station is told to make of the dish."""
 
@@ -176,6 +186,9 @@ class PricedKitchenLine(TypedDict):
     header: str | None
     note: str | None
     hidden: NotRequired[list[list[str]]]  # for each of `labels`, the stations whose tickets leave it off
+    # by way (`en` and `zh` alone, `en_zh` both with the English first), the words that way; only on a dish
+    # with a Chinese ticket name
+    alone: NotRequired[dict[str, OneLanguage]]
 
 
 class PricedProblem(TypedDict):
@@ -220,7 +233,7 @@ class Priced(TypedDict):
     item: str | None
     variant_id: str | None
     entry_id: str | None
-    names: dict[str, str]  # by language: en, zh, kitchen
+    names: dict[str, str]  # by language: en, zh, and its ticket's two: kitchen (English), kitchen_zh
     variant_names: dict[str, str]
     name: str
     unit_price: Number

@@ -23,11 +23,12 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import ahead, price_changes
+from . import ahead, kitchen_names, price_changes
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
+from .kitchen_names import ALONE, WAYS, alone
 from .request import ComponentRequest, LineRequest, Selection
-from .resolved import ResolvedLine, ResolvedModifier
+from .resolved import KitchenLine, ResolvedLine, ResolvedModifier
 
 if TYPE_CHECKING:
     from .store import MenuStore
@@ -116,6 +117,31 @@ def _uses(line: ResolvedLine) -> dict[str, int]:
     for child in line.children:
         for target, n in _uses(child).items():
             out[target] = out.get(target, 0) + n * child.qty
+    return out
+
+
+def _label(text: str) -> str:
+    """A dish's own words out of a kitchen line's (`1 腰果蝦 SHMP CASHEW r (Qt) · White Rice`): without
+    the count in front and the choices after."""
+    return text.split(" ", 1)[-1].split(" · ")[0]
+
+
+def _alone(k: KitchenLine) -> dict[str, dict[str, Any]]:
+    """What a ticket prints of a kitchen line another way than its whole words, where that differs: by way
+    (`kitchen_names.WAYS`: `en` and `zh` alone, `en_zh` both with the English first), the `label`, `labels`
+    and `header` that differ. Empty for a dish with no Chinese name anywhere on it, which is most of what
+    an order line keeps."""
+    out: dict[str, dict[str, Any]] = {}
+    for way in WAYS:
+        told: dict[str, Any] = {}
+        if (label := _label(alone(k.text, way))) != _label(k.text):
+            told["label"] = label
+        if (labels := [alone(text, way) for text in k.labels]) != [str(text) for text in k.labels]:
+            told["labels"] = labels
+        if k.header is not None and (header := alone(k.header, way)) != str(k.header):
+            told["header"] = header
+        if told:
+            out[way] = told
     return out
 
 
@@ -590,9 +616,9 @@ class MenuService:
         return section.names.get(other) or None
 
     def _kitchen_name(self, item_code: str) -> str | None:
-        """What the dish's ticket calls it when that is not its name (`腰果蝦 SHMP CASHEW r`): the screens'
-        search finds a dish by it too."""
-        return self.defs.items[item_code].names.get("kitchen") or None
+        """What the dish's ticket calls it when that is not its name, both languages of it (`腰果蝦 SHMP
+        CASHEW r`): the screens' search finds a dish by it too."""
+        return kitchen_names.together(self.defs.items[item_code].names) or None
 
     @_of_one_menu
     def item(self, item_id: str, entry_id: str | None = None, locale: str = "en") -> dict[str, Any]:
@@ -661,7 +687,7 @@ class MenuService:
         """What the check shows for a choice: the option's name, with its instruction in front (NO Add shrimp)."""
         option = self.defs.options.get(m.option_id)
         if option is None:
-            return m.kitchen_label
+            return str(m.kitchen_label)
         name = self.defs.localizer.text(self.defs.option_names(option), "en")
         name = f"{PREFIXES[m.prefix]} {name}" if m.prefix else name
         return f"{m.qty}x {name}" if m.qty > 1 else name  # two of the same choice: "2x Chicken fingers"
@@ -687,7 +713,7 @@ class MenuService:
                     "option_id": m.option_id,
                     "qty": m.qty,
                     "label": self._modifier_label(m),
-                    "kitchen_label": m.kitchen_label,
+                    "kitchen_label": str(m.kitchen_label),
                     "prefix": m.prefix,
                     # a slot's price is on its dish (the child line); a plain choice carries its own delta
                     "price": str(money(child.unit_price * child.qty if child is not None else m.price_delta)),
@@ -793,14 +819,16 @@ class MenuService:
                 {
                     "station": k.station,
                     "qty": k.qty,
-                    "text": k.text,
-                    "label": k.text.split(" ", 1)[-1].split(" · ")[0],  # without the count and modifiers
-                    "labels": list(k.labels),
+                    "text": str(k.text),
+                    "label": _label(k.text),
+                    "labels": [str(text) for text in k.labels],
                     "depths": list(k.depths),
-                    "header": k.header,
+                    "header": None if k.header is None else str(k.header),
                     "note": k.note,
                     # where each of `labels` is left off the ticket; not there when nothing is hidden anywhere
                     **({"hidden": [list(off) for off in k.hidden]} if k.hidden else {}),
+                    # what a ticket prints another way instead; not there for a dish with no Chinese name
+                    **({ALONE: told} if (told := _alone(k)) else {}),
                 }
                 for k in line.kitchen_lines
             ],

@@ -37,8 +37,9 @@ order screen with Save. Before, the tile kept the name the category had when it 
 - **What is recorded.** A dish is rung in under its English name whoever rings it, so the bill, the
   reports, the check's history and the next person's screen all read one name.
 - **The bill and the receipt** print in English.
-- **The kitchen's tickets** print each dish's kitchen label, as before (`original-pos.md`): the Chinese
-  name and the kitchen's own short name. A ticket does not depend on who rang the dish in.
+- **The kitchen's tickets** print each dish's names for its ticket (`kitchen-names.md`): the Chinese name
+  and the kitchen's own short name, or one of the two where the ticket's layout says so. A ticket does not
+  depend on who rang the dish in.
 - **The app's own words** stay in English: the buttons, "4 dishes", Send, Bill, the courses.
 - **The prices.** Nothing here touches a price or the tax.
 
