@@ -10,6 +10,7 @@ class ItemEditor extends StatelessWidget {
     required this.onDeleted,
     this.stations,
     this.aim,
+    this.waits = const {},
   });
 
   final MenuCatalog catalog;
@@ -23,6 +24,11 @@ class ItemEditor extends StatelessWidget {
   /// The food cost the location aims for, whole percent; null while none is set. A size over it says the
   /// price that would meet it.
   final int? aim;
+
+  /// The prices that wait for their day, by the size each is the price of ("WINGS:6pc"), as the hub listed
+  /// them when the menu was read and since on "Start on a day" (docs/prices-ahead.md). A size among them
+  /// says so under its price.
+  final Map<String, WaitingFor> waits;
 
   @override
   Widget build(BuildContext context) {
@@ -173,6 +179,16 @@ class ItemEditor extends StatelessWidget {
               ],
             ),
           ),
+          // A price that waits for its day says so under its box, with the amount and the day
+          // (docs/prices-ahead.md, "What waits, where a price is typed"). What waits is known as the page is
+          // drawn, and nothing typed here changes it: the line never comes or goes under a hand.
+          if (waits[v['id']] case final waiting?)
+            LayoutBuilder(
+              builder: (context, box) => Padding(
+                padding: EdgeInsets.only(left: box.maxWidth < 520 ? 0 : 212, bottom: 10),
+                child: _left(waitsLine(context, waiting, key: ValueKey('${v['id']}/waits'))),
+              ),
+            ),
           // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
           // it kept costs refuses the field, and gets no box
           if (catalog.keepsCosts)

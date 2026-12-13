@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../dishes_report.dart';
 import '../powers.dart';
+import '../prices_ahead.dart' show PricesAhead;
 import 'dish_aim_dialog.dart';
 import 'dish_cost_dialog.dart';
 import 'dish_price_dialog.dart';
@@ -33,11 +34,13 @@ class AimsFromSold {
   /// [again] (what it held, where the hub took the session for no manager's: the PIN is asked for and the
   /// box comes again holding it; null otherwise) and by [kept] (the words for the bar at the foot, under the
   /// key [saved], where the hub kept what was typed; null where nothing was saved). Whether the hub kept
-  /// anything: the days are then to be read again.
+  /// anything: the days are then to be read again. [first] is what is asked of the hub with that session
+  /// before the box is there, each time it comes: what the box is to have the room of from its first frame.
   Future<bool> _behindPin<T extends Object>(
     BuildContext context, {
     required String what,
     required String saved,
+    Future<void> Function(String token)? first,
     required Widget Function(String token, T? typed) box,
     required T? Function(Object? closed) again,
     required String? Function(Object? closed) kept,
@@ -55,6 +58,8 @@ class AimsFromSold {
       );
       if (token == null || !context.mounted) return false;
       final session = token;
+      await first?.call(session);
+      if (!context.mounted) return false;
       final closed = await showDialog<Object>(context: context, builder: (_) => box(session, typed));
       if (!context.mounted) return false;
       if (again(closed) case final held?) {
@@ -169,23 +174,40 @@ class AimsFromSold {
   );
 
   /// What a dish sells for, typed from under the dish ("A dish's price from Dishes sold"), with
-  /// [DishPriceDialog] for the box: the same way as its cost.
-  Future<bool> price(BuildContext context, DishesReport report, DishSold dish) => _behindPin<Map<String, String?>>(
-    context,
-    what: 'change what a dish sells for',
-    saved: 'dish-price-saved',
-    box: (token, prices) => DishPriceDialog(
-      api: api,
-      token: token,
-      dish: dish.item!,
-      name: dish.name,
-      held: _heldTo(report, dish),
-      prices: prices,
-      soldIn: [for (final size in dish.sizes) size.name],
-    ),
-    again: (closed) => closed is DishPriceNoManager ? closed.prices : null,
-    kept: (closed) => closed is DishPriceSaved ? priceKeptWords(dish.name, closed) : null,
-  );
+  /// [DishPriceDialog] for the box: the same way as its cost. The prices that wait for their day
+  /// (docs/prices-ahead.md, "What waits, where a price is typed") are asked for at the press, with the
+  /// session the box will have and before the box is there, so a size of which one waits says so from the
+  /// box's first frame and nothing comes into it later. A hub that says nothing of them (an older one, or
+  /// none answering) leaves the box as it was before it said any.
+  Future<bool> price(BuildContext context, DishesReport report, DishSold dish) {
+    PricesAhead? waiting;
+    return _behindPin<Map<String, String?>>(
+      context,
+      what: 'change what a dish sells for',
+      saved: 'dish-price-saved',
+      first: (token) async => waiting = await _waiting(token),
+      box: (token, prices) => DishPriceDialog(
+        api: api,
+        token: token,
+        dish: dish.item!,
+        name: dish.name,
+        held: _heldTo(report, dish),
+        prices: prices,
+        soldIn: [for (final size in dish.sizes) size.name],
+        waiting: waiting,
+      ),
+      again: (closed) => closed is DishPriceNoManager ? closed.prices : null,
+      kept: (closed) => closed is DishPriceSaved ? priceKeptWords(dish.name, closed) : null,
+    );
+  }
+
+  Future<PricesAhead?> _waiting(String token) async {
+    try {
+      return await api.pricesAhead(token);
+    } on ApiException {
+      return null;
+    }
+  }
 
   /// The food cost a dish is held to: its own, its category's, else the restaurant's; null where nothing is
   /// aimed for.

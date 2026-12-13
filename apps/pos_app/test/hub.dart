@@ -797,6 +797,7 @@ class Hub {
   /// [pricesChangeHeld] holds the answer.
   List<Map<String, dynamic>>? pricesAhead = [];
   int pricesAheadAsks = 0;
+  final pricesAheadAuths = <String?>[]; // the token of every read of the list
   bool pricesAheadDown = false;
   Completer<void>? pricesAheadHeld;
   final pricesKept = <Map<String, dynamic>>[];
@@ -6830,6 +6831,7 @@ class Hub {
     if (path == '/admin/menu/prices-ahead' && request.method == 'GET') {
       if (pricesAheadDown) throw const SocketException('down');
       pricesAheadAsks++;
+      pricesAheadAuths.add(auth);
       if (pricesAheadHeld != null) await pricesAheadHeld!.future;
       if (_noManager(auth) case final refused?) return refused;
       return json({'waiting': pricesAhead});

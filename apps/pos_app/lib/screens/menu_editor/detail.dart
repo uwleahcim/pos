@@ -22,6 +22,8 @@ mixin _MenuEditorDetail on _MenuEditorCore {
         words: 'Pick a dish, a category or an option group.',
       );
     } else {
+      // what waits for a day, by size and by option: a price among them says so on its own page
+      final waits = waitingByName(_ahead);
       final Widget editor = switch (s.kind) {
         'item' => ItemEditor(
           catalog: catalog,
@@ -35,9 +37,16 @@ mixin _MenuEditorDetail on _MenuEditorCore {
             catalog.get('item', s.key)?['code'] as String? ?? '',
             catalog.categoryChain(catalog.get('item', s.key)?['category'] as String? ?? ''),
           ),
+          waits: waits.sizes,
         ),
         'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed),
-        _ => GroupEditor(catalog: catalog, groupKey: s.key, onChanged: _changed, stations: _stations),
+        _ => GroupEditor(
+          catalog: catalog,
+          groupKey: s.key,
+          onChanged: _changed,
+          stations: _stations,
+          waits: waits.options,
+        ),
       };
       child = SingleChildScrollView(
         key: ValueKey('${s.kind}/${s.key}/${catalog.revision}'),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../food_cost_aim.dart' show meetsWords;
 import '../menu_admin.dart';
 import '../money.dart' show aimPrice, cents, money, typedCents;
+import '../prices_ahead.dart';
 import 'dish_sizes_box.dart';
 import 'menu_costs.dart';
 import 'menu_editor.dart' show asksPrice, leavesWords, meetsAimWords;
@@ -80,6 +81,11 @@ String staysWords(List<String> own) => own.isEmpty ? '' : '${own.join(', ')} ${o
 /// to a food cost, the price that would meet it. How it reads the menu and saves is [DishSizesBox]'s: the
 /// menu editor's own save of those sizes and nothing else. Nothing here fills a price in: it is typed, and
 /// kept only once Save is pressed. It changes no cost, and no sale that was rung.
+///
+/// A size whose price waits for its day says so over that line, with the amount and the day
+/// (docs/prices-ahead.md, "What waits, where a price is typed"): what is typed and saved here rings from
+/// then on, and on the day the price that waits takes its place. The box is handed what waits ([waiting])
+/// by whoever opens it, read before it is there: it has the room of those lines from the start.
 class DishPriceDialog extends DishSizesBox {
   const DishPriceDialog({
     super.key,
@@ -90,7 +96,12 @@ class DishPriceDialog extends DishSizesBox {
     super.held,
     Map<String, String?>? prices,
     super.soldIn,
+    this.waiting,
   }) : super(typed: prices);
+
+  /// The sets of prices that wait for their day, as the hub listed them just before the box was opened;
+  /// null where it said nothing (an older hub, or none answering): no size then says that one waits.
+  final PricesAhead? waiting;
 
   static const title = 'Price';
 
@@ -158,6 +169,22 @@ class _DishPriceDialogState extends DishSizesBoxState<DishPriceDialog> {
 
   @override
   String leaves(Map<String, dynamic> size) => hasCost(size) ? priceLeavesWords(size) : DishPriceDialog.noCost;
+
+  /// What waits by size, and the day it is said beside (the year is said of a day of another year).
+  late final _waits = waitingByName(widget.waiting).sizes;
+  final _today = DateTime.now();
+
+  @override
+  String waits(Map<String, dynamic> size) => switch (_waits[size['id']]) {
+    final waits? => waitsWords(waits, _today),
+    null => '',
+  };
+
+  /// (Of the dish's sizes as the hub names them, "WINGS:6pc": the menu's own are not read yet.)
+  @override
+  late final List<String> waitsToCome = [
+    for (final waits in waitingOfDish(widget.waiting, widget.dish)) waitsWords(waits, _today),
+  ];
 
   @override
   String Function(Map<String, dynamic> size)? get meets {

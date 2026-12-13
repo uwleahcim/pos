@@ -3,7 +3,14 @@ part of '../menu_editor.dart';
 /// An option group (choice of rice, spice level): its rules, the stations whose tickets list what is picked
 /// in it, and its options with their prices.
 class GroupEditor extends StatelessWidget {
-  const GroupEditor({super.key, required this.catalog, required this.groupKey, required this.onChanged, this.stations});
+  const GroupEditor({
+    super.key,
+    required this.catalog,
+    required this.groupKey,
+    required this.onChanged,
+    this.stations,
+    this.waits = const {},
+  });
 
   final MenuCatalog catalog;
   final String groupKey;
@@ -11,6 +18,11 @@ class GroupEditor extends StatelessWidget {
 
   /// The stations as the hub lists them, with the printer serving each; null when the hub did not say.
   final StationList? stations;
+
+  /// What waits for its day of what the options add, by option ("addons:shrimp"), as the hub listed it when
+  /// the menu was read and since on "Start on a day" (docs/prices-ahead.md). An option among them says so
+  /// under its row.
+  final Map<String, WaitingFor> waits;
 
   @override
   Widget build(BuildContext context) {
@@ -148,9 +160,10 @@ class GroupEditor extends StatelessWidget {
       children: [
         const ReportHeading('Options'),
         const SizedBox(height: 6),
-        for (final o in options)
+        for (final o in options) ...[
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            // (an option of which something waits has that said close under its row, and the room after it)
+            padding: EdgeInsets.only(bottom: waits.containsKey(o['id']) ? 6 : 14),
             // One line where the page is wide enough for it. Where it is not (a tablet), what does not fit
             // goes on a line under it, close to its own option: nothing runs off the edge of the page.
             child: Wrap(
@@ -314,6 +327,14 @@ class GroupEditor extends StatelessWidget {
               ],
             ),
           ),
+          // What it adds from a day on, where a new amount waits for that day (docs/prices-ahead.md, "What
+          // waits, where a price is typed"): known as the page is drawn, and no typing changes it.
+          if (waits[o['id']] case final waiting?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _left(waitsLine(context, waiting, key: ValueKey('${o['id']}/waits'))),
+            ),
+        ],
         if (catalog.keepsOptionCosts)
           _note(
             context,
