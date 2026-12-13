@@ -137,6 +137,9 @@ IconData _iconOf(String kind) => switch (kind) {
   FileKind.invite => Icons.event_outlined,
   FileKind.pages => Icons.picture_as_pdf_outlined,
   FileKind.words => Icons.description_outlined,
+  FileKind.sheet => Icons.table_chart_outlined,
+  FileKind.doc => Icons.article_outlined,
+  FileKind.slides => Icons.slideshow_outlined,
   _ => Icons.attach_file,
 };
 
@@ -181,8 +184,10 @@ class FilePlain extends StatelessWidget {
 }
 
 /// One file of a text that is no picture: a sound to play, a video, a contact, a place, an invitation, a
-/// PDF's pages, a text file's words. The hub says what it is ([TextFiles.card]); until it has, and for what
-/// it cannot read, the file is named and not opened.
+/// PDF's pages, a text file's or a document's words, a spreadsheet's cells. The hub says what it is
+/// ([TextFiles.card]), by what the file holds and not by what it was called: a file a phone company called
+/// "some bytes" is asked about too. Until the hub has said, and for what it cannot read, the file is named
+/// and not opened.
 class TextFileTile extends StatefulWidget {
   const TextFileTile({
     super.key,
@@ -225,9 +230,6 @@ class _TextFileTileState extends State<TextFileTile> {
   @override
   Widget build(BuildContext context) {
     final kind = widget.file.kind;
-    if (kind == FileKind.file) {
-      return FilePlain(icon: Icons.attach_file, words: 'A file the POS does not show (${widget.file.type})');
-    }
     return FutureBuilder<TextCard?>(
       future: _card,
       builder: (context, read) {
@@ -255,6 +257,7 @@ class _TextFileTileState extends State<TextFileTile> {
         }
         if (card.isInvite) return _InviteCard(key: ValueKey('text-invite:$_id'), card: card, now: widget.now);
         if (card.isWords) return _WordsCard(key: ValueKey('text-words:$_id'), card: card);
+        if (card.isSheet) return _SheetCard(key: ValueKey('text-sheet:$_id'), card: card);
         if (card.isPages) {
           return _PagesTile(
             key: ValueKey('text-pages:$_id'),
@@ -265,11 +268,20 @@ class _TextFileTileState extends State<TextFileTile> {
             onPicture: widget.onPicture,
           );
         }
+        if (card.isOld) {
+          return FilePlain(
+            key: ValueKey('text-file-old:$_id'),
+            icon: _iconOf(kind),
+            words: 'An Office file from before 2007, or one with a password. The POS does not open it.',
+          );
+        }
         final why = card.said.isEmpty ? '' : ' ${card.said}';
         return FilePlain(
           key: ValueKey('text-file-unread:$_id'),
           icon: _iconOf(kind),
-          words: '${kindWords(kind)} the POS cannot open (${widget.file.type}).$why',
+          words: kind == FileKind.file
+              ? 'A file the POS does not show (${widget.file.type}).$why'
+              : '${kindWords(kind)} the POS cannot open (${widget.file.type}).$why',
         );
       },
     );
@@ -854,7 +866,8 @@ class _InviteCard extends StatelessWidget {
   }
 }
 
-/// A text file's words, the first lines of them; a tap shows them all.
+/// A text file's words, or a document's or a presentation's, the first lines of them; a tap shows them all.
+/// Over a document's words stands what they are out of ([documentWords]).
 class _WordsCard extends StatelessWidget {
   const _WordsCard({super.key, required this.card});
 
@@ -878,20 +891,235 @@ class _WordsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final of = documentWords(card);
+    final icon = switch (card.of) {
+      'powerpoint' => Icons.slideshow_outlined,
+      'word' || 'rtf' => Icons.article_outlined,
+      _ => Icons.description_outlined,
+    };
+    final empty = of.isEmpty ? 'An empty text file' : 'Nothing is written in it';
     return _CardBox(
       onTap: () => _all(context),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.description_outlined, color: scheme.onSurfaceVariant),
+          Icon(icon, color: scheme.onSurfaceVariant),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              card.words.isEmpty ? 'An empty text file' : card.words,
-              maxLines: 8,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (of.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(of, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ),
+                Text(
+                  card.words.isEmpty ? empty : card.words,
+                  maxLines: 8,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A spreadsheet: its first few cells, small, and how much of it there is; a tap shows every sheet the hub
+/// read, each under its name, as wide and as long as it is.
+class _SheetCard extends StatelessWidget {
+  const _SheetCard({super.key, required this.card});
+
+  final TextCard card;
+
+  /// How much of the first sheet the card itself shows.
+  static const _rows = 4, _columns = 3;
+
+  void _all(BuildContext context) {
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) => _SheetsLarge(card: card),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final first = card.sheets.isEmpty ? const CardSheet() : card.sheets.first;
+    final shown = first.rows.take(_rows).toList();
+    final across = first.columns < _columns ? first.columns : _columns;
+    return _CardBox(
+      onTap: () => _all(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.table_chart_outlined, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(child: Text(sheetWords(card), style: theme.textTheme.bodySmall)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (across == 0)
+            Text('Nothing is written in it', style: theme.textTheme.bodyMedium)
+          else
+            Table(
+              border: TableBorder.all(color: scheme.outlineVariant),
+              children: [
+                for (final row in shown)
+                  TableRow(
+                    children: [
+                      for (var c = 0; c < across; c++)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                          child: Text(
+                            c < row.length ? row[c] : '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A spreadsheet large: every sheet the hub read, one under the other, each under its name. A sheet is as
+/// wide as its cells need and is pushed sideways where the screen is narrower; only the rows on the screen
+/// are drawn, so a long sheet opens as fast as a short one.
+class _SheetsLarge extends StatelessWidget {
+  const _SheetsLarge({required this.card});
+
+  final TextCard card;
+
+  /// How wide each column of a sheet is drawn: by its longest cell, within reason.
+  static List<double> _widths(CardSheet sheet) {
+    final longest = List<int>.filled(sheet.columns, 0);
+    for (final row in sheet.rows) {
+      for (final (c, cell) in row.indexed) {
+        if (cell.length > longest[c]) longest[c] = cell.length;
+      }
+    }
+    return [for (final letters in longest) (letters * 8.0 + 22).clamp(64.0, 260.0)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final edge = BorderSide(color: scheme.outlineVariant);
+    final lines = <Widget>[];
+    var widest = 280.0;
+    for (final (s, sheet) in card.sheets.indexed) {
+      final widths = _widths(sheet);
+      final whole = widths.fold(0.0, (sum, width) => sum + width) + 1; // and the line down its left side
+      if (whole > widest) widest = whole;
+      if (sheet.name.isNotEmpty) {
+        lines.add(
+          Padding(
+            padding: EdgeInsets.fromLTRB(2, s == 0 ? 0 : 16, 48, 6),
+            child: Text(sheet.name, key: ValueKey('text-sheet-name:$s'), style: theme.textTheme.titleSmall),
+          ),
+        );
+      } else if (s == 0) {
+        lines.add(const SizedBox(height: 40)); // room beside the button that closes it
+      }
+      if (sheet.rows.isEmpty) {
+        lines.add(Text('Nothing is written in it', style: theme.textTheme.bodyMedium));
+      }
+      for (final (r, row) in sheet.rows.indexed) {
+        lines.add(
+          Container(
+            width: whole,
+            decoration: BoxDecoration(
+              border: Border(top: r == 0 ? edge : BorderSide.none, bottom: edge, left: edge),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (c, width) in widths.indexed)
+                  Container(
+                    width: width,
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                    decoration: BoxDecoration(border: Border(right: edge)),
+                    child: Text(
+                      c < row.length ? row[c] : '',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (sheet.more) {
+        lines.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'The sheet goes on: only its first rows and columns are shown.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        );
+      }
+    }
+    if (card.moreSheets > 0) {
+      lines.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            card.moreSheets == 1 ? 'One more sheet is not shown.' : '${card.moreSheets} more sheets are not shown.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+      );
+    }
+    final few = lines.length <= 40; // a short sheet makes a short window
+    final tallest = MediaQuery.sizeOf(context).height * 0.86;
+    return Dialog(
+      key: const ValueKey('text-sheet-large'),
+      insetPadding: const EdgeInsets.all(12),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        alignment: Alignment.topRight,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 960, maxHeight: tallest),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(
+                width: widest,
+                child: ListView.builder(
+                  shrinkWrap: few,
+                  itemCount: lines.length,
+                  itemBuilder: (context, i) => Align(alignment: AlignmentDirectional.centerStart, child: lines[i]),
+                ),
+              ),
+            ),
+          ),
+          IconButton.filledTonal(
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
           ),
         ],
       ),

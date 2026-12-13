@@ -354,7 +354,7 @@ PosApi.seatBooking: Future<Book> seatBooking(String staffId, String bookingId, {
 PosApi.seatParty: Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''})
 PosApi.seats: Future<bool> seats()
 PosApi.seatsSetting: Future<bool?> seatsSetting()
-PosApi.sendText: Future<TextMessage> sendText(String staffId, String phone, {required String body, required String id, String name = '', String device = '', List<Uint8List> pictures = const []})
+PosApi.sendText: Future<TextMessage> sendText(String staffId, String phone, {required String body, required String id, String name = '', String device = '', List<Uint8List> pictures = const [], List<({String name, Uint8List bytes})> files = const []})
 PosApi.set86: Future<void> set86(String targetId, {required bool soldOut, int? left, String? by})
 PosApi.setTag: Future<String> setTag(String token, String staffId, {required String tagUid, String? device})
 PosApi.settings: final Settings settings
@@ -444,6 +444,7 @@ PosTransport.timeout: final Duration timeout
 PosTransport.told: void told(Object? tls)
 Refusal: abstract final class Refusal
 Refusal.alreadyIn: static const alreadyIn
+Refusal.badFile: static const badFile
 Refusal.badPicture: static const badPicture
 Refusal.busy: static const busy
 Refusal.clockDrift: static const clockDrift

@@ -37,6 +37,8 @@ HEAD   /docs/oauth2-redirect  -  swagger_ui_redirect  -
 GET    /events/photos  200  list_photos  a7439388d912
 POST   /events/photos  202  put_photo  1af621159bde
 GET    /events/photos/{photo_id}  200  get_photo  2b4c6d399724
+GET    /f/{token}/{name}  200  customer_fetches_a_file  undescribed
+HEAD   /f/{token}/{name}  200  customer_fetches_a_file  undescribed
 GET    /faces/status  200  face_status  1b4e01035c54
 GET    /floor  200  read_floor  638e05ca9bb6
 POST   /floor/turn  200  say_turn  79f075305c16
@@ -259,14 +261,14 @@ POST   /signin/face  200  sign_in_face  781b2a2a9874
 GET    /staff  200  read_staff  f829f620ce70
 GET    /staff/{staff_id}/preferences  200  read_preferences  ec2ecd4306e9
 PUT    /staff/{staff_id}/preferences  200  write_preferences  03bf08e42f3a
-GET    /texts  200  read_texts  4457745fb1dc
-GET    /texts/card/{text_id}/{n}  200  read_card  16c557b73a07
+GET    /texts  200  read_texts  3b0b74a635f2
+GET    /texts/card/{text_id}/{n}  200  read_card  6cb9c0bd760e
 GET    /texts/link/{text_id}/{n}  200  read_link  02e7b1fd9096
 GET    /texts/link/{text_id}/{n}/image  200  read_link_image  99d22da0ae5c
 GET    /texts/picture/{text_id}/{n}  200  read_picture  9b1c9285e429
 GET    /texts/unread  200  read_unread  8ada7fa6d0bb
-GET    /texts/with/{number}  200  read_thread  ac6a8680a3df
-POST   /texts/with/{number}  200  send_text  021978585efc
+GET    /texts/with/{number}  200  read_thread  71ec098aab0d
+POST   /texts/with/{number}  200  send_text  aba1dbfc8bb3
 POST   /texts/with/{number}/read  200  mark_read  26281e74694b
 POST   /timeclock/punch  200  punch  8bd62e8266b3
 GET    /timeclock/report  200  report  c2df077ea5e7

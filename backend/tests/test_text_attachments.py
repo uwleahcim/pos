@@ -18,7 +18,7 @@ from pos.texts import PgTextStore, TextStore
 from . import both
 from .test_text_inbox import AMY, TABLES, FakeTwilio, row, sid, wired
 from .test_text_links import PAGE, Net, tiles, youtube
-from .textfiles import CONTACT, INVITE, PLACE, amr, needs_tools, pdf, picture
+from .textfiles import CONTACT, INVITE, OLD_OFFICE, PLACE, RTF, amr, needs_tools, pdf, picture, slides, word, workbook
 
 KITCHEN = {"staff_id": "s5"}
 
@@ -334,3 +334,93 @@ def test_a_text_the_staff_send_shows_its_link_too():
     found = api.get(f"/texts/link/{sent.json()['id']}/0", params=AMY).json()
     assert (found["is"], found["title"], found["image"]) == ("page", "Golden Wok: lunch & dinner", False)
     assert json.dumps(found).count("China Sky") == 0
+
+
+# --- Office files (docs/text-inbox.md, "Office files") ---------------------------------------------------------
+
+OFFICE = "application/vnd.openxmlformats-officedocument."
+XLSX, DOCX, PPTX = (
+    OFFICE + "spreadsheetml.sheet",
+    OFFICE + "wordprocessingml.document",
+    OFFICE + "presentationml.presentation",
+)
+
+
+def card(api: TestClient, text: dict[str, Any], n: int) -> dict[str, Any]:
+    answer = api.get(f"/texts/card/{text['id']}/{n}", params=AMY)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_a_spreadsheet_a_word_file_and_a_presentation_are_read_by_the_hub_and_shown():
+    api, twilio, text = hub(
+        (XLSX, workbook({"Order": [["Dish", "How many"], ["Peking duck", 2]]})),
+        (DOCX, word()),
+        (PPTX, slides(["Spring menu", "Three new dishes"], ["Prices"])),
+        ("text/csv", b"Dish,Price\r\nPeking duck,48.00\r\n"),
+        ("application/rtf", RTF),
+    )
+    assert [one["kind"] for one in text["pictures"]] == ["sheet", "doc", "slides", "sheet", "doc"]
+    (thread,) = api.get("/texts", params=AMY).json()["threads"]
+    assert thread["last"]["kinds"] == ["sheet", "doc", "slides", "sheet", "doc"]
+    sheet = card(api, text, 0)
+    assert (sheet["is"], sheet["of"], sheet["more"]) == ("sheet", "excel", 0)
+    assert sheet["sheets"] == [
+        {"name": "Order", "rows": [["Dish", "How many"], ["Peking duck", "2"]], "more": False, "all": None}
+    ]
+    letter = card(api, text, 1)
+    assert (letter["is"], letter["of"]) == ("words", "word") and letter["words"].startswith("Catering for the Lee")
+    deck = card(api, text, 2)
+    assert (deck["is"], deck["of"], deck["slides"]) == ("words", "powerpoint", 2)
+    assert deck["words"].index("Spring menu") < deck["words"].index("Prices")
+    table = card(api, text, 3)
+    assert (table["is"], table["of"]) == ("sheet", "csv")
+    assert table["sheets"][0]["rows"] == [["Dish", "Price"], ["Peking duck", "48.00"]]
+    typed = card(api, text, 4)
+    assert (typed["is"], typed["of"]) == ("words", "rtf") and "Catering quote" in typed["words"]
+    assert "Secret title" not in typed["words"], "what an RTF file says of itself is not its words"
+    assert fetched(twilio) == 5
+    assert card(api, text, 0) == sheet and fetched(twilio) == 5, "what was read is kept"
+    # each is still handed over as it came, as plain bytes: a screen shows what the hub read, never the file
+    plain = api.get(f"/texts/picture/{text['id']}/0", params=AMY)
+    assert plain.headers["content-type"] == "application/octet-stream" and plain.content[:2] == b"PK"
+
+
+def test_a_file_is_read_by_what_it_is_whatever_the_phone_company_called_it():
+    """Half of what a phone company carries it calls "some bytes". A PDF, a contact card and an Office
+    file under that name are read as what they are."""
+    api, _, text = hub(
+        ("application/octet-stream", workbook()),
+        ("application/octet-stream", CONTACT),
+        ("application/zip", word()),
+        (XLSX, CONTACT),
+        ("application/octet-stream", b"\x00\x01 nothing anybody reads"),
+    )
+    assert [one["kind"] for one in text["pictures"]] == ["file", "file", "file", "sheet", "file"], "as they were called"
+    assert card(api, text, 0)["is"] == "sheet"
+    assert card(api, text, 1)["is"] == "contact"
+    assert card(api, text, 2)["is"] == "words"
+    assert card(api, text, 3)["is"] == "contact", "called a spreadsheet, and it is a card"
+    assert card(api, text, 4) == {"is": "file"}
+
+
+@needs_tools
+def test_a_pdf_that_came_as_some_bytes_is_shown_page_by_page():
+    api, _, text = hub(("application/octet-stream", pdf(2)))
+    assert text["pictures"][0]["kind"] == "file"
+    assert card(api, text, 0) == {"is": "pages", "pages": 2, "more": 0}
+    page = api.get(f"/texts/picture/{text['id']}/0", params={**AMY, "as": "page", "page": 2})
+    assert page.status_code == 200 and page.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(page.content)).format == "JPEG"
+
+
+def test_an_office_file_from_before_2007_or_with_a_password_is_named_and_not_opened():
+    api, _, text = hub(("application/vnd.ms-excel", OLD_OFFICE), ("application/msword", OLD_OFFICE))
+    assert [one["kind"] for one in text["pictures"]] == ["sheet", "doc"]
+    assert card(api, text, 0) == {"is": "file", "of": "old"} and card(api, text, 1) == {"is": "file", "of": "old"}
+
+
+def test_an_office_file_that_is_not_one_is_a_file_and_breaks_nothing():
+    api, _, text = hub((XLSX, b"PK\x03\x04 the beginning of a ZIP and no more"), (DOCX, b""), (PPTX, b"<html>"))
+    for n in range(3):
+        assert card(api, text, n) == {"is": "file"}

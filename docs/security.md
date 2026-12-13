@@ -256,10 +256,20 @@ the API busy.
   not met the real Twilio yet. If it ever turned Twilio's own calls away, texts would still arrive, a
   minute or so late: the hub also asks Twilio for them.
 - **A picture Twilio only asks about** (`HEAD`) is answered as that, without the picture being fetched.
+- **A link to a file in a text** (2026-12-13, `text-inbox.md`, "A file as a link") is the door's one path
+  a stranger's phone may fetch from: `GET /f/<token>/<name>`. The token carries its last day and a mark
+  made with a key the door was handed for nothing else. The door checks both before it calls the API, so
+  a made-up or run-out address never reaches the API; the API checks them again and finds a file only
+  behind a token it wrote down itself. The door hands on the file, what it is and its name, and nothing
+  else of the API's answer, and never more than 6 MB. A file is sent as something to save, with the
+  browser told not to guess its kind and to run nothing in it. The token is taken out of the servers' own
+  lines about a call, as the word for Twilio is. Whoever has a link has that one file until it runs out:
+  that is what a link is, and the page says so.
 - The lists the hub keeps about the door (who knocked, what was refused, which restaurants pushed) have a
   lock of their own and an end.
 
-(`tests/online/test_door.py`, `tests/online/test_minding.py`, `tests/test_text_way.py`.)
+(`tests/online/test_door.py`, `tests/online/test_minding.py`, `tests/test_text_way.py`,
+`tests/test_text_files_out.py`.)
 
 ## How much the hub takes
 
@@ -272,7 +282,7 @@ at how much of it there was. Everything is measured first now, at the cheapest p
 | `POST /events/photos`, `POST /signin/face` (anybody may call these) | 400 KB and 700 KB a call | 413 `too_large` |
 | A screen's picture, a face frame | 200 KB and 400 KB, counted as letters before it is decoded | 413 `too_large` |
 | A face frame's pixels | 6 million, read from its first bytes before it is unfolded | 413 `too_large` |
-| A text's pictures | 4.5 MB together, counted as letters before any is decoded | 422 `too_big` |
+| A text's pictures and files | 4.5 MB together, counted as letters before any is decoded | 422 `too_big` |
 | A menu workbook | 4 MB as it comes; 16 MB and 2,000 parts unzipped, counted as each part is unzipped | 413 `too_large` |
 | Operations in one call to an order's log | 2,000, counted before any of them is looked at | 413 `too_many` |
 | Screens holding the change feed open | 256, a place taken in the same breath as the places are counted | 503 `busy`; the screen polls, as under any feed that is not live |

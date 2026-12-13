@@ -20,8 +20,12 @@ class TextsCarry(TypedDict):
     """What a text of the staff's can carry."""
 
     pictures: bool  # only where Twilio can fetch them from this hub
-    most: int  # how many pictures
+    most: int  # how many pictures and files together
     bytes: int  # how big together
+    files: bool  # other files too: where a customer's phone can fetch one from this hub by a link
+    carried: list[str]  # the endings of the files that go in a text itself (`pdf`, `vcf`); others go as a link
+    file_bytes: int  # how big a text's files that are no pictures may be together and still go in the text
+    link_days: int  # for how many days a link to a file works: as long as the hub keeps the file
 
 
 class ThreadLast(TypedDict):
@@ -72,7 +76,10 @@ class TextFile(TypedDict):
     n: int
     type: str  # as Twilio says it: image/jpeg, audio/amr
     image: bool
-    kind: str  # picture | sound | video | card | invite | pages | words | file (`pos.text_media.kind_of`)
+    # picture | sound | video | card | invite | pages | words | sheet | doc | slides | file
+    kind: str  # (`pos.text_media.kind_of`)
+    name: str  # what a file the staff sent is called; empty for a picture and for a customer's
+    link: bool  # the staff sent it as a link in the text's words: no phone company carries it in a text
 
 
 class CustomerText(TypedDict):
@@ -119,14 +126,29 @@ class CardPhone(TypedDict):
     label: str
 
 
+class CardSheet(TypedDict):
+    """One sheet of a workbook, or a CSV file: its first rows, each a list of cells as they would be read."""
+
+    name: str
+    rows: list[list[str]]
+    more: bool  # it has more rows or columns than are shown
+    all: int | None  # how many rows the file says it has; null where it does not say
+
+
 # (`is` is a word of the language, so these two are written the other way)
 TextCard = TypedDict(
     "TextCard",
     {
-        "is": Literal["sound", "video", "contact", "place", "invite", "words", "pages", "file"],
+        "is": Literal["sound", "video", "contact", "place", "invite", "words", "pages", "sheet", "file"],
+        # a sheet: `excel` or `csv`; words out of a file: `word`, `powerpoint` or `rtf`; a file: `old` for an
+        # Office file from before 2007 or one with a password on it, which the hub does not open
+        "of": NotRequired[str],
+        "sheets": NotRequired[list[CardSheet]],  # a spreadsheet: its first sheets
+        "slides": NotRequired[int],  # a presentation: how many slides
         "seconds": NotRequired[float | None],  # a sound or a video: how long, where the file says
         "pages": NotRequired[int],  # a PDF: how many of its pages are shown
-        # a contact or a place: the other cards in the file; pages: those not shown; words: whether there are more
+        # a contact or a place: the other cards in the file; pages: those not shown; words: whether there are
+        # more; a spreadsheet: the sheets not shown
         "more": NotRequired[int | bool],
         "name": NotRequired[str],  # a contact or a place
         "org": NotRequired[str],  # a contact, as are the four below

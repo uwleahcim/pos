@@ -19,6 +19,9 @@ import 'phone_box.dart';
 import 'text_files.dart';
 import 'theme.dart';
 
+part 'texts/attached.dart';
+part 'texts/new_text.dart';
+
 /// What the Texts screen was left with when the customer of a conversation wants food: a to-go order is
 /// started for them, with their number and name filled in.
 class StartOrderFor {
@@ -65,6 +68,7 @@ class TextsScreen extends StatefulWidget {
     this.only = false,
     this.nowMs,
     this.pick,
+    this.pickFile,
     this.player,
     this.openLink,
     this.showVideo,
@@ -93,6 +97,9 @@ class TextsScreen extends StatefulWidget {
   /// How pictures for a text are chosen; the device's own way ([pickPictures]) when null.
   final PicturePick? pick;
 
+  /// How other files for a text are chosen; the device's own file chooser ([pickFiles]) when null.
+  final FilePick? pickFile;
+
   /// What a text's sound plays through; the device's speaker when null.
   final CallPlayer Function()? player;
 
@@ -114,9 +121,9 @@ class _TextsScreenState extends State<TextsScreen> {
   String? _problem; // why there is nothing to show: said in the middle of the screen
   bool _away = false; // no hub answers: what shows is what was last read
   bool _sending = false;
-  bool _picking = false; // the device's photos are open, or what was chosen is being made to fit
-  final _picked = <Uint8List>[]; // the pictures that go with the text in the box
-  String? _pickSaid; // what came of choosing pictures, over the box: it must not cover the box as a bar would
+  bool _picking = false; // the device's photos or files are open, or what was chosen is being made to fit
+  final _picked = <TextAttachment>[]; // the pictures and files that go with the text in the box
+  String? _pickSaid; // what came of choosing them, over the box: it must not cover the box as a bar would
   bool _fetching = false; // the texts before the oldest shown are on their way
   Set<String> _fresh = const {}; // the texts a reading or a send added that no frame has shown yet
   int _sent = 0; // counts this screen's texts, for their ids
@@ -311,17 +318,32 @@ class _TextsScreenState extends State<TextsScreen> {
       'A picture cannot go yet: Twilio has to be able to fetch it from this hub. A manager sets that up '
       'under Location › Keys and connections, Texts to customers.';
 
-  /// The picture button: asks where the pictures come from (a phone has a camera too), lets the person
-  /// choose, and keeps what they chose beside the box until the text goes.
+  /// The same of a file, which the customer's phone fetches from this hub where no text carries it.
+  static const _noFiles =
+      'A file cannot go yet: it has to be fetched from this hub, as a picture is. A manager sets that up '
+      'under Location › Keys and connections, Texts to customers.';
+
+  /// And of both, for the button on a hub that knows of files.
+  static const _nothingYet =
+      'A picture or a file cannot go yet: it has to be fetched from this hub. A manager sets that up '
+      'under Location › Keys and connections, Texts to customers.';
+
+  /// The button in the box: asks where from (a phone has its photos, its camera and its files; a Mac
+  /// chooses a file), lets the person choose, and keeps what they chose beside the box until the text goes.
+  /// A file is offered only where the hub knows of files in a text: an older hub would send the text
+  /// without it.
   Future<void> _attach() async {
     final sends = _page?.sends ?? const TextSends();
     if (_picking || _sending) return;
-    if (!sends.pictures) return setState(() => _pickSaid = _noPictures);
+    if (!sends.pictures) return setState(() => _pickSaid = sends.filesKnown ? _nothingYet : _noPictures);
     final room = sends.most - _picked.length;
-    if (room <= 0) return setState(() => _pickSaid = 'A text carries ${sends.most} pictures at the most.');
-    var from = PictureFrom.library;
+    final what = sends.filesKnown ? 'pictures and files' : 'pictures';
+    if (room <= 0) return setState(() => _pickSaid = 'A text carries ${sends.most} $what at the most.');
+    // null stands for the device's files. A Mac's chooser is one for both: a picture chosen there is
+    // fitted like one from the photos.
+    PictureFrom? from = sends.filesKnown ? null : PictureFrom.library;
     if (takesPhotos) {
-      final chosen = await showModalBottomSheet<PictureFrom>(
+      final chosen = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
         builder: (context) => SafeArea(
@@ -332,20 +354,32 @@ class _TextsScreenState extends State<TextsScreen> {
                 key: const ValueKey('text-attach-library'),
                 leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('Choose from the photos'),
-                onTap: () => Navigator.of(context).pop(PictureFrom.library),
+                onTap: () => Navigator.of(context).pop('library'),
               ),
               ListTile(
                 key: const ValueKey('text-attach-camera'),
                 leading: const Icon(Icons.photo_camera_outlined),
                 title: const Text('Take a photo'),
-                onTap: () => Navigator.of(context).pop(PictureFrom.camera),
+                onTap: () => Navigator.of(context).pop('camera'),
               ),
+              if (sends.filesKnown)
+                ListTile(
+                  key: const ValueKey('text-attach-file'),
+                  leading: const Icon(Icons.attach_file),
+                  title: const Text('Choose a file'),
+                  subtitle: const Text('A PDF, a spreadsheet, a document, a contact'),
+                  onTap: () => Navigator.of(context).pop('file'),
+                ),
             ],
           ),
         ),
       );
       if (chosen == null || !mounted) return;
-      from = chosen;
+      from = switch (chosen) {
+        'library' => PictureFrom.library,
+        'camera' => PictureFrom.camera,
+        _ => null,
+      };
     }
     final open = _open;
     setState(() {
@@ -353,14 +387,23 @@ class _TextsScreenState extends State<TextsScreen> {
       _pickSaid = null;
     });
     try {
+      if (from == null) {
+        final (taken, said) = await _chosenFiles(sends, room);
+        if (!mounted || _open != open) return;
+        setState(() {
+          _picked.addAll(taken);
+          _pickSaid = said;
+        });
+        return;
+      }
       final chosen = await (widget.pick ?? pickPictures)(from, room);
       if (!mounted || _open != open) return;
       final good = [for (final picture in chosen) ?picture];
       final bad = chosen.length - good.length;
       setState(() {
-        _picked.addAll(good.take(room));
+        _picked.addAll([for (final picture in good.take(room)) TextAttachment.picture(picture)]);
         if (good.length > room) {
-          _pickSaid = 'A text carries ${sends.most} pictures at the most: the others were left out.';
+          _pickSaid = 'A text carries ${sends.most} $what at the most: the others were left out.';
         } else if (bad > 0) {
           _pickSaid = bad == 1 && chosen.length == 1
               ? 'That is not a picture a text can carry. A photo, a JPEG or a PNG goes.'
@@ -368,18 +411,69 @@ class _TextsScreenState extends State<TextsScreen> {
         }
       });
     } on Object {
-      // the device would not open its photos or its camera: it says why itself where it asks leave
-      if (mounted && _open == open) setState(() => _pickSaid = 'The pictures could not be opened on this device.');
+      // the device would not open its photos, its camera or its files: it says why itself where it asks leave
+      final which = from == null ? 'files' : 'pictures';
+      if (mounted && _open == open) setState(() => _pickSaid = 'The $which could not be opened on this device.');
     } finally {
       if (mounted) setState(() => _picking = false);
     }
   }
 
+  /// Lets the person choose files, and gives the ones that can go with this text, with what is to be said
+  /// of the choosing: which go as a link, and which were left out and why. A picture among them comes
+  /// fitted like one from the photos; a file heavier than a text's files may be together is not even read.
+  Future<(List<TextAttachment>, String?)> _chosenFiles(TextSends sends, int room) async {
+    final chosen = await (widget.pickFile ?? pickFiles)(sends.bytes);
+    final taken = <TextAttachment>[];
+    var weighs = _picked.fold(0, (sum, one) => sum + one.bytes.length);
+    var heavy = 0, empty = 0, over = 0;
+    for (final file in chosen) {
+      final bytes = file.bytes;
+      if (taken.length >= room) {
+        over++;
+      } else if (bytes == null) {
+        heavy++;
+      } else if (bytes.isEmpty) {
+        empty++;
+      } else {
+        final fitted = file.fitted;
+        final one = fitted == null ? TextAttachment.file(file.name, bytes) : TextAttachment.picture(fitted);
+        if (weighs + one.bytes.length > sends.bytes) {
+          heavy++;
+        } else {
+          weighs += one.bytes.length;
+          taken.add(one);
+        }
+      }
+    }
+    final all = [..._picked, ...taken];
+    final links = goAsLinks(all, carried: sends.carried, fileBytes: sends.fileBytes);
+    final said = filesChosenWords(
+      links: [
+        for (final (n, one) in all.indexed)
+          if (n >= _picked.length && links[n]) one.name,
+      ],
+      heavy: heavy,
+      empty: empty,
+      over: over,
+      sends: sends,
+    );
+    return (taken, said);
+  }
+
   Future<void> _send() async {
     final open = _open;
     final body = _draft.text.trim();
-    final pictures = [..._picked];
-    if (open == null || (body.isEmpty && pictures.isEmpty) || _sending) return;
+    final attached = [..._picked];
+    final pictures = [
+      for (final one in attached)
+        if (one.isPicture) one.bytes,
+    ];
+    final files = [
+      for (final one in attached)
+        if (!one.isPicture) (name: one.name, bytes: one.bytes),
+    ];
+    if (open == null || (body.isEmpty && attached.isEmpty) || _sending) return;
     setState(() => _sending = true);
     try {
       final text = await widget.api.sendText(
@@ -390,9 +484,11 @@ class _TextsScreenState extends State<TextsScreen> {
         name: _name,
         device: widget.device,
         pictures: pictures,
+        files: files,
       );
       if (!mounted) return;
-      // what was just sent is shown from here, not fetched back from the hub
+      // What was just sent is shown from here, not fetched back from the hub. The hub lists a text's
+      // pictures first, in the order they were sent; its files it reads itself, like a customer's.
       for (final (n, picture) in pictures.indexed) {
         _files.keep(text.id, n, picture);
       }
@@ -410,11 +506,16 @@ class _TextsScreenState extends State<TextsScreen> {
       unawaited(_reader.now());
     } on ApiException catch (err) {
       if (!mounted) return;
-      final kept = pictures.isEmpty ? 'it is still in the box' : 'it is still in the box, with its pictures';
+      final kept = switch ((pictures.isEmpty, files.isEmpty)) {
+        (true, true) => 'it is still in the box',
+        (false, true) => 'it is still in the box, with its pictures',
+        (true, false) => 'it is still in the box, with its files',
+        _ => 'it is still in the box, with its pictures and files',
+      };
       _say(switch (err.message) {
         _ when err.unsure => tookTooLong(err, may: 'The text may still have been sent', again: 'sending')!,
         _ when err.status == null => 'The hub cannot be reached. The text was not sent: $kept.',
-        Refusal.noWay => _noPictures,
+        Refusal.noWay => files.isEmpty ? _noPictures : _noFiles,
         final word => textRefusal(word) ?? err.detail?['message'] as String? ?? 'The text was not sent ($word).',
       }, key: const ValueKey('text-not-sent'));
       unawaited(_reader.now());
@@ -686,9 +787,13 @@ class _TextsScreenState extends State<TextsScreen> {
     final onward = !widget.only && thread != null;
     final on = page?.on ?? true;
     final typed = _draft.text.trim();
-    final goes = page == null ? typed : wrapped(page, typed, pictures: _picked.isNotEmpty);
-    final tooLong = goes.length > textMax;
     final sends = page?.sends ?? const TextSends();
+    // which of the files in the box will go as a link: the hub ends the words in one for each
+    final links = goAsLinks(_picked, carried: sends.carried, fileBytes: sends.fileBytes);
+    final linked = links.where((link) => link).length;
+    final goes = page == null ? typed : wrapped(page, typed, pictures: _picked.isNotEmpty);
+    final letters = goes.length + linked * linkLetters;
+    final tooLong = letters > textMax;
     final nothing = typed.isEmpty && _picked.isEmpty;
     // A conversation is read down its middle: on a wide screen it keeps a width the eye takes in without
     // swinging from one edge to the other, and what is under it keeps that width with it.
@@ -743,6 +848,7 @@ class _TextsScreenState extends State<TextsScreen> {
                         room: box.maxWidth,
                         files: _files,
                         previews: page.previews,
+                        readsFiles: sends.filesKnown,
                         // the day is said once, over the first of its texts on the screen
                         day: before == null || !sameDay(before.atMs, text.atMs) ? dayHeading(text.atMs, now) : null,
                         // texts that go on from one another stand close, and say once what is under them
@@ -837,18 +943,31 @@ class _TextsScreenState extends State<TextsScreen> {
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                       itemCount: _picked.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, i) => _PickedTile(
-                        key: ValueKey('text-picked:$i'),
-                        n: i,
-                        bytes: _picked[i],
-                        onOpen: () => _showPicture(_picked[i]),
-                        onRemove: _sending
+                      itemBuilder: (context, i) {
+                        final one = _picked[i];
+                        final off = _sending
                             ? null
                             : () => setState(() {
                                 _picked.removeAt(i);
                                 _pickSaid = null;
-                              }),
-                      ),
+                              });
+                        if (!one.isPicture) {
+                          return _PickedFile(
+                            key: ValueKey('text-picked:$i'),
+                            n: i,
+                            file: one,
+                            link: links[i],
+                            onRemove: off,
+                          );
+                        }
+                        return _PickedTile(
+                          key: ValueKey('text-picked:$i'),
+                          n: i,
+                          bytes: one.bytes,
+                          onOpen: () => _showPicture(one.bytes),
+                          onRemove: off,
+                        );
+                      },
                     ),
                   ),
                 if (_pickSaid != null)
@@ -902,11 +1021,11 @@ class _TextsScreenState extends State<TextsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               // only where the hub knows of pictures in a text; one that cannot carry
-                              // them yet says why
+                              // them yet says why. Where it knows of files too, the button is for both.
                               if (sends.known)
                                 IconButton(
                                   key: const ValueKey('text-attach'),
-                                  tooltip: 'Add a picture',
+                                  tooltip: sends.filesKnown ? 'Add a picture or a file' : 'Add a picture',
                                   onPressed: _picking || _sending ? null : _attach,
                                   icon: _picking
                                       ? const SizedBox(
@@ -914,7 +1033,7 @@ class _TextsScreenState extends State<TextsScreen> {
                                           height: 18,
                                           child: CircularProgressIndicator(strokeWidth: 2),
                                         )
-                                      : const Icon(Icons.image_outlined),
+                                      : Icon(sends.filesKnown ? Icons.attach_file : Icons.image_outlined),
                                 ),
                               Expanded(
                                 child: TextField(
@@ -935,7 +1054,7 @@ class _TextsScreenState extends State<TextsScreen> {
                                     contentPadding: EdgeInsets.fromLTRB(sends.known ? 2 : 18, 13, 16, 13),
                                     hintText: _name.isEmpty ? 'Text this customer' : 'Text $_name',
                                     // said only near the end: a text is short
-                                    counterText: goes.length > textMax - 200 ? '${goes.length} / $textMax' : null,
+                                    counterText: letters > textMax - 200 ? '$letters / $textMax' : null,
                                     errorText: tooLong ? 'Too long for one text' : null,
                                   ),
                                 ),
@@ -1144,6 +1263,7 @@ class _Bubble extends StatelessWidget {
     required this.previews,
     required this.onText,
     required this.onPicture,
+    this.readsFiles = false,
     this.day,
     this.under,
     this.joinsBefore = false,
@@ -1164,6 +1284,10 @@ class _Bubble extends StatelessWidget {
 
   /// Whether the hub looks at links and draws maps.
   final TextPreviews previews;
+
+  /// The hub looks at what a file is that came as "some bytes" (a PDF, a contact, an Office file under no
+  /// name of its own), so such a file is asked of it. A hub from before that shows none of them.
+  final bool readsFiles;
   final void Function(String number, String name)? onText;
   final void Function(Uint8List bytes) onPicture;
 
@@ -1248,24 +1372,31 @@ class _Bubble extends StatelessWidget {
                             runSpacing: 6,
                             children: [
                               for (final one in text.pictures)
-                                if (one.kind == FileKind.picture || one.kind == FileKind.file)
-                                  _PictureTile(
-                                    key: ValueKey('text-picture:${text.id}/${one.n}'),
-                                    picture: one,
-                                    bytes: one.image ? files.picture(text.id, one.n) : null,
-                                    onOpen: onPicture,
-                                  )
-                                else
-                                  TextFileTile(
-                                    key: ValueKey('text-file:${text.id}/${one.n}'),
-                                    files: files,
-                                    text: text,
-                                    file: one,
-                                    now: now,
-                                    maps: previews.maps,
-                                    onText: onText,
-                                    onPicture: onPicture,
-                                  ),
+                                _Named(
+                                  id: '${text.id}/${one.n}',
+                                  file: one,
+                                  ink: ink,
+                                  // a picture is shown as it is; anything else is asked of the hub, which
+                                  // reads it by what it holds (a hub from before the kinds calls every
+                                  // other file a file, and shows none of them)
+                                  child: one.kind == FileKind.picture || (one.kind == FileKind.file && !readsFiles)
+                                      ? _PictureTile(
+                                          key: ValueKey('text-picture:${text.id}/${one.n}'),
+                                          picture: one,
+                                          bytes: one.image ? files.picture(text.id, one.n) : null,
+                                          onOpen: onPicture,
+                                        )
+                                      : TextFileTile(
+                                          key: ValueKey('text-file:${text.id}/${one.n}'),
+                                          files: files,
+                                          text: text,
+                                          file: one,
+                                          now: now,
+                                          maps: previews.maps,
+                                          onText: onText,
+                                          onPicture: onPicture,
+                                        ),
+                                ),
                             ],
                           ),
                         ),
@@ -1341,212 +1472,6 @@ class _ArrivesState extends State<_Arrives> with SingleTickerProviderStateMixin 
     return FadeTransition(
       opacity: CurvedAnimation(parent: coming, curve: PosMotion.effects),
       child: widget.child,
-    );
-  }
-}
-
-/// A picture of a text, small; a tap shows it large. What is no picture is named and not opened.
-class _PictureTile extends StatelessWidget {
-  const _PictureTile({super.key, required this.picture, required this.bytes, required this.onOpen});
-
-  final TextPicture picture;
-  final Future<Uint8List?>? bytes;
-  final void Function(Uint8List bytes) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    // as tall as its words need: large type makes them three lines and more
-    Widget plain(IconData icon, String words) => Container(
-      width: 132,
-      constraints: const BoxConstraints(minHeight: 132),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: scheme.surface, borderRadius: BorderRadius.circular(10)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 6),
-          Text(words, textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
-        ],
-      ),
-    );
-    final bytes = this.bytes;
-    if (bytes == null) return plain(Icons.attach_file, 'A file the POS does not show (${picture.type})');
-    return FutureBuilder<Uint8List?>(
-      future: bytes,
-      builder: (context, read) {
-        if (read.connectionState != ConnectionState.done) {
-          return SizedBox(
-            width: 132,
-            height: 132,
-            child: Center(
-              child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2, color: scheme.onSurfaceVariant),
-              ),
-            ),
-          );
-        }
-        final data = read.data;
-        if (data == null) return plain(Icons.broken_image_outlined, 'The picture could not be fetched');
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: InkWell(
-            onTap: () => onOpen(data),
-            child: Image.memory(
-              data,
-              width: 132,
-              height: 132,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => plain(Icons.broken_image_outlined, 'A picture this device cannot show'),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// A picture that goes with the text in the box: small, with a cross that takes it off again.
-class _PickedTile extends StatelessWidget {
-  const _PickedTile({super.key, required this.n, required this.bytes, required this.onOpen, required this.onRemove});
-
-  final int n;
-  final Uint8List bytes;
-  final VoidCallback onOpen;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      width: 64,
-      height: 64,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              onTap: onOpen,
-              child: Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                cacheWidth: 192,
-                errorBuilder: (_, _, _) => ColoredBox(
-                  color: scheme.surfaceContainerHighest,
-                  child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.topRight,
-            child: Semantics(
-              button: true,
-              label: 'Take picture ${n + 1} off',
-              child: InkWell(
-                key: ValueKey('text-picked-off:$n'),
-                onTap: onRemove,
-                customBorder: const CircleBorder(),
-                child: Container(
-                  margin: const EdgeInsets.all(3),
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: scheme.inverseSurface, shape: BoxShape.circle),
-                  child: Icon(Icons.close, size: 14, color: scheme.onInverseSurface),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// **New text**: the number a conversation is to be opened with, and the name where it is known.
-class _NewTextDialog extends StatefulWidget {
-  const _NewTextDialog({this.numbers});
-
-  /// The numbers the hub knows that what is typed could become (docs/customers.md, "A list of numbers
-  /// while typing"); null where there is no list to ask for.
-  final PhoneSource? numbers;
-
-  @override
-  State<_NewTextDialog> createState() => _NewTextDialogState();
-}
-
-class _NewTextDialogState extends State<_NewTextDialog> {
-  final _number = TextEditingController();
-  final _name = TextEditingController();
-  // the name of the guest at the number goes into an empty name box
-  late final _named = NameFromNumber(_name);
-
-  @override
-  void dispose() {
-    _number.dispose();
-    _name.dispose();
-    super.dispose();
-  }
-
-  void _done() {
-    final phone = textNumber(_number.text);
-    if (phone != null) Navigator.of(context).pop((phone, _name.text.trim()));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final phone = textNumber(_number.text);
-    final typed = _number.text.trim().isNotEmpty;
-    return AlertDialog(
-      title: const Text('New text'),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PhoneBox(
-              fieldKey: const ValueKey('text-new-number'),
-              controller: _number,
-              source: widget.numbers,
-              autofocus: true,
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _done(),
-              onPicked: _named.take,
-              onKnown: _named.take,
-              decoration: InputDecoration(
-                labelText: "The customer's mobile number",
-                hintText: '781 555 0142',
-                // (the line is there from the start: the name's box does not move as the number is typed)
-                helperText: ' ',
-                errorText: typed && phone == null ? 'Ten digits, like 781 555 0142' : null,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('text-new-name'),
-              controller: _name,
-              textCapitalization: TextCapitalization.words,
-              onSubmitted: (_) => _done(),
-              decoration: const InputDecoration(labelText: 'Their name (if you know it)'),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(
-          key: const ValueKey('text-new-open'),
-          onPressed: phone == null ? null : _done,
-          child: const Text('Open'),
-        ),
-      ],
     );
   }
 }

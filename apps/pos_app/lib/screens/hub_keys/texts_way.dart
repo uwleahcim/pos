@@ -13,8 +13,8 @@ mixin _HubKeysTextsWay on _HubKeysCore, _HubKeysSaying {
           title: const Text('Make a new address?'),
           content: const Text(
             'The address Twilio has stops working at once: until the new one is in Twilio\'s console, texts show '
-            'a few seconds later again, and a picture cannot be sent. Do it when the address may have been seen by '
-            'somebody who should not have it.',
+            'a few seconds later again, and a picture cannot be sent. The links to files already sent in texts '
+            'stop working too. Do it when the address may have been seen by somebody who should not have it.',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it')),
@@ -64,8 +64,8 @@ mixin _HubKeysTextsWay on _HubKeysCore, _HubKeysSaying {
         title: const Text('Turn it off?'),
         content: const Text(
           "The hub turns Twilio's calls away from then on. Texts still come, a few seconds later, and a text "
-          'carries no picture. Turning it on again makes a new address, which has to go into Twilio\'s console '
-          'again.',
+          'carries no picture and no file. The links to files already sent in texts stop working. Turning it on '
+          'again makes a new address, which has to go into Twilio\'s console again.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Keep it on')),

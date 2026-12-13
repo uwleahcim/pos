@@ -256,10 +256,7 @@ void main() {
       await choose(tester);
       t.hub.refuseText = (422, 'too_big', 'Those pictures are too big together for one text.');
       await tapKey(tester, 'text-send');
-      expect(
-        find.text('Those pictures are too big together for one text. Take one off and send it again.'),
-        findsOneWidget,
-      );
+      expect(find.text('Those are too big together for one text. Take one off and send it again.'), findsOneWidget);
       expect(key('text-picked:1'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5)); // the bar that said so goes
       await tester.pumpAndSettle();

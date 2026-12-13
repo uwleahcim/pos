@@ -25,6 +25,7 @@ from pos.keys import SLOTS, TEXTS_WAY, HubKeys
 from pos.maps import Lookups
 from pos.menu.service import MenuService, load_definitions
 from pos.online.door import KEY_FILE, KNOCK_FILE, TWILIO_FILE, Door, door_from_env
+from pos.online.file_links import KEY
 from pos.online.service import OnlineOrders
 from pos.online.tunnel import digest_of
 from pos.online.twilio_way import (
@@ -467,7 +468,10 @@ def test_turned_on_the_hub_makes_its_word_tells_the_door_and_shows_the_manager_t
     word = found[1]
     assert rig.can_send_pictures() is True
     # the door has the word's SHA-256 and the database its seal: neither holds the word
-    assert json.loads((rig.door_dir / TWILIO_FILE).read_text()) == {"sha256": digest_of(word)}
+    told = json.loads((rig.door_dir / TWILIO_FILE).read_text())
+    assert told["sha256"] == digest_of(word) and set(told) == {"sha256", "links"}
+    # and a key for the links to files, which is neither the word nor the seal nor leads back to either
+    assert KEY.fullmatch(told["links"]) and told["links"] != word
     kept = rig.keys.store.all()[TEXTS_WAY]
     assert word.encode() not in kept.sealed and kept.ending == "" and kept.shown == {} and kept.by == "Mike"
     # it is on no list of keys, and no key's call sets or removes it
@@ -491,7 +495,7 @@ def test_turned_off_the_word_is_forgotten_the_door_is_shut_and_a_text_carries_no
     word = rig.ready()
     off = rig.api.delete("/hub/texts/way", headers=rig.auth).json()["texts_way"]
     assert off == {"on": False, "address": ADDRESS, "url": None, "door": True, "called_ms": None}
-    assert json.loads((rig.door_dir / TWILIO_FILE).read_text()) == {"sha256": None}
+    assert json.loads((rig.door_dir / TWILIO_FILE).read_text()) == {"sha256": None, "links": None}
     assert TEXTS_WAY not in rig.keys.store.all()
     assert rig.calls(word, MessageSid=sid(1)).status_code == 404
     assert rig.api.post(f"/twilio/{word}/text", data={"MessageSid": sid(1)}).status_code == 404, "nor at the API"
@@ -558,7 +562,7 @@ def test_a_text_with_a_picture_that_twilio_calls_about_lists_its_pictures(tmp_pa
     (text,) = rig.texts()
     assert (text["channel"], text["pictures"]) == (
         "mms",
-        [{"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"}],
+        [{"n": 0, "type": "image/jpeg", "image": True, "kind": "picture", "name": "", "link": False}],
     )
     shown = rig.api.get(f"/texts/picture/{text['id']}/0", params=AMY)
     assert (shown.status_code, shown.content) == (200, JPEG), "from Twilio, never from the address in the call"
@@ -664,8 +668,8 @@ def test_a_text_goes_out_with_its_pictures_and_twilio_fetches_each_from_the_hub_
     text = sent.json()
     assert (text["state"], text["channel"], text["pictures_n"]) == ("waiting", "mms", 2)
     assert text["pictures"] == [
-        {"n": 0, "type": "image/jpeg", "image": True, "kind": "picture"},
-        {"n": 1, "type": "image/png", "image": True, "kind": "picture"},
+        {"n": 0, "type": "image/jpeg", "image": True, "kind": "picture", "name": "", "link": False},
+        {"n": 1, "type": "image/png", "image": True, "kind": "picture", "name": "", "link": False},
     ]
     assert rig.work() == 1
     (form,) = rig.twilio.forms
