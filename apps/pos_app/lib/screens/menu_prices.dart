@@ -1,8 +1,5 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
-import '../api.dart' show ApiException;
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart' show Dec, cents, money;
@@ -25,7 +22,9 @@ import 'theme.dart' show PosPageRoute;
 /// a percent where somebody asks for that ([RaisePricesDialog]); either way it is kept only once Save is
 /// pressed. What the saves changed, price by price, is a list of its own, opened from here
 /// (docs/price-changes.md). And the prices that stand in the boxes can be kept for a day instead of saved
-/// for today: "Start on a day" (docs/prices-ahead.md).
+/// for today: "Start on a day" (docs/prices-ahead.md). A price that waits for its day says so beside the box
+/// of what it is the price of, and a heading says how many of its prices wait ("What waits, beside each
+/// box" there).
 
 /// The new prices that stand in the boxes of the page, as the hub is asked to keep them for a day: every
 /// size whose price is another than the menu's, in menu order, then every option that adds another amount.
@@ -183,6 +182,8 @@ class PricesPage extends SizesPage {
     required super.onClose,
     this.onList,
     this.ahead,
+    this.waiting,
+    this.onWaiting,
   });
 
   /// Opens the list of the prices that saves changed (docs/price-changes.md): the editor does, with the
@@ -192,6 +193,17 @@ class PricesPage extends SizesPage {
   /// The hub and the session the editor has, for prices that start on a day (docs/prices-ahead.md). The
   /// page has no button for them without.
   final AheadDoor? ahead;
+
+  /// The sets of prices that wait for their day, as the hub listed them when the menu was read, and since
+  /// then on "Start on a day": each price of them is said beside its box, and the button is marked with how
+  /// many sets there are. Whoever shows the page has it before the page is drawn, so no line comes to a row
+  /// that is on the screen (docs/nothing-shifts.md). Null where the hub said nothing (one from before
+  /// prices were kept for a day, one that did not answer): the page then says of no price that one waits.
+  final PricesAhead? waiting;
+
+  /// Told what the hub lists each time "Start on a day" read it or changed it: whoever holds [waiting]
+  /// hands the page that list from then on.
+  final ValueChanged<PricesAhead>? onWaiting;
 
   @override
   State<PricesPage> createState() => _PricesPageState();
@@ -206,38 +218,22 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   /// asked for the options too.
   final _raisedOptions = <String, String>{};
 
-  /// How many sets of prices wait for their day: the mark on "Start on a day". None until the hub said so,
-  /// and none on a hub from before prices were kept for a day.
-  int _waiting = 0;
+  /// What waits for each size and each option, by its id, as [PricesPage.waiting] lists it: said beside
+  /// the box, and counted in the headings.
+  late WaitingByName _waits = waitingByName(widget.waiting);
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_readWaiting());
-  }
+  /// What time it is, for the year of a day: the clock of "Start on a day", the device's where it has none.
+  DateTime get _now => (widget.ahead?.now ?? DateTime.now)();
 
   @override
   void didUpdateWidget(PricesPage old) {
     super.didUpdateWidget(old);
-    // (the menu read again, after a save or Reload, has no raise standing in it; and a set may have started)
+    // (the menu read again, after a save or Reload, has no raise standing in it)
     if (!identical(old.catalog, widget.catalog)) {
       _raised.clear();
       _raisedOptions.clear();
-      unawaited(_readWaiting());
     }
-  }
-
-  /// Asks the hub how many sets wait. A hub that does not say (an older one, one that does not answer)
-  /// leaves the mark as it is: the screen behind the button says what is wrong.
-  Future<void> _readWaiting() async {
-    final door = widget.ahead;
-    if (door == null) return;
-    try {
-      final list = await door.api.pricesAhead(door.token());
-      if (mounted && list.waiting.length != _waiting) setState(() => _waiting = list.waiting.length);
-    } on ApiException {
-      return;
-    }
+    if (!identical(old.waiting, widget.waiting)) _waits = waitingByName(widget.waiting);
   }
 
   /// Opens "Start on a day" with the new prices that stand in the boxes. Once they are kept there, the
@@ -261,9 +257,8 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             pricesPutBack(catalog, fresh);
             widget.onChanged();
           },
-          onWaiting: (count) {
-            if (mounted && count != _waiting) setState(() => _waiting = count);
-          },
+          // (what waits now is said beside the boxes once this page is back in front)
+          onWaiting: widget.onWaiting,
         ),
       ),
     );
@@ -343,6 +338,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   @override
   Widget? underNote(BuildContext context, List<CostCategory> categories) {
     final scheme = Theme.of(context).colorScheme;
+    final sets = widget.waiting?.waiting.length ?? 0;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       // side by side; one under the other where a phone has no room for them
@@ -359,12 +355,12 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             TextButton.icon(
               key: const ValueKey('prices-ahead'),
               onPressed: () => _startOnADay(door),
-              // How many sets wait is a mark on the button's sign: it lies over the sign and takes no room,
-              // so the answer of the hub moves nothing. In the colour of a count, not of trouble.
+              // How many sets wait is a mark on the button's sign: it lies over the sign and takes no room.
+              // In the colour of a count, not of trouble.
               icon: Badge(
                 key: const ValueKey('prices-ahead-mark'),
-                isLabelVisible: _waiting > 0,
-                label: Text(_waiting > 99 ? '99+' : '$_waiting'),
+                isLabelVisible: sets > 0,
+                label: Text(sets > 99 ? '99+' : '$sets'),
                 backgroundColor: scheme.primary,
                 textColor: scheme.onPrimary,
                 child: const Icon(Icons.event_outlined),
@@ -403,6 +399,19 @@ class _PricesPageState extends SizesPageState<PricesPage> {
   }
 
   @override
+  String longestGroupCount(CostGroup group) => 'new price for ${group.options.length} of ${group.options.length}';
+
+  /// How many of a group's options have an amount that waits for its day.
+  @override
+  String groupAlso(CostGroup group) =>
+      waitCountWords(group.options.where((option) => _waits.options.containsKey(option['id'])).length);
+
+  /// How many of a category's sizes have a price that waits for its day.
+  @override
+  String headAlso(CostCategory category) =>
+      waitCountWords(pricedSizes([category]).where((size) => _waits.sizes.containsKey(size['id'])).length);
+
+  @override
   Widget optionRow({required Key key, required Map<String, dynamic> option, required bool wide}) {
     final catalog = widget.catalog;
     final id = option['id'] as String;
@@ -422,6 +431,12 @@ class _PricesPageState extends SizesPageState<PricesPage> {
       // what the menu has it add, which stays there while another amount is typed
       price: was == null ? 'new option' : optionAddsWords(was),
       leaves: optionPriceLeavesWords,
+      // the amount that waits for its day, where one does
+      waits: switch (_waits.options[id]) {
+        final waits? => waitsWords(waits, _now),
+        null => '',
+      },
+      waitsKey: ValueKey('prices-option-waits/$id'),
       longest: long.first,
       alsoLong: long.sublist(1),
       wide: wide,
@@ -539,6 +554,12 @@ class _PricesPageState extends SizesPageState<PricesPage> {
           : '${hasCost(size) ? priceLeavesWords(size) : priceNoCost}$stays',
       // over the food cost the dish is held to: the price that would meet it, after what it leaves
       meets: held == null || asks || !costs ? null : (size) => meetsAimWords(size, held),
+      // the price that waits for its day, where one does
+      waits: switch (_waits.sizes[id]) {
+        final waits? => waitsWords(waits, _now),
+        null => '',
+      },
+      waitsKey: ValueKey('prices-waits/$id'),
       // (reckoned from what the size costs, which no price typed here changes: the room is the same whatever
       // is typed. The sentence of a price under the cost may break into more lines than the longest.)
       longest: long.first,

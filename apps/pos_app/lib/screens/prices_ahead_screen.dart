@@ -63,8 +63,9 @@ class PricesAheadScreen extends StatefulWidget {
   /// save them for today as well.
   final VoidCallback? onKept;
 
-  /// How many sets wait, each time the hub says: the mark on the page's button.
-  final ValueChanged<int>? onWaiting;
+  /// What waits, each time the hub says: the page says each price of it beside its box, and marks its
+  /// button with how many sets there are.
+  final ValueChanged<PricesAhead>? onWaiting;
 
   /// What time it is, for the first day that can be picked and for "today"; the device's clock when left out.
   final DateTime Function()? now;
@@ -273,7 +274,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     ],
   ].join('|');
 
-  /// What the hub says wait is on the screen from now on, and the page's button is told how many.
+  /// What the hub says wait is on the screen from now on, and the page behind is told.
   void _show(PricesAhead list, {Set<int> open = const {}}) {
     setState(() {
       // (a set that is gone leaves its number here: the hub gives a number once, so it opens nothing again)
@@ -284,7 +285,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       _reading = false;
       _stopped = null;
     });
-    widget.onWaiting?.call(list.waiting.length);
+    widget.onWaiting?.call(list);
   }
 
   /// Reads the list: as the screen opens, and when somebody asks for it again.

@@ -355,6 +355,16 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String headCount(CostCategory category);
   String longestHeadCount(CostCategory category);
 
+  /// What a heading says after its count of something no box changes (how many of its prices wait for a
+  /// day): nothing on a page that has none to say. With it the count keeps the room of the longest it can
+  /// come to say, as it does with a food cost aimed for.
+  String headAlso(CostCategory category) => '';
+  String groupAlso(CostGroup group) => '';
+
+  /// The longest [groupCount] can become, every figure as written; asked for where [groupAlso] says
+  /// something.
+  String longestGroupCount(CostGroup group) => groupCount(group);
+
   /// What stands under the note at the top of the list, for a page that has something to do to all its
   /// [categories] at once (every price raised by a percent); nothing on a page that has not.
   Widget? underNote(BuildContext context, List<CostCategory> categories) => null;
@@ -567,15 +577,17 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                           final held = category.aimOf(aim);
                           // (a category held to a category's own number says the number)
                           final own = held != null && category.ownAim(aim) ? ownAimWords(held) : '';
+                          final also = '${headAlso(category)}$own';
                           return _HeadRow(
                             key: line.key(keys),
                             name: nameOf(category.category),
-                            count: '${headCount(category)}$own',
-                            // with the number the count is long: it keeps the room of the longest it can
-                            // come to say, so a box typed in never takes it on to another line
-                            longestCount: own.isEmpty
+                            count: '${headCount(category)}$also',
+                            // with the number, or with how many wait, the count is long: it keeps the room
+                            // of the longest it can come to say, so a box typed in never takes it on to
+                            // another line
+                            longestCount: also.isEmpty
                                 ? null
-                                : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
+                                : '${longestHeadCount(category)}$also'.replaceAll(RegExp(r'\d'), '0'),
                             countKey: ValueKey('$keys-category-count:${category.code}'),
                             // with an aim anywhere every heading keeps the flag's place, also that of a
                             // category held to nothing: the headings stand in one line
@@ -611,10 +623,14 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                         }
                         final group = line.group;
                         if (group != null) {
+                          final also = groupAlso(group);
                           return _HeadRow(
                             key: line.key(keys),
                             name: nameOf(group.group),
-                            count: groupCount(group),
+                            count: '${groupCount(group)}$also',
+                            longestCount: also.isEmpty
+                                ? null
+                                : '${longestGroupCount(group)}$also'.replaceAll(RegExp(r'\d'), '0'),
                             countKey: ValueKey('$keys-group-count:${group.code}'),
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
@@ -919,6 +935,8 @@ class CostRow extends StatefulWidget {
     required this.price,
     required this.leaves,
     this.meets,
+    this.waits = '',
+    this.waitsKey,
     required this.longest,
     this.alsoLong = const [],
     required this.wide,
@@ -974,6 +992,12 @@ class CostRow extends StatefulWidget {
   /// that would meet it; nothing of a size within it. Null where nothing is held against an aim: no aim is
   /// set, the price is typed when the dish is rung, or the row is an option.
   final String Function(Map<String, dynamic> row)? meets;
+
+  /// What the row says over that line of an amount that waits for its day ("$10.95 waits for Fri, Jan 1"):
+  /// a line of its own, there as the row is built or not at all. Nothing typed in the box changes it, and
+  /// a row with nothing to say here has no room for it.
+  final String waits;
+  final Key? waitsKey;
 
   /// The longest sentence that line can come to say, which it keeps room for from the start; and others
   /// it can come to say that may break into more lines than that one where the row is narrow ([alsoLong]):
@@ -1142,6 +1166,23 @@ class _CostRowState extends State<CostRow> {
       ),
     );
 
+    // Over it, where an amount waits for its day, a line that says so, in the colour of what is counted and
+    // not of trouble. It is whole however narrow the row: it takes the lines it needs.
+    final said = widget.waits.isEmpty
+        ? leaves
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.waits,
+                key: widget.waitsKey,
+                style: small.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
+              ),
+              leaves,
+            ],
+          );
+
     if (widget.wide) {
       return Padding(
         padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 2, widget.inset, 2),
@@ -1167,7 +1208,7 @@ class _CostRowState extends State<CostRow> {
             const SizedBox(width: 16),
             box,
             const SizedBox(width: 16),
-            Expanded(flex: 4, child: leaves),
+            Expanded(flex: 4, child: said),
           ],
         ),
       );
@@ -1185,7 +1226,7 @@ class _CostRowState extends State<CostRow> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(sizeName.isEmpty ? price : '$sizeName · $price', maxLines: 2, overflow: TextOverflow.ellipsis),
-                    leaves,
+                    said,
                   ],
                 ),
               ),

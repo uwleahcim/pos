@@ -1,7 +1,8 @@
 part of '../menu_editor.dart';
 
 /// Signing in and reading the menu: the manager's PIN where no token was handed over (and again when the
-/// hub wants one), the whole menu as the editor changes it, the food cost aimed for, and the stations.
+/// hub wants one), the whole menu as the editor changes it, the food cost aimed for, the prices that wait
+/// for a day, and the stations.
 mixin _MenuEditorLoading on _MenuEditorCore {
   String? _error;
 
@@ -34,10 +35,14 @@ mixin _MenuEditorLoading on _MenuEditorCore {
       // Read before the menu is shown, and shown with it: a costs page that learned of the aim a moment
       // after it was drawn would make room for its marks under the hand (docs/nothing-shifts.md).
       final aim = await _readAim();
+      // And so are the prices that wait for a day: the page of every price says each beside its box, in a
+      // line that is there when the page is drawn or not at all.
+      final ahead = await _readAhead();
       if (!mounted) return;
       setState(() {
         _catalog = MenuCatalog.fromJson(json);
         _aim = aim;
+        _ahead = ahead;
         _error = null;
         final picked = _selected;
         if (picked != null && picked.kind != 'words' && _catalog!.get(picked.kind, picked.key) == null) {
@@ -65,6 +70,17 @@ mixin _MenuEditorLoading on _MenuEditorCore {
     try {
       final aim = await widget.api.foodCostAim(_token!);
       return aim == null || aim.none ? null : aim;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// The sets of prices that wait for their day, or null: the hub is from before prices were kept for a day,
+  /// or it did not answer. The page of every price then says of no price that one waits, which is how it was
+  /// before; "Start on a day" says what is wrong when it is opened.
+  Future<PricesAhead?> _readAhead() async {
+    try {
+      return await widget.api.pricesAhead(_token!);
     } on ApiException {
       return null;
     }
