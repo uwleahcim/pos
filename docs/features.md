@@ -217,6 +217,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   starts, without taking the set back and typing every price again; the set says who changed it last and
   when, the hub keeps every change, a set that has started is not changed, and nothing is put on the menu
   before the day): `docs/prices-ahead.md`, "Changing what waits"
+- What waits, beside each box (on the page of every price, a price that waits for its day says so in a
+  line beside its box, with the amount and the day, and a heading says under its count how many of its
+  prices wait, so a price typed and saved today over one that waits is no surprise on the day; the page
+  only says it and changes nothing, and it says what waited when the menu was read, or what was done on
+  "Start on a day" since): `docs/prices-ahead.md`, "What waits, beside each box"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

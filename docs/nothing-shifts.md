@@ -117,6 +117,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   says the number its category aims for ("cost for 2 of 3 · aims for 15%") is long for a small phone: it
   takes the lines it needs and is never cut short, in the room of the longest count it can come to say
   (`_HeadRow.longestCount`), so a cost typed takes it on to no line more.
+- **A line that no typing changes is read before the page is drawn, and then needs no room kept**: on the
+  page of every price a price that waits for its day says so in a line beside its box, and its heading
+  counts it (`prices-ahead.md`, "What waits, beside each box"). The editor reads what waits with the menu,
+  as it reads the aim, and shows the menu once it has both: the line is in a row from the row's first
+  frame or not at all, and a row with none is as it was. It changes with a press alone (Reload, Save, what
+  was done on "Start on a day"); what another terminal keeps meanwhile is not read behind the page.
 - **A page of boxes says what is wrong on the box's own edge**: on the page of a food cost for each
   category (`food_cost_categories_screen.dart`) a box that holds 0 says "1 to 99" on its edge
   (`SaysInLabel`), and the sentence about it stands in the Save bar, which is on the screen already while

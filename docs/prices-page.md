@@ -225,8 +225,9 @@ opens**, and while it is off no option changes.
 The prices in the boxes need not start today. **Start on a day**, the button between "Raise prices by a
 percent" and "Prices that changed", keeps them for a day you pick: until then everything rings at the
 price it has, and on that day the POS puts them on the menu by itself. The boxes then go back to the
-prices of today. While prices wait, the button is marked with how many sets do. All of it is in
-`prices-ahead.md`.
+prices of today. While prices wait, the button is marked with how many sets do, **each price that waits
+says so beside its box** ("$10.95 waits for Fri, Jan 1, 2027") and a heading says under its count how many
+of its prices wait. All of it is in `prices-ahead.md`.
 
 ## A box that holds no amount
 

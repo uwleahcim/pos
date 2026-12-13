@@ -1,3 +1,4 @@
+import 'day_report.dart' show dollars;
 import 'price_changes.dart';
 
 /// New prices that start on a day (docs/prices-ahead.md), as the hub lists them
@@ -132,6 +133,46 @@ class WaitingPrice {
 
   Map<String, String?> toJson() => {'kind': kind, 'id': id, 'price': price};
 }
+
+/// A price that waits for its day, as the page of every price says it beside the box of what it is the
+/// price of: the amount as the hub wrote it ("10.95"), and the day its set starts.
+class WaitingFor {
+  const WaitingFor(this.price, this.day);
+
+  final String price;
+
+  /// None where the hub's word for the set's day reads as no day.
+  final DateTime? day;
+}
+
+/// The prices that wait, by what each is the price of.
+typedef WaitingByName = ({Map<String, WaitingFor> sizes, Map<String, WaitingFor> options});
+
+/// What waits for each size and for each option of [list], by the name the hub has for it, which is the
+/// menu's own ("WINGS:6pc", "addons:shrimp"). The hub lets one price wait for a size at a time; where a list
+/// names one twice all the same, the first is said, which is the soonest. A price the hub did not name (a
+/// hub from before a set could be changed) is in neither, and no list (a hub that said nothing) has none.
+WaitingByName waitingByName(PricesAhead? list) {
+  final sizes = <String, WaitingFor>{}, options = <String, WaitingFor>{};
+  for (final set in list?.waiting ?? const <PricesAheadSet>[]) {
+    for (final size in set.sizes) {
+      if (size.id.isNotEmpty) sizes.putIfAbsent(size.id, () => WaitingFor(size.now, set.day));
+    }
+    for (final option in set.options) {
+      if (option.id.isNotEmpty) options.putIfAbsent(option.id, () => WaitingFor(option.now, set.day));
+    }
+  }
+  return (sizes: sizes, options: options);
+}
+
+/// "$10.95 waits for Fri, Jan 1, 2027": what the line beside a box says of the price that waits for it,
+/// beside [now] (the year is said of a day of another year).
+String waitsWords(WaitingFor waits, DateTime now) =>
+    '${dollars(waits.price)} waits for ${waits.day == null ? 'its day' : startDayShort(waits.day!, now)}';
+
+/// "3 wait for a day", "1 waits for a day": what a heading of the page of every price says under its count
+/// of how many of its prices wait; nothing of a heading under which none does.
+String waitCountWords(int count) => count == 0 ? '' : '$count ${count == 1 ? 'waits' : 'wait'} for a day';
 
 /// How many prices a set takes up and how many down on its day, as its paper says it: "12 prices go up,
 /// 1 goes down", "1 price goes up", "3 prices go down"; and of a set of which nothing is left to change,

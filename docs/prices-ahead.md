@@ -8,7 +8,8 @@ Since 11 December 2026 (the Toast comparison). It follows "All the prices on one
 raised by a percent" (`prices-page.md`) and "The prices that changed" (`price-changes.md`). **The hub and
 the app: update the hub first (it brings migration 9, one new table), then rebuild the apps.** Since 12
 December 2026 what waits can be changed before its day ("Changing what waits" below): the hub again first
-(migration 10, one new column), then the apps.
+(migration 10, one new column), then the apps. Since 13 December 2026 a price that waits says so beside its
+box on the page of every price ("What waits, beside each box" below): the apps only.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -52,6 +53,29 @@ $10.50". The options follow the dishes, by their group.
   another terminal while the list is up moves nothing: the button gets a dot at once, and the list is the
   new one once you press it. (With two hubs, a terminal on the other hub gets its dot with the next change
   of the menu, or reads the new list when Read again is pressed.)
+
+## What waits, beside each box
+
+You open the page of every price to change the wings, and the page tells you that the wings already have a
+new price waiting for January: you do not have to open the list to find out.
+
+- **A price that waits says so beside its box**, with the amount and the day: "$10.95 waits for Fri, Jan 1,
+  2027" (the year is said of a day of another year). On a desk it stands right of the box, over the line of
+  what the price leaves; on a phone under the size and its price. What an option adds says it the same way.
+- **A heading says how many of its prices wait**, under its count: "2 wait for a day". The page opens with
+  its categories closed, so this is where you see which to open.
+- **The box still holds the price the menu has today**, and you can type another and Save it. It rings
+  from then on, and **on the day the price that waits replaces it**: that is what the line is there to
+  tell you. To change the price that waits, or to take it out, press "Start on a day" ("Changing what
+  waits", below).
+- **A row with no price that waits is as it was**, and so is a heading with none under it.
+- **The page says what waited when the menu was read**: as the editor opened, after Reload and after a
+  Save, and what you did on "Start on a day" once you are back from it. A price kept, changed or taken back
+  **at another terminal** while the page is open is not said until then; nothing on the page moves by
+  itself, as the menu in the editor does not. Reload reads both again.
+- The page only says it. **It changes no price and nothing that waits.**
+- A hub older than 12 December 2026 lists what waits without naming each price: its sets are counted on
+  the button, and no line stands beside a box until the hub is updated.
 
 ## Changing what waits
 
@@ -124,8 +148,10 @@ rest keeps waiting.
 
 ## Not built
 
-- **Words beside a price's box** on the page saying that a new price waits for it. The list behind "Start
-  on a day" says it.
+- **The same words in the other places a price is typed**: the box of one dish's prices in Dishes sold and
+  the dish's own page in the menu editor do not say that a price waits. The page of every price does.
+- **A filter** that lists only the prices that wait, and **a warning at Save** for a price typed over one
+  that waits. The line beside the box says it.
 - **Adding a price to a set that waits.** Keep it as a second set for the same day.
 - **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
@@ -192,6 +218,15 @@ rest keeps waiting.
   (`lib/screens/menu_prices.dart`) gives it the new prices of its boxes (`pricesToKeep`), puts the boxes
   back once they are kept (`pricesPutBack`) and counts the sets for the mark; the editor hands the page
   its session as an `AheadDoor` (`menu_editor/view.dart`).
+- **What waits, beside each box** is the app's alone; the hub's list is what it was. The editor reads the
+  list with the menu (`_readAhead` in `menu_editor/loading.dart`, beside `_readAim`) and holds it
+  (`_ahead`); `PricesPage.waiting` is that list, and `PricesAheadScreen.onWaiting` hands the list back each
+  time the hub said it, which the editor keeps (`PricesPage.onWaiting`). The page asks the hub for nothing
+  itself. `waitingByName` (`lib/prices_ahead.dart`) gives the amount and the day by the id the list names,
+  which is the menu's own id of the size or the option; the first listed where one is named twice (the hub
+  refuses a second, `already_waits`). `waitsWords` and `waitCountWords` are the words. A row says them
+  through `CostRow.waits` and a heading through `SizesPageState.headUnder` / `groupUnder`
+  (`lib/screens/menu_costs.dart`): the page of every cost says neither.
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
   from the feed is a dot on Read again: the hub tells `prices_ahead` when a set is kept, changed or taken
@@ -200,7 +235,10 @@ rest keeps waiting.
   (`helperText: ' '`, "Under a box"), and while the hub is asked for a change a wheel turns where the pencil
   or the button's sign was. The first change to a
   set adds "Changed today by ..." to its small line, which on a narrow phone can take a row more: that is
-  the answer to a press, as a row taken out is.
+  the answer to a press, as a row taken out is. The line beside a box is there when the page is drawn or
+  not at all: the editor has the list before it shows the menu, so no room is kept for it in the rows that
+  have none, and it changes only with a press (Reload, Save, what was done on "Start on a day"). The
+  editor follows no feed for it.
 
 ## What is tested
 
@@ -228,6 +266,14 @@ own price, what is no price, Enter, Cancel, the only price of a set); each answe
 a set that started or is gone, an older hub, no answer, an answer that never comes, the PIN asked once);
 nothing moving while the hub is asked; Change the day; small phones, large type and the keyboard up; a
 set changed at another terminal as a mark; and the line of "Prices that changed".
+`apps/pos_app/test/prices_waiting_test.dart`: what is read of the list for a box (each name, a size and an
+option called alike, a price the hub did not name, one named twice) and the words; the line beside a box
+on a desk and on phones up to the largest type, whole and where it stands; a row and a heading with
+nothing that waits exactly as they were; the heading's line and that it takes none of the name's room;
+nothing moving while a price is typed; nothing read by itself when another terminal keeps a price; the
+list read once with the menu, before the menu is shown, and never by the page; an older hub, a hub that
+does not answer and one that names no price; Reload and Save reading again; and the page saying what was
+kept, changed or taken back on "Start on a day".
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
