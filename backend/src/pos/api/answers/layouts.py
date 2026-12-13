@@ -25,6 +25,10 @@ class LayoutFieldOptions(TypedDict, total=False):
     highlight_unpaid: bool
     show_label: bool
     style: str  # of a rule: dashed | double | solid | stars
+    show_english: bool  # a field that lists dishes: print each dish's English ticket name
+    show_chinese: bool  # and its Chinese one
+    names_stacked: bool  # both names: one above the other (not: side by side on a line)
+    english_first: bool  # both names: the English before the Chinese (not: the Chinese first)
     show_seats: bool
     show_modifiers: bool
     show_notes: bool

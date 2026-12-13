@@ -140,13 +140,22 @@ def test_fill_gives_a_stored_menu_the_names_and_stations_it_lacks_and_keeps_the_
     bundled, _ = load_restaurant_menu()
     merged, added = missing(stored, bundled)
     filled = fill(merged, bundled)
-    assert "item C02 named kitchen, zh" in filled and "item H29 cooks at fryer" in filled
+    assert "item C02 named kitchen, kitchen_zh, zh" in filled and "item H29 cooks at fryer" in filled
     assert "category soup named zh" in filled and "section dinner/soup named zh" in filled
     cashew = merged.items["C02"].names
-    assert cashew == {"en": "Diced Chicken with Cashew Nuts", "zh": "腰果雞", "kitchen": "腰果雞 DIC CHKN CSHW r"}
+    assert cashew == {
+        "en": "Diced Chicken with Cashew Nuts",
+        "zh": "腰果雞",
+        "kitchen": "DIC CHKN CSHW r",
+        "kitchen_zh": "腰果雞",
+    }
     assert merged.items["H29"].station == "fryer"
     assert merged.items["C01"].names["zh"] == "糖醋雞" and merged.items["C01"].station == "wok2"  # the editor's
-    assert merged.items["C01"].names["kitchen"] == "甜酸雞 SWT&SOUR CHKN r"  # it had no label, so it takes one
+    # its ticket had no name, so it takes both of the files'
+    assert (merged.items["C01"].names["kitchen"], merged.items["C01"].names["kitchen_zh"]) == (
+        "SWT&SOUR CHKN r",
+        "甜酸雞",
+    )
     assert merged.categories["soup"].names == {"en": "Soups", "zh": "湯"}
     assert "item A18" in added and "group spice" in added and "attachment category:chicken/spice" in added
     assert stored.items["C02"].names == {"en": "Diced Chicken with Cashew Nuts"}  # the input was left alone
@@ -262,3 +271,19 @@ def test_the_command_moves_a_hub_s_drinks_to_their_menu(capsys):
     assert MenuEngine(stored).check() == []
     assert main(["--dsn", DSN, "--apply"]) == 0
     assert "nothing to add" in capsys.readouterr().out
+
+
+def test_fill_leaves_a_ticket_a_manager_named_in_one_language_as_it_is():
+    """The two names of a dish's ticket (English, Chinese) are one name to the import: a dish that has
+    either has had its ticket named, and a Chinese one a manager emptied is not put back."""
+    stored = before_the_bar()
+    chicken = stored.items["C01"]
+    stored.items["C01"] = replace(chicken, names={**chicken.names, "kitchen": "SW SR CHK"})  # no Chinese, on purpose
+    shrimp = stored.items["S01"]
+    stored.items["S01"] = replace(shrimp, names={**shrimp.names, "kitchen_zh": "腰果蝦仁"})  # no English
+    bundled, _ = load_restaurant_menu()
+    merged, _ = missing(stored, bundled)
+    filled = fill(merged, bundled)
+    assert "item C01 named zh" in filled and "item S01 named zh" in filled  # the menu's own Chinese name still comes
+    assert merged.items["C01"].names == {"en": chicken.names["en"], "zh": "甜酸雞", "kitchen": "SW SR CHK"}
+    assert merged.items["S01"].names == {"en": shrimp.names["en"], "zh": "腰果蝦", "kitchen_zh": "腰果蝦仁"}

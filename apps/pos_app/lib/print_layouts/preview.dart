@@ -16,6 +16,7 @@ import 'package:flutter/foundation.dart';
 import '../money.dart';
 import '../print_log.dart';
 import '../restaurant.dart';
+import 'dish_names.dart';
 import 'model.dart';
 
 /// Deterministic fallback 2D matrix preview for offline/0-ms rendering before the hub's exact matrix arrives.
@@ -530,6 +531,24 @@ List<List<PaperStep>> buildInstantPreview(
           final modSz = el.options['mod_size'] as String? ?? 'normal';
           final bagged = effScenario == 'takeout' || effScenario == 'delivery';
           String tag(int n) => !showSeats ? '' : (bagged ? ' [BAG $n]' : ' [s$n]');
+          // A sample dish with its two names for the ticket (`_dish` in the hub's samples.py), as the field
+          // arranges them ([dishNames]): its line, and its other name under the first where they are stacked.
+          void dish(
+            String lead,
+            String english,
+            String chinese, {
+            String tail = '',
+            String mark = '',
+            bool both = true,
+          }) {
+            final (first, under) = dishNames(el.options, english, chinese, tail: tail, both: both);
+            steps.add(ln('$lead$first$mark', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (under != null) {
+              final below = '$dishNameUnder$under';
+              steps.add(ln(below, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            }
+          }
+
           if (effScenario == 'bar') {
             steps.add(
               ln('2 x Lychee Martini${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
@@ -542,15 +561,7 @@ List<List<PaperStep>> buildInstantPreview(
               steps.add(ln('    ** chilled glass **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
           } else if (effScenario == 'takeout') {
-            steps.add(
-              ln(
-                "1 x General Gao's Chicken (Qt)${tag(1)}",
-                size: el.size,
-                bold: el.bold,
-                invert: el.invert,
-                align: el.align,
-              ),
-            );
+            dish('1 x ', "General Gao's Chicken", '左宗鸡', tail: ' (Qt)', mark: tag(1));
             if (showMods) {
               steps.add(ln('    + Brown rice', size: modSz, invert: el.invert, align: el.align));
               steps.add(ln('    + Extra spicy', size: modSz, invert: el.invert, align: el.align));
@@ -563,39 +574,27 @@ List<List<PaperStep>> buildInstantPreview(
               steps.add(ln('    ** cut in 8 **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
           } else if (effScenario == 'delivery') {
-            steps.add(
-              ln('1 x Beef Lo Mein (Qt)${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-            );
+            dish('1 x ', 'Beef Lo Mein', '牛肉捞面', tail: ' (Qt)', mark: tag(1));
             if (showMods) steps.add(ln('    + Less oil', size: modSz, invert: el.invert, align: el.align));
-            steps.add(
-              ln('2 x Scallion Pancakes${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
-            );
+            dish('2 x ', 'Scallion Pancakes', '葱油饼', mark: tag(1));
             if (showMods) steps.add(ln('    + Extra ginger soy', size: modSz, invert: el.invert, align: el.align));
             if (showNotes) {
               steps.add(ln('    ** extra crispy **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
           } else {
-            steps.add(ln('1 x 左宗鸡 (Qt)${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            dish('1 x ', "General Gao's Chicken", '左宗鸡', tail: ' (Qt)', mark: tag(2));
             if (showMods) {
               for (final mod in const ['加辣', '糙米', '加虾']) {
                 steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
               }
             }
-            steps.add(
-              ln(
-                '2 x Kung Pao Chicken (Pt)${tag(1)}',
-                size: el.size,
-                bold: el.bold,
-                invert: el.invert,
-                align: el.align,
-              ),
-            );
+            dish('2 x ', 'Kung Pao Chicken', '宫保鸡丁', tail: ' (Pt)', mark: tag(1));
             if (showMods) steps.add(ln('    + no peanuts', size: modSz, invert: el.invert, align: el.align));
             if (showNotes) {
               steps.add(ln('    ** allergy: peanut **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
-            // (a dish nobody gave a seat)
-            steps.add(ln('1 x 麻婆豆腐', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            // (a dish nobody gave a seat, whose ticket was given a Chinese name alone)
+            dish('1 x ', 'Mapo Tofu', '麻婆豆腐', both: false);
             if (showMods) {
               for (final mod in const ['lunch special', '酸辣汤', '炒饭']) {
                 steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
@@ -889,25 +888,19 @@ List<List<PaperStep>> buildInstantPreview(
           final showNotes = el.options['show_notes'] != false;
           final modSz = el.options['mod_size'] as String? ?? 'normal';
           String ptag(int n) => showSeats ? ' [s$n]' : '';
-          steps.add(
-            ln(
-              '[ ] 2 x House Lo Mein Tray${ptag(1)}',
-              size: el.size,
-              bold: el.bold,
-              invert: el.invert,
-              align: el.align,
-            ),
-          );
+          // (a tray with its two names, as the field arranges them: `dish` of a ticket's Dishes above)
+          void tray(String lead, String english, String chinese, String mark) {
+            final (first, under) = dishNames(el.options, english, chinese);
+            steps.add(ln('$lead$first$mark', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            if (under != null) {
+              final below = '$dishNameUnder$under';
+              steps.add(ln(below, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            }
+          }
+
+          tray('[ ] 2 x ', 'House Lo Mein Tray', '本楼捞面', ptag(1));
           if (showMods) steps.add(ln('        + Vegetable', size: modSz, invert: el.invert, align: el.align));
-          steps.add(
-            ln(
-              "[ ] 1 x General Gao's Chicken Tray${ptag(1)}",
-              size: el.size,
-              bold: el.bold,
-              invert: el.invert,
-              align: el.align,
-            ),
-          );
+          tray('[ ] 1 x ', "General Gao's Chicken Tray", '左宗鸡', ptag(1));
           if (showMods) steps.add(ln('        + Sauce on side', size: modSz, invert: el.invert, align: el.align));
           if (showNotes) {
             steps.add(

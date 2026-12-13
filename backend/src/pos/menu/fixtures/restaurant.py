@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from decimal import Decimal as D
 
 from ..defs import Attachment, Category, Definitions, Entry, Group, Item, Option, Section, Station, Variant
+from ..kitchen_names import apart
 from .example import build_example
 
 
@@ -28,7 +29,8 @@ def _item(
     tags: Sequence[str] = (),
 ) -> None:
     """One item with its variants ({code: (en, price)}) and its dinner menu entry."""
-    defs.add(Item(code, category, {"en": en, "zh": zh, "kitchen": kitchen}, tags=tuple(tags)))
+    # (`kitchen` is what the ticket calls it, in whichever language: a Chinese one is its Chinese ticket name)
+    defs.add(Item(code, category, dict(apart({"en": en, "zh": zh, "kitchen": kitchen})), tags=tuple(tags)))
     for sort, (vcode, (ven, price)) in enumerate(prices.items()):
         defs.add(Variant(f"{code}:{vcode}", code, vcode, {"en": ven}, D(price), sort=sort))
     defs.add(Entry(f"{menu}:{number}", menu, section, code, number, sort=len(defs.entries)))

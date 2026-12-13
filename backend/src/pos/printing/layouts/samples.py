@@ -16,9 +16,30 @@ from ...restaurant import MADE_UP, Restaurant, carried_over
 from ..bill import SAMPLE, Bill
 from ..labels import BagLabels
 from ..pack import PackSheet
-from ..ticket import DEMO, Money, Ticket, TicketLine
+from ..ticket import DEMO, Money, Ticket, TicketLine, Words
 
 # Sample papers for editor preview and test prints ----------------------------------------------------------
+
+
+def _dish(qty: int, english: str, chinese: str = "", size: str = "", *, both: bool = True, **more: Any) -> TicketLine:
+    """A sample dish with its two names on the kitchen ticket (`pos.menu.kitchen_names`), as an order has it:
+    the Chinese before the English on a line, each alone for a layout that prints its dishes in one
+    language or one above the other, and the English first for one that says so. A dish with no `chinese`
+    is called the same on every paper. `both` False is a dish whose ticket was given a Chinese name alone:
+    that is the line, and its English is the dish's name on the menu."""
+    tail = f" ({size})" if size else ""
+    if not chinese:
+        return TicketLine(qty, f"{english}{tail}", **more)
+    chosen = tuple(more.get("modifiers", ()))
+    return TicketLine(
+        qty,
+        f"{chinese} {english}{tail}" if both else f"{chinese}{tail}",
+        english=Words(f"{english}{tail}", chosen),
+        chinese=Words(f"{chinese}{tail}", chosen),
+        english_first=Words(f"{english} {chinese}{tail}", chosen) if both else None,
+        **more,
+    )
+
 
 
 def sample_for_profile(
@@ -75,8 +96,8 @@ def sample_for_profile(
                 subtotal="35.93",
                 at=now,
                 lines=(
-                    TicketLine(1, "General Gao's Chicken (Qt)", ("Brown rice", "Extra spicy"), seat=1),
-                    TicketLine(2, "Spicy Tuna Roll", ("No sesame",), note="cut in 8", seat=2),
+                    _dish(1, "General Gao's Chicken", "左宗鸡", "Qt", modifiers=("Brown rice", "Extra spicy"), seat=1),
+                    _dish(2, "Spicy Tuna Roll", modifiers=("No sesame",), note="cut in 8", seat=2),
                 ),
             )
         if kind_choice == "delivery":
@@ -106,8 +127,10 @@ def sample_for_profile(
                 subtotal="41.87",
                 at=now,
                 lines=(
-                    TicketLine(1, "Beef Lo Mein (Qt)", ("Less oil",), seat=1),
-                    TicketLine(2, "Scallion Pancakes", ("Extra ginger soy",), note="extra crispy", seat=1),
+                    _dish(1, "Beef Lo Mein", "牛肉捞面", "Qt", modifiers=("Less oil",), seat=1),
+                    _dish(
+                        2, "Scallion Pancakes", "葱油饼", modifiers=("Extra ginger soy",), note="extra crispy", seat=1
+                    ),
                 ),
             )
         if kind_choice == "bar":
@@ -129,8 +152,8 @@ def sample_for_profile(
                 subtotal="31.78",
                 at=now,
                 lines=(
-                    TicketLine(2, "Lychee Martini", ("Up",), seat=1),
-                    TicketLine(1, "Sapporo Draft (20oz)", note="chilled glass", seat=2),
+                    _dish(2, "Lychee Martini", modifiers=("Up",), seat=1),
+                    _dish(1, "Sapporo Draft", size="20oz", note="chilled glass", seat=2),
                 ),
             )
         return replace(
@@ -145,6 +168,13 @@ def sample_for_profile(
             total="62.50",
             subtotal="58.41",
             at=now,
+            lines=(
+                _dish(1, "General Gao's Chicken", "左宗鸡", "Qt", modifiers=("加辣", "糙米", "加虾"), seat=2),
+                _dish(
+                    2, "Kung Pao Chicken", "宫保鸡丁", "Pt", modifiers=("no peanuts",), note="allergy: peanut", seat=1
+                ),
+                _dish(1, "Mapo Tofu", "麻婆豆腐", both=False, modifiers=("lunch special", "酸辣汤", "炒饭")),
+            ),
         )
 
     if dtype == "bill":
@@ -244,9 +274,16 @@ def sample_for_profile(
             subtotal="228.97",
             at=now,
             lines=(
-                TicketLine(2, "House Lo Mein Tray", ("Vegetable",), seat=1),
-                TicketLine(1, "General Gao's Chicken Tray", ("Sauce on side",), note="extra serving spoon", seat=1),
-                TicketLine(2, "Cucumber Salad Tray", seat=2),
+                _dish(2, "House Lo Mein Tray", "本楼捞面", modifiers=("Vegetable",), seat=1),
+                _dish(
+                    1,
+                    "General Gao's Chicken Tray",
+                    "左宗鸡",
+                    modifiers=("Sauce on side",),
+                    note="extra serving spoon",
+                    seat=1,
+                ),
+                _dish(2, "Cucumber Salad Tray", seat=2),
             ),
         )
 

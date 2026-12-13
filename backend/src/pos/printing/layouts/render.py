@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+from ...menu.kitchen_names import CHINESE, ENGLISH
 from ...money import cents, round_ups, rule_of
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
@@ -25,7 +26,7 @@ from ..escpos import Builder
 from ..labels import BagLabels, render_labels
 from ..pack import HANDOVER_WORDS, PackSheet, how_many, render_pack
 from ..script import ScriptBuilder
-from ..ticket import NOTED, SAME_BAG, TEST_WORDS, Ticket, TicketLine, builder, in_print_order, render
+from ..ticket import NOTED, SAME_BAG, TEST_WORDS, Ticket, TicketLine, Words, builder, in_print_order, render
 from .context import (
     bill_channel_and_server,
     bill_delivery_parts,
@@ -49,6 +50,35 @@ def _options(el: Mapping[str, Any]) -> Mapping[str, Any]:
     map under that name."""
     opts = el.get("options")
     return opts if isinstance(opts, Mapping) else {}
+
+
+def _language(opts: Mapping[str, Any]) -> str | None:
+    """The one language a Dishes field prints its dishes in (`show_english`, `show_chinese`:
+    `pos.menu.kitchen_names`), or None for both, as a paper always printed them. Neither is both as well:
+    no layout is kept that way (`clean`), and a dish is never left with no name on its paper."""
+    english = opts.get("show_english", True) is not False
+    chinese = opts.get("show_chinese", True) is not False
+    if english == chinese:
+        return None
+    return ENGLISH if english else CHINESE
+
+
+UNDER = "  "
+"""What a dish's other name begins with where it stands under the first (`names_stacked`): the two spaces
+a line too long for the paper goes on with (`escpos.wrapped`), so a second name is read as the name going
+on, stands clear of the dish's choices further in, and goes on itself, when it is long, where it began."""
+
+
+def _named(line: TicketLine, opts: Mapping[str, Any]) -> tuple[TicketLine, Words | None]:
+    """A dish as a Dishes field with these options names it (`TicketLine.arranged`), and what it prints
+    under each of the dish's words: one language alone, or both, which is side by side with the Chinese
+    first unless the field says the English first (`english_first`) or one name above the other
+    (`names_stacked`)."""
+    return line.arranged(
+        _language(opts),
+        english_first=opts.get("english_first") is True,
+        stacked=opts.get("names_stacked") is True,
+    )
 
 
 def _one_line(text: str) -> str:
@@ -461,7 +491,8 @@ def render_ticket_layout(
             bagged = ticket.bags is not None
             under_bars = bagged and ticket.by_bag
             names = dict(ticket.bags or ())
-            for bag, line in in_print_order(ticket.lines, by_bags=under_bars):
+            for bag, whole in in_print_order(ticket.lines, by_bags=under_bars):
+                line, under = _named(whole, opts)
                 if bag is not SAME_BAG:
                     b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
                     if ticket.one_bag is not None and ticket.one_bag[1] > 1:
@@ -479,19 +510,27 @@ def render_ticket_layout(
                     else f" [s{line.seat}]"
                 )
                 line_inv = line.void or inv
+                line_bold = bold or line.void or line.changed
                 b.line(
-                    f"{prefix}{line.qty} x {line.label}{seat}",
-                    bold=bold or line.void or line.changed,
-                    invert=line_inv,
-                    size=sz,
-                    align=al,
+                    f"{prefix}{line.qty} x {line.label}{seat}", bold=line_bold, invert=line_inv, size=sz, align=al
                 )
+                if under and under.label:  # (the dish's other name, under the first)
+                    b.line(f"{UNDER}{under.label}", bold=line_bold, invert=line_inv, size=sz, align=al)
                 if line.header:
                     b.line(f"    with {line.header}", invert=line_inv, size=mod_sz, align=al)
+                    if under and under.header:
+                        b.line(f"         {under.header}", invert=line_inv, size=mod_sz, align=al)
                 if show_mods:
                     for i, mod in enumerate(line.modifiers):
                         depth = line.depths[i] if i < len(line.depths) else 0
                         b.line(f"{'    ' * (depth + 1)}+ {mod}", invert=line_inv, size=mod_sz, align=al)
+                        if under and under.modifiers[i]:
+                            b.line(
+                                f"{'    ' * (depth + 1)}  {under.modifiers[i]}",
+                                invert=line_inv,
+                                size=mod_sz,
+                                align=al,
+                            )
                 if show_notes and line.note:
                     b.line(f"    ** {line.note} **", bold=True, invert=line_inv, size=mod_sz, align=al)
                 if line.allergy:
@@ -710,15 +749,22 @@ def render_pack_layout(
         show_notes = opts.get("show_notes", True) is not False
         mod_sz = str(opts.get("mod_size") or "normal")
 
-        def one(line: TicketLine, *, under_bar: bool = False) -> None:
+        def one(whole: TicketLine, *, under_bar: bool = False) -> None:
+            line, under = _named(whole, opts)
             seat = f" [s{line.seat}]" if show_seats and line.seat and not under_bar else ""
             b.line(f"[ ] {line.qty} x {line.label}{seat}", bold=bold, invert=inv, size=sz, align=al)
+            if under and under.label:  # (the dish's other name, under the first)
+                b.line(f"{UNDER}{under.label}", bold=bold, invert=inv, size=sz, align=al)
             if line.header:
                 b.line(f"        with {line.header}", invert=inv, size=mod_sz, align=al)
+                if under and under.header:
+                    b.line(f"             {under.header}", invert=inv, size=mod_sz, align=al)
             if show_mods:
                 for i, mod in enumerate(line.modifiers):
                     depth = line.depths[i] if i < len(line.depths) else 0
                     b.line(f"{'    ' * (depth + 2)}+ {mod}", invert=inv, size=mod_sz, align=al)
+                    if under and under.modifiers[i]:
+                        b.line(f"{'    ' * (depth + 2)}  {under.modifiers[i]}", invert=inv, size=mod_sz, align=al)
             if show_notes and line.note:
                 b.line(f"        ** {line.note} **", bold=True, invert=inv, size=mod_sz, align=al)
             if line.allergy:

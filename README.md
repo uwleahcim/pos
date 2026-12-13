@@ -46,6 +46,7 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Catering orders and the orders ahead](docs/catering.md), [Online orders](docs/online-orders.md),
   [The guest display](docs/guest-display.md)
 - **The kitchen and paper:** [Printers and stations](docs/printing.md), [How big a line prints](docs/print-sizes.md),
+  [A dish's two names for its kitchen ticket](docs/kitchen-names.md),
   [How the print layout editor looks](docs/print-layouts-look.md),
   [The restaurant's own details](docs/restaurant-details.md), [Kitchen screens](docs/kitchen-screens.md),
   [Kitchen times](docs/kitchen-times.md), [Screens that skip a station](docs/ticket-skips.md)

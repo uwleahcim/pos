@@ -137,6 +137,16 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
             spacing: 6,
             runSpacing: 6,
             children: [
+              // (a hub from before a dish had a ticket name in each language sends neither switch)
+              for (final MapEntry(key: language, value: label) in dishLanguageLabels.entries)
+                if (el.options.containsKey(language))
+                  FilterChip(
+                    key: ValueKey('opt:${el.id}:$language'),
+                    label: Text(label),
+                    selected: el.options[language] != false,
+                    onSelected: (on) =>
+                        _updateElement(el.id, (c) => c.copyWith(options: withDishLanguage(c.options, language, on))),
+                  ),
               if (el.options.containsKey('show_seats'))
                 FilterChip(
                   key: ValueKey('opt:${el.id}:show_seats'),
@@ -203,6 +213,34 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
                 ),
             ],
           ),
+          // How a field that prints both names of a dish arranges them (a hub from before it could sends
+          // neither choice). While the field prints one language they stand greyed where they are, each on
+          // the side it was left on: a tap on a language above moves nothing under it.
+          if (dishArrangementLabels.keys.any(el.options.containsKey)) ...[
+            const SizedBox(height: 10),
+            Text('Both names', style: theme.textTheme.labelLarge),
+            for (final MapEntry(key: option, value: (off, on)) in dishArrangementLabels.entries)
+              if (el.options.containsKey(option))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final (chosen, label) in [(false, off), (true, on)])
+                        ChoiceChip(
+                          key: ValueKey('opt:${el.id}:$option:$chosen'),
+                          label: Text(label),
+                          selected: (el.options[option] == true) == chosen,
+                          onSelected: dishLanguage(el.options) != null
+                              ? null
+                              : (_) =>
+                                    _updateElement(el.id, (c) => c.copyWith(options: {...c.options, option: chosen})),
+                        ),
+                    ],
+                  ),
+                ),
+          ],
           if (el.options.containsKey('mod_size') && loaded.catalog.hasTextScale) ...[
             const SizedBox(height: 8),
             TextSizePicker(

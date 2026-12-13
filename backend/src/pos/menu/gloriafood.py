@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from . import linked
+from . import kitchen_names, linked
 from .bar import add_bar
 from .defs import (
     Allergen,
@@ -344,14 +344,15 @@ def import_gloriafood(
                     if a.get("name", "").lower() in ALLERGENS
                 }
             )
-            names = {"en": name}
+            called = {"en": name}
             if extras.get("menu_item_kitchen_internal_name"):
-                names["kitchen"] = extras["menu_item_kitchen_internal_name"]
+                # (one box on the website: whatever Chinese it holds is the ticket's Chinese name)
+                called = dict(kitchen_names.apart({**called, "kitchen": extras["menu_item_kitchen_internal_name"]}))
             defs.add(
                 Item(
                     code,
                     cat_code,
-                    names,
+                    called,
                     aliases=(number,) if number else (),
                     description={"en": item["description"]} if item.get("description") else {},
                     tax_class=taxes.get(item.get("tax_category_id"), "prepared_food"),

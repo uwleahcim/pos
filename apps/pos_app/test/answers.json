@@ -10443,13 +10443,25 @@
     "all_orders": {
      "type": "boolean"
     },
+    "english_first": {
+     "type": "boolean"
+    },
     "highlight_unpaid": {
      "type": "boolean"
     },
     "mod_size": {
      "type": "string"
     },
+    "names_stacked": {
+     "type": "boolean"
+    },
+    "show_chinese": {
+     "type": "boolean"
+    },
     "show_discounts": {
+     "type": "boolean"
+    },
+    "show_english": {
      "type": "boolean"
     },
     "show_label": {
@@ -13153,6 +13165,23 @@
     "state",
     "in_ms"
    ],
+   "type": "object"
+  },
+  "OneLanguage": {
+   "properties": {
+    "header": {
+     "type": "string"
+    },
+    "label": {
+     "type": "string"
+    },
+    "labels": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
    "type": "object"
   },
   "OnlineAccountAdded": {
@@ -17445,6 +17474,12 @@
   },
   "PricedKitchenLine": {
    "properties": {
+    "alone": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/OneLanguage"
+     },
+     "type": "object"
+    },
     "depths": {
      "items": {
       "type": "integer"

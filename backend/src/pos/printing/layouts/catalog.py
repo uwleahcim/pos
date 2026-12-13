@@ -22,6 +22,14 @@ TEXT_SIZES = ("small", "normal", "medium", "tall", "large", "xlarge")
 GRAPHIC_SIZES = ("small", "medium", "large", "full")
 ALIGNS = ("left", "center", "right")
 RULE_STYLES = ("dashed", "double", "solid", "stars")
+DISH_LANGUAGES = ("show_english", "show_chinese")
+"""The two options of a field that lists dishes by what their ticket calls them (a ticket's Dishes, a pack
+sheet's checklist): print the dish's English ticket name, print its Chinese one (`pos.menu.kitchen_names`).
+Both, which is what a field starts with, is both; neither is no layout."""
+DISH_ARRANGEMENT = ("names_stacked", "english_first")
+"""The two options of such a field for how it prints both names: one above the other where they start side
+by side on a line, and the English before the Chinese where they start with the Chinese first. A field
+that prints one language keeps them and prints by neither."""
 ELEMENT_KINDS = ("field", "logo", "barcode_2d", "custom_text", "tip_guide", "divider", "spacer", "grid_row", "box")
 PAPER_WIDTHS = ("80mm", "58mm")
 ORDER_TYPES = ("dine_in", "takeout", "delivery", "catering", "tab")
@@ -249,11 +257,20 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "dishes",
             "label": "Dishes, choices & notes",
-            "about": "Each dish with quantity, seat/bag, modifiers and kitchen notes",
+            "about": "Each dish with quantity, seat/bag, modifiers and kitchen notes, in English, Chinese or both",
             "size": "large",
             "bold": False,
             "align": "left",
-            "options": {"show_seats": True, "show_modifiers": True, "show_notes": True, "mod_size": "normal"},
+            "options": {
+                "show_english": True,
+                "show_chinese": True,
+                "names_stacked": False,
+                "english_first": False,
+                "show_seats": True,
+                "show_modifiers": True,
+                "show_notes": True,
+                "mod_size": "normal",
+            },
         },
         {
             "field": "bag_items",
@@ -696,11 +713,20 @@ FIELD_CATALOG: dict[str, tuple[dict[str, Any], ...]] = {
         {
             "field": "dishes",
             "label": "Dish checklist",
-            "about": "[ ] 1 x Dish with bag groupings and unsent items warning",
+            "about": "[ ] 1 x Dish with bag groupings and unsent items warning, in English, Chinese or both",
             "size": "large",
             "bold": False,
             "align": "left",
-            "options": {"show_seats": True, "show_modifiers": True, "show_notes": True, "mod_size": "normal"},
+            "options": {
+                "show_english": True,
+                "show_chinese": True,
+                "names_stacked": False,
+                "english_first": False,
+                "show_seats": True,
+                "show_modifiers": True,
+                "show_notes": True,
+                "mod_size": "normal",
+            },
         },
         {
             "field": "dishes_rule",

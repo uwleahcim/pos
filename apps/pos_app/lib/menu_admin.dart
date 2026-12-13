@@ -259,13 +259,17 @@ class MenuCatalog {
     });
 }
 
+/// The names of a dish that are no language of the menu: what its kitchen ticket calls it, in English
+/// (`kitchen`) and in Chinese (`kitchen_zh`), as the hub has them (pos.menu.kitchen_names).
+const kitchenNames = {'kitchen', 'kitchen_zh'};
+
 /// A name in the editor's language, falling back to any name it has.
 String nameOf(Map<String, dynamic>? row, [String locale = 'en']) {
   final names = (row?['names'] as Map?)?.cast<String, dynamic>() ?? const {};
   final own = names[locale] as String?;
   if (own != null && own.isNotEmpty) return own;
   for (final e in names.entries) {
-    if (e.key != 'kitchen' && (e.value as String? ?? '').isNotEmpty) return e.value as String;
+    if (!kitchenNames.contains(e.key) && (e.value as String? ?? '').isNotEmpty) return e.value as String;
   }
   return '${row?['code'] ?? row?['id'] ?? ''}';
 }

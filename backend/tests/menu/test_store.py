@@ -103,6 +103,52 @@ def test_a_change_writes_only_its_rows_and_keeps_ids(store):
     assert loaded.variants["GTC:quart"].base_price == Decimal("25.95") and loaded.entry("dinner:2") is None
 
 
+def test_a_dish_kept_with_both_ticket_names_in_one_is_read_as_the_two_and_rewritten_only_when_it_changes(store):
+    """A hub from before a ticket name had a box for each language (`pos.menu.kitchen_names`) kept both in
+    `kitchen`. There is no migration: the row is read as the two, and stays as it is until its dish is saved."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    defs = load_definitions("example")
+    store.save(defs)
+    with psycopg.connect(DSN) as conn:  # the rows as that hub wrote them
+        conn.execute(
+            "UPDATE item SET names = %s WHERE code = 'GTC'",
+            [Jsonb({"en": "General Tso's Chicken", "zh": "左宗棠鸡", "kitchen": "左宗鸡 GEN TSO CHK"})],
+        )
+        roll = Jsonb({"en": "Egg roll", "kitchen": "蛋卷"})
+        conn.execute("UPDATE item SET names = %s WHERE code = 'EGGROLL'", [roll])
+    before = store.revision()
+
+    loaded = store.load(defs.localizer)
+    assert dict(loaded.items["GTC"].names) == {
+        "en": "General Tso's Chicken",
+        "zh": "左宗棠鸡",
+        "kitchen": "GEN TSO CHK",
+        "kitchen_zh": "左宗鸡",
+    }
+    assert dict(loaded.items["EGGROLL"].names) == {"en": "Egg roll", "kitchen_zh": "蛋卷"}
+
+    # saving the menu as it was read writes neither row and tells the menu's history nothing
+    again = store.save(loaded, actor="mike")
+    assert again.changed == 0 and again.revision == before
+
+    # a change to one of them writes that one, in two names from then on; the other is still as it was kept
+    loaded.items["GTC"] = replace(loaded.items["GTC"], names={**loaded.items["GTC"].names, "kitchen_zh": "左宗"})
+    result = store.save(loaded, actor="mike")
+    assert (result.inserted, result.updated, result.deleted) == (0, 1, 0)
+    with psycopg.connect(DSN) as conn:
+        kept = dict(conn.execute("SELECT code, names FROM item WHERE code IN ('GTC', 'EGGROLL')").fetchall())
+    assert kept["GTC"] == {
+        "en": "General Tso's Chicken",
+        "zh": "左宗棠鸡",
+        "kitchen": "GEN TSO CHK",
+        "kitchen_zh": "左宗",
+    }
+    assert kept["EGGROLL"] == {"en": "Egg roll", "kitchen": "蛋卷"}
+    assert dict(store.load().items["EGGROLL"].names) == {"en": "Egg roll", "kitchen_zh": "蛋卷"}
+
+
 def test_a_save_that_breaks_a_reference_is_refused_whole(store):
     defs = load_definitions("example")
     store.save(defs)

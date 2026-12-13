@@ -5,9 +5,10 @@ groups the website asks. The restaurant's original POS carried the rest of what 
 Mike's merged sheet of 2026-11-10 put the two side by side. This module adds that rest to definitions that
 already hold the export and the bar (`bar.py`):
 
-- the **Chinese name** of a dish (`names.zh`) and the **kitchen label** it printed (`names.kitchen`): the
-  ticket shows the Chinese name first and the original POS's label after it, so the wok reads 腰果蝦 and the
-  rest of the line reads SHMP CASHEW r, as both did before;
+- the **Chinese name** of a dish (`names.zh`) and the two names its ticket has (`kitchen_names`): the label
+  the original POS printed as the English one (`names.kitchen`) and the Chinese name as the Chinese one
+  (`names.kitchen_zh`). A ticket shows the Chinese first and the label after it, so the wok reads 腰果蝦 and
+  the rest of the line reads SHMP CASHEW r, as both did before, unless its layout prints one of the two;
 - the **station** a dish printed at when the original POS sent it somewhere else than its category goes
   (sweet and sour chicken to the fryer, the soongs to the wok, the sushi lunches to the sushi bar);
 - the **dishes and drinks only the original POS sold**, numbered as it numbered them, in the export's
@@ -34,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from .defs import Attachment, Category, Definitions, Entry, Group, Item, Option, Section, Variant, money
+from .kitchen_names import KITCHEN, KITCHEN_ZH
 
 LEGACY = Path(__file__).with_name("data") / "legacy_pos.json"
 AFTER_THE_EXPORT = 500
@@ -60,11 +62,12 @@ class LegacyReport:
         )
 
 
-def kitchen_label(zh: str | None, kitchen: str | None) -> str | None:
-    """What prints on the ticket for a dish the original POS knew: its Chinese name, then the label the
-    original POS printed, when it had both; whichever it had otherwise."""
-    parts = [p for p in (zh, kitchen) if p]
-    return " ".join(parts) or None
+def kitchen_names_of(spec: Mapping[str, Any]) -> dict[str, str]:
+    """What a ticket calls a dish the original POS knew, a name for each language it had one in
+    (`kitchen_names`): the label the original POS printed is the English one, its Chinese name the Chinese
+    one. A ticket prints the Chinese first and the label after it, or the one its layout says."""
+    names = {KITCHEN: spec.get("kitchen"), KITCHEN_ZH: spec.get("zh")}
+    return {key: str(text) for key, text in names.items() if text}
 
 
 def _names(value: Any) -> dict[str, str]:
@@ -130,9 +133,7 @@ def import_legacy(defs: Definitions, data: Mapping[str, Any]) -> LegacyReport:
         names = dict(item.names)
         if spec.get("zh"):
             names["zh"] = spec["zh"]
-        label = kitchen_label(spec.get("zh"), spec.get("kitchen"))
-        if label:
-            names["kitchen"] = label
+        names.update(kitchen_names_of(spec))
         station = spec.get("station")
         if station is not None and station not in defs.stations:
             raise ValueError(f"original POS: dish {code!r}: unknown station {station!r}")
@@ -193,9 +194,7 @@ def import_legacy(defs: Definitions, data: Mapping[str, Any]) -> LegacyReport:
         names = {"en": spec["name"]}
         if spec.get("zh"):
             names["zh"] = spec["zh"]
-        label = kitchen_label(spec.get("zh"), spec.get("kitchen"))
-        if label:
-            names["kitchen"] = label
+        names.update(kitchen_names_of(spec))
         first = defs.categories[cat_code].sort * 1000 + AFTER_THE_EXPORT + item_sort
         asks = spec.get("asks")
         if asks not in (None, "price", "name"):

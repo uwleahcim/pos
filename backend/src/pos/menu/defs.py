@@ -13,6 +13,9 @@ from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from . import kitchen_names
+from .kitchen_names import is_kitchen, said
+
 CENT = Decimal("0.01")
 ONE = Decimal(1)
 
@@ -83,7 +86,7 @@ GOES_WITH_MOST = 4  # how many dishes one dish can suggest (`Item.goes_with`): t
 class Item:
     code: str
     category: str
-    names: Mapping[str, str]  # locales plus "kitchen"
+    names: Mapping[str, str]  # locales, plus "kitchen" and "kitchen_zh": its ticket's names (`kitchen_names`)
     kind: str = "standard"  # standard | combo
     aliases: tuple[str, ...] = ()
     description: Mapping[str, Any] = field(default_factory=dict)
@@ -387,12 +390,15 @@ class Localizer:
             if names.get(code):
                 return names[code]
         for code, value in names.items():
-            if code != "kitchen" and value:
+            if not is_kitchen(code) and value:
                 return value
         return ""
 
     def kitchen(self, names: Mapping[str, str]) -> str:
-        return names.get("kitchen") or self.text(names, self.default)
+        """What a ticket calls something with these names: its ticket names, the Chinese first, else its
+        name. Where it has a Chinese one, the words know themselves in each language alone
+        (`kitchen_names.Said`), for a ticket whose layout prints one."""
+        return kitchen_names.of_dish(names, self.text(names, self.default))
 
 
 SYSTEM_DEFAULTS = {"tax_class": "prepared_food", "station": None, "prep_minutes": 0}
@@ -540,7 +546,7 @@ class Definitions:
     def option_names(self, option: Option) -> Mapping[str, str]:
         """What an option is called: its own names, or, when it has none, the dish it is linked to (with the
         size when the dish has several), so a linked option follows the dish through a rename."""
-        if any(v for k, v in option.names.items() if k != "kitchen"):
+        if any(v for k, v in option.names.items() if not is_kitchen(k)):
             return option.names
         item = self.linked_item(option)
         if item is None:
@@ -552,7 +558,7 @@ class Definitions:
         for locale, text in list(names.items()):
             size = (
                 self.localizer.text(variant.names, locale)
-                if locale != "kitchen"
+                if not is_kitchen(locale)
                 else self.localizer.kitchen(variant.names)
             )
             names[locale] = f"{text} ({size})" if size else text
@@ -568,7 +574,7 @@ class Definitions:
         label = self.localizer.kitchen(item.names)
         variant = self.variants[option.linked_variant or ""]
         if len(self.variants_of(item.code)) > 1:
-            label = f"{label} ({self.localizer.kitchen(variant.names)})"
+            label = said("{} ({})", label, self.localizer.kitchen(variant.names))
         return label or None
 
     def items_in(self, category_code: str) -> list[Item]:

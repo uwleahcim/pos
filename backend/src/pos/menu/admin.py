@@ -18,7 +18,7 @@ from typing import Any, Protocol
 
 from ..money import money, number
 from . import defs as d
-from . import linked
+from . import kitchen_names, linked
 from .allergens import LEVELS
 from .defs import Definitions
 from .engine import MenuEngine
@@ -123,6 +123,10 @@ def decode(cls: type, data: Mapping[str, Any]) -> Any:
             raise ChangeError("Attachment.overrides.prices: expected an object")
         hint = Mapping[str, Decimal]
         values["overrides"] = {**values["overrides"], "prices": _value(hint, prices, "Attachment.overrides.prices")}
+    if cls is d.Item and isinstance(values.get("names"), Mapping):
+        # a ticket name typed into the one box there was (a screen not rebuilt yet, a sheet from before)
+        # is the two it is read as from then on (`kitchen_names.apart`)
+        values["names"] = dict(kitchen_names.apart(values["names"]))
     try:
         return cls(**values)
     except TypeError as err:  # a required field missing

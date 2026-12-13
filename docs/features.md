@@ -86,6 +86,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   `docs/restaurant-details.md`
 - How big a line of a ticket or a bill prints (ten sizes on a slider in Ticket and bill layouts, and Tall and
   Wide, which stretch any of them; what an Epson and a Star do with each): `docs/print-sizes.md`
+- A dish's two names for its kitchen ticket (a box for the English one and a box for the Chinese one in the
+  menu editor; a ticket or a pack sheet prints both, English alone or Chinese alone, by two switches of its
+  layout's Dishes, and both side by side or above and below, either language first; the menu that was there
+  is read as the two): `docs/kitchen-names.md`
 - Splitting a check (by seat in one tap, dishes moved or shared between checks, evenly; what each check
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's

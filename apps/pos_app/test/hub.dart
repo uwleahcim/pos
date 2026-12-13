@@ -5010,7 +5010,19 @@ class Hub {
   String? refusePrintLayouts;
   final layoutSamples = <Map<String, dynamic>>[];
 
-  static Map<String, dynamic> defaultPrintLayouts() {
+  /// The layouts a hub starts with. [dishLanguages] false is a hub from before a dish had a ticket name in
+  /// each language: its Dishes fields have no switch for either, and no choice of how to arrange the two.
+  /// [dishArrangement] false is a hub that has the two switches and not yet those choices.
+  static Map<String, dynamic> defaultPrintLayouts({bool dishLanguages = true, bool dishArrangement = true}) {
+    Map<String, dynamic> dishOptions() => {
+      if (dishLanguages) ...{'show_english': true, 'show_chinese': true},
+      if (dishLanguages && dishArrangement) ...{'names_stacked': false, 'english_first': false},
+      'show_seats': true,
+      'show_modifiers': true,
+      'show_notes': true,
+      'mod_size': 'normal',
+    };
+
     Map<String, dynamic> fEl(
       String field, {
       bool enabled = true,
@@ -5074,11 +5086,7 @@ class Hub {
       fEl('course'),
       fEl('top_rule', options: {'style': 'dashed'}),
       fEl('allergies', size: 'large', bold: true, invert: true, align: 'center'),
-      fEl(
-        'dishes',
-        size: 'large',
-        options: {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
-      ),
+      fEl('dishes', size: 'large', options: dishOptions()),
       fEl('bottom_rule', options: {'style': 'dashed'}),
       gRow('grid:footer_stamp', [(fEl('order_id_stamp'), 5), (fEl('print_timestamp', align: 'right'), 7)]),
     ];
@@ -5211,11 +5219,7 @@ class Hub {
             (fEl('guest_count', bold: true), 4),
             (fEl('customer_phone', bold: true, align: 'right', options: {'show_label': false}), 4),
           ]),
-          fEl(
-            'dishes',
-            size: 'large',
-            options: {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
-          ),
+          fEl('dishes', size: 'large', options: dishOptions()),
           fEl('packed_by'),
           fEl('checked_by'),
           gRow('grid:footer_stamp', [(fEl('order_id_stamp'), 5), (fEl('print_timestamp', align: 'right'), 7)]),
@@ -5324,13 +5328,7 @@ class Hub {
               invert: true,
               align: 'center',
             ),
-            fSpec(
-              'dishes',
-              'Dishes, choices & notes',
-              'Dishes',
-              size: 'large',
-              options: {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
-            ),
+            fSpec('dishes', 'Dishes, choices & notes', 'Dishes', size: 'large', options: dishOptions()),
             fSpec('bottom_rule', 'Footer divider', 'Rule below the dishes', options: {'style': 'dashed'}),
             fSpec('order_id_stamp', 'Short order ID', '8-char ID'),
             fSpec('print_timestamp', 'Print timestamp', 'Timestamp', align: 'right'),
@@ -5448,13 +5446,7 @@ class Hub {
               align: 'right',
               options: {'show_label': false},
             ),
-            fSpec(
-              'dishes',
-              'Dish checklist',
-              'Dishes',
-              size: 'large',
-              options: {'show_seats': true, 'show_modifiers': true, 'show_notes': true, 'mod_size': 'normal'},
-            ),
+            fSpec('dishes', 'Dish checklist', 'Dishes', size: 'large', options: dishOptions()),
             fSpec('packed_by', 'Packed by line', 'Packed by'),
             fSpec('checked_by', 'Checked by line', 'Checked by'),
             fSpec('order_id_stamp', 'Short order ID', '8-char ID'),
