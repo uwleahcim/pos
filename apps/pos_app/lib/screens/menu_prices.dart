@@ -23,8 +23,8 @@ import 'theme.dart' show PosPageRoute;
 /// pressed. What the saves changed, price by price, is a list of its own, opened from here
 /// (docs/price-changes.md). And the prices that stand in the boxes can be kept for a day instead of saved
 /// for today: "Start on a day" (docs/prices-ahead.md). A price that waits for its day says so beside the box
-/// of what it is the price of, and a heading says how many of its prices wait ("What waits, beside each
-/// box" there).
+/// of what it is the price of, and a heading says under its count how many of its prices wait ("What waits,
+/// beside each box" there).
 
 /// The new prices that stand in the boxes of the page, as the hub is asked to keep them for a day: every
 /// size whose price is another than the menu's, in menu order, then every option that adds another amount.
@@ -398,17 +398,14 @@ class _PricesPageState extends SizesPageState<PricesPage> {
     return 'new price for $changed of ${group.options.length}';
   }
 
-  @override
-  String longestGroupCount(CostGroup group) => 'new price for ${group.options.length} of ${group.options.length}';
-
   /// How many of a group's options have an amount that waits for its day.
   @override
-  String groupAlso(CostGroup group) =>
+  String groupUnder(CostGroup group) =>
       waitCountWords(group.options.where((option) => _waits.options.containsKey(option['id'])).length);
 
   /// How many of a category's sizes have a price that waits for its day.
   @override
-  String headAlso(CostCategory category) =>
+  String headUnder(CostCategory category) =>
       waitCountWords(pricedSizes([category]).where((size) => _waits.sizes.containsKey(size['id'])).length);
 
   @override

@@ -123,10 +123,26 @@ Future<String?> waitsOf(WidgetTester tester, String size) async {
   return key('prices-waits/$size').evaluate().isEmpty ? null : said(tester, 'prices-waits/$size');
 }
 
+/// What the heading of a category says under its count of the prices that wait under it; null where it has
+/// no such line. And the same of an option group's.
+String? under(WidgetTester tester, String category) =>
+    key('prices-category-under:$category').evaluate().isEmpty ? null : said(tester, 'prices-category-under:$category');
+String? underGroup(WidgetTester tester, String group) =>
+    key('prices-group-under:$group').evaluate().isEmpty ? null : said(tester, 'prices-group-under:$group');
+
 /// Every line on the screen that says a price waits, whatever it is the line of.
 Finder get anyWaits => find.byWidgetPredicate(
   (widget) => switch (widget.key) {
     ValueKey<String>(:final value) => value.startsWith('prices-waits/') || value.startsWith('prices-option-waits/'),
+    _ => false,
+  },
+);
+
+/// Every line of a heading that says how many wait under it.
+Finder get anyUnder => find.byWidgetPredicate(
+  (widget) => switch (widget.key) {
+    ValueKey<String>(:final value) =>
+      value.startsWith('prices-category-under:') || value.startsWith('prices-group-under:'),
     _ => false,
   },
 );
@@ -230,9 +246,9 @@ void main() {
 
     test('a heading says how many wait, and nothing where none does', () {
       expect(waitCountWords(0), '');
-      expect(waitCountWords(1), ' · 1 waits for a day');
-      expect(waitCountWords(2), ' · 2 wait for a day');
-      expect(waitCountWords(12), ' · 12 wait for a day');
+      expect(waitCountWords(1), '1 waits for a day');
+      expect(waitCountWords(2), '2 wait for a day');
+      expect(waitCountWords(12), '12 wait for a day');
     });
   });
 
@@ -384,26 +400,46 @@ void main() {
   });
 
   group('in the headings', () {
-    testWidgets('a category says how many of its prices wait, after how many are new', (tester) async {
+    testWidgets('a category says under its count how many of its prices wait', (tester) async {
       await pumpPage(tester, waiting: [newYear(), spring()]);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
-      expect(said(tester, 'prices-category-count:mains'), 'new price for 0 of 4 · 1 waits for a day');
-      expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3 · 1 waits for a day');
-      expect(said(tester, 'prices-category-count:rice'), 'new price for 0 of 1');
-      // and a price typed is counted before it, as it was
+      expect(
+        [
+          for (final category in ['apps', 'mains', 'drinks', 'rice']) under(tester, category),
+        ],
+        ['2 wait for a day', '1 waits for a day', '1 waits for a day', null],
+      );
+      // its count says what it said, and a price typed is counted there as it was
+      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3');
       await page.open(tester, 'apps');
       await page.type(tester, 'WINGS:12pc', '18.95');
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 1 of 3 · 2 wait for a day');
+      expect(said(tester, 'prices-category-count:apps'), 'new price for 1 of 3');
+      expect(under(tester, 'apps'), '2 wait for a day');
+      // (a dish whose price is typed when it is rung, and a dish off sale, are no part of the sum)
+      expect(said(tester, 'prices-category-count:mains'), 'new price for 0 of 4');
     });
 
     testWidgets('an option group says how many of its options have one that waits', (tester) async {
       await pumpPage(tester, waiting: [newYear()]);
       await page.bring(tester, 'prices-group:addons');
-      expect(said(tester, 'prices-group-count:addons'), 'new price for 0 of 4 · 1 waits for a day');
-      expect(said(tester, 'prices-group-count:rice'), 'new price for 0 of 2');
+      expect(said(tester, 'prices-group-count:addons'), 'new price for 0 of 4');
+      expect((underGroup(tester, 'addons'), underGroup(tester, 'rice')), ('1 waits for a day', null));
     });
 
-    testWidgets('a category that aims for a food cost of its own says that last', (tester) async {
+    testWidgets('the line is in the colour of what is counted, under the count and ending where it ends', (
+      tester,
+    ) async {
+      await pumpPage(tester, waiting: [newYear()]);
+      final style = tester.widget<Text>(key('prices-category-under:apps')).style!;
+      expect((style.color, style.fontWeight), (theme.colorScheme.primary, FontWeight.w600));
+      final count = tester.getRect(key('prices-category-count:apps'));
+      final line = tester.getRect(key('prices-category-under:apps'));
+      expect(line.top, greaterThanOrEqualTo(count.bottom));
+      expect(line.right, count.right);
+      final head = tester.getRect(key('prices-category:apps'));
+      expect((line.bottom <= head.bottom, count.top >= head.top), (true, true));
+    });
+
+    testWidgets('a category that aims for a food cost of its own says that in its count, as it did', (tester) async {
       await pumpPage(
         tester,
         waiting: [newYear()],
@@ -413,20 +449,52 @@ void main() {
           'dishes': <String, dynamic>{},
         },
       );
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day · aims for 25%');
+      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · aims for 25%');
+      expect(under(tester, 'apps'), '2 wait for a day');
     });
 
-    testWidgets('where nothing waits a heading says what it said before', (tester) async {
-      await pumpPage(tester);
-      for (final (category, sizes) in [('apps', 3), ('mains', 4), ('drinks', 3), ('rice', 1)]) {
-        expect(said(tester, 'prices-category-count:$category'), 'new price for 0 of $sizes');
-      }
-      await page.bring(tester, 'prices-group:addons');
-      expect(said(tester, 'prices-group-count:addons'), 'new price for 0 of 4');
-    });
+    for (final (name, size) in [('a wide page', Size(1400, 1000)), ('a phone', Size(360, 740))]) {
+      testWidgets('on $name a heading under which nothing waits is as it is where nothing waits at all', (
+        tester,
+      ) async {
+        Future<List<Rect>> rects(List<Map<String, dynamic>> waiting) async {
+          await pumpPage(tester, waiting: waiting, size: size);
+          await page.bring(tester, 'prices-category:rice');
+          final head = tester.getRect(key('prices-category:rice'));
+          return [
+            for (final name in ['prices-category:rice', 'prices-category-count:rice'])
+              tester.getRect(key(name)).shift(-head.topLeft),
+          ];
+        }
+
+        final plain = await rects(const []);
+        expect(anyUnder, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        expect(await rects([newYear()]), plain);
+      });
+
+      testWidgets('on $name a heading with the line leaves its name the room it had, and is taller by no more '
+          'than the line', (tester) async {
+        Future<(double, double)> head(List<Map<String, dynamic>> waiting) async {
+          await pumpPage(tester, waiting: waiting, size: size);
+          await page.bring(tester, 'prices-category:apps');
+          // (the name has the room the count leaves it: the count must be no wider for the line under it)
+          final name = find.descendant(of: key('prices-category:apps'), matching: find.text('APPETIZERS'));
+          return (tester.getSize(key('prices-category:apps')).height, tester.getSize(name).width);
+        }
+
+        final (plain, name) = await head(const []);
+        await tester.pumpWidget(const SizedBox());
+        final (taller, nameNow) = await head([newYear()]);
+        expect(nameNow, name);
+        expect(taller - plain, inInclusiveRange(0, tester.getSize(key('prices-category-under:apps')).height));
+        // where the count is one line, as on a wide page, the heading has the room already: nothing is taller
+        if (size.width > 1000) expect(taller, plain);
+      });
+    }
 
     for (final scale in [1.0, 1.5, 2.0]) {
-      testWidgets('on a phone with type $scale times as large the count is whole, and a price typed moves no '
+      testWidgets('on a phone with type $scale times as large the line is whole, and a price typed moves no '
           'heading', (tester) async {
         await pumpPage(tester, waiting: [newYear(), spring()], size: const Size(360, 740), scale: scale);
         expect(tester.takeException(), isNull);
@@ -438,24 +506,24 @@ void main() {
           position.pixels + tester.getRect(key('prices-category:apps')).top - tester.getRect(key('prices-list')).top,
         );
         await tester.pumpAndSettle();
-        whole(tester, 'prices-category-count:apps');
+        whole(tester, 'prices-category-under:apps');
+        const names = [
+          'prices-category:apps',
+          'prices-category-count:apps',
+          'prices-category-under:apps',
+          'prices-row/EGGROLL:regular',
+        ];
         List<Rect> heads() => [
-          for (final name in ['prices-category:apps', 'prices-category-count:apps', 'prices-row/EGGROLL:regular'])
+          for (final name in names)
             if (key(name).evaluate().isNotEmpty) tester.getRect(key(name)),
         ];
         final before = heads();
-        expect(before, hasLength(3));
+        expect(before, hasLength(names.length));
         await tester.enterText(key('prices/EGGROLL:regular'), '5.45');
         await tester.pump();
-        expect(said(tester, 'prices-category-count:apps'), 'new price for 1 of 3 · 2 wait for a day');
-        final after = heads();
-        // (the count is set against the right: with a figure of another width it begins elsewhere, and ends
-        // where it did)
-        expect(
-          [for (final rect in after) (rect.top, rect.bottom, rect.right)],
-          [for (final rect in before) (rect.top, rect.bottom, rect.right)],
-        );
-        whole(tester, 'prices-category-count:apps');
+        expect(said(tester, 'prices-category-count:apps'), 'new price for 1 of 3');
+        expect(heads(), before);
+        expect(under(tester, 'apps'), '2 wait for a day');
         expect(tester.takeException(), isNull);
       });
     }
@@ -528,14 +596,14 @@ void main() {
       expect(hub.pricesAheadAsks, 1, reason: 'the page asks for nothing by itself');
       expect(rects(), before);
       expect(said(tester, 'prices-waits/WINGS:6pc'), wingsWaits);
-      expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3');
+      expect(under(tester, 'drinks'), isNull);
 
       // Reload reads the menu and what waits again
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
       expect(hub.pricesAheadAsks, 2);
       expect(key('prices-waits/WINGS:6pc'), findsNothing);
-      expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3 · 1 waits for a day');
+      expect(under(tester, 'drinks'), '1 waits for a day');
 
       await tester.pumpWidget(const SizedBox());
       live.close();
@@ -552,7 +620,7 @@ void main() {
       await tester.ensureVisible(key('prices-tile'));
       await tester.tap(key('prices-tile'));
       await tester.pump();
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
       final mark = tester.widget<Badge>(key('prices-ahead-mark'));
       expect((mark.isLabelVisible, (mark.label! as Text).data), (true, '1'));
       await tester.pumpAndSettle();
@@ -565,7 +633,7 @@ void main() {
       await tester.tap(key('prices-back'));
       await tester.pumpAndSettle();
       await openPrices(tester);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
       expect(t.hub.pricesAheadAsks, 1);
     });
 
@@ -587,13 +655,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('prices-tile'), findsOneWidget);
       await openPrices(tester);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
     });
 
     testWidgets('it is asked for with the session of the editor', (tester) async {
       final t = await pumpPage(tester, waiting: [newYear()], hub: (hub) => hub.expiredTokens.add('tok-other'));
       // (a session the hub does not take would have been answered 401, and the page would say nothing)
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
       expect(t.hub.pricesAheadAsks, 1);
     });
 
@@ -601,7 +669,7 @@ void main() {
       tester,
     ) async {
       await pumpPage(tester, waiting: null);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3');
+      expect(under(tester, 'apps'), isNull);
       await page.open(tester, 'apps');
       expect(anyWaits, findsNothing);
       expect(tester.widget<Badge>(key('prices-ahead-mark')).isLabelVisible, isFalse);
@@ -611,7 +679,7 @@ void main() {
       tester,
     ) async {
       final t = await pumpPage(tester, waiting: [newYear()], hub: (hub) => hub.pricesAheadDown = true);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3');
+      expect(under(tester, 'apps'), isNull);
       await page.open(tester, 'apps');
       expect(anyWaits, findsNothing);
       expect(tester.widget<Badge>(key('prices-ahead-mark')).isLabelVisible, isFalse);
@@ -619,7 +687,7 @@ void main() {
       t.hub.pricesAheadDown = false;
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
       final mark = tester.widget<Badge>(key('prices-ahead-mark'));
       expect((mark.isLabelVisible, (mark.label! as Text).data), (true, '1'));
     });
@@ -631,7 +699,7 @@ void main() {
       await pumpPage(tester, waiting: [kept.newYear()]);
       final mark = tester.widget<Badge>(key('prices-ahead-mark'));
       expect((mark.isLabelVisible, (mark.label! as Text).data), (true, '1'));
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3');
+      expect(under(tester, 'apps'), isNull);
       await page.open(tester, 'apps');
       expect(anyWaits, findsNothing);
     });
@@ -648,7 +716,7 @@ void main() {
       expect(t.hub.pricesAheadAsks, 2);
       expect(await waitsOf(tester, 'WINGS:6pc'), isNull);
       expect(await waitsOf(tester, 'TSINGTAO:bottle'), r'$7.00 waits for Wed, Apr 1, 2099');
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3');
+      expect(under(tester, 'apps'), isNull);
     });
 
     testWidgets('a Save reads what waits again with the menu it saved', (tester) async {
@@ -663,7 +731,7 @@ void main() {
       expect(t.hub.pricesAheadAsks, 2);
       expect(await waitsOf(tester, 'TSINGTAO:bottle'), r'$7.00 waits for Wed, Apr 1, 2099');
       expect(page.boxOf(tester, 'MAITAI:regular'), '12.50');
-      expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3 · 1 waits for a day');
+      expect(under(tester, 'drinks'), '1 waits for a day');
     });
   });
 
@@ -691,11 +759,11 @@ void main() {
       expect(await waitsOf(tester, 'GTC:quart'), startsWith(r'$27.45 waits for '));
       expect(page.boxOf(tester, 'GTC:quart'), '24.95');
       expect(await waitsOf(tester, 'GTC:lunch'), isNull);
-      expect(said(tester, 'prices-category-count:mains'), 'new price for 0 of 4 · 1 waits for a day');
+      expect(under(tester, 'mains'), '1 waits for a day');
       await page.bring(tester, 'prices-option/rice:brown');
       expect(said(tester, 'prices-option-waits/rice:brown'), startsWith(r'$1.50 waits for '));
       expect(tester.widget<TextField>(key('prices-option/rice:brown')).controller!.text, '1.00');
-      expect(said(tester, 'prices-group-count:rice'), 'new price for 0 of 2 · 1 waits for a day');
+      expect(underGroup(tester, 'rice'), '1 waits for a day');
       expect(t.hub.menuSaves, isEmpty, reason: 'nothing was saved for today');
       // (the screen told the page what the hub answered: the editor asked for nothing again)
       expect(t.hub.pricesAheadAsks, 2, reason: 'once with the menu, once as the screen opened');
@@ -731,9 +799,9 @@ void main() {
       await tester.pumpAndSettle();
       await back(tester);
       expect(await waitsOf(tester, 'TSINGTAO:bottle'), isNull);
-      expect(said(tester, 'prices-category-count:drinks'), 'new price for 0 of 3');
+      expect(under(tester, 'drinks'), isNull);
       // the other set still waits
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
       final mark = tester.widget<Badge>(key('prices-ahead-mark'));
       expect((mark.isLabelVisible, (mark.label! as Text).data), (true, '1'));
     });
@@ -757,7 +825,7 @@ void main() {
       await openAhead(tester);
       await back(tester);
       expect(await waitsOf(tester, 'WINGS:6pc'), wingsWaits);
-      expect(said(tester, 'prices-category-count:apps'), 'new price for 0 of 3 · 2 wait for a day');
+      expect(under(tester, 'apps'), '2 wait for a day');
     });
   });
 }

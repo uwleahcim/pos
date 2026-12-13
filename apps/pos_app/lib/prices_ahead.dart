@@ -170,9 +170,9 @@ WaitingByName waitingByName(PricesAhead? list) {
 String waitsWords(WaitingFor waits, DateTime now) =>
     '${dollars(waits.price)} waits for ${waits.day == null ? 'its day' : startDayShort(waits.day!, now)}';
 
-/// " · 3 wait for a day", " · 1 waits for a day": what a heading of the page of every price says after its
-/// count of how many of its prices wait; nothing of a heading under which none does.
-String waitCountWords(int count) => count == 0 ? '' : ' · $count ${count == 1 ? 'waits' : 'wait'} for a day';
+/// "3 wait for a day", "1 waits for a day": what a heading of the page of every price says under its count
+/// of how many of its prices wait; nothing of a heading under which none does.
+String waitCountWords(int count) => count == 0 ? '' : '$count ${count == 1 ? 'waits' : 'wait'} for a day';
 
 /// How many prices a set takes up and how many down on its day, as its paper says it: "12 prices go up,
 /// 1 goes down", "1 price goes up", "3 prices go down"; and of a set of which nothing is left to change,

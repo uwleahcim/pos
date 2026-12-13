@@ -355,15 +355,10 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String headCount(CostCategory category);
   String longestHeadCount(CostCategory category);
 
-  /// What a heading says after its count of something no box changes (how many of its prices wait for a
-  /// day): nothing on a page that has none to say. With it the count keeps the room of the longest it can
-  /// come to say, as it does with a food cost aimed for.
-  String headAlso(CostCategory category) => '';
-  String groupAlso(CostGroup group) => '';
-
-  /// The longest [groupCount] can become, every figure as written; asked for where [groupAlso] says
-  /// something.
-  String longestGroupCount(CostGroup group) => groupCount(group);
+  /// What a heading says under its count, of something no box changes (how many of its prices wait for a
+  /// day): nothing on a page that has none to say, and the heading then has no line for it.
+  String headUnder(CostCategory category) => '';
+  String groupUnder(CostGroup group) => '';
 
   /// What stands under the note at the top of the list, for a page that has something to do to all its
   /// [categories] at once (every price raised by a percent); nothing on a page that has not.
@@ -577,17 +572,17 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                           final held = category.aimOf(aim);
                           // (a category held to a category's own number says the number)
                           final own = held != null && category.ownAim(aim) ? ownAimWords(held) : '';
-                          final also = '${headAlso(category)}$own';
                           return _HeadRow(
                             key: line.key(keys),
                             name: nameOf(category.category),
-                            count: '${headCount(category)}$also',
-                            // with the number, or with how many wait, the count is long: it keeps the room
-                            // of the longest it can come to say, so a box typed in never takes it on to
-                            // another line
-                            longestCount: also.isEmpty
+                            count: '${headCount(category)}$own',
+                            // with the number the count is long: it keeps the room of the longest it can
+                            // come to say, so a box typed in never takes it on to another line
+                            longestCount: own.isEmpty
                                 ? null
-                                : '${longestHeadCount(category)}$also'.replaceAll(RegExp(r'\d'), '0'),
+                                : '${longestHeadCount(category)}$own'.replaceAll(RegExp(r'\d'), '0'),
+                            under: headUnder(category),
+                            underKey: ValueKey('$keys-category-under:${category.code}'),
                             countKey: ValueKey('$keys-category-count:${category.code}'),
                             // with an aim anywhere every heading keeps the flag's place, also that of a
                             // category held to nothing: the headings stand in one line
@@ -623,15 +618,13 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                         }
                         final group = line.group;
                         if (group != null) {
-                          final also = groupAlso(group);
                           return _HeadRow(
                             key: line.key(keys),
                             name: nameOf(group.group),
-                            count: '${groupCount(group)}$also',
-                            longestCount: also.isEmpty
-                                ? null
-                                : '${longestGroupCount(group)}$also'.replaceAll(RegExp(r'\d'), '0'),
+                            count: groupCount(group),
                             countKey: ValueKey('$keys-group-count:${group.code}'),
+                            under: groupUnder(group),
+                            underKey: ValueKey('$keys-group-under:${group.code}'),
                             open: line.open,
                             countWidth: box.maxWidth * 0.55,
                             onTap: searching ? null : () => _toggle('group:${group.code}'),
@@ -788,6 +781,8 @@ class _HeadRow extends StatelessWidget {
     required this.count,
     this.longestCount,
     required this.countKey,
+    this.under = '',
+    this.underKey,
     this.over,
     this.overKey,
     this.aim,
@@ -804,6 +799,12 @@ class _HeadRow extends StatelessWidget {
   /// the count is never cut short. Null keeps the count to two lines, as wide and as tall as its words.
   final String? longestCount;
   final Key countKey;
+
+  /// What the heading says under its count, in the colour of what is counted: how many of its prices wait
+  /// for a day. A line of its own, there as the heading is built or not at all: nothing typed in a box
+  /// changes it, so it needs no room kept, and a heading with nothing to say here is as it was.
+  final String under;
+  final Key? underKey;
 
   /// How many of its sizes are over the food cost the location aims for ([aim], whole percent; null where
   /// its dishes do not all go by one number). Null where there is no aim, and for an option group: the
@@ -838,6 +839,21 @@ class _HeadRow extends StatelessWidget {
       overflow: longest == null ? TextOverflow.ellipsis : TextOverflow.clip,
       style: small,
     );
+    final counted = longest == null
+        ? said
+        : Stack(
+            alignment: Alignment.centerRight,
+            children: [
+              ExcludeSemantics(
+                child: Text(
+                  longest,
+                  textAlign: TextAlign.end,
+                  style: small?.copyWith(color: Colors.transparent),
+                ),
+              ),
+              said,
+            ],
+          );
     return InkWell(
       onTap: onTap,
       child: ConstrainedBox(
@@ -859,19 +875,19 @@ class _HeadRow extends StatelessWidget {
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: countWidth - flagWidth),
-                child: longest == null
-                    ? said
-                    : Stack(
-                        alignment: Alignment.centerRight,
+                child: under.isEmpty
+                    ? counted
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          ExcludeSemantics(
-                            child: Text(
-                              longest,
-                              textAlign: TextAlign.end,
-                              style: small?.copyWith(color: Colors.transparent),
-                            ),
+                          counted,
+                          Text(
+                            under,
+                            key: underKey,
+                            textAlign: TextAlign.end,
+                            style: small?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
                           ),
-                          said,
                         ],
                       ),
               ),
