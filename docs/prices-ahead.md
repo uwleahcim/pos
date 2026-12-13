@@ -77,6 +77,34 @@ new price waiting for January: you do not have to open the list to find out.
 - A hub older than 12 December 2026 lists what waits without naming each price: its sets are counted on
   the button, and no line stands beside a box until the hub is updated.
 
+## What waits, where a price is typed
+
+You open the wings to fix their price, on their own page or from Dishes sold, and the box you type in
+tells you that $10.95 already waits for January.
+
+- **On a dish's own page** in the menu editor, a size whose price waits says so at its price box, in the
+  same words as the page of every price: "$10.95 waits for Fri, Jan 1, 2027". On a desk it stands close
+  under the price box, over what the size costs to make; on a phone it has its place in the row of the
+  size, right after the price and before "On sale".
+- **On an option group's page**, an option of which a new amount waits says it in its own row, right after
+  what it adds and what it costs you, before "Default".
+- **In the price box of Dishes sold** (the Price button of a dish), a size whose price waits says it under
+  its name and price, over the line of what the price leaves.
+- **A size or an option nothing waits for is as it was**, and so is a dish or a group with none.
+- **The box still holds the price the menu has today.** What you type and save rings from then on, and on
+  the day the price that waits replaces it. To change the price that waits or take it out, go to "Start on
+  a day" on the page of every price.
+- **The editor says what waited when the menu was read**: as it opened, after Reload and after a Save, and
+  what you did on "Start on a day". A price kept or taken back at another terminal meanwhile is said after
+  Reload. Nothing comes or goes while you type.
+- **Dishes sold asks the hub when you press Price**, after the manager's PIN where it asks for one, and
+  opens the box once the hub has said what waits. The line is in the box from the start, and nothing moves
+  when the menu is read. Where the hub does not answer, the box comes a moment later (two seconds at the
+  most) and says nothing of what waits; a price can be typed and saved all the same.
+- **The box of what a dish costs** (the Cost button) says nothing of it: no price is typed there.
+- These pages only say it. **They change no price and nothing that waits.**
+- A hub older than 12 December 2026 names no price in its list: no line, until the hub is updated.
+
 ## Changing what waits
 
 You look the January raise over a week before it starts and one price is off. You fix that one, and the
@@ -148,10 +176,11 @@ rest keeps waiting.
 
 ## Not built
 
-- **The same words in the other places a price is typed**: the box of one dish's prices in Dishes sold and
-  the dish's own page in the menu editor do not say that a price waits. The page of every price does.
 - **A filter** that lists only the prices that wait, and **a warning at Save** for a price typed over one
-  that waits. The line beside the box says it.
+  that waits. The line at the box says it.
+- **What waits on an ordering screen, a bill or the website.** Only the places where a manager types a
+  price say it.
+- **Changing what waits from a dish's own page or from Dishes sold.** It is changed on "Start on a day".
 - **Adding a price to a set that waits.** Keep it as a second set for the same day.
 - **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
@@ -227,6 +256,18 @@ rest keeps waiting.
   refuses a second, `already_waits`). `waitsWords` and `waitCountWords` are the words. A row says them
   through `CostRow.waits` and a heading through `SizesPageState.headUnder` / `groupUnder`
   (`lib/screens/menu_costs.dart`): the page of every cost says neither.
+- **What waits, where a price is typed** is the app's alone too. The editor hands its two pages what it
+  holds (`_detail` in `menu_editor/detail.dart`: `ItemEditor.waits` is `waitingByName(_ahead).sizes`,
+  `GroupEditor.waits` its `.options`), and each draws `waitsLine` (`menu_editor/leaves.dart`) keyed
+  `<size id>/waits` or `<option id>/waits`: under the price box where the dish's page is 520 across or
+  more, else a child of the size's `Wrap` after the price box; in an option's `Wrap` after its cost box.
+  Neither page asks the hub. Dishes sold has no list to hand: `price()` in `lib/screens/aim_from_sold.dart`
+  asks for it (`_waiting`, null where the hub refuses or does not answer) through `_behindPin(first:)`,
+  which runs it with the session of the hour, after the PIN and before `showDialog`, each time the box is
+  put up. `DishPriceDialog.waiting` is that list; the box says a size's words through the hooks `waits` and
+  `waitsToCome` of `DishSizesBoxState` (`lib/screens/dish_sizes_box.dart`): `waitsToCome`
+  (`waitingOfDish`, the sizes the list names by `<dish>:`) gives the rows drawn while the menu is read the
+  same line, so the box has its height before the menu is there. `DishCostDialog` overrides neither.
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
   from the feed is a dot on Read again: the hub tells `prices_ahead` when a set is kept, changed or taken
@@ -238,7 +279,11 @@ rest keeps waiting.
   the answer to a press, as a row taken out is. The line beside a box is there when the page is drawn or
   not at all: the editor has the list before it shows the menu, so no room is kept for it in the rows that
   have none, and it changes only with a press (Reload, Save, what was done on "Start on a day"). The
-  editor follows no feed for it.
+  editor follows no feed for it. A dish's own page and an option group's page are drawn from that same
+  list, so their lines are there with the page too. The box of Dishes sold has no list when it is pressed,
+  and a line that came with the hub's answer would push the box's rows down: so the list is asked for
+  BEFORE the box is put up, and the box is drawn with it. The cost of that is the box coming later where
+  the hub is slow, never anything moving in it.
 
 ## What is tested
 
@@ -274,6 +319,18 @@ nothing moving while a price is typed; nothing read by itself when another termi
 list read once with the menu, before the menu is shown, and never by the page; an older hub, a hub that
 does not answer and one that names no price; Reload and Save reading again; and the page saying what was
 kept, changed or taken back on "Start on a day".
+`apps/pos_app/test/prices_waiting_pages_test.dart`: the sizes of one dish the list names; on a dish's own
+page the line of the size that waits and of no other, where it stands on a desk (close under the price
+box, the switch on the line of the boxes) and on phones (after the price box, before the switch), whole
+up to the largest type, a dish with nothing waiting exactly as it was, nothing moving while a price is
+typed, nothing read by itself, Reload and Save, the page from its first frame on a phone, a set taken back
+on "Start on a day", an older hub, one that names no price and one that does not answer; on an option
+group's page the line in the option's own row after what it adds and costs and before Default, the rows
+under it lower by what its row grew and a group with none exactly as it was; in the price box of Dishes
+sold the line over what the price leaves, the list asked for at the press before the box and before the
+menu, the box standing as it stood once the menu is read (two sizes, one size, phones, large type), behind
+the PIN with the session it bought, the box that comes again, every hub that says nothing leaving the box
+as it was with a price still saved, and the cost box saying and asking nothing.
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a

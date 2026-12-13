@@ -160,10 +160,9 @@ class GroupEditor extends StatelessWidget {
       children: [
         const ReportHeading('Options'),
         const SizedBox(height: 6),
-        for (final o in options) ...[
+        for (final o in options)
           Padding(
-            // (an option of which something waits has that said close under its row, and the room after it)
-            padding: EdgeInsets.only(bottom: waits.containsKey(o['id']) ? 6 : 14),
+            padding: const EdgeInsets.only(bottom: 14),
             // One line where the page is wide enough for it. Where it is not (a tablet), what does not fit
             // goes on a line under it, close to its own option: nothing runs off the edge of the page.
             child: Wrap(
@@ -234,6 +233,11 @@ class GroupEditor extends StatelessWidget {
                       onChanged: onChanged,
                     ),
                   ),
+                // What it adds from a day on, where a new amount waits for that day (docs/prices-ahead.md, "What
+                // waits, where a price is typed"): in the option's own row, right after what it adds and what
+                // it costs, so nobody takes it for the next option's. Known as the page is drawn, and no
+                // typing changes it.
+                if (waits[o['id']] case final waiting?) waitsLine(context, waiting, key: ValueKey('${o['id']}/waits')),
                 // lit: a dish comes with this option unless somebody picks otherwise
                 FilterChip(
                   key: ValueKey('${o['id']}/default'),
@@ -327,14 +331,6 @@ class GroupEditor extends StatelessWidget {
               ],
             ),
           ),
-          // What it adds from a day on, where a new amount waits for that day (docs/prices-ahead.md, "What
-          // waits, where a price is typed"): known as the page is drawn, and no typing changes it.
-          if (waits[o['id']] case final waiting?)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _left(waitsLine(context, waiting, key: ValueKey('${o['id']}/waits'))),
-            ),
-        ],
         if (catalog.keepsOptionCosts)
           _note(
             context,

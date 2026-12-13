@@ -136,59 +136,75 @@ class ItemEditor extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         for (final v in sizes) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(width: 200, child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t))),
-                SizedBox(
-                  width: 120,
-                  child: _price(
-                    '${v['id']}/price',
-                    v,
-                    'base_price',
-                    saved: catalog.saved('variant', v['id'] as String),
-                    onChanged: onChanged,
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('On sale'),
-                    Switch(
-                      value: v['active'] != false,
-                      onChanged: (on) {
-                        v['active'] = on;
-                        onChanged();
-                      },
+          LayoutBuilder(
+            builder: (context, box) {
+              // A price that waits for its day says so at its box, with the amount and the day
+              // (docs/prices-ahead.md, "What waits, where a price is typed"). Where the page is wide the
+              // sizes stand as a table and the line stands close under the price box of its row; where the
+              // row breaks, the line has its place in it right after the price box, before the switch. What
+              // waits is known as the page is drawn, and nothing typed here changes it: the line never
+              // comes or goes under a hand.
+              final wide = box.maxWidth >= 520;
+              final line = switch (waits[v['id']]) {
+                final waiting? => waitsLine(context, waiting, key: ValueKey('${v['id']}/waits')),
+                null => null,
+              };
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: line != null && wide ? 4 : 8),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 200,
+                          child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t)),
+                        ),
+                        SizedBox(
+                          width: 120,
+                          child: _price(
+                            '${v['id']}/price',
+                            v,
+                            'base_price',
+                            saved: catalog.saved('variant', v['id'] as String),
+                            onChanged: onChanged,
+                          ),
+                        ),
+                        if (line != null && !wide) line,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('On sale'),
+                            Switch(
+                              value: v['active'] != false,
+                              onChanged: (on) {
+                                v['active'] = on;
+                                onChanged();
+                              },
+                            ),
+                            if (sizes.length > 1)
+                              IconButton(
+                                tooltip: 'Remove this size',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () {
+                                  removeVariant(catalog, v['id'] as String);
+                                  onChanged();
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                    if (sizes.length > 1)
-                      IconButton(
-                        tooltip: 'Remove this size',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          removeVariant(catalog, v['id'] as String);
-                          onChanged();
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  if (line != null && wide) Padding(padding: const EdgeInsets.only(left: 212, bottom: 12), child: line),
+                ],
+              );
+            },
           ),
-          // A price that waits for its day says so under its box, with the amount and the day
-          // (docs/prices-ahead.md, "What waits, where a price is typed"). What waits is known as the page is
-          // drawn, and nothing typed here changes it: the line never comes or goes under a hand.
-          if (waits[v['id']] case final waiting?)
-            LayoutBuilder(
-              builder: (context, box) => Padding(
-                padding: EdgeInsets.only(left: box.maxWidth < 520 ? 0 : 212, bottom: 10),
-                child: _left(waitsLine(context, waiting, key: ValueKey('${v['id']}/waits'))),
-              ),
-            ),
           // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
           // it kept costs refuses the field, and gets no box
           if (catalog.keepsCosts)

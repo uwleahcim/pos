@@ -19,8 +19,8 @@ import 'prices_waiting_test.dart' show back, newYear, openAhead, pumpPage, sprin
 
 /// What waits, where a price is typed (docs/prices-ahead.md): besides the page of every price
 /// (`prices_waiting_test.dart`), a price that waits for its day says so on the dish's own page of the menu
-/// editor, under the box of its size; what an option adds says it on its group's page, under its row; and
-/// the box of a dish's prices in Dishes sold says it over what the price leaves. These tests are about each
+/// editor, at the price box of its size; what an option adds says it on its group's page, in the option's own
+/// row; and the box of a dish's prices in Dishes sold says it over what the price leaves. These tests are about each
 /// of the three: what is said and where, that what has nothing waiting is exactly as it was, that the line
 /// is in its place when the page or the box is first drawn and nothing comes later, and what an older hub
 /// or none leaves.
@@ -32,8 +32,8 @@ const tablet = Size(820, 1180);
 const quartWaits = r'$27.45 waits for Thu, Jan 1, 2099';
 const shrimpWaits = r'$3.50 waits for Thu, Jan 1, 2099';
 
-/// What the line under a size on a dish's own page, or under an option on its group's, says of what waits
-/// for it; null where there is none.
+/// What the line of a size on a dish's own page, or of an option on its group's, says of what waits for it;
+/// null where there is none.
 String? lineOf(WidgetTester tester, String id) =>
     key('$id/waits').evaluate().isEmpty ? null : said(tester, '$id/waits');
 
@@ -54,6 +54,21 @@ Map<String, Rect> stands(WidgetTester tester, String of) => {
   }).evaluate())
     (element.widget.key! as ValueKey<String>).value: tester.getRect(find.byWidget(element.widget)),
 };
+
+/// Whether [later] comes after [first] as a page is read: on its line and right of it, or on a line under it.
+bool reads(Rect first, Rect later) =>
+    later.top >= first.bottom || (later.left >= first.right && later.top < first.bottom && later.bottom > first.top);
+
+/// Where the thing of that name stands.
+Rect at(WidgetTester tester, String name) => tester.getRect(key(name));
+
+/// Where "On sale" stands in the row of a size on a dish's own page.
+Rect saleOf(WidgetTester tester, String size) => tester.getRect(
+  find.descendant(
+    of: find.ancestor(of: key('money/$size/price'), matching: find.byType(Wrap)).first,
+    matching: find.text('On sale'),
+  ),
+);
 
 /// Brings a box of the page that is up on to the screen.
 Future<void> see(WidgetTester tester, String name) async {
@@ -129,10 +144,39 @@ void main() {
       expect(line.left, price.left);
       expect(line.top, greaterThanOrEqualTo(price.bottom));
       expect(line.bottom, lessThanOrEqualTo(costs.top));
+      // close under it: nearer its own box than what stands under the line
+      expect(line.top - price.bottom, lessThan(costs.top - line.bottom));
       // and over the next size
       expect(line.bottom, lessThan(tester.getRect(key('money/WINGS:12pc/price')).top));
       whole(tester, 'WINGS:6pc/waits');
+      // the switch of the size stays on the line of its boxes, as on a size nothing waits for
+      final onSale = saleOf(tester, 'WINGS:6pc');
+      expect(onSale.center.dy, closeTo(price.center.dy, 0.01));
+      expect(onSale.left, greaterThan(price.right));
     });
+
+    for (final (name, screen) in [('a phone', phone), ('a small phone', smallPhone)]) {
+      testWidgets('on $name it has its place in the row of its size: after the price box, before the switch', (
+        tester,
+      ) async {
+        await pumpPage(tester, waiting: [newYear()], size: screen, open: false);
+        await pick(tester, 'item:WINGS');
+        await see(tester, 'WINGS:6pc/waits');
+        final line = at(tester, 'WINGS:6pc/waits');
+        final price = at(tester, 'money/WINGS:6pc/price');
+        expect(reads(price, line), isTrue);
+        expect(line.top, greaterThanOrEqualTo(price.bottom));
+        final onSale = saleOf(tester, 'WINGS:6pc');
+        expect(reads(line, onSale), isTrue);
+        expect(onSale.bottom, lessThanOrEqualTo(at(tester, 'money/WINGS:6pc/cost').top));
+        // and the row of the size nothing waits for has its switch where a row always had it: the line took
+        // room in its own row only
+        final next = at(tester, 'money/WINGS:12pc/price');
+        final nextSale = saleOf(tester, 'WINGS:12pc');
+        expect(reads(next, nextSale), isTrue);
+        expect(nextSale.top - next.bottom, lessThan(onSale.top - price.bottom));
+      });
+    }
 
     for (final (name, screen, scale) in [
       ('a phone', phone, 1.0),
@@ -185,9 +229,9 @@ void main() {
       final now = stands(tester, 'GTC:');
       final line = now.remove('GTC:quart/waits')!;
       for (final name in general.keys) {
-        // (a quart's price waits: what stands under its box is lower by the line and the room after it)
+        // (a quart's price waits: what stands under its box is lower by the line and the room it stands in)
         final lower = name.endsWith('GTC:quart/cost') || name == 'GTC:quart/leaves';
-        expect(now[name], lower ? general[name]!.shift(Offset(0, line.height + 10)) : general[name], reason: name);
+        expect(now[name], lower ? general[name]!.shift(Offset(0, line.height + 8)) : general[name], reason: name);
       }
     });
 
@@ -314,17 +358,25 @@ void main() {
       await pick(tester, 'group:$code');
     }
 
-    testWidgets('an option of which a new amount waits says so under its row, and no other does', (tester) async {
+    /// The line of the shrimp stands in the shrimp's own row: after what it adds and what it costs, before
+    /// the button of what a dish comes with, and over the next option.
+    void inItsRow(WidgetTester tester) {
+      final line = at(tester, 'addons:shrimp/waits');
+      final row = at(tester, 'addons:shrimp/row');
+      expect(row.expandToInclude(line), row);
+      expect(reads(at(tester, 'money/addons:shrimp/price'), line), isTrue);
+      expect(reads(at(tester, 'money/addons:shrimp/cost'), line), isTrue);
+      expect(reads(line, at(tester, 'addons:shrimp/default')), isTrue);
+      expect(line.bottom, lessThan(at(tester, 'addons:sauce/row').top));
+      whole(tester, 'addons:shrimp/waits');
+    }
+
+    testWidgets('an option of which a new amount waits says so in its own row, and no other does', (tester) async {
       final t = await pumpPage(tester, waiting: [newYear(), spring()], open: false);
       await group(tester, 'addons');
       expect(lineOf(tester, 'addons:shrimp'), shrimpWaits);
       expect(anyLine, findsOneWidget);
-      final line = tester.getRect(key('addons:shrimp/waits'));
-      final row = tester.getRect(key('addons:shrimp/row'));
-      expect(line.left, row.left);
-      expect(line.top, greaterThanOrEqualTo(row.bottom));
-      expect(line.bottom, lessThan(tester.getRect(key('addons:sauce/row')).top));
-      whole(tester, 'addons:shrimp/waits');
+      inItsRow(tester);
       await pick(tester, 'group:rice');
       expect(anyLine, findsNothing);
       expect(t.hub.pricesAheadAsks, 1);
@@ -345,21 +397,18 @@ void main() {
       ('a small phone at large type', smallPhone, 1.6),
       ('a tablet held upright', tablet, 1.0),
     ]) {
-      testWidgets('on $name it is whole, under its option and over the next', (tester) async {
+      testWidgets('on $name it is whole, in the row of its option and over the next', (tester) async {
         await pumpPage(tester, waiting: [newYear()], size: screen, scale: scale, open: false);
         await group(tester, 'addons');
         await see(tester, 'addons:shrimp/waits');
         expect(lineOf(tester, 'addons:shrimp'), shrimpWaits);
-        whole(tester, 'addons:shrimp/waits');
-        final line = tester.getRect(key('addons:shrimp/waits'));
-        expect(line.top, greaterThanOrEqualTo(tester.getRect(key('addons:shrimp/row')).bottom));
-        expect(line.bottom, lessThan(tester.getRect(key('addons:sauce/row')).top));
+        inItsRow(tester);
         expect(tester.takeException(), isNull);
       });
     }
 
-    testWidgets('a group nothing waits for is exactly as it was, and under the option that waits the rows keep '
-        'their distance', (tester) async {
+    testWidgets('a group nothing waits for is exactly as it was, and the rows under the option that waits are '
+        'lower by what its row grew', (tester) async {
       await pumpPage(tester, waiting: const [], open: false);
       await group(tester, 'rice');
       final rice = stands(tester, 'rice:');
@@ -373,14 +422,22 @@ void main() {
       expect(stands(tester, 'rice:'), rice);
       await pick(tester, 'group:addons');
       final now = stands(tester, 'addons:');
-      final line = now.remove('addons:shrimp/waits')!;
-      // the shrimp's own row is where it was, and every row under it is lower by the same: the line and
-      // what stands between it and its row
-      final lower = now['addons:sauce/row']!.top - plain['addons:sauce/row']!.top;
-      expect(lower, closeTo(line.height + 6, 0.01));
+      expect(now.remove('addons:shrimp/waits'), isNotNull);
+      // the shrimp's row begins where it began, with its boxes where they were; it grew by what the line
+      // needed, and every row under it is lower by just that
+      final row = now['addons:shrimp/row']!;
+      final was = plain['addons:shrimp/row']!;
+      expect(row.topLeft, was.topLeft);
+      final lower = row.height - was.height;
+      expect(lower, greaterThanOrEqualTo(0));
       for (final name in plain.keys) {
-        final under = !name.startsWith('addons:shrimp') && !name.startsWith('money/addons:shrimp');
-        expect(now[name], under ? plain[name]!.shift(Offset(0, lower)) : plain[name], reason: name);
+        final ofShrimp = name.startsWith('addons:shrimp') || name.startsWith('money/addons:shrimp');
+        if (!ofShrimp) {
+          expect(now[name], plain[name]!.shift(Offset(0, lower)), reason: name);
+        } else if (name.startsWith('money/') || name.endsWith('/en') || name.endsWith('/zh')) {
+          // (what stands before the line in the row)
+          expect(now[name], plain[name], reason: name);
+        }
       }
     });
 

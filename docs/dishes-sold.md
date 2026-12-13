@@ -323,6 +323,10 @@ Reports › **Dishes sold** › tap the dish › **Price**, the last of the butt
   what the size costs says by how much, and no food cost ("Costs $1.00 more than its price · $16.67 would
   meet your 30%"): every price says so for a moment on its way, the "1" of "17.00". A size nobody typed a
   cost for says "No cost typed: what it leaves is not known".
+- **A size whose price waits for a day says so**, under its name and price: "$17.45 waits for Fri, Jan 1,
+  2027", the words of the page of every price (`prices-ahead.md`, "What waits, where a price is typed").
+  The price you type and save rings until that day; then the price that waits replaces it. The list is
+  asked for when you press Price, so the line is in the box from the start.
 - **Nothing fills a price in for you.** The box says what would meet your number; you type it, or another,
   or none.
 - **Type the price** in dollars and cents and press **Save**. "17" is $17.00. The price in the box is
