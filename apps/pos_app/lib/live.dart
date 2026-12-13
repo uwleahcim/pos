@@ -24,6 +24,7 @@ class LiveChange {
     this.texts = false,
     this.shipday = false,
     this.showing = false,
+    this.pricesAhead = false,
   });
 
   /// The orders that changed, by id.
@@ -73,6 +74,10 @@ class LiveChange {
   /// (docs/guest-display.md).
   final bool showing;
 
+  /// New prices were kept for a day, or such a set was changed or taken back (docs/prices-ahead.md). The
+  /// menu itself did not change: a set that starts is a save of the menu, told as [menu].
+  final bool pricesAhead;
+
   /// Whether a screen showing this order has something to read.
   bool touches(String orderId) => everything || orders.contains(orderId);
 
@@ -81,7 +86,7 @@ class LiveChange {
 
   @override
   String toString() =>
-      'LiveChange(${[if (everything) 'everything', if (menu) 'menu', if (settings) 'settings', if (notes) 'notes', if (waitlist) 'waitlist', if (reservations) 'reservations', if (online) 'online', if (floor) 'floor', if (prints) 'prints', if (calls) 'calls', if (texts) 'texts', if (shipday) 'shipday', if (showing) 'showing', ...orders].join(', ')})';
+      'LiveChange(${[if (everything) 'everything', if (menu) 'menu', if (settings) 'settings', if (notes) 'notes', if (waitlist) 'waitlist', if (reservations) 'reservations', if (online) 'online', if (floor) 'floor', if (prints) 'prints', if (calls) 'calls', if (texts) 'texts', if (shipday) 'shipday', if (showing) 'showing', if (pricesAhead) 'prices_ahead', ...orders].join(', ')})';
 }
 
 /// Where the feed stands.
@@ -309,6 +314,7 @@ class LiveFeed extends ChangeNotifier {
             texts: topics.contains('texts'),
             shipday: topics.contains('shipday'),
             showing: topics.contains('showing'),
+            pricesAhead: topics.contains('prices_ahead'),
           ),
         );
     }

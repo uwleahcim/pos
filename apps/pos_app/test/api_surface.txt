@@ -156,6 +156,7 @@ PosApi.changeNote: Future<ShiftNote> changeNote(String token, String noteId, {re
 PosApi.changeOnlineAccount: Future<HubKeys> changeOnlineAccount(String token, String id, {String? name, bool? test})
 PosApi.changeParty: Future<Waitlist> changeParty(String staffId, String partyId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = ''})
 PosApi.changePoints: Future<GuestDetail> changePoints(String phone, {required int points, required String reason, required String pin, required String device, required String id})
+PosApi.changePricesAhead: Future<PricesAhead> changePricesAhead(String token, int id, {String? day, List<WaitingPrice> prices = const []})
 PosApi.changeStaff: Future<StaffList> changeStaff(String token, String staffId, {String? name, String? role, String? pin})
 PosApi.check: Future<Check> check(String orderId)
 PosApi.checkHistory: Future<CheckHistory> checkHistory(String token, String orderId)

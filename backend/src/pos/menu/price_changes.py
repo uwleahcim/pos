@@ -46,6 +46,7 @@ def saves(
     locale: str = "en",
     *,
     ahead: Mapping[int, datetime] | None = None,
+    changed: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """The saves the `rows` are of, newest first. A save says when and by whom, how many prices it took up
     and how many down, the sizes whose price it changed in the order of the menu (category, dish, size)
@@ -53,6 +54,9 @@ def saves(
     names the save to whoever wants one of them printed. A save that nobody pressed Save for that day, the
     start of prices kept for a day (`pos.menu.ahead`; `ahead` has those saves by their number), says when
     its prices were kept (`ahead`): they were saved then, by the same person, to start the day of `at`.
+    Where somebody changed those prices while they waited (`changed` has the last change of such a save,
+    `{at, by}`), it says when that was and who (`ahead_changed`, `ahead_changed_by`): the day put on the
+    menu what that person left.
 
     A dish, a size, a group or an option is named as the menu names it now. A dish that has one size has
     no size to name (`size` is None): its price is the dish's. One that is gone from the menu since is still
@@ -60,6 +64,13 @@ def saves(
     no dish and no category (or no group) where the log cannot say.
     """
     text = defs.localizer.text
+
+    def asked_by(row: Mapping[str, Any]) -> dict[str, Any]:
+        # A row that says what the menu engine calls its size or its option (`key`) says so on its line
+        # (`id`): the prices that wait for a day are asked for by it where one is changed. The log's rows
+        # have none, and their lines none.
+        return {"id": row["key"]} if "key" in row else {}
+
     grouped: dict[Any, list[Mapping[str, Any]]] = {}
     for row in rows:
         grouped.setdefault(row["at"], []).append(row)
@@ -86,6 +97,7 @@ def saves(
         )
         only = variant is not None and sizes_of.get(variant.item) == 1
         return order, {
+            **asked_by(row),
             "category": text(category.names, locale) if category is not None else None,
             "dish": text(item.names, locale) if item is not None else None,
             "size": None if only else text((variant.names if variant is not None else row["names"]) or {}, locale),
@@ -102,6 +114,7 @@ def saves(
             else (0, group.sort, group.code, option.sort if option is not None else 0, row["code"])
         )
         return order, {
+            **asked_by(row),
             "group": text(group.names, locale) if group is not None else None,
             "option": text((option.names if option is not None else row["names"]) or {}, locale),
             "was": _amount(row["was"]),
@@ -115,11 +128,14 @@ def saves(
         options = sorted((option_line(row) for row in of_save if row["kind"] == "option"), key=lambda line: line[0])
         number = max(row["id"] for row in of_save)
         kept = (ahead or {}).get(number)
+        last = (changed or {}).get(number) if kept is not None else None
         out.append(
             {
                 "save": number,
                 "at": at.isoformat(),
                 "ahead": kept.isoformat() if kept is not None else None,
+                "ahead_changed": last.get("at") if last is not None else None,
+                "ahead_changed_by": by_whom(last.get("by")) if last is not None else None,
                 "by": by_whom(of_save[0]["actor"]),
                 "up": sum(1 for row in of_save if row["now"] > row["was"]),
                 "down": sum(1 for row in of_save if row["now"] < row["was"]),

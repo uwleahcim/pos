@@ -1611,9 +1611,10 @@ def the_prices_that_changed() -> None:
 
 def the_prices_kept_for_a_day() -> None:
     """Three weeks before the new year the manager saves a quart's new price and brown rice's for January 1,
-    reads what waits, prints it for the staff, takes it back and keeps the quart's alone. Until the day
-    everything rings as it did; on it the price is on the menu by itself, and "Prices that changed" says
-    that save was kept ahead. (tests/menu/test_prices_ahead_api.py holds the rules.)"""
+    reads what waits, prints it for the staff, takes it back and keeps both again; then changes the quart's
+    price where it waits and takes brown rice's out. Until the day everything rings as it did; on it the
+    price is on the menu by itself, and "Prices that changed" says that save was kept ahead.
+    (tests/menu/test_prices_ahead_api.py holds the rules.)"""
     h = prices_ahead.Hub()
     kept = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
     assert (kept["day"], kept["up"], kept["down"]) == ("2027-01-01", 2, 0)
@@ -1622,9 +1623,14 @@ def the_prices_kept_for_a_day() -> None:
     printed = h.print(kept["id"]).json()
     assert (printed["id"], printed["printed_at"]) == (kept["id"], {"id": "front", "name": "takeout"})
     assert h.back(kept["id"]).json() == {"taken_back": kept["id"], "waiting": []}
-    h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART)
+    again = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
+    # looked over a week later: the quart is to be 27.95, and brown rice stays as it is
+    moved = h.change(again["id"], {**prices_ahead.QUART, "price": "27.95"}, {**prices_ahead.BROWN, "price": None})
+    changed = moved.json()["changed"]
+    assert [(line["id"], line["now"]) for line in changed["sizes"]] == [("GTC:quart", "27.95")]
+    assert (changed["options"], changed["changed_by"], moved.json()["waiting"]) == ([], "Mike", [changed])
     h.at = prices_ahead.DAWN
-    assert h.rings() == "28.45" and h.waiting() == []  # 27.45, and brown rice still at 1.00
+    assert h.rings() == "28.95" and h.waiting() == []  # 27.95, and brown rice still at 1.00
 
 
 def the_hosts_book() -> None:
@@ -2134,6 +2140,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /admin/menu/prices-ahead": the_prices_kept_for_a_day,
     "POST /admin/menu/prices-ahead/print": the_prices_kept_for_a_day,
     "DELETE /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
+    "PUT /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,

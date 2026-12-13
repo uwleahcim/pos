@@ -39,7 +39,9 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   by reading the menu's files in on the hub (`hubctl menu import`) says "an import of the menu".
 - **A save that was the start of prices kept for a day** (`prices-ahead.md`) says so in place of "Saved
   by": "Kept for this day by Mike on Dec 11", with the day the prices were kept. It is listed at the time
-  the hub started them, 4:00 AM of their day.
+  the hub started them, 4:00 AM of their day. Where somebody changed those prices while they waited (one
+  price, or the day), it says who did last and when: "Kept for this day by Mike on Dec 11, changed by
+  Holly on Dec 20".
 - **Read again**, the button at the top right, reads the list again. When prices are saved at another
   terminal while the list is up, **nothing in the list moves**: the button gets a dot, and the list is the
   new one once you press it.
@@ -94,7 +96,8 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   save `{save, at, by, up, down, sizes[{category, dish, size, was, now}], options[{group, option, was,
   now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
   names it to whoever prints one. `size` is null for a dish with one size. `ahead` is when the prices were
-  kept, for a save that was the start of prices kept for a day, else null. `MenuService.price_changes`
+  kept, for a save that was the start of prices kept for a day, else null; `ahead_changed` and
+  `ahead_changed_by` are when and by whom those prices were last changed while they waited, else null. `MenuService.price_changes`
   answers nothing where the menu is kept in no database (the hub in memory, as the tests run it).
 - **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
   (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202

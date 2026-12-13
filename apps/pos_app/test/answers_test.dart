@@ -170,6 +170,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PresenceKept': HandsFree.fromJson,
   'PriceChanges': PriceChanges.fromJson,
   'PricesAhead': PricesAhead.fromJson,
+  'PricesAheadChanged': PricesAhead.fromJson,
   'PricesKeptAhead': PricesAhead.fromJson,
   'PricesTakenBack': PricesAhead.fromJson,
   'Priced': Priced.fromJson,
@@ -275,6 +276,7 @@ const Map<String, List<String>> reads = {
   'GET /admin/menu/prices-ahead': ['PricesAhead'],
   'POST /admin/menu/prices-ahead': ['PricesKeptAhead'], // the sets that wait now, the one kept among them
   'DELETE /admin/menu/prices-ahead/{set_id}': ['PricesTakenBack'], // the sets that still wait
+  'PUT /admin/menu/prices-ahead/{set_id}': ['PricesAheadChanged'], // the sets that wait, the changed one among them
   'POST /admin/menu/prices-ahead/print': [], // read where it is asked: the printer that took it
   'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
   'POST /admin/menu/workbook': [], // the app never asks: a spreadsheet is sent from a browser
@@ -606,6 +608,7 @@ final Map<String, String> unnamed = {
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
+  for (final lines in ['sizes', 'options']) 'PriceChanges.saves[].$lines[].id': _alsoWhatWaits,
   // a layout's elements, the kept ones and the ones the hub came with: what stands inside a row or a box
   for (final profiles in ['profiles', 'defaults']) ...{
     for (final key in _ofARow) 'PrintLayoutsKept.$profiles[].elements[].cells[].elements[].$key': _alsoAnywhere,
@@ -640,6 +643,11 @@ final Map<String, String> unnamed = {
   'WasteReport.days[].typed': _alsoWastedDish,
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
+
+const _alsoWhatWaits =
+    'PriceOfSize.fromJson and PriceOfOption.fromJson read a price as a save lists it and as a set that waits '
+    'for a day does; only the set names what each is the price of, for the hub to be asked to change it '
+    'by. Nothing is asked for by a price that was saved, and the model takes it without';
 
 const _alsoStanding =
     'Contest.fromJson reads a contest on a person\'s own screen and one with its board too, which say '

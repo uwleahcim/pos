@@ -37,6 +37,8 @@ class PricesAheadSet {
     this.day,
     this.savedAt,
     this.by = '',
+    this.changedAt,
+    this.changedBy = '',
     this.up = 0,
     this.down = 0,
     this.sizes = const [],
@@ -48,13 +50,15 @@ class PricesAheadSet {
     day: dayOf(json['day']),
     savedAt: DateTime.tryParse(_s(json['saved_at']))?.toLocal(),
     by: _s(json['by']),
+    changedAt: DateTime.tryParse(_s(json['changed_at']))?.toLocal(),
+    changedBy: _s(json['changed_by']),
     up: _i(json['up']),
     down: _i(json['down']),
     sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
     options: [for (final row in _rows(json['options'])) PriceOfOption.fromJson(row)],
   );
 
-  /// The hub's number for the set: what it is asked for by when one is printed or taken back.
+  /// The hub's number for the set: what it is asked for by when one is changed, printed or taken back.
   final int id;
 
   /// The day its prices start, as that day's service begins; none where the hub's word reads as no day.
@@ -65,6 +69,11 @@ class PricesAheadSet {
 
   /// Who kept them.
   final String by;
+
+  /// When the set was last changed while it waited (one of its prices, a price taken out, or its day), by
+  /// this device's clock, and who did; none and empty for a set nobody changed, and from an older hub.
+  final DateTime? changedAt;
+  final String changedBy;
 
   /// How many prices the day takes up, and how many down, of the menu as it stands.
   final int up;
@@ -108,6 +117,20 @@ class PriceToKeep {
   final String price;
 
   Map<String, String> toJson() => {'kind': kind, 'id': id, 'price': price};
+}
+
+/// A price of a set that waits as the hub is asked to change it: the size ("size", "WINGS:6pc") or the
+/// option ("option", "addons:shrimp") as the list names it ([PriceOfSize.id]), and the price that is to wait
+/// for it from now on; with no price it is taken out of the set, and stays as the menu has it.
+class WaitingPrice {
+  const WaitingPrice.size(this.id, this.price) : kind = 'size';
+  const WaitingPrice.option(this.id, this.price) : kind = 'option';
+
+  final String kind;
+  final String id;
+  final String? price;
+
+  Map<String, String?> toJson() => {'kind': kind, 'id': id, 'price': price};
 }
 
 /// How many prices a set takes up and how many down on its day, as its paper says it: "12 prices go up,

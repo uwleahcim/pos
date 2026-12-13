@@ -395,6 +395,7 @@ void main() {
         prices: const [PriceToKeep.size('WINGS:6pc', '10.95')],
         revision: 7,
       ),
+      'PUT /admin/menu/prices-ahead/3': (api) => api.changePricesAhead('t', 3, day: '2027-01-02'),
       'POST /admin/menu/prices-ahead/print': (api) => api.printPricesAhead('t', 3),
       'POST /print/test': (api) => api.testPrint('front'),
       'POST /print/log/reprint': (api) => api.reprint('t', 'job1'),
