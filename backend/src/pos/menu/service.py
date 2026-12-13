@@ -17,7 +17,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Concatenate
 
@@ -324,7 +324,12 @@ class MenuService:
         if self.store is None:
             return []
         self.refresh(force=True)
-        return price_changes.saves(self.store.price_rows(saves), self.defs, ahead=self.store.ahead_starts())
+        return price_changes.saves(
+            self.store.price_rows(saves),
+            self.defs,
+            ahead=self.store.ahead_starts(),
+            changed=self.store.ahead_changed(),
+        )
 
     # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -------------------
 
@@ -359,6 +364,29 @@ class MenuService:
         self.refresh(force=True)
         waiting = self._ahead.ahead_waiting() if self.store is None else self.store.ahead_waiting()
         return ahead.listed(waiting, self.defs)
+
+    def change_ahead(
+        self, set_id: int, *, day: object = None, prices: object = None, actor: str
+    ) -> dict[str, Any] | str:
+        """Changes a set that waits: its day (`day` as "2027-01-02"; None leaves it), and of its prices the
+        ones in `prices`, a list of `{kind, id, price}` with no price (None) for one that is taken out of the
+        set (`ahead.changed`). The menu is not changed and nothing is told to a screen. The set as the list
+        says it afterwards (as it was, where nothing asked for is another); `ahead.STARTED` for one whose
+        prices are on the menu already, `ahead.UNKNOWN` for one that was taken back or never was. A set
+        whose day has come is started first, as before the list is read. Refused (`ahead.Refused`) as
+        `ahead.changed` refuses; `ReadOnlyError` on a standby."""
+        self.refresh(force=True)
+        defs = self.defs
+        today = ahead.service_day(self._now())
+
+        def change(kept: ahead.Kept) -> tuple[date, list[dict[str, Any]], dict[str, Any] | None]:
+            return ahead.changed(kept, defs, today, day=day, prices=prices)
+
+        if self.store is None:
+            after = self._ahead.ahead_change(set_id, actor, self._now(), change)
+        else:
+            after = self.store.ahead_change(set_id, actor, change)
+        return after if isinstance(after, str) else ahead.listed([after], defs)[0]
 
     def take_ahead_back(self, set_id: int, *, actor: str) -> str:
         """Takes a set back before its day, so that it never starts: `ahead.BACK`, or `ahead.STARTED` for

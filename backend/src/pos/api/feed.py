@@ -147,8 +147,10 @@ class ChangeFeed:
         `online` (there is an online order to look at, or somebody looked), `floor` (who is in tonight's
         turn for a table changed: a host's word, or the time clock), `prints` (the print log has a new
         print, or one printed or failed), `calls` (the PBX has a call recording that is new or changed:
-        an order may list another call) or `showing` (a screen opened an order or left one: a guest display
-        linked to it shows something else). A screen that does not know a topic ignores it."""
+        an order may list another call), `showing` (a screen opened an order or left one: a guest display
+        linked to it shows something else) or `prices_ahead` (new prices were kept for a day, or such a set
+        was changed or taken back: the menu itself did not change). A screen that does not know a topic
+        ignores it."""
         self._tell((), (topic,), None)
 
     def _tell(self, order_ids: Iterable[str], topics: Iterable[str], cursor: int | None) -> None:

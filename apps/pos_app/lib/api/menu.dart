@@ -252,6 +252,37 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// Changes a set that waits, by the number the list gives it ([PricesAheadSet.id]): the day it starts
+  /// ([day], "2027-01-02"; left out, the day stays) and of its prices the ones in [prices], each the new
+  /// price that is to wait or, with none, taken out of the set. The menu is not changed. Returns the sets
+  /// that wait, the changed one among them. 422 with a `message` for a day that will not do, a price that
+  /// is none or of something the set has no price for, and a change that would leave the set empty; 409
+  /// with a `message` once its prices are on the menu, 404 for a set that waits no longer, 405 from a hub
+  /// older than this.
+  ///
+  /// Sent once: a hub that took it and did not answer may have changed the set, so no other is asked and
+  /// the screen says that it may have been changed ([ApiException.unsure]), never that it was not. Asked
+  /// again by hand, the hub answers what changes nothing as done.
+  Future<PricesAhead> changePricesAhead(
+    String token,
+    int id, {
+    String? day,
+    List<WaitingPrice> prices = const [],
+  }) async => PricesAhead.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/admin/menu/prices-ahead/$id'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({
+          'day': ?day,
+          'prices': [for (final price in prices) price.toJson()],
+        }),
+      ),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
   /// Takes a set back before its day, by the number the list gives it ([PricesAheadSet.id]): it never
   /// starts. Returns the sets that still wait. 409 with a `message` once its prices are on the menu, 404
   /// for a set the hub does not keep.

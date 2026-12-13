@@ -23,15 +23,21 @@ String wasToNow(String was, String now) => '${dollars(was)} to ${dollars(now)}';
 
 /// What a size of a dish sold for before a save, and what it sells for since.
 class PriceOfSize {
-  const PriceOfSize({this.category, this.dish, this.size, required this.was, required this.now});
+  const PriceOfSize({this.id = '', this.category, this.dish, this.size, required this.was, required this.now});
 
   factory PriceOfSize.fromJson(Map<String, dynamic> json) => PriceOfSize(
+    id: _s(json['id']),
     category: _named(json['category']),
     dish: _named(json['dish']),
     size: _named(json['size']),
     was: _s(json['was']),
     now: _s(json['now']),
   );
+
+  /// What the hub is asked for the size by where its price is to be changed while it waits for a day
+  /// (docs/prices-ahead.md): the size as the menu engine names it, "WINGS:6pc". Empty in a save's list, where
+  /// nothing is asked for by it, and from a hub older than changing what waits.
+  final String id;
 
   /// The dish's category as the menu names it now; none for a dish that is gone from the menu since.
   final String? category;
@@ -60,14 +66,19 @@ class PriceOfSize {
 
 /// What an option added before a save, and what it adds since.
 class PriceOfOption {
-  const PriceOfOption({this.group, required this.option, required this.was, required this.now});
+  const PriceOfOption({this.id = '', this.group, required this.option, required this.was, required this.now});
 
   factory PriceOfOption.fromJson(Map<String, dynamic> json) => PriceOfOption(
+    id: _s(json['id']),
     group: _named(json['group']),
     option: _s(json['option']),
     was: _s(json['was']),
     now: _s(json['now']),
   );
+
+  /// What the hub is asked for the option by where its price is to be changed while it waits for a day:
+  /// the option as the menu engine names it, "addons:shrimp". Empty as [PriceOfSize.id] is.
+  final String id;
 
   /// The option's group as the menu names it now; none for one that is gone from the menu since.
   final String? group;
@@ -84,6 +95,8 @@ class PriceSave {
     required this.save,
     this.at,
     this.ahead,
+    this.aheadChanged,
+    this.aheadChangedBy = '',
     this.by = '',
     this.up = 0,
     this.down = 0,
@@ -95,6 +108,8 @@ class PriceSave {
     save: _i(json['save']),
     at: DateTime.tryParse(_s(json['at']))?.toLocal(),
     ahead: DateTime.tryParse(_s(json['ahead']))?.toLocal(),
+    aheadChanged: DateTime.tryParse(_s(json['ahead_changed']))?.toLocal(),
+    aheadChangedBy: _s(json['ahead_changed_by']),
     by: _s(json['by']),
     up: _i(json['up']),
     down: _i(json['down']),
@@ -112,6 +127,11 @@ class PriceSave {
   /// (docs/prices-ahead.md): the hub made it by itself on that day, in the name of whoever kept them. None
   /// for a save somebody pressed Save for, and from a hub older than prices kept for a day.
   final DateTime? ahead;
+
+  /// Where somebody changed those prices while they waited (a price, or the day): when they last did, and
+  /// who. None and empty for prices nobody changed, for a save that was no start, and from an older hub.
+  final DateTime? aheadChanged;
+  final String aheadChangedBy;
 
   /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
   /// prices kept for a day, whoever kept them.
@@ -169,12 +189,19 @@ String wentWords(int up, int down) {
 
 /// What the line of a save says of who made it: "Saved by Mike"; and of a save that was the start of prices
 /// kept for a day (docs/prices-ahead.md), which the hub made by itself on that day, who kept them and
-/// when: "Kept for this day by Mike on Dec 11", "... by Mike yesterday".
+/// when: "Kept for this day by Mike on Dec 11", "... by Mike yesterday". Where somebody changed them while
+/// they waited, who did last and when: "..., changed by Holly on Dec 20".
 String savedByWords(PriceSave save, DateTime now) {
   final kept = save.ahead;
   if (kept == null) return 'Saved by ${save.by}';
-  final day = shortDayWords(kept, now);
-  return 'Kept for this day by ${save.by} ${day == 'today' || day == 'yesterday' ? day : 'on $day'}';
+  String on(DateTime at) {
+    final day = shortDayWords(at, now);
+    return day == 'today' || day == 'yesterday' ? day : 'on $day';
+  }
+
+  final changed = save.aheadChanged;
+  final who = save.aheadChangedBy.isEmpty ? '' : ' by ${save.aheadChangedBy}';
+  return 'Kept for this day by ${save.by} ${on(kept)}${changed == null ? '' : ', changed$who ${on(changed)}'}';
 }
 
 /// A day gone by beside [now], in the middle of a sentence: "today", "yesterday", "Dec 8", and "Dec 8,

@@ -218,6 +218,7 @@
   "POST /waitlist/{party_id}/seat": "PartyChanged",
   "POST /waste": "WasteEntry",
   "POST /waste/{entry_id}/strike": "WasteEntry",
+  "PUT /admin/menu/prices-ahead/{set_id}": "PricesAheadChanged",
   "PUT /admin/staff/{staff_id}/tag": "TagSet",
   "PUT /customers/{phone}": "CustomerNote",
   "PUT /hub/keys/{name}": "HubKeysNow",
@@ -17044,6 +17045,42 @@
    ],
    "type": "object"
   },
+  "PriceOfOptionAhead": {
+   "properties": {
+    "group": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "option": {
+     "type": "string"
+    },
+    "was": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "group",
+    "option",
+    "was",
+    "now",
+    "id"
+   ],
+   "type": "object"
+  },
   "PriceOfSize": {
    "properties": {
     "category": {
@@ -17094,6 +17131,60 @@
    ],
    "type": "object"
   },
+  "PriceOfSizeAhead": {
+   "properties": {
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dish": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "type": "string"
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "size": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "category",
+    "dish",
+    "size",
+    "was",
+    "now",
+    "id"
+   ],
+   "type": "object"
+  },
   "PricePaperPrinted": {
    "properties": {
     "job_id": {
@@ -17116,6 +17207,26 @@
   "PriceSave": {
    "properties": {
     "ahead": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "ahead_changed_by": {
      "anyOf": [
       {
        "type": "string"
@@ -17157,6 +17268,8 @@
     "save",
     "at",
     "ahead",
+    "ahead_changed",
+    "ahead_changed_by",
     "by",
     "up",
     "down",
@@ -17554,6 +17667,24 @@
    ],
    "type": "object"
   },
+  "PricesAheadChanged": {
+   "properties": {
+    "changed": {
+     "$ref": "#/components/schemas/PricesAheadSet"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "changed",
+    "waiting"
+   ],
+   "type": "object"
+  },
   "PricesAheadPrinted": {
    "properties": {
     "id": {
@@ -17578,6 +17709,26 @@
     "by": {
      "type": "string"
     },
+    "changed_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changed_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "day": {
      "type": "string"
     },
@@ -17589,7 +17740,7 @@
     },
     "options": {
      "items": {
-      "$ref": "#/components/schemas/PriceOfOption"
+      "$ref": "#/components/schemas/PriceOfOptionAhead"
      },
      "type": "array"
     },
@@ -17598,7 +17749,7 @@
     },
     "sizes": {
      "items": {
-      "$ref": "#/components/schemas/PriceOfSize"
+      "$ref": "#/components/schemas/PriceOfSizeAhead"
      },
      "type": "array"
     },
@@ -17611,6 +17762,8 @@
     "day",
     "saved_at",
     "by",
+    "changed_at",
+    "changed_by",
     "up",
     "down",
     "sizes",
