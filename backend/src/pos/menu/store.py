@@ -32,6 +32,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .. import db
+from . import kitchen_names
 from .ahead import CannotStart, Change, Kept
 from .defs import (
     Allergen,
@@ -526,7 +527,7 @@ def _write(conn: Any, existing: Mapping[str, list[dict[str, Any]]], defs: Defini
                 _insert(conn, name, row)
                 audit.append((name, _row_id(table, row), "insert", None, row))
                 counts["insert"] += 1
-            elif _plain(old) != _plain(row):
+            elif _plain(_as_read(name, old)) != _plain(row):
                 _update(conn, table, row)
                 audit.append((name, _row_id(table, row), "update", old, row))
                 counts["update"] += 1
@@ -551,6 +552,18 @@ def _write(conn: Any, existing: Mapping[str, list[dict[str, Any]]], defs: Defini
             ),
         )
     return SaveResult(_revision(conn), counts["insert"], counts["update"], counts["delete"])
+
+
+def _as_read(table: str, row: Mapping[str, Any]) -> Mapping[str, Any]:
+    """A stored row as `_definitions` reads it, to tell whether a save changes it. A dish kept from before
+    its ticket name had a box for each language holds both in one (`kitchen_names.apart`), and is read as
+    the two: saving the menu it was read into is no change to it, so the row is written, and the menu's
+    history told, only when somebody changes that dish."""
+    if table != "item":
+        return row
+    names = row["names"]
+    read = kitchen_names.apart(names)
+    return row if read is names else {**row, "names": read}
 
 
 LATER_TABLES = frozenset({"option_word"})
@@ -925,7 +938,8 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
             Item(
                 r["code"],
                 ids.known("category", r["category_id"]),
-                r["names"],
+                # a dish kept from before its ticket name had a box for each language is read as the two
+                kitchen_names.apart(r["names"]),
                 r["kind"],
                 tuple(r["aliases"]),
                 r["description"],

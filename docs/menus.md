@@ -115,8 +115,8 @@ does it (`pos.menu.seed`):
 - a category the files put on a second menu as well gets its section there and its dishes mirrored
   (`section drinks/beverages added beside dinner/beverages`);
 - a menu still called "Menu" is renamed Food; one the editor renamed keeps its name;
-- a stored dish, category or section takes the names it lacks (the Chinese name and kitchen label from the
-  original POS) and a dish that inherits its station takes the one the original POS printed at; a name or
+- a stored dish, category or section takes the names it lacks (the Chinese name from the original POS, and
+  for a dish whose ticket has no name yet its two ticket names, `docs/kitchen-names.md`) and a dish that inherits its station takes the one the original POS printed at; a name or
   station set in the editor stays (`docs/original-pos.md`);
 - then, as before, whatever the files have and the database lacks is added, and a price moves only while
   it is still the online export's.

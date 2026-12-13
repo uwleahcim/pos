@@ -325,6 +325,21 @@ def restyled(doc_type: str) -> list[dict[str, Any]]:
     return out
 
 
+LANGUAGES = {"English": "show_chinese", "Chinese": "show_english"}
+"""The two languages a paper can print its dishes in alone, and the switch of the Dishes field that is off
+for each (the other language's): `pos.menu.kitchen_names`. Both off is both on once the layout is kept, which
+is what "every switch the other way" below shows."""
+
+
+def in_one(doc_type: str, off: str) -> list[dict[str, Any]]:
+    """The standard layout with its dishes in one language alone: the switch `off` of the Dishes field is."""
+    out = copy.deepcopy(standard_elements(doc_type))
+    told = [field for field in fields_of(out) if off in field.get("options", {})]
+    assert [field["field"] for field in told] == ["dishes"], doc_type
+    told[0]["options"][off] = False
+    return out
+
+
 SET_APART = {"bill": ("delivery_banner",), "pack": ("packed_by", "checked_by")}
 """The fields that set themselves off from what is above them when they stand by themselves: a rule over the
 delivery banner, a line fed before "Packed by" and "Checked by". Inside a row or a box they do not, and the
@@ -366,6 +381,12 @@ def layouts() -> list[tuple[str, dict[str, Any], tuple[str | None, ...]]]:
             (f"{paper} with every field in another size and on another side",
              {**base, "elements": restyled(doc_type)}, KINDS[doc_type]),
         ]  # fmt: skip
+        if doc_type in ("ticket", "pack"):
+            out += [
+                (f"{paper} with its dishes in {language} alone",
+                 {**base, "elements": in_one(doc_type, off)}, KINDS[doc_type])
+                for language, off in LANGUAGES.items()
+            ]  # fmt: skip
         if doc_type in SET_APART:
             kinds = ("delivery",) if doc_type == "bill" else KINDS[doc_type]
             what = "its delivery banner" if doc_type == "bill" else "its lines to sign on"

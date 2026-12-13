@@ -10,9 +10,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from .. import localtime
+from ..menu.kitchen_names import CHINESE, ENGLISH
 from ..orders.bags import bag_title, by_bag
 from .escpos import Builder
 from .script import ScriptBuilder
@@ -41,10 +42,19 @@ ticket, headed with all its stations, or a ticket for `each` station, headed wit
 `each`, the stations a manager grouped (the printer's `groups`: wok 1 with wok 2) still share a ticket."""
 
 
+class Words(NamedTuple):
+    """What a ticket says of a dish in one language alone: the dish, its choices and the dish it is part
+    of, as `TicketLine` has them."""
+
+    label: str
+    modifiers: tuple[str, ...] = ()
+    header: str | None = None
+
+
 @dataclass(frozen=True)
 class TicketLine:
     qty: int
-    label: str  # the kitchen label in the station's language, e.g. "左宗鸡 (Qt)"
+    label: str  # what the ticket calls the dish, the Chinese first: "腰果蝦 SHMP CASHEW r (Qt)"
     modifiers: tuple[str, ...] = ()  # e.g. ("加辣", "糙米", "加虾")
     depths: tuple[int, ...] = ()  # how far in each of `modifiers` prints: 1 is a choice on the choice above it
     note: str = ""
@@ -55,6 +65,20 @@ class TicketLine:
     allergy: str = ""  # the allergy told for this dish's seat ("Peanuts - no MSG"), printed under the dish
     # where it is cooked, of the stations this ticket is for: for a screen (the pass); the paper does not print it
     stations: tuple[str, ...] = field(default=(), compare=False)
+    # The dish in one language alone (`pos.menu.kitchen_names`), for a paper whose layout prints dishes in one
+    # (`in_language`): "SHMP CASHEW r (Qt)", "腰果蝦 (Qt)". None where that is what `label`, `modifiers` and
+    # `header` say already: a dish with no Chinese name, and every dish rung before a ticket had two names.
+    english: Words | None = None
+    chinese: Words | None = None
+
+    def in_language(self, language: str | None) -> TicketLine:
+        """This dish as a paper prints it when its layout says one language (`ENGLISH`, `CHINESE`), and
+        as it is for None, which is both. A dish that has no words in that language alone is printed as it
+        is, so a Chinese ticket still names a dish nobody gave a Chinese name."""
+        words = self.english if language == ENGLISH else self.chinese if language == CHINESE else None
+        if words is None:
+            return self
+        return replace(self, label=words.label, modifiers=words.modifiers, header=words.header)
 
 
 @dataclass(frozen=True)
@@ -350,7 +374,14 @@ def ascii_only(ticket: Ticket) -> Ticket:
         return text if all(32 <= ord(ch) < 127 for ch in text) else "[CJK]"
 
     lines = tuple(
-        replace(line, label=plain(line.label), modifiers=tuple(plain(m) for m in line.modifiers), note=plain(line.note))
+        replace(
+            line,
+            label=plain(line.label),
+            modifiers=tuple(plain(m) for m in line.modifiers),
+            note=plain(line.note),
+            english=None,
+            chinese=None,
+        )
         for line in ticket.lines
     )
     return replace(ticket, lines=lines)

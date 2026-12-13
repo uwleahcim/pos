@@ -2,7 +2,9 @@ part of '../menu_editor.dart';
 
 /// English, Chinese and (for dishes) kitchen-ticket names, two boxes to a line where the card has the room
 /// and one where it has not, with [more] after them in the same lines (a dish's category, a category's
-/// station). [renamed] hears each change: the language, the name it had and the name it has now.
+/// station). A dish's ticket has a name in each language ([kitchenNames]): a paper's layout prints both,
+/// the Chinese first, or one of them. [renamed] hears each change: the language, the name it had and the
+/// name it has now.
 Widget _names(
   Map<String, dynamic> row,
   VoidCallback onChanged, {
@@ -28,14 +30,22 @@ Widget _names(
   final boxes = [
     _text('$id/en', 'English name', names['en'] as String? ?? '', (t) => set('en', t)),
     _text('$id/zh', '中文名', names['zh'] as String? ?? '', (t) => set('zh', t)),
-    if (kitchen)
+    if (kitchen) ...[
       _text(
         '$id/kitchen',
-        'On the kitchen ticket',
+        'On the kitchen ticket, English',
         names['kitchen'] as String? ?? '',
         (t) => set('kitchen', t),
         hint: 'same as the name',
       ),
+      _text(
+        '$id/kitchen_zh',
+        'On the kitchen ticket, Chinese',
+        names['kitchen_zh'] as String? ?? '',
+        (t) => set('kitchen_zh', t),
+        hint: 'none',
+      ),
+    ],
     ...more,
   ];
   // (an odd one out keeps the width of the box over it: the lines are of two boxes each)

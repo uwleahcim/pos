@@ -60,7 +60,7 @@ def test_a_sourced_group_offers_the_dishes_of_its_category_and_follows_it():
 def test_a_linked_option_is_called_what_its_dish_is_called_unless_named_itself():
     defs = with_side_pick()
     eggroll = defs.options["side_pick:EGGROLL"]
-    assert dict(defs.option_names(eggroll)) == {"en": "Egg roll", "zh": "蛋卷", "kitchen": "蛋卷"}
+    assert dict(defs.option_names(eggroll)) == {"en": "Egg roll", "zh": "蛋卷", "kitchen_zh": "蛋卷"}
     named = replace(eggroll, names={"en": "Crispy egg roll"})
     assert dict(defs.option_names(named)) == {"en": "Crispy egg roll"}
     assert defs.option_kitchen_label(named) == "蛋卷"  # the kitchen still reads the dish's name

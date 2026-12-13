@@ -354,7 +354,7 @@ def build_example() -> Definitions:
         Item(
             "GTC",
             "chefs",
-            {"en": "General Tso's Chicken", "zh": "左宗棠鸡", "kitchen": "左宗鸡"},
+            {"en": "General Tso's Chicken", "zh": "左宗棠鸡", "kitchen_zh": "左宗鸡"},
             aliases=("general chicken", "gtc", "zzt", "zuo zong tang ji"),
             tags=("spicy", "popular"),
         ),
@@ -387,7 +387,7 @@ def build_example() -> Definitions:
         Item(
             "BB",
             "entrees",
-            {"en": "Beef with Broccoli", "zh": "芥兰牛", "kitchen": "芥兰牛"},
+            {"en": "Beef with Broccoli", "zh": "芥兰牛", "kitchen_zh": "芥兰牛"},
             aliases=("beef broccoli", "bb"),
         ),
         Variant("BB:regular", "BB", "regular", {"en": "Regular"}, D("14.95"), sort=1),
@@ -405,7 +405,9 @@ def build_example() -> Definitions:
                 comp("bb5", "pint_container", 1, "each", "packaging", scales=False),
             ),
         ),
-        Item("EGGROLL", "sides", {"en": "Egg roll", "zh": "蛋卷", "kitchen": "蛋卷"}, aliases=("egg roll", "eggroll")),
+        Item(
+            "EGGROLL", "sides", {"en": "Egg roll", "zh": "蛋卷", "kitchen_zh": "蛋卷"}, aliases=("egg roll", "eggroll")
+        ),
         Variant("EGGROLL:regular", "EGGROLL", "regular", {"en": "2 pc"}, D("3.50")),
         Recipe(
             "EGGROLL@1",
@@ -418,7 +420,7 @@ def build_example() -> Definitions:
                 comp("er3", "pork_ground", 40, "g", "protein"),
             ),
         ),
-        Item("SPRINGROLL", "sides", {"en": "Spring roll", "zh": "春卷", "kitchen": "春卷"}),
+        Item("SPRINGROLL", "sides", {"en": "Spring roll", "zh": "春卷", "kitchen_zh": "春卷"}),
         Variant("SPRINGROLL:regular", "SPRINGROLL", "regular", {"en": "2 pc"}, D("3.25")),
         Recipe(
             "SPRINGROLL@1",
@@ -432,7 +434,10 @@ def build_example() -> Definitions:
             ),
         ),
         Item(
-            "PFR", "rice", {"en": "Pork fried rice", "zh": "叉烧炒饭", "kitchen": "叉烧炒饭"}, aliases=("fried rice",)
+            "PFR",
+            "rice",
+            {"en": "Pork fried rice", "zh": "叉烧炒饭", "kitchen_zh": "叉烧炒饭"},
+            aliases=("fried rice",),
         ),
         Variant("PFR:regular", "PFR", "regular", {"en": "Regular"}, D("9.95"), sort=1),
         Variant("PFR:side", "PFR", "side", {"en": "Side", "kitchen": "small"}, D("3.50"), D("0.5"), sort=2),
@@ -449,13 +454,13 @@ def build_example() -> Definitions:
                 comp("pfr5", "scallion", 10, "g", "veg"),
             ),
         ),
-        Item("WRICE", "rice", {"en": "White rice", "zh": "白饭", "kitchen": "白饭"}),
+        Item("WRICE", "rice", {"en": "White rice", "zh": "白饭", "kitchen_zh": "白饭"}),
         Variant("WRICE:side", "WRICE", "side", {"en": "Side"}, D("1.50")),
         Recipe("WRICE@1", "item", "WRICE", 1, (comp("wr1", "white_rice_cooked", 8, "oz", "starch"),)),
-        Item("BRICE", "rice", {"en": "Brown rice", "zh": "糙米饭", "kitchen": "糙米饭"}),
+        Item("BRICE", "rice", {"en": "Brown rice", "zh": "糙米饭", "kitchen_zh": "糙米饭"}),
         Variant("BRICE:side", "BRICE", "side", {"en": "Side"}, D("2.50")),
         Recipe("BRICE@1", "item", "BRICE", 1, (comp("brr1", "brown_rice_cooked", 8, "oz", "starch"),)),
-        Item("WINGS", "sides", {"en": "Chicken wings", "zh": "鸡翅", "kitchen": "鸡翅"}),
+        Item("WINGS", "sides", {"en": "Chicken wings", "zh": "鸡翅", "kitchen_zh": "鸡翅"}),
         Variant("WINGS:6pc", "WINGS", "6pc", {"en": "6 pc"}, D("8.95")),
         Recipe(
             "WINGS@1",
@@ -467,7 +472,7 @@ def build_example() -> Definitions:
         Item(
             "C5",
             "combos",
-            {"en": "Combination Plate", "zh": "套餐", "kitchen": "套餐"},
+            {"en": "Combination Plate", "zh": "套餐", "kitchen_zh": "套餐"},
             kind="combo",
             aliases=("combo", "combination"),
         ),
@@ -482,7 +487,7 @@ def build_example() -> Definitions:
                 comp("c5b", "combo_container", 1, "each", "packaging", scales=False),
             ),
         ),
-        Item("PUPU", "sides", {"en": "Pu Pu Platter", "zh": "宝宝盘", "kitchen": "宝宝盘"}, aliases=("pupu",)),
+        Item("PUPU", "sides", {"en": "Pu Pu Platter", "zh": "宝宝盘", "kitchen_zh": "宝宝盘"}, aliases=("pupu",)),
         Variant("PUPU:regular", "PUPU", "regular", {"en": "Regular"}, D("16.95")),
         Recipe(
             "PUPU@1",

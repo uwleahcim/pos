@@ -137,6 +137,16 @@ mixin _PrintLayoutsInspector on _PrintLayoutsCore, _PrintLayoutsChanges, _PrintL
             spacing: 6,
             runSpacing: 6,
             children: [
+              // (a hub from before a dish had a ticket name in each language sends neither switch)
+              for (final MapEntry(key: language, value: label) in dishLanguageLabels.entries)
+                if (el.options.containsKey(language))
+                  FilterChip(
+                    key: ValueKey('opt:${el.id}:$language'),
+                    label: Text(label),
+                    selected: el.options[language] != false,
+                    onSelected: (on) =>
+                        _updateElement(el.id, (c) => c.copyWith(options: withDishLanguage(c.options, language, on))),
+                  ),
               if (el.options.containsKey('show_seats'))
                 FilterChip(
                   key: ValueKey('opt:${el.id}:show_seats'),

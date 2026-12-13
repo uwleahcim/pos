@@ -11,10 +11,11 @@ editor changes whatever it seeds.
 
 ## What the kitchen reads
 
-A dish the original POS knew keeps three names: the English one from the export (`names.en`), its Chinese
-name (`names.zh`) and a **kitchen label** (`names.kitchen`), which is what prints on the ticket. The label
-is the Chinese name followed by the label the original POS printed, when it had both, and whichever it had
-otherwise (`legacy.kitchen_label`): the wok reads `腰果蝦 SHMP CASHEW r`, the sushi bar `sr:KAPPA MAKI`. The
+A dish the original POS knew keeps the English name from the export (`names.en`), its Chinese name
+(`names.zh`) and **two names for its kitchen ticket** (`docs/kitchen-names.md`): the label the original POS
+printed as the English one (`names.kitchen`) and its Chinese name as the Chinese one (`names.kitchen_zh`),
+each where the original POS had it (`legacy.kitchen_names_of`). A ticket prints both, the Chinese first,
+unless its layout says one language: the wok reads `腰果蝦 SHMP CASHEW r`, the sushi bar `sr:KAPPA MAKI`. The
 original POS's label is kept verbatim, with its side flags (`r` rice, `p` pancakes, `s` soup or salad, `f`
 lettuce leaves, `sr:`/`su:`/`sa:`/`sp:` for a roll, sushi, sashimi and a sushi platter), because the cooks
 read them already. A

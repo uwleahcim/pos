@@ -616,6 +616,9 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('GTC:quart/cost')), '30');
       await tester.pumpAndSettle();
       expect(said(tester, 'GTC:quart/leaves'), r'Costs $5.05 more than its price · food cost 120.2%');
+      // (the card of names over the sizes holds a box more since a ticket has a name in each language)
+      await tester.ensureVisible(find.text('Add a size'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Add a size'));
       await tester.pumpAndSettle();
       expect(find.text('Cost to make'), findsNWidgets(2));

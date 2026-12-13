@@ -105,6 +105,31 @@ const orderTypeLabels = {
   'tab': 'Bar tab',
 };
 
+/// The two switches of a Dishes field for the languages a paper names its dishes in, and what each says: a
+/// dish has a name for its ticket in each (the menu editor's two boxes; pos.menu.kitchen_names on the hub).
+/// Both on is both names on a line, the Chinese first, as a ticket always printed them.
+const dishLanguageLabels = {'show_english': 'Show English names', 'show_chinese': 'Show Chinese names'};
+
+/// The options of a Dishes field with the switch of one language ([language], a key of
+/// [dishLanguageLabels]) turned [on] or off. A paper never names a dish in no language: turning off the
+/// only one that is on turns the other on, so the tap changes the paper from one language to the other.
+Map<String, dynamic> withDishLanguage(Map<String, dynamic> options, String language, bool on) {
+  final out = {...options, language: on};
+  if (dishLanguageLabels.keys.every((key) => out[key] == false)) {
+    for (final key in dishLanguageLabels.keys) {
+      out[key] = key != language;
+    }
+  }
+  return out;
+}
+
+/// The one language a Dishes field with these options names its dishes in, `en` or `zh`; null is both, which
+/// neither switch on is too (the hub keeps no layout that way).
+String? dishLanguage(Map<String, dynamic> options) {
+  final english = options['show_english'] != false, chinese = options['show_chinese'] != false;
+  return english == chinese ? null : (english ? 'en' : 'zh');
+}
+
 const ticketKindLabels = {
   'new': 'New send',
   'modify': 'Change',

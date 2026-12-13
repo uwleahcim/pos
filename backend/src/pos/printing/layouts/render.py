@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
+from ...menu.kitchen_names import CHINESE, ENGLISH
 from ...money import cents, round_ups, rule_of
 from ...orders.bags import bag_title, by_bag
 from ...restaurant import Restaurant
@@ -49,6 +50,18 @@ def _options(el: Mapping[str, Any]) -> Mapping[str, Any]:
     map under that name."""
     opts = el.get("options")
     return opts if isinstance(opts, Mapping) else {}
+
+
+def _language(opts: Mapping[str, Any]) -> str | None:
+    """The one language a Dishes field prints its dishes in (`show_english`, `show_chinese`:
+    `pos.menu.kitchen_names`), or None for both on a line, the Chinese first, as a paper always printed
+    them. Neither is both as well: no layout is kept that way (`clean`), and a dish is never left with no
+    name on its paper."""
+    english = opts.get("show_english", True) is not False
+    chinese = opts.get("show_chinese", True) is not False
+    if english == chinese:
+        return None
+    return ENGLISH if english else CHINESE
 
 
 def _one_line(text: str) -> str:
@@ -458,10 +471,12 @@ def render_ticket_layout(
             show_mods = opts.get("show_modifiers", True) is not False
             show_notes = opts.get("show_notes", True) is not False
             mod_sz = str(opts.get("mod_size") or "normal")
+            language = _language(opts)
             bagged = ticket.bags is not None
             under_bars = bagged and ticket.by_bag
             names = dict(ticket.bags or ())
-            for bag, line in in_print_order(ticket.lines, by_bags=under_bars):
+            for bag, whole in in_print_order(ticket.lines, by_bags=under_bars):
+                line = whole.in_language(language)
                 if bag is not SAME_BAG:
                     b.line(bag_title(bag, names), big=True, bold=True, center=True, invert=True)
                     if ticket.one_bag is not None and ticket.one_bag[1] > 1:
@@ -709,8 +724,10 @@ def render_pack_layout(
         show_mods = opts.get("show_modifiers", True) is not False
         show_notes = opts.get("show_notes", True) is not False
         mod_sz = str(opts.get("mod_size") or "normal")
+        language = _language(opts)
 
-        def one(line: TicketLine, *, under_bar: bool = False) -> None:
+        def one(whole: TicketLine, *, under_bar: bool = False) -> None:
+            line = whole.in_language(language)
             seat = f" [s{line.seat}]" if show_seats and line.seat and not under_bar else ""
             b.line(f"[ ] {line.qty} x {line.label}{seat}", bold=bold, invert=inv, size=sz, align=al)
             if line.header:

@@ -132,10 +132,11 @@ the two differ, the paper a manager is looking at changes when the hub's answer 
 
 They are held together the same way as the sums:
 
-- `backend/tests/contract/test_golden_layouts.py` lays out 40 sample papers with the hub's own code and
+- `backend/tests/contract/test_golden_layouts.py` lays out 59 sample papers with the hub's own code and
   fails if the file is not exactly what the code gives now. The layouts turn every field of every paper
-  on, turn every switch of every field, change every size, side and style, add one of everything a manager
-  can add, and put each ready-made profile on the narrow roll; each is laid out under every kind of order
+  on, turn every switch of every field, name the dishes of a ticket and of a pack sheet in English alone
+  and in Chinese alone, change every size, side and style, add one of everything a manager can add, and put
+  each ready-made profile on the narrow roll; each is laid out under every kind of order
   the editor offers a sample of.
 - `apps/pos_app/test/golden_layouts_test.dart` reads the same file and holds `buildInstantPreview` to it,
   step for step, as the paper view draws a step.

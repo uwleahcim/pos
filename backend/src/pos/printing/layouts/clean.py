@@ -4,7 +4,8 @@
 (`clean_profile`), every element (`clean_element`) and every logo (`clean_logo_entry`) is held to the
 catalog's words and limits, and a `ValueError` says what is wrong. A profile saved before a built-in field
 became several still names the old one: `_expand_legacy_elements` puts the new ones where it stood as a
-profile is cleaned, and `upgraded_layouts` does the same for what is already saved (`SPLIT_SINCE`).
+profile is cleaned, and `upgraded_layouts` does the same for what is already saved (`SPLIT_SINCE`), and
+gives a saved field the options it has gained since.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from .. import barcodes, sizes
 from ..script import BOX_STYLES, GRID_BORDERS, GRID_VALIGNS
 from .catalog import (
     ALIGNS,
+    DISH_LANGUAGES,
     DOC_TYPES,
     ELEMENT_KINDS,
     FIELD_CATALOG,
@@ -334,6 +336,9 @@ def _clean_field_options(spec: Mapping[str, Any], raw: Any) -> dict[str, Any]:
             out[k] = val if val in RULE_STYLES else dv
         else:
             out[k] = dv
+    if not any(out.get(k, True) for k in DISH_LANGUAGES):
+        # a dish is never left with no name on its paper: neither language is both
+        out.update(dict.fromkeys(DISH_LANGUAGES, True))
     return out
 
 
@@ -731,20 +736,67 @@ def upgraded_layouts(layouts: Mapping[str, Any]) -> Mapping[str, Any]:
     """The saved `print_layouts` as today's fields name them. A profile is checked as it is saved
     (`clean_print_layouts`) and kept as it was then, so one saved before a field became several still names
     the old one (`SPLIT_SINCE`): here that field becomes the ones that took its place, where it stood and
-    with its look, so the paper prints what it printed and the editor shows what prints. A profile that
-    names none of them is handed back as it is, and nothing is written: the next save keeps the new names."""
+    with its look, so the paper prints what it printed and the editor shows what prints. And one saved
+    before a field gained an option lacks it: here the field has it as it starts with it
+    (`_with_options_since`). A profile that needs neither is handed back as it is, and nothing is written:
+    the next save keeps the new names."""
     profiles = layouts.get("profiles")
     if not isinstance(profiles, list | tuple):
         return layouts
     out: list[Any] = []
     changed = False
     for profile in profiles:
-        elements = profile.get("elements") if isinstance(profile, Mapping) else None
-        doc_type = str(profile.get("doc_type") or "") if isinstance(profile, Mapping) else ""
-        old = SPLIT_SINCE.get(doc_type)
-        if old and isinstance(elements, list | tuple) and _collect_raw_field_names(elements) & old:
-            out.append({**profile, "elements": _expand_legacy_elements(elements, doc_type)})
-            changed = True
-        else:
+        kept = profile.get("elements") if isinstance(profile, Mapping) else None
+        if not isinstance(kept, list | tuple):
             out.append(profile)
+            continue
+        elements: Sequence[Any] = kept
+        doc_type = str(profile.get("doc_type") or "")
+        old = SPLIT_SINCE.get(doc_type)
+        if old and _collect_raw_field_names(elements) & old:
+            elements = _expand_legacy_elements(elements, doc_type)
+        if doc_type in FIELD_CATALOG:
+            elements = _with_options_since(elements, {spec["field"]: spec for spec in FIELD_CATALOG[doc_type]})
+        if elements is kept:
+            out.append(profile)
+        else:
+            out.append({**profile, "elements": list(elements)})
+            changed = True
     return {**layouts, "profiles": out} if changed else layouts
+
+
+def _with_options_since(elements: Sequence[Any], specs: Mapping[str, Mapping[str, Any]]) -> Sequence[Any]:
+    """`elements` with every option a field has gained since they were saved, as the field starts with it:
+    a ticket's Dishes saved before it had "English names" and "Chinese names" prints both, as it did, and
+    a profile nobody changed still is the standard layout (`is_standard_profile` compares it whole). The
+    fields are found where a layout holds them: in the list, in the cells of a row, in a box. `elements`
+    itself where no field lacks any."""
+    out: list[Any] = []
+    changed = False
+    for el in elements:
+        new = el
+        if isinstance(el, Mapping):
+            kind = el.get("kind")
+            if kind == "field":
+                starts_with = specs.get(str(el.get("field")), {}).get("options")
+                held = el.get("options")
+                if isinstance(starts_with, Mapping) and isinstance(held, Mapping) and starts_with.keys() - held.keys():
+                    new = {**el, "options": {**starts_with, **held}}
+            elif kind == "grid_row" and isinstance(el.get("cells"), list | tuple):
+                cells = [
+                    {**cell, "elements": inner}
+                    if isinstance(cell, Mapping)
+                    and isinstance(cell.get("elements"), list | tuple)
+                    and (inner := _with_options_since(cell["elements"], specs)) is not cell["elements"]
+                    else cell
+                    for cell in el["cells"]
+                ]
+                if any(now is not was for now, was in zip(cells, el["cells"], strict=True)):
+                    new = {**el, "cells": cells}
+            elif kind == "box" and isinstance(el.get("elements"), list | tuple):
+                inner = _with_options_since(el["elements"], specs)
+                if inner is not el["elements"]:
+                    new = {**el, "elements": inner}
+        changed = changed or new is not el
+        out.append(new)
+    return out if changed else elements

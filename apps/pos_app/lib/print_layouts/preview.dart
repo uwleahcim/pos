@@ -18,6 +18,15 @@ import '../print_log.dart';
 import '../restaurant.dart';
 import 'model.dart';
 
+/// What a sample paper calls a dish with these two names for its ticket (`_dish` in the hub's samples.py):
+/// in one [language] (`en`, `zh`) that name alone, and in both (null) the Chinese before the English on a
+/// line. A dish with no [chinese] name is called the same on every paper. [both] false is a dish whose ticket
+/// was given a Chinese name alone: that is its line, and its English is the dish's name on the menu.
+String _sampleDish(String? language, String english, String chinese, {bool both = true}) {
+  if (chinese.isEmpty || language == 'en') return english;
+  return language == 'zh' || !both ? chinese : '$chinese $english';
+}
+
 /// Deterministic fallback 2D matrix preview for offline/0-ms rendering before the hub's exact matrix arrives.
 PaperStep fallbackBarcodeStep(LayoutElement el, String resolvedData) {
   final sym = el.symbology;
@@ -530,6 +539,9 @@ List<List<PaperStep>> buildInstantPreview(
           final modSz = el.options['mod_size'] as String? ?? 'normal';
           final bagged = effScenario == 'takeout' || effScenario == 'delivery';
           String tag(int n) => !showSeats ? '' : (bagged ? ' [BAG $n]' : ' [s$n]');
+          final language = dishLanguage(el.options);
+          String dish(String english, [String chinese = '', bool both = true]) =>
+              _sampleDish(language, english, chinese, both: both);
           if (effScenario == 'bar') {
             steps.add(
               ln('2 x Lychee Martini${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
@@ -544,7 +556,7 @@ List<List<PaperStep>> buildInstantPreview(
           } else if (effScenario == 'takeout') {
             steps.add(
               ln(
-                "1 x General Gao's Chicken (Qt)${tag(1)}",
+                "1 x ${dish("General Gao's Chicken", '左宗鸡')} (Qt)${tag(1)}",
                 size: el.size,
                 bold: el.bold,
                 invert: el.invert,
@@ -564,18 +576,38 @@ List<List<PaperStep>> buildInstantPreview(
             }
           } else if (effScenario == 'delivery') {
             steps.add(
-              ln('1 x Beef Lo Mein (Qt)${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+              ln(
+                '1 x ${dish('Beef Lo Mein', '牛肉捞面')} (Qt)${tag(1)}',
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
             );
             if (showMods) steps.add(ln('    + Less oil', size: modSz, invert: el.invert, align: el.align));
             steps.add(
-              ln('2 x Scallion Pancakes${tag(1)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align),
+              ln(
+                '2 x ${dish('Scallion Pancakes', '葱油饼')}${tag(1)}',
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
             );
             if (showMods) steps.add(ln('    + Extra ginger soy', size: modSz, invert: el.invert, align: el.align));
             if (showNotes) {
               steps.add(ln('    ** extra crispy **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
           } else {
-            steps.add(ln('1 x 左宗鸡 (Qt)${tag(2)}', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            steps.add(
+              ln(
+                "1 x ${dish("General Gao's Chicken", '左宗鸡')} (Qt)${tag(2)}",
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
+            );
             if (showMods) {
               for (final mod in const ['加辣', '糙米', '加虾']) {
                 steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
@@ -583,7 +615,7 @@ List<List<PaperStep>> buildInstantPreview(
             }
             steps.add(
               ln(
-                '2 x Kung Pao Chicken (Pt)${tag(1)}',
+                '2 x ${dish('Kung Pao Chicken', '宫保鸡丁')} (Pt)${tag(1)}',
                 size: el.size,
                 bold: el.bold,
                 invert: el.invert,
@@ -594,8 +626,16 @@ List<List<PaperStep>> buildInstantPreview(
             if (showNotes) {
               steps.add(ln('    ** allergy: peanut **', size: modSz, bold: true, invert: el.invert, align: el.align));
             }
-            // (a dish nobody gave a seat)
-            steps.add(ln('1 x 麻婆豆腐', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+            // (a dish nobody gave a seat, whose ticket was given a Chinese name alone)
+            steps.add(
+              ln(
+                '1 x ${dish('Mapo Tofu', '麻婆豆腐', false)}',
+                size: el.size,
+                bold: el.bold,
+                invert: el.invert,
+                align: el.align,
+              ),
+            );
             if (showMods) {
               for (final mod in const ['lunch special', '酸辣汤', '炒饭']) {
                 steps.add(ln('    + $mod', size: modSz, invert: el.invert, align: el.align));
@@ -889,9 +929,10 @@ List<List<PaperStep>> buildInstantPreview(
           final showNotes = el.options['show_notes'] != false;
           final modSz = el.options['mod_size'] as String? ?? 'normal';
           String ptag(int n) => showSeats ? ' [s$n]' : '';
+          final language = dishLanguage(el.options);
           steps.add(
             ln(
-              '[ ] 2 x House Lo Mein Tray${ptag(1)}',
+              '[ ] 2 x ${_sampleDish(language, 'House Lo Mein Tray', '本楼捞面')}${ptag(1)}',
               size: el.size,
               bold: el.bold,
               invert: el.invert,
@@ -901,7 +942,7 @@ List<List<PaperStep>> buildInstantPreview(
           if (showMods) steps.add(ln('        + Vegetable', size: modSz, invert: el.invert, align: el.align));
           steps.add(
             ln(
-              "[ ] 1 x General Gao's Chicken Tray${ptag(1)}",
+              "[ ] 1 x ${_sampleDish(language, "General Gao's Chicken Tray", '左宗鸡')}${ptag(1)}",
               size: el.size,
               bold: el.bold,
               invert: el.invert,
