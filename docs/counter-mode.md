@@ -119,6 +119,9 @@ from 1 each day of service, four in the morning to four the next, so an order ta
 midnight takes the evening's next number), never the terminal, so two counters cannot pick the same number. A table order is
 known by its table. Offline (ADR 6) the check shows `#…` until the create reaches a hub or the cloud.
 
+On a hub that takes the old DOS POS's orders (`old-pos-orders.md`, "The numbers"), an order from the old POS
+keeps the old POS's own number, 1 to 900, and the hub's own orders are numbered from 901 each day.
+
 ## Quote times
 
 A manager sets the minutes per channel, and which channels may pay at pickup, under **Location** ›

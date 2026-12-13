@@ -16,7 +16,7 @@ from .rig import HUB, REAL_DOCKER, REPO
 
 pytestmark = pytest.mark.skipif(REAL_DOCKER is None, reason="Docker Compose reads the file, and is not here")
 
-SERVICES = {"db", "api", "pbx", "door", "tunnel"}
+SERVICES = {"db", "api", "pbx", "door", "tunnel", "oldpos", "oldpos-folder"}
 
 
 def config(**env: str) -> dict:
@@ -28,6 +28,10 @@ def config(**env: str) -> dict:
             str(HUB / "docker-compose.yml"),
             "--profile",
             "pbx",
+            "--profile",
+            "oldpos",
+            "--profile",
+            "oldpos-folder",
             "config",
             "--format",
             "json",
@@ -137,6 +141,30 @@ def test_only_the_api_and_the_door_can_be_reached_from_the_hub_itself(services):
     assert published("door") == [("127.0.0.1", 8090)]
     assert published("db") == [("127.0.0.1", 5432)]
     assert published("pbx") == [] and published("tunnel") == []
+    assert published("oldpos") == [] and published("oldpos-folder") == []
+
+
+def test_the_old_pos_s_cable_is_on_no_network_and_has_its_port_and_its_folder_only(services):
+    """It listens on a serial port and writes a mirror: nothing it does needs the database, the API or the
+    world, so it is given none of them."""
+    cable = services["oldpos"]
+    assert cable["network_mode"] == "none" and not networks(cable)
+    assert [device["target"] for device in cable["devices"]] == ["/dev/oldpos"]
+    assert [(mount["source"], mount["target"]) for mount in cable["volumes"]] == [("pos-oldpos", "/oldpos")]
+    assert cable["command"][:4] == ["python", "-m", "pos.oldpos.cable", "/dev/oldpos"]
+    assert ("pos-oldpos", "/oldpos") in [(mount["source"], mount["target"]) for mount in services["api"]["volumes"]]
+
+
+def test_the_old_pos_s_folder_is_read_only_and_its_reader_on_no_network(services):
+    """On the same computer as the old POS's stations: their folder is mounted read-only, and the reader has
+    nothing else of the old POS, no network and a small share of the box."""
+    reader = services["oldpos-folder"]
+    assert reader["network_mode"] == "none" and not networks(reader)
+    mounts = {mount["target"]: mount for mount in reader["volumes"]}
+    assert set(mounts) == {"/source", "/oldpos"}
+    assert mounts["/source"]["read_only"] is True and mounts["/oldpos"]["source"] == "pos-oldpos"
+    assert reader["command"][:4] == ["python", "-m", "pos.oldpos.folder", "/source"]
+    assert float(reader["cpus"]) <= 0.5
 
 
 PINNED = r"[a-z0-9./-]+:[0-9][A-Za-z0-9._-]*@sha256:[0-9a-f]{64}"

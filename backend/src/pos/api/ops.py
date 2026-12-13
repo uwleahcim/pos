@@ -33,6 +33,7 @@ from ..identity.staff import Staff
 from ..identity.tokens import Tokens
 from ..menu.service import MenuService
 from ..money import money
+from ..oldpos.gate import old_pos_ops
 from ..online.place import own_word
 from ..orders.adjustments import PricingRules
 from ..orders.bag import bag_ops
@@ -561,6 +562,9 @@ def add_order_log(app: FastAPI) -> None:
         # each is read against what its kind declares before any rule judges it: a detail nobody can read is
         # left out, an operation whose point cannot be read is refused (pos.api.door)
         fresh, unread = fit_ops(fresh)
+        # a check that came from the old DOS POS is changed and paid there, not here (pos.oldpos.gate)
+        fresh, refused_old = old_pos_ops(lambda oid: store.state(oid) if store.entry(oid) is not None else None, fresh)
+        unread += refused_old
         # who did each is whoever signed in at the screen, where somebody did (docs/security.md, "Who is acting")
         fresh = signed_words(fresh, signed_in(hub))
         # and a batch is judged in the order the log will read it, by its stamps: the order a screen listed
