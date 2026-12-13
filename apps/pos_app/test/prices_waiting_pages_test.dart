@@ -567,14 +567,17 @@ void main() {
     });
 
     // The room of the lines is kept while the menu is read, the line of what waits among them: the dish's
-    // name over them and the buttons under them are where they were once the lines are there.
-    for (final (name, id, screen, scale) in [
-      ('a dish of two sizes, one of which waits', 'GTC', const Size(1100, 3600), 1.0),
-      ('a dish of one size', 'EGGROLL', const Size(1100, 3600), 1.0),
-      ('a dish of two sizes on a phone', 'GTC', phone, 1.0),
-      ('a dish of two sizes on a small phone', 'GTC', smallPhone, 1.0),
-      ('a dish of one size on a small phone at large type', 'EGGROLL', smallPhone, 1.6),
-      ('a dish of two sizes on a tablet at larger type', 'GTC', const Size(1180, 820), 1.3),
+    // name over them and the buttons under them are where they were once the lines are there. A dish
+    // nothing waits for keeps the room of no such line, whatever waits for the others.
+    for (final (name, id, screen, scale, lines) in [
+      ('a dish of two sizes, one of which waits', 'GTC', const Size(1100, 3600), 1.0, 1),
+      ('a dish of one size', 'EGGROLL', const Size(1100, 3600), 1.0, 1),
+      ('a dish of two sizes on a phone', 'GTC', phone, 1.0, 1),
+      ('a dish of two sizes on a small phone', 'GTC', smallPhone, 1.0, 1),
+      ('a dish of one size on a small phone at large type', 'EGGROLL', smallPhone, 1.6, 1),
+      ('a dish of two sizes on a tablet at larger type', 'GTC', const Size(1180, 820), 1.3, 1),
+      ('a dish nothing waits for, while prices of others wait', 'DRAGON', const Size(1100, 3600), 1.0, 0),
+      ('a dish nothing waits for on a small phone', 'DRAGON', smallPhone, 1.0, 0),
     ]) {
       testWidgets('$name: the box stands as it stood once the menu is read', (tester) async {
         final d = await pump(tester, waiting: [soldRaise()], size: screen, scale: scale);
@@ -595,7 +598,7 @@ void main() {
         menu.complete();
         await tester.pumpAndSettle();
         expect(key('dish-price-reading'), findsNothing);
-        expect(anyBoxLine, findsOneWidget);
+        expect(anyBoxLine, findsNWidgets(lines));
         expect(stood(), before);
         expect(tester.takeException(), isNull);
         await stop(tester);
