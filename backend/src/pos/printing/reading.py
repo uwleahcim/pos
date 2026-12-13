@@ -31,7 +31,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from .. import localtime
-from ..menu.kitchen_names import ALONE, CHINESE, ENGLISH
+from ..menu.kitchen_names import ALONE, CHINESE, ENGLISH, ENGLISH_FIRST
 from ..orders.bags import bag_names, bag_number, in_bags
 from ..orders.coursed import is_coursed
 from ..orders.seated import says_seat
@@ -412,13 +412,14 @@ def _read_here(k: Mapping[str, Any], routes: Callable[[str | None], bool] | None
     return {i for i in range(count) if i >= len(hidden) or not readers <= set(hidden[i])}
 
 
-def _alone(k: Mapping[str, Any], language: str, labels: tuple[Any, ...], read: set[int]) -> Words | None:
-    """What a kitchen line says in one language alone (`pos.menu.kitchen_names`: kept on the line under
-    `alone`, the words that differ from its own), with the choices this ticket lists (`read`). None where
-    the line keeps nothing for that language: a dish with no Chinese name, a line rung before a ticket had
-    two names, an online dish read as the website wrote it."""
+def _alone(k: Mapping[str, Any], way: str, labels: tuple[Any, ...], read: set[int]) -> Words | None:
+    """What a kitchen line says another way than whole, in one language alone or with the English first
+    (`pos.menu.kitchen_names.WAYS`: kept on the line under `alone`, the words that differ from its own),
+    with the choices this ticket lists (`read`). None where the line keeps nothing for that way: a dish
+    with no Chinese name, a line rung before a ticket had two names, an online dish read as the website
+    wrote it."""
     kept = k.get(ALONE)
-    told = kept.get(language) if isinstance(kept, Mapping) else None
+    told = kept.get(way) if isinstance(kept, Mapping) else None
     if not isinstance(told, Mapping):
         return None
     theirs = told.get("labels")
@@ -473,6 +474,7 @@ def ticket_lines(
                     modifiers=tuple(text for i, text in enumerate(labels) if i in read),
                     english=_alone(k, ENGLISH, labels, read),
                     chinese=_alone(k, CHINESE, labels, read),
+                    english_first=_alone(k, ENGLISH_FIRST, labels, read),
                     depths=tuple(depth for i, depth in enumerate(depths) if i in read),
                     # the dish's own note (from its choice) and the order line's, in words whatever an old log holds
                     note=" · ".join(str(n) for n in (k.get("note"), line.note) if n),

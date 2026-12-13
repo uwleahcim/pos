@@ -221,8 +221,8 @@ GET    /settings/powers  200  read_powers  290eeea1ce22
 PUT    /settings/powers  200  write_powers  03c3df76b75e
 GET    /settings/presence  200  read_presence_setting  1fc3f8cb4e13
 PUT    /settings/presence  200  write_presence_setting  3317b716d8f4
-GET    /settings/print_layouts  200  read_print_layouts  8cb014041729
-PUT    /settings/print_layouts  200  write_print_layouts  d3e6e1878d21
+GET    /settings/print_layouts  200  read_print_layouts  c205840ed807
+PUT    /settings/print_layouts  200  write_print_layouts  a8123e688421
 GET    /settings/printers  200  read_printers  20a1743bbba8
 PUT    /settings/printers  200  write_printers  73cf93eaaad8
 GET    /settings/quotes  200  read_quotes  efb6676bb797

@@ -26,7 +26,7 @@ from ..sync.oplog import COST, OPTION_COSTS
 from . import ahead, kitchen_names, price_changes
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
-from .kitchen_names import ALONE, LANGUAGES, alone
+from .kitchen_names import ALONE, WAYS, alone
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import KitchenLine, ResolvedLine, ResolvedModifier
 
@@ -127,20 +127,21 @@ def _label(text: str) -> str:
 
 
 def _alone(k: KitchenLine) -> dict[str, dict[str, Any]]:
-    """What a ticket in one language prints of a kitchen line where that is not its whole words: by
-    language (`en`, `zh`), the `label`, `labels` and `header` that differ. Empty for a dish with no Chinese
-    name anywhere on it, which is most of what an order line keeps."""
+    """What a ticket prints of a kitchen line another way than its whole words, where that differs: by way
+    (`kitchen_names.WAYS`: `en` and `zh` alone, `en_zh` both with the English first), the `label`, `labels`
+    and `header` that differ. Empty for a dish with no Chinese name anywhere on it, which is most of what
+    an order line keeps."""
     out: dict[str, dict[str, Any]] = {}
-    for language in LANGUAGES:
+    for way in WAYS:
         told: dict[str, Any] = {}
-        if (label := _label(alone(k.text, language))) != _label(k.text):
+        if (label := _label(alone(k.text, way))) != _label(k.text):
             told["label"] = label
-        if (labels := [alone(text, language) for text in k.labels]) != [str(text) for text in k.labels]:
+        if (labels := [alone(text, way) for text in k.labels]) != [str(text) for text in k.labels]:
             told["labels"] = labels
-        if k.header is not None and (header := alone(k.header, language)) != str(k.header):
+        if k.header is not None and (header := alone(k.header, way)) != str(k.header):
             told["header"] = header
         if told:
-            out[language] = told
+            out[way] = told
     return out
 
 
@@ -826,7 +827,7 @@ class MenuService:
                     "note": k.note,
                     # where each of `labels` is left off the ticket; not there when nothing is hidden anywhere
                     **({"hidden": [list(off) for off in k.hidden]} if k.hidden else {}),
-                    # what a ticket in one language prints instead; not there for a dish with no Chinese name
+                    # what a ticket prints another way instead; not there for a dish with no Chinese name
                     **({ALONE: told} if (told := _alone(k)) else {}),
                 }
                 for k in line.kitchen_lines

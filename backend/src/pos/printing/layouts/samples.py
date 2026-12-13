@@ -23,9 +23,10 @@ from ..ticket import DEMO, Money, Ticket, TicketLine, Words
 
 def _dish(qty: int, english: str, chinese: str = "", size: str = "", *, both: bool = True, **more: Any) -> TicketLine:
     """A sample dish with its two names on the kitchen ticket (`pos.menu.kitchen_names`), as an order has it:
-    the Chinese before the English on a line, and each alone for a layout that prints its dishes in one
-    language. A dish with no `chinese` is called the same on every paper. `both` False is a dish whose
-    ticket was given a Chinese name alone: that is the line, and its English is the dish's name on the menu."""
+    the Chinese before the English on a line, each alone for a layout that prints its dishes in one
+    language or one above the other, and the English first for one that says so. A dish with no `chinese`
+    is called the same on every paper. `both` False is a dish whose ticket was given a Chinese name alone:
+    that is the line, and its English is the dish's name on the menu."""
     tail = f" ({size})" if size else ""
     if not chinese:
         return TicketLine(qty, f"{english}{tail}", **more)
@@ -35,6 +36,7 @@ def _dish(qty: int, english: str, chinese: str = "", size: str = "", *, both: bo
         f"{chinese} {english}{tail}" if both else f"{chinese}{tail}",
         english=Words(f"{english}{tail}", chosen),
         chinese=Words(f"{chinese}{tail}", chosen),
+        english_first=Words(f"{english} {chinese}{tail}", chosen) if both else None,
         **more,
     )
 

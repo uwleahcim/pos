@@ -68,12 +68,14 @@ def test_both_names_on_a_line_are_the_chinese_then_the_english():
 def test_what_a_ticket_calls_a_dish_whole_and_in_each_language_alone():
     both = of_dish({"kitchen": "SHMP CASHEW r", "kitchen_zh": "腰果蝦"}, "Cashew Shrimp")
     assert (both, alone(both, "en"), alone(both, "zh")) == ("腰果蝦 SHMP CASHEW r", "SHMP CASHEW r", "腰果蝦")
+    assert alone(both, "en_zh") == "SHMP CASHEW r 腰果蝦"  # both again, the English first
     # a Chinese name alone: that is the line, and its English is what the menu calls the dish
     chinese = of_dish({"kitchen_zh": "蛋卷"}, "Egg roll")
     assert (chinese, alone(chinese, "en"), alone(chinese, "zh")) == ("蛋卷", "Egg roll", "蛋卷")
+    assert alone(chinese, "en_zh") == "蛋卷"  # (one ticket name has no order)
     # no Chinese name: the same words on every ticket, a Chinese one too, and they are plain text
     english = of_dish({"kitchen": "sr:KAPPA MAKI"}, "Kappa Maki")
-    assert (english, alone(english, "en"), alone(english, "zh")) == ("sr:KAPPA MAKI",) * 3
+    assert (english, alone(english, "en"), alone(english, "zh"), alone(english, "en_zh")) == ("sr:KAPPA MAKI",) * 4
     assert type(english) is str and type(of_dish({}, "Kappa Maki")) is str
     assert of_dish({}, "Kappa Maki") == "Kappa Maki"
 
@@ -86,6 +88,7 @@ def test_words_put_together_keep_each_language_in_step():
         "2 SHMP CASHEW r (Qt)",
         "2 腰果蝦 (Qt)",
     )
+    assert alone(sized, "en_zh") == "2 SHMP CASHEW r 腰果蝦 (Qt)"
     soup = of_dish({"kitchen": "MISO SOUP", "kitchen_zh": "日本湯"}, "Miso Soup")
     listed = joined(" · ", ["White Rice", soup])
     assert (listed, alone(listed, "en"), alone(listed, "zh")) == (
@@ -93,6 +96,7 @@ def test_words_put_together_keep_each_language_in_step():
         "White Rice · MISO SOUP",
         "White Rice · 日本湯",
     )
+    assert alone(listed, "en_zh") == "White Rice · MISO SOUP 日本湯"
     # nothing in them knows a language: plain text, as it always was
     assert type(said("{} ({})", "2 KAPPA", "6")) is str and type(joined(" · ", ["a", "b"])) is str
 
@@ -101,7 +105,7 @@ def test_words_put_together_any_other_way_are_the_whole_ones_and_say_that_in_eve
     dish = of_dish({"kitchen": "SHMP CASHEW r", "kitchen_zh": "腰果蝦"}, "Cashew Shrimp")
     for plain in (f"2 {dish}", dish + " (Qt)", dish.upper(), str(dish)):
         assert type(plain) is str
-        assert alone(plain, "en") == alone(plain, "zh") == plain
+        assert alone(plain, "en") == alone(plain, "zh") == alone(plain, "en_zh") == plain
 
 
 def test_the_words_are_text_wherever_text_is_read_and_are_copied_with_what_they_carry():
@@ -110,6 +114,7 @@ def test_the_words_are_text_wherever_text_is_read_and_are_copied_with_what_they_
     assert json.loads(json.dumps({"label": dish})) == {"label": "腰果蝦 SHMP CASHEW r"}
     for again in (copy.copy(dish), copy.deepcopy(dish), copy.deepcopy([dish])[0]):
         assert (again, alone(again, "en"), alone(again, "zh")) == (dish, "SHMP CASHEW r", "腰果蝦")
+        assert alone(again, "en_zh") == "SHMP CASHEW r 腰果蝦"
 
 
 def test_a_name_no_language_of_the_menu_falls_back_on_is_neither_ticket_name():
@@ -137,7 +142,11 @@ def test_an_order_line_keeps_each_language_where_it_is_not_the_whole_words():
     (k,) = priced["kitchen"]
     # (the words are of one of the dish: how many were rung is the order line's own)
     assert (k["text"], k["label"]) == ("1 左宗鸡 GEN TSO CHK (Qt)", "左宗鸡 GEN TSO CHK (Qt)")
-    assert k["alone"] == {"en": {"label": "GEN TSO CHK (Qt)"}, "zh": {"label": "左宗鸡 (Qt)"}}
+    assert k["alone"] == {
+        "en": {"label": "GEN TSO CHK (Qt)"},
+        "zh": {"label": "左宗鸡 (Qt)"},
+        "en_zh": {"label": "GEN TSO CHK 左宗鸡 (Qt)"},  # both, for a layout that puts the English first
+    }
     assert all(type(word) is str for word in (k["text"], k["label"], *k["labels"]))
     json.dumps(priced)  # nothing in it but what an operation holds
 
@@ -146,7 +155,8 @@ def test_a_dish_with_a_chinese_ticket_name_alone_keeps_its_menu_name_for_an_engl
     priced = MenuService(build_example()).priced({"variant_id": "GTC:quart", "qty": 1, "entry_id": "dinner:87"})
     (k,) = priced["kitchen"]
     assert k["label"] == "左宗鸡 (Qt)"  # as it printed before there were two names
-    assert k["alone"] == {"en": {"label": "General Tso's Chicken (Qt)"}}  # the Chinese is the line itself
+    # the Chinese is the line itself, and one ticket name has no order to print in
+    assert k["alone"] == {"en": {"label": "General Tso's Chicken (Qt)"}}
 
 
 def test_a_dish_with_no_chinese_ticket_name_keeps_nothing_more_than_it_did():
@@ -197,12 +207,14 @@ def test_a_dish_that_is_a_choice_of_another_is_said_in_the_ticket_s_language_too
     assert main["alone"] == {
         "en": {"label": "GEN TSO CHK (Qt)", "labels": ["EGG ROLL"]},
         "zh": {"label": "左宗鸡 (Qt)", "labels": ["蛋卷"]},
+        "en_zh": {"label": "GEN TSO CHK 左宗鸡 (Qt)", "labels": ["EGG ROLL 蛋卷"]},
     }
     # the egg roll's own ticket, at the fryer, is headed with the dish it comes with: in its language too
     assert (side["station"], side["label"], side["header"]) == ("fryer", "蛋卷 EGG ROLL", "87 左宗鸡 GEN TSO CHK")
     assert side["alone"] == {
         "en": {"label": "EGG ROLL", "header": "87 GEN TSO CHK"},
         "zh": {"label": "蛋卷", "header": "87 左宗鸡"},
+        "en_zh": {"label": "EGG ROLL 蛋卷", "header": "87 GEN TSO CHK 左宗鸡"},
     }
     # the choice's own word, for the check and the screens, is plain text and whole
     row = next(m for m in priced["modifiers"] if m["option_id"] == "side_pick:EGGROLL")

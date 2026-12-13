@@ -156,8 +156,9 @@ class PricedModifier(TypedDict):
 
 
 class OneLanguage(TypedDict):
-    """What a ticket prints of a kitchen line when its layout prints dishes in one language, where that is
-    not the line's own words (`pos.menu.kitchen_names`)."""
+    """What a ticket prints of a kitchen line when its layout prints dishes another way than both names
+    with the Chinese first (one language, or the English first), where that is not the line's own words
+    (`pos.menu.kitchen_names`)."""
 
     label: NotRequired[str]
     labels: NotRequired[list[str]]
@@ -176,7 +177,8 @@ class PricedKitchenLine(TypedDict):
     header: str | None
     note: str | None
     hidden: NotRequired[list[list[str]]]  # for each of `labels`, the stations whose tickets leave it off
-    # by language (`en`, `zh`), the words in that language alone; only on a dish with a Chinese ticket name
+    # by way (`en` and `zh` alone, `en_zh` both with the English first), the words that way; only on a dish
+    # with a Chinese ticket name
     alone: NotRequired[dict[str, OneLanguage]]
 
 

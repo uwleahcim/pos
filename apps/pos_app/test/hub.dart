@@ -5011,10 +5011,12 @@ class Hub {
   final layoutSamples = <Map<String, dynamic>>[];
 
   /// The layouts a hub starts with. [dishLanguages] false is a hub from before a dish had a ticket name in
-  /// each language: its Dishes fields have no switch for either.
-  static Map<String, dynamic> defaultPrintLayouts({bool dishLanguages = true}) {
+  /// each language: its Dishes fields have no switch for either, and no choice of how to arrange the two.
+  /// [dishArrangement] false is a hub that has the two switches and not yet those choices.
+  static Map<String, dynamic> defaultPrintLayouts({bool dishLanguages = true, bool dishArrangement = true}) {
     Map<String, dynamic> dishOptions() => {
       if (dishLanguages) ...{'show_english': true, 'show_chinese': true},
+      if (dishLanguages && dishArrangement) ...{'names_stacked': false, 'english_first': false},
       'show_seats': true,
       'show_modifiers': true,
       'show_notes': true,

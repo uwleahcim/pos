@@ -10407,11 +10407,17 @@
     "all_orders": {
      "type": "boolean"
     },
+    "english_first": {
+     "type": "boolean"
+    },
     "highlight_unpaid": {
      "type": "boolean"
     },
     "mod_size": {
      "type": "string"
+    },
+    "names_stacked": {
+     "type": "boolean"
     },
     "show_chinese": {
      "type": "boolean"

@@ -340,6 +340,21 @@ def in_one(doc_type: str, off: str) -> list[dict[str, Any]]:
     return out
 
 
+ARRANGED = {"side by side, the English first": "english_first", "one above the other": "names_stacked"}
+"""The two choices of the Dishes field for a paper that prints both names of a dish, and the option that is
+on for each. Both on is in "every switch the other way" below, which turns both languages off as well and so
+prints both."""
+
+
+def arranged(doc_type: str, on: str) -> list[dict[str, Any]]:
+    """The standard layout with its dishes' two names arranged another way: the option `on` of Dishes is."""
+    out = copy.deepcopy(standard_elements(doc_type))
+    told = [field for field in fields_of(out) if on in field.get("options", {})]
+    assert [field["field"] for field in told] == ["dishes"], doc_type
+    told[0]["options"][on] = True
+    return out
+
+
 SET_APART = {"bill": ("delivery_banner",), "pack": ("packed_by", "checked_by")}
 """The fields that set themselves off from what is above them when they stand by themselves: a rule over the
 delivery banner, a line fed before "Packed by" and "Checked by". Inside a row or a box they do not, and the
@@ -386,6 +401,11 @@ def layouts() -> list[tuple[str, dict[str, Any], tuple[str | None, ...]]]:
                 (f"{paper} with its dishes in {language} alone",
                  {**base, "elements": in_one(doc_type, off)}, KINDS[doc_type])
                 for language, off in LANGUAGES.items()
+            ]  # fmt: skip
+            out += [
+                (f"{paper} with its dishes' two names {how}",
+                 {**base, "elements": arranged(doc_type, on)}, KINDS[doc_type])
+                for how, on in ARRANGED.items()
             ]  # fmt: skip
         if doc_type in SET_APART:
             kinds = ("delivery",) if doc_type == "bill" else KINDS[doc_type]

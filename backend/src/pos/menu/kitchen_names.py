@@ -5,12 +5,13 @@ A dish has two names for its ticket, each typed in the menu editor and each allo
 were two there was one box holding both (`腰果蝦 SHMP CASHEW r`), and a stored menu may still hold a dish
 that way: `apart` reads such a name as the two it is.
 
-A ticket prints both, the Chinese first, unless its layout says one language (`pos.printing.layouts`,
-the Dishes field). So the menu engine says every kitchen word three ways: whole, and in each language
-alone. `Said` is how: a `str` that is the whole words and carries the other two with it, so everything
-that already reads a kitchen label as text reads what it always read. `said` puts words together and
-keeps the three in step; words put together any other way are only the whole ones, which then print
-whatever the layout says: nothing a cook needs is ever left off for it.
+A ticket prints both, the Chinese first, unless its layout says otherwise (`pos.printing.layouts`, the
+Dishes field): one language, or the English first, or one name above the other. So the menu engine says
+every kitchen word four ways: whole, in each language alone, and whole with the English first. `Said` is
+how: a `str` that is the whole words and carries the other three with it, so everything that already
+reads a kitchen label as text reads what it always read. `said` puts words together and keeps the four
+in step; words put together any other way are only the whole ones, which then print whatever the layout
+says: nothing a cook needs is ever left off for it.
 """
 
 from __future__ import annotations
@@ -32,10 +33,18 @@ CHINESE: Final = "zh"
 LANGUAGES: Final = (ENGLISH, CHINESE)
 """The languages a ticket can say a dish in alone, as a layout and an order line's snapshot name them."""
 
+ENGLISH_FIRST: Final = "en_zh"
+"""Both names as the whole words have them, but the English before the Chinese (`SHMP CASHEW r 腰果蝦`):
+what a layout that puts the English first prints on a line."""
+
+WAYS: Final = (*LANGUAGES, ENGLISH_FIRST)
+"""Every way a ticket can say kitchen words that is not the whole of them as they are (`alone`)."""
+
 ALONE: Final = "alone"
-"""Where a kitchen line of an order line's snapshot (`priced["kitchen"]`) keeps what a ticket in one
-language prints: by language, the `label`, `labels` and `header` that are not the line's own. Not there
-for a dish with no Chinese name on it, and on every line rung before there were two names."""
+"""Where a kitchen line of an order line's snapshot (`priced["kitchen"]`) keeps what a ticket prints that
+is not the line's whole words: by way (`WAYS`: one language, or the English first), the `label`, `labels`
+and `header` that are not the line's own. Not there for a dish with no Chinese name on it, and on every
+line rung before there were two names."""
 
 
 def is_kitchen(key: str) -> bool:
@@ -94,53 +103,57 @@ def together(names: Mapping[str, str]) -> str:
 
 
 class Said(str):
-    """Kitchen words that also know themselves in each language alone: the text itself is the whole of
-    them (`腰果蝦 SHMP CASHEW r`), `en` and `zh` what a ticket in one language prints. Made by `said` and
-    `Localizer.kitchen`, and only where a language differs from the whole."""
+    """Kitchen words that also know themselves the other ways a ticket says them (`WAYS`): the text itself
+    is the whole of them (`腰果蝦 SHMP CASHEW r`), `en` and `zh` what a ticket in one language prints, and
+    `en_zh` the whole with the English first (`SHMP CASHEW r 腰果蝦`). Made by `said` and
+    `Localizer.kitchen`, and only where one of them differs from the whole."""
 
     en: str
     zh: str
+    en_zh: str
 
-    def __new__(cls, whole: str, *, en: str, zh: str) -> Said:
+    def __new__(cls, whole: str, *, en: str, zh: str, en_zh: str) -> Said:
         self = super().__new__(cls, whole)
         self.en = en
         self.zh = zh
+        self.en_zh = en_zh
         return self
 
     def __getnewargs_ex__(self) -> tuple[tuple[str], dict[str, str]]:
         # copied and pickled with what it carries (`dataclasses.asdict` copies what it is handed)
-        return (str(self),), {"en": self.en, "zh": self.zh}
+        return (str(self),), {"en": self.en, "zh": self.zh, "en_zh": self.en_zh}
 
 
-def alone(text: object, language: str) -> str:
-    """Kitchen words in one language (`ENGLISH`, `CHINESE`): what they carry for it, and all of them where
-    they carry nothing (a dish with no Chinese name is said in English on a Chinese ticket too)."""
+def alone(text: object, way: str) -> str:
+    """Kitchen words another way than whole (`WAYS`): in one language (`ENGLISH`, `CHINESE`), or both with
+    the English first (`ENGLISH_FIRST`). What they carry for it, and all of them where they carry nothing
+    (a dish with no Chinese name is said in English on a Chinese ticket too)."""
     if isinstance(text, Said):
-        return text.en if language == ENGLISH else text.zh
+        return text.en if way == ENGLISH else text.en_zh if way == ENGLISH_FIRST else text.zh
     return str(text)
 
 
-def _of(whole: str, english: str, chinese: str) -> str:
-    return Said(whole, en=english, zh=chinese) if (english != whole or chinese != whole) else whole
+def _of(whole: str, *ways: str) -> str:
+    """The whole words with what they are each other way (in the order of `WAYS`); a plain `str` where
+    every way is the whole."""
+    english, chinese, english_first = ways
+    if all(way == whole for way in ways):
+        return whole
+    return Said(whole, en=english, zh=chinese, en_zh=english_first)
 
 
 def said(pattern: str, *parts: object) -> str:
-    """`pattern.format(*parts)`, in each language as well where a part knows itself in one: the way kitchen
+    """`pattern.format(*parts)`, every other way as well where a part knows itself in one: the way kitchen
     words are put together (`said("{} ({})", name, size)`)."""
-    return _of(
-        pattern.format(*parts),
-        pattern.format(*(alone(part, ENGLISH) for part in parts)),
-        pattern.format(*(alone(part, CHINESE) for part in parts)),
-    )
+    return _of(pattern.format(*parts), *(pattern.format(*(alone(part, way) for part in parts)) for way in WAYS))
 
 
 def joined(between: str, parts: Iterable[object]) -> str:
-    """`between.join(parts)`, in each language as well (`said`)."""
+    """`between.join(parts)`, every other way as well (`said`)."""
     listed = list(parts)
     return _of(
         between.join(str(part) for part in listed),
-        between.join(alone(part, ENGLISH) for part in listed),
-        between.join(alone(part, CHINESE) for part in listed),
+        *(between.join(alone(part, way) for part in listed) for way in WAYS),
     )
 
 
@@ -153,8 +166,9 @@ def with_choices(text: str, choices: str) -> str:
 def of_dish(names: Mapping[str, str], name: str) -> str:
     """What a ticket calls a dish with these names, `name` being what the menu calls it: both ticket names,
     the Chinese first, and the menu's name where it has neither. Alone, the English is its English ticket
-    name, else the menu's name; the Chinese its Chinese ticket name, and where it has none the English."""
+    name, else the menu's name; the Chinese its Chinese ticket name, and where it has none the English.
+    With the English first it is the two ticket names the other way round."""
     english, chinese = names.get(KITCHEN) or "", names.get(KITCHEN_ZH) or ""
     if not chinese:
         return english or name
-    return _of(together(names), english or name, chinese)
+    return _of(together(names), english or name, chinese, f"{english} {chinese}".strip())
