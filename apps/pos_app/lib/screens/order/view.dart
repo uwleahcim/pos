@@ -310,6 +310,10 @@ mixin _OrderView
                             // name is what the tab is known by
                             (open ? order.tabLabel : '${order.tabLabel} · ${order.status}')
                           else ...[
+                            // a check that came from the old POS says whose table it is there: nobody
+                            // signed in here opened it, so no screen here knows
+                            if (oldPosServer(order.fields) case final server?)
+                              'Table ${order.table} · $server · ${order.status}',
                             'Table ${order.table} · ${order.status}',
                             if (open) ...['Table ${order.table}', order.table],
                           ],

@@ -11,15 +11,17 @@ The head, by offset (only what is read here; docs/old-pos-orders.md has the rest
 
 | at | what |
 | --- | --- |
-| 2 | kind (int16): 8 a table, 1, 2 and 4 to go |
+| 2 | kind (int16): 8 a table, 1 deliver, 2 carry out, 4 walk in |
 | 8 | subtotal in cents (int32) |
 | 48 | how many of the 52 dishes are in use (int32); what lies past them is left over from older orders |
 | 136 | the order's number (int16) |
 | 138 | name (29 chars) |
-| 168, 209 | address, two lines (40 and 30 chars) |
+| 168 | street address (40 chars), typed for a delivery |
+| 209 | city (30 chars): the old POS writes its own town there on every order, typed or not |
 | 247 | server (3 chars) |
 | 258 | paid (1) |
 | 259 | phone (14 chars) |
+| 313 | message (18 chars): what the cashier types about the whole order (`NUT ALLERGY`, `5:30`) |
 | 448 | table (3 chars: `K3`) |
 
 A dish:
@@ -44,6 +46,17 @@ orders). Reading it as deleted left those dishes off the checks here.
 
 **The subtotal is every row's price times how many**, blanked rows being nothing (46,632 of the backup's
 46,637 orders; the other five are damaged records).
+
+**The message ends at its first NUL.** A terminal keeps the last message it typed in memory and writes it
+into the next orders with its first letter taken away (`\\0O NOT MAKE!!!`), and a shorter message typed over
+a longer one leaves the longer one's end behind it (`TESTING\\0AKE!!!`). Neither is the order's message.
+
+**The remarks are the customer's, not the order's.** The old POS's order form has two remark lines (57
+characters each) under the address. They are not in the order's record: the old POS keeps them with the
+customer, in `CUSTOMER.DAT`, records of 512 bytes with no head: the phone number's digits at 0, the name at
+15, the street at 45, the town at 86, the first remark line at 122 and the second at 344 (seen on the live
+file of 13 December 2026 against the order form). An order's remarks are its phone number's customer's
+(`customer_phone`, `customer_remarks`); `pos.oldpos.folder` looks them up.
 
 **The modifiers' names** are in the old POS's `MENU.DAT`: a 200-byte head and records of 200 bytes, each a
 code (6 chars) and a name (31 chars). A modifier `07` on a dish is the record `~07`, BRN RICE.
@@ -74,7 +87,17 @@ MENU_RECORD = 200
 MOST_ORDERS = 900
 """The highest number the old POS gives an order in a day: its `DEAL.EXE` takes none past it
 (docs/old-pos-orders.md, "How the old POS uses its file")."""
+CUSTOMERS = "CUSTOMER.DAT"
+CUSTOMER_RECORD = 512
+PHONE_DIGITS = 10
+"""How many digits of a phone number say whose it is: the old POS keeps the area code and the number."""
+REMARKS_AT = (122, 344)
+REMARK = 57
 TABLE = 8
+DELIVER = 1
+"""The kind of an order that is brought to the customer (the old POS's `DELIVER`; seen on the live file of
+13 December 2026, where order 14 was rung as a delivery). Its other two ways out of the door, `CARRY OUT`
+(2) and `WALK IN` (4), are to-go orders alike here."""
 MARKS = {"~": "", "/": "NO ", "+": "EXTRA ", "-": "LIGHT ", "*": "ONLY "}
 """The mark in front of a modifier, and the word it prints as."""
 PRINTERS = ((1, "wok1"), (4, "sushi"), (2, "fryer"), (128, "bar"), (8, "takeout"))
@@ -199,19 +222,47 @@ def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = 
     if by_subtotal and added != subtotal:
         return None
     phone = _text(record[259:274])
-    address = " ".join(part for part in (_text(record[168:208]), _text(record[209:239])) if part)
+    # The city is there on every order (the old POS fills in its own town), so it says nothing by itself:
+    # an address is a street somebody typed, and the city with it.
+    street = _text(record[168:208])
+    address = ", ".join(part for part in (street, _text(record[209:239])) if part) if street else ""
     table = kind == TABLE
     return OldOrder(
         number=str(number),
-        kind="table" if table else "togo",
+        kind="table" if table else "delivery" if kind == DELIVER else "togo",
         table=_text(record[448:451]) if table else "",
         server=_text(record[247:250]) if table else "",
         name=_text(record[138:167]),
         phone=phone if sum(c.isdigit() for c in phone) >= 7 else "",
         address=address,
+        message=_text(record[313:331]),
         paid=record[258] == 1,
         lines=tuple(lines),
     )
+
+
+def phone_digits(raw: bytes | str) -> str:
+    """A phone number as the old POS's two files can be set against each other: its digits, the first ten
+    of them. "" for what is no whole number (the area code alone, which the order form fills in)."""
+    text = raw.split(b"\0")[0].decode("cp437", "replace") if isinstance(raw, bytes) else raw
+    digits = "".join(char for char in text if char.isascii() and char.isdigit())[:PHONE_DIGITS]
+    return digits if len(digits) == PHONE_DIGITS else ""
+
+
+def order_phone(record: bytes) -> str:
+    """The phone number on an order's record, as `phone_digits` says it."""
+    return phone_digits(record[259:274])
+
+
+def customer_phone(record: bytes) -> str:
+    """The phone number a record of `CUSTOMER.DAT` is kept under, as `phone_digits` says it."""
+    return phone_digits(record[0:14])
+
+
+def customer_remarks(record: bytes) -> tuple[str, ...]:
+    """The remark lines of one record of `CUSTOMER.DAT`, those that say anything, in their order."""
+    lines = (_text(record[at : at + REMARK]) for at in REMARKS_AT)
+    return tuple(line for line in lines if line)
 
 
 def read_orders(data: bytes, menu: OldMenu) -> Reading:
@@ -230,4 +281,20 @@ def read_orders(data: bytes, menu: OldMenu) -> Reading:
     return Reading(tuple(orders), tuple(torn))
 
 
-__all__ = ["MOST_ORDERS", "RECORD", "OldMenu", "Reading", "read_menu", "read_order", "read_orders", "station_of"]
+__all__ = [
+    "CUSTOMERS",
+    "CUSTOMER_RECORD",
+    "MOST_ORDERS",
+    "PHONE_DIGITS",
+    "RECORD",
+    "OldMenu",
+    "Reading",
+    "customer_phone",
+    "customer_remarks",
+    "order_phone",
+    "phone_digits",
+    "read_menu",
+    "read_order",
+    "read_orders",
+    "station_of",
+]

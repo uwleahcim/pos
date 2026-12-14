@@ -7,7 +7,19 @@ from __future__ import annotations
 import struct
 from decimal import Decimal
 
-from pos.oldpos.reader import DISH, HEAD, RECORD, read_menu, read_order, read_orders, station_of
+from pos.oldpos.reader import (
+    DISH,
+    HEAD,
+    RECORD,
+    customer_phone,
+    customer_remarks,
+    order_phone,
+    phone_digits,
+    read_menu,
+    read_order,
+    read_orders,
+    station_of,
+)
 
 
 def menu_dat(*rows: tuple[str, str]) -> bytes:
@@ -45,7 +57,20 @@ def dish(code: str, price: int, qty: int = 1, mods: tuple[str, ...] = (), sent: 
     return bytes(raw)
 
 
-def record(number: int, kind: int, dishes: list[bytes], *, table="", server="", name="", phone="", subtotal=None):
+def record(
+    number: int,
+    kind: int,
+    dishes: list[bytes],
+    *,
+    table="",
+    server="",
+    name="",
+    phone="",
+    subtotal=None,
+    street: str | bytes = "",
+    city: str | bytes = "WINCHESTER, MA 01890",
+    message: str | bytes = "",
+):
     raw = bytearray(RECORD)
     struct.pack_into("<h", raw, 2, kind)
     total = 0
@@ -55,10 +80,27 @@ def record(number: int, kind: int, dishes: list[bytes], *, table="", server="", 
     struct.pack_into("<i", raw, 8, total if subtotal is None else subtotal)
     struct.pack_into("<i", raw, 48, len(dishes))
     struct.pack_into("<h", raw, 136, number)
-    for at, text in ((138, name), (247, server), (259, phone), (448, table)):
-        raw[at : at + len(text)] = text.encode()
+    for at, text in (
+        (138, name),
+        (247, server),
+        (259, phone),
+        (448, table),
+        (168, street),
+        (209, city),
+        (313, message),
+    ):
+        said = text if isinstance(text, bytes) else text.encode()
+        raw[at : at + len(said)] = said
     # what the old POS leaves past the dishes in use: an older order's dish
     raw[HEAD + len(dishes) * DISH : HEAD + (len(dishes) + 1) * DISH] = dish("ZZZ", 999)
+    return bytes(raw)
+
+
+def customer(phone: str, *remarks: str, name: str = "WONG") -> bytes:
+    """One record of the old POS's CUSTOMER.DAT: the number's digits, the name, and its two remark lines."""
+    raw = bytearray(512)
+    for at, text in ((0, phone), (15, name), (86, "WINCHESTER, MA 01890"), *zip((122, 344), remarks, strict=False)):
+        raw[at : at + len(text)] = text.encode()
     return bytes(raw)
 
 
@@ -102,6 +144,41 @@ def test_a_togo_order_keeps_its_name_and_number():
     data = file(record(1, 2, [dish("C13", 1995)], name="WONG", phone="7815550100"))
     (order,) = read_orders(data, MENU).orders
     assert (order.kind, order.name, order.phone, order.table) == ("togo", "WONG", "7815550100", "")
+
+
+def test_the_message_is_read_to_its_first_nul_and_no_further():
+    # as the live file of 13 December 2026 had them: a message typed over a longer one, and the one a
+    # terminal left in an order nobody typed a message for
+    typed, left = b"TESTING\0AKE!!!", b"\0O NOT MAKE!!!"
+    data = file(
+        record(1, 2, [dish("C13", 1995)], message=typed),
+        record(2, 4, [dish("C13", 1995)], message=left),
+        record(3, 8, [dish("C13", 1995)], table="A1", server="MGR", message="NUT ALLERGY"),
+    )
+    assert [order.message for order in read_orders(data, MENU).orders] == ["TESTING", "", "NUT ALLERGY"]
+
+
+def test_a_delivery_is_one_and_only_a_street_somebody_typed_is_an_address():
+    data = file(
+        record(1, 1, [dish("C13", 1995)], name="WONG", phone="7815550100", street="12 MAIN ST"),
+        record(2, 2, [dish("C13", 1995)], name="WONG"),  # carry out: the city is the old POS's own, on every order
+        record(3, 4, [dish("C13", 1995)], street=b"\x002 MAIN ST"),  # walk in, a street left over from another
+    )
+    first, second, third = read_orders(data, MENU).orders
+    assert (first.kind, first.address) == ("delivery", "12 MAIN ST, WINCHESTER, MA 01890")
+    assert (second.kind, second.address) == ("togo", "")
+    assert (third.kind, third.address) == ("togo", "")
+
+
+def test_a_customers_remarks_are_read_from_their_record_by_their_number():
+    one = customer("7815550100", "NUT ALLERGY", "SIDE DOOR")
+    assert (customer_phone(one), customer_remarks(one)) == ("7815550100", ("NUT ALLERGY", "SIDE DOOR"))
+    assert customer_remarks(customer("7815550100", "", "SIDE DOOR")) == ("SIDE DOOR",)
+    assert customer_remarks(customer("7815550100")) == ()
+    # the number on an order, set against it: its digits, and none for the area code the form fills in
+    assert order_phone(record(1, 2, [dish("C13", 1995)], phone="7815550100")) == "7815550100"
+    assert order_phone(record(1, 2, [dish("C13", 1995)], phone="781")) == ""
+    assert phone_digits("(781) 555-0100") == "7815550100"
 
 
 def test_a_dish_with_no_code_carries_on_the_one_before():

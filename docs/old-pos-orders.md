@@ -45,8 +45,12 @@ status, so the watcher and the API take the orders exactly as they take the cabl
 - **Nothing prints here** (`POS_OLDPOS_PRINT=off`, which `hubctl oldpos on <folder>` writes). The stations print
   every ticket through their print bridge, as they did before the hub read them. The orders go on as checks
   and the screens hear of them within two seconds. `hubctl oldpos print on` would print them here as well.
+- **The customers' remarks** are looked up in the old POS's customer file (`CUSTOMER.DAT`), read like the
+  day's file: read-only, no lock, 1 MB at a time, and only when its size or time changed or an order brought
+  a new phone number. Only the remark lines of the phone numbers on the day's orders are taken, into
+  `remarks.json` beside the mirror. No name, no address and no other customer's number is copied.
 - **Nothing of the stations' other files is opened**: not `UTIL` (where a stray file can print), not the held
-  orders' `B<n>`, not the customers.
+  orders' `B<n>`.
 
 `hubctl oldpos status` says when the folder was last read, the day's file and its orders, and how many reads
 caught a station in the middle of a write. `hubctl oldpos off` stops the reader.
@@ -84,6 +88,18 @@ gives the operations that make the two agree. So each read of the file adds only
   sent to the kitchen at once. Its number on the old POS and the business day it was read are kept on it
   (`old_pos`), because the old POS's numbers start again. A to-go order's number here (`order_no`, on the
   ticket and the list) **is the old POS's number**: see [The numbers](#the-numbers).
+- **A delivery** (the old POS's `DELIVER`) is a to-go check that is brought (`handover: delivery`), with the
+  street the cashier typed and the town as its address. `CARRY OUT` and `WALK IN` are to-go checks alike. The
+  town alone is no address: the old POS writes its own town on every order.
+- **The message** the cashier types about the whole order (`NUT ALLERGY`, `5:30`; 18 characters) is the
+  check's note, and stays what the old POS says: changed there it changes here, taken away there it is
+  taken away here. (The note was the address before, which was wrong.)
+- **The two remark lines** on the old POS's order form (`NUT ALLERGY`, `GLUTEN FREE`, `SIDE DOOR`) are not
+  in the order's record: they are the customer's, kept in the old POS's customer file by phone number. Where
+  the hub reads the old POS's folder ([On the same computer](#on-the-same-computer)) they stand in the
+  check's note after the message (`5:30 · NUT ALLERGY · SIDE DOOR`) and follow the customer file: a remark
+  typed or taken away there for a customer whose order is here changes the note within ten seconds. The cable
+  brings the day's file alone, so over the cable there are none.
 - **A dish rung later** is added and sent by itself, as a second ticket.
 - **A dish voided on the old POS, or gone from its order,** is voided here, and the void ticket prints if the
   kitchen had it.
@@ -93,9 +109,10 @@ gives the operations that make the two agree. So each read of the file adds only
 **The dishes are found by their codes.** The menu here already uses the old POS's numbers as its dish codes
 (C13, 801, K21), so nothing is matched by name (docs/original-pos.md). The modifiers are found by the kitchen
 label the old POS printed: `XXXhot`, `NO MSG`, `NO BROCOL` (broccoli with the one-tap NO). So the ticket here
-reads as the old POS's did, under the Chinese name. A modifier the dish does not offer goes on the dish's
-note as the old POS printed it. A dish the menu does not have goes on **as written**, under the old POS's
-name. Nothing is left off.
+reads as the old POS's did, under the Chinese name. A modifier the dish does not offer is on the dish all
+the same, as the old POS printed it, on a line of its own after the dish's choices: on the check, on the
+screens and on the ticket. (They were one line in the dish's note before, which read as one modifier.) A
+dish the menu does not have goes on **as written**, under the old POS's name. Nothing is left off.
 
 **The price is the old POS's.** The guest is charged there, so each dish carries the price the old POS rang.
 The menu's own price is kept beside it when the two differ.

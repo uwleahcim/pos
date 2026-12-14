@@ -192,3 +192,12 @@ abstract final class Fields {
     outAt,
   ];
 }
+
+/// The server of a check that came from the old POS (`old_pos` among its fields, which only the hub writes),
+/// as the old POS names them (`MGR`); null for any other check, and for one the old POS named no server on.
+/// Nobody signed in here opened such a check, so its row in the list and its own screen say whose it is.
+String? oldPosServer(Map<String, dynamic> fields) {
+  if (fields['old_pos'] is! Map) return null;
+  final server = fields['server']?.toString().trim() ?? '';
+  return server.isEmpty ? null : server;
+}
