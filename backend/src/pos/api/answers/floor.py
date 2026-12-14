@@ -67,6 +67,7 @@ class TableCheck(TypedDict):
     held: list[str]  # the courses with dishes that wait their turn
     total: Money | None
     timer: CheckTimer | None  # what the table is waiting on, and since when
+    old_pos: NotRequired[bool]  # true on a check rung on the old DOS POS (docs/old-pos-orders.md), else absent
     ready: NotRequired[int]  # dishes the kitchen marked made that have not gone out
     ready_ms: NotRequired[int]  # when the last of them was made
 

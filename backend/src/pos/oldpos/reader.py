@@ -18,6 +18,7 @@ The head, by offset (only what is read here; docs/old-pos-orders.md has the rest
 | 138 | name (29 chars) |
 | 168 | street address (40 chars), typed for a delivery |
 | 209 | city (30 chars): the old POS writes its own town there on every order, typed or not |
+| 240 | arrival (4 digits, `1730`): the time the order is wanted for, typed as `17:30` on the order form |
 | 247 | server (3 chars) |
 | 258 | paid (1) |
 | 259 | phone (14 chars) |
@@ -50,6 +51,11 @@ orders). Reading it as deleted left those dishes off the checks here.
 **The message ends at its first NUL.** A terminal keeps the last message it typed in memory and writes it
 into the next orders with its first letter taken away (`\\0O NOT MAKE!!!`), and a shorter message typed over
 a longer one leaves the longer one's end behind it (`TESTING\\0AKE!!!`). Neither is the order's message.
+
+**The arrival time is four digits of the 24-hour clock** (`Arrival ##:##` on the order form of a to-go
+order; in the backup 599 orders carry one, every hour from 11 to 22, none a morning's). The old POS holds
+such an order and sends it when its time comes, and writes the same time as the order's own (`17:30:00` at
+294). Fewer than four digits, or no time of day, is no arrival time.
 
 **The remarks are the customer's, not the order's.** The old POS's order form has two remark lines (57
 characters each) under the address. They are not in the order's record: the old POS keeps them with the
@@ -236,9 +242,19 @@ def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = 
         phone=phone if sum(c.isdigit() for c in phone) >= 7 else "",
         address=address,
         message=_text(record[313:331]),
+        arrival=_arrival(record[240:244]),
         paid=record[258] == 1,
         lines=tuple(lines),
     )
+
+
+def _arrival(raw: bytes) -> str:
+    """The time an order is wanted for as the record has it (`1730`), as a clock says it (`17:30`); "" for
+    a record that names none, or what is no time of day."""
+    if len(raw) != 4 or not (raw.isascii() and raw.isdigit()):
+        return ""
+    hour, minute = int(raw[:2]), int(raw[2:])
+    return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else ""
 
 
 def phone_digits(raw: bytes | str) -> str:

@@ -85,6 +85,7 @@ class TableCheck {
     this.timer,
     this.ready = 0,
     this.readyMs,
+    this.oldPos = false,
   });
   factory TableCheck.fromJson(Map<String, dynamic> json) => TableCheck(
     orderId: json['order_id'] as String,
@@ -99,6 +100,7 @@ class TableCheck {
     timer: TableTimer.fromJson(json['timer']),
     ready: (json['ready'] as num?)?.toInt() ?? 0,
     readyMs: (json['ready_ms'] as num?)?.toInt(),
+    oldPos: json['old_pos'] == true,
   );
   final String orderId;
   final int? guests;
@@ -120,6 +122,10 @@ class TableCheck {
   /// from a hub older than the mark.
   final int ready;
   final int? readyMs;
+
+  /// The check was rung on the old DOS POS and is read from it (docs/old-pos-orders.md): the map tags its
+  /// table "DOS". False from a hub older than the tag.
+  final bool oldPos;
 
   /// The dishes ready for this check that the map still points at, at [nowMs]: none once they have waited
   /// past [readyShownMs] with nobody saying they went out.
@@ -148,6 +154,7 @@ class TableCheck {
     timer: timer,
     ready: ready,
     readyMs: readyMs,
+    oldPos: oldPos,
   );
 }
 

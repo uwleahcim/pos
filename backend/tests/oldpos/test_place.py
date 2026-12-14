@@ -4,12 +4,24 @@ what changed."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from functools import cache
 
 from pos.menu.gloriafood import load_restaurant_menu
 from pos.menu.service import MenuService
-from pos.oldpos.place import BY, DEVICE, VOIDED, OldLine, OldOrder, line_id_for, ops_for, order_id_for
+from pos.oldpos.place import (
+    BY,
+    DEVICE,
+    VOIDED,
+    OldLine,
+    OldOrder,
+    arrival_ms,
+    line_id_for,
+    ops_for,
+    order_id_for,
+)
+from pos.orders.ahead import is_ahead
 from pos.sync.hlc import HLC, Clock
 from pos.sync.oplog import Op, OrderState, is_delivery, replay
 
@@ -201,6 +213,42 @@ def test_a_check_whose_note_was_the_city_comes_to_say_the_message_or_nothing():
         )
         assert [(op.kind, op.data) for op in later.ops] == [("set_field", {"note": message})]
         assert (replay([*first.ops, was, *later.ops], first.order_id).fields.get("note") or "") == message
+
+
+def test_the_arrival_time_is_the_time_the_order_is_for_and_follows_the_old_pos():
+    def wong(**more) -> OldOrder:
+        return OldOrder("77", kind="togo", name="Wong", lines=(OldLine(1, "801"),), **more)
+
+    # half past five on the day of the old POS's file, by the restaurant's clock (EST in December)
+    half_past_five = int(datetime(2026, 12, 10, 22, 30, tzinfo=UTC).timestamp() * 1000)
+    assert arrival_ms("17:30", DAY) == half_past_five
+    assert arrival_ms("", DAY) is None
+    first = read(wong(arrival="17:30"))
+    create = first.ops[0].data
+    assert (create["promised_at"], create["for_later"]) == (half_past_five, True)
+    held = replay(list(first.ops), first.order_id)
+    assert is_ahead(held, NOW)  # on the list of orders ahead, like one taken here for later
+    assert read(wong(arrival="17:30"), held, NOW + 1).ops == ()
+    # another time on the old POS is another time here
+    moved = read(wong(arrival="18:00"), held, NOW + 1)
+    assert [(op.kind, op.data) for op in moved.ops] == [("set_field", {"promised_at": half_past_five + 30 * 60_000})]
+    held = replay([*first.ops, *moved.ops], first.order_id)
+    # the time taken away there: the order is for now, as a screen here takes a time away
+    none = read(wong(), held, NOW + 2)
+    assert [(op.kind, op.data) for op in none.ops] == [("set_field", {"for_later": False})]
+    held = replay([*first.ops, *moved.ops, *none.ops], first.order_id)
+    assert not is_ahead(held, NOW)
+    assert read(wong(), held, NOW + 3).ops == ()
+    # and named again
+    again = read(wong(arrival="18:15"), held, NOW + 3)
+    assert again.ops[0].data == {"for_later": True, "promised_at": half_past_five + 45 * 60_000}
+
+    # an order with no arrival time says nothing of one, and a table's order has none whatever its record says
+    plain = read(OldOrder("78", kind="togo", lines=(OldLine(1, "801"),))).ops[0].data
+    assert "promised_at" not in plain and "for_later" not in plain
+    seated = read(table(OldLine(1, "801"), arrival="18:00")).ops[0].data
+    assert "promised_at" not in seated and "for_later" not in seated
+    assert seated["guests"] == 2
 
 
 def test_a_delivery_is_a_delivery_with_its_address():

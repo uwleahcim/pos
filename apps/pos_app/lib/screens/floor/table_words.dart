@@ -19,7 +19,7 @@ class _Part {
 
 /// What a table says ([_TableWords]): each line with the room it has where it stands, how far down from the
 /// table's middle the lines stand together, and what found no room on the table at all.
-typedef _Wording = ({List<(_Part, double)> said, double down, bool holdLeft, bool starLeft});
+typedef _Wording = ({List<(_Part, double)> said, double down, bool holdLeft, bool starLeft, bool whoseLeft});
 
 /// What is written on a table, upright and centred on it: its name, and of a busy table whose it is, who
 /// sits there, how many and for how long, what it has run up, and the booking it is wanted for next.
@@ -30,6 +30,10 @@ typedef _Wording = ({List<(_Part, double)> said, double down, bool holdLeft, boo
 /// the guest's name, the booking, the server, and last the party and its minutes), and a tap on the table
 /// tells the rest. The table's shape decides the room: a round table and one turned on its corner are
 /// widest across the middle, so their lines are fitted to where each one stands.
+///
+/// A reader who has type set larger has it larger here too, as far as a table can give it. Whose table it
+/// is counts for more: a table that could name its server in smaller type, down to the size everyone else
+/// reads, and not in the reader's, is written in the largest that still names the server.
 class _TableWords extends StatelessWidget {
   const _TableWords({
     required this.place,
@@ -105,9 +109,21 @@ class _TableWords extends StatelessWidget {
     return (wording.holdLeft, wording.starLeft);
   }
 
-  /// What the table says in the type of a reader who has it [larger]: each line with the room it has where
-  /// it stands, how far down from the table's middle they stand together, and what found no room.
+  /// What the table says to a reader who has type set [larger]: in that type, or in the largest under it
+  /// that leaves room for the server's name when that type leaves none.
   _Wording _wording(PosColors colors, double larger) {
+    final asSet = _wordingAt(colors, larger);
+    if (!asSet.whoseLeft || larger <= 1) return asSet;
+    for (var less = larger - 0.1; less > 0.899; less -= 0.1) {
+      final smaller = _wordingAt(colors, math.max(less, 1.0));
+      if (!smaller.whoseLeft) return smaller;
+    }
+    return asSet;
+  }
+
+  /// What the table says in type [larger] than written: each line with the room it has where it stands,
+  /// how far down from the table's middle they stand together, and what found no room.
+  _Wording _wordingAt(PosColors colors, double larger) {
     final table = place.table;
     final check = checks.firstOrNull;
     final (fill, border, ink) = _stageStyle(colors, check?.stage);
@@ -303,7 +319,13 @@ class _TableWords extends StatelessWidget {
       said.add((part, _room(y, part.high, inset)));
       y += part.high;
     }
-    return (said: said, down: down, holdLeft: holdGone && !holdOnName, starLeft: starGone && !starOnName);
+    return (
+      said: said,
+      down: down,
+      holdLeft: holdGone && !holdOnName,
+      starLeft: starGone && !starOnName,
+      whoseLeft: server.isNotEmpty && !shown.any((part) => part.rank == 2),
+    );
   }
 
   /// The most of [parts] that fits on the table under its name ([nameHigh] high, [nameWide] wide), in

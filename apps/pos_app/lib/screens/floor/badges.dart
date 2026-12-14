@@ -252,3 +252,59 @@ class _EdgeMark extends StatelessWidget {
     );
   }
 }
+
+/// The tag on a table whose check was rung on the old DOS POS and is read from it (docs/old-pos-orders.md):
+/// "DOS", on the table's edge in the layer of the badges, so that a table of any size wears it. It stands
+/// where the star of a tagged guest would ([_EdgeMark]): no host here seated the party of such a check.
+class _OriginTag extends StatelessWidget {
+  const _OriginTag({super.key, required this.place, required this.stage});
+
+  final TablePlace place;
+
+  /// The stage of the check, for the colours of its table.
+  final String stage;
+
+  static double _type(double side) => (side * 0.17).clamp(8.5, 10.5);
+
+  /// The room the tag is given on the map: about the corner where the star would stand.
+  static Rect frame(TablePlace place, {required bool ringed, required bool ready}) {
+    final type = _type(place.side);
+    return Rect.fromCenter(
+      center: _EdgeMark.frame(place, star: true, ringed: ringed, ready: ready).center,
+      width: type * 2.9,
+      height: type * 1.5,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, border, _) = _stageStyle(PosColors.of(context), stage);
+    final type = _type(place.side);
+    return Center(
+      child: Semantics(
+        label: 'from the old POS',
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: type * 0.4),
+          decoration: BoxDecoration(
+            color: border,
+            borderRadius: BorderRadius.circular(type),
+            border: Border.all(color: fill, width: 1),
+          ),
+          child: ExcludeSemantics(
+            child: Text(
+              'DOS',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: type,
+                height: 1.2,
+                fontWeight: FontWeight.w800,
+                color: fill,
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
