@@ -10,8 +10,8 @@ from functools import cache
 from pos.menu.gloriafood import load_restaurant_menu
 from pos.menu.service import MenuService
 from pos.oldpos.place import BY, DEVICE, VOIDED, OldLine, OldOrder, line_id_for, ops_for, order_id_for
-from pos.sync.hlc import Clock
-from pos.sync.oplog import Op, OrderState, replay
+from pos.sync.hlc import HLC, Clock
+from pos.sync.oplog import Op, OrderState, is_delivery, replay
 
 DAY = "2026-12-10"
 NOW = 1_765_400_000_000
@@ -62,8 +62,28 @@ def test_modifiers_are_found_by_their_kitchen_labels():
     chosen = {(s["option_id"], s.get("prefix")) for s in add["request"]["selections"]}
     # NO MSG is an option of its own; NO BROCOL is broccoli with the one-tap NO in front
     assert chosen == {("spice:extra_hot", None), ("preparation:no_msg", None), ("ingredients:broccoli", "no")}
-    assert add["priced"]["kitchen"][0]["labels"] == ["XXXhot", "NO MSG", "NO BROCOL"]
-    assert add["note"] == "WAVE TO CHEF"  # no choice of the dish's: the cook still reads it
+    # WAVE TO CHEF is no choice of the dish's: it is on the dish as written, on a line of its own after the
+    # dish's choices, for the cook and on the check
+    assert add["priced"]["kitchen"][0]["labels"] == ["XXXhot", "NO MSG", "NO BROCOL", "WAVE TO CHEF"]
+    assert add["priced"]["kitchen"][0]["text"].endswith("NO BROCOL · WAVE TO CHEF")
+    assert len(add["priced"]["kitchen"][0]["depths"]) == 4
+    written = add["priced"]["modifiers"][-1]
+    assert (written["label"], written["option_id"], written["price"]) == ("WAVE TO CHEF", None, "0.00")
+    assert "note" not in add
+
+
+def test_each_modifier_the_dish_does_not_offer_is_a_line_of_its_own():
+    # fried rice has no soup to choose here: the old POS's cashier typed three all the same
+    changed = read(table(OldLine(1, "N01", mods=("MISO SOUP", "WONTON SP", "BRN RICE"))))
+    add = changed.ops[1].data
+    assert [row["label"] for row in add["priced"]["modifiers"]] == ["MISO SOUP", "WONTON SP", "BRN RICE"]
+    assert "note" not in add
+    for part in add["priced"]["kitchen"]:
+        assert part["labels"][-3:] == ["MISO SOUP", "WONTON SP", "BRN RICE"]
+        assert len(part["depths"]) == len(part["labels"])
+        assert len(part.get("hidden", part["labels"])) == len(part["labels"])
+        for told in part.get("alone", {}).values():
+            assert len(told.get("labels", part["labels"])) == len(part["labels"])
 
 
 def test_a_dish_the_menu_lacks_goes_on_as_written():
@@ -118,6 +138,59 @@ def test_a_togo_order_and_one_with_nothing_to_cook():
     assert create["customer_name"] == "Wong"
     assert (create["order_no"], create["stage"]) == (77, "new")  # the old POS's number is the one called
     assert read(OldOrder("78", kind="togo")).ops == ()
+
+
+def test_the_old_message_is_the_orders_note_and_follows_it():
+    first = read(OldOrder("77", kind="togo", name="Wong", message="NUT ALLERGY", lines=(OldLine(1, "801"),)))
+    assert first.ops[0].data["note"] == "NUT ALLERGY"
+    held = replay(list(first.ops), first.order_id)
+    # another message, and then none: the note here says what the old POS says
+    other = read(OldOrder("77", kind="togo", name="Wong", message="5:30", lines=(OldLine(1, "801"),)), held, NOW + 1)
+    assert [(op.kind, op.data) for op in other.ops] == [("set_field", {"note": "5:30"})]
+    held = replay([*first.ops, *other.ops], first.order_id)
+    none = read(OldOrder("77", kind="togo", name="Wong", lines=(OldLine(1, "801"),)), held, NOW + 2)
+    assert [(op.kind, op.data) for op in none.ops] == [("set_field", {"note": ""})]
+    after = replay([*first.ops, *other.ops, *none.ops], first.order_id)
+    assert not after.fields.get("note")
+    assert after.fields["customer_name"] == "Wong"  # what the old POS no longer says of the rest stays
+    assert read(OldOrder("77", kind="togo", lines=(OldLine(1, "801"),)), after, NOW + 3).ops == ()
+
+
+def test_a_check_whose_note_was_the_city_comes_to_say_the_message_or_nothing():
+    # as the checks of 13 December 2026 were made: the note was the address, which on every order is at
+    # least the old POS's own town
+    for message in ("TESTING", ""):
+        old = OldOrder("11", kind="togo", name="Wong", lines=(OldLine(1, "801"),))
+        first = read(old)
+        was = Op(
+            f"{first.order_id}:was", first.order_id, HLC(NOW + 1, 0, DEVICE), DEVICE, "set_field", {"note": "TOWN, MA"}
+        )
+        held = replay([*first.ops, was], first.order_id)
+        assert held.fields["note"] == "TOWN, MA"
+        later = read(
+            OldOrder("11", kind="togo", name="Wong", message=message, lines=(OldLine(1, "801"),)), held, NOW + 2
+        )
+        assert [(op.kind, op.data) for op in later.ops] == [("set_field", {"note": message})]
+        assert (replay([*first.ops, was, *later.ops], first.order_id).fields.get("note") or "") == message
+
+
+def test_a_delivery_is_a_delivery_with_its_address():
+    old = OldOrder(
+        "14",
+        kind="delivery",
+        name="Wong",
+        phone="617-555-0100",
+        address="12 MAIN ST, WINCHESTER, MA 01890",
+        message="RING BELL",
+        lines=(OldLine(1, "801"),),
+    )
+    create = read(old).ops[0].data
+    assert (create["order_type"], create["handover"]) == ("takeout", "delivery")
+    assert create["address"] == "12 MAIN ST, WINCHESTER, MA 01890"
+    assert create["note"] == "RING BELL"  # the note is the message, never the address
+    assert is_delivery(replay(list(read(old).ops), read(old).order_id).fields)
+    togo = read(OldOrder("77", kind="togo", name="Wong", lines=(OldLine(1, "801"),))).ops[0].data
+    assert "handover" not in togo and "address" not in togo and "note" not in togo
 
 
 def test_the_rice_and_soup_of_the_website_menu_are_found_by_the_old_labels():

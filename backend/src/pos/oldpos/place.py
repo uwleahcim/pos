@@ -13,9 +13,10 @@ kept on the order (`old_pos.number`), for the screens and the tickets to say.
 **The dishes.** The menu here kept the old POS's numbers as its dish codes (docs/original-pos.md), so a dish is
 found by its code, never by its name. Its modifiers are found by the kitchen label the old POS printed for
 them, among the groups the dish offers (the old POS's own lettered groups are on the menu with those labels);
-a NO, EXTRA, SIDE or LIGHT in front is the one-tap prefix. A modifier that is no choice of the dish's goes on
-the line's note as the old POS printed it, so the cook still reads it. A dish the menu does not have goes on
-**as written**: under the old POS's name and code, with its modifiers as words. Nothing is ever left off.
+a NO, EXTRA, SIDE or LIGHT in front is the one-tap prefix. A modifier that is no choice of the dish's is on
+the dish all the same, as the old POS printed it and on a line of its own like any choice, so the cook still
+reads it and the check lists it as the old POS's ticket does. A dish the menu does not have goes on **as
+written**: under the old POS's name and code, with its modifiers as words. Nothing is ever left off.
 
 **The prices are the old POS's.** The guest is charged there. A dish carries the price the old POS rang it
 at; the menu's own is kept beside it when it differs (`priced.old_pos.menu_price`).
@@ -39,7 +40,7 @@ still has the dish.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -47,7 +48,7 @@ from typing import Any
 from ..menu.defs import Definitions, Item, Option
 from ..menu.service import MenuService
 from ..sync.hlc import HLC
-from ..sync.oplog import Op, OrderState
+from ..sync.oplog import OPTION_COSTS, Op, OrderState
 
 DEVICE = "oldpos"
 """The device the old POS's operations are written by, and the node of the clock that stamps them."""
@@ -82,6 +83,7 @@ OTHER_CODES = {"K51": "J51", "K52": "J52", "K53": "J53", "K54": "J54", "K55": "J
 """Dishes the old POS has under two codes, where the menu here kept one (docs/original-pos.md)."""
 NAME_MAX = 80
 NOTE_MAX = 300
+ADDRESS_MAX = 200
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 
@@ -115,6 +117,7 @@ class OldOrder:
     name: str = ""
     phone: str = ""
     address: str = ""
+    message: str = ""  # what the cashier typed about the whole order, for the kitchen and whoever hands it over
     paid: bool = False  # on the old POS, where the guest pays: the check here closes then (pos.api.oldpos)
     lines: tuple[OldLine, ...] = ()
     void: bool = False
@@ -176,8 +179,13 @@ def ops_for(
                 create["order_no"] = int(old.number)
         write("create", "create", {name: value for name, value in create.items() if value not in ("", None)})
     else:
+        # What the old POS no longer says is left as it stands here, but for the note: the note is the old
+        # POS's message and nothing else, so a message taken away there is taken away here.
         moved = {
-            name: value for name, value in fields.items() if held.fields.get(name) != value and value not in ("", None)
+            name: value
+            for name, value in fields.items()
+            if held.fields.get(name) != value
+            and (value not in ("", None) or (name == "note" and held.fields.get(name)))
         }
         if moved:
             write(f"fields-{seen}", "set_field", moved)
@@ -212,11 +220,10 @@ def ops_for(
             if turn >= 0:
                 line_id = line_id_for(order_id, line.seq, turn + 1)
             tail = _tail(order_id, line_id)
-            priced, request, unmatched = matcher.priced(line)
+            priced, request, _ = matcher.priced(line)
             if priced is None:
                 priced = matcher.as_written(line)
                 as_written.append(priced["name"])
-                unmatched = []
             priced["old_pos"] = {**(priced.get("old_pos") or {}), "rang": rang}
             data: dict[str, Any] = {
                 "line_id": line_id,
@@ -228,7 +235,7 @@ def ops_for(
             }
             if request is not None:
                 data["request"] = request
-            if said := _note(line.note, unmatched):
+            if said := _line(line.note, NOTE_MAX):
                 data["note"] = said
             write(f"line-{tail}", "add_line", data)
             if line.sent:
@@ -299,17 +306,54 @@ def _fields(old: OldOrder) -> dict[str, Any]:
     if old.kind == "table":
         fields: dict[str, Any] = {"order_type": "dine_in", "table": _line(old.table, 20), "guests": old.guests}
     else:
-        fields = {"order_type": "takeout", "channel": "delivery" if old.kind == "delivery" else "counter"}
+        fields = {"order_type": "takeout", "channel": "phone" if old.kind == "delivery" else "counter"}
     fields["server"] = _line(old.server, 40)
     fields["customer_name"] = _line(old.name, NAME_MAX)
     fields["phone"] = _line(old.phone, 40)
-    if old.kind != "table":
-        fields["note"] = _line(old.address, NOTE_MAX)
+    fields["note"] = _line(old.message, NOTE_MAX)
+    if old.kind == "delivery":
+        # brought to the customer (docs/delivery.md): where to is the address, never the note
+        fields["handover"] = "delivery"
+        fields["address"] = _line(old.address, ADDRESS_MAX)
     return fields
 
 
-def _note(note: str, unmatched: Iterable[str]) -> str:
-    return _line(" ".join([*unmatched, note]).strip(), NOTE_MAX)
+def _written(label: str) -> dict[str, Any]:
+    """A modifier as the old POS wrote it, as a check lists a choice: no choice of the menu's, and free."""
+    return {
+        "group_id": None,
+        "option_id": None,
+        "qty": 1,
+        "label": label,
+        "kitchen_label": label,
+        "prefix": None,
+        "price": "0.00",
+        "defaulted": False,
+        "depth": 0,
+    }
+
+
+def _own_lines(priced: dict[str, Any], labels: Sequence[str]) -> None:
+    """The old POS's modifiers that are no choice of the dish here, each on a line of its own under the dish,
+    after the dish's own choices: on the check and the screens (`modifiers`), and on every ticket and kitchen
+    screen the dish goes to (`kitchen`). They were one line of words in the dish's note before, which read as
+    one modifier. What the snapshot keeps in step with those lists stays in step."""
+    if not labels:
+        return
+    priced["modifiers"] = [*priced.get("modifiers", ()), *(_written(label) for label in labels)]
+    if isinstance(costs := priced.get(OPTION_COSTS), list):
+        priced[OPTION_COSTS] = [*costs, *(None for _ in labels)]
+    for part in priced.get("kitchen", ()):
+        count = len(part.get("labels", ()))
+        part["labels"] = [*part.get("labels", ()), *labels]
+        part["depths"] = [*part.get("depths", ()), *(0 for _ in labels)]
+        part["text"] = " · ".join([part["text"], *labels])
+        if isinstance(hidden := part.get("hidden"), list):
+            # nowhere left off: what the old POS's cashier typed for the kitchen
+            part["hidden"] = [*hidden, *([] for _ in range(count - len(hidden))), *([] for _ in labels)]
+        for told in (part.get("alone") or {}).values():
+            if isinstance(theirs := told.get("labels"), list) and len(theirs) == count:
+                told["labels"] = [*theirs, *labels]  # the same words in either language
 
 
 def _line(value: Any, most: int) -> str:
@@ -364,8 +408,9 @@ class _Matcher:
 
     def priced(self, line: OldLine) -> tuple[dict[str, Any] | None, dict[str, Any] | None, list[str]]:
         """The dish as the menu makes it at the old POS's price, the request a screen can reopen it from, and
-        the modifiers that are no choice of this dish's (for the note). `(None, None, [])` when the menu has no
-        such dish, or will not make it."""
+        the modifiers that are no choice of this dish's: each is on the dish all the same, as the old POS
+        wrote it, on a line of its own (`_own_lines`). `(None, None, [])` when the menu has no such dish, or
+        will not make it."""
         item = self.item(line)
         if item is None or item.asks_name:
             return None, None, []
@@ -400,6 +445,7 @@ class _Matcher:
             priced["unit_price"] = str(line.price.quantize(CENT))
             if Decimal(menu_price) != line.price:
                 priced["old_pos"] = {"menu_price": menu_price}
+        _own_lines(priced, unmatched)
         return priced, request, unmatched
 
     def as_written(self, line: OldLine) -> dict[str, Any]:

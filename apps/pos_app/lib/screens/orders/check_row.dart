@@ -156,7 +156,11 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
                 // what Shipday said of it that the check does not say itself
                 ?order.shipdaySays,
                 if (address.isNotEmpty) address,
-                if (finding && (order.fields['server']?.toString() ?? '').isNotEmpty) order.fields['server'].toString(),
+                if (finding && (order.fields['server']?.toString() ?? '').isNotEmpty)
+                  order.fields['server'].toString()
+                // a check that came from the old POS says whose it is there, looked for or not
+                else
+                  ?oldPosServer(order.fields),
                 if (queued) 'waiting to send',
               ].join(' · '),
               style: theme.textTheme.bodySmall?.copyWith(color: queued ? scheme.error : scheme.onSurfaceVariant),
