@@ -84,6 +84,15 @@ gives the operations that make the two agree. So each read of the file adds only
   sent to the kitchen at once. Its number on the old POS and the business day it was read are kept on it
   (`old_pos`), because the old POS's numbers start again. A to-go order's number here (`order_no`, on the
   ticket and the list) **is the old POS's number**: see [The numbers](#the-numbers).
+- **A delivery** (the old POS's `DELIVER`) is a to-go check that is brought (`handover: delivery`), with the
+  street the cashier typed and the town as its address. `CARRY OUT` and `WALK IN` are to-go checks alike. The
+  town alone is no address: the old POS writes its own town on every order.
+- **The message** the cashier types about the whole order (`NUT ALLERGY`, `5:30`; 18 characters) is the
+  check's note, and stays what the old POS says: changed there it changes here, taken away there it is
+  taken away here. (The note was the address before, which was wrong.)
+- **The two remark lines** on the old POS's order form are not in the order's record: they are the
+  customer's, kept in the old POS's customer file by phone number. Nothing reads that file yet, so they do
+  not come over.
 - **A dish rung later** is added and sent by itself, as a second ticket.
 - **A dish voided on the old POS, or gone from its order,** is voided here, and the void ticket prints if the
   kitchen had it.
@@ -93,9 +102,10 @@ gives the operations that make the two agree. So each read of the file adds only
 **The dishes are found by their codes.** The menu here already uses the old POS's numbers as its dish codes
 (C13, 801, K21), so nothing is matched by name (docs/original-pos.md). The modifiers are found by the kitchen
 label the old POS printed: `XXXhot`, `NO MSG`, `NO BROCOL` (broccoli with the one-tap NO). So the ticket here
-reads as the old POS's did, under the Chinese name. A modifier the dish does not offer goes on the dish's
-note as the old POS printed it. A dish the menu does not have goes on **as written**, under the old POS's
-name. Nothing is left off.
+reads as the old POS's did, under the Chinese name. A modifier the dish does not offer is on the dish all
+the same, as the old POS printed it, on a line of its own after the dish's choices: on the check, on the
+screens and on the ticket. (They were one line in the dish's note before, which read as one modifier.) A
+dish the menu does not have goes on **as written**, under the old POS's name. Nothing is left off.
 
 **The price is the old POS's.** The guest is charged there, so each dish carries the price the old POS rang.
 The menu's own price is kept beside it when the two differ.

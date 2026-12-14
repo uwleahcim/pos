@@ -399,3 +399,17 @@ def test_a_dish_the_old_pos_has_under_a_second_code_is_the_menu_s_dish(tmp_path:
     hub.station.write(1, 4, dish("K55", 2495))
     hub.look()
     assert [item for item, _, _ in lines_of(hub, 1)] == ["Maki Combination"]
+
+
+def test_a_delivery_with_a_message_and_a_check_from_before_the_note_was_the_message(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    wong = {"name": "WONG", "phone": "7815550100", "street": "12 MAIN ST"}
+    hub.station.write(14, 1, dish("C13", 1995), message="RING BELL", **wong)
+    hub.station.write(11, 4, dish("801", 350), message=b"TESTING\0AKE!!!")
+    hub.station.write(9, 4, dish("801", 350), message=b"\0O NOT MAKE!!!")  # a message left over: none
+    assert hub.look() == 3
+    fields = hub.order(14)["fields"]
+    assert (fields["order_type"], fields["handover"]) == ("takeout", "delivery")
+    assert (fields["address"], fields["note"]) == ("12 MAIN ST, WINCHESTER, MA 01890", "RING BELL")
+    assert hub.order(11)["fields"]["note"] == "TESTING"
+    assert not hub.order(9)["fields"].get("note")
