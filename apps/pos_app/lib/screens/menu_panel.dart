@@ -173,6 +173,13 @@ class _MenuPanelState extends _MenuPanelCore
   @override
   void initState() {
     super.initState();
+    // The menu as this screen read it last is there from the first frame; the hub is asked whether it still
+    // stands, and answers "the one you have" when it does.
+    final held = widget.api.menusHeld();
+    if (held != null) {
+      _revision = held.$1;
+      _menus = held.$2;
+    }
     _load();
     unawaited(_readKitchenNotes());
     unawaited(_readCentRounding());

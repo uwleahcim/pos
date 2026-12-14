@@ -8,6 +8,9 @@ mixin _SettingsApi on PosTransport {
   /// it (ADR 6). A hub older than the setting has seats, as every table had before a location could say.
   Future<bool> seats() async => await seatsSetting() ?? true;
 
+  /// [seats] as last read ([_held]): what a check opens with at once, while the hub is asked again.
+  bool? get seatsHeld => _held('/settings/seats');
+
   /// The same as the hub keeps it, for the screen that sets it: null from a hub older than the setting.
   Future<bool?> seatsSetting() async {
     try {
@@ -86,6 +89,9 @@ mixin _SettingsApi on PosTransport {
   /// Whether dishes are coursed, the courses by name and where a new dish goes; the last answer read when
   /// nothing answers, so a check can still be coursed the usual way (ADR 6).
   Future<Coursing> coursing() => _repeated('/settings/coursing', Coursing.fromJson, remember: 'coursing');
+
+  /// [coursing] as last read ([_held]): what a check opens with at once, while the hub is asked again.
+  Coursing? get coursingHeld => _held('/settings/coursing');
 
   /// A manager (token from [adminSession]) sets the coursing for every terminal. A course without an id is
   /// new; the answer carries the id the hub gave it.

@@ -227,6 +227,94 @@ void main() {
     await finish(tester, live, t);
   });
 
+  testWidgets('a dish read once is not asked for again on the next check, until the hub says the menu changed', (
+    tester,
+  ) async {
+    final (live, t) = await liveTerminal(tester);
+    await t.api.health(); // a screen's own asking finds the hub, and the feed opens on it
+    await tester.pump();
+    int asked() => reads(t.hub, '/menu/items/GTC');
+
+    // The feed is not up yet, so nothing says when the menu changes: asked every time, as it always was.
+    await t.api.item('GTC');
+    await t.api.item('GTC');
+    expect(asked(), 2);
+
+    await goLive(tester, live, t);
+    t.hub.requests.clear();
+    final first = await t.api.item('GTC');
+    expect(asked(), 1);
+    // the same dish on the next check, and the one after: nothing is asked of the hub, nothing waited for
+    expect(await t.api.item('GTC'), same(first));
+    expect(await t.api.item('GTC'), same(first));
+    expect(asked(), 1);
+    await t.api.item('GTC', entryId: 'e9'); // the dish where another menu lists it is another read
+    expect(asked(), 2);
+
+    // A choice is 86'd on another terminal, or a manager saves the menu: what was kept goes at that word.
+    live.changed(topics: ['menu']);
+    await tester.pump();
+    await t.api.item('GTC');
+    expect(asked(), 3);
+    await t.api.item('GTC');
+    expect(asked(), 3);
+
+    // An order changing is nothing to the dishes.
+    live.changed(orders: ['o1']);
+    await tester.pump();
+    await t.api.item('GTC');
+    expect(asked(), 3);
+
+    // The feed drops: nothing would say that the menu changed, so every tap asks again.
+    live.drop();
+    await tester.pump();
+    expect(t.api.live.isLive, isFalse);
+    await t.api.item('GTC');
+    await t.api.item('GTC');
+    expect(asked(), 5);
+    await finish(tester, live, t);
+  });
+
+  testWidgets('the menu of the next check is there from its first frame, from what was read for the one before', (
+    tester,
+  ) async {
+    final (live, t) = await liveTerminal(tester);
+    Widget panel() => MaterialApp(
+      home: Scaffold(
+        body: MenuPanel(key: UniqueKey(), api: t.api, onChosen: (_) {}),
+      ),
+    );
+    // The first check of the day: nothing is held, and the menu comes with the hub's answer.
+    expect(t.api.menusHeld(), isNull);
+    await tester.pumpWidget(panel());
+    expect(find.text('Appetizers'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Appetizers'), findsOneWidget);
+    expect(t.api.menusHeld(), isNotNull);
+
+    // The check is left and another opened: its first frame has the menu, before any answer.
+    await tester.pumpWidget(const SizedBox());
+    t.hub.requests.clear();
+    await tester.pumpWidget(panel());
+    expect(find.text('Appetizers'), findsOneWidget);
+    // and the hub is asked all the same whether that menu still stands
+    await tester.pumpAndSettle();
+    expect(reads(t.hub, '/menu'), 1);
+    expect(find.text('Appetizers'), findsOneWidget);
+
+    // A menu saved meanwhile: the panel that opens next shows the one it had, then the new one.
+    final menu = fixture('menu');
+    ((menu['menus'] as List)[0]['sections'] as List)[0]['name'] = 'Small plates';
+    t.hub.menu = menu;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(panel());
+    expect(find.text('Appetizers'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Small plates'), findsOneWidget);
+    expect(find.text('Appetizers'), findsNothing);
+    await finish(tester, live, t);
+  });
+
   testWidgets('the status sheet says whether changes are pushed or asked for', (tester) async {
     final (live, t) = await liveTerminal(tester);
     await tester.pumpWidget(
