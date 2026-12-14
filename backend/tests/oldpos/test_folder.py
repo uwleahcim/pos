@@ -29,10 +29,11 @@ from pos.printing.jobs import JobStore
 from pos.printing.printers import Printer
 from pos.printing.service import PrintService
 from pos.settings import SettingStore
-from pos.sync.oplog import OpStore
+from pos.sync.hlc import HLC
+from pos.sync.oplog import Op, OpStore
 from pos.tax import massachusetts
 
-from .test_reader import dish, menu_dat, record
+from .test_reader import dish, gone, menu_dat, record
 
 NOW = 1_777_000_000_000
 DAY = "2026-04-23"
@@ -115,10 +116,14 @@ def test_an_order_rung_on_a_station_is_a_check_here_and_prints_nothing(tmp_path:
     assert [line["item"] for line in order["lines"].values()] == ["Basil Chicken", "Miso Soup"]
     assert list(hub.jobs.pending()) == []  # the old POS's own print bridge printed it
     # a dish rung later, and the void of one: on the check, and still nothing prints
-    hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), dish("801", 350, deleted=8), dish("801", 350))
+    hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), gone(), dish("801", 350))
     assert hub.look() == 1
     lines = list(hub.order(1)["lines"].values())
-    assert len(lines) == 3 and sum(1 for line in lines if line.get("voided")) == 1
+    assert [(line["item"], line["status"]) for line in lines] == [
+        ("Basil Chicken", "active"),
+        ("Miso Soup", "void"),
+        ("Miso Soup", "active"),
+    ]
     assert list(hub.jobs.pending()) == []
     assert hub.look() == 0  # the same file again: nothing
 
@@ -293,3 +298,104 @@ def test_an_open_order_whose_subtotal_lags_its_dishes_is_taken_all_the_same(tmp_
     hub.station.write(6, 2, dish("C13", 1995), dish("801", 350), subtotal=1995)
     assert hub.look() == 1
     assert len(hub.order(6)["lines"]) == 2
+
+
+def lines_of(hub: Hub, number: int) -> list[tuple[str, str, bool]]:
+    """Each dish on the check: its name, whether it stands, and whether the kitchen was sent it."""
+    return [(line["item"], line["status"], line["fired"]) for line in hub.order(number)["lines"].values()]
+
+
+def test_the_dishes_of_earlier_rounds_are_on_the_check_and_stay_on_it(tmp_path: Path):
+    """13 December 2026, the live file: order 9 came over with its last three dishes only. The four sent in
+    the rounds before carried 8 in byte 32, which was read as deleted."""
+    hub = Hub(tmp_path, prints=False)
+    first = [dish("C13", 1995), dish("801", 350)]
+    hub.station.write(9, 4, *first)
+    assert hub.look() == 1
+    # the next round: the old POS marks the first one's dishes, and writes the new dish before the subtotal
+    marked = [dish("C13", 1995, earlier=8), dish("801", 350, earlier=8)]
+    hub.station.write(9, 4, *marked, dish("C13", 1995), subtotal=2345)
+    assert hub.look() == 1
+    assert lines_of(hub, 9) == [("Basil Chicken", "active", True), ("Miso Soup", "active", True)] + [
+        ("Basil Chicken", "active", True)
+    ]
+    assert hub.look() == 0
+    # and an order first read with dishes of an earlier round on it has them all
+    hub.station.write(10, 4, *marked, dish("C13", 1995), subtotal=350)
+    hub.look()
+    assert len(lines_of(hub, 10)) == 3
+
+
+def test_a_dish_saved_and_not_sent_is_on_the_check_as_not_sent(tmp_path: Path):
+    """Order 3 of that night: one dish, saved with F4 and never sent. It is a check here, its dish not sent."""
+    hub = Hub(tmp_path, prints=True)
+    hub.station.write(3, 4, dish("C13", 1995, sent=0))
+    assert hub.look() == 1
+    assert lines_of(hub, 3) == [("Basil Chicken", "active", False)]
+    assert list(hub.jobs.pending()) == []  # nothing went to the kitchen
+    # another dish is rung and sent: it goes, and the one the old POS holds back stays behind
+    hub.station.write(3, 4, dish("C13", 1995, sent=0), dish("801", 350))
+    assert hub.look() == 1
+    assert lines_of(hub, 3) == [("Basil Chicken", "active", False), ("Miso Soup", "active", True)]
+    assert hub.look() == 0
+    # a third, sent too: the first still stays
+    hub.station.write(3, 4, dish("C13", 1995, sent=0), dish("801", 350, earlier=8), dish("801", 350))
+    assert hub.look() == 1
+    assert [fired for _, _, fired in lines_of(hub, 3)] == [False, True, True]
+    # and when the old POS sends it, it is sent here
+    hub.station.write(3, 4, dish("C13", 1995), dish("801", 350, earlier=8), dish("801", 350, earlier=8))
+    assert hub.look() == 1
+    assert [fired for _, _, fired in lines_of(hub, 3)] == [True, True, True]
+    assert hub.look() == 0
+
+
+def test_a_row_that_says_something_else_is_the_old_dish_off_and_the_new_one_on(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(1, 8, dish("C13", 1995), dish("801", 350), table="K3")
+    hub.look()
+    # a modifier added to the first dish, and another dish typed over the second
+    hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), dish("C13", 1895), table="K3")
+    assert hub.look() == 1
+    lines = hub.order(1)["lines"]
+    assert [(line["item"], line["status"]) for line in lines.values()] == [
+        ("Basil Chicken", "void"),
+        ("Basil Chicken", "active"),
+        ("Miso Soup", "void"),
+        ("Basil Chicken", "active"),
+    ]
+    assert sorted(lines)[1].endswith("-1.1") and sorted(lines)[3].endswith("-2.1")
+    assert hub.look() == 0
+    # the row deleted, and a dish typed into it afterwards
+    hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), gone(), table="K3")
+    hub.look()
+    hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), dish("801", 350), table="K3")
+    assert hub.look() == 1
+    assert [line["status"] for line in hub.order(1)["lines"].values()] == ["void", "active", "void", "void", "active"]
+    assert hub.look() == 0
+
+
+def test_a_dish_voided_here_that_the_old_pos_still_has_comes_back(tmp_path: Path):
+    """What the reading before 14 December did to a dish once a later round was sent: voided it here. The
+    old POS has it, so it goes on again."""
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(1, 8, dish("C13", 1995), table="K3")
+    hub.look()
+    order_id = order_id_for("1", DAY)
+    line_id = next(iter(hub.order(1)["lines"]))
+    stamp = HLC(NOW + 5, 0, "oldpos")
+    hub.store.append([Op(f"{order_id}:void-1", order_id, stamp, "oldpos", "void_line", {"line_id": line_id})], owes=())
+    hub.station.write(1, 8, dish("C13", 1995, earlier=8), dish("801", 350), table="K3")
+    assert hub.look() == 1
+    assert [(i, s) for i, s, _ in lines_of(hub, 1)] == [
+        ("Basil Chicken", "void"),
+        ("Basil Chicken", "active"),
+        ("Miso Soup", "active"),
+    ]
+    assert hub.look() == 0
+
+
+def test_a_dish_the_old_pos_has_under_a_second_code_is_the_menu_s_dish(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(1, 4, dish("K55", 2495))
+    hub.look()
+    assert [item for item, _, _ in lines_of(hub, 1)] == ["Maki Combination"]

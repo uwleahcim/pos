@@ -33,8 +33,9 @@ status, so the watcher and the API take the orders exactly as they take the cabl
   advisory locks. A reader that takes none neither waits for them nor holds them, so a station saving an order
   never waits for it, which a copy over NetWare Lite did.
 - **A record caught while a station writes it waits.** The file is read twice, one read after the other, and a
-  record goes into the mirror only when both reads agree. One that differs is read again a second later. The
-  reader's own check (the dishes add up to the subtotal, the number is the place) still applies.
+  record goes into the mirror only when both reads agree. One that differs is read again a second later. Of
+  the reader's own check the number still has to be the record's place. The subtotal is not asked: the old
+  POS saves the dishes of an open order before it writes their subtotal.
 - **Light.** Once a second the file is asked its size and time; it is read (2 MB at most, from memory) only when
   they changed, and every 30 seconds in case. The folder's listing is read every 10 seconds for a new day's file.
   The container may use a quarter of one core: the box also runs six stations.
@@ -104,20 +105,27 @@ The menu's own price is kept beside it when the two differ.
 The old POS is a program of its own (Microsoft C, 1990), and its files are its own format, not dBase or
 Btrieve. A day's orders are one file named by the date, `042326` for 23 April 2026, in fixed records of 2,384
 bytes: record `n` is order number `n`, a 512-byte head (kind, totals, payments, name, phone, server, table)
-and 52 dishes of 36 bytes (price, how many, the dish's code, two modifiers, sent, deleted, printers). Mike
+and 52 dishes of 36 bytes (price, how many, the dish's code, two modifiers, sent, earlier round, printers). Mike
 worked the layout out from the bytes against the old POS's screens; the offsets the hub reads are at the
 top of `reader.py`. The names of the modifiers, and of dishes the menu here does not have, come from the old
 POS's `MENU.DAT` (records of 200 bytes: code, name).
 
-Three things the reader goes by:
+Four things the reader goes by:
 
-- **Only what was sent.** A dish comes over once the old POS marks it sent. An order still being rung, and
-  one held for a later time, come over when the old POS itself sends them.
-- **A dish's place in the record is its identity.** A deleted dish keeps its place (blanked and marked), so
-  the third dish of an order stays the third. This holds in the one day's file there is. It has not been
-  watched on a file while it changes.
+- **Every dish on the old POS's ticket is on the check.** A dish the old POS has sent is a sent dish here. A
+  dish saved and not sent yet (an order saved with F4, one held for a later time) is on the check as a dish
+  that was not sent, and is sent here when the old POS sends it.
+- **A deleted dish is a blanked row.** The old POS takes the row's code, price and modifiers away and leaves
+  the row where it is. Byte 32 of a dish is **not** "deleted": it is 8 on every dish that went to the kitchen
+  in an earlier round than the order's last, and the old POS shows and charges those (3,936 of them in the
+  backup's 355 days). Read as deleted, they were missing from the checks here.
+- **A dish's place in the record is its identity.** A deleted dish keeps its place, so the third dish of an
+  order stays the third. A row that comes to hold another dish (the first was deleted and another rung in its
+  place) is the first dish voided and the other added: a check's line never changes what it is.
 - **A record caught half written is left out.** The copy is made while terminals write. A record whose
-  dishes do not add up to its subtotal, or whose number is not its place, waits for the next copy.
+  number is not its place waits for the next copy, and so does one whose dishes do not add up to its
+  subtotal when the file came down the cable. (The folder's reader knows a record is whole by reading it
+  twice.)
 
 ## How the old POS uses its file
 

@@ -31,16 +31,26 @@ A dish:
 | 6 | the dish's code (5 chars), the same code the menu here has |
 | 12, 18 | two modifiers: a mark (`~` plain, `/` no, `+` more, `-` less, `*` only) and the modifier's code (4 chars) |
 | 31 | sent to the kitchen (1) |
-| 32 | deleted (8) |
+| 32 | 8 on a dish that went to the kitchen in an earlier round than the order's last (and on a blanked row) |
 
 A dish with no code but a modifier carries on the dish before it: two more modifiers for that dish. A
 modifier whose code starts with a NUL is nothing: the mark is left over.
 
+**A deleted dish is a blanked row**: no code, no price, no modifier, not sent. Its row keeps its place, so
+the dishes after it keep theirs. Byte 32 does **not** say deleted on a dish that has its code: on the live
+file of 13 December 2026 every dish of a round sent before the order's last round carried 8 there, and the
+old POS showed and charged all of them (in the backup's 355 days, 3,936 such dishes, 3,824 of them on paid
+orders). Reading it as deleted left those dishes off the checks here.
+
+**The subtotal is every row's price times how many**, blanked rows being nothing (46,632 of the backup's
+46,637 orders; the other five are damaged records).
+
 **The modifiers' names** are in the old POS's `MENU.DAT`: a 200-byte head and records of 200 bytes, each a
 code (6 chars) and a name (31 chars). A modifier `07` on a dish is the record `~07`, BRN RICE.
 
-**Only what was sent.** A dish is read once the old POS has sent it (`sent` is 1). So an order still being
-rung, and one held for a later time, come over when the old POS itself sends them.
+**Sent or not.** Every dish the file holds is read, and each says whether the old POS has sent it
+(`OldLine.sent`). A dish saved and not sent yet (an order saved with F4, one held for a later time) goes on
+the check here as a dish that was not sent, and is sent here when the old POS sends it.
 
 **A record caught half written.** The file is copied while the terminals write to it. A record whose dishes
 do not add up to its subtotal, or whose number is not its place in the file, is left out of this reading
@@ -67,7 +77,6 @@ MOST_ORDERS = 900
 TABLE = 8
 MARKS = {"~": "", "/": "NO ", "+": "EXTRA ", "-": "LIGHT ", "*": "ONLY "}
 """The mark in front of a modifier, and the word it prints as."""
-DELETED = 8
 PRINTERS = ((1, "wok1"), (4, "sushi"), (2, "fryer"), (128, "bar"), (8, "takeout"))
 """The old POS's printers by their bit (chef, sushi bar, appetizers, bar, takeout counter), each as the station
 here that stands in its place (docs/original-pos.md), in the order a dish that printed at several is placed."""
@@ -133,14 +142,20 @@ def _modifiers(dish: bytes, names: Mapping[str, str]) -> list[str]:
     return said
 
 
+def _carries_on(dish: bytes) -> bool:
+    """Whether a row with no code still carries the dish before it on: it holds a modifier's code, were it
+    one whose words the old POS's menu no longer has."""
+    return any(dish[at] in b"~/+-*" and dish[at + 1] != 0 for at in (12, 18))
+
+
 def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = True) -> OldOrder | None:
     """The order in one record, or None for a record that is empty or was caught half written.
 
-    `by_subtotal`: a record whose dishes do not add up to its subtotal is taken for one caught half written.
+    `by_subtotal`: a record whose rows do not add up to its subtotal is taken for one caught half written.
     That holds for a finished day, not for an order still open: the old POS saves dishes rung later before
-    it writes their subtotal (seen on 13 December 2026, an open order of twelve dishes whose subtotal
-    counted the first eight). So a reader that knows a record is whole another way (`pos.oldpos.folder`
-    reads the file twice and takes a record only when both reads agree) does not ask it."""
+    it writes their subtotal (seen on 13 December 2026: an open order of seventeen rows whose subtotal was
+    its first two dishes'). So a reader that knows a record is whole another way (`pos.oldpos.folder` reads
+    the file twice and takes a record only when both reads agree) does not ask it."""
     if len(record) != RECORD:
         return None
     kind, subtotal, count, number = (
@@ -153,24 +168,22 @@ def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = 
         return None
     lines: list[OldLine] = []
     added = 0
+    carries = False  # the row before was a dish, or carried one on: a row of modifiers alone belongs to it
     for slot in range(count):
         dish = record[HEAD + slot * DISH : HEAD + (slot + 1) * DISH]
         price, qty = struct.unpack_from("<ih", dish, 0)
         code = _text(dish[6:11])
-        deleted = bool(dish[32] & DELETED)
-        if not deleted or dish[31]:
-            # the old POS's subtotal counts every dish not deleted, and every dish that was sent to the
-            # kitchen even if it was deleted afterwards (checked on 26,388 orders of finished days)
-            added += price * qty
+        added += price * qty
         mods = _modifiers(dish, menu.modifiers)
         if not code:
-            if mods and lines and not deleted and not lines[-1].void:
+            if mods and carries:
                 # two more modifiers for the dish before it
                 last = lines[-1]
                 lines[-1] = replace(last, mods=(*last.mods, *mods))
+            elif not _carries_on(dish):
+                carries = False  # a blanked row: a dish that was deleted, or a row never used
             continue
-        if not dish[31] and not deleted:
-            continue  # not sent yet: it comes over when the old POS sends it
+        carries = True
         lines.append(
             OldLine(
                 slot + 1,
@@ -180,7 +193,7 @@ def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = 
                 tuple(mods),
                 name=menu.dishes.get(code, ""),
                 station=station_of(dish[35]),
-                void=deleted,
+                sent=dish[31] == 1,
             )
         )
     if by_subtotal and added != subtotal:

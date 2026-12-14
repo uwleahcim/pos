@@ -34,13 +34,14 @@ MENU = read_menu(
 )
 
 
-def dish(code: str, price: int, qty: int = 1, mods: tuple[str, ...] = (), sent: int = 1, deleted: int = 0, printers=9):
+def dish(code: str, price: int, qty: int = 1, mods: tuple[str, ...] = (), sent: int = 1, earlier: int = 0, printers=9):
+    """A row of an order. `earlier` is byte 32: 8 on a dish sent in an earlier round than the order's last."""
     raw = bytearray(DISH)
     struct.pack_into("<ih", raw, 0, price, qty)
     raw[6 : 6 + len(code)] = code.encode()
     for at, mod in zip((12, 18), mods, strict=False):
         raw[at : at + len(mod)] = mod.encode()
-    raw[31], raw[32], raw[35] = sent, deleted, printers
+    raw[31], raw[32], raw[35] = sent, earlier, printers
     return bytes(raw)
 
 
@@ -50,8 +51,7 @@ def record(number: int, kind: int, dishes: list[bytes], *, table="", server="", 
     total = 0
     for slot, one in enumerate(dishes):
         raw[HEAD + slot * DISH : HEAD + (slot + 1) * DISH] = one
-        if not one[32]:
-            total += struct.unpack_from("<ih", one, 0)[0] * struct.unpack_from("<ih", one, 0)[1]
+        total += struct.unpack_from("<ih", one, 0)[0] * struct.unpack_from("<ih", one, 0)[1]
     struct.pack_into("<i", raw, 8, total if subtotal is None else subtotal)
     struct.pack_into("<i", raw, 48, len(dishes))
     struct.pack_into("<h", raw, 136, number)
@@ -60,6 +60,11 @@ def record(number: int, kind: int, dishes: list[bytes], *, table="", server="", 
     # what the old POS leaves past the dishes in use: an older order's dish
     raw[HEAD + len(dishes) * DISH : HEAD + (len(dishes) + 1) * DISH] = dish("ZZZ", 999)
     return bytes(raw)
+
+
+def gone() -> bytes:
+    """A deleted dish, as the old POS leaves it: its row blanked, in its place."""
+    return dish("", 0, sent=0, earlier=8, printers=0)
 
 
 def file(*records: bytes) -> bytes:
@@ -111,14 +116,34 @@ def test_a_mark_with_no_code_is_nothing():
     assert read_orders(data, MENU).orders[0].lines[0].mods == ()
 
 
-def test_only_what_was_sent_is_read_and_a_deleted_dish_is_gone():
-    data = file(
-        record(1, 8, [dish("C13", 1995), dish("C13", 1995, sent=0), dish("", 0, sent=0, deleted=8)]),
-        record(2, 4, []),
-    )
+def test_a_dish_not_sent_yet_is_read_as_not_sent_and_a_deleted_dish_is_gone():
+    data = file(record(1, 8, [dish("C13", 1995), dish("C13", 1995, sent=0), gone()]), record(2, 4, []))
     first, second = read_orders(data, MENU).orders
-    assert [line.seq for line in first.lines] == [1]
+    assert [(line.seq, line.sent) for line in first.lines] == [(1, True), (2, False)]
     assert second.lines == ()
+
+
+def test_a_dish_of_an_earlier_round_is_a_dish_like_any_other():
+    """13 December 2026, order 9 on the live file: the dishes of the rounds before the last carry 8 in byte
+    32, their rows of modifiers too, and the old POS shows and charges every one. A blanked row between them
+    is a deleted dish, and the rows after it keep their numbers."""
+    menu = read_menu(menu_dat(("C13", "BASIL CHICKEN"), ("801", "MISO SOUP"), ("~11", "NO MSG"), ("~12", "CRISPY")))
+    rows = [
+        dish("C13", 1995, mods=("~11",), earlier=8),
+        dish("", 0, mods=("~12", "~11"), earlier=8),  # two more modifiers for the dish before it
+        gone(),
+        dish("801", 350, earlier=8),
+        dish("C13", 1995),
+        dish("", 0, mods=("~12",)),
+    ]
+    order = read_order(record(9, 4, rows, subtotal=1995), 9, menu, by_subtotal=False)
+    assert order is not None
+    assert [(line.seq, line.code, line.mods, line.void) for line in order.lines] == [
+        (1, "C13", ("NO MSG", "CRISPY", "NO MSG"), False),
+        (4, "801", (), False),
+        (5, "C13", ("CRISPY",), False),
+    ]
+    assert read_order(record(9, 4, rows), 9, menu) is not None  # every row counts in the subtotal
 
 
 def test_a_record_caught_half_written_is_left_for_the_next_copy():
@@ -139,15 +164,8 @@ def test_where_the_old_pos_printed_a_dish():
     assert station_of(0) is None
 
 
-def test_a_dish_deleted_after_it_was_sent_still_counts_in_the_subtotal():
-    """As the old POS counts it (13 December 2026: an order whose four dishes were all deleted after they
-    were sent kept their 36.35 as its subtotal). Read as voided dishes, not as a record half written."""
+def test_an_open_order_whose_subtotal_lags_is_read_when_the_reader_is_told_it_is_whole():
     menu = read_menu(menu_dat(("C13", "BASIL CHICKEN")))
-    raw = record(7, 2, [dish("C13", 1995, deleted=8), dish("801", 350, deleted=8)], subtotal=2345)
-    order = read_order(raw, 7, menu)
-    assert order is not None and [line.void for line in order.lines] == [True, True]
-    unsent = record(8, 2, [dish("C13", 1995, sent=0, deleted=8)], subtotal=0)
-    assert read_order(unsent, 8, menu) is not None  # deleted before it was sent: never counted
     lagging = record(6, 2, [dish("C13", 1995), dish("801", 350)], subtotal=1995)
     assert read_order(lagging, 6, menu) is None
     assert read_order(lagging, 6, menu, by_subtotal=False) is not None
