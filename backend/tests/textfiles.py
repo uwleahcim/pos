@@ -9,6 +9,7 @@ import math
 import shutil
 import struct
 import subprocess
+import time
 import wave
 from pathlib import Path
 
@@ -35,10 +36,12 @@ def wav(seconds: float = 1.0) -> bytes:
 
 
 def pdf(pages: int = 2) -> bytes:
-    """A PDF of blank pages, each a different grey."""
+    """A PDF of blank pages, each a different grey. The same pages are the same file whenever it is made:
+    left to itself the PDF would say the second it was made in, and two made a second apart would differ."""
     sheets = [Image.new("RGB", (425, 550), (255 - 40 * n,) * 3) for n in range(pages)]
     out = io.BytesIO()
-    sheets[0].save(out, "PDF", save_all=True, append_images=sheets[1:])
+    made = time.gmtime(0)
+    sheets[0].save(out, "PDF", save_all=True, append_images=sheets[1:], creationDate=made, modDate=made)
     return out.getvalue()
 
 
