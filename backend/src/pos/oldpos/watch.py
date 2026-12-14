@@ -170,7 +170,7 @@ class Watch:
                 continue
             if not any(record):
                 continue  # not sent yet: the mirror has a gap where the relay has not been
-            order = read_order(record, place, menu)
+            order = read_order(record, place, menu, by_subtotal=relay.get("source") != "folder")
             if order is None:
                 waiting.append(place)
                 continue

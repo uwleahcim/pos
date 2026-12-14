@@ -7,7 +7,7 @@ from __future__ import annotations
 import struct
 from decimal import Decimal
 
-from pos.oldpos.reader import DISH, HEAD, RECORD, read_menu, read_orders, station_of
+from pos.oldpos.reader import DISH, HEAD, RECORD, read_menu, read_order, read_orders, station_of
 
 
 def menu_dat(*rows: tuple[str, str]) -> bytes:
@@ -137,3 +137,17 @@ def test_where_the_old_pos_printed_a_dish():
     assert station_of(136) == "bar"
     assert station_of(8) == "takeout"
     assert station_of(0) is None
+
+
+def test_a_dish_deleted_after_it_was_sent_still_counts_in_the_subtotal():
+    """As the old POS counts it (13 December 2026: an order whose four dishes were all deleted after they
+    were sent kept their 36.35 as its subtotal). Read as voided dishes, not as a record half written."""
+    menu = read_menu(menu_dat(("C13", "BASIL CHICKEN")))
+    raw = record(7, 2, [dish("C13", 1995, deleted=8), dish("801", 350, deleted=8)], subtotal=2345)
+    order = read_order(raw, 7, menu)
+    assert order is not None and [line.void for line in order.lines] == [True, True]
+    unsent = record(8, 2, [dish("C13", 1995, sent=0, deleted=8)], subtotal=0)
+    assert read_order(unsent, 8, menu) is not None  # deleted before it was sent: never counted
+    lagging = record(6, 2, [dish("C13", 1995), dish("801", 350)], subtotal=1995)
+    assert read_order(lagging, 6, menu) is None
+    assert read_order(lagging, 6, menu, by_subtotal=False) is not None

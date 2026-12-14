@@ -133,8 +133,14 @@ def _modifiers(dish: bytes, names: Mapping[str, str]) -> list[str]:
     return said
 
 
-def read_order(record: bytes, place: int, menu: OldMenu) -> OldOrder | None:
-    """The order in one record, or None for a record that is empty or was caught half written."""
+def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = True) -> OldOrder | None:
+    """The order in one record, or None for a record that is empty or was caught half written.
+
+    `by_subtotal`: a record whose dishes do not add up to its subtotal is taken for one caught half written.
+    That holds for a finished day, not for an order still open: the old POS saves dishes rung later before
+    it writes their subtotal (seen on 13 December 2026, an open order of twelve dishes whose subtotal
+    counted the first eight). So a reader that knows a record is whole another way (`pos.oldpos.folder`
+    reads the file twice and takes a record only when both reads agree) does not ask it."""
     if len(record) != RECORD:
         return None
     kind, subtotal, count, number = (
@@ -152,7 +158,9 @@ def read_order(record: bytes, place: int, menu: OldMenu) -> OldOrder | None:
         price, qty = struct.unpack_from("<ih", dish, 0)
         code = _text(dish[6:11])
         deleted = bool(dish[32] & DELETED)
-        if not deleted:
+        if not deleted or dish[31]:
+            # the old POS's subtotal counts every dish not deleted, and every dish that was sent to the
+            # kitchen even if it was deleted afterwards (checked on 26,388 orders of finished days)
             added += price * qty
         mods = _modifiers(dish, menu.modifiers)
         if not code:
@@ -175,7 +183,7 @@ def read_order(record: bytes, place: int, menu: OldMenu) -> OldOrder | None:
                 void=deleted,
             )
         )
-    if added != subtotal:
+    if by_subtotal and added != subtotal:
         return None
     phone = _text(record[259:274])
     address = " ".join(part for part in (_text(record[168:208]), _text(record[209:239])) if part)

@@ -10,6 +10,7 @@ import stat
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 
@@ -49,7 +50,7 @@ class Station:
         (source / MENU).write_bytes(OLD_MENU)
         (source / NAME).write_bytes(bytes(RECORD))  # record 0 is empty, as the old POS makes the file
 
-    def write(self, number: int, kind: int, *dishes: bytes, paid: bool = False, **head: str) -> None:
+    def write(self, number: int, kind: int, *dishes: bytes, paid: bool = False, **head: Any) -> None:
         raw = bytearray(record(number, kind, list(dishes), **head))
         raw[258] = 1 if paid else 0
         with open(self.source / NAME, "r+b") as file:
@@ -283,3 +284,12 @@ def test_a_screen_here_cannot_change_or_pay_the_old_pos_s_check(tmp_path: Path):
     assert {r["op_id"] for r in answer["refused"]} == {"ipad1:1", "ipad1:2"}
     assert all("old DOS POS" in r["message"] for r in answer["refused"])
     assert hub.order(1)["payments"] == {}
+
+
+def test_an_open_order_whose_subtotal_lags_its_dishes_is_taken_all_the_same(tmp_path: Path):
+    """13 December 2026: an open order of twelve dishes whose subtotal counted only the first eight. The
+    folder's two reads agree, so it is whole, and it goes on with every dish."""
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(6, 2, dish("C13", 1995), dish("801", 350), subtotal=1995)
+    assert hub.look() == 1
+    assert len(hub.order(6)["lines"]) == 2
