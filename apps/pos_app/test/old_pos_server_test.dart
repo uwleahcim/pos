@@ -47,7 +47,7 @@ void main() {
     expect(oldPosServer({'server': 'Amy', 'server_id': 's1'}), isNull); // a check opened here
   });
 
-  testWidgets('the list of checks says whose table an old POS check is', (tester) async {
+  testWidgets('the list of checks marks an old POS check and says whose table it is', (tester) async {
     final t = await terminal(tester, role: 'manager');
     t.hub.orders.addAll([check('o1', 'A1', server: 'MGR'), check('o2', 'A2', server: 'Amy', oldPos: false)]);
     await tester.pumpWidget(
@@ -67,6 +67,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 items · open · fired · MGR'), findsOneWidget);
     expect(find.text('1 items · open · fired'), findsOneWidget); // a check opened here says it as before
+    // and the row of the old POS's check is marked "DOS"; no other is
+    expect(find.descendant(of: find.byKey(const ValueKey('old-pos-o1')), matching: find.text('DOS')), findsOne);
+    expect(find.byKey(const ValueKey('old-pos-o2')), findsNothing);
+    expect(find.text('DOS'), findsOne);
     await stop(tester);
   });
 

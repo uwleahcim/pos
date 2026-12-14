@@ -52,6 +52,11 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
       ringed: rings.has(place.table.id),
       ready: plan.checksAt(place.table.id).any((check) => check.ready > 0),
     );
+    Rect originAt(TablePlace place) => _OriginTag.frame(
+      place,
+      ringed: rings.has(place.table.id),
+      ready: plan.checksAt(place.table.id).any((check) => check.ready > 0),
+    );
     return SizedBox.fromSize(
       size: size,
       child: Stack(
@@ -158,6 +163,8 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
             for (final star in [false, true])
               if (star
                   ? plan.checksAt(place.table.id).isNotEmpty &&
+                        // (the tag of a check from the old POS stands where the star would)
+                        !plan.checksAt(place.table.id).first.oldPos &&
                         plan.guestsAt(place.table.id).any((party) => party.tags.isNotEmpty)
                   : plan.holds[place.table.id]?.isNotEmpty ?? false)
                 _Placed(
@@ -181,6 +188,22 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
                     ),
                   ),
                 ),
+          // A table whose check was rung on the old DOS POS says so, whatever its size.
+          for (final place in layout.places)
+            if (plan.checksAt(place.table.id).firstOrNull case final check? when check.oldPos)
+              _Placed(
+                key: ValueKey('old-pos-tag-at:${place.table.id}'),
+                glide: _glided,
+                from: _following(originAt(place), place.box, cameFrom(place.table)),
+                to: originAt(place),
+                size: originAt(place).size,
+                child: IgnorePointer(
+                  child: _Faded(
+                    faded: faded(place.table.id),
+                    child: _OriginTag(key: ValueKey('old-pos-tag:${place.table.id}'), place: place, stage: check.stage),
+                  ),
+                ),
+              ),
         ],
       ),
     );

@@ -42,9 +42,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
+from .. import localtime
 from ..menu.defs import Definitions, Item, Option
 from ..menu.service import MenuService
 from ..sync.hlc import HLC
@@ -119,6 +121,7 @@ class OldOrder:
     address: str = ""
     message: str = ""  # what the cashier typed about the whole order, for the kitchen and whoever hands it over
     remarks: tuple[str, ...] = ()  # the customer's remark lines on the old POS, kept there by phone number
+    arrival: str = ""  # the time of the day a to-go order is wanted for (`17:30`); "" for as soon as it is made
     paid: bool = False  # on the old POS, where the guest pays: the check here closes then (pos.api.oldpos)
     lines: tuple[OldLine, ...] = ()
     void: bool = False
@@ -167,7 +170,7 @@ def ops_for(
     if held is not None and held.status == "void":
         return Changed(order_id, ())
 
-    fields = _fields(old)
+    fields = _fields(old, day)
     if held is None:
         if old.void or not any(not line.void for line in old.lines):
             return Changed(order_id, ())  # nothing to cook: it goes on when it has a dish
@@ -178,16 +181,16 @@ def ops_for(
             create["stage"] = "new"
             if old.number.isascii() and old.number.isdigit():
                 create["order_no"] = int(old.number)
-        write("create", "create", {name: value for name, value in create.items() if value not in ("", None)})
+        write("create", "create", {name: value for name, value in create.items() if not _nothing(value)})
     else:
-        # What the old POS no longer says is left as it stands here, but for the note: the note is the old
-        # POS's message and its customer's remarks and nothing else, so what is taken away there is taken
+        # What the old POS no longer says is left as it stands here, but for the note and the time the order
+        # is wanted for: the note is the old POS's message and its customer's remarks and nothing else, and
+        # an order is for later only while the old POS names a time. What is taken away there is taken
         # away here.
         moved = {
             name: value
             for name, value in fields.items()
-            if held.fields.get(name) != value
-            and (value not in ("", None) or (name == "note" and held.fields.get(name)))
+            if held.fields.get(name) != value and (not _nothing(value) or (name in FOLLOWED and held.fields.get(name)))
         }
         if moved:
             write(f"fields-{seen}", "set_field", moved)
@@ -304,7 +307,26 @@ def _rang_of(priced: Any) -> str | None:
     return rang if isinstance(rang, str) else None
 
 
-def _fields(old: OldOrder) -> dict[str, Any]:
+def _nothing(value: Any) -> bool:
+    """Whether a field of the old POS's order says nothing: no words, no value, or not so."""
+    return value is None or value is False or value == ""
+
+
+FOLLOWED = frozenset({"note", "for_later"})
+"""The fields that are taken away here when the old POS takes away what they say."""
+
+
+def arrival_ms(arrival: str, day: str) -> int | None:
+    """The moment (wall-clock ms) a clock at the restaurant reads `arrival` (`17:30`) on the business day
+    `day`; None for no time."""
+    try:
+        at = datetime.combine(date.fromisoformat(day), time.fromisoformat(arrival), localtime.zone())
+    except ValueError:
+        return None
+    return int(at.timestamp() * 1000)
+
+
+def _fields(old: OldOrder, day: str) -> dict[str, Any]:
     if old.kind == "table":
         fields: dict[str, Any] = {"order_type": "dine_in", "table": _line(old.table, 20), "guests": old.guests}
     else:
@@ -320,6 +342,12 @@ def _fields(old: OldOrder) -> dict[str, Any]:
         # brought to the customer (docs/delivery.md): where to is the address, never the note
         fields["handover"] = "delivery"
         fields["address"] = _line(old.address, ADDRESS_MAX)
+    if old.kind != "table":
+        # The old POS's arrival time is the time the customer named: the order is one for later here, on
+        # the list of orders ahead and marked on the list of checks. A table's order has no such time.
+        wanted = arrival_ms(old.arrival, day)
+        fields["for_later"] = wanted is not None
+        fields["promised_at"] = wanted
     return fields
 
 

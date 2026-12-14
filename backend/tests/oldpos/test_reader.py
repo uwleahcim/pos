@@ -70,6 +70,7 @@ def record(
     street: str | bytes = "",
     city: str | bytes = "WINCHESTER, MA 01890",
     message: str | bytes = "",
+    arrival: str | bytes = "",
 ):
     raw = bytearray(RECORD)
     struct.pack_into("<h", raw, 2, kind)
@@ -88,6 +89,7 @@ def record(
         (168, street),
         (209, city),
         (313, message),
+        (240, arrival),
     ):
         said = text if isinstance(text, bytes) else text.encode()
         raw[at : at + len(said)] = said
@@ -156,6 +158,20 @@ def test_the_message_is_read_to_its_first_nul_and_no_further():
         record(3, 8, [dish("C13", 1995)], table="A1", server="MGR", message="NUT ALLERGY"),
     )
     assert [order.message for order in read_orders(data, MENU).orders] == ["TESTING", "", "NUT ALLERGY"]
+
+
+def test_the_arrival_time_is_four_digits_of_the_clock_and_nothing_else_is_one():
+    # as the backup has them: `1730` for 17:30; a field cut short, or holding no time of day, names no time
+    data = file(
+        record(1, 2, [dish("C13", 1995)], arrival="1730"),
+        record(2, 1, [dish("C13", 1995)], arrival="0905", street="12 MAIN ST"),
+        record(3, 2, [dish("C13", 1995)]),
+        record(4, 2, [dish("C13", 1995)], arrival="172"),
+        record(5, 2, [dish("C13", 1995)], arrival=b"\x00145"),
+        record(6, 2, [dish("C13", 1995)], arrival="2575"),
+        record(7, 8, [dish("C13", 1995)], table="A1", arrival="1800"),
+    )
+    assert [order.arrival for order in read_orders(data, MENU).orders] == ["17:30", "09:05", "", "", "", "", "18:00"]
 
 
 def test_a_delivery_is_one_and_only_a_street_somebody_typed_is_an_address():

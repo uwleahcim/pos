@@ -62,7 +62,14 @@ cannot give every table that much room in its own place, the tables in the way g
 changes its order in its row.
 
 **Your own text size counts.** With the device's text set larger, the words on the tables are larger too,
-up to a third: more than that a table has no room for, and it would say less instead.
+up to a third: more than that a table has no room for, and it would say less instead. **Whose table it is
+counts for more.** A table that can name its server in smaller type, down to the size everyone else reads,
+but not in yours, is written in the largest type that still names the server (Mike, 2026-12-14: with larger
+text the tables on the whole floor said `A1 60m` and no server).
+
+**A check rung on the old DOS POS** (`old-pos-orders.md`) is tagged **DOS** on its table's edge, at the
+corner where the star of a tagged guest would stand, whatever the table's size. The table names the server
+the old POS has on the order (`MGR`).
 
 **No table hides under the screen's buttons.** Where **Tab** and **To go** float over the corner of the
 map, the map ends above them.

@@ -41,7 +41,7 @@ GET    /events/photos/{photo_id}  200  get_photo  2b4c6d399724
 GET    /f/{token}/{name}  200  customer_fetches_a_file  undescribed
 HEAD   /f/{token}/{name}  200  customer_fetches_a_file  undescribed
 GET    /faces/status  200  face_status  1b4e01035c54
-GET    /floor  200  read_floor  638e05ca9bb6
+GET    /floor  200  read_floor  ecb1a402a83b
 POST   /floor/turn  200  say_turn  79f075305c16
 GET    /guest-display  200  read_guest_display  073eec162b6c
 GET    /guest-display/displays  200  read_displays  37d04668fbce

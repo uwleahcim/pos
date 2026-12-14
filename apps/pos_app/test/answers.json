@@ -25967,6 +25967,9 @@
     "items": {
      "type": "integer"
     },
+    "old_pos": {
+     "type": "boolean"
+    },
     "opened_ms": {
      "anyOf": [
       {
