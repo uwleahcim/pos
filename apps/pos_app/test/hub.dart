@@ -821,6 +821,10 @@ class Hub {
   /// A hub from before prices could be kept with a last day (docs/prices-ahead.md, "Prices that end by
   /// themselves"): it reads none in what it is sent, and its list names none.
   bool pricesNoLast = false;
+
+  /// The last day this hub keeps for a set that is given one, whatever day was asked for: what a screen
+  /// says afterwards is what the hub answered, not what was picked.
+  String? pricesLastAs;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6979,7 +6983,7 @@ class Hub {
             },
           }, 422);
         }
-        final ends = last == 'none' ? null : last;
+        final ends = last == 'none' ? null : pricesLastAs ?? last;
         if (ends != set['last']) {
           set['last'] = ends;
           another = true;

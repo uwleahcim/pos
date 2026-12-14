@@ -695,6 +695,34 @@ void main() {
       expect(key('prices-ahead-set-ends:5'), findsNothing);
     });
 
+    testWidgets('what is said afterwards is the last day the hub kept, not the one picked', (tester) async {
+      final t = await pumpAhead(tester, waiting: [nextWeek()]);
+      t.hub.pricesLastAs = '2026-12-21';
+      await press(tester, 'prices-ahead-last:5');
+      await pickOn(tester, 20);
+      expect(t.hub.pricesChanged.single.$2, {'last': '2026-12-20', 'prices': <Object>[]});
+      expect(
+        find.text(
+          'The last day of these prices is now Monday, December 21: the prices from before come back Tuesday, '
+          'December 22.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        said(tester, 'prices-ahead-set-ends:5'),
+        'Last day Monday, December 21: after it the prices from before come back',
+      );
+    });
+
+    testWidgets('the line of a last day is set between the heading of its set and the small line', (tester) async {
+      await pumpAhead(tester, waiting: [eve(), eveBack()]);
+      for (final id in [7, 8]) {
+        double size(String name) => tester.widget<Text>(key('$name:$id')).style!.fontSize!;
+        expect(size('prices-ahead-set-ends'), lessThan(size('prices-ahead-set-when')));
+        expect(size('prices-ahead-set-ends'), greaterThan(size('prices-ahead-set-says')));
+      }
+    });
+
     testWidgets('of a set that has one, a box says it and when the prices come back', (tester) async {
       final t = await pumpAhead(tester, waiting: [eve()]);
       await press(tester, 'prices-ahead-last:7');
@@ -717,6 +745,7 @@ void main() {
       await pressOver(tester, 'prices-ahead-last-none');
       expect(t.hub.pricesChanged.single.$1, 7);
       expect(t.hub.pricesChanged.single.$2, {'last': 'none', 'prices': <Object>[]});
+      expect(find.byType(DatePickerDialog), findsNothing, reason: 'no day is asked for after that');
       expect(key('prices-ahead-set-ends:7'), findsNothing);
       expect(find.text('These prices have no last day now: they stay until you change them.'), findsOneWidget);
       expect(said(tester, 'prices-ahead-set-says:7'), 'Kept today by Mike · Changed today by Holly · 2 prices go up');
@@ -1180,6 +1209,23 @@ void main() {
       expect(said(tester, 'prices-ahead-set-when:8'), 'Prices come back Saturday, January 2, 2027');
       // the same list said again marks nothing
       await told(tester, live);
+      expect(marked(tester), isFalse);
+      await finish(tester, live, api);
+    });
+
+    testWidgets('a set that is one of prices coming back where it was none is a mark too', (tester) async {
+      // (the same number, day and prices: a hub with no database, started again, numbers its sets anew)
+      final (hub, live, api) = await liveList(tester, [
+        {...eveBack(), 'back_from': null},
+      ]);
+      expect(said(tester, 'prices-ahead-set-when:8'), 'Starts Saturday, January 2, 2027');
+      hub.pricesAhead = [eveBack()];
+      await told(tester, live);
+      expect(marked(tester), isTrue);
+      expect(said(tester, 'prices-ahead-set-when:8'), 'Starts Saturday, January 2, 2027', reason: 'as it was');
+      await tester.tap(key('prices-ahead-refresh'));
+      await tester.pumpAndSettle();
+      expect(said(tester, 'prices-ahead-set-when:8'), 'Prices come back Saturday, January 2, 2027');
       expect(marked(tester), isFalse);
       await finish(tester, live, api);
     });
