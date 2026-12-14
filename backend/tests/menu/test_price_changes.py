@@ -73,6 +73,7 @@ def test_a_save_lists_each_price_it_changed_old_and_new():
             "ahead": None,
             "ahead_changed": None,
             "ahead_changed_by": None,
+            "ahead_back_from": None,
             "by": "Mike",
             "up": 2,
             "down": 0,

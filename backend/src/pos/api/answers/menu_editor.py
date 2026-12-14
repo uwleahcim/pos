@@ -351,6 +351,9 @@ class PriceSave(TypedDict):
     # None for prices nobody changed, and for a save that was no start.
     ahead_changed: str | None
     ahead_changed_by: str | None
+    # For a save that put prices back after a stretch of days: the day that stretch began ("2026-12-31").
+    # None for every other save.
+    ahead_back_from: str | None
     by: str  # "Mike", "an import of the menu", "nobody named"
     up: int  # how many prices it took up,
     down: int  # and how many down
@@ -394,6 +397,12 @@ class PricesAheadSet(TypedDict):
     by: str  # who kept them: "Mike"
     changed_at: str | None  # when it was last changed while it waited (ISO 8601); None: nobody changed it
     changed_by: str | None  # and who did: "Holly"
+    # The last day its prices are to ring, where it was kept with one ("2027-01-01"): the prices from before
+    # come back the day after it. None: they stay until somebody changes them.
+    last: str | None
+    # For a set of prices that come back after a stretch of days, which the hub kept by itself as that
+    # stretch started: the day the stretch began ("2026-12-31"). None for every other set.
+    back_from: str | None
     up: int  # how many prices the day takes up,
     down: int  # and how many down
     sizes: list[PriceOfSizeAhead]  # `was`: what the menu has now; `now`: what it has from the day

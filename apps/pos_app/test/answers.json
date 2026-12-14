@@ -17299,6 +17299,16 @@
       }
      ]
     },
+    "ahead_back_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "ahead_changed": {
      "anyOf": [
       {
@@ -17353,6 +17363,7 @@
     "ahead",
     "ahead_changed",
     "ahead_changed_by",
+    "ahead_back_from",
     "by",
     "up",
     "down",
@@ -17812,6 +17823,16 @@
   },
   "PricesAheadSet": {
    "properties": {
+    "back_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "by": {
      "type": "string"
     },
@@ -17844,6 +17865,16 @@
     "id": {
      "type": "integer"
     },
+    "last": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "options": {
      "items": {
       "$ref": "#/components/schemas/PriceOfOptionAhead"
@@ -17870,6 +17901,8 @@
     "by",
     "changed_at",
     "changed_by",
+    "last",
+    "back_from",
     "up",
     "down",
     "sizes",

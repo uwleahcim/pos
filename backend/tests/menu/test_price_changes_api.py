@@ -60,6 +60,9 @@ class Log:
     def ahead_changed(self) -> dict[int, dict[str, Any]]:
         return {}  # and nobody changed any of them while they waited
 
+    def ahead_backs(self) -> dict[int, Any]:
+        return {}  # and none put prices back after a stretch of days
+
 
 RAISE = [
     size(11, MORNING, "EGGROLL", "regular", "Regular", "4.95", "5.45"),
