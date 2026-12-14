@@ -929,6 +929,57 @@ void main() {
     });
   });
 
+  group('a calendar of days that cannot be', () {
+    // The hub lists what it keeps; a device whose clock is another day, or a set kept long ago, can say a
+    // day the calendar has no room for. The calendar opens all the same, on the days there are.
+    testWidgets('a last day that is over, or past a year, does not limit "Change the day"', (tester) async {
+      await pumpAhead(tester, waiting: [eve(last: '2026-12-11')]);
+      await press(tester, 'prices-ahead-move:7');
+      expect((calendar(tester).firstDate, calendar(tester).lastDate), (DateTime(2026, 12, 12), DateTime(2027, 12, 11)));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await pumpAhead(tester, waiting: [eve(last: '2028-06-01')]);
+      await press(tester, 'prices-ahead-move:7');
+      expect(calendar(tester).lastDate, DateTime(2027, 12, 11));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a set that starts after the last day there is has that one day to end on', (tester) async {
+      final late = {...nextWeek(), 'day': '2027-12-20'};
+      await pumpAhead(tester, waiting: [late]);
+      await press(tester, 'prices-ahead-last:5');
+      expect(tester.takeException(), isNull);
+      expect(
+        (calendar(tester).firstDate, calendar(tester).initialDate, calendar(tester).lastDate),
+        (DateTime(2027, 12, 20), DateTime(2027, 12, 20), DateTime(2027, 12, 20)),
+      );
+    });
+
+    testWidgets('a set whose day is over and still waits is given a last day from tomorrow on', (tester) async {
+      final due = {...nextWeek(), 'day': '2026-12-10'};
+      await pumpAhead(tester, waiting: [due]);
+      await press(tester, 'prices-ahead-last:5');
+      expect(
+        (calendar(tester).firstDate, calendar(tester).initialDate),
+        (DateTime(2026, 12, 12), DateTime(2026, 12, 12)),
+      );
+    });
+
+    testWidgets('a last day there is that is before the days offered opens the calendar on the first of them', (
+      tester,
+    ) async {
+      await pumpAhead(tester, waiting: [eve(last: '2026-12-30')]); // (as no hub keeps it: before its day)
+      await press(tester, 'prices-ahead-last:7');
+      await pressOver(tester, 'prices-ahead-last-another');
+      expect(
+        (calendar(tester).firstDate, calendar(tester).initialDate),
+        (DateTime(2026, 12, 31), DateTime(2026, 12, 31)),
+      );
+    });
+  });
+
   group('the prices that come back, taken back', () {
     testWidgets('the box says they will not come back, and what the menu keeps', (tester) async {
       final t = await pumpAhead(tester, waiting: [eveBack()]);
