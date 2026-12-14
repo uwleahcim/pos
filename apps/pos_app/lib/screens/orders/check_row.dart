@@ -131,6 +131,29 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
                 warn: (posColors.timerWarn, posColors.timerWarnText),
                 late: (posColors.timerLate, posColors.timerLateText),
               ),
+            // a check rung on the old DOS POS, which is read from there and changed there
+            if (fromOldPos(order.fields))
+              Semantics(
+                label: 'from the old POS',
+                child: Container(
+                  key: ValueKey('old-pos-${order.orderId}'),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: scheme.outline),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'DOS',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: scheme.onSurfaceVariant,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Text(
               [
                 // Looked for, a check says when it was opened and whose it is.

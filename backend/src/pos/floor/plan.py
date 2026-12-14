@@ -390,6 +390,8 @@ def table_status(
                 "held": held,
                 "total": str(totals.get(state.order_id)) if totals and state.order_id in totals else None,
                 "timer": check_timer(state, courses),
+                # a check rung on the old DOS POS says so (docs/old-pos-orders.md); no other check has the key
+                **({"old_pos": True} if isinstance(state.fields.get("old_pos"), dict) else {}),
                 **(ready(state) if ready is not None else {}),
             }
         )

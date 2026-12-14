@@ -185,6 +185,7 @@ def test_a_table_keeps_its_check_when_it_is_moved_or_renamed_and_cannot_be_taken
     assert c.put("/settings/floor_plan", json=drawn, headers=auth).status_code == 200
     floor = c.get("/floor").json()
     assert floor["status"]["A7"][0]["order_id"] == "o1"
+    assert "old_pos" not in floor["status"]["A7"][0]  # only a check rung on the old POS carries the key
     assert next(t for t in floor["tables"] if t["id"] == "A7")["label"] == "W1"
 
     # once the check is closed the table can go

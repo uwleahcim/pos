@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import os
 import stat
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -115,6 +115,9 @@ def test_an_order_rung_on_a_station_is_a_check_here_and_prints_nothing(tmp_path:
     assert (order["fields"]["order_type"], order["fields"]["table"]) == ("dine_in", "K3")
     assert [line["item"] for line in order["lines"].values()] == ["Basil Chicken", "Miso Soup"]
     assert list(hub.jobs.pending()) == []  # the old POS's own print bridge printed it
+    # the floor says whose table it is there, and that the check was rung on the old POS
+    (on_floor,) = hub.client.get("/floor").json()["status"]["K3"]
+    assert (on_floor["server"], on_floor["old_pos"]) == ("AMY", True)
     # a dish rung later, and the void of one: on the check, and still nothing prints
     hub.station.write(1, 8, dish("C13", 1995, mods=("~11",)), gone(), dish("801", 350))
     assert hub.look() == 1
@@ -413,6 +416,25 @@ def test_a_delivery_with_a_message_and_a_check_from_before_the_note_was_the_mess
     assert (fields["address"], fields["note"]) == ("12 MAIN ST, WINCHESTER, MA 01890", "RING BELL")
     assert hub.order(11)["fields"]["note"] == "TESTING"
     assert not hub.order(9)["fields"].get("note")
+
+
+def test_an_order_with_an_arrival_time_is_an_order_for_later_and_follows_it(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(7, 2, dish("C13", 1995), name="WONG", phone="7815550100", arrival="1730")
+    hub.station.write(8, 2, dish("801", 350), name="CHEN")
+    assert hub.look() == 2
+    fields = hub.order(7)["fields"]
+    at = datetime.fromtimestamp(fields["promised_at"] / 1000, localtime.zone())
+    assert (fields["for_later"], at.isoformat(timespec="minutes")) == (True, "2026-04-23T17:30-04:00")
+    assert "for_later" not in hub.order(8)["fields"] and "promised_at" not in hub.order(8)["fields"]
+    # the time moved on the old POS, then taken away
+    hub.station.write(7, 2, dish("C13", 1995), name="WONG", phone="7815550100", arrival="1815")
+    assert hub.look() == 1
+    assert hub.order(7)["fields"]["promised_at"] == fields["promised_at"] + 45 * 60_000
+    hub.station.write(7, 2, dish("C13", 1995), name="WONG", phone="7815550100")
+    assert hub.look() == 1
+    assert hub.order(7)["fields"]["for_later"] is False
+    assert hub.look() == 0
 
 
 def test_the_customers_remarks_come_over_with_the_order_and_no_other_customer_s(tmp_path: Path):

@@ -88,9 +88,21 @@ gives the operations that make the two agree. So each read of the file adds only
   sent to the kitchen at once. Its number on the old POS and the business day it was read are kept on it
   (`old_pos`), because the old POS's numbers start again. A to-go order's number here (`order_no`, on the
   ticket and the list) **is the old POS's number**: see [The numbers](#the-numbers).
+- **Where it shows that a check is from the old POS.** The check carries `old_pos` among its fields (the
+  number and the day above), which only the hub writes: every answer that gives a check's fields gives it,
+  and the floor's answer says `old_pos: true` on such a check. On the screens its table on the floor map
+  wears the tag **DOS** and names the old POS's server (`floor-map.md`), and its row in the list of checks
+  is marked **DOS** in front of what the row says.
 - **A delivery** (the old POS's `DELIVER`) is a to-go check that is brought (`handover: delivery`), with the
   street the cashier typed and the town as its address. `CARRY OUT` and `WALK IN` are to-go checks alike. The
   town alone is no address: the old POS writes its own town on every order.
+- **An arrival time** (`Arrival 17:30` on the old POS's order form of a to-go order) is the time the order
+  is for here: it is an order for later (`for_later`, `promised_at` at that time of the file's day), so the
+  list of checks says `for 5:30 PM`, and the orders ahead and the prep list have it. It follows the old
+  POS: another time there is another time here, and a time taken away there makes it an order for now. No
+  text goes to the customer for any of it: nothing the old POS's orders do here sends one. Where this hub
+  prints the old POS's orders itself (`hubctl oldpos print on`), the ticket of such an order waits for its
+  time like any order sent ahead (`docs/printing.md`). A table's order has no such time.
 - **The message** the cashier types about the whole order (`NUT ALLERGY`, `5:30`; 18 characters) is the
   check's note, and stays what the old POS says: changed there it changes here, taken away there it is
   taken away here. (The note was the address before, which was wrong.)
