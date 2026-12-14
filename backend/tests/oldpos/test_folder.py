@@ -23,7 +23,7 @@ from pos.oldpos.cable import STATUS
 from pos.oldpos.folder import SWEEP, Folder, newest_day
 from pos.oldpos.place import order_id_for
 from pos.oldpos.reader import RECORD
-from pos.oldpos.watch import KEPT, MENU, Watch, words
+from pos.oldpos.watch import KEPT, MENU, REMARKS, Watch, words
 from pos.orders.numbers import OrderNumbers
 from pos.printing.jobs import JobStore
 from pos.printing.printers import Printer
@@ -33,7 +33,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
 from pos.tax import massachusetts
 
-from .test_reader import dish, gone, menu_dat, record
+from .test_reader import customer, dish, gone, menu_dat, record
 
 NOW = 1_777_000_000_000
 DAY = "2026-04-23"
@@ -413,3 +413,42 @@ def test_a_delivery_with_a_message_and_a_check_from_before_the_note_was_the_mess
     assert (fields["address"], fields["note"]) == ("12 MAIN ST, WINCHESTER, MA 01890", "RING BELL")
     assert hub.order(11)["fields"]["note"] == "TESTING"
     assert not hub.order(9)["fields"].get("note")
+
+
+def test_the_customers_remarks_come_over_with_the_order_and_no_other_customer_s(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    customers = hub.station.source / "CUSTOMER.DAT"
+    wong, chen = (
+        customer("7815550100", "NUT ALLERGY", "SIDE DOOR"),
+        customer("7815550142", "GATE CODE 1234", name="CHEN"),
+    )
+    customers.write_bytes(chen + wong)
+    hub.station.write(14, 1, dish("C13", 1995), name="WONG", phone="7815550100", street="12 MAIN ST", message="5:30")
+    hub.station.write(15, 2, dish("801", 350), name="LEE", phone="7815550199")  # nobody the old POS knows
+    assert hub.look() == 2
+    assert hub.order(14)["fields"]["note"] == "5:30 · NUT ALLERGY · SIDE DOOR"
+    assert not hub.order(15)["fields"].get("note")
+    # beside the mirror: the remarks of the day's numbers alone, and nothing else of the customer file
+    kept = (hub.mirror / REMARKS).read_text()
+    assert json.loads(kept) == {"by_phone": {"7815550100": ["NUT ALLERGY", "SIDE DOOR"]}}
+    assert "CHEN" not in kept and "GATE" not in kept and "WONG" not in kept
+    assert not (hub.mirror / "CUSTOMER.DAT").exists()
+    assert hub.look() == 0  # nothing changed: nothing is given again
+    # a remark changed on the old POS for a customer whose order is here: at the next listing it is the note
+    customers.write_bytes(chen + customer("7815550100", "NUT ALLERGY", "BACK DOOR"))
+    hub.at += 15
+    assert hub.look() == 1
+    assert hub.order(14)["fields"]["note"] == "5:30 · NUT ALLERGY · BACK DOOR"
+    # and taken away there, it is taken away here: the message alone is left
+    customers.write_bytes(chen + customer("7815550100"))
+    hub.at += 15
+    assert hub.look() == 1
+    assert hub.order(14)["fields"]["note"] == "5:30"
+
+
+def test_an_old_pos_with_no_customer_file_is_read_as_before(tmp_path: Path):
+    hub = Hub(tmp_path, prints=False)
+    hub.station.write(14, 2, dish("C13", 1995), name="WONG", phone="7815550100", message="5:30")
+    assert hub.look() == 1
+    assert hub.order(14)["fields"]["note"] == "5:30"
+    assert not (hub.mirror / REMARKS).exists()

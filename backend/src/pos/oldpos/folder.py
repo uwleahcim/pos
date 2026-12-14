@@ -28,6 +28,14 @@ ahead of the hub's clock is not taken.
 **The old POS's menu** (`MENU.DAT`, the words for its modifiers) is copied into the mirror's directory
 whenever it changes in the folder, so it never has to be given by hand.
 
+**The customers' remarks.** The old POS's order form has two remark lines, which it keeps with the customer
+(`CUSTOMER.DAT`, by phone number) and not in the order. So for the phone numbers on the day's orders, and
+for no other customer, the remark lines are looked up there and written beside the mirror (`remarks.json`),
+where the watch reads them. The customer file is read like the day's file: read only, no lock, a part at a
+time, only when its size or time changed or an order brought a new number, and a customer's record is taken
+only when a second read of it says the same. Nothing else of it is copied: no name, no address, no number
+that is not on an order of the day.
+
 `python -m pos.oldpos.folder /source --dir /oldpos` runs it.
 """
 
@@ -45,8 +53,16 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .cable import STATUS
-from .reader import RECORD
-from .watch import MENU, day_of
+from .reader import (
+    CUSTOMER_RECORD,
+    CUSTOMERS,
+    PHONE_DIGITS,
+    RECORD,
+    customer_phone,
+    customer_remarks,
+    order_phone,
+)
+from .watch import MENU, REMARKS, day_of
 
 log = logging.getLogger("pos.oldpos.folder")
 
@@ -56,6 +72,10 @@ SWEEP = 30.0
 LIST_SECONDS = 10.0
 """Seconds between readings of the folder's listing (for a new day's file)."""
 MOST_RECORDS = 3000
+CUSTOMERS_AT_ONCE = 2048
+"""How many of the customer file's records are read at a time (1 MB): the container is a small one."""
+MOST_CUSTOMERS = 400_000
+"""The most records of the customer file that are looked through (200 MB); the restaurant's has 10,000."""
 
 
 def newest_day(names: list[str], today: date) -> str | None:
@@ -91,6 +111,10 @@ class Folder:
         self._listed_at = -LIST_SECONDS
         self._menu_stat: tuple[int, int] | None = None
         self._problem: str | None = None
+        self._phones: dict[int, str] = {}  # record -> the phone number on the order the mirror holds there
+        self._customers_stat: tuple[int, int] | None = None
+        self._remarks_for: frozenset[str] | None = None  # the numbers the remarks were last looked up for
+        self._remarks: dict[str, list[str]] | None = None  # what remarks.json says; None before it is written
 
     def step(self) -> None:
         """One look at the folder: what changed goes into the mirror, and the status is written."""
@@ -112,12 +136,19 @@ class Folder:
             if name != self.name and name is not None:
                 self._open(name)
             self._copy_menu()
+            self._copy_remarks()  # a remark typed for a customer whose order is already here
         if self.name is None:
             return
         stat = os.stat(self.source / self.name)
         size_time = (stat.st_mtime_ns, stat.st_size)
         if size_time == self._stat and not self.unsettled and now - self._read_at < SWEEP:
             return
+        self._mirror(size_time, now)
+        self._copy_remarks()  # an order with a number not seen yet today
+
+    def _mirror(self, size_time: tuple[int, int], now: float) -> None:
+        """The day's file read twice, and every record both reads agree on written into the mirror."""
+        assert self.name is not None
         first = self._read(self.name)
         second = self._read(self.name)
         self._stat, self._read_at = size_time, now
@@ -136,6 +167,7 @@ class Folder:
                     continue
                 os.pwrite(fd, one, place * RECORD)
                 self.held[place] = crc
+                self._phones[place] = order_phone(one)
                 self.orders_in += 1
         finally:
             os.close(fd)
@@ -157,6 +189,7 @@ class Folder:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.name = name
         self.held, self.unsettled = {}, set()
+        self._phones, self._remarks_for = {}, None
         self.records, self.whole, self.whole_at = 0, None, None
         self._stat, self._read_at = None, 0.0
         log.info("old POS: the day's file is %s", name)
@@ -179,6 +212,54 @@ class Folder:
         os.replace(tmp, self.directory / MENU)
         self._menu_stat = size_time
         log.info("old POS: its MENU.DAT was copied (%d bytes)", len(one))
+
+    def _copy_remarks(self) -> None:
+        """The remark lines the old POS keeps about the customers of the day's orders, written beside the
+        mirror by phone number, when the customer file or the day's numbers changed. A customer's record
+        caught while a station writes it (two reads differ) is looked up again at the next listing."""
+        wanted = frozenset(phone for phone in self._phones.values() if phone)
+        path = self.source / CUSTOMERS
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            return
+        size_time = (stat.st_mtime_ns, stat.st_size)
+        if size_time == self._customers_stat and wanted == self._remarks_for:
+            return
+        found: dict[str, list[str]] = {}
+        settled = True
+        digits = {phone.encode() for phone in wanted}  # as the file begins a record: the number's digits
+        if wanted:
+            fd = os.open(path, os.O_RDONLY)
+            try:
+                for first in range(0, MOST_CUSTOMERS, CUSTOMERS_AT_ONCE):
+                    part = os.pread(fd, CUSTOMERS_AT_ONCE * CUSTOMER_RECORD, first * CUSTOMER_RECORD)
+                    for at in range(0, len(part) - CUSTOMER_RECORD + 1, CUSTOMER_RECORD):
+                        if part[at : at + PHONE_DIGITS] not in digits:
+                            continue  # (nearly all of them: this is all that is done for another customer)
+                        record = part[at : at + CUSTOMER_RECORD]
+                        phone = customer_phone(record)
+                        if phone not in wanted:
+                            continue
+                        if os.pread(fd, CUSTOMER_RECORD, first * CUSTOMER_RECORD + at) != record:
+                            settled = False  # being written
+                        elif lines := customer_remarks(record):
+                            found[phone] = list(lines)
+                    if len(part) < CUSTOMERS_AT_ONCE * CUSTOMER_RECORD:
+                        break
+            finally:
+                os.close(fd)
+        if settled:
+            self._customers_stat, self._remarks_for = size_time, wanted
+        elif self._remarks is not None:
+            # what could not be read stays as it was known; the rest is as it now is
+            found = {**{phone: lines for phone, lines in self._remarks.items() if phone in wanted}, **found}
+        if found == self._remarks:
+            return
+        tmp = self.directory / (REMARKS + ".new")
+        tmp.write_text(json.dumps({"by_phone": found}))
+        os.replace(tmp, self.directory / REMARKS)
+        self._remarks = found
 
     def _say(self, problem: str | None) -> None:
         if problem != self._problem and problem is not None:
