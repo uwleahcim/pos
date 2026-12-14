@@ -42,6 +42,10 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   the hub started them, 4:00 AM of their day. Where somebody changed those prices while they waited (one
   price, or the day), it says who did last and when: "Kept for this day by Mike on Dec 11, changed by
   Holly on Dec 20".
+- **A save that put prices back after a stretch of days** (`prices-ahead.md`, "Prices that end by
+  themselves") says which prices it ended: "Back after the prices that started on Dec 31: kept by Mike on
+  Dec 11". It is listed at 4:00 AM of the day after their last day, and its lines read from the price of
+  those days to the price that came back.
 - **Read again**, the button at the top right, reads the list again. When prices are saved at another
   terminal while the list is up, **nothing in the list moves**: the button gets a dot, and the list is the
   new one once you press it.
@@ -97,7 +101,9 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
   names it to whoever prints one. `size` is null for a dish with one size. `ahead` is when the prices were
   kept, for a save that was the start of prices kept for a day, else null; `ahead_changed` and
-  `ahead_changed_by` are when and by whom those prices were last changed while they waited, else null. `MenuService.price_changes`
+  `ahead_changed_by` are when and by whom those prices were last changed while they waited, else null;
+  `ahead_back_from` is the day the prices it ended had started, for a save that put prices back after a
+  stretch of days, else null. `MenuService.price_changes`
   answers nothing where the menu is kept in no database (the hub in memory, as the tests run it).
 - **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
   (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202

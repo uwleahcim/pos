@@ -9,7 +9,9 @@ raised by a percent" (`prices-page.md`) and "The prices that changed" (`price-ch
 the app: update the hub first (it brings migration 9, one new table), then rebuild the apps.** Since 12
 December 2026 what waits can be changed before its day ("Changing what waits" below): the hub again first
 (migration 10, one new column), then the apps. Since 13 December 2026 a price that waits says so beside its
-box on the page of every price ("What waits, beside each box" below): the apps only.
+box on the page of every price ("What waits, beside each box" below): the apps only. Since 14 December 2026
+prices can be kept with a last day ("Prices that end by themselves" below): the hub first (migration 11,
+three new columns), then the apps.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -28,6 +30,9 @@ change the menu on your website or a printed menu, and it tells no other company
    says the day, "Fri, Jan 1, 2027".
 5. **Keep for that day.** The screen says "3 new prices wait for Friday, January 1, 2027. Until then
    everything rings as it does now.", and the prices are in the list under it.
+
+Between the two stands the button of **the last day**, which says "No last day": prices kept that way stay
+until you change them. For prices that are to end by themselves, see "Prices that end by themselves".
 
 Once they are kept, **the boxes of the page go back to the prices the menu has today**, so that a Save
 afterwards does not put on the menu today what was meant for the day. Anything else typed in the editor
@@ -62,6 +67,9 @@ new price waiting for January: you do not have to open the list to find out.
 - **A price that waits says so beside its box**, with the amount and the day: "$10.95 waits for Fri, Jan 1,
   2027" (the year is said of a day of another year). On a desk it stands right of the box, over the line of
   what the price leaves; on a phone under the size and its price. What an option adds says it the same way.
+  A price kept with a last day says that day too, "$12.95 waits for Thu, Dec 31, until Fri, Jan 1, 2027",
+  and once such prices have started, the price from before says when it is back: "$9.95 comes back Sat, Jan
+  2, 2027".
 - **A heading says how many of its prices wait**, under its count: "2 wait for a day". The page opens with
   its categories closed, so this is where you see which to open.
 - **The box still holds the price the menu has today**, and you can type another and Save it. It rings
@@ -140,6 +148,57 @@ rest keeps waiting.
 - Two people changing the same set at two terminals: the last change stands, and the dot on Read again
   tells the other.
 
+## Prices that end by themselves
+
+New Year's Eve has its own prices for two days. You keep them once, with the day they start and their last
+day, and the morning after the last day the prices from before are back, with nobody touching it.
+
+- **Keeping them.** On "Start on a day", pick the day they start, then press the button beside it, which
+  says **No last day**: a calendar opens on the day they start. Pick the last day the prices are to ring
+  (the day they start itself is allowed: prices for one day). The button then says "Until Fri, Jan 1,
+  2027". **Keep for that day** keeps both, and the screen says "3 new prices wait for Thursday, December
+  31. Their last day is Friday, January 1, 2027: after it the prices from before come back."
+- **Changed your mind before keeping?** Press the button again: a box says the day and when the prices come
+  back, with **No last day**, **Another day** and Cancel.
+- **In the list** such a set says its last day under the day it starts: "Last day Friday, January 1, 2027:
+  after it the prices from before come back". The paper says it too.
+- **On the first day** the hub puts the new prices on the menu, as it does for any set, and at the same
+  moment keeps **the prices the menu had just before**, to come back the day after the last day. They wait
+  in the list like every set, under a heading of their own: "Prices come back Saturday, January 2, 2027",
+  "They end the prices that started Thursday, December 31". Open it and every line says the price of
+  those days and the price that comes back: "$12.95 to $9.95".
+- **The morning after the last day**, as that day's service begins at 4, the prices from before are back,
+  as one save. "Prices that changed" lists it: "Back after the prices that started on Dec 31: kept by Mike
+  on Dec 11".
+- **What comes back is what the menu had the morning the prices started**, not what it had the day you kept
+  them. A price you saved by hand in between is the one that comes back.
+- **Only what the start changed comes back.** A dish deleted before the first day, or a price the menu had
+  already, was not changed and has nothing to come back.
+- **The last day of a set that waits** can be given, moved or dropped: **Last day**, between "Change the
+  day" and "Take back". A set with none opens the calendar; a set with one asks first (No last day, Another
+  day). Dropped, the prices stay until you change them. Once the prices have started their last day is
+  fixed: what you change from then on is the set that waits to bring the old prices back.
+- **The prices that come back can be changed like any set that waits.** "Change the day" moves the day they
+  come back (a day later, and the holiday prices ring a day longer); a price in it can be typed over (the
+  dish comes back at another price) or taken out (the dish keeps its holiday price). They have no last day
+  of their own.
+- **Take back, on the prices that come back, keeps the holiday prices.** The box says so before you
+  confirm: "The 4 prices from before will not come back on Saturday, January 2, 2027. The menu keeps the
+  prices it has now."
+- **Take back, on prices that have not started**, takes back the whole thing: they neither start nor end.
+- **"Change the day" of prices with a last day** offers days up to that last day. To move them past it,
+  move the last day first.
+- **A dish in such prices waits for one new price at a time**, as always: until its old price is back,
+  another new price for it is refused, and the screen says what waits and for what day.
+- **A price saved by hand during those days** rings from then on, and the price from before still replaces
+  it the morning after the last day, as any price that waits does. The line beside its box says so.
+- **A hub that was off** for the first day starts the prices when it is back on. Off for the whole stretch,
+  it starts them and puts the old prices back one after the other, as two saves, before the first order.
+- **A hub older than this** keeps the prices WITHOUT a last day and says nothing of it. The app does: a box
+  headed "No last day was kept" says that they stay until you change them. Update the hub, then give them
+  a last day with "Last day". **With two hubs, update both before you use a last day.**
+- Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
+
 ## On the day
 
 - **A day starts when its service does, at 4:00 in the morning.** A check rung at 1:30 AM on New Year's
@@ -184,8 +243,11 @@ rest keeps waiting.
 - **Adding a price to a set that waits.** Keep it as a second set for the same day.
 - **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
-- **A set that ends**: prices for a week that go back by themselves (a holiday menu). Two sets do it, where
-  no size is in both at once.
+- **Ending prices that are running with one press**, before their last day. Type the prices you want in
+  their boxes and Save, then take back the set that waits to bring the old ones back.
+- **Prices that come back every year** by themselves, and **two stretches for one dish at once** (a second
+  is kept once the first has ended).
+- **A last day for the prices that come back.** They stay until you change them.
 - **Prices by the clock** (lunch prices) and **a menu's own prices** kept for a day.
 - **Anything but prices** kept for a day: a new dish, a name, what is sold out.
 - **Telling anyone**: no e-mail or text on the day, and nothing to the website. The paper is yours to print.
@@ -215,6 +277,28 @@ rest keeps waiting.
   (the menu's own lock is not taken, so a change does not wait for a save of the menu).
   `ahead_changed()` gives the last change of each set that started, by its save, for "Prices that
   changed".
+- **Migration 11**, `m011_prices_ahead_last_day.py`: three columns on `prices_ahead`, all null for every
+  set before it: `ends_on` (the last day of a set kept with one), `back_of` (on a set of prices that come
+  back: the `id` of the set whose prices they end) and `back_from` (the day that set started). The code
+  reads them with `row.get`, and a set with no last day is inserted with the statement it always was, so a
+  standby the step has not reached keeps and lists plain sets.
+- **The end is itself a set that waits.** `MenuStore.ahead_start`, in the transaction and under the lock
+  in which it puts a set with `ends_on` on the menu, reads what the menu has for each price the start
+  changes (`ahead.before(defs, prices)`: the menu's own, in the order kept, nothing for what is gone or
+  already at that price) and inserts it as a row of its own: `starts_on` the day after the last, `saved_at`
+  and `saved_by` those of the set it ends, `back_of`, `back_from`. From then on it is a set like any other:
+  listed, held by `free_of`, changed, taken back, printed, and started by `_start_ahead` as a save. No
+  second clock, and nothing that a set that waits could not do already. A start that changes nothing
+  inserts nothing. In memory `InMemory.ahead_started(..., back=)` does the same, and `_start_ahead` loops
+  on `ahead_due` so that a hub off for the whole stretch starts both in one look.
+- **The rules of a last day** (`ahead.py`): `last_asked(text, first, today)` (a day on or after the first
+  day and within `MOST_DAYS` of today, else `bad_day` with the words a screen shows), `Kept.last` and
+  `Kept.back_from`, `changed(..., last=)` (a day, or `NO_LAST` = "none" to drop it; the entry it answers
+  has `last: {was, now}`; `bad_day` for a first day past a last day that stays, for a last day before the
+  day, and for any last day of prices that come back), `last_after(kept, entry)` for the row, and `listed`
+  giving each set `last` and `back_from`. `MenuStore.ahead_backs()` maps the save of each back set that
+  started to its `back_from`, for "Prices that changed" (`ahead_back_from` on a save). The paper of a back
+  set is headed `BACK_TITLE` ("PRICES TO COME BACK") in `pos.printing.prices.ahead_paper`.
 - **The store** (`MenuStore`, `backend/src/pos/menu/store.py`): `ahead_keep`, `ahead_waiting`, `ahead_due`,
   `ahead_start`, `ahead_back`, `ahead_starts`. `ahead_start` starts **one** set in one transaction under
   the menu's lock: it reads the menu, applies the set, writes it as `_save` writes a save (so the audit
@@ -225,15 +309,17 @@ rest keeps waiting.
   minute later; the menu is sold from as it stands. `take_ahead_back` starts what is due first, so a set
   cannot be taken back at dawn of its day.
 - **The calls** (`backend/src/pos/api/prices_ahead.py`, power `menu`): `GET /admin/menu/prices-ahead`
-  answers `PricesAhead` (`{waiting}`); `POST` `{day, prices, revision}` answers 201 `PricesKeptAhead`
+  answers `PricesAhead` (`{waiting}`); `POST` `{day, last, prices, revision}` (`last` may be left out)
+  answers 201 `PricesKeptAhead`
   (`{kept, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 409 `already_waits`, and 409 where
   `revision` is stale; `DELETE /admin/menu/prices-ahead/{id}` answers `PricesTakenBack`, 404
   `no_such_set`, 409 `started`; `POST /admin/menu/prices-ahead/print {id, printer}` answers 202
-  `PricesAheadPrinted`, 409 `no_printer`, 404 `no_such_set`; `PUT /admin/menu/prices-ahead/{id}` `{day,
-  prices: [{kind, id, price}]}` (each part may be left out, `price` null takes one out) answers
+  `PricesAheadPrinted`, 409 `no_printer`, 404 `no_such_set`; `PUT /admin/menu/prices-ahead/{id}` `{day, last,
+  prices: [{kind, id, price}]}` (each part may be left out, `price` null takes one out, `last` "none" drops
+  the last day) answers
   `PricesAheadChanged` (`{changed, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 404
   `no_such_set`, 409 `started`: no word that was not there. A set is `{id, day, saved_at, by, changed_at,
-  changed_by, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
+  changed_by, last, back_from, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
   `id` each, the size or the option as the menu engine names it.
 - **"Prices that changed"**: `price_changes.saves(..., ahead=, changed=)` gives each save `ahead`, when the
   set it started was kept, or null, and `ahead_changed`, `ahead_changed_by` where that set was changed
@@ -268,8 +354,18 @@ rest keeps waiting.
   `waitsToCome` of `DishSizesBoxState` (`lib/screens/dish_sizes_box.dart`): `waitsToCome`
   (`waitingOfDish`, the sizes the list names by `<dish>:`) gives the rows drawn while the menu is read the
   same line, so the box has its height before the menu is there. `DishCostDialog` overrides neither.
+- **A last day in the app**: `PricesAheadSet.last`, `.backFrom`, `.comesBack`; `WaitingFor.last`, `.back`
+  (`WaitingFor.of(set, price)`), which `waitsWords` says; `PriceSave.aheadBackFrom`, which `savedByWords`
+  says. The words and the two boxes of a last day are `lib/screens/prices_ahead_last.dart` (`askLastDay`,
+  `pickLastDay`); the screen keeps the day picked in `_last`, sends it with `keepPricesAhead(last:)` and
+  changes one with `changePricesAhead(last:)` (`noLastDay` drops it). What the screen says of a set's last
+  day is what the hub's answer lists, never what was asked: a hub older than a last day ignores the word,
+  so where a last day was asked for and the set that comes back has none, a box says so
+  (`keptNoLastSaid`, `pricesAheadOldHubLast`).
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
-  the day's button is as wide whatever day it says, the mark is a `Badge` over the button's icon, and news
+  the day's button is as wide whatever day it says, the button of the last day is as wide whatever it says
+  and is there from the start (off until a day is picked), the two share a row from 460 across and stand
+  one under the other below that with Keep under both, the mark is a `Badge` over the button's icon, and news
   from the feed is a dot on Read again: the hub tells `prices_ahead` when a set is kept, changed or taken
   back (`hub.feed.changed`, in the calls; the menu did not change, so `menu` is not told and no screen reads
   the menu again), and `menu` when one starts. The box of a price has the line under it from the start
@@ -331,6 +427,26 @@ sold the line over what the price leaves, the list asked for at the press before
 menu, the box standing as it stood once the menu is read (two sizes, one size, phones, large type), behind
 the PIN with the session it bought, the box that comes again, every hub that says nothing leaving the box
 as it was with a price still saved, and the cost box saying and asking nothing.
+Prices that end by themselves: `backend/tests/menu/test_prices_ahead_last_day.py` has the rules (the last
+day, what comes back and that a start and its end leave the menu as it was, a last day given, moved and
+dropped, a set not moved past its last day, prices that come back having none), a hub in memory (the
+start and the end at 4:00 AM of their days, what the menu had at the start coming back, the end replacing
+whatever the menu has then, taken back before and during the stretch, a hub off for the whole stretch, a
+start that changes nothing, a size held until the end has run), the two papers line by line and no wider
+than the narrowest printer, the save that put prices back, and against PostgreSQL: the rows of a stretch
+and of its end, a hub that was off, the menu read under its lock, a last day changed in the row, a menu
+table that refuses keeping no end, and two hubs that look at once keeping one end.
+`backend/tests/migrations/test_m011_prices_ahead_last_day.py`: migration 11 as migrations 9 and 10 are
+tested, and a table the step has not reached still taking a plain set.
+`apps/pos_app/test/prices_ahead_last_day_test.dart`: what is read of the list and of a save; every wording;
+the button of the last day (off until a day is picked, its calendar, the day they start as the last, the
+box of a day that is picked, what is sent with and without one, the first day picked up to the last,
+nothing moving on a desk and on phones, the hub's refusal, a hub older than this said in a box); a stretch
+and the prices that come back in the list; "Last day" under a set (given, moved, dropped, the same day,
+each answer of the hub, the wheel while it is asked, an older hub, the PIN asked once); "Change the day"
+beside a last day and of prices that come back; taking those back; small phones up to the largest type; a
+last day changed at another terminal as a mark; the line beside a price box; and the line of "Prices that
+changed".
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
