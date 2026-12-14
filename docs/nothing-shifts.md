@@ -71,6 +71,16 @@ getting the address boxes) may make room for it: that is the person's own doing,
   screen starts from the answers the last person at the screen had (`PosApi.quotesHeld`, `waitlistHeld`
   and their like) while it asks the hub again, so no button pops in beside the one a finger is on its
   way to. Only the first sign-in after the app was started has nothing to start from.
+- **A check opens with what the screen has, and asks meanwhile** (since 2026-12-14). A tap on a table waited
+  for the hub three times before the check stood there: for the courses and the seats before the screen
+  came up at all, then for the order, then for its check. It opens at the tap now, with the courses and
+  seats as last read (`PosApi.coursingHeld`, `seatsHeld`; the hub is asked again for the next check), the
+  order and its check are asked for together, and the menu panel shows the menu as last read from its
+  first frame (`menusHeld`), where it was empty until the hub answered. A dish's sizes and choices, once
+  read, are kept across checks until the hub's feed says the menu changed (`lib/items_seen.dart`), so a
+  dish tapped before opens with nothing asked. Only the first check after the app was started has nothing
+  to start from. A menu saved since the last check is drawn a moment after the one the screen had: the
+  same step a save makes on an open check.
 
 - **A check says food is ready in its top bar** (since December 2026; it was a green strip under the
   bar, which came when a cook ticked a dish and went when it was carried). The bar turns the green of a

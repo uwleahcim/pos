@@ -150,6 +150,12 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// The location's coursing as the hub has it now, or as last read; with nothing read yet, the standard
   /// courses.
   Future<Coursing> _coursingNow() async {
+    final held = widget.api.coursingHeld;
+    if (held != null) {
+      // What was read last opens the check at once; the hub is asked meanwhile, for the next one.
+      unawaited(widget.api.coursing().then((_) {}, onError: (Object _) {}));
+      return held;
+    }
     try {
       return await widget.api.coursing();
     } on ApiException {
@@ -161,6 +167,11 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// the hub has it now or as last read; with nothing read yet it is on, as it was for every table before a
   /// location could say.
   Future<bool> _seatsNow() async {
+    final held = widget.api.seatsHeld;
+    if (held != null) {
+      unawaited(widget.api.seats().then((_) {}, onError: (Object _) {}));
+      return held;
+    }
     try {
       return await widget.api.seats();
     } on ApiException {

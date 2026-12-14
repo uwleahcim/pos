@@ -39,8 +39,10 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
     if (_opening != null) return; // nothing is written of it yet: no hub has it to read
     final mark = widget.outbox.readMark;
     try {
+      // asked together: one trip to the hub and back before the check is drawn, not two
+      final checkRead = widget.api.check(widget.orderId)..ignore();
       final order = await widget.api.order(widget.orderId);
-      final check = await widget.api.check(widget.orderId);
+      final check = await checkRead;
       final first = _read == null;
       if (mounted && first) {
         // What the lines over the check say is asked for once the check is known (the customer's note and
