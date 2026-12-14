@@ -28,6 +28,11 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// [menus] as last read ([_held]): what the menu panel of a check shows from its first frame, while the
+  /// hub is asked whether it still stands.
+  (int, List<Menu>)? menusHeld({String channel = 'pos', String locale = 'en'}) =>
+      _held('/menu?${Uri(queryParameters: {'channel': channel, 'locale': locale}).query}');
+
   /// Moves whenever a manager saves the menu: a screen showing the menu reloads when it does.
   Future<int> menuRevision() async => (await _get('/menu/revision'))['revision'] as int? ?? 0;
 

@@ -31,6 +31,7 @@ import 'guest_display.dart';
 import 'guests_report.dart';
 import 'hub_keys.dart';
 import 'hub_tls.dart';
+import 'items_seen.dart';
 import 'kitchen_notes.dart';
 import 'kitchen_screen.dart';
 import 'kitchen_times.dart';
@@ -155,12 +156,27 @@ class PosApi extends PosTransport
   Showing get showing => _showing ??= Showing(this);
   Showing? _showing;
 
+  /// A dish's sizes and choices ([_MenuApi.item]), from what this screen read since the menu last changed
+  /// when it has the dish ([ItemsSeen]): a dish tapped before opens with nothing asked of the hub.
+  @override
+  Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'}) async {
+    final seen = _itemsSeen ??= ItemsSeen(live);
+    final had = seen.of(itemId, entryId: entryId, locale: locale);
+    if (had != null) return had;
+    final detail = await super.item(itemId, entryId: entryId, locale: locale);
+    seen.keep(itemId, detail, entryId: entryId, locale: locale);
+    return detail;
+  }
+
+  ItemsSeen? _itemsSeen;
+
   /// The most bags one asking prints labels for: the hub's own most (`BAGS_MOST`).
   static const bagsMost = 24;
 
   void dispose() {
     _disposed = true;
     _warming?.cancel();
+    _itemsSeen?.dispose();
     _showing?.dispose();
     _live?.dispose();
     _client.close(); // closes the client the app was given
