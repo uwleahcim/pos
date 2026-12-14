@@ -39,6 +39,19 @@ String longestLeavesWords(Map<String, dynamic> variant, int aim) {
   return '$leaves${longestMeetsWords(price, aim)}';
 }
 
+/// The line under a price box of a price that waits for its day (docs/prices-ahead.md, "What waits, where
+/// a price is typed"): "$10.95 waits for Fri, Jan 1, 2027", in the colour of what is counted and a little
+/// heavier, as the page of every price says it beside a box. It is whole however narrow the page: it takes
+/// the lines it needs.
+Text waitsLine(BuildContext context, WaitingFor waits, {Key? key}) {
+  final theme = Theme.of(context);
+  return Text(
+    waitsWords(waits, DateTime.now()),
+    key: key,
+    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600),
+  );
+}
+
 /// The line beside a cost box: what the size leaves ([leaves]) and, after it in amber, what would meet the
 /// food cost aimed for ([meets]; nothing where the size is within it, and the line is then as it always was).
 Text leavesLine(

@@ -123,6 +123,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   as it reads the aim, and shows the menu once it has both: the line is in a row from the row's first
   frame or not at all, and a row with none is as it was. It changes with a press alone (Reload, Save, what
   was done on "Start on a day"); what another terminal keeps meanwhile is not read behind the page.
+- **A box that needs a list to say a line asks for the list before it is put up**: the price box of Dishes
+  sold says what waits for a size (`prices-ahead.md`, "What waits, where a price is typed"). The screen
+  behind it holds no such list, and a line that came with the hub's answer would push the rows of the box
+  down. So the opener asks first (`_behindPin(first:)` in `aim_from_sold.dart`) and draws the box with the
+  answer; the rows drawn while the menu is read have the same line (`DishSizesBoxState.waitsToCome`), so
+  the box has its height from its first frame. A slow hub makes the box come later; nothing in it moves.
 - **A page of boxes says what is wrong on the box's own edge**: on the page of a food cost for each
   category (`food_cost_categories_screen.dart`) a box that holds 0 says "1 to 99" on its edge
   (`SaysInLabel`), and the sentence about it stands in the Save bar, which is on the screen already while

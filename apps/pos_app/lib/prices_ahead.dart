@@ -170,6 +170,14 @@ WaitingByName waitingByName(PricesAhead? list) {
 String waitsWords(WaitingFor waits, DateTime now) =>
     '${dollars(waits.price)} waits for ${waits.day == null ? 'its day' : startDayShort(waits.day!, now)}';
 
+/// How many sizes of the dish called [dish] on the menu (its code, "WINGS") the list says a price waits for:
+/// a size is named by its dish, "WINGS:6pc". What the price box of Dishes sold keeps the room of before it
+/// has read the menu's sizes; what it then says goes by each size's own name ([waitingByName]).
+List<WaitingFor> waitingOfDish(PricesAhead? list, String dish) => [
+  for (final MapEntry(key: size, value: waits) in waitingByName(list).sizes.entries)
+    if (size.startsWith('$dish:')) waits,
+];
+
 /// "3 wait for a day", "1 waits for a day": what a heading of the page of every price says under its count
 /// of how many of its prices wait; nothing of a heading under which none does.
 String waitCountWords(int count) => count == 0 ? '' : '$count ${count == 1 ? 'waits' : 'wait'} for a day';

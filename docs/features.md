@@ -226,6 +226,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   prices wait, so a price typed and saved today over one that waits is no surprise on the day; the page
   only says it and changes nothing, and it says what waited when the menu was read, or what was done on
   "Start on a day" since): `docs/prices-ahead.md`, "What waits, beside each box"
+- What waits, where a price is typed (the same line at the price box of a size on a dish's own page in the
+  menu editor, in an option's row on its group's page, and in the price box of Dishes sold, which asks the
+  hub at the press so that the line is in the box from the start; these pages only say it):
+  `docs/prices-ahead.md`, "What waits, where a price is typed"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

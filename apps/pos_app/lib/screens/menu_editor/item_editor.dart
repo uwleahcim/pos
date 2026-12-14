@@ -10,6 +10,7 @@ class ItemEditor extends StatelessWidget {
     required this.onDeleted,
     this.stations,
     this.aim,
+    this.waits = const {},
   });
 
   final MenuCatalog catalog;
@@ -23,6 +24,11 @@ class ItemEditor extends StatelessWidget {
   /// The food cost the location aims for, whole percent; null while none is set. A size over it says the
   /// price that would meet it.
   final int? aim;
+
+  /// The prices that wait for their day, by the size each is the price of ("WINGS:6pc"), as the hub listed
+  /// them when the menu was read and since on "Start on a day" (docs/prices-ahead.md). A size among them
+  /// says so under its price.
+  final Map<String, WaitingFor> waits;
 
   @override
   Widget build(BuildContext context) {
@@ -130,48 +136,74 @@ class ItemEditor extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         for (final v in sizes) ...[
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(width: 200, child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t))),
-                SizedBox(
-                  width: 120,
-                  child: _price(
-                    '${v['id']}/price',
-                    v,
-                    'base_price',
-                    saved: catalog.saved('variant', v['id'] as String),
-                    onChanged: onChanged,
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('On sale'),
-                    Switch(
-                      value: v['active'] != false,
-                      onChanged: (on) {
-                        v['active'] = on;
-                        onChanged();
-                      },
+          LayoutBuilder(
+            builder: (context, box) {
+              // A price that waits for its day says so at its box, with the amount and the day
+              // (docs/prices-ahead.md, "What waits, where a price is typed"). Where the page is wide the
+              // sizes stand as a table and the line stands close under the price box of its row; where the
+              // row breaks, the line has its place in it right after the price box, before the switch. What
+              // waits is known as the page is drawn, and nothing typed here changes it: the line never
+              // comes or goes under a hand.
+              final wide = box.maxWidth >= 520;
+              final line = switch (waits[v['id']]) {
+                final waiting? => waitsLine(context, waiting, key: ValueKey('${v['id']}/waits')),
+                null => null,
+              };
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: line != null && wide ? 4 : 8),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 200,
+                          child: _text('${v['id']}/name', 'Size', nameOf(v), (t) => _setName(v, 'en', t)),
+                        ),
+                        SizedBox(
+                          width: 120,
+                          child: _price(
+                            '${v['id']}/price',
+                            v,
+                            'base_price',
+                            saved: catalog.saved('variant', v['id'] as String),
+                            onChanged: onChanged,
+                          ),
+                        ),
+                        if (line != null && !wide) line,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('On sale'),
+                            Switch(
+                              value: v['active'] != false,
+                              onChanged: (on) {
+                                v['active'] = on;
+                                onChanged();
+                              },
+                            ),
+                            if (sizes.length > 1)
+                              IconButton(
+                                tooltip: 'Remove this size',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () {
+                                  removeVariant(catalog, v['id'] as String);
+                                  onChanged();
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                    if (sizes.length > 1)
-                      IconButton(
-                        tooltip: 'Remove this size',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () {
-                          removeVariant(catalog, v['id'] as String);
-                          onChanged();
-                        },
-                      ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                  if (line != null && wide) Padding(padding: const EdgeInsets.only(left: 212, bottom: 12), child: line),
+                ],
+              );
+            },
           ),
           // what one of this size costs to make, under its price (docs/cost-per-dish.md); a hub from before
           // it kept costs refuses the field, and gets no box

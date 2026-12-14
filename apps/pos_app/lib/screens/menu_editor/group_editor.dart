@@ -3,7 +3,14 @@ part of '../menu_editor.dart';
 /// An option group (choice of rice, spice level): its rules, the stations whose tickets list what is picked
 /// in it, and its options with their prices.
 class GroupEditor extends StatelessWidget {
-  const GroupEditor({super.key, required this.catalog, required this.groupKey, required this.onChanged, this.stations});
+  const GroupEditor({
+    super.key,
+    required this.catalog,
+    required this.groupKey,
+    required this.onChanged,
+    this.stations,
+    this.waits = const {},
+  });
 
   final MenuCatalog catalog;
   final String groupKey;
@@ -11,6 +18,11 @@ class GroupEditor extends StatelessWidget {
 
   /// The stations as the hub lists them, with the printer serving each; null when the hub did not say.
   final StationList? stations;
+
+  /// What waits for its day of what the options add, by option ("addons:shrimp"), as the hub listed it when
+  /// the menu was read and since on "Start on a day" (docs/prices-ahead.md). An option among them says so
+  /// under its row.
+  final Map<String, WaitingFor> waits;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +233,11 @@ class GroupEditor extends StatelessWidget {
                       onChanged: onChanged,
                     ),
                   ),
+                // What it adds from a day on, where a new amount waits for that day (docs/prices-ahead.md, "What
+                // waits, where a price is typed"): in the option's own row, right after what it adds and what
+                // it costs, so nobody takes it for the next option's. Known as the page is drawn, and no
+                // typing changes it.
+                if (waits[o['id']] case final waiting?) waitsLine(context, waiting, key: ValueKey('${o['id']}/waits')),
                 // lit: a dish comes with this option unless somebody picks otherwise
                 FilterChip(
                   key: ValueKey('${o['id']}/default'),

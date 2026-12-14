@@ -118,6 +118,13 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
   /// box is narrow: room is kept for the tallest.
   List<String> alsoLong(Map<String, dynamic> size) => const [];
 
+  /// What the line of a size says over that one of an amount that waits for its day ("$10.95 waits for Fri,
+  /// Jan 1, 2027"; docs/prices-ahead.md, "What waits, where a price is typed"); nothing where none does,
+  /// and of what waits for nothing here (a cost). [waitsToCome] is what those lines will say, known before
+  /// the menu is read: the box keeps their room while it reads, so it stands as it stood once they are there.
+  String waits(Map<String, dynamic> size) => '';
+  List<String> get waitsToCome => const [];
+
   /// What the box closes with once the hub kept what was typed, and where the hub took the session for no
   /// manager's ([typed] is what was typed, by size: whoever opened the box asks for a manager's PIN and
   /// opens it again holding that).
@@ -291,6 +298,7 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
                                 meets: meets == null ? null : (size) => '',
                                 longest: longest(toCome),
                                 alsoLong: alsoLong(toCome),
+                                waits: line < waitsToCome.length ? waitsToCome[line] : '',
                                 wide: false,
                                 inset: 0,
                                 field: field,
@@ -353,6 +361,9 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
                     meets: meets,
                     longest: longest(size),
                     alsoLong: alsoLong(size),
+                    // an amount that waits for its day, said over what the one in the box leaves
+                    waits: waits(size),
+                    waitsKey: ValueKey('$keys-waits/${size['id']}'),
                     wide: false,
                     inset: 0,
                     autofocus: index == 0,
