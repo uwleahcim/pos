@@ -12,6 +12,7 @@ import '../prices_ahead.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'prices_ahead_last.dart';
 import 'reading_column.dart';
 import 'span_report.dart' show ReportLine;
 
@@ -20,6 +21,11 @@ import 'span_report.dart' show ReportLine;
 /// day's service begins. Until then everything rings as it does. Under that, the sets that wait: each with
 /// its day, who kept it and every price as the menu has it now and as it will be, to read, to print, to
 /// change (one price, a price taken out, or the day) and to take back before the day.
+///
+/// Prices may be kept with a last day (`prices_ahead_last.dart`): the hub then keeps, as they start, the
+/// prices the menu had before, to come back the day after it. Those wait in the list like every set, under
+/// words that say what they are, and are changed and taken back the same way: taken back, the prices of
+/// those days stay.
 ///
 /// The hub keeps the sets and decides everything in the list ([PricesAhead]); this screen shows it. Nothing
 /// here changes the menu, and nothing is sent anywhere: the menu on the website and a printed menu are
@@ -114,7 +120,8 @@ const pricesAheadMostCents = 9999999;
 const pricesAheadNote =
     'New prices kept here start by themselves on the day you pick, as that day\'s service begins at 4 in '
     'the morning. Until then everything rings at the price it has now, and before the day you can change '
-    'them or take them back. The menu on your website and a printed menu are not changed from here, and '
+    'them or take them back. Kept with a last day, they end by themselves: the prices from before come '
+    'back the day after it. The menu on your website and a printed menu are not changed from here, and '
     'nothing is sent anywhere.';
 
 /// What stands where the count of new prices would, with none in the boxes, and how to get some there.
@@ -125,8 +132,8 @@ const pricesAheadNoneFreshHow =
 
 /// What stands under the count of new prices.
 const pricesAheadFreshHow =
-    'Pick the day they start, then keep them for it. The boxes go back to the prices of today, and nothing '
-    'changes until that day.';
+    'Pick the day they start, then keep them for it. For a few days only, like a holiday, pick a last day '
+    'too. The boxes go back to the prices of today, and nothing changes until the day they start.';
 
 /// What the hub's refusal of a menu that was saved meanwhile is said as: it has no words of its own.
 const pricesAheadStale =
@@ -239,6 +246,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   final _changing = <int, String>{}; // the sets a change is being asked for, each with what: "day", or a price's name
   late List<PriceToKeep> _fresh = widget.fresh; // the new prices not kept yet
   DateTime? _day; // the day picked for them
+  DateTime? _last; // their last day, where they are kept for a stretch of days
   bool _keeping = false;
   late final _told = Paced(const Duration(seconds: 1), _hear);
   StreamSubscription<LiveChange>? _live;
@@ -269,6 +277,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       set.by,
       '${set.changedAt}',
       set.changedBy,
+      '${set.last}',
+      '${set.backFrom}',
       for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
@@ -353,7 +363,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
 
   Future<void> _pickDay() async {
     final now = _now;
-    final first = firstStartDay(now), last = lastStartDay(now);
+    final first = firstStartDay(now);
+    // (with a last day picked, they start on it at the latest)
+    final last = _startsBy(_last, now);
     final was = _day;
     final picked = await showDatePicker(
       context: context,
@@ -365,6 +377,32 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     );
     if (picked == null || !mounted) return;
     setState(() => _day = DateTime(picked.year, picked.month, picked.day));
+  }
+
+  /// The latest day prices with the last day [ends] can start on: that day, and without one (or with one
+  /// that is over) the latest a day can be.
+  static DateTime _startsBy(DateTime? ends, DateTime now) {
+    final latest = lastStartDay(now);
+    return ends == null || ends.isBefore(firstStartDay(now)) || ends.isAfter(latest) ? latest : ends;
+  }
+
+  /// The last day of the new prices: picked where there is none; where one is picked, a box asks whether
+  /// there is to be none or another.
+  Future<void> _pickLast() async {
+    final day = _day;
+    if (day == null) return;
+    final was = _last;
+    if (was != null) {
+      final asked = await askLastDay(context, last: was, now: _now);
+      if (asked == null || !mounted) return;
+      if (asked == LastDayAsked.none) {
+        setState(() => _last = null);
+        return;
+      }
+    }
+    final picked = await pickLastDay(context, first: day, latest: lastStartDay(_now), now: _now, was: was);
+    if (picked == null || !mounted) return;
+    setState(() => _last = picked);
   }
 
   /// Asks the hub for something with the manager's session; where it says the manager's hour is over, the
@@ -379,18 +417,24 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// Asks the hub to keep the new prices for [day].
-  Future<PricesAhead> _send(DateTime day) => _signedIn(
-    () => widget.api.keepPricesAhead(widget.token(), day: dayText(day), prices: _fresh, revision: widget.revision),
+  /// Asks the hub to keep the new prices for [day], and with [last] for the days up to that one.
+  Future<PricesAhead> _send(DateTime day, DateTime? last) => _signedIn(
+    () => widget.api.keepPricesAhead(
+      widget.token(),
+      day: dayText(day),
+      last: last == null ? null : dayText(last),
+      prices: _fresh,
+      revision: widget.revision,
+    ),
   );
 
   Future<void> _keep() async {
-    final day = _day;
+    final day = _day, last = _last;
     if (day == null || _fresh.isEmpty || _keeping) return;
     final before = {for (final set in _list?.waiting ?? const <PricesAheadSet>[]) set.id};
     setState(() => _keeping = true);
     try {
-      final list = await _send(day);
+      final list = await _send(day, last);
       if (!mounted) return;
       final count = _fresh.length;
       _asked++; // (a read that was out says what was true before this)
@@ -398,11 +442,19 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       setState(() {
         _fresh = const [];
         _day = null;
+        _last = null;
         _keeping = false;
       });
       // the set that was kept stands open, as it is what was just done
-      _show(list, open: {for (final set in list.waiting) set.id}.difference(before));
-      _say(keptSaid(count, startDayWords(day, _now)));
+      final kept = {for (final set in list.waiting) set.id}.difference(before);
+      _show(list, open: kept);
+      // (what the hub kept is what is said: one older than a last day keeps the prices without one)
+      final ends = list.waiting.where((set) => kept.contains(set.id)).firstOrNull?.last;
+      _say(
+        ends == null
+            ? keptSaid(count, startDayWords(day, _now))
+            : keptUntilSaid(count, startDayWords(day, _now), startDayWords(ends, _now)),
+      );
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _keeping = false);
@@ -422,17 +474,23 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
 
   Future<void> _takeBack(PricesAheadSet set) async {
     final day = set.day == null ? 'their day' : startDayWords(set.day!, _now);
+    final back = set.comesBack; // the prices from before, to come back after a stretch of days
+    final many = set.count == 1 ? 'The 1 price' : 'The ${set.count} prices';
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('prices-ahead-back-ask'),
         title: const Text('Take these prices back?'),
         content: Text(
-          '${set.count == 1 ? 'The 1 price' : 'The ${set.count} prices'} kept for $day will not start. '
-          'The menu keeps the prices it has now.',
+          back
+              ? '$many from before will not come back on $day. The menu keeps the prices it has now.'
+              : '$many kept for $day will not start. The menu keeps the prices it has now.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Leave them')),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(back ? 'Let them come back' : 'Leave them'),
+          ),
           FilledButton(
             key: const ValueKey('prices-ahead-back-yes'),
             onPressed: () => Navigator.of(context).pop(true),
@@ -449,7 +507,11 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       _asked++;
       _taking.remove(set.id);
       _show(list);
-      _say('Taken back: nothing starts on $day from those prices.');
+      _say(
+        back
+            ? 'Taken back: nothing comes back on $day, and the menu keeps the prices it has now.'
+            : 'Taken back: nothing starts on $day from those prices.',
+      );
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _taking.remove(set.id));
@@ -469,19 +531,23 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// Asks the hub to change the set [id]: its [day], or the price [price] of it. [done] says what to say
+  /// Asks the hub to change the set [id]: its [day], its last day ([last]: a day, or [noLastDay] for none), or
+  /// the price [price] of it. [done] says what to say
   /// once the hub has, from its list as it stands then. What the hub refuses is said in a box, in its own
   /// words where it has some, and the list is read again where the set may be another than the one shown.
   Future<void> _change(
     int id,
     String what, {
     String? day,
+    String? last,
     WaitingPrice? price,
     required String Function(PricesAheadSet? after) done,
   }) async {
     setState(() => _changing[id] = what);
     try {
-      final list = await _signedIn(() => widget.api.changePricesAhead(widget.token(), id, day: day, prices: [?price]));
+      final list = await _signedIn(
+        () => widget.api.changePricesAhead(widget.token(), id, day: day, last: last, prices: [?price]),
+      );
       if (!mounted) return;
       _asked++; // (a read that was out says what was true before this)
       _changing.remove(id);
@@ -505,10 +571,11 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// Another day for a set that waits, picked as the day of new prices is.
+  /// Another day for a set that waits, picked as the day of new prices is: up to its last day, where it has
+  /// one.
   Future<void> _changeDay(PricesAheadSet set) async {
     final now = _now;
-    final first = firstStartDay(now), last = lastStartDay(now);
+    final first = firstStartDay(now), last = _startsBy(set.last, now);
     final was = set.day;
     final picked = await showDatePicker(
       context: context,
@@ -525,8 +592,32 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       set.id,
       'day',
       day: dayText(day),
-      done: (after) => dayChangedSaid(startDayWords(after?.day ?? day, _now)),
+      done: (after) {
+        final words = startDayWords(after?.day ?? day, _now);
+        return set.comesBack ? comesBackDaySaid(words) : dayChangedSaid(words);
+      },
     );
+  }
+
+  /// The last day of a set that waits: picked where it has none; where it has one, a box asks whether it is
+  /// to have none or another.
+  Future<void> _changeLast(PricesAheadSet set) async {
+    final now = _now;
+    final was = set.last;
+    if (was != null) {
+      final asked = await askLastDay(context, last: was, now: now);
+      if (asked == null || !mounted) return;
+      if (asked == LastDayAsked.none) {
+        await _change(set.id, 'last', last: noLastDay, done: (_) => lastDayDroppedSaid);
+        return;
+      }
+    }
+    // (from the day the set starts; one whose day is over, and still waits, from the first day there is)
+    final soonest = firstStartDay(now), day = set.day;
+    final first = day == null || day.isBefore(soonest) ? soonest : day;
+    final picked = await pickLastDay(context, first: first, latest: lastStartDay(now), now: now, was: was);
+    if (picked == null || !mounted || picked == was) return; // (also the last day it has)
+    await _change(set.id, 'last', last: dayText(picked), done: (after) => lastDaySetSaid(after?.last ?? picked, _now));
   }
 
   /// Another price for one size or option of a set that waits, typed in a box; or the price taken out of
@@ -620,7 +711,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   /// How tall a price that can be pressed is at the least: room for a finger.
   static const _lineTall = 40.0;
 
-  /// From how wide a box on, Keep stands beside the button of the day and not under it.
+  /// From how wide a box on, the button of the last day stands beside the button of the day and not under
+  /// it. Keep stands under the two, as wide as the box: beside them, neither day would have the room of
+  /// what it says.
   static const _besideAt = 460.0;
 
   /// The box of the new prices: how many stand in the boxes of the page, the day, and Keep. It has the
@@ -632,7 +725,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final none = _fresh.isEmpty;
     final title = theme.textTheme.titleMedium;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final day = _day;
+    final day = _day, last = _last;
     // (once they are kept the words are the ones for none: room for either from the start)
     final had = widget.fresh.isNotEmpty;
     final hadSizes = widget.fresh.where((price) => price.kind == 'size').length;
@@ -671,8 +764,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              // The day's button takes the room the row has left, and on a phone the whole row with Keep
-              // under it: how wide it is never hangs on the day it says.
+              // The buttons of the two days share a row, and on a phone each takes a whole one, with Keep
+              // under them: how wide one is never hangs on the day it says.
               LayoutBuilder(
                 builder: (context, box) {
                   final dayButton = OutlinedButton.icon(
@@ -681,6 +774,17 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                     icon: const Icon(Icons.event_outlined, size: 18),
                     label: Text(
                       day == null ? 'Pick the day' : startDayShort(day, _now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                  // (off until the day they start is picked: the last day is that day or one after it)
+                  final lastButton = OutlinedButton.icon(
+                    key: const ValueKey('prices-ahead-last'),
+                    onPressed: none || day == null || _keeping ? null : _pickLast,
+                    icon: const Icon(Icons.event_repeat_outlined, size: 18),
+                    label: Text(
+                      last == null ? pricesAheadNoLast : lastDayButtonWords(last, _now),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -694,18 +798,26 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                         : const Icon(Icons.schedule, size: 18),
                     label: const Text('Keep for that day'),
                   );
-                  return box.maxWidth >= _besideAt
-                      ? Row(
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (box.maxWidth >= _besideAt)
+                        Row(
                           children: [
                             Expanded(child: dayButton),
                             const SizedBox(width: 8),
-                            keepButton,
+                            Expanded(child: lastButton),
                           ],
                         )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [dayButton, const SizedBox(height: 8), keepButton],
-                        );
+                      else ...[
+                        dayButton,
+                        const SizedBox(height: 8),
+                        lastButton,
+                      ],
+                      const SizedBox(height: 8),
+                      keepButton,
+                    ],
+                  );
                 },
               ),
             ],
@@ -752,10 +864,22 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              day == null ? 'Set $id' : 'Starts ${startDayWords(day, _now)}',
+                              day == null
+                                  ? 'Set $id'
+                                  : set.comesBack
+                                  ? 'Prices come back ${startDayWords(day, _now)}'
+                                  : 'Starts ${startDayWords(day, _now)}',
                               key: ValueKey('prices-ahead-set-when:$id'),
                               style: theme.textTheme.titleMedium,
                             ),
+                            // prices for a stretch of days say their last day, and the prices that come
+                            // back after such days say which they end: a line of its own, as the hub lists it
+                            if (set.backFrom ?? set.last case final ends?)
+                              Text(
+                                set.comesBack ? endsWords(ends, _now) : lastDayWords(ends, _now),
+                                key: ValueKey('prices-ahead-set-ends:$id'),
+                                style: theme.textTheme.bodyMedium,
+                              ),
                             Text(
                               [
                                 keptWords(set.by, set.savedAt, _now),
@@ -802,6 +926,16 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                     : const Icon(Icons.event_outlined, size: 18),
                 label: const Text('Change the day'),
               ),
+              // (prices that come back have no last day of their own: they end nothing)
+              if (!set.comesBack)
+                OutlinedButton.icon(
+                  key: ValueKey('prices-ahead-last:$id'),
+                  onPressed: changing != null || taking ? null : () => _changeLast(set),
+                  icon: changing == 'last'
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.event_repeat_outlined, size: 18),
+                  label: const Text('Last day'),
+                ),
               OutlinedButton.icon(
                 key: ValueKey('prices-ahead-back:$id'),
                 onPressed: taking || changing != null ? null : () => _takeBack(set),

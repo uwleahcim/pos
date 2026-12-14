@@ -40,6 +40,8 @@ class PricesAheadSet {
     this.by = '',
     this.changedAt,
     this.changedBy = '',
+    this.last,
+    this.backFrom,
     this.up = 0,
     this.down = 0,
     this.sizes = const [],
@@ -53,6 +55,8 @@ class PricesAheadSet {
     by: _s(json['by']),
     changedAt: DateTime.tryParse(_s(json['changed_at']))?.toLocal(),
     changedBy: _s(json['changed_by']),
+    last: dayOf(json['last']),
+    backFrom: dayOf(json['back_from']),
     up: _i(json['up']),
     down: _i(json['down']),
     sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
@@ -75,6 +79,19 @@ class PricesAheadSet {
   /// this device's clock, and who did; none and empty for a set nobody changed, and from an older hub.
   final DateTime? changedAt;
   final String changedBy;
+
+  /// The last day its prices are to ring, where it was kept with one (docs/prices-ahead.md, "Prices that
+  /// end by themselves"): as the service of the day after it begins, the prices from before come back by
+  /// themselves. None for a set whose prices stay, and from a hub older than a last day.
+  final DateTime? last;
+
+  /// For a set of prices that come back after a stretch of days, which the hub kept by itself as that
+  /// stretch started: the day the stretch began. Its [day] is the day they come back, and its prices are
+  /// what the menu had before. None for every other set.
+  final DateTime? backFrom;
+
+  /// Its prices are ones that come back after a stretch of days ([backFrom]).
+  bool get comesBack => backFrom != null;
 
   /// How many prices the day takes up, and how many down, of the menu as it stands.
   final int up;
@@ -137,12 +154,21 @@ class WaitingPrice {
 /// A price that waits for its day, as the page of every price says it beside the box of what it is the
 /// price of: the amount as the hub wrote it ("10.95"), and the day its set starts.
 class WaitingFor {
-  const WaitingFor(this.price, this.day);
+  const WaitingFor(this.price, this.day, {this.last, this.back = false});
+
+  /// The price of [set] that waits: the amount, with the set's day, its last day and whether it comes back.
+  WaitingFor.of(PricesAheadSet set, this.price) : day = set.day, last = set.last, back = set.comesBack;
 
   final String price;
 
   /// None where the hub's word for the set's day reads as no day.
   final DateTime? day;
+
+  /// The last day of its set, where that was kept with one ([PricesAheadSet.last]).
+  final DateTime? last;
+
+  /// It is a price from before that comes back on [day], after a stretch of days ([PricesAheadSet.backFrom]).
+  final bool back;
 }
 
 /// The prices that wait, by what each is the price of.
@@ -156,19 +182,31 @@ WaitingByName waitingByName(PricesAhead? list) {
   final sizes = <String, WaitingFor>{}, options = <String, WaitingFor>{};
   for (final set in list?.waiting ?? const <PricesAheadSet>[]) {
     for (final size in set.sizes) {
-      if (size.id.isNotEmpty) sizes.putIfAbsent(size.id, () => WaitingFor(size.now, set.day));
+      if (size.id.isNotEmpty) sizes.putIfAbsent(size.id, () => WaitingFor.of(set, size.now));
     }
     for (final option in set.options) {
-      if (option.id.isNotEmpty) options.putIfAbsent(option.id, () => WaitingFor(option.now, set.day));
+      if (option.id.isNotEmpty) options.putIfAbsent(option.id, () => WaitingFor.of(set, option.now));
     }
   }
   return (sizes: sizes, options: options);
 }
 
 /// "$10.95 waits for Fri, Jan 1, 2027": what the line beside a box says of the price that waits for it,
-/// beside [now] (the year is said of a day of another year).
-String waitsWords(WaitingFor waits, DateTime now) =>
-    '${dollars(waits.price)} waits for ${waits.day == null ? 'its day' : startDayShort(waits.day!, now)}';
+/// beside [now] (the year is said of a day of another year). Of a price kept with a last day, that day as
+/// well: "$20.00 waits for Thu, Dec 31, until Fri, Jan 1, 2027". And of a price from before that comes back
+/// after such days: "$15.00 comes back Sat, Jan 2, 2027".
+String waitsWords(WaitingFor waits, DateTime now) {
+  final day = waits.day == null ? 'its day' : startDayShort(waits.day!, now);
+  if (waits.back) return '${dollars(waits.price)} comes back $day';
+  final until = waits.last == null ? '' : ', until ${startDayShort(waits.last!, now)}';
+  return '${dollars(waits.price)} waits for $day$until';
+}
+
+/// The day after [day]: the day the prices from before come back, of a last day.
+DateTime dayAfter(DateTime day) => DateTime(day.year, day.month, day.day + 1);
+
+/// What the hub is told in place of a last day to drop the one a set has, so that its prices stay.
+const noLastDay = 'none';
 
 /// How many sizes of the dish called [dish] on the menu (its code, "WINGS") the list says a price waits for:
 /// a size is named by its dish, "WINGS:6pc". What the price box of Dishes sold keeps the room of before it

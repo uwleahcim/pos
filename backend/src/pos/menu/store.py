@@ -347,10 +347,14 @@ class MenuStore:
                     if current != expect:
                         raise StaleMenu(expect, current)
                 check(_waiting(conn))
+                # (a set with no last day is written as it always was: its row names no column of a stretch)
+                values = (day, by, Jsonb([dict(one) for one in rows]))
                 row = conn.execute(
-                    "INSERT INTO prices_ahead (starts_on, saved_by, prices, ends_on) VALUES (%s, %s, %s, %s)"
+                    "INSERT INTO prices_ahead (starts_on, saved_by, prices) VALUES (%s, %s, %s) RETURNING *"
+                    if last is None
+                    else "INSERT INTO prices_ahead (starts_on, saved_by, prices, ends_on) VALUES (%s, %s, %s, %s)"
                     " RETURNING *",
-                    (day, by, Jsonb([dict(one) for one in rows]), last),
+                    values if last is None else (*values, last),
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
