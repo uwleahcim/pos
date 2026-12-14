@@ -448,13 +448,17 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       // the set that was kept stands open, as it is what was just done
       final kept = {for (final set in list.waiting) set.id}.difference(before);
       _show(list, open: kept);
-      // (what the hub kept is what is said: one older than a last day keeps the prices without one)
+      // What the hub kept is what is said. One from before a last day keeps the prices without one and says
+      // nothing of it: that they will not end by themselves is said in a box, to read and close.
       final ends = list.waiting.where((set) => kept.contains(set.id)).firstOrNull?.last;
-      _say(
-        ends == null
-            ? keptSaid(count, startDayWords(day, _now))
-            : keptUntilSaid(count, startDayWords(day, _now), startDayWords(ends, _now)),
-      );
+      final starts = startDayWords(day, _now);
+      if (ends != null) {
+        _say(keptUntilSaid(count, starts, startDayWords(ends, _now)));
+      } else if (last == null) {
+        _say(keptSaid(count, starts));
+      } else {
+        await _refused(pricesAheadNoLastKept, keptNoLastSaid(count, starts));
+      }
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _keeping = false);
@@ -532,16 +536,17 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   }
 
   /// Asks the hub to change the set [id]: its [day], its last day ([last]: a day, or [noLastDay] for none), or
-  /// the price [price] of it. [done] says what to say
-  /// once the hub has, from its list as it stands then. What the hub refuses is said in a box, in its own
-  /// words where it has some, and the list is read again where the set may be another than the one shown.
+  /// the price [price] of it. [done] says what to say once the hub has, from its list as it stands then
+  /// (nothing, where the one who asked says it another way). What the hub refuses is said in a box, in its
+  /// own words where it has some, and the list is read again where the set may be another than the one
+  /// shown.
   Future<void> _change(
     int id,
     String what, {
     String? day,
     String? last,
     WaitingPrice? price,
-    required String Function(PricesAheadSet? after) done,
+    required String? Function(PricesAheadSet? after) done,
   }) async {
     setState(() => _changing[id] = what);
     try {
@@ -552,7 +557,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       _asked++; // (a read that was out says what was true before this)
       _changing.remove(id);
       _show(list);
-      _say(done(list.waiting.where((set) => set.id == id).firstOrNull));
+      if (done(list.waiting.where((set) => set.id == id).firstOrNull) case final words?) _say(words);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _changing.remove(id));
@@ -617,7 +622,19 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final first = day == null || day.isBefore(soonest) ? soonest : day;
     final picked = await pickLastDay(context, first: first, latest: lastStartDay(now), now: now, was: was);
     if (picked == null || !mounted || picked == was) return; // (also the last day it has)
-    await _change(set.id, 'last', last: dayText(picked), done: (after) => lastDaySetSaid(after?.last ?? picked, _now));
+    var kept = true;
+    await _change(
+      set.id,
+      'last',
+      last: dayText(picked),
+      // (a hub from before a last day changes nothing for one and says nothing of it: the set has none still)
+      done: (after) {
+        final ends = after?.last;
+        kept = ends != null;
+        return ends == null ? null : lastDaySetSaid(ends, _now);
+      },
+    );
+    if (!kept && mounted) await _refused(pricesAheadNoLastKept, pricesAheadOldHubLast);
   }
 
   /// Another price for one size or option of a set that waits, typed in a box; or the price taken out of

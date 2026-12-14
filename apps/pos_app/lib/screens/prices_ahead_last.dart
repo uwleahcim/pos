@@ -38,6 +38,21 @@ String keptUntilSaid(int count, String day, String last) =>
     '${count == 1 ? 'Its' : 'Their'} last day is $last: after it the ${count == 1 ? 'price' : 'prices'} from '
     'before ${count == 1 ? 'comes' : 'come'} back.';
 
+/// What the box is headed with that says a hub from before a last day kept none.
+const pricesAheadNoLastKept = 'No last day was kept';
+
+/// What a hub from before a last day is said to need, where a set that waits was to be given one.
+const pricesAheadOldHubLast =
+    'This hub cannot end prices by itself yet, so these have no last day: they stay until you change them. '
+    'Update the hub, then give them a last day here.';
+
+/// "3 new prices wait for Thursday, December 31, with no last day: ..." What is said once prices were kept
+/// with a last day by a hub from before one, which kept them without.
+String keptNoLastSaid(int count, String day) =>
+    '$count ${count == 1 ? 'new price waits' : 'new prices wait'} for $day, with no last day: this hub cannot '
+    'end prices by itself yet, so they stay until you change them. Update the hub, then give them a last day '
+    'here.';
+
 /// "The last day of these prices is now Friday, January 1: the prices from before come back Saturday,
 /// January 2." What is said once a set that waits was given a last day, or another.
 String lastDaySetSaid(DateTime last, DateTime now) =>

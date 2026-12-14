@@ -196,10 +196,10 @@ WaitingByName waitingByName(PricesAhead? list) {
 /// well: "$20.00 waits for Thu, Dec 31, until Fri, Jan 1, 2027". And of a price from before that comes back
 /// after such days: "$15.00 comes back Sat, Jan 2, 2027".
 String waitsWords(WaitingFor waits, DateTime now) {
-  final day = waits.day == null ? 'its day' : startDayShort(waits.day!, now);
-  if (waits.back) return '${dollars(waits.price)} comes back $day';
+  final day = waits.day == null ? null : startDayShort(waits.day!, now);
+  if (waits.back) return '${dollars(waits.price)} comes back ${day ?? 'on its day'}';
   final until = waits.last == null ? '' : ', until ${startDayShort(waits.last!, now)}';
-  return '${dollars(waits.price)} waits for $day$until';
+  return '${dollars(waits.price)} waits for ${day ?? 'its day'}$until';
 }
 
 /// The day after [day]: the day the prices from before come back, of a last day.
