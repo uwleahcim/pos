@@ -219,11 +219,13 @@ class PricedOnline(TypedDict):
 
 class PricedOldPos(TypedDict):
     """A dish rung on the old DOS POS (`pos.oldpos.place`): the menu's own price where the old POS charged
-    another, or that it was read as the old POS wrote it, under its code there."""
+    another, or that it was read as the old POS wrote it, under its code there; and what its row on the old
+    POS's order said when it went on, by which a row that says something else later is told."""
 
     menu_price: NotRequired[str]
     as_written: NotRequired[bool]
     code: NotRequired[str]
+    rang: NotRequired[str]  # what the old POS has in the dish's row: its code, price and modifiers, in one line
 
 
 class Priced(TypedDict):

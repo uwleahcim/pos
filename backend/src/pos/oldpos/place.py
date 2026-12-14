@@ -4,7 +4,7 @@ The old POS stays the order-entry terminals for now. Its shared database file is
 `pos.oldpos.reader`), each open order is turned into an `OldOrder`, and `ops_for` sets it against what the
 hub holds of that order already and gives the operations that make the two agree. So the same file read
 twice gives nothing the second time, and a dish rung on the old POS after the first read is one new dish
-here, sent to the kitchen by itself. The hub prints every ticket; the old POS prints none (docs/old-pos-orders.md).
+here, sent to the kitchen by itself. Whether the hub prints its tickets is the hub's to say (docs/old-pos-orders.md).
 
 **One order.** The old POS numbers its checks, and its numbers start again (each day, or at its end of day),
 so an order here is the old POS's number on the business day it was read: `order_id_for`. The old number is
@@ -20,16 +20,26 @@ the line's note as the old POS printed it, so the cook still reads it. A dish th
 **The prices are the old POS's.** The guest is charged there. A dish carries the price the old POS rang it
 at; the menu's own is kept beside it when it differs (`priced.old_pos.menu_price`).
 
-**After the first read.** A dish the old POS voided, or that is no longer on its order, is voided here (if
-the kitchen had it, the void ticket prints, as any void does). A new dish is added and sent. A changed table,
-guest count or name is set. An order the old POS voided is voided. How many of a dish changing on the old POS
-is a change of `qty` here.
+**After the first read.** A dish that is no longer on the old POS's order (its row is blanked) is voided here
+(if the kitchen had it, the void ticket prints, as any void does). A new dish is added and sent. A changed
+table, guest count or name is set. An order the old POS voided is voided. How many of a dish changing on the
+old POS is a change of `qty` here.
+
+**A dish the old POS has not sent** (`OldLine.sent` False: an order saved and not sent, one held for a later
+time) goes on the check as a dish that was not sent. When other dishes of the order are sent it is put on
+hold first, so the fire leaves it behind (docs/hold.md); when the old POS sends it, it is sent here.
+
+**A row that says something else than it did** (another dish typed into a blanked row, a modifier added to a
+dish, another price) is the old dish coming off and the new one going on: a line here cannot become another
+dish. What a row was rung as is kept on its line (`priced.old_pos.rang`); the line that replaces it has the
+row's number and a turn (`...-13.1`). The same goes for a row whose line here was voided while the old POS
+still has the dish.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -68,6 +78,8 @@ SAME = {
 }
 """The old POS's rice and soup choices, and the names the website's menu gave the same choices: those groups
 came from the website's export and print under its names, not the old POS's labels."""
+OTHER_CODES = {"K51": "J51", "K52": "J52", "K53": "J53", "K54": "J54", "K55": "J55"}
+"""Dishes the old POS has under two codes, where the menu here kept one (docs/original-pos.md)."""
 NAME_MAX = 80
 NOTE_MAX = 300
 ZERO = Decimal(0)
@@ -88,6 +100,7 @@ class OldLine:
     name: str = ""  # the old POS's own name for it, for a dish the menu does not have
     station: str | None = None  # where the old POS printed it, for a dish the menu does not have
     void: bool = False
+    sent: bool = True  # the old POS has sent it to the kitchen; False: saved on the order and not sent yet
 
 
 @dataclass(frozen=True)
@@ -120,8 +133,10 @@ def order_id_for(number: str, day: str) -> str:
     return f"oldpos-{day}-{_slug(number)}"
 
 
-def line_id_for(order_id: str, seq: int) -> str:
-    return f"{order_id}-{seq}"
+def line_id_for(order_id: str, seq: int, turn: int = 0) -> str:
+    """The line here for row `seq` of the old POS's order. `turn` counts the times the row went on anew: its
+    dish changed on the old POS, or it came back after a void here."""
+    return f"{order_id}-{seq}.{turn}" if turn else f"{order_id}-{seq}"
 
 
 def ops_for(
@@ -173,20 +188,36 @@ def ops_for(
 
     matcher = _Matcher(menu)
     have = held.lines if held is not None else {}
-    wanted = {line_id_for(order_id, line.seq): line for line in old.lines}
-    added = []
-    for line_id, line in sorted(wanted.items(), key=lambda pair: pair[1].seq):
-        mine = have.get(line_id)
+    latest = _latest(order_id, have)
+    kept: set[str] = set()
+    sending: list[int] = []  # the rows the old POS has sent and the kitchen here has not
+    waiting: list[tuple[str, bool]] = []  # the dishes it has not sent, and whether each is on hold here already
+    for line in sorted(old.lines, key=lambda one: one.seq):
+        turn, line_id = latest.get(line.seq, (-1, line_id_for(order_id, line.seq)))
+        mine = have.get(line_id) if turn >= 0 else None
         if line.void:
             if mine is not None and mine.status == "active":
-                write(f"void-{line.seq}", "void_line", {"line_id": line_id, "reason": VOIDED, "by": BY})
+                write(f"void-{_tail(order_id, line_id)}", "void_line", {"line_id": line_id, "reason": VOIDED, "by": BY})
+            kept.add(line_id)
             continue
+        rang = _rang(line)
+        if mine is not None and mine.status == "active" and _rang_of(mine.priced) not in (None, rang):
+            # another dish in this row, or the same with other modifiers or another price: the one here
+            # comes off, and the row goes on anew
+            write(f"changed-{_tail(order_id, line_id)}", "void_line", {"line_id": line_id, "reason": VOIDED, "by": BY})
+            mine = None
+        elif mine is not None and mine.status != "active":
+            mine = None  # voided here, and on the old POS's order (again): a void stays a void, so it goes on anew
         if mine is None:
+            if turn >= 0:
+                line_id = line_id_for(order_id, line.seq, turn + 1)
+            tail = _tail(order_id, line_id)
             priced, request, unmatched = matcher.priced(line)
             if priced is None:
                 priced = matcher.as_written(line)
                 as_written.append(priced["name"])
                 unmatched = []
+            priced["old_pos"] = {**(priced.get("old_pos") or {}), "rang": rang}
             data: dict[str, Any] = {
                 "line_id": line_id,
                 "item": priced["name"],
@@ -199,16 +230,69 @@ def ops_for(
                 data["request"] = request
             if said := _note(line.note, unmatched):
                 data["note"] = said
-            write(f"line-{line.seq}", "add_line", data)
-            added.append(line.seq)
-        elif mine.status == "active" and mine.qty != max(1, line.qty):
-            write(f"qty-{line.seq}-{seen}", "set_line", {"line_id": line_id, "qty": max(1, line.qty), "by": BY})
+            write(f"line-{tail}", "add_line", data)
+            if line.sent:
+                sending.append(line.seq)
+            else:
+                waiting.append((line_id, False))
+        else:
+            if mine.qty != max(1, line.qty):
+                write(f"qty-{line.seq}-{seen}", "set_line", {"line_id": line_id, "qty": max(1, line.qty), "by": BY})
+            if mine.fired_at is None:
+                if line.sent:
+                    sending.append(line.seq)
+                else:
+                    waiting.append((line_id, mine.on_hold))
+        kept.add(line_id)
     for line_id, mine in have.items():
-        if line_id not in wanted and mine.status == "active" and line_id.startswith(f"{order_id}-"):
-            write(f"gone-{line_id.rsplit('-', 1)[1]}", "void_line", {"line_id": line_id, "reason": VOIDED, "by": BY})
-    if added:
-        write(f"fire-{max(added)}", "fire", {"course": "*", "by": BY})
+        if line_id not in kept and mine.status == "active" and line_id.startswith(f"{order_id}-"):
+            write(f"gone-{_tail(order_id, line_id)}", "void_line", {"line_id": line_id, "reason": VOIDED, "by": BY})
+    if sending:
+        # What the old POS has not sent stays behind: it is put on hold, and the fire sends the rest. A fire
+        # that sent a dish ends the holds (docs/hold.md), so they are put on again before each one.
+        for line_id, on_hold in waiting:
+            if not on_hold:
+                write(f"hold-{_tail(order_id, line_id)}-{seen}", "set_line", {"line_id": line_id, "on_hold": True})
+        write(
+            f"fire-{max(sending)}" if held is None else f"fire-{max(sending)}-{seen}", "fire", {"course": "*", "by": BY}
+        )
     return Changed(order_id, tuple(made), tuple(as_written), tuple(notes))
+
+
+def _tail(order_id: str, line_id: str) -> str:
+    """What a line's id says after the order's: its row, and which turn of that row it is (`13`, `13.1`)."""
+    return line_id[len(order_id) + 1 :]
+
+
+def _latest(order_id: str, have: Mapping[str, Any]) -> dict[int, tuple[int, str]]:
+    """The line here for each row of the old POS's order: the last one that went on for it (its turn and its
+    id). A row has more than one when the dish in it changed, or came back after a void here."""
+    found: dict[int, tuple[int, str]] = {}
+    for line_id in have:
+        if not line_id.startswith(f"{order_id}-"):
+            continue
+        row, _, turn = _tail(order_id, line_id).partition(".")
+        if not row.isdigit() or (turn and not turn.isdigit()):
+            continue
+        at = (int(turn) if turn else 0, line_id)
+        if int(row) not in found or found[int(row)][0] < at[0]:
+            found[int(row)] = at
+    return found
+
+
+def _rang(line: OldLine) -> str:
+    """What the old POS has in a row, in one line: the dish's code, its price and its modifiers. Kept on the
+    line here (`priced.old_pos.rang`), so that a row that says something else at a later read is seen."""
+    price = "" if line.price is None else str(line.price.quantize(CENT))
+    return "|".join([line.code.strip().upper(), price, *(_plain(mod) for mod in line.mods), _plain(line.note)])
+
+
+def _rang_of(priced: Any) -> str | None:
+    """What a line here was rung as on the old POS, or None for one that does not say (put on before 14
+    December 2026): that one is left as it is."""
+    old = priced.get("old_pos") if isinstance(priced, Mapping) else None
+    rang = old.get("rang") if isinstance(old, Mapping) else None
+    return rang if isinstance(rang, str) else None
 
 
 def _fields(old: OldOrder) -> dict[str, Any]:
@@ -249,7 +333,8 @@ class _Matcher:
         self._items = {code.upper(): item for code, item in self._defs.items.items()}
 
     def item(self, line: OldLine) -> Item | None:
-        return self._items.get(line.code.strip().upper())
+        code = line.code.strip().upper()
+        return self._items.get(code) or self._items.get(OTHER_CODES.get(code, ""))
 
     def option(self, item: Item, mod: str) -> tuple[Option, str | None] | None:
         """The modifier the old POS printed as `mod`, and its prefix. Its label as a whole first (the old POS

@@ -27,7 +27,7 @@ from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 
 from ..printing.fake_printer import decode
-from .test_reader import dish, menu_dat, record
+from .test_reader import dish, gone, menu_dat, record
 
 NOW = 1_777_000_000_000
 DAY = "2026-04-23"
@@ -121,7 +121,7 @@ def test_the_same_order_again_changes_nothing_and_a_new_dish_prints_by_itself(tm
 def test_a_dish_deleted_on_the_old_pos_is_voided_here(tmp_path: Path):
     bridge = Bridge(tmp_path)
     bridge.ring(1, 8, dish("C13", 1995), dish("801", 350), table="K3")
-    bridge.ring(1, 8, dish("C13", 1995), dish("", 0, deleted=8), table="K3")
+    bridge.ring(1, 8, dish("C13", 1995), gone(), table="K3")
     first, second = bridge.order(1)["lines"].values()
     assert first["status"] == "active"
     assert (second["status"], second["void_reason"]) == ("void", VOIDED)
@@ -209,5 +209,5 @@ def test_a_dish_of_such_an_order_voided_later_prints_its_void(tmp_path: Path):
     bridge.sent(1, 8, dish("C13", 1995), dish("801", 350), table="K3")
     bridge.hello(2, settled=True)
     assert bridge.app.state.take_old_pos() == 1 and bridge.papers() == {}
-    bridge.ring(1, 8, dish("C13", 1995), dish("", 0, deleted=8), table="K3")
+    bridge.ring(1, 8, dish("C13", 1995), gone(), table="K3")
     assert any("VOID" in text for text in bridge.papers().values())  # the kitchen had the dish: it is told

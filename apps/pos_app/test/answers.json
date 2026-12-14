@@ -17652,6 +17652,9 @@
     },
     "menu_price": {
      "type": "string"
+    },
+    "rang": {
+     "type": "string"
     }
    },
    "type": "object"
