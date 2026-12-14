@@ -48,7 +48,7 @@ from typing import Any
 from ..menu.defs import Definitions, Item, Option
 from ..menu.service import MenuService
 from ..sync.hlc import HLC
-from ..sync.oplog import OPTION_COSTS, Op, OrderState
+from ..sync.oplog import OPTION_COSTS, Op, OrderState, e164
 
 DEVICE = "oldpos"
 """The device the old POS's operations are written by, and the node of the clock that stamps them."""
@@ -309,7 +309,9 @@ def _fields(old: OldOrder) -> dict[str, Any]:
         fields = {"order_type": "takeout", "channel": "phone" if old.kind == "delivery" else "counter"}
     fields["server"] = _line(old.server, 40)
     fields["customer_name"] = _line(old.name, NAME_MAX)
-    fields["phone"] = _line(old.phone, 40)
+    # as every order here carries a number (+17815550142): a screen starts a text or a call from it as it
+    # is. What is no whole number (a test's 000..., an extension) stays as the old POS has it.
+    fields["phone"] = e164(old.phone) or _line(old.phone, 40)
     fields["note"] = _line(old.message, NOTE_MAX)
     if old.kind == "delivery":
         # brought to the customer (docs/delivery.md): where to is the address, never the note

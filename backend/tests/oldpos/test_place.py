@@ -136,8 +136,25 @@ def test_a_togo_order_and_one_with_nothing_to_cook():
     create = togo.ops[0].data
     assert create["order_type"] == "takeout"
     assert create["customer_name"] == "Wong"
+    assert create["phone"] == "+16175550100"  # as an order here carries a number: a text starts from it
     assert (create["order_no"], create["stage"]) == (77, "new")  # the old POS's number is the one called
     assert read(OldOrder("78", kind="togo")).ops == ()
+
+
+def test_a_number_goes_on_with_its_country_and_one_already_on_a_check_comes_to():
+    old = OldOrder("77", kind="togo", name="Wong", phone="7815550100", lines=(OldLine(1, "801"),))
+    first = read(old)
+    assert first.ops[0].data["phone"] == "+17815550100"
+    # a check made before, with the ten digits as the old POS keeps them
+    was = Op(
+        f"{first.order_id}:was", first.order_id, HLC(NOW + 1, 0, DEVICE), DEVICE, "set_field", {"phone": "7815550100"}
+    )
+    held = replay([*first.ops, was], first.order_id)
+    later = read(old, held, NOW + 2)
+    assert [(op.kind, op.data) for op in later.ops] == [("set_field", {"phone": "+17815550100"})]
+    # what is no whole number stays as the old POS has it
+    odd = read(OldOrder("78", kind="togo", phone="0000000000", lines=(OldLine(1, "801"),)))
+    assert odd.ops[0].data["phone"] == "0000000000"
 
 
 def test_the_old_message_is_the_orders_note_and_follows_it():
