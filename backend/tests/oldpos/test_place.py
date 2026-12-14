@@ -173,6 +173,18 @@ def test_the_old_message_is_the_orders_note_and_follows_it():
     assert read(OldOrder("77", kind="togo", lines=(OldLine(1, "801"),)), after, NOW + 3).ops == ()
 
 
+def test_the_customers_remarks_stand_in_the_note_after_the_message():
+    lines = (OldLine(1, "801"),)
+    both = read(OldOrder("77", kind="togo", message="5:30", remarks=("NUT ALLERGY", "SIDE DOOR"), lines=lines))
+    assert both.ops[0].data["note"] == "5:30 · NUT ALLERGY · SIDE DOOR"
+    alone = read(OldOrder("77", kind="togo", remarks=("NUT ALLERGY",), lines=lines))
+    assert alone.ops[0].data["note"] == "NUT ALLERGY"
+    # a remark typed later, on an order that is here already
+    held = replay(list(alone.ops), alone.order_id)
+    later = read(OldOrder("77", kind="togo", remarks=("NUT ALLERGY", "SIDE DOOR"), lines=lines), held, NOW + 1)
+    assert [(op.kind, op.data) for op in later.ops] == [("set_field", {"note": "NUT ALLERGY · SIDE DOOR"})]
+
+
 def test_a_check_whose_note_was_the_city_comes_to_say_the_message_or_nothing():
     # as the checks of 13 December 2026 were made: the note was the address, which on every order is at
     # least the old POS's own town

@@ -7,7 +7,19 @@ from __future__ import annotations
 import struct
 from decimal import Decimal
 
-from pos.oldpos.reader import DISH, HEAD, RECORD, read_menu, read_order, read_orders, station_of
+from pos.oldpos.reader import (
+    DISH,
+    HEAD,
+    RECORD,
+    customer_phone,
+    customer_remarks,
+    order_phone,
+    phone_digits,
+    read_menu,
+    read_order,
+    read_orders,
+    station_of,
+)
 
 
 def menu_dat(*rows: tuple[str, str]) -> bytes:
@@ -84,6 +96,14 @@ def record(
     return bytes(raw)
 
 
+def customer(phone: str, *remarks: str, name: str = "WONG") -> bytes:
+    """One record of the old POS's CUSTOMER.DAT: the number's digits, the name, and its two remark lines."""
+    raw = bytearray(512)
+    for at, text in ((0, phone), (15, name), (86, "WINCHESTER, MA 01890"), *zip((122, 344), remarks, strict=False)):
+        raw[at : at + len(text)] = text.encode()
+    return bytes(raw)
+
+
 def gone() -> bytes:
     """A deleted dish, as the old POS leaves it: its row blanked, in its place."""
     return dish("", 0, sent=0, earlier=8, printers=0)
@@ -148,6 +168,17 @@ def test_a_delivery_is_one_and_only_a_street_somebody_typed_is_an_address():
     assert (first.kind, first.address) == ("delivery", "12 MAIN ST, WINCHESTER, MA 01890")
     assert (second.kind, second.address) == ("togo", "")
     assert (third.kind, third.address) == ("togo", "")
+
+
+def test_a_customers_remarks_are_read_from_their_record_by_their_number():
+    one = customer("7815550100", "NUT ALLERGY", "SIDE DOOR")
+    assert (customer_phone(one), customer_remarks(one)) == ("7815550100", ("NUT ALLERGY", "SIDE DOOR"))
+    assert customer_remarks(customer("7815550100", "", "SIDE DOOR")) == ("SIDE DOOR",)
+    assert customer_remarks(customer("7815550100")) == ()
+    # the number on an order, set against it: its digits, and none for the area code the form fills in
+    assert order_phone(record(1, 2, [dish("C13", 1995)], phone="7815550100")) == "7815550100"
+    assert order_phone(record(1, 2, [dish("C13", 1995)], phone="781")) == ""
+    assert phone_digits("(781) 555-0100") == "7815550100"
 
 
 def test_a_dish_with_no_code_carries_on_the_one_before():

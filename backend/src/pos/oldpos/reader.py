@@ -51,6 +51,13 @@ orders). Reading it as deleted left those dishes off the checks here.
 into the next orders with its first letter taken away (`\\0O NOT MAKE!!!`), and a shorter message typed over
 a longer one leaves the longer one's end behind it (`TESTING\\0AKE!!!`). Neither is the order's message.
 
+**The remarks are the customer's, not the order's.** The old POS's order form has two remark lines (57
+characters each) under the address. They are not in the order's record: the old POS keeps them with the
+customer, in `CUSTOMER.DAT`, records of 512 bytes with no head: the phone number's digits at 0, the name at
+15, the street at 45, the town at 86, the first remark line at 122 and the second at 344 (seen on the live
+file of 13 December 2026 against the order form). An order's remarks are its phone number's customer's
+(`customer_phone`, `customer_remarks`); `pos.oldpos.folder` looks them up.
+
 **The modifiers' names** are in the old POS's `MENU.DAT`: a 200-byte head and records of 200 bytes, each a
 code (6 chars) and a name (31 chars). A modifier `07` on a dish is the record `~07`, BRN RICE.
 
@@ -80,6 +87,12 @@ MENU_RECORD = 200
 MOST_ORDERS = 900
 """The highest number the old POS gives an order in a day: its `DEAL.EXE` takes none past it
 (docs/old-pos-orders.md, "How the old POS uses its file")."""
+CUSTOMERS = "CUSTOMER.DAT"
+CUSTOMER_RECORD = 512
+PHONE_DIGITS = 10
+"""How many digits of a phone number say whose it is: the old POS keeps the area code and the number."""
+REMARKS_AT = (122, 344)
+REMARK = 57
 TABLE = 8
 DELIVER = 1
 """The kind of an order that is brought to the customer (the old POS's `DELIVER`; seen on the live file of
@@ -228,6 +241,30 @@ def read_order(record: bytes, place: int, menu: OldMenu, *, by_subtotal: bool = 
     )
 
 
+def phone_digits(raw: bytes | str) -> str:
+    """A phone number as the old POS's two files can be set against each other: its digits, the first ten
+    of them. "" for what is no whole number (the area code alone, which the order form fills in)."""
+    text = raw.split(b"\0")[0].decode("cp437", "replace") if isinstance(raw, bytes) else raw
+    digits = "".join(char for char in text if char.isascii() and char.isdigit())[:PHONE_DIGITS]
+    return digits if len(digits) == PHONE_DIGITS else ""
+
+
+def order_phone(record: bytes) -> str:
+    """The phone number on an order's record, as `phone_digits` says it."""
+    return phone_digits(record[259:274])
+
+
+def customer_phone(record: bytes) -> str:
+    """The phone number a record of `CUSTOMER.DAT` is kept under, as `phone_digits` says it."""
+    return phone_digits(record[0:14])
+
+
+def customer_remarks(record: bytes) -> tuple[str, ...]:
+    """The remark lines of one record of `CUSTOMER.DAT`, those that say anything, in their order."""
+    lines = (_text(record[at : at + REMARK]) for at in REMARKS_AT)
+    return tuple(line for line in lines if line)
+
+
 def read_orders(data: bytes, menu: OldMenu) -> Reading:
     """Every order in a copy of the day's file. A copy cut short in its last record loses only that one."""
     orders: list[OldOrder] = []
@@ -244,4 +281,20 @@ def read_orders(data: bytes, menu: OldMenu) -> Reading:
     return Reading(tuple(orders), tuple(torn))
 
 
-__all__ = ["MOST_ORDERS", "RECORD", "OldMenu", "Reading", "read_menu", "read_order", "read_orders", "station_of"]
+__all__ = [
+    "CUSTOMERS",
+    "CUSTOMER_RECORD",
+    "MOST_ORDERS",
+    "PHONE_DIGITS",
+    "RECORD",
+    "OldMenu",
+    "Reading",
+    "customer_phone",
+    "customer_remarks",
+    "order_phone",
+    "phone_digits",
+    "read_menu",
+    "read_order",
+    "read_orders",
+    "station_of",
+]

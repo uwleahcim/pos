@@ -42,14 +42,14 @@ import logging
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from .cable import STATUS
 from .place import OldOrder
-from .reader import RECORD, OldMenu, read_menu, read_order
+from .reader import RECORD, OldMenu, order_phone, read_menu, read_order
 
 log = logging.getLogger("pos.oldpos.watch")
 
@@ -57,6 +57,11 @@ MENU = "MENU.DAT"
 KEPT = "watch.json"
 """What is kept through a restart: the day's file, how long it was at its longest, and the orders that are
 still to go on quietly. That the file is there at all says the bridge has begun."""
+REMARKS = "remarks.json"
+"""The remark lines the old POS keeps about the customers of the day's orders, by phone number
+(`{"by_phone": {"7815550142": ["NUT ALLERGY", "SIDE DOOR"]}}`): written beside the mirror by
+`pos.oldpos.folder`, which can read the old POS's customer file. Not there on the cable, which brings the
+day's file alone."""
 LIVE_SECONDS = 10.0
 """A beginning goes by a status no older than this: the cable's end runs and the relay was just heard."""
 SILENT_SECONDS = 60.0
@@ -103,6 +108,8 @@ class Watch:
         self._open = False  # something of the last look is still to be taken
         self._menu: OldMenu | None = None
         self._menu_stat: tuple[int, int] | None = None
+        self._remarks: dict[str, tuple[str, ...]] = {}
+        self._remarks_stat: tuple[int, int] | None = None
         self._relay: dict[str, Any] = {}
 
     def look(self) -> Look:
@@ -154,6 +161,8 @@ class Watch:
         except OSError:
             return Look(day)
         now = (stat.st_mtime_ns, stat.st_size)
+        if self._customers_remarks():
+            self._stat = None  # a remark changed: the orders of that customer are given again
         if now == self._stat and not self._open:
             return Look(day)
         try:
@@ -165,7 +174,9 @@ class Watch:
         self._read = {}
         for place in range(1, min(records, len(data) // RECORD)):
             record = data[place * RECORD : (place + 1) * RECORD]
-            crc = binascii.crc32(record)
+            # what is taken of an order is its record and what the old POS says about its customer
+            remarks = self._remarks.get(order_phone(record), ())
+            crc = binascii.crc32("\n".join(remarks).encode(), binascii.crc32(record))
             if self._seen.get(place) == crc:
                 continue
             if not any(record):
@@ -175,7 +186,7 @@ class Watch:
                 waiting.append(place)
                 continue
             self._read[place] = crc
-            orders.append(order)
+            orders.append(replace(order, remarks=remarks) if remarks else order)
         self._stat = now
         self._open = bool(orders or waiting)
         self.waiting = tuple(waiting)
@@ -280,6 +291,32 @@ class Watch:
         self._most = records  # the length it is taken up from, if somebody says go on
         self._keep()
 
+    def _customers_remarks(self) -> bool:
+        """Reads the customers' remarks again when the folder's reader wrote them anew; whether they changed.
+        None are known where the file is not there (the cable) or cannot be read."""
+        path = self.directory / REMARKS
+        try:
+            stat = path.stat()
+            now: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            now = None
+        if now == self._remarks_stat:
+            return False
+        self._remarks_stat = now
+        found: dict[str, tuple[str, ...]] = {}
+        if now is not None:
+            try:
+                said = json.loads(path.read_text()).get("by_phone")
+            except (OSError, ValueError, AttributeError):
+                said = None
+            if isinstance(said, dict):
+                for phone, lines in said.items():
+                    if isinstance(phone, str) and isinstance(lines, list):
+                        found[phone] = tuple(str(line) for line in lines if isinstance(line, str) and line.strip())
+        changed = found != self._remarks
+        self._remarks = found
+        return changed
+
     def _old_menu(self) -> OldMenu | None:
         """The old POS's own menu, read again when the copy here is replaced."""
         path = self.directory / MENU
@@ -374,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.forget:
         # Without these the next `on` is a beginning: it waits for the relay to send the day as it then is,
         # and prints nothing of it. The mirror itself stays; the relay sends it again all the same.
-        for name in (KEPT, STATUS):
+        for name in (KEPT, STATUS, REMARKS):
             (args.directory / name).unlink(missing_ok=True)
         print("The bridge is forgotten: switched on again, it begins with the day as it then stands.")
         return 0
@@ -393,4 +430,15 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["KEPT", "LIVE_SECONDS", "MENU", "SILENT_SECONDS", "Look", "Watch", "day_of", "kept_in", "words"]
+__all__ = [
+    "KEPT",
+    "LIVE_SECONDS",
+    "MENU",
+    "REMARKS",
+    "SILENT_SECONDS",
+    "Look",
+    "Watch",
+    "day_of",
+    "kept_in",
+    "words",
+]

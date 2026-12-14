@@ -45,8 +45,12 @@ status, so the watcher and the API take the orders exactly as they take the cabl
 - **Nothing prints here** (`POS_OLDPOS_PRINT=off`, which `hubctl oldpos on <folder>` writes). The stations print
   every ticket through their print bridge, as they did before the hub read them. The orders go on as checks
   and the screens hear of them within two seconds. `hubctl oldpos print on` would print them here as well.
+- **The customers' remarks** are looked up in the old POS's customer file (`CUSTOMER.DAT`), read like the
+  day's file: read-only, no lock, 1 MB at a time, and only when its size or time changed or an order brought
+  a new phone number. Only the remark lines of the phone numbers on the day's orders are taken, into
+  `remarks.json` beside the mirror. No name, no address and no other customer's number is copied.
 - **Nothing of the stations' other files is opened**: not `UTIL` (where a stray file can print), not the held
-  orders' `B<n>`, not the customers.
+  orders' `B<n>`.
 
 `hubctl oldpos status` says when the folder was last read, the day's file and its orders, and how many reads
 caught a station in the middle of a write. `hubctl oldpos off` stops the reader.
@@ -90,9 +94,12 @@ gives the operations that make the two agree. So each read of the file adds only
 - **The message** the cashier types about the whole order (`NUT ALLERGY`, `5:30`; 18 characters) is the
   check's note, and stays what the old POS says: changed there it changes here, taken away there it is
   taken away here. (The note was the address before, which was wrong.)
-- **The two remark lines** on the old POS's order form are not in the order's record: they are the
-  customer's, kept in the old POS's customer file by phone number. Nothing reads that file yet, so they do
-  not come over.
+- **The two remark lines** on the old POS's order form (`NUT ALLERGY`, `GLUTEN FREE`, `SIDE DOOR`) are not
+  in the order's record: they are the customer's, kept in the old POS's customer file by phone number. Where
+  the hub reads the old POS's folder ([On the same computer](#on-the-same-computer)) they stand in the
+  check's note after the message (`5:30 · NUT ALLERGY · SIDE DOOR`) and follow the customer file: a remark
+  typed or taken away there for a customer whose order is here changes the note within ten seconds. The cable
+  brings the day's file alone, so over the cable there are none.
 - **A dish rung later** is added and sent by itself, as a second ticket.
 - **A dish voided on the old POS, or gone from its order,** is voided here, and the void ticket prints if the
   kitchen had it.

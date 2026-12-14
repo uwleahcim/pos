@@ -118,6 +118,7 @@ class OldOrder:
     phone: str = ""
     address: str = ""
     message: str = ""  # what the cashier typed about the whole order, for the kitchen and whoever hands it over
+    remarks: tuple[str, ...] = ()  # the customer's remark lines on the old POS, kept there by phone number
     paid: bool = False  # on the old POS, where the guest pays: the check here closes then (pos.api.oldpos)
     lines: tuple[OldLine, ...] = ()
     void: bool = False
@@ -180,7 +181,8 @@ def ops_for(
         write("create", "create", {name: value for name, value in create.items() if value not in ("", None)})
     else:
         # What the old POS no longer says is left as it stands here, but for the note: the note is the old
-        # POS's message and nothing else, so a message taken away there is taken away here.
+        # POS's message and its customer's remarks and nothing else, so what is taken away there is taken
+        # away here.
         moved = {
             name: value
             for name, value in fields.items()
@@ -312,7 +314,8 @@ def _fields(old: OldOrder) -> dict[str, Any]:
     # as every order here carries a number (+17815550142): a screen starts a text or a call from it as it
     # is. What is no whole number (a test's 000..., an extension) stays as the old POS has it.
     fields["phone"] = e164(old.phone) or _line(old.phone, 40)
-    fields["note"] = _line(old.message, NOTE_MAX)
+    # the message, then what the old POS keeps about the customer: one note, as the order form shows them
+    fields["note"] = _line(" · ".join(part for part in (old.message, *old.remarks) if part.strip()), NOTE_MAX)
     if old.kind == "delivery":
         # brought to the customer (docs/delivery.md): where to is the address, never the note
         fields["handover"] = "delivery"
