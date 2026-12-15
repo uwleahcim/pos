@@ -155,11 +155,8 @@ class PricesThatRan {
 
 /// How many days [last] is after [first], on a calendar: no hour that a clock was moved forward or back
 /// between the two makes it one more or one less.
-int daysBetween(DateTime first, DateTime last) => DateTime.utc(
-  last.year,
-  last.month,
-  last.day,
-).difference(DateTime.utc(first.year, first.month, first.day)).inDays;
+int daysBetween(DateTime first, DateTime last) =>
+    DateTime.utc(last.year, last.month, last.day).difference(DateTime.utc(first.year, first.month, first.day)).inDays;
 
 /// The hub's list of the sets that wait, the soonest day first, and with it the sets that ran for a
 /// stretch of days that is over, the latest first.

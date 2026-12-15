@@ -40,17 +40,17 @@ String ranWords(PricesAheadSet set, DateTime now) {
   return last == null || last == first ? 'Ran $from' : 'Ran $from to ${startDayWords(last, now)}';
 }
 
-/// "Kept again: 2 prices go up, 1 goes down", and of one of which nothing is left that there is nothing to
-/// keep: what keeping a set again would do to the menu as it stands.
+/// "If kept again: 2 prices go up, 1 goes down", and of one of which nothing is left that there is nothing
+/// to keep: what keeping a set again would do to the menu as it stands.
 String againWords(PricesThatRan ran) => ran.set.count == 0
     ? 'Nothing to keep again: the menu has these prices already, or what they were for is gone'
-    : 'Kept again: ${willWords(ran.set.up, ran.set.down)}';
+    : 'If kept again: ${willWords(ran.set.up, ran.set.down)}';
 
 /// "1 of its 3 prices is not listed: ..." What an open set says of the prices it had and that keeping it
-/// again would not change; nothing where every one is listed.
+/// again would not change; nothing where every one is listed, and where none is (its heading says so).
 String goneWords(PricesThatRan ran) {
   final gone = ran.gone;
-  if (gone == 0) return '';
+  if (gone == 0 || ran.set.count == 0) return '';
   return '$gone of its ${ran.of} prices ${gone == 1 ? 'is' : 'are'} not listed: the menu has '
       '${gone == 1 ? 'that price' : 'those prices'} already, or what ${gone == 1 ? 'it was' : 'they were'} for is '
       'gone from the menu.';
@@ -229,10 +229,8 @@ class PricesRanSection extends StatelessWidget {
     );
   }
 
-  Widget _price(String what, String prices) => Padding(
-    padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
-    child: ReportLine(what, prices),
-  );
+  Widget _price(String what, String prices) =>
+      Padding(padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0), child: ReportLine(what, prices));
 }
 
 /// The box a set is kept again in: what is kept, the day its prices start and their last day, each on a
