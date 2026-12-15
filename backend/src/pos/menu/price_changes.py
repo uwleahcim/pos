@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -47,6 +47,7 @@ def saves(
     *,
     ahead: Mapping[int, datetime] | None = None,
     changed: Mapping[int, Mapping[str, Any]] | None = None,
+    back: Mapping[int, date] | None = None,
 ) -> list[dict[str, Any]]:
     """The saves the `rows` are of, newest first. A save says when and by whom, how many prices it took up
     and how many down, the sizes whose price it changed in the order of the menu (category, dish, size)
@@ -56,7 +57,8 @@ def saves(
     its prices were kept (`ahead`): they were saved then, by the same person, to start the day of `at`.
     Where somebody changed those prices while they waited (`changed` has the last change of such a save,
     `{at, by}`), it says when that was and who (`ahead_changed`, `ahead_changed_by`): the day put on the
-    menu what that person left.
+    menu what that person left. And where the save put prices back after a stretch of days (`back` has
+    those saves, each with the day its stretch began), it says that day (`ahead_back_from`).
 
     A dish, a size, a group or an option is named as the menu names it now. A dish that has one size has
     no size to name (`size` is None): its price is the dish's. One that is gone from the menu since is still
@@ -129,6 +131,7 @@ def saves(
         number = max(row["id"] for row in of_save)
         kept = (ahead or {}).get(number)
         last = (changed or {}).get(number) if kept is not None else None
+        ended = (back or {}).get(number) if kept is not None else None
         out.append(
             {
                 "save": number,
@@ -136,6 +139,7 @@ def saves(
                 "ahead": kept.isoformat() if kept is not None else None,
                 "ahead_changed": last.get("at") if last is not None else None,
                 "ahead_changed_by": by_whom(last.get("by")) if last is not None else None,
+                "ahead_back_from": ended.isoformat() if ended is not None else None,
                 "by": by_whom(of_save[0]["actor"]),
                 "up": sum(1 for row in of_save if row["now"] > row["was"]),
                 "down": sum(1 for row in of_save if row["now"] < row["was"]),

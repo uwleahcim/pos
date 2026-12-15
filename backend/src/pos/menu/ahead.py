@@ -19,6 +19,13 @@ time before its day. This file holds the rules, with no database in them:
   be changed only where the set has one, the menu's own price for it takes it out, and a set keeps at least
   one price (the whole set is taken back, not emptied).
 
+Prices for a stretch of days (docs/prices-ahead.md, "Prices that end by themselves"): a set may be kept with
+a last day (`last_asked`). It starts as any set does, and at that moment the hub keeps a second set by
+itself: the prices the menu had just before (`before`), for the day after the last. That set is a set like
+any other, which is the whole of how an end works: it is listed, said beside the boxes, changed, taken back
+(the prices of the stretch then stay) and started as every set is. It says what it is by `back_from`, the
+day the prices it ends were kept for.
+
 `InMemory` is where a hub with no database keeps the sets (`MenuStore` keeps them in PostgreSQL).
 """
 
@@ -77,9 +84,14 @@ class Kept:
     saved_at: datetime
     saved_by: str | None  # as the menu's log names who saved: "Mike (s3)"
     prices: tuple[Mapping[str, Any], ...]  # {kind, id, price, names}, as `asked` gives them
-    # each time it was changed while it waited, oldest first: {at, by, day: {was, now}, prices: [{kind, id,
-    # was, now}]}, with `day` and `prices` only where they were another (`changed`)
+    # each time it was changed while it waited, oldest first: {at, by, day: {was, now}, last: {was, now},
+    # prices: [{kind, id, was, now}]}, with `day`, `last` and `prices` only where they were another (`changed`)
     changes: tuple[Mapping[str, Any], ...] = ()
+    # the last day its prices are to ring, where it was kept with one: as the next day's service begins the
+    # prices from before come back by themselves (the set that does it is kept when this one starts)
+    last: date | None = None
+    # for prices that come back: the day the prices they end were kept for; None for every other set
+    back_from: date | None = None
 
 
 Check = Callable[[Sequence[Kept]], None]
@@ -87,7 +99,11 @@ Check = Callable[[Sequence[Kept]], None]
 
 Change = Callable[[Kept], tuple[date, list[dict[str, Any]], dict[str, Any] | None]]
 """What a set that waits is to be from now on (`changed`, with the menu and the day in it): its day, its
-prices, and what the row keeps of the change, None where nothing is another. It raises `Refused`."""
+prices, and what the row keeps of the change, None where nothing is another. Where that entry names a last
+day (`last`), it is the set's from now on (`last_after`). It raises `Refused`."""
+
+NO_LAST = "none"
+"""What a change says in place of a last day to drop the one a set has: its prices then stay."""
 
 
 def service_day(at: datetime) -> date:
@@ -117,6 +133,33 @@ def day_asked(text: object, today: date) -> date:
     if day > today + timedelta(days=MOST_DAYS):
         raise Refused("bad_day", "Pick a day within a year from now.")
     return day
+
+
+def last_asked(text: object, first: date, today: date) -> date:
+    """The last day prices are asked to ring, read from "2027-01-01": the day they start (`first`) or one
+    after it, and no more than `MOST_DAYS` after `today`. The prices from before come back as the service
+    of the day after it begins."""
+    try:
+        day = date.fromisoformat(text) if isinstance(text, str) else None
+    except ValueError:
+        day = None
+    if day is None:
+        raise Refused("bad_day", "Pick the last day of these prices.")
+    if day < first:
+        raise Refused("bad_day", "Pick a last day that is not before the day the prices start.")
+    if day > today + timedelta(days=MOST_DAYS):
+        raise Refused("bad_day", "Pick a last day within a year from now.")
+    return day
+
+
+def last_after(kept: Kept, entry: Mapping[str, Any]) -> date | None:
+    """The last day of a set once a change is written: the one the change's entry names (none for an end
+    that was dropped), and where it names none the one the set had."""
+    moved = entry.get("last")
+    if not isinstance(moved, Mapping):
+        return kept.last
+    now = moved.get("now")
+    return date.fromisoformat(now) if isinstance(now, str) else None
 
 
 def _amount(value: object) -> Decimal | None:
@@ -231,6 +274,25 @@ def applied(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> Definitio
     return new
 
 
+def before(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """What the menu has for each price of these that `applied` would make another, as a set keeps prices
+    (`{kind, id, price, names}`, in the order given): the prices that come back after a stretch of days. A
+    size or an option that is gone from the menu has none, and neither has one the menu sells at that price
+    already: the start changes nothing there, and the end has nothing to put back."""
+    out: list[dict[str, Any]] = []
+    for price in prices:
+        amount = _amount(price.get("price"))
+        kind, key = price.get("kind"), price.get("id")
+        if amount is None or kind not in ("size", "option") or not isinstance(key, str):
+            continue
+        has = _has(defs, kind, key)
+        if has is None or has == amount:
+            continue
+        names = defs.variants[key].names if kind == "size" else defs.options[key].names
+        out.append({"kind": kind, "id": key, "price": format(has.quantize(CENT), "f"), "names": dict(names)})
+    return out
+
+
 def _called(defs: Definitions, price: Mapping[str, Any], locale: str = "en") -> str:
     """What a sentence calls a price of a set: as the menu names the size or the option now (`_what`), and
     for one that is gone from the menu the name it had when it was kept."""
@@ -252,23 +314,45 @@ def _has(defs: Definitions, kind: object, key: str) -> Decimal | None:
 
 
 def changed(
-    kept: Kept, defs: Definitions, today: date, *, day: object = None, prices: object = None
+    kept: Kept, defs: Definitions, today: date, *, day: object = None, last: object = None, prices: object = None
 ) -> tuple[date, list[dict[str, Any]], dict[str, Any] | None]:
     """A set that waits as it is asked to be from now on: its day, its prices, and what is another, as the
-    set's row keeps it (`{day: {was, now}, prices: [{kind, id, was, now}]}`, each part only where it is
-    another; None where nothing is, and then nothing is written).
+    set's row keeps it (`{day: {was, now}, last: {was, now}, prices: [{kind, id, was, now}]}`, each part
+    only where it is another; None where nothing is, and then nothing is written).
 
     `day` is the day asked for ("2027-01-02"), held to what a day kept for is held to (`day_asked`); None
-    leaves the day. `prices` is a list of `{kind, id, price}`: the new price that is to wait for a size or
-    an option the set has a price for, or no price (None) to take it out of the set. A price the menu has
-    already is no new price, and takes it out as well. Refused (`Refused`) for a price of something the set
-    has none for (`bad_price`: another set is kept for that), one that is there twice or is no price, a new
-    price for what is gone from the menu, and a change that would leave the set with no price
-    (`nothing_new`: it is taken back whole)."""
+    leaves the day. `last` is the last day asked for (`last_asked`), or `NO_LAST` to drop the one the set
+    has, so that its prices stay; None leaves it. A day past a last day that stays is refused (`bad_day`),
+    and so is a last day for prices that come back: they end nothing of their own.
+
+    `prices` is a list of `{kind, id, price}`: the new price that is to wait for a size or an option the set
+    has a price for, or no price (None) to take it out of the set. A price the menu has already is no new
+    price, and takes it out as well. Refused (`Refused`) for a price of something the set has none for
+    (`bad_price`: another set is kept for that), one that is there twice or is no price, a new price for
+    what is gone from the menu, and a change that would leave the set with no price (`nothing_new`: it is
+    taken back whole)."""
     starts = kept.day if day is None else day_asked(day, today)
     entry: dict[str, Any] = {}
     if starts != kept.day:
         entry["day"] = {"was": kept.day.isoformat(), "now": starts.isoformat()}
+    ends = kept.last
+    if last == NO_LAST:
+        ends = None
+    elif last is not None:
+        if kept.back_from is not None:
+            raise Refused("bad_day", "These are prices that come back: they have no last day of their own.")
+        ends = last_asked(last, starts, today)
+    if ends is not None and ends < starts:
+        raise Refused(
+            "bad_day",
+            f"These prices have a last day, {day_words(ends, today)}: "
+            "pick a day on or before it, or change the last day first.",
+        )
+    if ends != kept.last:
+        entry["last"] = {
+            "was": kept.last.isoformat() if kept.last is not None else None,
+            "now": ends.isoformat() if ends is not None else None,
+        }
     if prices is None:
         prices = ()
     if not isinstance(prices, Sequence) or isinstance(prices, (str, bytes)):
@@ -325,7 +409,9 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
 
     Each price says what it is asked for by where it is to be changed (`id`: the size or the option as the
     menu engine names it), and a set that was changed while it waited says when it last was and by whom
-    (`changed_at`, `changed_by`; both None for one nobody changed)."""
+    (`changed_at`, `changed_by`; both None for one nobody changed). A set kept with a last day says it
+    (`last`), and one of prices that come back says the day the prices it ends were kept for (`back_from`);
+    both None for every other set."""
     out = []
     for one in sets:
         rows = []
@@ -374,6 +460,8 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
                 "by": price_changes.by_whom(one.saved_by),
                 "changed_at": last.get("at") if last is not None else None,
                 "changed_by": price_changes.by_whom(last.get("by")) if last is not None else None,
+                "last": one.last.isoformat() if one.last is not None else None,
+                "back_from": one.back_from.isoformat() if one.back_from is not None else None,
                 "up": lines["up"],
                 "down": lines["down"],
                 "sizes": lines["sizes"],
@@ -412,11 +500,17 @@ class InMemory:
         self._lock = threading.Lock()
 
     def ahead_keep(
-        self, day: date, by: str | None, rows: Sequence[Mapping[str, Any]], at: datetime, check: Check
+        self,
+        day: date,
+        by: str | None,
+        rows: Sequence[Mapping[str, Any]],
+        at: datetime,
+        check: Check,
+        last: date | None = None,
     ) -> Kept:
         with self._lock:
             check([row.kept for row in self._rows if row.waits])
-            kept = Kept(len(self._rows) + 1, day, at, by, tuple(dict(row) for row in rows))
+            kept = Kept(len(self._rows) + 1, day, at, by, tuple(dict(row) for row in rows), last=last)
             self._rows.append(_Row(kept))
             return kept
 
@@ -428,11 +522,27 @@ class InMemory:
         """The sets whose day has come, the earliest day first."""
         return [kept for kept in self.ahead_waiting() if kept.day <= day]
 
-    def ahead_started(self, set_id: int, at: datetime, save: int | None) -> None:
+    def ahead_started(
+        self, set_id: int, at: datetime, save: int | None, back: Sequence[Mapping[str, Any]] = ()
+    ) -> None:
+        """A set is on the menu. Where it was kept with a last day, the prices the menu had before (`back`,
+        as `before` gave them ahead of the save) are kept for the day after it, as `MenuStore.ahead_start`
+        keeps them."""
         with self._lock:
-            for row in self._rows:
+            for row in list(self._rows):
                 if row.kept.id == set_id and row.waits:
                     row.started_at, row.started_save = at, save
+                    one = row.kept
+                    if one.last is not None and back:
+                        ends = Kept(
+                            len(self._rows) + 1,
+                            one.last + timedelta(days=1),
+                            one.saved_at,
+                            one.saved_by,
+                            tuple(dict(price) for price in back),
+                            back_from=one.day,
+                        )
+                        self._rows.append(_Row(ends))
 
     def ahead_change(self, set_id: int, by: str | None, at: datetime, change: Change) -> Kept | str:
         """The set after `change`, or `STARTED` for one that is on the menu already and `UNKNOWN` for one
@@ -445,8 +555,11 @@ class InMemory:
                 return STARTED
             day, prices, entry = change(row.kept)
             if entry is not None:
+                last = last_after(row.kept, entry)
                 entry = {"at": at.isoformat(), "by": by, **entry}
-                row.kept = replace(row.kept, day=day, prices=tuple(prices), changes=(*row.kept.changes, entry))
+                row.kept = replace(
+                    row.kept, day=day, last=last, prices=tuple(prices), changes=(*row.kept.changes, entry)
+                )
             return row.kept
 
     def ahead_back(self, set_id: int, by: str | None, at: datetime) -> str:

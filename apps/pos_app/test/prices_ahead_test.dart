@@ -891,7 +891,7 @@ void main() {
       testWidgets('nothing runs off a screen of ${size.width.toInt()} at type $scale', (tester) async {
         await pumpAhead(tester, waiting: [newYear(), nextWeek()], fresh: typed, size: size, scale: scale);
         expect(tester.takeException(), isNull);
-        for (final name in ['prices-ahead-box', 'prices-ahead-day', 'prices-ahead-keep']) {
+        for (final name in ['prices-ahead-box', 'prices-ahead-day', 'prices-ahead-last', 'prices-ahead-keep']) {
           final rect = tester.getRect(key(name));
           expect(rect.left, greaterThanOrEqualTo(0), reason: name);
           expect(rect.right, lessThanOrEqualTo(size.width), reason: name);
@@ -905,7 +905,8 @@ void main() {
         expect(tester.getRect(key('prices-ahead-back:3')).right, lessThanOrEqualTo(size.width));
         expect(tester.getRect(key('prices-ahead-print:3')).left, greaterThanOrEqualTo(0));
         expect(tester.takeException(), isNull);
-        // on a phone Keep stands under the day, each the whole width of the box; beside it where there is room
+        // on a phone the last day stands under the day and Keep under both, each the whole width of the box;
+        // where there is room the two days share a row, and Keep is as wide as the two under them
         await tester.scrollUntilVisible(
           key('prices-ahead-day'),
           -200,
@@ -913,12 +914,18 @@ void main() {
         );
         await tester.pumpAndSettle();
         final dayButton = tester.getRect(key('prices-ahead-day')), keep = tester.getRect(key('prices-ahead-keep'));
+        final lastButton = tester.getRect(key('prices-ahead-last'));
         if (size.width < 500) {
-          expect(keep.top, greaterThan(dayButton.bottom));
+          expect(lastButton.top, greaterThan(dayButton.bottom));
+          expect(keep.top, greaterThan(lastButton.bottom));
+          expect((lastButton.left, lastButton.right), (dayButton.left, dayButton.right));
           expect((keep.left, keep.right), (dayButton.left, dayButton.right));
         } else {
-          expect(keep.center.dy, dayButton.center.dy);
-          expect(keep.left, greaterThan(dayButton.right));
+          expect(lastButton.center.dy, dayButton.center.dy);
+          expect(lastButton.left, greaterThan(dayButton.right));
+          expect(lastButton.width, dayButton.width);
+          expect(keep.top, greaterThan(dayButton.bottom));
+          expect((keep.left, keep.right), (dayButton.left, lastButton.right));
         }
         // and the calendar opens on it
         await tester.ensureVisible(key('prices-ahead-day'));

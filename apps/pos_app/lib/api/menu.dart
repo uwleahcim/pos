@@ -233,14 +233,17 @@ mixin _MenuApi on PosTransport {
       PricesAhead.fromJson(await _get('/admin/menu/prices-ahead', headers: _bearer(token)));
 
   /// Keeps [prices] to start on [day] ("2027-01-01"). The menu is not changed: until the day everything
-  /// rings as it does, and on it the hub puts the prices on the menu by itself. [revision] is the menu's as
-  /// the editor read it. Returns the sets that wait, the new one among them. Sent once: prices kept twice
+  /// rings as it does, and on it the hub puts the prices on the menu by itself. With [last] (that day or one
+  /// after it) they are kept for the days up to it, and the prices the menu has when they start come back by
+  /// themselves the day after; a hub older than a last day keeps them without one, and the list it answers
+  /// says none. [revision] is the menu's as the editor read it. Returns the sets that wait, the new one among them. Sent once: prices kept twice
   /// would be refused the second time as waiting already. 422 with a `message` for a day that is not after
   /// today, a price that is none and a set with no new price in it; 409 with a `message` where one of them
   /// waits for a new price already, and 409 without one when the menu was saved since [revision].
   Future<PricesAhead> keepPricesAhead(
     String token, {
     required String day,
+    String? last,
     required List<PriceToKeep> prices,
     required int revision,
   }) async => PricesAhead.fromJson(
@@ -248,6 +251,7 @@ mixin _MenuApi on PosTransport {
       '/admin/menu/prices-ahead',
       {
         'day': day,
+        'last': ?last,
         'prices': [for (final price in prices) price.toJson()],
         'revision': revision,
       },
@@ -258,8 +262,9 @@ mixin _MenuApi on PosTransport {
   );
 
   /// Changes a set that waits, by the number the list gives it ([PricesAheadSet.id]): the day it starts
-  /// ([day], "2027-01-02"; left out, the day stays) and of its prices the ones in [prices], each the new
-  /// price that is to wait or, with none, taken out of the set. The menu is not changed. Returns the sets
+  /// ([day], "2027-01-02"; left out, the day stays), its last day ([last]: a day, or "none" for none, so that
+  /// its prices stay; left out, as it was) and of its prices the ones in [prices], each the new price that
+  /// is to wait or, with none, taken out of the set. The menu is not changed. Returns the sets
   /// that wait, the changed one among them. 422 with a `message` for a day that will not do, a price that
   /// is none or of something the set has no price for, and a change that would leave the set empty; 409
   /// with a `message` once its prices are on the menu, 404 for a set that waits no longer, 405 from a hub
@@ -272,6 +277,7 @@ mixin _MenuApi on PosTransport {
     String token,
     int id, {
     String? day,
+    String? last,
     List<WaitingPrice> prices = const [],
   }) async => PricesAhead.fromJson(
     await _withFailover(
@@ -280,6 +286,7 @@ mixin _MenuApi on PosTransport {
         headers: {'content-type': 'application/json', ..._bearer(token)},
         body: jsonEncode({
           'day': ?day,
+          'last': ?last,
           'prices': [for (final price in prices) price.toJson()],
         }),
       ),

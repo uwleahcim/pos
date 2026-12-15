@@ -23,7 +23,7 @@ import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 
@@ -33,7 +33,8 @@ from psycopg.types.json import Jsonb
 
 from .. import db
 from . import kitchen_names
-from .ahead import CannotStart, Change, Kept
+from .ahead import CannotStart, Change, Kept, last_after
+from .ahead import before as prices_before
 from .defs import (
     Allergen,
     AllergenDecl,
@@ -330,11 +331,14 @@ class MenuStore:
         *,
         check: Callable[[Sequence[Kept]], None],
         expect: int | None = None,
+        last: date | None = None,
     ) -> Kept:
-        """Keeps new prices for a day. Nothing of the menu changes. Under the menu's lock, so that what
-        `check` holds against the sets that wait (`pos.menu.ahead.free_of`) still holds when this one is
-        written: two that come at once are weighed one after the other. With `expect`, refused (StaleMenu)
-        unless the menu is still at that revision, as a save is. `ReadOnlyError` on a standby."""
+        """Keeps new prices for a day, and with `last` for the days up to that one: the prices from before
+        come back the day after it (`ahead_start` keeps them when these start). Nothing of the menu
+        changes. Under the menu's lock, so that what `check` holds against the sets that wait
+        (`pos.menu.ahead.free_of`) still holds when this one is written: two that come at once are weighed
+        one after the other. With `expect`, refused (StaleMenu) unless the menu is still at that revision,
+        as a save is. `ReadOnlyError` on a standby."""
         try:
             with self._pool.connection() as conn, conn.transaction():
                 conn.execute("SELECT pg_advisory_xact_lock(7032)")
@@ -343,9 +347,14 @@ class MenuStore:
                     if current != expect:
                         raise StaleMenu(expect, current)
                 check(_waiting(conn))
+                # (a set with no last day is written as it always was: its row names no column of a stretch)
+                values = (day, by, Jsonb([dict(one) for one in rows]))
                 row = conn.execute(
-                    "INSERT INTO prices_ahead (starts_on, saved_by, prices) VALUES (%s, %s, %s) RETURNING *",
-                    (day, by, Jsonb([dict(one) for one in rows])),
+                    "INSERT INTO prices_ahead (starts_on, saved_by, prices) VALUES (%s, %s, %s) RETURNING *"
+                    if last is None
+                    else "INSERT INTO prices_ahead (starts_on, saved_by, prices, ends_on) VALUES (%s, %s, %s, %s)"
+                    " RETURNING *",
+                    values if last is None else (*values, last),
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -382,6 +391,13 @@ class MenuStore:
         taken back in that moment is taken back or started, never both. `apply` makes the menu with the
         prices on it (`pos.menu.ahead.applied`) from the menu read under the lock.
 
+        A set kept with a last day has its end kept in the same transaction: the prices the menu had under
+        the lock for what the start changes (`pos.menu.ahead.before`), as a set of its own for the day after
+        the last, in the name of whoever kept the stretch and as of when they kept it. It waits like every
+        set (listed, changed, taken back, started on its day), and says what it ends (`back_of`,
+        `back_from`). Where the start changes nothing, there is nothing to put back and no such set. So the
+        prices of a stretch are on the menu with their end waiting, or neither.
+
         One set a call, so each start is a save of its own: every row a save writes to the log carries the
         moment its transaction began, and that moment is what tells one save from the next
         (`price_rows`). The set that was started, or None when none is due. `ReadOnlyError` on a standby:
@@ -399,11 +415,19 @@ class MenuStore:
                     return None
                 one = _kept(row)
                 existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
-                saved = _write(conn, existing, apply(_definitions(existing, localizer), one.prices), one.saved_by)
+                defs = _definitions(existing, localizer)
+                back = prices_before(defs, one.prices) if one.last is not None else []
+                saved = _write(conn, existing, apply(defs, one.prices), one.saved_by)
                 conn.execute(
                     "UPDATE prices_ahead SET started_at = now(), started_save = %s WHERE id = %s",
                     (saved.revision if saved.changed else None, one.id),
                 )
+                if one.last is not None and back:
+                    conn.execute(
+                        "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
+                        " VALUES (%s, %s, %s, %s, %s, %s)",
+                        (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(back), one.id, one.day),
+                    )
                 return one
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -413,12 +437,13 @@ class MenuStore:
             raise CannotStart(f"the prices kept for {day} could not be written: {err}") from err
 
     def ahead_change(self, set_id: int, by: str | None, change: Change) -> Kept | str:
-        """Changes a set that waits: `change` says what it is to be from now on (its day, its prices) from
-        the set read with its row held (`pos.menu.ahead.changed`), and what the row keeps of the change
-        (`changes`, with when and by whom). The start of a set holds that row as well (`ahead_start`), and
-        taking one back writes it: so a set is changed or started, never both, and of two changes that come
-        at once the second is made to what the first left. Nothing of the menu changes, and the menu's own
-        lock is not taken: a change does not wait for a save of the menu. The set as it stands afterwards
+        """Changes a set that waits: `change` says what it is to be from now on (its day, its prices, and
+        with them its last day: `pos.menu.ahead.last_after`) from the set read with its row held
+        (`pos.menu.ahead.changed`), and what the row keeps of the change (`changes`, with when and by whom).
+        The start of a set holds that row as well (`ahead_start`), and taking one back writes it: so a set
+        is changed or started, never both, and of two changes that come at once the second is made to what
+        the first left. Nothing of the menu changes, and the menu's own lock is not taken: a change does not
+        wait for a save of the menu. The set as it stands afterwards
         (the same where nothing was another: nothing is written then), `started` for one that is on the
         menu already, `unknown` for one that was taken back or never was. What `change` refuses (`Refused`)
         is not written. `ReadOnlyError` on a standby."""
@@ -429,17 +454,18 @@ class MenuStore:
                     return "unknown"
                 if row["started_at"] is not None:
                     return "started"
-                day, prices, entry = change(_kept(row))
+                kept = _kept(row)
+                day, prices, entry = change(kept)
                 if entry is None:
-                    return _kept(row)
+                    return kept
                 row = conn.execute(
                     """
                     UPDATE prices_ahead
-                       SET starts_on = %s, prices = %s,
+                       SET starts_on = %s, prices = %s, ends_on = %s,
                            changes = changes || jsonb_build_array(jsonb_build_object('at', now(), 'by', %s::text) || %s)
                      WHERE id = %s RETURNING *
                     """,
-                    (day, Jsonb([dict(one) for one in prices]), by, Jsonb(entry), set_id),
+                    (day, Jsonb([dict(one) for one in prices]), last_after(kept, entry), by, Jsonb(entry), set_id),
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -492,15 +518,39 @@ class MenuStore:
             return {}
         return {int(row["started_save"]): row["last"] for row in rows}
 
+    def ahead_backs(self) -> dict[int, date]:
+        """Of those saves, the ones that put prices back after a stretch of days, each with the day that
+        stretch began: the save was the end of prices kept with a last day. None on a database the columns
+        have not reached."""
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(
+                    "SELECT started_save, back_from FROM prices_ahead"
+                    " WHERE started_save IS NOT NULL AND back_from IS NOT NULL"
+                ).fetchall()
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return {}
+        return {int(row["started_save"]): row["back_from"] for row in rows}
+
 
 _WAITS = "started_at IS NULL AND back_at IS NULL"
 """A set of prices kept ahead waits while it has neither started nor been taken back."""
 
 
 def _kept(row: Mapping[str, Any]) -> Kept:
-    # (a database the column of the changes has not reached, a standby of an older primary: none was made)
+    # (a database the column of the changes has not reached, a standby of an older primary: none was made;
+    # and one the columns of a stretch of days have not reached: no set has a last day there)
     changes = tuple(row.get("changes") or ())
-    return Kept(int(row["id"]), row["starts_on"], row["saved_at"], row["saved_by"], tuple(row["prices"]), changes)
+    return Kept(
+        int(row["id"]),
+        row["starts_on"],
+        row["saved_at"],
+        row["saved_by"],
+        tuple(row["prices"]),
+        changes,
+        last=row.get("ends_on"),
+        back_from=row.get("back_from"),
+    )
 
 
 def _waiting(conn: Any) -> list[Kept]:

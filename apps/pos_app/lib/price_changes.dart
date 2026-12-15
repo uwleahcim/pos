@@ -1,4 +1,5 @@
 import 'day_report.dart' show dollars;
+import 'prices_ahead.dart' show dayOf;
 
 /// The prices that saves of the menu changed, as the hub lists them (`GET /admin/menu/price-changes`,
 /// docs/price-changes.md): each save that changed what a size sells for or what an option adds, newest
@@ -97,6 +98,7 @@ class PriceSave {
     this.ahead,
     this.aheadChanged,
     this.aheadChangedBy = '',
+    this.aheadBackFrom,
     this.by = '',
     this.up = 0,
     this.down = 0,
@@ -110,6 +112,7 @@ class PriceSave {
     ahead: DateTime.tryParse(_s(json['ahead']))?.toLocal(),
     aheadChanged: DateTime.tryParse(_s(json['ahead_changed']))?.toLocal(),
     aheadChangedBy: _s(json['ahead_changed_by']),
+    aheadBackFrom: dayOf(json['ahead_back_from']),
     by: _s(json['by']),
     up: _i(json['up']),
     down: _i(json['down']),
@@ -132,6 +135,10 @@ class PriceSave {
   /// who. None and empty for prices nobody changed, for a save that was no start, and from an older hub.
   final DateTime? aheadChanged;
   final String aheadChangedBy;
+
+  /// Where the save put prices back after a stretch of days (docs/prices-ahead.md, "Prices that end by
+  /// themselves"): the day that stretch began. None for every other save, and from an older hub.
+  final DateTime? aheadBackFrom;
 
   /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
   /// prices kept for a day, whoever kept them.
@@ -190,7 +197,9 @@ String wentWords(int up, int down) {
 /// What the line of a save says of who made it: "Saved by Mike"; and of a save that was the start of prices
 /// kept for a day (docs/prices-ahead.md), which the hub made by itself on that day, who kept them and
 /// when: "Kept for this day by Mike on Dec 11", "... by Mike yesterday". Where somebody changed them while
-/// they waited, who did last and when: "..., changed by Holly on Dec 20".
+/// they waited, who did last and when: "..., changed by Holly on Dec 20". And of a save that put prices back
+/// after a stretch of days, which the hub made by itself as well: "Back after the prices that started on
+/// Dec 31: kept by Mike on Dec 11".
 String savedByWords(PriceSave save, DateTime now) {
   final kept = save.ahead;
   if (kept == null) return 'Saved by ${save.by}';
@@ -201,7 +210,11 @@ String savedByWords(PriceSave save, DateTime now) {
 
   final changed = save.aheadChanged;
   final who = save.aheadChangedBy.isEmpty ? '' : ' by ${save.aheadChangedBy}';
-  return 'Kept for this day by ${save.by} ${on(kept)}${changed == null ? '' : ', changed$who ${on(changed)}'}';
+  final after = '${save.by} ${on(kept)}${changed == null ? '' : ', changed$who ${on(changed)}'}';
+  return switch (save.aheadBackFrom) {
+    final began? => 'Back after the prices that started ${on(began)}: kept by $after',
+    null => 'Kept for this day by $after',
+  };
 }
 
 /// A day gone by beside [now], in the middle of a sentence: "today", "yesterday", "Dec 8", and "Dec 8,

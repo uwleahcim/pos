@@ -795,6 +795,11 @@ class Hub {
   /// and when. [pricesChangeOld] is a hub from before sets could be changed (405), [refusePricesChange]
   /// what the hub answers instead, [pricesChangeDeaf] changes the set and lets no answer back, and
   /// [pricesChangeHeld] holds the answer.
+  ///
+  /// A set is kept with the last day it was sent with (`last`), and a `PUT` gives a set one, another, or
+  /// none ("none"); 422 `bad_day` for a last day of prices that come back (a set with `back_from`).
+  /// [pricesNoLast] is a hub from before a last day. The set that the hub keeps by itself as such prices
+  /// start is one a test lists itself.
   List<Map<String, dynamic>>? pricesAhead = [];
   int pricesAheadAsks = 0;
   final pricesAheadAuths = <String?>[]; // the token of every read of the list
@@ -812,6 +817,14 @@ class Hub {
   final pricesChanged = <(int, Map<String, dynamic>)>[];
   final pricesChangedAuths = <String?>[];
   String pricesChangedBy = 'Holly';
+
+  /// A hub from before prices could be kept with a last day (docs/prices-ahead.md, "Prices that end by
+  /// themselves"): it reads none in what it is sent, and its list names none.
+  bool pricesNoLast = false;
+
+  /// The last day this hub keeps for a set that is given one, whatever day was asked for: what a screen
+  /// says afterwards is what the hub answered, not what was picked.
+  String? pricesLastAs;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6847,6 +6860,8 @@ class Hub {
       final set = {
         'id': 100 + pricesKept.length,
         'day': sent['day'],
+        // (a hub older than a last day keeps the prices without one, and its list names none)
+        if (!pricesNoLast) ...{'last': sent['last'], 'back_from': null},
         'saved_at': '2026-12-11T19:00:00',
         'by': 'Mike',
         'up': prices.length,
@@ -6957,6 +6972,22 @@ class Hub {
       if (sent['day'] case final String day when day != set['day']) {
         set['day'] = day;
         another = true;
+      }
+      // its last day: a day, or "none" for none; prices that come back have none of their own
+      if (sent['last'] case final String last when !pricesNoLast) {
+        if (set['back_from'] != null && last != 'none') {
+          return json({
+            'detail': {
+              'error': 'bad_day',
+              'message': 'These are prices that come back: they have no last day of their own.',
+            },
+          }, 422);
+        }
+        final ends = last == 'none' ? null : pricesLastAs ?? last;
+        if (ends != set['last']) {
+          set['last'] = ends;
+          another = true;
+        }
       }
       for (final price in ((sent['prices'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
         final lines = (set[price['kind'] == 'size' ? 'sizes' : 'options']! as List).cast<Map<String, dynamic>>();

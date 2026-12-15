@@ -89,6 +89,7 @@ def price_paper(
 
 
 AHEAD_TITLE = "PRICES TO START"
+BACK_TITLE = "PRICES TO COME BACK"
 
 
 def will(up: int, down: int) -> str:
@@ -111,7 +112,11 @@ def ahead_paper(
     """The paper of new prices that wait for their day (`pos.menu.ahead.listed` gives the sets), for
     whoever changes the website's menu and the printed one before that day: each price as the menu has it
     now and as it will be. The day at its top is the day they start, and a set that was changed while it
-    waited says when it last was and by whom. `at` and `by` are when it is printed and for whom."""
+    waited says when it last was and by whom. `at` and `by` are when it is printed and for whom.
+
+    A set kept with a last day says that day, and that the prices from before come back after it. The set
+    of those prices, which the hub keeps as the stretch starts, is a paper under a title of its own: the
+    day at its top is the day they come back, and it says the day of the prices they end."""
     at = at or localtime.now()
     kept_at = datetime.fromisoformat(kept["saved_at"]).astimezone(localtime.zone())
     changed: tuple[str, ...] = ()
@@ -119,18 +124,25 @@ def ahead_paper(
         changed_at = datetime.fromisoformat(kept["changed_at"]).astimezone(localtime.zone())
         who = f" by {kept['changed_by']}" if kept.get("changed_by") else ""
         changed = (f"Changed {changed_at:%B} {changed_at.day} at {clock_words(changed_at)}{who}",)
+    starts: tuple[str, ...] = ("The prices start that day by themselves",)
+    if kept.get("back_from"):  # the end of a stretch of days: what the menu had before it
+        began = date.fromisoformat(kept["back_from"])
+        starts = ("The prices from before come back that day", f"They end the prices of {began:%B} {began.day}")
+    elif kept.get("last"):
+        last = long_day(date.fromisoformat(kept["last"]))
+        starts = (*starts, f"Last day: {last}", "After it the prices from before come back")
     return DayPaper(
         day=long_day(date.fromisoformat(kept["day"])),
         blocks=tuple(_blocks(kept)),
         head=head,
         notes=(
-            "The prices start that day by themselves",
+            *starts,
             f"Kept {kept_at:%B} {kept_at.day} at {clock_words(kept_at)} by {kept['by']}",
             *changed,
             will(kept["up"], kept["down"]),
             f"Printed {at:%B} {at.day} at {clock_words(at)}{' by ' + by if by else ''}",
         ),
         at=at,
-        title=AHEAD_TITLE,
+        title=BACK_TITLE if kept.get("back_from") else AHEAD_TITLE,
         sort=SORT,
     )

@@ -230,6 +230,13 @@ this page is where a feature is described in a breath. Paths are from the top of
   menu editor, in an option's row on its group's page, and in the price box of Dishes sold, which asks the
   hub at the press so that the line is in the box from the start; these pages only say it):
   `docs/prices-ahead.md`, "What waits, where a price is typed"
+- Prices that end by themselves (new prices are kept with a last day beside the day they start, like New
+  Year's Eve: on the first day the hub puts them on the menu and keeps the prices the menu had just
+  before, and the morning after the last day those come back by themselves, as a save "Prices that
+  changed" lists; from the first day on they wait in the list under "Prices come back", so the end is
+  shown, can be moved, and can be taken back to keep the holiday prices; a set that waits can be given a
+  last day, or lose it; and a hub older than this, which keeps no last day, is said so in a box):
+  `docs/prices-ahead.md`, "Prices that end by themselves"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

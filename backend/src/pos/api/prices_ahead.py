@@ -3,23 +3,32 @@ this is the shape of the calls. All five are for whoever may change the menu.
 
 - `GET /admin/menu/prices-ahead`: the sets that wait for their day, the soonest day first, each with every
   price as the menu has it now and as it will be.
-- `POST /admin/menu/prices-ahead` `{day, prices, revision}`: keeps new prices for a day. `prices` is a list of
-  `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and what it
-  sells for, or adds, from that day. The menu is not changed. 422 with `error` and `message` for a day that is
-  not after today (`bad_day`), a price that is none (`bad_price`) and a set with no new price in it
-  (`nothing_new`); 409 `already_waits` where one of them waits for a new price already, and 409 `stale` where
-  the menu moved since `revision`.
-- `PUT /admin/menu/prices-ahead/{id}` `{day, prices}`: changes a set that waits. `day` is the day it is to
-  start instead (left out: the day stays); `prices` a list of `{kind, id, price}` for sizes and options the set
-  has a price for: the price that is to wait from now on, or no price (null) to take that one out of the set.
-  The menu is not changed. What changes nothing is answered as what was done: the set as it stands. 422
-  `bad_day`, `bad_price` (also a price of something the set has none for) and `nothing_new` (the set would be
-  left with no price: it is taken back whole); 409 `started` once its prices are on the menu, 404
-  `no_such_set` for one that was taken back.
+- `POST /admin/menu/prices-ahead` `{day, last, prices, revision}`: keeps new prices for a day. `prices` is a
+  list of `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and what
+  it sells for, or adds, from that day. With `last` (a day, the first or one after it) they are kept for the
+  days up to that one: the prices the menu has when they start come back by themselves the day after it.
+  Left out, they stay until somebody changes them. The menu is not changed. 422 with `error` and `message` for
+  a day that is not after today or a last day before the first (`bad_day`), a price that is none
+  (`bad_price`) and a set with no new price in it (`nothing_new`); 409 `already_waits` where one of them
+  waits for a new price already, and 409 `stale` where the menu moved since `revision`.
+- `PUT /admin/menu/prices-ahead/{id}` `{day, last, prices}`: changes a set that waits. `day` is the day it is
+  to start instead (left out: the day stays); `last` its last day from now on, or "none" for none, so that its
+  prices stay (left out: as it was; a set of prices that come back has none of its own); `prices` a list of
+  `{kind, id, price}` for sizes and options the set has a price for: the price that is to wait from now on,
+  or no price (null) to take that one out of the set. The menu is not changed. What changes nothing is
+  answered as what was done: the set as it stands. 422 `bad_day` (also a day past a last day that stays, and a
+  last day for prices that come back), `bad_price` (also a price of something the set has none for) and
+  `nothing_new` (the set would be left with no price: it is taken back whole); 409 `started` once its prices
+  are on the menu, 404 `no_such_set` for one that was taken back.
 - `DELETE /admin/menu/prices-ahead/{id}`: takes a set back before its day. 409 `started` once its prices are
   on the menu, 404 `no_such_set`.
 - `POST /admin/menu/prices-ahead/print` `{id, printer}`: a set on paper, at the printer asked for, else where
   the location's bills print. 409 `no_printer`, 404 `no_such_set` for one that waits no longer.
+
+A set kept with a last day leaves a second one behind when it starts, which the hub keeps by itself: the
+prices from before, for the day after the last (`back_from` says the day of the prices it ends). It is in the
+list like every set, and is changed, printed and taken back by the same calls: taken back, the prices of the
+stretch stay.
 
 Nothing here changes the menu: the hub does that by itself on the day (`MenuService.refresh`). And nothing is
 sent anywhere: the menu on the website and a printed menu are changed by whoever keeps them.
@@ -60,20 +69,23 @@ REFUSALS = {"already_waits": 409}
 
 
 class KeepAheadIn(BaseModel):
-    """New prices and the day they start ("2027-01-01"). `revision` is the menu's as the editor read it:
-    the prices typed there were typed against that menu."""
+    """New prices and the day they start ("2027-01-01"), and where they are for a stretch of days the last
+    of them (`last`; left out, they stay). `revision` is the menu's as the editor read it: the prices typed
+    there were typed against that menu."""
 
     day: str = Field(max_length=10)
+    last: str | None = Field(None, max_length=10)
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(max_length=5000)
     revision: int | None = None
 
 
 class ChangeAheadIn(BaseModel):
     """What is to be another in a set that waits: the day it starts ("2027-01-02"; left out, the day stays),
-    and the prices of sizes and options it has a price for, each `{kind, id, price}` with no price (null)
-    for one that is taken out of the set."""
+    its last day (a day, or "none" for none; left out, as it was), and the prices of sizes and options it
+    has a price for, each `{kind, id, price}` with no price (null) for one that is taken out of the set."""
 
     day: str | None = Field(None, max_length=10)
+    last: str | None = Field(None, max_length=10)
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(default_factory=list, max_length=5000)
 
 
@@ -112,7 +124,11 @@ def add_prices_ahead(app: FastAPI) -> None:
         menu: MenuService = hub.menu
         try:
             kept = menu.keep_ahead(
-                body.day, body.prices, actor=f"{grant.name} ({grant.staff_id})", expect=body.revision
+                body.day,
+                body.prices,
+                last=body.last,
+                actor=f"{grant.name} ({grant.staff_id})",
+                expect=body.revision,
             )
         except ahead.Refused as err:
             status = REFUSALS.get(err.code, 422)
@@ -144,7 +160,7 @@ def add_prices_ahead(app: FastAPI) -> None:
         menu: MenuService = hub.menu
         try:
             after = menu.change_ahead(
-                set_id, day=body.day, prices=body.prices, actor=f"{grant.name} ({grant.staff_id})"
+                set_id, day=body.day, last=body.last, prices=body.prices, actor=f"{grant.name} ({grant.staff_id})"
             )
         except ahead.Refused as err:
             status = REFUSALS.get(err.code, 422)

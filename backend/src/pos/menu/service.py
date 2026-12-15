@@ -345,8 +345,9 @@ class MenuService:
     def price_changes(self, saves: int = 20) -> list[dict[str, Any]]:
         """The last `saves` saves that changed a price, newest first, each with every price it changed,
         before and after (`pos.menu.price_changes`). Named as the menu names things now, so the menu is
-        read again first. A save that was the start of prices kept ahead says when they were kept. None on
-        a hub that keeps its menu in no database: nothing logs its saves."""
+        read again first. A save that was the start of prices kept ahead says when they were kept, and one
+        that put prices back after a stretch of days says the day that stretch began. None on a hub that
+        keeps its menu in no database: nothing logs its saves."""
         if self.store is None:
             return []
         self.refresh(force=True)
@@ -355,21 +356,28 @@ class MenuService:
             self.defs,
             ahead=self.store.ahead_starts(),
             changed=self.store.ahead_changed(),
+            back=self.store.ahead_backs(),
         )
 
     # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -------------------
 
-    def keep_ahead(self, day: object, prices: object, *, actor: str, expect: int | None = None) -> dict[str, Any]:
-        """Keeps new prices for a day: `day` as "2027-01-01", `prices` a list of `{kind, id, price}`. The
-        menu is not changed and nothing is told to a screen: until the day, everything rings as it did.
-        What was kept comes back as the list says it (`prices_ahead`). Refused (`ahead.Refused`) for a day
-        that is not after today or more than a year off, a price that is none, a set with no new price in
-        it, and a size or an option that waits for a new price already; `StaleMenu` where `expect` is given
-        and the menu moved since that revision; `ReadOnlyError` on a standby."""
+    def keep_ahead(
+        self, day: object, prices: object, *, last: object = None, actor: str, expect: int | None = None
+    ) -> dict[str, Any]:
+        """Keeps new prices for a day: `day` as "2027-01-01", `prices` a list of `{kind, id, price}`. With
+        `last` ("2027-01-02") they are kept for the days up to that one, and the prices the menu has when
+        they start come back by themselves the day after it (`ahead.last_asked`; None keeps them for good,
+        as a save does). The menu is not changed and nothing is told to a screen: until the day, everything
+        rings as it did. What was kept comes back as the list says it (`prices_ahead`). Refused
+        (`ahead.Refused`) for a day that is not after today or more than a year off, a last day before the
+        first, a price that is none, a set with no new price in it, and a size or an option that waits for
+        a new price already; `StaleMenu` where `expect` is given and the menu moved since that revision;
+        `ReadOnlyError` on a standby."""
         self.refresh(force=True)
         defs = self.defs
         today = ahead.service_day(self._now())
         starts = ahead.day_asked(day, today)
+        ends = ahead.last_asked(last, starts, today) if last is not None else None
         rows = ahead.asked(defs, prices)
 
         def check(waiting: Sequence[ahead.Kept]) -> None:
@@ -378,9 +386,9 @@ class MenuService:
         if self.store is None:
             if expect is not None and expect != self.revision:
                 raise StaleMenu(expect, self.revision)
-            kept = self._ahead.ahead_keep(starts, actor, rows, self._now(), check)
+            kept = self._ahead.ahead_keep(starts, actor, rows, self._now(), check, last=ends)
         else:
-            kept = self.store.ahead_keep(starts, actor, rows, check=check, expect=expect)
+            kept = self.store.ahead_keep(starts, actor, rows, check=check, expect=expect, last=ends)
         return ahead.listed([kept], defs)[0]
 
     def prices_ahead(self) -> list[dict[str, Any]]:
@@ -392,21 +400,22 @@ class MenuService:
         return ahead.listed(waiting, self.defs)
 
     def change_ahead(
-        self, set_id: int, *, day: object = None, prices: object = None, actor: str
+        self, set_id: int, *, day: object = None, last: object = None, prices: object = None, actor: str
     ) -> dict[str, Any] | str:
-        """Changes a set that waits: its day (`day` as "2027-01-02"; None leaves it), and of its prices the
-        ones in `prices`, a list of `{kind, id, price}` with no price (None) for one that is taken out of the
-        set (`ahead.changed`). The menu is not changed and nothing is told to a screen. The set as the list
-        says it afterwards (as it was, where nothing asked for is another); `ahead.STARTED` for one whose
-        prices are on the menu already, `ahead.UNKNOWN` for one that was taken back or never was. A set
-        whose day has come is started first, as before the list is read. Refused (`ahead.Refused`) as
-        `ahead.changed` refuses; `ReadOnlyError` on a standby."""
+        """Changes a set that waits: its day (`day` as "2027-01-02"; None leaves it), its last day (`last`
+        as a day, or `ahead.NO_LAST` to drop the one it has, so that its prices stay; None leaves it), and
+        of its prices the ones in `prices`, a list of `{kind, id, price}` with no price (None) for one that
+        is taken out of the set (`ahead.changed`). The menu is not changed and nothing is told to a screen.
+        The set as the list says it afterwards (as it was, where nothing asked for is another);
+        `ahead.STARTED` for one whose prices are on the menu already, `ahead.UNKNOWN` for one that was taken
+        back or never was. A set whose day has come is started first, as before the list is read. Refused
+        (`ahead.Refused`) as `ahead.changed` refuses; `ReadOnlyError` on a standby."""
         self.refresh(force=True)
         defs = self.defs
         today = ahead.service_day(self._now())
 
         def change(kept: ahead.Kept) -> tuple[date, list[dict[str, Any]], dict[str, Any] | None]:
-            return ahead.changed(kept, defs, today, day=day, prices=prices)
+            return ahead.changed(kept, defs, today, day=day, last=last, prices=prices)
 
         if self.store is None:
             after = self._ahead.ahead_change(set_id, actor, self._now(), change)
@@ -429,6 +438,10 @@ class MenuService:
         one before it (a hub that was off that morning starts them when it is back). Each set is a save of
         its own, in the name of whoever kept it, the earliest day first. True when any was started.
 
+        A set kept with a last day leaves its end behind as it starts: the prices the menu had, as a set
+        for the day after the last (`ahead.before`, `MenuStore.ahead_start`). Where that day has come as
+        well (a hub that was off for the whole stretch), it is started in the same look, after it.
+
         A set that cannot be put on the menu (what it holds does not read as prices, or the menu's tables
         would not take it) is written to the hub's log and tried again in a minute: the menu is still read
         and sold from as it stands, and the set can be taken back. On a standby nothing is written: the hub
@@ -438,11 +451,14 @@ class MenuService:
         try:
             day = ahead.service_day(self._now())
             if self.store is None:
-                due = self._ahead.ahead_due(day)
-                for one in due:
+                started = False
+                while due := self._ahead.ahead_due(day):
+                    one = due[0]
+                    back = ahead.before(self.defs, one.prices) if one.last is not None else []
                     self.save(ahead.applied(self.defs, one.prices), actor=one.saved_by or "")
-                    self._ahead.ahead_started(one.id, self._now(), self.revision)
-                return bool(due)
+                    self._ahead.ahead_started(one.id, self._now(), self.revision, back)
+                    started = True
+                return started
             if not self.store.ahead_due(day):
                 return False
             started = False
