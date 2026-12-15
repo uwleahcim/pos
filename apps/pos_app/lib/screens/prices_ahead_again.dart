@@ -175,9 +175,11 @@ class PricesRanSection extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        namedWords(set.name, ranWords(set, now)),
-                        key: ValueKey('prices-ran-when:$id'),
+                      NamedHeading(
+                        name: set.name,
+                        words: ranWords(set, now),
+                        wordsKey: ValueKey('prices-ran-when:$id'),
+                        nameKey: ValueKey('prices-ran-called:$id'),
                         style: theme.textTheme.titleMedium,
                       ),
                       Text(

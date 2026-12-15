@@ -45,6 +45,56 @@ String keptNoNameSaid(int count, String day) =>
 /// What is added where such a hub kept neither the last day nor the name.
 const pricesNameNotEither = 'The name was not kept either.';
 
+/// The heading of a set: [words], its days, with its [name] before them where it has one. Name and days
+/// share the line where both fit it, "New Year's Eve · Starts Thursday, December 31" ([namedWords]); where
+/// they do not, as on a phone, the name stands on a line of its own over the days, so that no day is broken
+/// in two. A set with no name is headed with its days alone, as it always was. [wordsKey] is the key of the
+/// line that says the days (and, on one line, the name before them), [nameKey] of a name on its own line.
+class NamedHeading extends StatelessWidget {
+  const NamedHeading({
+    super.key,
+    required this.name,
+    required this.words,
+    required this.wordsKey,
+    required this.nameKey,
+    this.style,
+  });
+
+  final String name;
+  final String words;
+  final Key wordsKey;
+  final Key nameKey;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    if (name.isEmpty) return Text(words, key: wordsKey, style: style);
+    final one = namedWords(name, words);
+    return LayoutBuilder(
+      builder: (context, box) {
+        // (measured as the line would be drawn: in its style, at the size of type the device is set to)
+        final line = TextPainter(
+          text: TextSpan(text: one, style: DefaultTextStyle.of(context).style.merge(style)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final fits = line.width <= box.maxWidth;
+        line.dispose();
+        if (fits) return Text(one, key: wordsKey, style: style);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, key: nameKey, style: style),
+            Text(words, key: wordsKey, style: style),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// The box a name is typed in: as the box of new prices has it, the box a set is kept again in, and the
 /// box that names a set. It takes [pricesNameMost] letters and no more, so nothing typed is ever refused
 /// for its length, and it is as tall whatever stands in it.

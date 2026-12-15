@@ -67,6 +67,15 @@ Future<void> name(WidgetTester tester, int id, String text, {bool ran = false}) 
   await pressOver(tester, 'prices-name-save');
 }
 
+/// What the heading of the set [id] says, one that waits or ([ran]) one whose days are over: its days, and
+/// before them its name where it has one, as [namedWords] says the two. (The name shares the line of the
+/// days where both fit it and stands on a line of its own where they do not: `NamedHeading`.)
+String heading(WidgetTester tester, int id, {bool ran = false}) {
+  final days = said(tester, ran ? 'prices-ran-when:$id' : 'prices-ahead-set-when:$id');
+  final called = ran ? 'prices-ran-called:$id' : 'prices-ahead-set-called:$id';
+  return key(called).evaluate().isEmpty ? days : namedWords(said(tester, called), days);
+}
+
 /// What [hub] was asked to name, in order: the number of each set and the body that came with it.
 List<List<Object?>> namings(Hub hub) => [
   for (final (id, body) in hub.pricesNamed) [id, body],
@@ -195,7 +204,7 @@ void main() {
       expect(sent['name'], eveName);
       expect(sent['day'], '2026-12-15');
       expect(sent['prices'], [for (final price in typed) price.toJson()], reason: 'a name changes no price');
-      expect(said(tester, 'prices-ahead-set-when:101'), "New Year's Eve · Starts Tuesday, December 15");
+      expect(heading(tester, 101), "New Year's Eve · Starts Tuesday, December 15");
       expect(find.text(keptSaid(3, 'Tuesday, December 15')), findsOneWidget);
       expect(key('prices-ahead-refused'), findsNothing);
       expect(field(tester, 'prices-ahead-name').controller!.text, '', reason: 'the name went with the prices');
@@ -211,7 +220,7 @@ void main() {
         if (nothing.isNotEmpty) await typeName(tester, nothing);
         await pressKeep(tester);
         expect(t.hub.pricesKept.single.containsKey('name'), isFalse);
-        expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Tuesday, December 15');
+        expect(heading(tester, 101), 'Starts Tuesday, December 15');
         expect(key('prices-ahead-refused'), findsNothing);
       });
     }
@@ -222,7 +231,7 @@ void main() {
       await pressKeep(tester);
       final sent = t.hub.pricesKept.single;
       expect((sent['name'], sent['day'], sent['last']), (eveName, '2026-12-15', '2026-12-20'));
-      expect(said(tester, 'prices-ahead-set-when:101'), "New Year's Eve · Starts Tuesday, December 15");
+      expect(heading(tester, 101), "New Year's Eve · Starts Tuesday, December 15");
       expect(
         said(tester, 'prices-ahead-set-ends:101'),
         'Last day Sunday, December 20: after it the prices from before come back',
@@ -282,7 +291,7 @@ void main() {
       held.complete();
       await tester.pumpAndSettle();
       expect(t.hub.pricesKept.single['name'], eveName);
-      expect(said(tester, 'prices-ahead-set-when:101'), "New Year's Eve · Starts Tuesday, December 15");
+      expect(heading(tester, 101), "New Year's Eve · Starts Tuesday, December 15");
     });
 
     testWidgets('what the hub refuses is said in its words, and the name and the day stay as they were', (
@@ -321,7 +330,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       // they are kept all the same, as the hub lists them
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Tuesday, December 15');
+      expect(heading(tester, 101), 'Starts Tuesday, December 15');
       expect(keptTimes, 1);
     });
 
@@ -333,7 +342,7 @@ void main() {
       expect(said(tester, 'prices-ahead-refused-words'), noNameKeptWords);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Tuesday, December 15');
+      expect(heading(tester, 101), 'Starts Tuesday, December 15');
       expect(
         said(tester, 'prices-ahead-set-ends:101'),
         'Last day Sunday, December 20: after it the prices from before come back',
@@ -358,7 +367,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(key('prices-ahead-refused'), findsNothing);
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Tuesday, December 15');
+      expect(heading(tester, 101), 'Starts Tuesday, December 15');
     });
 
     testWidgets('a hub from before names says nothing of one where none was typed', (tester) async {
@@ -374,21 +383,55 @@ void main() {
   group('a name, in the list of what waits', () {
     testWidgets('prices with a name say it before their day, and the prices that come back too', (tester) async {
       await pumpAhead(tester, waiting: [named(eve()), named(eveBack())]);
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       expect(said(tester, 'prices-ahead-set-ends:7'), eveLast);
-      expect(said(tester, 'prices-ahead-set-when:8'), "New Year's Eve · Prices come back Saturday, January 2, 2027");
+      expect(heading(tester, 8), "New Year's Eve · Prices come back Saturday, January 2, 2027");
     });
 
-    testWidgets('a set with no name is headed as it was, and one with a name that fits the line is as tall', (
+    testWidgets('a set with no name is headed as it was, and one whose name fits the line of its day is as tall', (
       tester,
     ) async {
       await pumpAhead(tester, waiting: [eve()]);
       expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31');
+      expect(key('prices-ahead-set-called:7'), findsNothing);
       final plain = tester.getRect(key('prices-ahead-set-row:7'));
       await tester.pumpWidget(const SizedBox()); // (another screen, which reads its own list)
       await pumpAhead(tester, waiting: [named(eve(), 'NYE')]);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'NYE · Starts Thursday, December 31');
+      expect(said(tester, 'prices-ahead-set-when:7'), 'NYE · Starts Thursday, December 31', reason: 'one line');
+      expect(key('prices-ahead-set-called:7'), findsNothing);
       expect(tester.getRect(key('prices-ahead-set-row:7')), plain);
+    });
+
+    for (final (size, scale) in const [(Size(390, 844), 1.0), (Size(360, 740), 1.3), (Size(320, 568), 1.0)]) {
+      testWidgets('where name and day do not fit one line the name stands over the day, which is not broken '
+          'in two: a screen of ${size.width.toInt()} at type $scale', (tester) async {
+        // the day as a set with no name says it there, to hold the named one against
+        await pumpAhead(tester, waiting: [nextWeek()], size: size, scale: scale);
+        await bring(tester, 'prices-ahead-set-when:5');
+        final plain = tester.getRect(key('prices-ahead-set-when:5'));
+        await tester.pumpWidget(const SizedBox());
+        await pumpAhead(tester, waiting: [named(nextWeek(), 'Tsingtao week')], size: size, scale: scale);
+        await bring(tester, 'prices-ahead-set-when:5');
+        expect(said(tester, 'prices-ahead-set-called:5'), 'Tsingtao week');
+        expect(said(tester, 'prices-ahead-set-when:5'), 'Starts Friday, December 18');
+        final name = tester.getRect(key('prices-ahead-set-called:5'));
+        final day = tester.getRect(key('prices-ahead-set-when:5'));
+        expect(name.bottom, day.top, reason: 'the name over the day');
+        expect(name.left, day.left);
+        expect(day.size, plain.size, reason: 'the day is said as a set with no name says it');
+        expect(name.right, lessThanOrEqualTo(size.width));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('a stretch whose days are over says its name the same way: on the line where it fits, over it '
+        'where it does not', (tester) async {
+      await pumpRan(tester, ran: [named(halloween(), 'BOO'), named(thanksgiving(), 'Thanksgiving')]);
+      expect(said(tester, 'prices-ran-when:14'), 'BOO · Ran Saturday, October 31');
+      expect(key('prices-ran-called:14'), findsNothing);
+      expect(said(tester, 'prices-ran-called:21'), 'Thanksgiving');
+      expect(said(tester, 'prices-ran-when:21'), 'Ran Thursday, November 26 to Friday, November 27');
+      expect(tester.getRect(key('prices-ran-called:21')).bottom, tester.getRect(key('prices-ran-when:21')).top);
     });
 
     testWidgets('"Name" stands between "Last day" and "Take back", and the prices that come back have it too', (
@@ -421,13 +464,11 @@ void main() {
         await pumpAhead(tester, waiting: [named(eve(), long)], size: size, scale: scale);
         expect(tester.takeException(), isNull);
         await bring(tester, 'prices-ahead-set-when:7');
-        expect(
-          said(tester, 'prices-ahead-set-when:7'),
-          'The Winchester Winter Lantern Festival D · Starts Thursday, December 31',
-        );
-        final heading = tester.getRect(key('prices-ahead-set-when:7'));
-        expect(heading.left, greaterThanOrEqualTo(0));
-        expect(heading.right, lessThanOrEqualTo(size.width));
+        expect(heading(tester, 7), 'The Winchester Winter Lantern Festival D · Starts Thursday, December 31');
+        for (final line in ['prices-ahead-set-called:7', 'prices-ahead-set-when:7']) {
+          expect(tester.getRect(key(line)).left, greaterThanOrEqualTo(0), reason: line);
+          expect(tester.getRect(key(line)).right, lessThanOrEqualTo(size.width), reason: line);
+        }
         await bring(tester, 'prices-ahead-name:7');
         final button = tester.getRect(key('prices-ahead-name:7'));
         expect(button.left, greaterThanOrEqualTo(0));
@@ -492,7 +533,7 @@ void main() {
       expect(t.hub.pricesNamedAuths, ['Bearer tok-admin']);
       expect(t.hub.pricesChanged, isEmpty);
       expect(key('prices-name-box'), findsNothing);
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       expect(said(tester, 'prices-ahead-set-ends:7'), eveLast);
       expect(rows(tester), before);
       expect(find.text("These prices are now called New Year's Eve."), findsOneWidget);
@@ -516,7 +557,7 @@ void main() {
           {'name': 'Countdown menu'},
         ],
       ]);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'Countdown menu · Starts Thursday, December 31');
+      expect(heading(tester, 7), 'Countdown menu · Starts Thursday, December 31');
       expect(find.text('These prices are now called Countdown menu.'), findsOneWidget);
     });
 
@@ -530,7 +571,7 @@ void main() {
           {'name': null},
         ],
       ]);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31');
+      expect(heading(tester, 7), 'Starts Thursday, December 31');
       expect(find.text('These prices have no name now.'), findsOneWidget);
     });
 
@@ -543,7 +584,7 @@ void main() {
           {'name': null},
         ],
       ]);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31');
+      expect(heading(tester, 7), 'Starts Thursday, December 31');
       expect(find.text('These prices have no name now.'), findsOneWidget);
     });
 
@@ -558,7 +599,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(key('prices-name-box'), findsNothing);
       expect(t.hub.pricesNamed, isEmpty);
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       expect(key('prices-ahead-said'), findsNothing);
       // opened again, the box starts over from the name the set has
       await openName(tester, 7);
@@ -577,7 +618,7 @@ void main() {
           {'name': 'Tsingtao week'},
         ],
       ]);
-      expect(said(tester, 'prices-ahead-set-when:5'), 'Tsingtao week · Starts Friday, December 18');
+      expect(heading(tester, 5), 'Tsingtao week · Starts Friday, December 18');
     });
 
     testWidgets('the box takes 40 letters and no more', (tester) async {
@@ -617,12 +658,12 @@ void main() {
       }
       expect(enabled(tester, 'prices-ahead-print:7'), isTrue);
       expect(tester.widget<InkWell>(key('prices-ahead-line:7:1')).onTap, isNull);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31', reason: 'until the hub answers');
+      expect(heading(tester, 7), 'Starts Thursday, December 31', reason: 'until the hub answers');
       expect(where(), before);
       t.hub.pricesNameHeld = null;
       held.complete();
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:7'), 'NYE · Starts Thursday, December 31');
+      expect(heading(tester, 7), 'NYE · Starts Thursday, December 31');
       expect(where(), before, reason: 'a set that was named is the same set under another heading');
       for (final on in ['prices-ahead-move:7', 'prices-ahead-last:7', 'prices-ahead-name:7', 'prices-ahead-back:7']) {
         expect(enabled(tester, on), isTrue, reason: on);
@@ -657,7 +698,7 @@ void main() {
       expect(key('prices-ahead-said'), findsNothing);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       expect(enabled(tester, 'prices-ahead-name:7'), isTrue);
     });
 
@@ -685,7 +726,7 @@ void main() {
       expect(key('prices-ahead-said'), findsNothing, reason: 'nothing says they were named');
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:5'), 'Starts Friday, December 18');
+      expect(heading(tester, 5), 'Starts Friday, December 18');
       expect(t.hub.pricesAheadAsks, asks, reason: 'the set is still there: nothing is read again for it');
     });
 
@@ -696,7 +737,7 @@ void main() {
       expect(said(tester, 'prices-ahead-refused-words'), 'The hub is not answering: the name was not changed.');
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:5'), 'Starts Friday, December 18');
+      expect(heading(tester, 5), 'Starts Friday, December 18');
     });
 
     testWidgets('where the hour is over the PIN is asked for once, and the same goes with the new session', (
@@ -725,7 +766,7 @@ void main() {
           {'name': eveName},
         ],
       ]);
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
     });
 
     testWidgets('with no PIN given then, the hour is said to be over and nothing is named', (tester) async {
@@ -748,8 +789,8 @@ void main() {
   group('the name of prices whose days are over', () {
     testWidgets('a stretch that ran says its name before its days', (tester) async {
       await pumpRan(tester, ran: [named(thanksgiving(), 'Thanksgiving'), halloween()]);
-      expect(said(tester, 'prices-ran-when:21'), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
-      expect(said(tester, 'prices-ran-when:14'), 'Ran Saturday, October 31');
+      expect(heading(tester, 21, ran: true), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 14, ran: true), 'Ran Saturday, October 31');
     });
 
     testWidgets('open, it has "Name" beside "Keep again"; one of which no price is left can be named still', (
@@ -780,7 +821,7 @@ void main() {
         ],
       ]);
       expect(t.hub.pricesKept, isEmpty, reason: 'naming keeps nothing again');
-      expect(said(tester, 'prices-ran-when:21'), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 21, ran: true), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
       expect(find.text('These prices are now called Thanksgiving.'), findsOneWidget);
       expect(rows(tester).take(before.length), before);
     });
@@ -795,27 +836,28 @@ void main() {
     testWidgets('while the hub is asked the wheel turns on "Name" alone, and nothing moves', (tester) async {
       final held = Completer<void>();
       final t = await pumpRan(tester, hub: (hub) => hub.pricesNameHeld = held);
-      await press(tester, 'prices-ran-row:21');
-      await bring(tester, 'prices-ran-name:21'); // (pressing it brings it up first: no move of the screen's own)
-      const names = ['prices-ran-row:21', 'prices-ran-again:21', 'prices-ran-name:21'];
+      await press(tester, 'prices-ran-row:14');
+      await bring(tester, 'prices-ran-name:14'); // (pressing it brings it up first: no move of the screen's own)
+      const names = ['prices-ran-row:14', 'prices-ran-again:14', 'prices-ran-name:14'];
       List<Rect> where() => [for (final name in names) tester.getRect(key(name))];
       final before = where();
-      await press(tester, 'prices-ran-name:21');
-      await typeIn(tester, 'Thanksgiving');
+      await press(tester, 'prices-ran-name:14');
+      await typeIn(tester, 'BOO'); // (a name that fits the line of the days: one that does not takes its own)
       await tester.tap(key('prices-name-save'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(turning(tester, 'prices-ran-name:21'), isTrue);
-      expect(turning(tester, 'prices-ran-again:21'), isFalse);
-      expect(enabled(tester, 'prices-ran-name:21'), isFalse);
-      expect(enabled(tester, 'prices-ran-again:21'), isFalse, reason: 'not kept again under a name that is changing');
+      expect(turning(tester, 'prices-ran-name:14'), isTrue);
+      expect(turning(tester, 'prices-ran-again:14'), isFalse);
+      expect(enabled(tester, 'prices-ran-name:14'), isFalse);
+      expect(enabled(tester, 'prices-ran-again:14'), isFalse, reason: 'not kept again under a name that is changing');
       expect(where(), before);
       t.hub.pricesNameHeld = null;
       held.complete();
       await tester.pumpAndSettle();
-      expect(where(), before);
-      expect(enabled(tester, 'prices-ran-name:21'), isTrue);
-      expect(enabled(tester, 'prices-ran-again:21'), isTrue);
+      expect(said(tester, 'prices-ran-when:14'), 'BOO · Ran Saturday, October 31');
+      expect(where(), before, reason: 'a stretch that was named is the same row under another heading');
+      expect(enabled(tester, 'prices-ran-name:14'), isTrue);
+      expect(enabled(tester, 'prices-ran-again:14'), isTrue);
     });
 
     testWidgets('a hub from before names is said to need an update', (tester) async {
@@ -825,7 +867,7 @@ void main() {
       expect(said(tester, 'prices-ahead-refused-words'), 'This hub cannot name prices yet. Update the hub.');
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ran-when:21'), 'Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 21, ran: true), 'Ran Thursday, November 26 to Friday, November 27');
     });
   });
 
@@ -840,9 +882,9 @@ void main() {
       await pressIn(tester, 'prices-ran-keep');
       final sent = t.hub.pricesKept.single;
       expect((sent['name'], sent['day'], sent['revision']), ('Thanksgiving', '2026-12-24', 12));
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Thanksgiving · Starts Thursday, December 24');
+      expect(heading(tester, 101), 'Thanksgiving · Starts Thursday, December 24');
       expect(
-        said(tester, 'prices-ran-when:21'),
+        heading(tester, 21, ran: true),
         'Thanksgiving · Ran Thursday, November 26 to Friday, November 27',
         reason: 'what ran is as it was',
       );
@@ -858,8 +900,8 @@ void main() {
       await pressIn(tester, 'prices-ran-keep');
       expect(t.hub.pricesKept.single['name'], 'Christmas Eve');
       expect(t.hub.pricesNamed, isEmpty, reason: 'the stretch that ran is not named over');
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Christmas Eve · Starts Thursday, December 24');
-      expect(said(tester, 'prices-ran-when:21'), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 101), 'Christmas Eve · Starts Thursday, December 24');
+      expect(heading(tester, 21, ran: true), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
     });
 
     testWidgets('typed away, they are kept again with none', (tester) async {
@@ -869,7 +911,7 @@ void main() {
       await typeName(tester, '', box: 'prices-ran-name');
       await pressIn(tester, 'prices-ran-keep');
       expect(t.hub.pricesKept.single.containsKey('name'), isFalse);
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Thursday, December 24');
+      expect(heading(tester, 101), 'Starts Thursday, December 24');
     });
 
     testWidgets('of a stretch with no name the box is empty, and none is sent', (tester) async {
@@ -907,7 +949,7 @@ void main() {
       );
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(said(tester, 'prices-ahead-set-when:101'), 'Starts Thursday, December 24');
+      expect(heading(tester, 101), 'Starts Thursday, December 24');
     });
   });
 
@@ -969,14 +1011,14 @@ void main() {
       hub.pricesAhead = [named(eve())]; // named at the office: the same set, the same prices
       await told(tester, live);
       expect(marked(tester), isTrue);
-      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31', reason: 'the list is as it was');
+      expect(heading(tester, 7), 'Starts Thursday, December 31', reason: 'the list is as it was');
       expect([for (final name in names) tester.getRect(key(name))], before);
       await tester.tap(key('prices-ahead-refresh'));
       await tester.pumpAndSettle();
       expect(marked(tester), isFalse);
-      expect(said(tester, 'prices-ahead-set-when:7'), "New Year's Eve · Starts Thursday, December 31");
+      expect(heading(tester, 7), "New Year's Eve · Starts Thursday, December 31");
       // named another way there, and then left with none
-      for (final (now, heading) in [
+      for (final (now, says) in [
         (named(eve(), 'Countdown menu'), 'Countdown menu · Starts Thursday, December 31'),
         (eve(), 'Starts Thursday, December 31'),
       ]) {
@@ -985,7 +1027,7 @@ void main() {
         expect(marked(tester), isTrue);
         await tester.tap(key('prices-ahead-refresh'));
         await tester.pumpAndSettle();
-        expect(said(tester, 'prices-ahead-set-when:7'), heading);
+        expect(heading(tester, 7), says);
       }
       // the same list said again marks nothing
       await told(tester, live);
@@ -998,11 +1040,11 @@ void main() {
       hub.pricesRan = [named(thanksgiving(), 'Thanksgiving'), lastEve()];
       await told(tester, live);
       expect(marked(tester), isTrue);
-      expect(said(tester, 'prices-ran-when:21'), 'Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 21, ran: true), 'Ran Thursday, November 26 to Friday, November 27');
       await tester.tap(key('prices-ahead-refresh'));
       await tester.pumpAndSettle();
       expect(marked(tester), isFalse);
-      expect(said(tester, 'prices-ran-when:21'), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
+      expect(heading(tester, 21, ran: true), 'Thanksgiving · Ran Thursday, November 26 to Friday, November 27');
       await finish(tester, live, api);
     });
 

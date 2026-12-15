@@ -1013,16 +1013,15 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              namedWords(
-                                set.name,
-                                day == null
-                                    ? 'Set $id'
-                                    : set.comesBack
-                                    ? 'Prices come back ${startDayWords(day, _now)}'
-                                    : 'Starts ${startDayWords(day, _now)}',
-                              ),
-                              key: ValueKey('prices-ahead-set-when:$id'),
+                            NamedHeading(
+                              name: set.name,
+                              words: day == null
+                                  ? 'Set $id'
+                                  : set.comesBack
+                                  ? 'Prices come back ${startDayWords(day, _now)}'
+                                  : 'Starts ${startDayWords(day, _now)}',
+                              wordsKey: ValueKey('prices-ahead-set-when:$id'),
+                              nameKey: ValueKey('prices-ahead-set-called:$id'),
                               style: theme.textTheme.titleMedium,
                             ),
                             // prices for a stretch of days say their last day, and the prices that come

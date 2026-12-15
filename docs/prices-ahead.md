@@ -259,6 +259,8 @@ to read as New Year's Eve. So prices can be kept under a name, and every list sa
   Thursday, December 31, 2026 to Friday, January 1"). The paper of a set says it on a line of its own
   under the day, and "Prices that changed" says it on the save that started the prices and on the save
   that put the old ones back: "New Year's Eve · Kept for this day by Mike on Dec 11".
+- **On a phone the name stands on a line of its own**, over the days, wherever the two do not fit one
+  line: no day is broken in two for it. On a wider screen they share the line.
 - **Name**, a button under an open set (after "Last day", before "Take back") and beside "Keep again"
   under a stretch that ended, opens a small box with the name the set has, to type over. **Save** names
   it, **No name** takes the name away, Cancel leaves it as it is. So the prices you kept before this, and
@@ -273,7 +275,6 @@ to read as New Year's Eve. So prices can be kept under a name, and every list sa
   screen and no guest display. Nothing of it is sent anywhere.
 - **A name is a few words on one line**, 40 letters at the most: the box takes no more. Two sets may be
   called the same (last year's New Year's Eve and this year's).
-- **On a narrow phone a long name takes a second line** of the heading. Nothing is cut off.
 - **A set named at another terminal** is a mark on **Read again**, as any change of the list is: the
   heading says the name when you press it.
 - **A hub older than this** keeps the prices without the name, and a box says so: "3 new prices wait for
@@ -504,9 +505,13 @@ to read as New Year's Eve. So prices can be kept under a name, and every list sa
   well, `pricesNameNotEither` after the words of that), and it has no `PUT .../name` (404 in no words of
   the hub's, or 405: `pricesNameOldHub`). Nothing shifts: the box of a name is in the box of the new prices
   from the start, as tall whatever stands in it, and takes no more letters than the hub does, so nothing
-  is ever said under it; the words of the box that names a set do not change with what is typed; and a
-  heading that takes a name can run to a second line on a narrow screen, which is the answer to a press,
-  as "Changed today by ..." is.
+  is ever said under it; the words of the box that names a set do not change with what is typed. The
+  heading of a set is `NamedHeading`: one line, `namedWords`, where the name and the days fit the width
+  it is given (measured with a `TextPainter` in the heading's style at the device's size of type), else
+  the name on a line of its own over the days, each under its own key (`prices-ahead-set-called:<id>`,
+  `prices-ran-called:<id>`). So a set that is given a name it has no room for beside its days grows by a
+  line, which is the answer to a press, as "Changed today by ..." is; and the row of buttons under an open
+  set is one button longer, which on most screens is one row more.
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the button of the last day is as wide whatever it says
   and is there from the start (off until a day is picked), the two share a row from 460 across and stand
@@ -630,7 +635,8 @@ of a save; the words; the box of a name beside the days (off with no new price, 
 with none and with only blanks, with a last day, 40 letters and no more, nothing moving while one is typed
 on a desk and on phones, off while the hub is asked, the hub's refusal, and a hub older than this said in
 a box, alone or with a last day it did not keep either); the name in the list (before the day, on the
-prices that come back, as tall where it fits the line, the longest name on small phones); "Name" under a
+prices that come back, on the line of the day and as tall where it fits, over the day where it does not
+with the day said as a set with no name says it, the longest name on small phones); "Name" under a
 set (the box and what it says, named, named another way, "No name", a name typed away, Cancel and Enter,
 the wheel while the hub is asked with nothing moving, each answer of the hub, a set taken back meanwhile,
 an older hub, no answer, the PIN asked once or not given); a stretch whose days are over named; Keep
