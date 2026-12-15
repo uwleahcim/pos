@@ -210,7 +210,7 @@ PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
 PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
 PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
 PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name, Map<String, String>? details})
-PosApi.keepPricesAhead: Future<PricesAhead> keepPricesAhead(String token, {required String day, String? last, required List<PriceToKeep> prices, required int revision})
+PosApi.keepPricesAhead: Future<PricesAhead> keepPricesAhead(String token, {required String day, String? last, String? name, required List<PriceToKeep> prices, required int revision})
 PosApi.keepWarm: void keepWarm()
 PosApi.kitchenMinutes: Future<KitchenMinutes?> kitchenMinutes()
 PosApi.kitchenNotes: Future<KitchenNotes?> kitchenNotes()
@@ -230,6 +230,7 @@ PosApi.menuRevision: Future<int> menuRevision()
 PosApi.menus: Future<(int, List<Menu>)> menus({String channel = 'pos', String locale = 'en'})
 PosApi.menusHeld: (int, List<Menu>)? menusHeld({String channel = 'pos', String locale = 'en'})
 PosApi.myContests: Future<MyContests> myContests(String staffId)
+PosApi.namePricesAhead: Future<PricesAhead> namePricesAhead(String token, int id, String? name)
 PosApi.neverReached: static bool neverReached(Object err, {bool? apple})
 PosApi.new: PosApi(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
 PosApi.notTrusted: final ValueNotifier<String?> notTrusted
@@ -458,6 +459,7 @@ Refusal.noChange: static const noChange
 Refusal.noGuest: static const noGuest
 Refusal.noNumber: static const noNumber
 Refusal.noService: static const noService
+Refusal.noSuchSet: static const noSuchSet
 Refusal.noWay: static const noWay
 Refusal.notEnrolled: static const notEnrolled
 Refusal.notIn: static const notIn
