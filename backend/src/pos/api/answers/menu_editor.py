@@ -409,10 +409,21 @@ class PricesAheadSet(TypedDict):
     options: list[PriceOfOptionAhead]
 
 
+class PricesThatRan(PricesAheadSet):
+    """Prices that were kept for a stretch of days, and whose days are over: what keeping them again would
+    do to the menu as it stands (`was`: what the menu has now; `now`: the price of those days)."""
+
+    of: int  # how many prices it had then: what is gone from the menu since, or at that price now, is not listed
+
+
 class PricesAhead(TypedDict):
-    """`GET /admin/menu/prices-ahead`: the sets that wait for their day, the soonest day first."""
+    """`GET /admin/menu/prices-ahead`: the sets that wait for their day, the soonest day first, and the
+    sets that ran for a stretch of days, the latest first, to be kept again for new days (the keep call,
+    with `revision`)."""
 
     waiting: list[PricesAheadSet]
+    ran: list[PricesThatRan]
+    revision: int  # the menu's, as both lists were reckoned against it
 
 
 class PricesKeptAhead(TypedDict):

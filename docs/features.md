@@ -237,6 +237,13 @@ this page is where a feature is described in a breath. Paths are from the top of
   shown, can be moved, and can be taken back to keep the holiday prices; a set that waits can be given a
   last day, or lose it; and a hub older than this, which keeps no last day, is said so in a box):
   `docs/prices-ahead.md`, "Prices that end by themselves"
+- Use holiday prices again (under the list of what waits, "Start on a day" lists the prices that were kept
+  with a last day and whose days are over, the latest first: a manager opens one, sees every price it would
+  set against the menu of today, presses Keep again and picks the new days, the last day set as many days
+  on as the stretch ran; what is kept is exactly what was shown, as a set that waits like any other, so it
+  can be changed and taken back before its day; a price the menu has already or a dish that is gone is
+  left out and said so, a menu saved since the list was read keeps nothing, and nothing is kept before
+  Keep): `docs/prices-ahead.md`, "Use holiday prices again"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

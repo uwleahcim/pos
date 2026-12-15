@@ -609,6 +609,8 @@ final Map<String, String> unnamed = {
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
   for (final lines in ['sizes', 'options']) 'PriceChanges.saves[].$lines[].id': _alsoWhatWaits,
+  for (final answer in ['PricesAheadChanged', 'PricesKeptAhead', 'PricesTakenBack'])
+    for (final key in ['ran', 'revision']) '$answer.$key': _alsoWhatRan,
   // a layout's elements, the kept ones and the ones the hub came with: what stands inside a row or a box
   for (final profiles in ['profiles', 'defaults']) ...{
     for (final key in _ofARow) 'PrintLayoutsKept.$profiles[].elements[].cells[].elements[].$key': _alsoAnywhere,
@@ -648,6 +650,12 @@ const _alsoWhatWaits =
     'PriceOfSize.fromJson and PriceOfOption.fromJson read a price as a save lists it and as a set that waits '
     'for a day does; only the set names what each is the price of, for the hub to be asked to change it '
     'by. Nothing is asked for by a price that was saved, and the model takes it without';
+
+const _alsoWhatRan =
+    'PricesAhead.fromJson reads the list of what waits itself too, which says with it the prices that ran for '
+    'a stretch of days and the revision of the menu they were said against; the answer to keeping, changing '
+    'or taking back a set names what waits alone, and the screen keeps what the list said ran '
+    '(PricesAhead.after)';
 
 const _alsoStanding =
     'Contest.fromJson reads a contest on a person\'s own screen and one with its board too, which say '

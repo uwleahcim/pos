@@ -399,6 +399,25 @@ class MenuService:
         waiting = self._ahead.ahead_waiting() if self.store is None else self.store.ahead_waiting()
         return ahead.listed(waiting, self.defs)
 
+    def prices_ahead_read(self) -> dict[str, Any]:
+        """What the screen of the prices that wait reads in one go: the sets that wait (`waiting`, as
+        `prices_ahead` lists them), the sets kept for a stretch of days whose days are over (`ran`, the
+        latest first, each as what keeping it again would do to the menu now: `ahead.ran`), and the
+        revision of the menu both were reckoned against (`revision`). Whoever keeps a set of `ran` again
+        sends that revision with it, so that prices shown against a menu that moved since are refused as
+        stale and not kept."""
+        self.refresh(force=True)
+        with self._counting:
+            defs, revision = self.engine.defs, self.revision
+        today = ahead.service_day(self._now())
+        if self.store is None:
+            waiting = self._ahead.ahead_waiting()
+            over = self._ahead.ahead_ran(today, ahead.RAN_MOST)
+        else:
+            waiting = self.store.ahead_waiting()
+            over = self.store.ahead_ran(today, ahead.RAN_MOST)
+        return {"waiting": ahead.listed(waiting, defs), "ran": ahead.ran(over, defs), "revision": revision}
+
     def change_ahead(
         self, set_id: int, *, day: object = None, last: object = None, prices: object = None, actor: str
     ) -> dict[str, Any] | str:

@@ -17775,6 +17775,15 @@
   },
   "PricesAhead": {
    "properties": {
+    "ran": {
+     "items": {
+      "$ref": "#/components/schemas/PricesThatRan"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
     "waiting": {
      "items": {
       "$ref": "#/components/schemas/PricesAheadSet"
@@ -17783,7 +17792,9 @@
     }
    },
    "required": [
-    "waiting"
+    "waiting",
+    "ran",
+    "revision"
    ],
    "type": "object"
   },
@@ -17946,6 +17957,99 @@
    "required": [
     "taken_back",
     "waiting"
+   ],
+   "type": "object"
+  },
+  "PricesThatRan": {
+   "properties": {
+    "back_from": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "by": {
+     "type": "string"
+    },
+    "changed_at": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "changed_by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "day": {
+     "type": "string"
+    },
+    "down": {
+     "type": "integer"
+    },
+    "id": {
+     "type": "integer"
+    },
+    "last": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "of": {
+     "type": "integer"
+    },
+    "options": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfOptionAhead"
+     },
+     "type": "array"
+    },
+    "saved_at": {
+     "type": "string"
+    },
+    "sizes": {
+     "items": {
+      "$ref": "#/components/schemas/PriceOfSizeAhead"
+     },
+     "type": "array"
+    },
+    "up": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "id",
+    "day",
+    "saved_at",
+    "by",
+    "changed_at",
+    "changed_by",
+    "last",
+    "back_from",
+    "up",
+    "down",
+    "sizes",
+    "options",
+    "of"
    ],
    "type": "object"
   },

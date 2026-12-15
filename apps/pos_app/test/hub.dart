@@ -825,6 +825,16 @@ class Hub {
   /// The last day this hub keeps for a set that is given one, whatever day was asked for: what a screen
   /// says afterwards is what the hub answered, not what was picked.
   String? pricesLastAs;
+
+  /// The sets that ran for a stretch of days that is over, as the hub lists them with what waits to be
+  /// kept again (docs/prices-ahead.md, "Use holiday prices again"), the latest first, and the menu's
+  /// revision it says with them ([pricesRevision]). Null is a hub from before they were listed: its list
+  /// names neither. A `POST` is refused as stale (409, no words) where it comes with another revision than
+  /// [pricesRevision] while [pricesStaleChecked] is set, as the hub refuses prices typed or shown against a
+  /// menu that was saved since.
+  List<Map<String, dynamic>>? pricesRan;
+  int pricesRevision = 7;
+  bool pricesStaleChecked = false;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6847,7 +6857,10 @@ class Hub {
       pricesAheadAuths.add(auth);
       if (pricesAheadHeld != null) await pricesAheadHeld!.future;
       if (_noManager(auth) case final refused?) return refused;
-      return json({'waiting': pricesAhead});
+      return json({
+        'waiting': pricesAhead,
+        if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
+      });
     }
     if (path == '/admin/menu/prices-ahead' && request.method == 'POST') {
       pricesKeptAuths.add(auth);
@@ -6855,6 +6868,11 @@ class Hub {
       if (_noManager(auth) case final refused?) return refused;
       final sent = jsonDecode(request.body) as Map<String, dynamic>;
       if (refusePricesKept case (final status, final detail)?) return json({'detail': detail}, status);
+      if (pricesStaleChecked && sent['revision'] != pricesRevision) {
+        return json({
+          'detail': {'error': 'stale', 'revision': pricesRevision},
+        }, 409);
+      }
       pricesKept.add(sent);
       final prices = (sent['prices'] as List).cast<Map<String, dynamic>>();
       final set = {

@@ -471,6 +471,20 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
     return out
 
 
+RAN_MOST = 12
+"""How many stretches of days that are over are listed to be kept again: the latest ones."""
+
+
+def ran(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[dict[str, Any]]:
+    """The sets kept for a stretch of days whose days are over, as the list says a set (`listed`): what
+    keeping each again would do to the menu as it stands, `was` what the menu has now and `now` the price
+    of those days. A size or an option that is gone from the menu is not in it, nor one the menu has at
+    that price already; `of` says how many prices the set had, so that a screen can say what is left of
+    them. One of which nothing is left is listed all the same, with no price: it ran."""
+    kept = list(sets)
+    return [{**one, "of": len(was.prices)} for one, was in zip(listed(kept, defs, locale), kept, strict=True)]
+
+
 BACK = "back"
 STARTED = "started"
 UNKNOWN = "unknown"
@@ -521,6 +535,17 @@ class InMemory:
     def ahead_due(self, day: date) -> list[Kept]:
         """The sets whose day has come, the earliest day first."""
         return [kept for kept in self.ahead_waiting() if kept.day <= day]
+
+    def ahead_ran(self, today: date, most: int) -> list[Kept]:
+        """The sets kept for a stretch of days that started and whose last day is before `today`, the
+        latest first, `most` at the most: as `MenuStore.ahead_ran` answers."""
+        with self._lock:
+            over = [
+                row.kept
+                for row in self._rows
+                if row.started_at is not None and row.kept.last is not None and row.kept.last < today
+            ]
+        return sorted(over, key=lambda kept: (kept.day, kept.id), reverse=True)[:most]
 
     def ahead_started(
         self, set_id: int, at: datetime, save: int | None, back: Sequence[Mapping[str, Any]] = ()
