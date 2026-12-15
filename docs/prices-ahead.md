@@ -496,7 +496,10 @@ to read as New Year's Eve. So prices can be kept under a name, and every list sa
   `namedWords`, `pricesNameMost` (`lib/prices_ahead.dart`); `PriceSave.aheadName`, which `savedByWords`
   says first; `keepPricesAhead(name:)` and `namePricesAhead` (`lib/api/menu.dart`). The words, the box a
   name is typed in (`PricesNameField`, which takes `pricesNameMost` letters and no more) and the box that
-  names a set (`askPricesName`) are `lib/screens/prices_ahead_name.dart`. The screen's `_rename` asks,
+  names a set (`askPricesName`) are `lib/screens/prices_ahead_name.dart`. That box comes up with the
+  keyboard in it and the name it has picked whole, to type over: the selection is set on the controller as
+  it is made, because a box that has the keyboard as it comes up is not told it was entered (the box of a
+  waiting price is made the same way). The screen's `_rename` asks,
   sends and shows the hub's answer, with `_changing[id] = 'name'` turning the wheel on that button;
   `PricesRanSection` takes `onName` and `naming` for the stretches that ended, and its box of the days
   hands the name back with them (`DaysAgain.name`). What the screen says of a name is what the hub's
@@ -636,12 +639,16 @@ with none and with only blanks, with a last day, 40 letters and no more, nothing
 on a desk and on phones, off while the hub is asked, the hub's refusal, and a hub older than this said in
 a box, alone or with a last day it did not keep either); the name in the list (before the day, on the
 prices that come back, on the line of the day and as tall where it fits, over the day where it does not
-with the day said as a set with no name says it, the longest name on small phones); "Name" under a
-set (the box and what it says, named, named another way, "No name", a name typed away, Cancel and Enter,
-the wheel while the hub is asked with nothing moving, each answer of the hub, a set taken back meanwhile,
-an older hub, no answer, the PIN asked once or not given); a stretch whose days are over named; Keep
-again with the name of the stretch, another, or none; a name given at another terminal as a mark; the
-line of "Prices that changed"; and the box that names a set on three screens.
+with the day said as a set with no name says it, the fit reckoned in the heading's type at the device's
+size, a set with no name headed with its days alone where they take two lines, the longest name on small
+phones); "Name" under a set (the box and what it says, the keyboard in it and the name picked whole,
+named, named another way, "No name", a name typed away, Cancel and Enter, what is said being the name the
+hub kept, the wheel while the hub is asked with nothing moving, a read of the list that was out
+meanwhile, each answer of the hub, a set taken back meanwhile, an older hub answering 404 or 405, no
+answer, the PIN asked once or not given); a stretch whose days are over named, the wheel under that
+stretch alone, and "Name" off while prices are kept again; Keep again with the name of the stretch,
+another, or none; a name given at another terminal as a mark; the line of "Prices that changed"; and the
+box that names a set on three screens.
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
