@@ -60,7 +60,8 @@ String goneWords(PricesThatRan ran) {
 /// set that ran so many days.
 String forDaysWords(int days) => 'For $days ${days == 1 ? 'day' : 'days'}';
 
-/// What the box says over its two buttons: how many prices are kept, and how the last day is set.
+/// What the box says over its two buttons: how many prices are kept, and how the last day is set. Short,
+/// so that the buttons under it are in reach on a phone.
 String againBoxWords(PricesThatRan ran) {
   final count = ran.set.count;
   final many = count == 1 ? 'The 1 price listed is' : 'The $count prices listed are';
@@ -70,8 +71,7 @@ String againBoxWords(PricesThatRan ran) {
       : days == 1
       ? ' They ran 1 day: the last day is set to the day they start, and you can change it.'
       : ' They ran $days days: the last day is set as many days on, and you can change it.';
-  return '$many kept for the days you pick. Nothing changes until the day they start, and before it you can '
-      'change them or take them back.$length';
+  return '$many kept for the days you pick.$length';
 }
 
 /// The days a set is kept again for: the day its prices start, and their last day or none.

@@ -113,9 +113,17 @@ Future<void> openBox(WidgetTester tester, [int id = 21]) async {
   await press(tester, 'prices-ran-again:$id');
 }
 
+/// Presses [name] in the box of the days: on a small phone what the box holds scrolls, and it is brought
+/// up first.
+Future<void> pressIn(WidgetTester tester, String name) async {
+  await tester.ensureVisible(key(name));
+  await tester.pump();
+  await pressOver(tester, name);
+}
+
 /// Picks the day of December 2026 with the number [day] as the day the prices start, in the box.
 Future<void> pickFirst(WidgetTester tester, int day) async {
-  await pressOver(tester, 'prices-ran-day');
+  await pressIn(tester, 'prices-ran-day');
   await pickOn(tester, day);
 }
 
@@ -182,7 +190,8 @@ void main() {
       }
       // a hub that lists them and has none says so: an empty list, with its revision
       final none = PricesAhead.fromJson({'waiting': <Object>[], 'ran': <Object>[], 'revision': 3});
-      expect((none.ran, none.revision), (isEmpty, 3));
+      expect(none.ran, isEmpty);
+      expect(none.revision, 3);
       expect(const PricesAhead().ran, isNull);
     });
 
@@ -195,7 +204,9 @@ void main() {
       // (the hub's answer to the three names what waits alone)
       final answer = PricesAhead.fromJson({'waiting': <Object>[]});
       final after = answer.after(read);
-      expect((after.waiting, after.ran, after.revision), (isEmpty, same(read.ran), 12));
+      expect(after.waiting, isEmpty);
+      expect(after.ran, same(read.ran));
+      expect(after.revision, 12);
       // an answer that says what ran itself is taken as it is, and so is one with no list read before it
       final whole = PricesAhead.fromJson({'waiting': <Object>[], 'ran': <Object>[], 'revision': 13});
       expect(whole.after(read), same(whole));
@@ -296,20 +307,17 @@ void main() {
     test('what the box says of what is kept and of the last day', () {
       expect(
         againBoxWords(ran(thanksgiving())),
-        'The 3 prices listed are kept for the days you pick. Nothing changes until the day they start, and '
-        'before it you can change them or take them back. They ran 2 days: the last day is set as many days '
+        'The 3 prices listed are kept for the days you pick. They ran 2 days: the last day is set as many days '
         'on, and you can change it.',
       );
       expect(
         againBoxWords(ran(halloween())),
-        'The 1 price listed is kept for the days you pick. Nothing changes until the day they start, and '
-        'before it you can change them or take them back. They ran 1 day: the last day is set to the day they '
+        'The 1 price listed is kept for the days you pick. They ran 1 day: the last day is set to the day they '
         'start, and you can change it.',
       );
       expect(
         againBoxWords(ran({...thanksgiving(), 'last': null})),
-        'The 3 prices listed are kept for the days you pick. Nothing changes until the day they start, and '
-        'before it you can change them or take them back.',
+        'The 3 prices listed are kept for the days you pick.',
       );
       expect((forDaysWords(1), forDaysWords(2), forDaysWords(14)), ('For 1 day', 'For 2 days', 'For 14 days'));
     });
@@ -397,7 +405,8 @@ void main() {
         ])
           tester.getRect(key(name)),
       ];
-      await press(tester, ranRow);
+      // (pressed where it stands: the list is not moved to bring it up)
+      await pressOver(tester, ranRow);
       expect(rows(tester), [
         ('Tsingtao', r'$6.50 to $7.00'),
         ('Chicken Wings, 6 pieces', r'$9.95 to $12.95'),
@@ -413,7 +422,7 @@ void main() {
       // its prices are read: no pencil, nothing to press but the one button
       expect(find.descendant(of: key('prices-ran'), matching: find.byIcon(Icons.edit_outlined)), findsNothing);
       expect(
-        find.descendant(of: key('prices-ran'), matching: find.byType(ButtonStyleButton)),
+        find.descendant(of: key('prices-ran'), matching: find.byWidgetPredicate((one) => one is ButtonStyleButton)),
         findsOneWidget,
         reason: 'one button, and none to print, move or take back what is over',
       );
@@ -428,7 +437,7 @@ void main() {
         ])
           tester.getRect(key(name)),
       ], above);
-      await press(tester, ranRow);
+      await pressOver(tester, ranRow);
       expect(key(again), findsNothing);
       expect(rows(tester), [('Tsingtao', r'$6.50 to $7.00')]);
     });
@@ -482,7 +491,7 @@ void main() {
       expect(enabled(tester, 'prices-ran-last'), isFalse, reason: 'the last day is the first or one after it');
       expect(enabled(tester, 'prices-ran-keep'), isFalse);
       // the calendar offers tomorrow at the earliest and a year on at the latest
-      await pressOver(tester, 'prices-ran-day');
+      await pressIn(tester, 'prices-ran-day');
       expect(
         (calendar(tester).firstDate, calendar(tester).lastDate, calendar(tester).initialDate),
         (DateTime(2026, 12, 12), DateTime(2027, 12, 11), DateTime(2026, 12, 12)),
@@ -500,9 +509,9 @@ void main() {
       tester,
     ) async {
       final t = await pumpRan(tester, waiting: [nextWeek()], fresh: typed);
-      final box = tester.getRect(key('prices-ahead-box'));
       await openBox(tester);
       await pickFirst(tester, 24);
+      final box = tester.getRect(key('prices-ahead-box')), title = tester.getRect(key('prices-ahead-waiting'));
       await pressOver(tester, 'prices-ran-keep');
       expect(t.hub.pricesKept, [
         {
@@ -524,6 +533,7 @@ void main() {
       expect(keptTimes, 0);
       expect(said(tester, 'prices-ahead-fresh'), 'New price for 2 sizes and 1 option');
       expect(tester.getRect(key('prices-ahead-box')), box);
+      expect(tester.getRect(key('prices-ahead-waiting')), title, reason: 'nothing over the new set moved for it');
       // the new set waits in the list, open: it is what was just done
       final list = find.descendant(of: key('prices-ahead-list'), matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(key('prices-ahead-set-when:101'), -200, scrollable: list);
@@ -572,7 +582,7 @@ void main() {
       await openBox(tester);
       await pickFirst(tester, 24);
       // the last day that is set is asked about first, as under a set that waits
-      await pressOver(tester, 'prices-ran-last');
+      await pressIn(tester, 'prices-ran-last');
       expect(key('prices-ahead-last-ask'), findsOneWidget);
       expect(said(tester, 'prices-ahead-last-says'), lastDayIsWords(DateTime(2026, 12, 25), now()));
       await pressOver(tester, 'prices-ahead-last-another');
@@ -594,7 +604,7 @@ void main() {
       final t = await pumpRan(tester);
       await openBox(tester);
       await pickFirst(tester, 24);
-      await pressOver(tester, 'prices-ran-last');
+      await pressIn(tester, 'prices-ran-last');
       await pressOver(tester, 'prices-ahead-last-none');
       expect(says(tester, 'prices-ran-last'), pricesAheadNoLast);
       expect(find.byType(DatePickerDialog), findsNothing);
@@ -602,7 +612,7 @@ void main() {
       await pickFirst(tester, 22);
       expect(says(tester, 'prices-ran-last'), pricesAheadNoLast);
       // and a last day can be picked again, straight on the calendar
-      await pressOver(tester, 'prices-ran-last');
+      await pressIn(tester, 'prices-ran-last');
       expect(key('prices-ahead-last-ask'), findsNothing);
       expect(calendar(tester).firstDate, DateTime(2026, 12, 22));
       await tester.tap(find.text('Cancel').last);
@@ -620,13 +630,13 @@ void main() {
     testWidgets('a calendar or a box closed without a day changes nothing, and Cancel keeps nothing', (tester) async {
       final t = await pumpRan(tester);
       await openBox(tester);
-      await pressOver(tester, 'prices-ran-day');
+      await pressIn(tester, 'prices-ran-day');
       await tester.tap(find.text('Cancel').last);
       await tester.pumpAndSettle();
       expect(says(tester, 'prices-ran-day'), 'Pick the day');
       expect(says(tester, 'prices-ran-last'), 'For 2 days');
       await pickFirst(tester, 24);
-      await pressOver(tester, 'prices-ran-last');
+      await pressIn(tester, 'prices-ran-last');
       await tester.tap(find.descendant(of: key('prices-ahead-last-ask'), matching: find.text('Cancel')));
       await tester.pumpAndSettle();
       expect(says(tester, 'prices-ran-last'), 'Until Fri, Dec 25');
@@ -647,19 +657,30 @@ void main() {
       ) async {
         await pumpRan(tester, size: size, scale: scale);
         await openBox(tester);
-        const names = ['prices-ran-box', 'prices-ran-box-says', 'prices-ran-day', 'prices-ran-last', 'prices-ran-keep'];
-        List<Rect> where() => [for (final name in names) tester.getRect(key(name))];
-        final before = where();
         expect(tester.takeException(), isNull);
+        // What the box holds, each thing by where it stands under the words: on a small phone the words and
+        // the two buttons scroll inside the box, which itself stays where it is.
+        const names = ['prices-ran-box-says', 'prices-ran-day', 'prices-ran-last'];
+        List<Rect> where() {
+          final from = tester.getTopLeft(key('prices-ran-box-says'));
+          return [
+            tester.getRect(key('prices-ran-box')),
+            tester.getRect(key('prices-ran-keep')),
+            for (final name in names) tester.getRect(key(name)).shift(-from),
+          ];
+        }
+
+        final before = where();
         // each button is as wide as the words over it, whatever day it says
-        final says_ = tester.getRect(key('prices-ran-box-says'));
+        final words = tester.getRect(key('prices-ran-box-says'));
         for (final name in ['prices-ran-day', 'prices-ran-last']) {
-          expect((tester.getRect(key(name)).left, tester.getRect(key(name)).right), (says_.left, says_.right));
+          expect((tester.getRect(key(name)).left, tester.getRect(key(name)).right), (words.left, words.right));
+          expect(tester.getRect(key(name)).left, greaterThanOrEqualTo(0), reason: name);
           expect(tester.getRect(key(name)).right, lessThanOrEqualTo(size.width), reason: name);
         }
         await pickFirst(tester, 24);
         expect(where(), before);
-        await pressOver(tester, 'prices-ran-last');
+        await pressIn(tester, 'prices-ran-last');
         await pressOver(tester, 'prices-ahead-last-none');
         expect(where(), before);
         expect(tester.takeException(), isNull);
@@ -1056,7 +1077,7 @@ void main() {
         expect(box.right, lessThanOrEqualTo(size.width));
         expect(box.bottom, lessThanOrEqualTo(size.height));
         expect(tester.getRect(key('prices-ran-keep')).bottom, lessThanOrEqualTo(size.height));
-        await pressOver(tester, 'prices-ran-day');
+        await pressIn(tester, 'prices-ran-day');
         expect(tester.takeException(), isNull);
         expect(find.byType(DatePickerDialog), findsOneWidget);
       });
