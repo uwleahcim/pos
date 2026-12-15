@@ -1,8 +1,12 @@
 """New prices that start on a day, on the wire (docs/prices-ahead.md). The rules are in `pos.menu.ahead`;
 this is the shape of the calls. All five are for whoever may change the menu.
 
-- `GET /admin/menu/prices-ahead`: the sets that wait for their day, the soonest day first, each with every
-  price as the menu has it now and as it will be.
+- `GET /admin/menu/prices-ahead`: the sets that wait for their day (`waiting`), the soonest day first, each
+  with every price as the menu has it now and as it will be. With them the sets that were kept for a stretch
+  of days and whose days are over (`ran`), the latest first and no more than twelve, each as what keeping it
+  again would do to the menu now (`was` the menu's price, `now` the price of those days, `of` how many prices
+  it had then), and the menu's `revision` both were reckoned against. To keep one of `ran` again for new
+  days, its prices are sent to the call below with that revision: no call of its own.
 - `POST /admin/menu/prices-ahead` `{day, last, prices, revision}`: keeps new prices for a day. `prices` is a
   list of `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and what
   it sells for, or adds, from that day. With `last` (a day, the first or one after it) they are kept for the
@@ -114,8 +118,9 @@ def add_prices_ahead(app: FastAPI) -> None:
 
     @app.get("/admin/menu/prices-ahead", dependencies=[Depends(holder("menu"))], responses=gives(PricesAhead))
     def read_prices_ahead() -> dict[str, Any]:
-        """The prices that wait for their day, set by set, the soonest day first."""
-        return {"waiting": hub.menu.prices_ahead()}
+        """The prices that wait for their day, set by set, the soonest day first; the prices that ran for
+        a stretch of days that is over, the latest first, to be kept again; and the menu's revision."""
+        return hub.menu.prices_ahead_read()
 
     @app.post("/admin/menu/prices-ahead", status_code=201, responses=gives(PricesKeptAhead, 201))
     def keep_prices_ahead(grant: Annotated[Grant, Depends(holder("menu"))], body: KeepAheadIn) -> dict[str, Any]:

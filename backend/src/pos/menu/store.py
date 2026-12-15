@@ -369,6 +369,22 @@ class MenuStore:
         except errors.UndefinedTable:
             return []
 
+    def ahead_ran(self, today: date, most: int) -> list[Kept]:
+        """The sets kept for a stretch of days whose days are over: they started, and their last day is
+        before `today`. The latest first, `most` at the most. A set with no last day is none of them, nor
+        the prices that come back after one (they have no last day). None on a database the table or the
+        columns of a stretch have not reached."""
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM prices_ahead WHERE started_at IS NOT NULL AND ends_on < %s"
+                    " ORDER BY starts_on DESC, id DESC LIMIT %s",
+                    (today, most),
+                ).fetchall()
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return []
+        return [_kept(row) for row in rows]
+
     def ahead_due(self, day: date) -> bool:
         """Whether a set waits whose day is `day` or before: what a hub asks at every look for news."""
         try:
