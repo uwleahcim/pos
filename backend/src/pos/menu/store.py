@@ -332,9 +332,11 @@ class MenuStore:
         check: Callable[[Sequence[Kept]], None],
         expect: int | None = None,
         last: date | None = None,
+        name: str | None = None,
     ) -> Kept:
         """Keeps new prices for a day, and with `last` for the days up to that one: the prices from before
-        come back the day after it (`ahead_start` keeps them when these start). Nothing of the menu
+        come back the day after it (`ahead_start` keeps them when these start). With `name` they are
+        called that from now on (`pos.menu.ahead.name_asked`). Nothing of the menu
         changes. Under the menu's lock, so that what `check` holds against the sets that wait
         (`pos.menu.ahead.free_of`) still holds when this one is written: two that come at once are weighed
         one after the other. With `expect`, refused (StaleMenu) unless the menu is still at that revision,
@@ -347,14 +349,15 @@ class MenuStore:
                     if current != expect:
                         raise StaleMenu(expect, current)
                 check(_waiting(conn))
-                # (a set with no last day is written as it always was: its row names no column of a stretch)
-                values = (day, by, Jsonb([dict(one) for one in rows]))
+                # (a set with no last day and no name is written as it always was: its row names no column
+                # of a stretch and none of a name, so a table those steps have not reached takes it)
+                more = {"ends_on": last, "name": name}
+                columns = ["starts_on", "saved_by", "prices", *(column for column in more if more[column] is not None)]
+                values = [day, by, Jsonb([dict(one) for one in rows]), *(v for v in more.values() if v is not None)]
                 row = conn.execute(
-                    "INSERT INTO prices_ahead (starts_on, saved_by, prices) VALUES (%s, %s, %s) RETURNING *"
-                    if last is None
-                    else "INSERT INTO prices_ahead (starts_on, saved_by, prices, ends_on) VALUES (%s, %s, %s, %s)"
-                    " RETURNING *",
-                    values if last is None else (*values, last),
+                    f"INSERT INTO prices_ahead ({', '.join(columns)})"  # noqa: S608  (the names above)
+                    f" VALUES ({', '.join(['%s'] * len(columns))}) RETURNING *",
+                    values,
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -439,11 +442,19 @@ class MenuStore:
                     (saved.revision if saved.changed else None, one.id),
                 )
                 if one.last is not None and back:
-                    conn.execute(
-                        "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
-                        " VALUES (%s, %s, %s, %s, %s, %s)",
-                        (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(back), one.id, one.day),
-                    )
+                    ends = (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(back), one.id, one.day)
+                    if one.name is None:
+                        conn.execute(
+                            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
+                            " VALUES (%s, %s, %s, %s, %s, %s)",
+                            ends,
+                        )
+                    else:  # (the prices that come back are called what the prices they end are called)
+                        conn.execute(
+                            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from, name)"
+                            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                            (*ends, one.name),
+                        )
                 return one
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -488,6 +499,43 @@ class MenuStore:
         except errors.UndefinedTable:
             return "unknown"
         return _kept(cast(dict[str, Any], row))
+
+    def ahead_name(self, set_id: int, name: str | None) -> bool:
+        """Names a set (None: it has no name any more), whether it waits, runs or ended: a name is a label,
+        and changes no price and no day. The prices that come back after a stretch are named with it, and
+        naming those names the stretch they end, in one statement: the two always say the same. Whether
+        there is such a set: one that was taken back is none, nor is any on a table the step of the names
+        has not reached. Not written into `changes`, which lists what became of prices and days.
+        `ReadOnlyError` on a standby."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                row = conn.execute(
+                    "SELECT id, back_of FROM prices_ahead WHERE id = %s AND back_at IS NULL FOR UPDATE", (set_id,)
+                ).fetchone()
+                if row is None:
+                    return False
+                conn.execute(
+                    "UPDATE prices_ahead SET name = %s WHERE id = %s OR back_of = %s OR id = %s",
+                    (name, set_id, set_id, row["back_of"]),
+                )
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return False
+        return True
+
+    def ahead_names(self) -> dict[int, str]:
+        """Of the saves that were the start of prices kept ahead (`ahead_starts`), the ones whose prices
+        have a name, each with it: for "the prices that changed". None on a database the column has not
+        reached."""
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(
+                    "SELECT started_save, name FROM prices_ahead WHERE started_save IS NOT NULL AND name IS NOT NULL"
+                ).fetchall()
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return {}
+        return {int(row["started_save"]): row["name"] for row in rows}
 
     def ahead_back(self, set_id: int, by: str | None) -> str:
         """Takes a set back before its day: it waits no longer, and stays written down with who took it back
@@ -555,7 +603,8 @@ _WAITS = "started_at IS NULL AND back_at IS NULL"
 
 def _kept(row: Mapping[str, Any]) -> Kept:
     # (a database the column of the changes has not reached, a standby of an older primary: none was made;
-    # and one the columns of a stretch of days have not reached: no set has a last day there)
+    # and one the columns of a stretch of days have not reached: no set has a last day there; nor a name
+    # on one the column of the names has not reached)
     changes = tuple(row.get("changes") or ())
     return Kept(
         int(row["id"]),
@@ -566,6 +615,7 @@ def _kept(row: Mapping[str, Any]) -> Kept:
         changes,
         last=row.get("ends_on"),
         back_from=row.get("back_from"),
+        name=row.get("name") or None,
     )
 
 

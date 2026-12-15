@@ -178,6 +178,7 @@ table by table, column by column, constraint by constraint and index by index.
 | 9, prices ahead | The table `prices_ahead`, empty, and an index of the sets that wait; no table that was there is touched | `prices-ahead.md` |
 | 10, prices ahead changes | `prices_ahead.changes`, JSON that starts as `[]` on every set; no row is rewritten | `prices-ahead.md`, "Changing what waits" |
 | 11, prices ahead last day | `prices_ahead.ends_on`, `back_of` and `back_from`, empty on every set; no row is rewritten | `prices-ahead.md`, "Prices that end by themselves" |
+| 12, prices ahead name | `prices_ahead.name`, empty on every set; no row is rewritten | `prices-ahead.md`, "A name for a holiday's prices" |
 
 ### Step 3, the failover stores
 

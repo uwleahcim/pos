@@ -92,6 +92,9 @@ class Kept:
     last: date | None = None
     # for prices that come back: the day the prices they end were kept for; None for every other set
     back_from: date | None = None
+    # what whoever kept them called them ("New Year's Eve"), where they gave a name: a label that changes
+    # nothing, said beside the days; the prices that come back carry the name of the prices they end
+    name: str | None = None
 
 
 Check = Callable[[Sequence[Kept]], None]
@@ -160,6 +163,26 @@ def last_after(kept: Kept, entry: Mapping[str, Any]) -> date | None:
         return kept.last
     now = moved.get("now")
     return date.fromisoformat(now) if isinstance(now, str) else None
+
+
+MOST_NAME = 40
+"""How long a name for prices may be, in letters: it is said in a heading beside the days, and on a paper
+no wider than the narrowest printer."""
+
+
+def name_asked(text: object) -> str | None:
+    """The name prices are asked to be called by, as it is kept: the words as they were typed, with a
+    single space wherever there was room between two of them and none at either end. None for no name
+    (nothing, or only room): the prices are then known by their days, as they were. Refused (`bad_name`)
+    for what is no words, and for more than `MOST_NAME` letters: a name is never cut short by the hub."""
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        raise Refused("bad_name", "A name is a few words, like New Year's Eve.")
+    name = " ".join(text.split())
+    if len(name) > MOST_NAME:
+        raise Refused("bad_name", f"Use a name of {MOST_NAME} letters at the most.")
+    return name or None
 
 
 def _amount(value: object) -> Decimal | None:
@@ -411,7 +434,8 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
     menu engine names it), and a set that was changed while it waited says when it last was and by whom
     (`changed_at`, `changed_by`; both None for one nobody changed). A set kept with a last day says it
     (`last`), and one of prices that come back says the day the prices it ends were kept for (`back_from`);
-    both None for every other set."""
+    both None for every other set. A set that was given a name says it (`name`), and so do the prices that
+    come back after it; None where nobody named it."""
     out = []
     for one in sets:
         rows = []
@@ -462,6 +486,7 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
                 "changed_by": price_changes.by_whom(last.get("by")) if last is not None else None,
                 "last": one.last.isoformat() if one.last is not None else None,
                 "back_from": one.back_from.isoformat() if one.back_from is not None else None,
+                "name": one.name,
                 "up": lines["up"],
                 "down": lines["down"],
                 "sizes": lines["sizes"],
@@ -499,6 +524,7 @@ class _Row:
     started_save: int | None = None
     back_at: datetime | None = None
     back_by: str | None = None
+    back_of: int | None = None  # on prices that come back: the set whose prices they end
 
     @property
     def waits(self) -> bool:
@@ -521,10 +547,11 @@ class InMemory:
         at: datetime,
         check: Check,
         last: date | None = None,
+        name: str | None = None,
     ) -> Kept:
         with self._lock:
             check([row.kept for row in self._rows if row.waits])
-            kept = Kept(len(self._rows) + 1, day, at, by, tuple(dict(row) for row in rows), last=last)
+            kept = Kept(len(self._rows) + 1, day, at, by, tuple(dict(row) for row in rows), last=last, name=name)
             self._rows.append(_Row(kept))
             return kept
 
@@ -551,8 +578,8 @@ class InMemory:
         self, set_id: int, at: datetime, save: int | None, back: Sequence[Mapping[str, Any]] = ()
     ) -> None:
         """A set is on the menu. Where it was kept with a last day, the prices the menu had before (`back`,
-        as `before` gave them ahead of the save) are kept for the day after it, as `MenuStore.ahead_start`
-        keeps them."""
+        as `before` gave them ahead of the save) are kept for the day after it, under the name of the set
+        they end, as `MenuStore.ahead_start` keeps them."""
         with self._lock:
             for row in list(self._rows):
                 if row.kept.id == set_id and row.waits:
@@ -566,8 +593,23 @@ class InMemory:
                             one.saved_by,
                             tuple(dict(price) for price in back),
                             back_from=one.day,
+                            name=one.name,
                         )
-                        self._rows.append(_Row(ends))
+                        self._rows.append(_Row(ends, back_of=one.id))
+
+    def ahead_name(self, set_id: int, name: str | None) -> bool:
+        """Names a set (None: it has no name any more), and with it the prices that come back after it and
+        the set whose prices it ends, as `MenuStore.ahead_name` does; whether there is such a set. One that
+        was taken back is none."""
+        with self._lock:
+            row = next((row for row in self._rows if row.kept.id == set_id), None)
+            if row is None or row.back_at is not None:
+                return False
+            family = {set_id, row.back_of}
+            for one in self._rows:
+                if one.kept.id in family or one.back_of == set_id:
+                    one.kept = replace(one.kept, name=name)
+            return True
 
     def ahead_change(self, set_id: int, by: str | None, at: datetime, change: Change) -> Kept | str:
         """The set after `change`, or `STARTED` for one that is on the menu already and `UNKNOWN` for one
