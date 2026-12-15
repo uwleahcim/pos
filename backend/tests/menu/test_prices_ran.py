@@ -606,7 +606,7 @@ def test_on_a_database_the_columns_or_the_table_have_not_reached_none_ran_and_no
         assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}
         assert h.menu.store.ahead_ran(date(2028, 1, 1), 12) == []
     finally:
-        with_psycopg("DROP TABLE IF EXISTS prices_ahead")
+        with_psycopg("DROP TABLE IF EXISTS prices_ahead, schema_migrations")
         for step in (m009_prices_ahead, m010_prices_ahead_changes, m011_prices_ahead_last_day):
             with_psycopg(step.SQL)
     assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}  # the steps arrive: read as before
