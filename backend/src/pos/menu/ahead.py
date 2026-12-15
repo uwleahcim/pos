@@ -26,6 +26,11 @@ any other, which is the whole of how an end works: it is listed, said beside the
 (the prices of the stretch then stay) and started as every set is. It says what it is by `back_from`, the
 day the prices it ends were kept for.
 
+A name for a set (docs/prices-ahead.md, "A name for a holiday's prices"): whoever keeps prices may say what
+they are called (`name_asked`: "New Year's Eve"), and may say so, or say another, at any time afterwards,
+also once the prices ran. A name is a label and no more: no price and no day is another for it, and it is
+no change of the set. The prices that come back after a stretch are called what the stretch is called.
+
 `InMemory` is where a hub with no database keeps the sets (`MenuStore` keeps them in PostgreSQL).
 """
 
@@ -40,6 +45,7 @@ from decimal import Decimal
 from typing import Any
 
 from .. import localtime
+from ..words import one_line
 from . import price_changes
 from .admin import copy_of
 from .defs import Definitions, Option
@@ -61,8 +67,8 @@ an option that is free, or that rings at the price of another dish, has no price
 
 
 class Refused(ValueError):
-    """What was asked is not kept. `code` is for a program (`bad_day`, `bad_price`, `nothing_new`,
-    `already_waits`), `message` for whoever asked."""
+    """What was asked is not kept. `code` is for a program (`bad_day`, `bad_price`, `bad_name`,
+    `nothing_new`, `already_waits`), `message` for whoever asked."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
@@ -166,20 +172,21 @@ def last_after(kept: Kept, entry: Mapping[str, Any]) -> date | None:
 
 
 MOST_NAME = 40
-"""How long a name for prices may be, in letters: it is said in a heading beside the days, and on a paper
-no wider than the narrowest printer."""
+"""How long a name for prices may be, in letters: it is said in a heading beside the days, on a phone as
+on a wide screen, and on one line of the paper, which is 42 letters wide at the narrowest printer."""
 
 
 def name_asked(text: object) -> str | None:
-    """The name prices are asked to be called by, as it is kept: the words as they were typed, with a
-    single space wherever there was room between two of them and none at either end. None for no name
-    (nothing, or only room): the prices are then known by their days, as they were. Refused (`bad_name`)
-    for what is no words, and for more than `MOST_NAME` letters: a name is never cut short by the hub."""
+    """The name prices are asked to be called by, as it is kept: the words as they were typed, on one line
+    (`pos.words.one_line`: a single blank wherever there was room between two of them, none at either
+    end). None for no name (nothing, or only room): the prices are then known by their days, as they
+    were. Refused (`bad_name`) for what is no words, and for more than `MOST_NAME` letters: a name is
+    never cut short by the hub."""
     if text is None:
         return None
     if not isinstance(text, str):
         raise Refused("bad_name", "A name is a few words, like New Year's Eve.")
-    name = " ".join(text.split())
+    name = one_line(text)
     if len(name) > MOST_NAME:
         raise Refused("bad_name", f"Use a name of {MOST_NAME} letters at the most.")
     return name or None

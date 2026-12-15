@@ -219,6 +219,7 @@
   "POST /waste": "WasteEntry",
   "POST /waste/{entry_id}/strike": "WasteEntry",
   "PUT /admin/menu/prices-ahead/{set_id}": "PricesAheadChanged",
+  "PUT /admin/menu/prices-ahead/{set_id}/name": "PricesAheadNamed",
   "PUT /admin/staff/{staff_id}/tag": "TagSet",
   "PUT /customers/{phone}": "CustomerNote",
   "PUT /hub/keys/{name}": "HubKeysNow",
@@ -17329,6 +17330,16 @@
       }
      ]
     },
+    "ahead_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "at": {
      "type": "string"
     },
@@ -17364,6 +17375,7 @@
     "ahead_changed",
     "ahead_changed_by",
     "ahead_back_from",
+    "ahead_name",
     "by",
     "up",
     "down",
@@ -17816,6 +17828,46 @@
    ],
    "type": "object"
   },
+  "PricesAheadNamed": {
+   "properties": {
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "named": {
+     "type": "integer"
+    },
+    "ran": {
+     "items": {
+      "$ref": "#/components/schemas/PricesThatRan"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "ran",
+    "revision",
+    "named",
+    "name"
+   ],
+   "type": "object"
+  },
   "PricesAheadPrinted": {
    "properties": {
     "id": {
@@ -17889,6 +17941,16 @@
       }
      ]
     },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "options": {
      "items": {
       "$ref": "#/components/schemas/PriceOfOptionAhead"
@@ -17917,6 +17979,7 @@
     "changed_by",
     "last",
     "back_from",
+    "name",
     "up",
     "down",
     "sizes",
@@ -18014,6 +18077,16 @@
       }
      ]
     },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "of": {
      "type": "integer"
     },
@@ -18045,6 +18118,7 @@
     "changed_by",
     "last",
     "back_from",
+    "name",
     "up",
     "down",
     "sizes",

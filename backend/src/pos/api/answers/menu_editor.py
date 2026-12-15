@@ -354,6 +354,9 @@ class PriceSave(TypedDict):
     # For a save that put prices back after a stretch of days: the day that stretch began ("2026-12-31").
     # None for every other save.
     ahead_back_from: str | None
+    # What the prices that started were called, where whoever kept them gave them a name ("New Year's
+    # Eve"): on the start of a stretch and on the save that ended it. None for every other save.
+    ahead_name: str | None
     by: str  # "Mike", "an import of the menu", "nobody named"
     up: int  # how many prices it took up,
     down: int  # and how many down
@@ -403,6 +406,9 @@ class PricesAheadSet(TypedDict):
     # For a set of prices that come back after a stretch of days, which the hub kept by itself as that
     # stretch started: the day the stretch began ("2026-12-31"). None for every other set.
     back_from: str | None
+    # What whoever kept it called it ("New Year's Eve"), said beside its days; the prices that come back
+    # after a stretch say the name of that stretch. None: it was given no name.
+    name: str | None
     up: int  # how many prices the day takes up,
     down: int  # and how many down
     sizes: list[PriceOfSizeAhead]  # `was`: what the menu has now; `now`: what it has from the day
@@ -441,6 +447,14 @@ class PricesAheadChanged(TypedDict):
     waiting: list[PricesAheadSet]
 
 
+class PricesAheadNamed(PricesAhead):
+    """`PUT /admin/menu/prices-ahead/{set_id}/name`: the set that was named and its name as it is kept (no
+    name: None), and both lists as they say it now."""
+
+    named: int
+    name: str | None
+
+
 class PricesTakenBack(TypedDict):
     """`DELETE /admin/menu/prices-ahead/{set_id}`: the set that was taken back, and the list without it."""
 
@@ -464,6 +478,7 @@ __all__ = [
     "PricePaperPrinted",
     "PricesAhead",
     "PricesAheadChanged",
+    "PricesAheadNamed",
     "PricesAheadPrinted",
     "PricesKeptAhead",
     "PricesTakenBack",

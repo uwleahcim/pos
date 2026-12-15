@@ -1612,9 +1612,10 @@ def the_prices_that_changed() -> None:
 def the_prices_kept_for_a_day() -> None:
     """Three weeks before the new year the manager saves a quart's new price and brown rice's for January 1,
     reads what waits, prints it for the staff, takes it back and keeps both again; then changes the quart's
-    price where it waits and takes brown rice's out. Until the day everything rings as it did; on it the
-    price is on the menu by itself, and "Prices that changed" says that save was kept ahead.
-    (tests/menu/test_prices_ahead_api.py holds the rules.)"""
+    price where it waits and takes brown rice's out, and calls what is left "New Year's Day". Until the day
+    everything rings as it did; on it the price is on the menu by itself, and "Prices that changed" says
+    that save was kept ahead. (tests/menu/test_prices_ahead_api.py holds the rules, and
+    tests/menu/test_prices_ahead_name.py those of a name.)"""
     h = prices_ahead.Hub()
     kept = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
     assert (kept["day"], kept["up"], kept["down"]) == ("2027-01-01", 2, 0)
@@ -1629,6 +1630,10 @@ def the_prices_kept_for_a_day() -> None:
     changed = moved.json()["changed"]
     assert [(line["id"], line["now"]) for line in changed["sizes"]] == [("GTC:quart", "27.95")]
     assert (changed["options"], changed["changed_by"], moved.json()["waiting"]) == ([], "Mike", [changed])
+    called = h.c.put(f"/admin/menu/prices-ahead/{again['id']}/name", json={"name": "New Year's Day"}, headers=h.manager)
+    assert called.status_code == 200, called.text
+    assert (called.json()["named"], called.json()["name"]) == (again["id"], "New Year's Day")
+    assert called.json()["waiting"] == [{**changed, "name": "New Year's Day"}] and called.json()["ran"] == []
     h.at = prices_ahead.DAWN
     assert h.rings() == "28.95" and h.waiting() == []  # 27.95, and brown rice still at 1.00
 
@@ -2141,6 +2146,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /admin/menu/prices-ahead/print": the_prices_kept_for_a_day,
     "DELETE /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
+    "PUT /admin/menu/prices-ahead/{set_id}/name": the_prices_kept_for_a_day,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,

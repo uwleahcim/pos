@@ -1,5 +1,5 @@
 """New prices that start on a day, on the wire (docs/prices-ahead.md). The rules are in `pos.menu.ahead`;
-this is the shape of the calls. All five are for whoever may change the menu.
+this is the shape of the calls. All six are for whoever may change the menu.
 
 - `GET /admin/menu/prices-ahead`: the sets that wait for their day (`waiting`), the soonest day first, each
   with every price as the menu has it now and as it will be. With them the sets that were kept for a stretch
@@ -7,14 +7,16 @@ this is the shape of the calls. All five are for whoever may change the menu.
   again would do to the menu now (`was` the menu's price, `now` the price of those days, `of` how many prices
   it had then), and the menu's `revision` both were reckoned against. To keep one of `ran` again for new
   days, its prices are sent to the call below with that revision: no call of its own.
-- `POST /admin/menu/prices-ahead` `{day, last, prices, revision}`: keeps new prices for a day. `prices` is a
-  list of `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and what
-  it sells for, or adds, from that day. With `last` (a day, the first or one after it) they are kept for the
-  days up to that one: the prices the menu has when they start come back by themselves the day after it.
-  Left out, they stay until somebody changes them. The menu is not changed. 422 with `error` and `message` for
-  a day that is not after today or a last day before the first (`bad_day`), a price that is none
-  (`bad_price`) and a set with no new price in it (`nothing_new`); 409 `already_waits` where one of them
-  waits for a new price already, and 409 `stale` where the menu moved since `revision`.
+- `POST /admin/menu/prices-ahead` `{day, last, name, prices, revision}`: keeps new prices for a day. `prices`
+  is a list of `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and
+  what it sells for, or adds, from that day. With `last` (a day, the first or one after it) they are kept for
+  the days up to that one: the prices the menu has when they start come back by themselves the day after it.
+  Left out, they stay until somebody changes them. With `name` ("New Year's Eve", 40 letters at the most)
+  every list says it beside their days; left out or empty, they have none. The menu is not changed. 422 with
+  `error` and `message` for a day that is not after today or a last day before the first (`bad_day`), a name
+  that is too long (`bad_name`), a price that is none (`bad_price`) and a set with no new price in it
+  (`nothing_new`); 409 `already_waits` where one of them waits for a new price already, and 409 `stale` where
+  the menu moved since `revision`.
 - `PUT /admin/menu/prices-ahead/{id}` `{day, last, prices}`: changes a set that waits. `day` is the day it is
   to start instead (left out: the day stays); `last` its last day from now on, or "none" for none, so that its
   prices stay (left out: as it was; a set of prices that come back has none of its own); `prices` a list of
@@ -24,6 +26,12 @@ this is the shape of the calls. All five are for whoever may change the menu.
   last day for prices that come back), `bad_price` (also a price of something the set has none for) and
   `nothing_new` (the set would be left with no price: it is taken back whole); 409 `started` once its prices
   are on the menu, 404 `no_such_set` for one that was taken back.
+- `PUT /admin/menu/prices-ahead/{id}/name` `{name}`: names a set, or with no name (null, or nothing but
+  room) takes its name away. For a set that waits, one that runs and one whose days are over alike: a name
+  is a label. No price and no day is another for it, the menu is not changed, and the set does not count as
+  changed while it waited. The prices that come back after a stretch are called what the stretch is called,
+  so naming either names both. Answered as the read is, with `named` (the id) and `name` (as it is kept).
+  422 `bad_name` for more than 40 letters, 404 `no_such_set` for a set that was taken back or never was.
 - `DELETE /admin/menu/prices-ahead/{id}`: takes a set back before its day. 409 `started` once its prices are
   on the menu, 404 `no_such_set`.
 - `POST /admin/menu/prices-ahead/print` `{id, printer}`: a set on paper, at the printer asked for, else where
@@ -37,7 +45,7 @@ stretch stay.
 Nothing here changes the menu: the hub does that by itself on the day (`MenuService.refresh`). And nothing is
 sent anywhere: the menu on the website and a printed menu are changed by whoever keeps them.
 
-A set that was kept, changed or taken back is told to the screens on the change feed (`prices_ahead`), so a
+A set that was kept, changed, named or taken back is told to the screens on the change feed (`prices_ahead`), so a
 list of what waits that is up at another terminal marks its "Read again" at once. The menu did not change,
 and `menu` is not told: no screen reads the menu again for it. The day's start is a save, told as `menu`.
 """
@@ -60,6 +68,7 @@ from .answers import gives
 from .answers.menu_editor import (
     PricesAhead,
     PricesAheadChanged,
+    PricesAheadNamed,
     PricesAheadPrinted,
     PricesKeptAhead,
     PricesTakenBack,
@@ -74,11 +83,14 @@ REFUSALS = {"already_waits": 409}
 
 class KeepAheadIn(BaseModel):
     """New prices and the day they start ("2027-01-01"), and where they are for a stretch of days the last
-    of them (`last`; left out, they stay). `revision` is the menu's as the editor read it: the prices typed
-    there were typed against that menu."""
+    of them (`last`; left out, they stay). `name` is what they are called ("New Year's Eve"; left out, they
+    have no name). `revision` is the menu's as the editor read it: the prices typed there were typed
+    against that menu."""
 
     day: str = Field(max_length=10)
     last: str | None = Field(None, max_length=10)
+    # (longer than a name may be, so that one too long is refused in words by the rule: `ahead.name_asked`)
+    name: str | None = Field(None, max_length=400)
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(max_length=5000)
     revision: int | None = None
 
@@ -91,6 +103,14 @@ class ChangeAheadIn(BaseModel):
     day: str | None = Field(None, max_length=10)
     last: str | None = Field(None, max_length=10)
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(default_factory=list, max_length=5000)
+
+
+class NameAheadIn(BaseModel):
+    """What a set is to be called from now on ("New Year's Eve"); no name (null, or nothing but room) takes
+    away the one it has. It is always said, one way or the other: a body that says nothing of a name is
+    refused, and takes no name away."""
+
+    name: str | None = Field(max_length=400)
 
 
 class PrintAheadIn(BaseModel):
@@ -132,6 +152,7 @@ def add_prices_ahead(app: FastAPI) -> None:
                 body.day,
                 body.prices,
                 last=body.last,
+                name=body.name,
                 actor=f"{grant.name} ({grant.staff_id})",
                 expect=body.revision,
             )
@@ -178,6 +199,27 @@ def add_prices_ahead(app: FastAPI) -> None:
             raise started()
         hub.feed.changed("prices_ahead")  # (also where nothing was another: the list read again says the same)
         return {"changed": after, "waiting": menu.prices_ahead()}
+
+    @app.put(
+        "/admin/menu/prices-ahead/{set_id}/name",
+        dependencies=[Depends(holder("menu"))],
+        responses=gives(PricesAheadNamed),
+    )
+    def name_prices_ahead(set_id: int, body: NameAheadIn) -> dict[str, Any]:
+        """Names a set of prices kept for a day, or takes its name away: a label beside its days. No price
+        and no day changes. `named` is the set, `name` its name as it is kept, and `waiting`, `ran` and
+        `revision` are what the read answers, with the name in them."""
+        menu: MenuService = hub.menu
+        try:
+            named = menu.name_ahead(set_id, body.name)
+        except ahead.Refused as err:
+            raise HTTPException(422, {"error": err.code, "message": err.message}) from err
+        except ReadOnlyError as err:
+            raise read_only(err) from err
+        if named is None:
+            raise HTTPException(404, {"error": "no_such_set", "message": "Those prices are not kept here."})
+        hub.feed.changed("prices_ahead")
+        return named
 
     @app.delete("/admin/menu/prices-ahead/{set_id}", responses=gives(PricesTakenBack))
     def take_prices_back(grant: Annotated[Grant, Depends(holder("menu"))], set_id: int) -> dict[str, Any]:

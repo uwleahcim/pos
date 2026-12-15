@@ -363,7 +363,7 @@ def test_a_set_of_which_nothing_is_left_is_still_listed_with_no_prices():
     assert ahead.listed([one], defs) == [
         {
             "id": 4, "day": "2027-01-01", "saved_at": "2026-12-11T20:15:00+00:00", "by": "nobody named",
-            "changed_at": None, "changed_by": None, "last": None, "back_from": None,
+            "changed_at": None, "changed_by": None, "last": None, "back_from": None, "name": None,
             "up": 0, "down": 0, "sizes": [], "options": [],
         }
     ]  # fmt: skip

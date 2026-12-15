@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../prices_ahead.dart';
 import 'fold_away.dart';
 import 'prices_ahead_last.dart';
+import 'prices_ahead_name.dart';
 import 'span_report.dart' show ReportLine;
 
 /// Prices of a stretch of days, kept again (docs/prices-ahead.md, "Use holiday prices again"): under the
@@ -74,8 +75,9 @@ String againBoxWords(PricesThatRan ran) {
   return '$many kept for the days you pick.$length';
 }
 
-/// The days a set is kept again for: the day its prices start, and their last day or none.
-typedef DaysAgain = ({DateTime day, DateTime? last});
+/// The days a set is kept again for: the day its prices start, and their last day or none; and what they
+/// are to be called, which is the name the set has unless another was typed (empty: no name).
+typedef DaysAgain = ({DateTime day, DateTime? last, String name});
 
 /// Asks for the days [ran] is kept again for, in a box with the two buttons of the days of new prices;
 /// none where the box was closed.
@@ -86,7 +88,8 @@ Future<DaysAgain?> askDaysAgain(BuildContext context, {required PricesThatRan ra
     );
 
 /// The list of the sets that ran, under the sets that wait: what it is, and a row for each. A row opens
-/// to its one button and its prices, as a set that waits does; its prices are read, not changed.
+/// to its two buttons and its prices, as a set that waits does; its prices are read, not changed, and its
+/// name is the one thing of it that can be.
 class PricesRanSection extends StatelessWidget {
   const PricesRanSection({
     super.key,
@@ -94,8 +97,10 @@ class PricesRanSection extends StatelessWidget {
     required this.open,
     required this.onToggle,
     required this.onAgain,
+    required this.onName,
     required this.now,
     this.busy,
+    this.naming = const {},
     this.off = false,
   });
 
@@ -105,10 +110,16 @@ class PricesRanSection extends StatelessWidget {
   final Set<int> open;
   final ValueChanged<int> onToggle;
   final ValueChanged<PricesThatRan> onAgain;
+
+  /// A set is to be named, named anew or left with no name: asked for in a box by whoever lists them.
+  final ValueChanged<PricesAheadSet> onName;
   final DateTime now;
 
   /// The set that is being kept again: the wheel turns on its button.
   final int? busy;
+
+  /// The sets the hub is being asked to name: the wheel turns on the button of each.
+  final Set<int> naming;
 
   /// Something is being kept: no button here is pressed meanwhile.
   final bool off;
@@ -145,7 +156,7 @@ class PricesRanSection extends StatelessWidget {
     final id = set.id;
     final isOpen = open.contains(id);
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final keeping = busy == id;
+    final keeping = busy == id, named = naming.contains(id);
     final gone = goneWords(one);
     return [
       if (!first) const Divider(height: 1),
@@ -165,7 +176,7 @@ class PricesRanSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        ranWords(set, now),
+                        namedWords(set.name, ranWords(set, now)),
                         key: ValueKey('prices-ran-when:$id'),
                         style: theme.textTheme.titleMedium,
                       ),
@@ -186,17 +197,28 @@ class PricesRanSection extends StatelessWidget {
         Padding(
           key: ValueKey('prices-ran-acts:$id'),
           padding: const EdgeInsets.fromLTRB(_in, 0, 16, 4),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            // (while it is asked for, the wheel turns where the sign was: the button is as wide)
-            child: FilledButton.tonalIcon(
-              key: ValueKey('prices-ran-again:$id'),
-              onPressed: off || set.count == 0 ? null : () => onAgain(one),
-              icon: keeping
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.replay, size: 18),
-              label: const Text(pricesRanAgain),
-            ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              // (while one is asked for, the wheel turns where its sign was: the button is as wide)
+              FilledButton.tonalIcon(
+                key: ValueKey('prices-ran-again:$id'),
+                onPressed: off || named || set.count == 0 ? null : () => onAgain(one),
+                icon: keeping
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.replay, size: 18),
+                label: const Text(pricesRanAgain),
+              ),
+              OutlinedButton.icon(
+                key: ValueKey('prices-ran-name:$id'),
+                onPressed: off || named ? null : () => onName(set),
+                icon: named
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.label_outline, size: 18),
+                label: const Text(pricesNameButton),
+              ),
+            ],
           ),
         ),
         if (gone.isNotEmpty)
@@ -234,8 +256,9 @@ class PricesRanSection extends StatelessWidget {
 }
 
 /// The box a set is kept again in: what is kept, the day its prices start and their last day, each on a
-/// button as in the box of new prices, and Keep. Nothing in it moves: the words are the same whatever is
-/// picked, and each button is as wide as the box whatever day it says.
+/// button as in the box of new prices, the box of their name with the name the set has in it, and Keep.
+/// Nothing in it moves: the words are the same whatever is picked, each button is as wide as the box
+/// whatever day it says, and the box of the name is as tall whatever stands in it.
 ///
 /// The last day follows the first: as the first day is picked, the last is set as many days on as the set
 /// ran (or as were picked here since), and "No last day" keeps the prices until somebody changes them.
@@ -252,6 +275,15 @@ class _AgainBox extends StatefulWidget {
 class _AgainBoxState extends State<_AgainBox> {
   DateTime? _day;
   DateTime? _last;
+
+  /// What the prices are to be called: the name they ran under, to keep, type over or take out.
+  late final _name = TextEditingController(text: widget.ran.set.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
 
   /// How many days after the first the last day is; none for prices kept with no last day.
   late int? _on = widget.ran.days == null ? null : widget.ran.days! - 1;
@@ -350,6 +382,8 @@ class _AgainBoxState extends State<_AgainBox> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(height: 12),
+              PricesNameField(key: const ValueKey('prices-ran-name'), controller: _name),
             ],
           ),
         ),
@@ -358,7 +392,9 @@ class _AgainBoxState extends State<_AgainBox> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           key: const ValueKey('prices-ran-keep'),
-          onPressed: day == null ? null : () => Navigator.of(context).pop((day: day, last: last)),
+          onPressed: day == null
+              ? null
+              : () => Navigator.of(context).pop((day: day, last: last, name: nameTyped(_name.text))),
           child: const Text('Keep'),
         ),
       ],
