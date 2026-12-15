@@ -529,9 +529,10 @@ from before, an answer with no revision, the answer of a write keeping what ran,
 across a change of the clocks, the lines to keep); the words; the part under what waits (with the list in
 one frame, none on a hub that lists none, a row opened to read-only prices, what is not listed said, no
 Keep again where nothing is left, open across scrolling); Keep again (the box, exactly the lines shown
-sent with the days and the list's revision, one night, another last day that follows the first, no last
-day, Cancel, nothing moving in the box on six screens, the wheel on that one button, prices typed in the
-boxes still kept with their own revision); what the hub refuses (a stale menu read again, what waits
+sent with the days and the list's revision, one night, another last day that follows the first, a stretch
+too long to end among the days that can be picked, a read of the list that was out, no last day, Cancel,
+nothing moving in the box on three screens, the wheel on that one button, prices typed in the boxes still
+kept with their own revision); what the hub refuses (a stale menu read again, what waits
 already, a day that will not do, no answer, an answer that never comes, the PIN asked once); what ran
 after a set was taken back or changed; a mark on Read again for what another terminal did; and small
 phones up to the largest type.

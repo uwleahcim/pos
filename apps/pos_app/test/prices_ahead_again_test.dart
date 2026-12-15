@@ -72,6 +72,21 @@ Map<String, dynamic> lastEve() => {
   'of': 4,
 };
 
+/// A price tried for most of a year: 364 days, from Sunday, November 2, 2025 to Saturday, October 31, 2026.
+Map<String, dynamic> mostOfAYear() => {
+  ...waits(
+    9,
+    '2025-11-02',
+    at: '2025-11-01T12:00:00',
+    sizes: [
+      {'id': 'WINGS:6pc', ...size('Appetizers', 'Chicken Wings', '6 pieces', '9.95', '10.95')},
+    ],
+  ),
+  'last': '2026-10-31',
+  'back_from': null,
+  'of': 1,
+};
+
 const ranRow = 'prices-ran-row:21';
 const again = 'prices-ran-again:21';
 
@@ -598,6 +613,45 @@ void main() {
       expect(says(tester, 'prices-ran-last'), 'Until Wed, Dec 23');
       await pressOver(tester, 'prices-ran-keep');
       expect((t.hub.pricesKept.single['day'], t.hub.pricesKept.single['last']), ('2026-12-20', '2026-12-23'));
+    });
+
+    testWidgets('a set too long to end among the days that can be picked ends on the last of them', (tester) async {
+      final t = await pumpRan(tester, ran: [mostOfAYear()]);
+      await openBox(tester, 9);
+      expect(says(tester, 'prices-ran-last'), 'For 364 days');
+      await pickFirst(tester, 24);
+      // 364 days from the 24th run past the last day prices can be kept for, a year from today: the hub
+      // would refuse the day, so the box does not offer it
+      expect(says(tester, 'prices-ran-last'), 'Until Sat, Dec 11, 2027');
+      await pressOver(tester, 'prices-ran-keep');
+      expect((t.hub.pricesKept.single['day'], t.hub.pricesKept.single['last']), ('2026-12-24', '2027-12-11'));
+    });
+
+    testWidgets('a read of the list that was out while they were kept does not put the list back', (tester) async {
+      final t = await pumpRan(tester);
+      await openBox(tester);
+      await pickFirst(tester, 24);
+      // a read of the list is out, and the hub is slow to answer it (the button lies under the box: it is
+      // pressed as it would have been just before the box came up)
+      final held = t.hub.pricesAheadHeld = Completer<void>();
+      tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed!();
+      await tester.pump();
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNull, reason: 'it is being read');
+      final asked = t.hub.pricesAheadAsks;
+      await pressOver(tester, 'prices-ran-keep');
+      expect(t.hub.pricesKept, hasLength(1));
+      expect(t.hub.pricesAheadAsks, asked, reason: 'the read is still out');
+      final kept = t.hub.pricesAhead!.single['id'] as int;
+      expect(key('prices-ahead-set:$kept'), findsOneWidget);
+      // the answer to the read says what was true when it was asked for: nothing waited
+      t.hub
+        ..pricesAhead = []
+        ..pricesAheadHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(key('prices-ahead-set:$kept'), findsOneWidget, reason: 'what was kept since is what is true');
+      expect(key('prices-ahead-none'), findsNothing);
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNotNull);
     });
 
     testWidgets('with no last day the prices are kept to stay, and say so', (tester) async {
