@@ -846,6 +846,10 @@ class Hub {
   /// it has no such call (404, in no words of the hub's). [refusePricesName] is what the hub answers
   /// instead, [pricesNameDown] fails the call as if no hub answered, and [pricesNameHeld] holds the answer.
   bool pricesNoName = false;
+
+  /// The name this hub keeps for a set that is given one, whatever was asked for: what a screen says
+  /// afterwards is what the hub answered, not what was typed.
+  String? pricesNameAs;
   final pricesNamed = <(int, Map<String, dynamic>)>[];
   final pricesNamedAuths = <String?>[];
   (int, Map<String, dynamic>)? refusePricesName;
@@ -6965,7 +6969,8 @@ class Hub {
       final sent = jsonDecode(request.body) as Map<String, dynamic>;
       pricesNamed.add((id, sent));
       if (refusePricesName case (final status, final detail)?) return json({'detail': detail}, status);
-      final name = _nameKept(sent['name']);
+      final asked = _nameKept(sent['name']);
+      final name = asked == null ? null : pricesNameAs ?? asked;
       if (name != null && name.length > 40) {
         return json({
           'detail': {'error': 'bad_name', 'message': 'Use a name of 40 letters at the most.'},

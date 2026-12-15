@@ -424,6 +424,27 @@ void main() {
       });
     }
 
+    testWidgets('whether the two fit is reckoned in the heading\'s own type, at the size the device is set to', (
+      tester,
+    ) async {
+      // (the list is 640 across here, its heading 580: a letter of the test's type is as wide as it is tall,
+      // 16 in a heading and 14 in the words under it)
+      await pumpAhead(tester, waiting: [named(eve(), 'NYE menu')]); // 39 letters with the day: 624
+      expect(said(tester, 'prices-ahead-set-called:7'), 'NYE menu', reason: 'too long by three letters');
+      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31');
+      await tester.pumpWidget(const SizedBox());
+      await pumpAhead(tester, waiting: [named(eve(), 'NYE')]); // 34 letters: 544
+      expect(key('prices-ahead-set-called:7'), findsNothing, reason: 'it fits');
+      await tester.pumpWidget(const SizedBox());
+      await pumpAhead(tester, waiting: [named(eve(), 'NYE')], scale: 1.3); // the same letters, each 20.8
+      expect(said(tester, 'prices-ahead-set-called:7'), 'NYE', reason: 'at larger type it fits no more');
+      expect(said(tester, 'prices-ahead-set-when:7'), 'Starts Thursday, December 31');
+      final day = tester.getRect(key('prices-ahead-set-when:7'));
+      final called = tester.getRect(key('prices-ahead-set-called:7'));
+      expect(called.bottom, day.top);
+      expect(day.height, called.height, reason: 'the day on one line, as the three letters over it are');
+    });
+
     testWidgets('a stretch whose days are over says its name the same way: on the line where it fits, over it '
         'where it does not', (tester) async {
       await pumpRan(tester, ran: [named(halloween(), 'BOO'), named(thanksgiving(), 'Thanksgiving')]);
@@ -538,6 +559,16 @@ void main() {
       expect(rows(tester), before);
       expect(find.text("These prices are now called New Year's Eve."), findsOneWidget);
       expect(key('prices-ahead-refused'), findsNothing);
+    });
+
+    testWidgets('what the set and the screen say afterwards is the name the hub kept, not the one typed', (
+      tester,
+    ) async {
+      final t = await pumpAhead(tester, waiting: [nextWeek()], hub: (hub) => hub.pricesNameAs = 'Tsingtao Week');
+      await name(tester, 5, 'tsingtao week');
+      expect(t.hub.pricesNamed.single.$2, {'name': 'tsingtao week'}, reason: 'it was asked for');
+      expect(heading(tester, 5), 'Tsingtao Week · Starts Friday, December 18');
+      expect(find.text('These prices are now called Tsingtao Week.'), findsOneWidget);
     });
 
     testWidgets('named another way: the name it has stands in the box to type over', (tester) async {
@@ -728,6 +759,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(heading(tester, 5), 'Starts Friday, December 18');
       expect(t.hub.pricesAheadAsks, asks, reason: 'the set is still there: nothing is read again for it');
+    });
+
+    testWidgets('a hub from before names that answers the call is not for it (405) is said the same', (tester) async {
+      await pumpAhead(tester, waiting: [nextWeek()], hub: (hub) => hub.refusePricesName = (405, {}));
+      await name(tester, 5, 'Tsingtao week');
+      expect(find.text('Not named'), findsOneWidget);
+      expect(said(tester, 'prices-ahead-refused-words'), 'This hub cannot name prices yet. Update the hub.');
     });
 
     testWidgets('a hub that does not answer is said so', (tester) async {
