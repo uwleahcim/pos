@@ -119,7 +119,6 @@ class PricesNameField extends StatelessWidget {
     controller: controller,
     enabled: enabled,
     autofocus: autofocus,
-    selectAllOnFocus: autofocus,
     textCapitalization: TextCapitalization.words,
     textInputAction: TextInputAction.done,
     inputFormatters: [LengthLimitingTextInputFormatter(pricesNameMost)],
@@ -157,7 +156,10 @@ class _NameBox extends StatefulWidget {
 }
 
 class _NameBoxState extends State<_NameBox> {
-  late final _box = TextEditingController(text: widget.has);
+  // (the name it has is picked whole from the start, to type over: a box that has the keyboard as it
+  // comes up is not told it was entered)
+  late final _box = TextEditingController(text: widget.has)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.has.length);
 
   @override
   void dispose() {

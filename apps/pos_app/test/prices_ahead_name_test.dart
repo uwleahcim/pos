@@ -445,6 +445,23 @@ void main() {
       expect(day.height, called.height, reason: 'the day on one line, as the three letters over it are');
     });
 
+    testWidgets('a set with no name is headed with its days alone, also where they take two lines', (tester) async {
+      // (a small phone at large type: "Starts Friday, December 18" does not fit one line there)
+      await pumpAhead(tester, waiting: [nextWeek()], size: const Size(320, 568), scale: 1.3);
+      await bring(tester, 'prices-ahead-set-when:5');
+      expect(said(tester, 'prices-ahead-set-when:5'), 'Starts Friday, December 18');
+      await tester.pumpWidget(const SizedBox());
+      await pumpAhead(tester, waiting: [named(nextWeek(), 'T')], size: const Size(320, 568), scale: 1.3);
+      await bring(tester, 'prices-ahead-set-when:5');
+      final line = tester.getRect(key('prices-ahead-set-called:5')).height; // (one letter: one line)
+      await tester.pumpWidget(const SizedBox());
+      await pumpAhead(tester, waiting: [nextWeek()], size: const Size(320, 568), scale: 1.3);
+      await bring(tester, 'prices-ahead-set-when:5');
+      expect(tester.getRect(key('prices-ahead-set-when:5')).height, greaterThan(line), reason: 'the day takes two');
+      expect(key('prices-ahead-set-called:5'), findsNothing, reason: 'no line for a name it has not');
+      expect(find.text(''), findsNothing);
+    });
+
     testWidgets('a stretch whose days are over says its name the same way: on the line where it fits, over it '
         'where it does not', (tester) async {
       await pumpRan(tester, ran: [named(halloween(), 'BOO'), named(thanksgiving(), 'Thanksgiving')]);
@@ -569,6 +586,18 @@ void main() {
       expect(t.hub.pricesNamed.single.$2, {'name': 'tsingtao week'}, reason: 'it was asked for');
       expect(heading(tester, 5), 'Tsingtao Week · Starts Friday, December 18');
       expect(find.text('These prices are now called Tsingtao Week.'), findsOneWidget);
+    });
+
+    testWidgets('the box opens with the keyboard in it and the name it has picked whole, to type over', (tester) async {
+      await pumpAhead(tester, waiting: [named(eve())]);
+      await openName(tester, 7);
+      final box = field(tester, 'prices-name-field');
+      final typing = tester.widget<EditableText>(
+        find.descendant(of: key('prices-name-field'), matching: find.byType(EditableText)),
+      );
+      expect(typing.focusNode.hasFocus, isTrue, reason: 'nothing is pressed first to type');
+      expect(box.controller!.text, eveName);
+      expect(box.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: eveName.length));
     });
 
     testWidgets('named another way: the name it has stands in the box to type over', (tester) async {
@@ -700,6 +729,30 @@ void main() {
         expect(enabled(tester, on), isTrue, reason: on);
       }
       expect(turning(tester, 'prices-ahead-name:7'), isFalse);
+    });
+
+    testWidgets('a read of the list that was out while it was named does not put the list back', (tester) async {
+      final t = await pumpAhead(tester, waiting: [eve()]);
+      await openName(tester, 7);
+      await typeIn(tester, 'NYE');
+      // a read of the list is out, and the hub is slow to answer it (the button lies under the box: it is
+      // pressed as it would have been just before the box came up)
+      final held = t.hub.pricesAheadHeld = Completer<void>();
+      tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed!();
+      await tester.pump();
+      final asked = t.hub.pricesAheadAsks;
+      await pressOver(tester, 'prices-name-save');
+      expect(namings(t.hub), hasLength(1));
+      expect(t.hub.pricesAheadAsks, asked, reason: 'the read is still out');
+      expect(heading(tester, 7), 'NYE · Starts Thursday, December 31');
+      // the answer to the read says what was true when it was asked for: the set had no name
+      t.hub
+        ..pricesAhead = [eve()]
+        ..pricesAheadHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(heading(tester, 7), 'NYE · Starts Thursday, December 31', reason: 'the name given since is what is true');
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNotNull);
     });
 
     testWidgets('while it is being taken back, the button is off', (tester) async {
@@ -896,6 +949,52 @@ void main() {
       expect(where(), before, reason: 'a stretch that was named is the same row under another heading');
       expect(enabled(tester, 'prices-ran-name:14'), isTrue);
       expect(enabled(tester, 'prices-ran-again:14'), isTrue);
+    });
+
+    testWidgets('the wheel turns under the stretch that is named and under no other, which can be named meanwhile', (
+      tester,
+    ) async {
+      final held = Completer<void>();
+      final t = await pumpRan(tester, hub: (hub) => hub.pricesNameHeld = held);
+      await press(tester, 'prices-ran-row:21');
+      await press(tester, 'prices-ran-row:14');
+      await press(tester, 'prices-ran-name:14');
+      await typeIn(tester, 'BOO');
+      await tester.tap(key('prices-name-save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(turning(tester, 'prices-ran-name:14'), isTrue);
+      expect(enabled(tester, 'prices-ran-name:14'), isFalse);
+      expect(turning(tester, 'prices-ran-name:21'), isFalse);
+      expect(enabled(tester, 'prices-ran-name:21'), isTrue);
+      expect(enabled(tester, 'prices-ran-again:21'), isTrue);
+      t.hub.pricesNameHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(turning(tester, 'prices-ran-name:14'), isFalse);
+    });
+
+    testWidgets('while prices are being kept again no stretch is named: "Name" is off until the hub answers', (
+      tester,
+    ) async {
+      final held = Completer<void>();
+      final t = await pumpRan(tester);
+      await press(tester, 'prices-ran-row:14');
+      await openBox(tester);
+      await pickFirst(tester, 24);
+      t.hub.pricesKeptHeld = held;
+      await tester.tap(key('prices-ran-keep'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500)); // (the box is gone)
+      for (final id in [21, 14]) {
+        expect(enabled(tester, 'prices-ran-name:$id'), isFalse, reason: '$id');
+        expect(turning(tester, 'prices-ran-name:$id'), isFalse, reason: '$id');
+      }
+      t.hub.pricesKeptHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      await bring(tester, 'prices-ran-name:21');
+      expect(enabled(tester, 'prices-ran-name:21'), isTrue);
     });
 
     testWidgets('a hub from before names is said to need an update', (tester) async {

@@ -1293,7 +1293,9 @@ class _PriceBox extends StatefulWidget {
 }
 
 class _PriceBoxState extends State<_PriceBox> {
-  late final _box = TextEditingController(text: widget.waits);
+  // (picked whole from the start, to type over: a box that has the keyboard as it comes up is not told so)
+  late final _box = TextEditingController(text: widget.waits)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.waits.length);
 
   @override
   void dispose() {
