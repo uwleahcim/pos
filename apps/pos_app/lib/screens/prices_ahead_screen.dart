@@ -12,6 +12,7 @@ import '../prices_ahead.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'prices_ahead_again.dart';
 import 'prices_ahead_last.dart';
 import 'reading_column.dart';
 import 'span_report.dart' show ReportLine;
@@ -26,6 +27,10 @@ import 'span_report.dart' show ReportLine;
 /// prices the menu had before, to come back the day after it. Those wait in the list like every set, under
 /// words that say what they are, and are changed and taken back the same way: taken back, the prices of
 /// those days stay.
+///
+/// Under the sets that wait, the prices that were kept with a last day and whose days are over
+/// (`prices_ahead_again.dart`): each to open to its prices, said against the menu of now, and to keep again
+/// for new days. They come with the list, and a hub that lists none has no such part.
 ///
 /// The hub keeps the sets and decides everything in the list ([PricesAhead]); this screen shows it. Nothing
 /// here changes the menu, and nothing is sent anywhere: the menu on the website and a printed menu are
@@ -150,13 +155,6 @@ const pricesAheadChangeUnsure =
     'The hub took too long to answer. The change may have been made all the same: look at the list here '
     'before you change it a second time.';
 
-/// "Kept today by Mike", "Kept yesterday by Mike", "Kept Dec 11 by Mike", and "Kept Dec 11, 2025 by Mike"
-/// for another year: who kept a set and when, beside [now].
-String keptWords(String by, DateTime? at, DateTime now) {
-  final who = by.isEmpty ? '' : ' by $by';
-  return at == null ? 'Kept$who' : 'Kept ${shortDayWords(at, now)}$who';
-}
-
 /// "Changed today by Holly", "Changed Dec 20 by Holly", "Changed Dec 20": who last changed a set while it
 /// waited and when, beside [now].
 String changedWords(String by, DateTime at, DateTime now) =>
@@ -248,6 +246,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   DateTime? _day; // the day picked for them
   DateTime? _last; // their last day, where they are kept for a stretch of days
   bool _keeping = false;
+  int? _againing; // the set that ran which is being kept again: `_keeping` is set with it
   late final _told = Paced(const Duration(seconds: 1), _hear);
   StreamSubscription<LiveChange>? _live;
 
@@ -279,6 +278,13 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       set.changedBy,
       '${set.last}',
       '${set.backFrom}',
+      for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
+      for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
+    ],
+    // (and what ran, which reads otherwise once the menu is saved or another stretch is over)
+    for (final PricesThatRan(:set, :of) in list.ran ?? const <PricesThatRan>[]) ...[
+      'ran ${set.id}',
+      '$of',
       for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
@@ -445,34 +451,92 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         _last = null;
         _keeping = false;
       });
-      // the set that was kept stands open, as it is what was just done
-      final kept = {for (final set in list.waiting) set.id}.difference(before);
-      _show(list, open: kept);
-      // What the hub kept is what is said. One from before a last day keeps the prices without one and says
-      // nothing of it: that they will not end by themselves is said in a box, to read and close.
-      final ends = list.waiting.where((set) => kept.contains(set.id)).firstOrNull?.last;
-      final starts = startDayWords(day, _now);
-      if (ends != null) {
-        _say(keptUntilSaid(count, starts, startDayWords(ends, _now)));
-      } else if (last == null) {
-        _say(keptSaid(count, starts));
-      } else {
-        await _refused(pricesAheadNoLastKept, keptNoLastSaid(count, starts));
-      }
+      await _showKept(list, before, count, day, last);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _keeping = false);
-      final message = err.detail?['message'] as String?;
-      await _refused('Not kept', switch (err.status) {
-        401 || 403 => pricesAheadHourOver,
-        404 => pricesAheadOldHub,
-        null when err.unsure => pricesAheadUnsure,
-        null => 'The hub is not answering: nothing was kept.',
-        409 when message == null => pricesAheadStale,
-        _ => message ?? 'The prices could not be kept: ${err.message}',
-      });
+      await _refused('Not kept', _notKept(err, stale: pricesAheadStale));
       // (what may have been kept all the same is looked for at once)
       if (mounted && err.unsure) unawaited(_read());
+    }
+  }
+
+  /// The hub kept [count] prices for [day], with [last] asked for as their last day: its answer [list] is
+  /// on the screen from now on, the set that was not in it [before] open, as it is what was just done, and
+  /// what the hub kept is what is said. One from before a last day keeps the prices without one and says
+  /// nothing of it: that they will not end by themselves is said in a box, to read and close.
+  Future<void> _showKept(PricesAhead list, Set<int> before, int count, DateTime day, DateTime? last) async {
+    final kept = {for (final set in list.waiting) set.id}.difference(before);
+    _show(list.after(_list), open: kept);
+    final ends = list.waiting.where((set) => kept.contains(set.id)).firstOrNull?.last;
+    final starts = startDayWords(day, _now);
+    if (ends != null) {
+      _say(keptUntilSaid(count, starts, startDayWords(ends, _now)));
+    } else if (last == null) {
+      _say(keptSaid(count, starts));
+    } else {
+      await _refused(pricesAheadNoLastKept, keptNoLastSaid(count, starts));
+    }
+  }
+
+  /// Why the hub kept no prices, in its own words where it has some; [stale] is what its refusal of a menu
+  /// that was saved meanwhile is said as, which has none.
+  static String _notKept(ApiException err, {required String stale}) {
+    final message = err.detail?['message'] as String?;
+    return switch (err.status) {
+      401 || 403 => pricesAheadHourOver,
+      404 => pricesAheadOldHub,
+      null when err.unsure => pricesAheadUnsure,
+      null => 'The hub is not answering: nothing was kept.',
+      409 when message == null => stale,
+      _ => message ?? 'The prices could not be kept: ${err.message}',
+    };
+  }
+
+  /// Keeps the prices of [ran], a set whose days are over, again: for the days asked for in a box, exactly
+  /// the lines the list shows of it, with the revision of the menu the hub said them against. Where the
+  /// menu was saved since, the hub keeps nothing: that is said, and the list is read again, so that what
+  /// is kept is never another price than was shown.
+  Future<void> _again(PricesThatRan ran) async {
+    final shown = _list;
+    final revision = shown?.revision;
+    final prices = ran.prices;
+    if (shown == null || revision == null || prices.isEmpty || _keeping) return;
+    final days = await askDaysAgain(context, ran: ran, now: () => _now);
+    if (days == null || !mounted || _keeping) return;
+    final before = {for (final set in shown.waiting) set.id};
+    setState(() {
+      _keeping = true;
+      _againing = ran.set.id;
+    });
+    try {
+      final list = await _signedIn(
+        () => widget.api.keepPricesAhead(
+          widget.token(),
+          day: dayText(days.day),
+          last: days.last == null ? null : dayText(days.last!),
+          prices: prices,
+          revision: revision,
+        ),
+      );
+      if (!mounted) return;
+      _asked++; // (a read that was out says what was true before this)
+      setState(() {
+        _keeping = false;
+        _againing = null;
+      });
+      await _showKept(list, before, prices.length, days.day, days.last);
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _keeping = false;
+        _againing = null;
+      });
+      // (a menu that was saved since: the list is read again at once, as its words say; and what may have
+      // been kept all the same is looked for)
+      final stale = err.status == 409 && err.detail?['message'] == null;
+      if (stale || err.unsure) unawaited(_read());
+      await _refused('Not kept', _notKept(err, stale: pricesRanStale));
     }
   }
 
@@ -510,7 +574,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       if (!mounted) return;
       _asked++;
       _taking.remove(set.id);
-      _show(list);
+      _show(list.after(_list));
       _say(
         back
             ? 'Taken back: nothing comes back on $day, and the menu keeps the prices it has now.'
@@ -556,7 +620,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       if (!mounted) return;
       _asked++; // (a read that was out says what was true before this)
       _changing.remove(id);
-      _show(list);
+      _show(list.after(_list));
       if (done(list.waiting.where((set) => set.id == id).firstOrNull) case final words?) _say(words);
     } on ApiException catch (err) {
       if (!mounted) return;
@@ -810,7 +874,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                     key: const ValueKey('prices-ahead-keep'),
                     onPressed: none || day == null || _keeping ? null : _keep,
                     // (while it is asked for, the wheel turns where the sign was: the button is as wide)
-                    icon: _keeping
+                    icon: _keeping && _againing == null
                         ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                         : const Icon(Icons.schedule, size: 18),
                     label: const Text('Keep for that day'),
@@ -1025,12 +1089,15 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final lines = _lines(list);
-      // the note, the box of the new prices, what the list is of; then the sets, or that there are none
+      // the note, the box of the new prices, what the list is of; then the sets, or that there are none;
+      // and last, where the hub lists some, the prices that ran and are over, to keep again
       const over = 3;
+      final sets = lines.isEmpty ? 1 : lines.length;
+      final ran = list.ran ?? const <PricesThatRan>[];
       body = ListView.builder(
         key: const ValueKey('prices-ahead-list'),
         padding: const EdgeInsets.only(bottom: 32),
-        itemCount: over + (lines.isEmpty ? 1 : lines.length),
+        itemCount: over + sets + (ran.isEmpty ? 0 : 1),
         itemBuilder: (context, n) => switch (n) {
           0 => Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -1045,6 +1112,15 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
             key: const ValueKey('prices-ahead-waiting'),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text('Waiting for their day', style: theme.textTheme.titleSmall),
+          ),
+          _ when n == over + sets => PricesRanSection(
+            ran: ran,
+            open: _open,
+            onToggle: (id) => setState(() => _open.contains(id) ? _open.remove(id) : _open.add(id)),
+            onAgain: _again,
+            now: _now,
+            busy: _againing,
+            off: _keeping,
           ),
           _ when lines.isEmpty => Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),

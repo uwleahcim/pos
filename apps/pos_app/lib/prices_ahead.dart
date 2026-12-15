@@ -114,14 +114,85 @@ class PricesAheadSet {
   List<(String?, List<PriceOfOption>)> get byGroup => gathered(options, (option) => option.group);
 }
 
-/// The hub's list of the sets that wait, the soonest day first.
-class PricesAhead {
-  const PricesAhead([this.waiting = const []]);
+/// Prices that were kept for a stretch of days and whose days are over (docs/prices-ahead.md, "Use holiday
+/// prices again"), as the hub lists one to be kept again for new days: the set as it was kept, with its
+/// prices said against the menu as it stands.
+class PricesThatRan {
+  const PricesThatRan(this.set, {this.of = 0});
 
-  factory PricesAhead.fromJson(Map<String, dynamic> json) =>
-      PricesAhead([for (final row in _rows(json['waiting'])) PricesAheadSet.fromJson(row)]);
+  factory PricesThatRan.fromJson(Map<String, dynamic> json) =>
+      PricesThatRan(PricesAheadSet.fromJson(json), of: _i(json['of']));
+
+  /// The set: [PricesAheadSet.day] and [PricesAheadSet.last] are the days it ran, and of each price
+  /// [PriceOfSize.was] is what the menu has now and [PriceOfSize.now] the price of those days. A size or
+  /// an option that is gone from the menu since is not in it, nor one the menu has at that price already:
+  /// what is listed is what keeping it again would change.
+  final PricesAheadSet set;
+
+  /// How many prices it had on those days.
+  final int of;
+
+  /// How many of them are not listed any more.
+  int get gone => of > set.count ? of - set.count : 0;
+
+  /// How many days it ran, its first and its last among them; none where the hub's word for either reads
+  /// as no day.
+  int? get days {
+    final first = set.day, last = set.last;
+    if (first == null || last == null || last.isBefore(first)) return null;
+    return daysBetween(first, last) + 1;
+  }
+
+  /// Its prices as the hub is asked to keep them again: every line listed, at the price of those days. A
+  /// line the hub did not name is none of them.
+  List<PriceToKeep> get prices => [
+    for (final size in set.sizes)
+      if (size.id.isNotEmpty) PriceToKeep.size(size.id, size.now),
+    for (final option in set.options)
+      if (option.id.isNotEmpty) PriceToKeep.option(option.id, option.now),
+  ];
+}
+
+/// How many days [last] is after [first], on a calendar: no hour that a clock was moved forward or back
+/// between the two makes it one more or one less.
+int daysBetween(DateTime first, DateTime last) => DateTime.utc(
+  last.year,
+  last.month,
+  last.day,
+).difference(DateTime.utc(first.year, first.month, first.day)).inDays;
+
+/// The hub's list of the sets that wait, the soonest day first, and with it the sets that ran for a
+/// stretch of days that is over, the latest first.
+class PricesAhead {
+  const PricesAhead([this.waiting = const [], this.ran, this.revision]);
+
+  factory PricesAhead.fromJson(Map<String, dynamic> json) {
+    // What ran is listed with the revision of the menu it was reckoned against, or not at all: without
+    // one, nothing of it could be kept again as it was shown.
+    final revision = json['revision'];
+    final said = json['ran'] is List && revision is int;
+    return PricesAhead(
+      [for (final row in _rows(json['waiting'])) PricesAheadSet.fromJson(row)],
+      said ? [for (final row in _rows(json['ran'])) PricesThatRan.fromJson(row)] : null,
+      said ? revision : null,
+    );
+  }
 
   final List<PricesAheadSet> waiting;
+
+  /// The sets that were kept for a stretch of days and whose days are over, the latest first, each as what
+  /// keeping it again would do to the menu now. None (null) where the hub did not say: one from before
+  /// they were listed, and the answer to keeping, changing or taking back a set, which names what waits.
+  final List<PricesThatRan>? ran;
+
+  /// The menu's revision as [ran] was reckoned against it: what the hub is told with one of them that is
+  /// kept again, so that prices shown against a menu that was saved since are not kept. None with no [ran].
+  final int? revision;
+
+  /// This answer to keeping, changing or taking back a set, with what [read] (the list as it was read
+  /// before) says ran: none of the three changes the menu, so what ran reads the same after it.
+  PricesAhead after(PricesAhead? read) =>
+      ran != null || read == null ? this : PricesAhead(waiting, read.ran, read.revision);
 }
 
 /// A new price as the hub is asked to keep it for a day: of a size ("size", "WINGS:6pc") or of an option
@@ -215,6 +286,13 @@ List<WaitingFor> waitingOfDish(PricesAhead? list, String dish) => [
   for (final MapEntry(key: size, value: waits) in waitingByName(list).sizes.entries)
     if (size.startsWith('$dish:')) waits,
 ];
+
+/// "Kept today by Mike", "Kept yesterday by Mike", "Kept Dec 11 by Mike", and "Kept Dec 11, 2025 by Mike"
+/// for another year: who kept a set and when, beside [now].
+String keptWords(String by, DateTime? at, DateTime now) {
+  final who = by.isEmpty ? '' : ' by $by';
+  return at == null ? 'Kept$who' : 'Kept ${shortDayWords(at, now)}$who';
+}
 
 /// "3 wait for a day", "1 waits for a day": what a heading of the page of every price says under its count
 /// of how many of its prices wait; nothing of a heading under which none does.
