@@ -244,6 +244,12 @@ this page is where a feature is described in a breath. Paths are from the top of
   can be changed and taken back before its day; a price the menu has already or a dish that is gone is
   left out and said so, a menu saved since the list was read keeps nothing, and nothing is kept before
   Keep): `docs/prices-ahead.md`, "Use holiday prices again"
+- A name for a holiday's prices (new prices are kept for a day under a name, like New Year's Eve, typed in
+  a box beside the days or left empty; the list of what waits, the prices that come back, the stretches
+  whose days are over, the paper and "Prices that changed" say it beside the days; a set that is kept
+  already is named, named another way or left with none from a "Name" button, a stretch and the prices
+  that come back after it share one name, and "Keep again" takes the name along; a name changes no price
+  and no day and is on nothing a guest sees): `docs/prices-ahead.md`, "A name for a holiday's prices"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

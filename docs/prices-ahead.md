@@ -12,7 +12,9 @@ December 2026 what waits can be changed before its day ("Changing what waits" be
 box on the page of every price ("What waits, beside each box" below): the apps only. Since 14 December 2026
 prices can be kept with a last day ("Prices that end by themselves" below): the hub first (migration 11,
 three new columns), then the apps. Since 15 December 2026 prices whose days are over can be kept again for
-new days ("Use holiday prices again" below): the hub first (no migration), then the apps.
+new days ("Use holiday prices again" below): the hub first (no migration), then the apps. Since 15 December
+2026 as well, prices are kept under a name ("A name for a holiday's prices" below): the hub first (migration
+12, one new column), then the apps.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -243,6 +245,41 @@ open the stretch that ended, look at every price it would set, pick the new days
 - **A hub older than this** lists none, and the screen has no such part. Update the hub, then the apps.
 - Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
 
+## A name for a holiday's prices
+
+A stretch is known by its days, and "Ran Thursday, December 31, 2026 to Friday, January 1" takes a moment
+to read as New Year's Eve. So prices can be kept under a name, and every list says it beside the days.
+
+- **When you keep them.** In the box of the new prices, under the two buttons of the days and over "Keep
+  for that day", is a box **Name (optional)**. Type "New Year's Eve", or leave it empty: nobody has to name
+  anything. The name goes to the hub with the days when you press Keep, and the box is empty again.
+- **Where it is said.** Before the days, in the heading of the set: "New Year's Eve · Starts Thursday,
+  December 31". The prices that come back after its last day say it too ("New Year's Eve · Prices come
+  back Saturday, January 2, 2027"), and so does the stretch once its days are over ("New Year's Eve · Ran
+  Thursday, December 31, 2026 to Friday, January 1"). The paper of a set says it on a line of its own
+  under the day, and "Prices that changed" says it on the save that started the prices and on the save
+  that put the old ones back: "New Year's Eve · Kept for this day by Mike on Dec 11".
+- **Name**, a button under an open set (after "Last day", before "Take back") and beside "Keep again"
+  under a stretch that ended, opens a small box with the name the set has, to type over. **Save** names
+  it, **No name** takes the name away, Cancel leaves it as it is. So the prices you kept before this, and
+  the stretches that ended already, can be named now.
+- **One name for a stretch.** The prices of the holiday and the prices that come back after it share the
+  name: name either, and both say it.
+- **Keep again takes the name along.** The box of "Keep again" has the same box, filled with the name of
+  the stretch: keep it, type another ("Valentine's Day"), or empty it. The stretch that ran keeps its own
+  name whatever you type there.
+- **A name changes no price and no day.** It is a label for you. Nothing rings differently for it, the hub
+  starts and ends the prices as it would without one, and it is on no bill, no kitchen ticket, no ordering
+  screen and no guest display. Nothing of it is sent anywhere.
+- **A name is a few words on one line**, 40 letters at the most: the box takes no more. Two sets may be
+  called the same (last year's New Year's Eve and this year's).
+- **On a narrow phone a long name takes a second line** of the heading. Nothing is cut off.
+- **A set named at another terminal** is a mark on **Read again**, as any change of the list is: the
+  heading says the name when you press it.
+- **A hub older than this** keeps the prices without the name, and a box says so: "3 new prices wait for
+  Thursday, December 31, without the name: this hub cannot name prices yet. Update the hub, then name
+  them here." Its **Name** button answers "This hub cannot name prices yet. Update the hub."
+
 ## On the day
 
 - **A day starts when its service does, at 4:00 in the morning.** A check rung at 1:30 AM on New Year's
@@ -291,9 +328,12 @@ open the stretch that ended, look at every price it would set, pick the new days
   their boxes and Save, then take back the set that waits to bring the old ones back.
 - **Prices that come back every year** by themselves, and **two stretches for one dish at once** (a second
   is kept once the first has ended).
-- **A name for a stretch** ("New Year's Eve"): it is known by its days. **Changing a price in the box**
-  before keeping a stretch again: keep it, then change it in the list of what waits. **Stretches older
-  than the latest 12**, and **prices kept with no last day** used again.
+- **Changing a price in the box** before keeping a stretch again: keep it, then change it in the list of
+  what waits. **Stretches older than the latest 12**, and **prices kept with no last day** used again.
+- **A name picked from the ones used before**, and **finding a set by its name**: the lists are short, and
+  the name is read in them. **The name beside a price box** on the pages where a price is typed: the line
+  there says the amount and the day. **Who named a set, and what it was called before**: the hub keeps the
+  name a set has. **A name on anything a guest sees.**
 - **A last day for the prices that come back.** They stay until you change them.
 - **Prices by the clock** (lunch prices) and **a menu's own prices** kept for a day.
 - **Anything but prices** kept for a day: a new dish, a name, what is sold out.
@@ -356,17 +396,19 @@ open the stretch that ended, look at every price it would set, pick the new days
   minute later; the menu is sold from as it stands. `take_ahead_back` starts what is due first, so a set
   cannot be taken back at dawn of its day.
 - **The calls** (`backend/src/pos/api/prices_ahead.py`, power `menu`): `GET /admin/menu/prices-ahead`
-  answers `PricesAhead` (`{waiting, ran, revision}`, the last two since "Use holiday prices again"); `POST` `{day, last, prices, revision}` (`last` may be left out)
+  answers `PricesAhead` (`{waiting, ran, revision}`, the last two since "Use holiday prices again"); `POST` `{day, last, name, prices, revision}` (`last` and `name` may be left out)
   answers 201 `PricesKeptAhead`
-  (`{kept, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 409 `already_waits`, and 409 where
+  (`{kept, waiting}`), 422 `bad_day`, `bad_price`, `bad_name`, `nothing_new`, 409 `already_waits`, and 409 where
   `revision` is stale; `DELETE /admin/menu/prices-ahead/{id}` answers `PricesTakenBack`, 404
   `no_such_set`, 409 `started`; `POST /admin/menu/prices-ahead/print {id, printer}` answers 202
   `PricesAheadPrinted`, 409 `no_printer`, 404 `no_such_set`; `PUT /admin/menu/prices-ahead/{id}` `{day, last,
   prices: [{kind, id, price}]}` (each part may be left out, `price` null takes one out, `last` "none" drops
   the last day) answers
   `PricesAheadChanged` (`{changed, waiting}`), 422 `bad_day`, `bad_price`, `nothing_new`, 404
-  `no_such_set`, 409 `started`: no word that was not there. A set is `{id, day, saved_at, by, changed_at,
-  changed_by, last, back_from, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
+  `no_such_set`, 409 `started`: no word that was not there; `PUT /admin/menu/prices-ahead/{id}/name`
+  `{name}` answers `PricesAheadNamed` (`{named, name, waiting, ran, revision}`), 422 `bad_name`, 404
+  `no_such_set` ("A name" below). A set is `{id, day, saved_at, by, changed_at,
+  changed_by, last, back_from, name, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
   `id` each, the size or the option as the menu engine names it.
 - **"Prices that changed"**: `price_changes.saves(..., ahead=, changed=)` gives each save `ahead`, when the
   set it started was kept, or null, and `ahead_changed`, `ahead_changed_by` where that set was changed
@@ -430,6 +472,41 @@ open the stretch that ended, look at every price it would set, pick the new days
   button has the wheel. Nothing shifts: the part is there in the frame that first has the list, its rows
   are closed until pressed, the box's words do not change with what is picked and its two buttons are as
   wide as the box, and what another terminal did is the dot on Read again.
+- **Migration 12**, `m012_prices_ahead_name.py`: the column `name` on `prices_ahead`, null on every set
+  before it and on a set with none. The code reads it with `row.get("name")`, and a set with no name is
+  inserted with the statement it always was (`name` is in the `INSERT` only where one was sent), so a
+  standby the step has not reached keeps and lists its sets as before.
+- **A name** is `ahead.name_asked(text)`: none for null; else `pos.words.one_line` of what was typed, none
+  where that leaves nothing, and `bad_name` (422) for what is no text or runs past `ahead.MOST_NAME` = 40
+  letters. `Kept.name`; `listed` says `name`, so `waiting`, `ran` and the paper do. `POST` takes `name`
+  beside the days. `PUT /admin/menu/prices-ahead/{set_id}/name` with `{"name": ...}` (the key must be
+  there; null or only room takes the name away) names a set that waits or one that started, never one
+  taken back (404 `no_such_set`), for whoever holds `menu`; it answers `PricesAheadNamed`: `named`, `name`
+  and what `GET` answers. `MenuStore.ahead_name(set_id, name)` locks the set's row and writes the name on
+  it, on the set it is back of and on the sets that are back of it, in one statement: a stretch and its
+  end are named together, and the end the hub keeps as a stretch starts takes the name the stretch has
+  then (`ahead_start`). The call tells the feed `prices_ahead`. It takes no lock of the menu and no
+  revision, as nothing of the menu is another for it, and it is no entry of `changes`: the hub keeps the
+  name a set has, not the names it had. `MenuStore.ahead_names()` gives the name by the save a set started
+  as, and `price_changes.saves(named=)` says it as `ahead_name` of that save. `ahead_paper`
+  (`printing/prices.py`) starts its notes with the name alone on a line: the narrowest printer has 42
+  columns, and the longest name fits.
+- **A name in the app**: `PricesAheadSet.name` (empty for none), `nameTyped` (a name as the hub keeps it),
+  `namedWords`, `pricesNameMost` (`lib/prices_ahead.dart`); `PriceSave.aheadName`, which `savedByWords`
+  says first; `keepPricesAhead(name:)` and `namePricesAhead` (`lib/api/menu.dart`). The words, the box a
+  name is typed in (`PricesNameField`, which takes `pricesNameMost` letters and no more) and the box that
+  names a set (`askPricesName`) are `lib/screens/prices_ahead_name.dart`. The screen's `_rename` asks,
+  sends and shows the hub's answer, with `_changing[id] = 'name'` turning the wheel on that button;
+  `PricesRanSection` takes `onName` and `naming` for the stretches that ended, and its box of the days
+  hands the name back with them (`DaysAgain.name`). What the screen says of a name is what the hub's
+  answer lists, never what was typed: a hub from before names ignores the word on `POST`, so where a name
+  was sent and the set that comes back has none, a box says so (`keptNoNameSaid`; with a last day lost as
+  well, `pricesNameNotEither` after the words of that), and it has no `PUT .../name` (404 in no words of
+  the hub's, or 405: `pricesNameOldHub`). Nothing shifts: the box of a name is in the box of the new prices
+  from the start, as tall whatever stands in it, and takes no more letters than the hub does, so nothing
+  is ever said under it; the words of the box that names a set do not change with what is typed; and a
+  heading that takes a name can run to a second line on a narrow screen, which is the answer to a press,
+  as "Changed today by ..." is.
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the button of the last day is as wide whatever it says
   and is there from the start (off until a day is picked), the two share a row from 460 across and stand
@@ -536,6 +613,29 @@ kept with their own revision); what the hub refuses (a stale menu read again, wh
 already, a day that will not do, no answer, an answer that never comes, the PIN asked once); what ran
 after a set was taken back or changed; a mark on Read again for what another terminal did; and small
 phones up to the largest type.
+A name for a holiday's prices: `backend/tests/menu/test_prices_ahead_name.py` has the rule (one line,
+nothing typed, 40 letters as it is kept, what is no text, what cannot be printed), a hub in memory (a set
+with its name and one without, what comes back called what the stretch is called, either of the two named
+naming both, no price and no day another, a set taken back or never kept), the calls (kept with a name
+beside one with none, a name too long or no text refused with nothing kept, the prices ringing as they
+would, a set named, named another way and left with none, the name it has asked for again, who may ask,
+a stretch named by the prices that come back after it, a stretch whose days are over named, one kept
+again under the name sent with it), the paper line by line and no wider than the narrowest printer, the
+save that says the name, and against PostgreSQL: the name in the row, a stretch and its end named
+together and no other set, a stretch that is over, the saves, a set taken back, and a database that takes
+no writes. `backend/tests/migrations/test_m012_prices_ahead_name.py`: migration 12 as the ones before it,
+what the build before keeps read with no name and named afterwards, and a table the step has not reached
+read with no name anywhere. `apps/pos_app/test/prices_ahead_name_test.dart`: what is read of the list and
+of a save; the words; the box of a name beside the days (off with no new price, what is sent with a name,
+with none and with only blanks, with a last day, 40 letters and no more, nothing moving while one is typed
+on a desk and on phones, off while the hub is asked, the hub's refusal, and a hub older than this said in
+a box, alone or with a last day it did not keep either); the name in the list (before the day, on the
+prices that come back, as tall where it fits the line, the longest name on small phones); "Name" under a
+set (the box and what it says, named, named another way, "No name", a name typed away, Cancel and Enter,
+the wheel while the hub is asked with nothing moving, each answer of the hub, a set taken back meanwhile,
+an older hub, no answer, the PIN asked once or not given); a stretch whose days are over named; Keep
+again with the name of the stretch, another, or none; a name given at another terminal as a mark; the
+line of "Prices that changed"; and the box that names a set on three screens.
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
