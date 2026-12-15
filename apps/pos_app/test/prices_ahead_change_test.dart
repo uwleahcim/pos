@@ -557,6 +557,9 @@ void main() {
         ])
           tester.getRect(key(name)),
       ];
+      // (pressing a line brings it into sight first, and that is no move of the screen's own)
+      await tester.ensureVisible(key(wings));
+      await tester.pump();
       final before = where();
       final amount = tester.getRect(find.descendant(of: key(wings), matching: find.text(r'$9.95 to $10.95')));
       await press(tester, wings);
