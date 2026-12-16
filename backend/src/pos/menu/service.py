@@ -481,6 +481,45 @@ class MenuService:
             return self._ahead.ahead_back(set_id, actor, self._now())
         return self.store.ahead_back(set_id, actor)
 
+    def end_ahead(self, set_id: int, *, shown: object, expect: int, actor: str) -> dict[str, Any] | str:
+        """Ends the prices of a stretch of days now, before their last day (docs/prices-ahead.md, "End
+        holiday prices early"): the set of the prices that come back after it (`set_id`) is put on the
+        menu then and there, as a save in the name of whoever asked (`actor`), in place of by itself on
+        its day. It is the one change of the menu's prices these calls make at a press, so nothing is put
+        on the menu that the one who pressed did not see: `shown` is what their screen showed of the set
+        (a list of `{kind, id, price}`) and `expect` the revision of the menu it showed them against.
+
+        What the screen of the prices that wait reads afterwards (`prices_ahead_read`: the set waits no
+        longer, and the stretch it ended is among what ran, with the day of the press as its last day),
+        with the set (`ended`). `ahead.STARTED` for a set that is on the menu already (one whose day has
+        come is started first, as before the list is read), `ahead.UNKNOWN` for one that was taken back
+        or never was. `StaleMenu` where the menu was saved since `expect`, and `ahead.NotAsShown` where
+        the set is another than was shown; refused (`ahead.Refused`) as `ahead.ended` refuses. Nothing is
+        changed in any of these. `ReadOnlyError` on a standby, `ahead.CannotStart` where the menu's
+        tables would not take the prices."""
+        self.refresh(force=True)
+        today = ahead.service_day(self._now())
+
+        def check(kept: ahead.Kept, defs: Definitions) -> None:
+            ahead.ended(kept, defs, shown)
+
+        def put(kept: ahead.Kept) -> int:
+            # (a hub with no database: the menu is this one, and nobody saves it meanwhile)
+            if expect != self.revision:
+                raise StaleMenu(expect, self.revision)
+            check(kept, self.defs)
+            self.save(ahead.applied(self.defs, kept.prices), actor=actor)
+            return self.revision
+
+        after: ahead.Kept | str
+        if self.store is None:
+            after = self._ahead.ahead_end(set_id, actor, self._now(), today, put)
+        else:
+            after = self.store.ahead_end(set_id, actor, today, self.defs.localizer, ahead.applied, check, expect)
+        if isinstance(after, str):
+            return after
+        return {"ended": set_id, **self.prices_ahead_read()}
+
     def _start_ahead(self) -> bool:
         """Puts on the menu the prices kept for a day that has come: the day whose service is running, or
         one before it (a hub that was off that morning starts them when it is back). Each set is a save of

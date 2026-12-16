@@ -144,6 +144,7 @@
   "POST /admin/menu/price-changes/print": "PricePaperPrinted",
   "POST /admin/menu/prices-ahead": "PricesKeptAhead",
   "POST /admin/menu/prices-ahead/print": "PricesAheadPrinted",
+  "POST /admin/menu/prices-ahead/{set_id}/now": "PricesEndedNow",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
   "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
@@ -17330,6 +17331,9 @@
       }
      ]
     },
+    "ahead_early": {
+     "type": "boolean"
+    },
     "ahead_name": {
      "anyOf": [
       {
@@ -17375,6 +17379,7 @@
     "ahead_changed",
     "ahead_changed_by",
     "ahead_back_from",
+    "ahead_early",
     "ahead_name",
     "by",
     "up",
@@ -17984,6 +17989,35 @@
     "down",
     "sizes",
     "options"
+   ],
+   "type": "object"
+  },
+  "PricesEndedNow": {
+   "properties": {
+    "ended": {
+     "type": "integer"
+    },
+    "ran": {
+     "items": {
+      "$ref": "#/components/schemas/PricesThatRan"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "ran",
+    "revision",
+    "ended"
    ],
    "type": "object"
   },

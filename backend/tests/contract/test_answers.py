@@ -1638,6 +1638,28 @@ def the_prices_kept_for_a_day() -> None:
     assert h.rings() == "28.95" and h.waiting() == []  # 27.95, and brown rice still at 1.00
 
 
+def the_holiday_prices_ended_early() -> None:
+    """New Year's Eve has its own prices, kept for two days. That evening the manager ends them early: the
+    screen shows every price that comes back, and at the press the hub puts exactly those on the menu and
+    lists the stretch among what ran. (tests/menu/test_prices_ahead_now.py holds the rules.)"""
+    h = prices_ahead.Hub()
+    kept = h.kept("2026-12-31", prices_ahead.QUART, prices_ahead.BROWN, last="2027-01-01")
+    h.at = prices_ahead.EVENING.replace(month=12, day=31, hour=21)
+    seen = h.c.get("/admin/menu/prices-ahead", headers=h.manager).json()
+    (back,) = seen["waiting"]
+    assert back["back_from"] == "2026-12-31" and h.rings() == "28.95"
+    shown = [
+        *({"kind": "size", "id": line["id"], "price": line["now"]} for line in back["sizes"]),
+        *({"kind": "option", "id": line["id"], "price": line["now"]} for line in back["options"]),
+    ]
+    body = {"revision": seen["revision"], "prices": shown}
+    ended = h.c.post(f"/admin/menu/prices-ahead/{back['id']}/now", json=body, headers=h.manager)
+    assert ended.status_code == 200, ended.text
+    assert (ended.json()["ended"], ended.json()["waiting"]) == (back["id"], [])
+    assert [(one["id"], one["last"]) for one in ended.json()["ran"]] == [(kept["id"], "2026-12-31")]
+    assert h.rings() == "25.95"
+
+
 def the_hosts_book() -> None:
     """The host books two tables close together, puts one right, marks its party here and sits it down,
     writes the other off as a no-show and puts it back; and whoever picks up Linda's call is told the table
@@ -2147,6 +2169,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "DELETE /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}/name": the_prices_kept_for_a_day,
+    "POST /admin/menu/prices-ahead/{set_id}/now": the_holiday_prices_ended_early,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,
