@@ -136,6 +136,7 @@ void main() {
       once,
       [
         'changePricesAhead',
+        'endPricesNow',
         'keepPricesAhead',
         'printBagLabels',
         'printBill',

@@ -83,8 +83,10 @@ String notEnded(ApiException err, {required String hourOver}) {
 /// Whether the list is read again after a press the hub did not take: it says something else than this
 /// screen did (409, 422), the set is gone from it (404 with the hub's word), or nobody knows what the hub
 /// did. Not after a 404 without the word: that hub is older, and its list is as it was.
-bool endReadsAgain(ApiException err) =>
-    err.unsure || err.status == 409 || err.status == 422 || (err.status == 404 && err.word == Refusal.noSuchSet);
+bool endReadsAgain(ApiException err) {
+  final gone = err.status == 404 && err.word == Refusal.noSuchSet;
+  return gone || err.unsure || err.status == 409 || err.status == 422;
+}
 
 /// Asks whether the stretch that [set] ends, a set of prices that come back, is to end now, in a box that
 /// lists every price of it as the hub listed them: the price of those days to the price that comes back.
