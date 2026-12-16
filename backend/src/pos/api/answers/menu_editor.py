@@ -354,6 +354,8 @@ class PriceSave(TypedDict):
     # For a save that put prices back after a stretch of days: the day that stretch began ("2026-12-31").
     # None for every other save.
     ahead_back_from: str | None
+    # Where that was somebody's press, before the stretch's last day: the save is theirs (`by`).
+    ahead_early: bool
     # What the prices that started were called, where whoever kept them gave them a name ("New Year's
     # Eve"): on the start of a stretch and on the save that ended it. None for every other save.
     ahead_name: str | None
@@ -455,6 +457,13 @@ class PricesAheadNamed(PricesAhead):
     name: str | None
 
 
+class PricesEndedNow(PricesAhead):
+    """`POST /admin/menu/prices-ahead/{set_id}/now`: the set of prices that came back at that press, and
+    both lists as they are afterwards: it waits no longer, and the stretch it ended is among what ran."""
+
+    ended: int
+
+
 class PricesTakenBack(TypedDict):
     """`DELETE /admin/menu/prices-ahead/{set_id}`: the set that was taken back, and the list without it."""
 
@@ -480,6 +489,7 @@ __all__ = [
     "PricesAheadChanged",
     "PricesAheadNamed",
     "PricesAheadPrinted",
+    "PricesEndedNow",
     "PricesKeptAhead",
     "PricesTakenBack",
     "WorkbookRead",
