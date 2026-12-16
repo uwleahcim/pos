@@ -248,6 +248,7 @@ def test_a_stretch_that_ran_is_listed_as_what_keeping_it_again_would_do_to_the_m
         "day": NEW_YEARS_EVE,
         "last": THE_FIRST,
         "back_from": None,
+        "name": None,
         "saved_at": kept_["saved_at"],
         "by": "Mike",
         "changed_at": None,

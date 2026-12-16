@@ -14,6 +14,7 @@ import 'fold_away.dart';
 import 'middle_words.dart';
 import 'prices_ahead_again.dart';
 import 'prices_ahead_last.dart';
+import 'prices_ahead_name.dart';
 import 'reading_column.dart';
 import 'span_report.dart' show ReportLine;
 
@@ -32,14 +33,18 @@ import 'span_report.dart' show ReportLine;
 /// (`prices_ahead_again.dart`): each to open to its prices, said against the menu of now, and to keep again
 /// for new days. They come with the list, and a hub that lists none has no such part.
 ///
+/// Prices may be kept under a name (`prices_ahead_name.dart`), "New Year's Eve": every heading then says it
+/// beside the days. A set that is kept already, waiting or ended, is named, named anew or left with no
+/// name from a button under it. A name is a label: no price and no day hangs on it.
+///
 /// The hub keeps the sets and decides everything in the list ([PricesAhead]); this screen shows it. Nothing
 /// here changes the menu, and nothing is sent anywhere: the menu on the website and a printed menu are
 /// changed by whoever keeps them.
 ///
 /// Nothing on the screen moves by itself (docs/nothing-shifts.md): the words over the two buttons have the
 /// room of what they say once the prices are kept, the button of the day is as wide whatever day it says,
-/// and a set kept or started at another terminal while the list is up is a mark on the button that reads
-/// it again.
+/// the box of a name is there from the start, and a set kept, named or started at another terminal while
+/// the list is up is a mark on the button that reads it again.
 ///
 /// Opened from the menu editor's page of every price, with the manager's session the editor has.
 class PricesAheadScreen extends StatefulWidget {
@@ -245,6 +250,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   late List<PriceToKeep> _fresh = widget.fresh; // the new prices not kept yet
   DateTime? _day; // the day picked for them
   DateTime? _last; // their last day, where they are kept for a stretch of days
+  final _name = TextEditingController(); // what they are to be called, where a name is typed
   bool _keeping = false;
   int? _againing; // the set that ran which is being kept again: `_keeping` is set with it
   late final _told = Paced(const Duration(seconds: 1), _hear);
@@ -265,6 +271,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   void dispose() {
     unawaited(_live?.cancel());
     _told.cancel();
+    _name.dispose();
     super.dispose();
   }
 
@@ -278,6 +285,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       set.changedBy,
       '${set.last}',
       '${set.backFrom}',
+      set.name,
       for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
@@ -285,6 +293,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     for (final PricesThatRan(:set, :of) in list.ran ?? const <PricesThatRan>[]) ...[
       'ran ${set.id}',
       '$of',
+      set.name,
       for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
@@ -423,12 +432,14 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// Asks the hub to keep the new prices for [day], and with [last] for the days up to that one.
-  Future<PricesAhead> _send(DateTime day, DateTime? last) => _signedIn(
+  /// Asks the hub to keep the new prices for [day], and with [last] for the days up to that one, under
+  /// [name] where one was typed.
+  Future<PricesAhead> _send(DateTime day, DateTime? last, String name) => _signedIn(
     () => widget.api.keepPricesAhead(
       widget.token(),
       day: dayText(day),
       last: last == null ? null : dayText(last),
+      name: name.isEmpty ? null : name,
       prices: _fresh,
       revision: widget.revision,
     ),
@@ -438,9 +449,10 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final day = _day, last = _last;
     if (day == null || _fresh.isEmpty || _keeping) return;
     final before = {for (final set in _list?.waiting ?? const <PricesAheadSet>[]) set.id};
+    final name = nameTyped(_name.text);
     setState(() => _keeping = true);
     try {
-      final list = await _send(day, last);
+      final list = await _send(day, last, name);
       if (!mounted) return;
       final count = _fresh.length;
       _asked++; // (a read that was out says what was true before this)
@@ -449,9 +461,10 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         _fresh = const [];
         _day = null;
         _last = null;
+        _name.clear(); // (the name went with the prices, as the days did)
         _keeping = false;
       });
-      await _showKept(list, before, count, day, last);
+      await _showKept(list, before, count, day, last, name);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _keeping = false);
@@ -461,21 +474,34 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
-  /// The hub kept [count] prices for [day], with [last] asked for as their last day: its answer [list] is
-  /// on the screen from now on, the set that was not in it [before] open, as it is what was just done, and
-  /// what the hub kept is what is said. One from before a last day keeps the prices without one and says
-  /// nothing of it: that they will not end by themselves is said in a box, to read and close.
-  Future<void> _showKept(PricesAhead list, Set<int> before, int count, DateTime day, DateTime? last) async {
+  /// The hub kept [count] prices for [day], with [last] asked for as their last day and [name] as their
+  /// name (empty: none): its answer [list] is on the screen from now on, the set that was not in it
+  /// [before] open, as it is what was just done, and what the hub kept is what is said. One from before a
+  /// last day keeps the prices without one and says nothing of it: that they will not end by themselves is
+  /// said in a box, to read and close. So is a name that a hub from before names did not keep.
+  Future<void> _showKept(
+    PricesAhead list,
+    Set<int> before,
+    int count,
+    DateTime day,
+    DateTime? last,
+    String name,
+  ) async {
     final kept = {for (final set in list.waiting) set.id}.difference(before);
     _show(list.after(_list), open: kept);
-    final ends = list.waiting.where((set) => kept.contains(set.id)).firstOrNull?.last;
+    final set = list.waiting.where((set) => kept.contains(set.id)).firstOrNull;
+    final ends = set?.last;
+    final unnamed = name.isNotEmpty && (set?.name ?? '').isEmpty;
     final starts = startDayWords(day, _now);
-    if (ends != null) {
+    if (ends == null && last != null) {
+      final words = keptNoLastSaid(count, starts);
+      await _refused(pricesAheadNoLastKept, unnamed ? '$words $pricesNameNotEither' : words);
+    } else if (unnamed) {
+      await _refused(pricesNoNameKept, keptNoNameSaid(count, starts));
+    } else if (ends != null) {
       _say(keptUntilSaid(count, starts, startDayWords(ends, _now)));
-    } else if (last == null) {
-      _say(keptSaid(count, starts));
     } else {
-      await _refused(pricesAheadNoLastKept, keptNoLastSaid(count, starts));
+      _say(keptSaid(count, starts));
     }
   }
 
@@ -515,6 +541,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
           widget.token(),
           day: dayText(days.day),
           last: days.last == null ? null : dayText(days.last!),
+          name: days.name.isEmpty ? null : days.name,
           prices: prices,
           revision: revision,
         ),
@@ -525,7 +552,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         _keeping = false;
         _againing = null;
       });
-      await _showKept(list, before, prices.length, days.day, days.last);
+      await _showKept(list, before, prices.length, days.day, days.last, days.name);
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() {
@@ -537,6 +564,41 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       final stale = err.status == 409 && err.detail?['message'] == null;
       if (stale || err.unsure) unawaited(_read());
       await _refused('Not kept', _notKept(err, stale: pricesRanStale));
+    }
+  }
+
+  /// Names [set], one that waits or one whose days are over: what it is to be called is asked for in a box
+  /// with the name it has, and the hub's answer is the list from then on. No price and no day is another
+  /// for it. A hub from before names says so in a box; a set that was taken back meanwhile is read away.
+  Future<void> _rename(PricesAheadSet set) async {
+    final asked = await askPricesName(context, set: set);
+    if (asked == null || !mounted) return;
+    final id = set.id;
+    setState(() => _changing[id] = 'name');
+    try {
+      final list = await _signedIn(() => widget.api.namePricesAhead(widget.token(), id, asked.isEmpty ? null : asked));
+      if (!mounted) return;
+      _asked++; // (a read that was out says what was true before this)
+      _changing.remove(id);
+      _show(list.after(_list));
+      // (what the hub kept is what is said: it puts a name on one line)
+      final sets = [...list.waiting, for (final ran in list.ran ?? const <PricesThatRan>[]) ran.set];
+      final now = sets.where((one) => one.id == id).firstOrNull?.name ?? asked;
+      _say(now.isEmpty ? pricesNoNameSaid : pricesNamedSaid(now));
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _changing.remove(id));
+      final gone = err.status == 404 && err.word == Refusal.noSuchSet;
+      final message = err.detail?['message'] as String?;
+      // (a set that somebody took back is no longer in the hub's list)
+      if (gone) unawaited(_read());
+      await _refused('Not named', switch (err.status) {
+        401 || 403 => pricesAheadHourOver,
+        404 when !gone => pricesNameOldHub,
+        405 => pricesNameOldHub,
+        null => 'The hub is not answering: the name was not changed.',
+        _ => message ?? 'Could not name them: ${err.message}',
+      });
     }
   }
 
@@ -895,6 +957,13 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                         const SizedBox(height: 8),
                         lastButton,
                       ],
+                      const SizedBox(height: 12),
+                      // (there from the start, as tall whatever stands in it: Keep never moves for a name)
+                      PricesNameField(
+                        key: const ValueKey('prices-ahead-name'),
+                        controller: _name,
+                        enabled: !none && !_keeping,
+                      ),
                       const SizedBox(height: 8),
                       keepButton,
                     ],
@@ -944,13 +1013,15 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              day == null
+                            NamedHeading(
+                              name: set.name,
+                              words: day == null
                                   ? 'Set $id'
                                   : set.comesBack
                                   ? 'Prices come back ${startDayWords(day, _now)}'
                                   : 'Starts ${startDayWords(day, _now)}',
-                              key: ValueKey('prices-ahead-set-when:$id'),
+                              wordsKey: ValueKey('prices-ahead-set-when:$id'),
+                              nameKey: ValueKey('prices-ahead-set-called:$id'),
                               style: theme.textTheme.titleMedium,
                             ),
                             // prices for a stretch of days say their last day, and the prices that come
@@ -1017,6 +1088,14 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                       : const Icon(Icons.event_repeat_outlined, size: 18),
                   label: const Text('Last day'),
                 ),
+              OutlinedButton.icon(
+                key: ValueKey('prices-ahead-name:$id'),
+                onPressed: changing != null || taking ? null : () => _rename(set),
+                icon: changing == 'name'
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.label_outline, size: 18),
+                label: const Text(pricesNameButton),
+              ),
               OutlinedButton.icon(
                 key: ValueKey('prices-ahead-back:$id'),
                 onPressed: taking || changing != null ? null : () => _takeBack(set),
@@ -1118,8 +1197,13 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
             open: _open,
             onToggle: (id) => setState(() => _open.contains(id) ? _open.remove(id) : _open.add(id)),
             onAgain: _again,
+            onName: _rename,
             now: _now,
             busy: _againing,
+            naming: {
+              for (final MapEntry(key: id, value: what) in _changing.entries)
+                if (what == 'name') id,
+            },
             off: _keeping,
           ),
           _ when lines.isEmpty => Padding(
@@ -1209,7 +1293,9 @@ class _PriceBox extends StatefulWidget {
 }
 
 class _PriceBoxState extends State<_PriceBox> {
-  late final _box = TextEditingController(text: widget.waits);
+  // (picked whole from the start, to type over: a box that has the keyboard as it comes up is not told so)
+  late final _box = TextEditingController(text: widget.waits)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.waits.length);
 
   @override
   void dispose() {

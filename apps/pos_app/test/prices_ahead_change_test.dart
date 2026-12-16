@@ -204,6 +204,7 @@ void main() {
       expect(said(tester, 'prices-ahead-price-says'), r'The menu has $9.95 now. From Friday, January 1, 2027:');
       final box = tester.widget<TextField>(key('prices-ahead-price-box'));
       expect(box.controller!.text, '10.95');
+      expect(box.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: 5), reason: 'to type over');
       expect(box.decoration!.prefixText, r'$');
       // nothing is another yet: there is nothing to change, and the price can be taken out
       expect(enabled(tester, 'prices-ahead-price-change'), isFalse);
@@ -557,6 +558,9 @@ void main() {
         ])
           tester.getRect(key(name)),
       ];
+      // (pressing a line brings it into sight first, and that is no move of the screen's own)
+      await tester.ensureVisible(key(wings));
+      await tester.pump();
       final before = where();
       final amount = tester.getRect(find.descendant(of: key(wings), matching: find.text(r'$9.95 to $10.95')));
       await press(tester, wings);

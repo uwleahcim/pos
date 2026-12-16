@@ -835,6 +835,26 @@ class Hub {
   List<Map<String, dynamic>>? pricesRan;
   int pricesRevision = 7;
   bool pricesStaleChecked = false;
+
+  /// A name for prices kept for a day (docs/prices-ahead.md, "A name for a holiday's prices"). A set is
+  /// kept under the name it was sent with (`name`), on one line as the hub keeps one. A `PUT .../{id}/name`
+  /// names a set that waits or one of [pricesRan], or with no name takes its name away: the set's number
+  /// and the body go to [pricesNamed] and the session to [pricesNamedAuths], and the answer is what a read
+  /// answers, with `named` and `name`; 404 `no_such_set` for a set in neither list. The prices that come
+  /// back after a stretch share its name at the hub: a test that wants both named lists both so.
+  /// [pricesNoName] is a hub from before names: it reads none in what it is sent, its list names none, and
+  /// it has no such call (404, in no words of the hub's). [refusePricesName] is what the hub answers
+  /// instead, [pricesNameDown] fails the call as if no hub answered, and [pricesNameHeld] holds the answer.
+  bool pricesNoName = false;
+
+  /// The name this hub keeps for a set that is given one, whatever was asked for: what a screen says
+  /// afterwards is what the hub answered, not what was typed.
+  String? pricesNameAs;
+  final pricesNamed = <(int, Map<String, dynamic>)>[];
+  final pricesNamedAuths = <String?>[];
+  (int, Map<String, dynamic>)? refusePricesName;
+  bool pricesNameDown = false;
+  Completer<void>? pricesNameHeld;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6844,6 +6864,13 @@ class Hub {
   }
 
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
+  static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
+
+  /// A name as the hub keeps one: on one line, and none (null) for nothing or only room.
+  static String? _nameKept(Object? sent) {
+    final name = sent is String ? sent.trim().replaceAll(RegExp(r'\s+'), ' ') : '';
+    return name.isEmpty ? null : name;
+  }
 
   /// The calls of new prices that start on a day ([pricesAhead]).
   Future<http.Response> _pricesAhead(http.Request request) async {
@@ -6880,6 +6907,8 @@ class Hub {
         'day': sent['day'],
         // (a hub older than a last day keeps the prices without one, and its list names none)
         if (!pricesNoLast) ...{'last': sent['last'], 'back_from': null},
+        // (and one older than names keeps them without a name)
+        if (!pricesNoName) 'name': _nameKept(sent['name']),
         'saved_at': '2026-12-11T19:00:00',
         'by': 'Mike',
         'up': prices.length,
@@ -6928,6 +6957,43 @@ class Hub {
         'id': asked['id'],
         'printed_at': {'id': 'front', 'name': pricePrinter},
       }, 202);
+    }
+    final toName = _aheadName.firstMatch(path);
+    if (toName != null && request.method == 'PUT') {
+      if (pricesNameDown) throw const SocketException('down');
+      pricesNamedAuths.add(auth);
+      if (pricesNameHeld != null) await pricesNameHeld!.future;
+      if (pricesNoName) return json({'detail': 'Not Found'}, 404);
+      if (_noManager(auth) case final refused?) return refused;
+      final id = int.parse(toName.group(1)!);
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      pricesNamed.add((id, sent));
+      if (refusePricesName case (final status, final detail)?) return json({'detail': detail}, status);
+      final asked = _nameKept(sent['name']);
+      final name = asked == null ? null : pricesNameAs ?? asked;
+      if (name != null && name.length > 40) {
+        return json({
+          'detail': {'error': 'bad_name', 'message': 'Use a name of 40 letters at the most.'},
+        }, 422);
+      }
+      var found = false;
+      for (final sets in [listed, ?pricesRan]) {
+        final at = sets.indexWhere((set) => set['id'] == id);
+        if (at < 0) continue;
+        sets[at] = {...sets[at], 'name': name}; // (a copy: what a screen read before is not changed under it)
+        found = true;
+      }
+      if (!found) {
+        return json({
+          'detail': {'error': 'no_such_set', 'message': 'Those prices are not kept here.'},
+        }, 404);
+      }
+      return json({
+        'named': id,
+        'name': name,
+        'waiting': listed,
+        if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
+      });
     }
     final one = _aheadSet.firstMatch(path);
     if (one != null && request.method == 'DELETE') {

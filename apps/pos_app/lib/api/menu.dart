@@ -236,7 +236,9 @@ mixin _MenuApi on PosTransport {
   /// rings as it does, and on it the hub puts the prices on the menu by itself. With [last] (that day or one
   /// after it) they are kept for the days up to it, and the prices the menu has when they start come back by
   /// themselves the day after; a hub older than a last day keeps them without one, and the list it answers
-  /// says none. [revision] is the menu's as the editor read it. Returns the sets that wait, the new one among them. Sent once: prices kept twice
+  /// says none. With [name] ("New Year's Eve") every list says it beside their days; a hub older than names
+  /// keeps them without one, and the list it answers says none. [revision] is the menu's as the editor
+  /// read it. Returns the sets that wait, the new one among them. Sent once: prices kept twice
   /// would be refused the second time as waiting already. 422 with a `message` for a day that is not after
   /// today, a price that is none and a set with no new price in it; 409 with a `message` where one of them
   /// waits for a new price already, and 409 without one when the menu was saved since [revision].
@@ -244,6 +246,7 @@ mixin _MenuApi on PosTransport {
     String token, {
     required String day,
     String? last,
+    String? name,
     required List<PriceToKeep> prices,
     required int revision,
   }) async => PricesAhead.fromJson(
@@ -252,6 +255,7 @@ mixin _MenuApi on PosTransport {
       {
         'day': day,
         'last': ?last,
+        'name': ?name,
         'prices': [for (final price in prices) price.toJson()],
         'revision': revision,
       },
@@ -292,6 +296,25 @@ mixin _MenuApi on PosTransport {
       ),
       timeout: const Duration(seconds: 15),
       once: true,
+    ),
+  );
+
+  /// Names a set of prices kept for a day, by the number the list gives it ([PricesAheadSet.id]), or with no
+  /// [name] takes its name away: for one that waits and for one whose days are over alike. A name is a
+  /// label: no price and no day changes. The prices that come back after a stretch of days share the name
+  /// of that stretch, so naming either names both. Returns the list as the hub reads it now, what ran
+  /// with it. 422 with a `message` for a name that is too long, 404 `no_such_set` for a set that was taken
+  /// back, and 404 or 405 without that word from a hub older than names.
+  ///
+  /// Asked again where no answer came: the same name a second time changes nothing.
+  Future<PricesAhead> namePricesAhead(String token, int id, String? name) async => PricesAhead.fromJson(
+    await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/admin/menu/prices-ahead/$id/name'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode({'name': name}),
+      ),
+      timeout: const Duration(seconds: 15),
     ),
   );
 

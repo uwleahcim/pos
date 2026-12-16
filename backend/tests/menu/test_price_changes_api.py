@@ -63,6 +63,9 @@ class Log:
     def ahead_backs(self) -> dict[int, Any]:
         return {}  # and none put prices back after a stretch of days
 
+    def ahead_names(self) -> dict[int, str]:
+        return {}  # and none of them was given a name: tests/menu/test_prices_ahead_name.py
+
 
 RAISE = [
     size(11, MORNING, "EGGROLL", "regular", "Regular", "4.95", "5.45"),

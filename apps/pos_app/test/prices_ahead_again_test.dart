@@ -434,12 +434,12 @@ void main() {
       expect(says(tester, again), 'Keep again');
       expect(enabled(tester, again), isTrue);
       expect(key('prices-ran-gone:21'), findsNothing, reason: 'every price it had is listed');
-      // its prices are read: no pencil, nothing to press but the one button
+      // its prices are read: no pencil, nothing to press but to keep them again and to name them
       expect(find.descendant(of: key('prices-ran'), matching: find.byIcon(Icons.edit_outlined)), findsNothing);
       expect(
         find.descendant(of: key('prices-ran'), matching: find.byWidgetPredicate((one) => one is ButtonStyleButton)),
-        findsOneWidget,
-        reason: 'one button, and none to print, move or take back what is over',
+        findsNWidgets(2),
+        reason: 'two buttons, and none to print, move or take back what is over',
       );
       // nothing over it moved for it
       expect([
@@ -712,15 +712,20 @@ void main() {
         await pumpRan(tester, size: size, scale: scale);
         await openBox(tester);
         expect(tester.takeException(), isNull);
-        // What the box holds, each thing by where it stands under the words: on a small phone the words and
-        // the two buttons scroll inside the box, which itself stays where it is.
-        const names = ['prices-ran-box-says', 'prices-ran-day', 'prices-ran-last'];
+        // What the box holds, each thing by where it stands under the words: on a small phone the words, the
+        // two buttons and the name scroll inside the box, which itself stays where it is. (Taken from where
+        // the words stand, a place is a difference of two numbers: it is read to the hundredth of a pixel.)
+        const names = ['prices-ran-box-says', 'prices-ran-day', 'prices-ran-last', 'prices-ran-name'];
+        double near(double one) => (one * 100).roundToDouble() / 100;
         List<Rect> where() {
           final from = tester.getTopLeft(key('prices-ran-box-says'));
           return [
             tester.getRect(key('prices-ran-box')),
             tester.getRect(key('prices-ran-keep')),
-            for (final name in names) tester.getRect(key(name)).shift(-from),
+            for (final name in names)
+              switch (tester.getRect(key(name)).shift(-from)) {
+                final at => Rect.fromLTRB(near(at.left), near(at.top), near(at.right), near(at.bottom)),
+              },
           ];
         }
 

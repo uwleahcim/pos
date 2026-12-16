@@ -47,6 +47,9 @@ abstract final class Refusal {
   /// A text: the hub has no account to send it with.
   static const noService = 'no_service';
 
+  /// Prices kept for a day: the set was taken back, or never was.
+  static const noSuchSet = 'no_such_set';
+
   /// A text with pictures or files: the hub has no way in from the internet for them to be fetched by.
   static const noWay = 'no_way';
 

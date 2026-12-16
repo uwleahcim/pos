@@ -42,6 +42,7 @@ class PricesAheadSet {
     this.changedBy = '',
     this.last,
     this.backFrom,
+    this.name = '',
     this.up = 0,
     this.down = 0,
     this.sizes = const [],
@@ -57,6 +58,7 @@ class PricesAheadSet {
     changedBy: _s(json['changed_by']),
     last: dayOf(json['last']),
     backFrom: dayOf(json['back_from']),
+    name: _s(json['name']),
     up: _i(json['up']),
     down: _i(json['down']),
     sizes: [for (final row in _rows(json['sizes'])) PriceOfSize.fromJson(row)],
@@ -92,6 +94,12 @@ class PricesAheadSet {
 
   /// Its prices are ones that come back after a stretch of days ([backFrom]).
   bool get comesBack => backFrom != null;
+
+  /// What whoever kept it called it, "New Year's Eve" (docs/prices-ahead.md, "A name for a holiday's
+  /// prices"): said beside its days wherever it is listed. A label and no more: no price and no day hangs
+  /// on it. The prices that come back after a stretch of days say the name of that stretch. Empty for a
+  /// set nobody named, and from a hub older than names.
+  final String name;
 
   /// How many prices the day takes up, and how many down, of the menu as it stands.
   final int up;
@@ -191,6 +199,17 @@ class PricesAhead {
   PricesAhead after(PricesAhead? read) =>
       ran != null || read == null ? this : PricesAhead(waiting, read.ran, read.revision);
 }
+
+/// The most letters a name for prices may have, as the hub keeps one (`MOST_NAME`).
+const pricesNameMost = 40;
+
+/// A name as it was typed, the way the hub keeps one: on one line, with a single blank between its words
+/// and none at either end. Empty for no name.
+String nameTyped(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// [words] of a set, said with its name: "New Year's Eve · Starts Thursday, December 31". Of a set with
+/// no name, the words as they are.
+String namedWords(String name, String words) => name.isEmpty ? words : '$name · $words';
 
 /// A new price as the hub is asked to keep it for a day: of a size ("size", "WINGS:6pc") or of an option
 /// ("option", "addons:shrimp"), and what it sells for, or adds, from that day.

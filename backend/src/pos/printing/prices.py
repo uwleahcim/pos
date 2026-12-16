@@ -116,7 +116,11 @@ def ahead_paper(
 
     A set kept with a last day says that day, and that the prices from before come back after it. The set
     of those prices, which the hub keeps as the stretch starts, is a paper under a title of its own: the
-    day at its top is the day they come back, and it says the day of the prices they end."""
+    day at its top is the day they come back, and it says the day of the prices they end.
+
+    A set that was given a name says it first, under the day, on a line of its own ("New Year's Eve"): a
+    name is no longer than the narrowest printer's line. The prices that come back say the name of the
+    stretch they end there, as every list of them does."""
     at = at or localtime.now()
     kept_at = datetime.fromisoformat(kept["saved_at"]).astimezone(localtime.zone())
     changed: tuple[str, ...] = ()
@@ -136,6 +140,7 @@ def ahead_paper(
         blocks=tuple(_blocks(kept)),
         head=head,
         notes=(
+            *((kept["name"],) if kept.get("name") else ()),
             *starts,
             f"Kept {kept_at:%B} {kept_at.day} at {clock_words(kept_at)} by {kept['by']}",
             *changed,
