@@ -855,6 +855,25 @@ class Hub {
   (int, Map<String, dynamic>)? refusePricesName;
   bool pricesNameDown = false;
   Completer<void>? pricesNameHeld;
+
+  /// Ending a stretch of days at a press (docs/prices-ahead.md, "End holiday prices early"):
+  /// `POST .../{id}/now` puts the prices that come back, a set with `back_from`, on the menu. The set's
+  /// number and the body go to [pricesEnded] and the session to [pricesEndedAuths]. As the hub does, it
+  /// answers 404 `no_such_set` for a set that is not listed, 409 `started` for one of [pricesStarted], 409
+  /// `not_running` for a set that is no prices that come back, and refuses as stale (409, no words) a
+  /// revision other than [pricesRevision] and prices other than the set lists. Then the set waits no
+  /// longer, the menu has another revision ([pricesRevision] is one more), and the stretch is the first of
+  /// what ran where a test says how it is listed ([pricesEndRan]). The answer is what a read answers, with
+  /// `ended`. [pricesNoEnd] is a hub from before this (404, in no words of the hub's), [refusePricesEnd]
+  /// what the hub answers instead, [pricesEndDeaf] ends them and lets no answer back, and [pricesEndHeld]
+  /// holds the answer. (The call is sent once: a hub that was never reached is [down].)
+  final pricesEnded = <(int, Map<String, dynamic>)>[];
+  final pricesEndedAuths = <String?>[];
+  bool pricesNoEnd = false;
+  (int, Object)? refusePricesEnd;
+  bool pricesEndDeaf = false;
+  Completer<void>? pricesEndHeld;
+  Map<String, dynamic>? pricesEndRan;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6865,6 +6884,7 @@ class Hub {
 
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
   static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
+  static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/now$');
 
   /// A name as the hub keeps one: on one line, and none (null) for nothing or only room.
   static String? _nameKept(Object? sent) {
@@ -6994,6 +7014,63 @@ class Hub {
         'waiting': listed,
         if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
       });
+    }
+    final toEnd = _aheadNow.firstMatch(path);
+    if (toEnd != null && request.method == 'POST') {
+      pricesEndedAuths.add(auth);
+      if (pricesEndHeld != null) await pricesEndHeld!.future;
+      if (pricesNoEnd) return json({'detail': 'Not Found'}, 404);
+      if (_noManager(auth) case final refused?) return refused;
+      final id = int.parse(toEnd.group(1)!);
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      pricesEnded.add((id, sent));
+      if (refusePricesEnd case (final status, final detail)?) return json({'detail': detail}, status);
+      final set = listed.where((set) => set['id'] == id).firstOrNull;
+      if (set == null) {
+        return json({
+          'detail': {'error': 'no_such_set', 'message': 'Those prices do not wait any more.'},
+        }, 404);
+      }
+      if (pricesStarted.contains(id)) {
+        listed.remove(set);
+        return json({
+          'detail': {
+            'error': 'started',
+            'message':
+                'Those prices started already: they are on the menu now. To change one, type it in its box '
+                'and press Save.',
+          },
+        }, 409);
+      }
+      if (set['back_from'] == null) {
+        return json({
+          'detail': {
+            'error': 'not_running',
+            'message': 'Those prices have not started, so there is nothing to end. To drop them, take them back.',
+          },
+        }, 409);
+      }
+      // (what the screen showed against what the set lists: every line, at the price it would have)
+      final shown = {
+        for (final price in (sent['prices'] as List).cast<Map<String, dynamic>>())
+          '${price['kind']} ${price['id']}': price['price'],
+      };
+      final lists = {
+        for (final size in (set['sizes'] as List).cast<Map<String, dynamic>>()) 'size ${size['id']}': size['now'],
+        for (final option in (set['options'] as List).cast<Map<String, dynamic>>())
+          'option ${option['id']}': option['now'],
+      };
+      final asShown = shown.length == lists.length && shown.entries.every((one) => lists[one.key] == one.value);
+      if (sent['revision'] != pricesRevision || !asShown) {
+        return json({
+          'detail': {'error': 'stale', 'revision': pricesRevision},
+        }, 409);
+      }
+      listed.remove(set);
+      pricesRevision++;
+      if (pricesEndRan case final ran?) pricesRan = [ran, ...?pricesRan];
+      if (pricesEndDeaf) throw http.ClientException('no answer came back', request.url);
+      return json({'ended': id, 'waiting': listed, 'ran': pricesRan ?? const <Object>[], 'revision': pricesRevision});
     }
     final one = _aheadSet.firstMatch(path);
     if (one != null && request.method == 'DELETE') {
