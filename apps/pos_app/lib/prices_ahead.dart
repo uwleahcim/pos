@@ -115,6 +115,17 @@ class PricesAheadSet {
   /// How many prices the day changes.
   int get count => sizes.length + options.length;
 
+  /// Its lines as the hub is told them: every size and every option listed, at the price it will have.
+  /// What is sent to keep a set that ran again, and to say what this screen showed of prices that come back
+  /// before they are ended now (docs/prices-ahead.md, "End holiday prices early"). A line the hub did not
+  /// name is none of them.
+  List<PriceToKeep> get shown => [
+    for (final size in sizes)
+      if (size.id.isNotEmpty) PriceToKeep.size(size.id, size.now),
+    for (final option in options)
+      if (option.id.isNotEmpty) PriceToKeep.option(option.id, option.now),
+  ];
+
   /// The sizes by category, in the hub's order.
   List<(String?, List<PriceOfSize>)> get byCategory => gathered(sizes, (size) => size.category);
 
@@ -153,12 +164,7 @@ class PricesThatRan {
 
   /// Its prices as the hub is asked to keep them again: every line listed, at the price of those days. A
   /// line the hub did not name is none of them.
-  List<PriceToKeep> get prices => [
-    for (final size in set.sizes)
-      if (size.id.isNotEmpty) PriceToKeep.size(size.id, size.now),
-    for (final option in set.options)
-      if (option.id.isNotEmpty) PriceToKeep.option(option.id, option.now),
-  ];
+  List<PriceToKeep> get prices => set.shown;
 }
 
 /// How many days [last] is after [first], on a calendar: no hour that a clock was moved forward or back
@@ -195,7 +201,8 @@ class PricesAhead {
   final int? revision;
 
   /// This answer to keeping, changing or taking back a set, with what [read] (the list as it was read
-  /// before) says ran: none of the three changes the menu, so what ran reads the same after it.
+  /// before) says ran: none of the three changes the menu, so what ran reads the same after it. (An end at
+  /// a press does change it, and the hub answers that with what ran, as it reads then.)
   PricesAhead after(PricesAhead? read) =>
       ran != null || read == null ? this : PricesAhead(waiting, read.ran, read.revision);
 }

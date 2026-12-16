@@ -327,6 +327,36 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// Ends a stretch of days now, before its last day (docs/prices-ahead.md, "End holiday prices early"): the
+  /// set of the prices that come back after it, by the number the list gives it ([PricesAheadSet.id]), is
+  /// put on the menu at once, as a save by whoever is signed in. [prices] is every line this screen showed
+  /// of that set ([PricesAheadSet.shown]) and [revision] the menu's as the list said it
+  /// ([PricesAhead.revision]): the hub puts exactly those on the menu, or nothing. Returns the list as the
+  /// hub reads it afterwards, what ran with it. 409 without a `message` where the menu was saved or the set
+  /// changed since, 409 with one once the prices are on the menu, 422 with one where the menu has them
+  /// already, 404 `no_such_set` for a set that was taken back, and 404 or 405 without that word from a hub
+  /// older than this.
+  ///
+  /// Sent once: a hub that took it and did not answer may have ended them, so no other is asked and the
+  /// screen says that they may have been ended ([ApiException.unsure]), never that they were not.
+  Future<PricesAhead> endPricesNow(
+    String token,
+    int id, {
+    required int revision,
+    required List<PriceToKeep> prices,
+  }) async => PricesAhead.fromJson(
+    await _post(
+      '/admin/menu/prices-ahead/$id/now',
+      {
+        'revision': revision,
+        'prices': [for (final price in prices) price.toJson()],
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
   /// Prints the prices of one set that waits, at [printer] (the one this screen keeps for its bills, by
   /// id) or, without one, where the location's bills print. Returns the name of the printer it was sent
   /// to. 409 with a `message` when the location has no printer, 404 when the set waits no longer.

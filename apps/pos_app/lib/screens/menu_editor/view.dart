@@ -186,6 +186,11 @@ mixin _MenuEditorView
                             // (what waited when the menu was read, and what "Start on a day" listed since)
                             waiting: _ahead,
                             onWaiting: (list) => setState(() => _ahead = list),
+                            // (a stretch ended there put other prices on the menu: it is read again,
+                            // which it is only where nothing typed here would be lost to it)
+                            onEnded: () {
+                              if (!(_catalog?.dirty ?? false)) _load();
+                            },
                           )
                         : split
                         ? Row(

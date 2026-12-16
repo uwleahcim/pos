@@ -184,6 +184,7 @@ class PricesPage extends SizesPage {
     this.ahead,
     this.waiting,
     this.onWaiting,
+    this.onEnded,
   });
 
   /// Opens the list of the prices that saves changed (docs/price-changes.md): the editor does, with the
@@ -204,6 +205,11 @@ class PricesPage extends SizesPage {
   /// Told what the hub lists each time "Start on a day" read it or changed it: whoever holds [waiting]
   /// hands the page that list from then on.
   final ValueChanged<PricesAhead>? onWaiting;
+
+  /// A stretch of days was ended at a press on "Start on a day", so the menu at the hub has other prices
+  /// than the one this page edits: whoever holds the menu reads it again. Nothing is ended while the page
+  /// holds a change nobody saved, so nothing typed is lost to that.
+  final VoidCallback? onEnded;
 
   @override
   State<PricesPage> createState() => _PricesPageState();
@@ -259,6 +265,9 @@ class _PricesPageState extends SizesPageState<PricesPage> {
           },
           // (what waits now is said beside the boxes once this page is back in front)
           onWaiting: widget.onWaiting,
+          // (the menu as the page holds it then: one read again meanwhile is the one asked)
+          unsaved: () => mounted && widget.catalog.dirty,
+          onEnded: widget.onEnded,
         ),
       ),
     );

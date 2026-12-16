@@ -13,6 +13,7 @@ import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
 import 'prices_ahead_again.dart';
+import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
 import 'prices_ahead_name.dart';
 import 'reading_column.dart';
@@ -57,6 +58,8 @@ class PricesAheadScreen extends StatefulWidget {
     this.revision = 0,
     this.onKept,
     this.onWaiting,
+    this.unsaved,
+    this.onEnded,
     this.now,
   });
 
@@ -82,6 +85,14 @@ class PricesAheadScreen extends StatefulWidget {
   /// What waits, each time the hub says: the page says each price of it beside its box, and marks its
   /// button with how many sets there are.
   final ValueChanged<PricesAhead>? onWaiting;
+
+  /// Whether the menu editor behind holds changes nobody saved, asked at each press of "End now": ending a
+  /// stretch saves the menu at the hub, after which those could not be saved, so nothing is ended while it
+  /// says so (prices_ahead_end.dart).
+  final bool Function()? unsaved;
+
+  /// A stretch was ended at a press here, so the menu has other prices: the editor behind reads it again.
+  final VoidCallback? onEnded;
 
   /// What time it is, for the first day that can be picked and for "today"; the device's clock when left out.
   final DateTime Function()? now;
@@ -602,6 +613,37 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     }
   }
 
+  /// Ends the stretch that [set] ends, a set of prices that come back, now and not on its day
+  /// (prices_ahead_end.dart): asked in a box that lists every price of it, and the hub is told the menu's
+  /// revision and the prices as that box listed them, so it puts exactly those on the menu or nothing. Its
+  /// answer is the list from then on. Nothing is asked of the hub while the editor behind holds changes
+  /// nobody saved, nor of one that says no revision (it is from before this).
+  Future<void> _endNow(PricesAheadSet set) async {
+    final revision = _list?.revision;
+    if (widget.unsaved?.call() ?? false) return _refused(pricesEndUnsavedTitle, pricesEndUnsaved);
+    if (revision == null) return _refused(pricesEndRefused, pricesEndOldHub);
+    if (!await askEndNow(context, set: set, now: _now) || !mounted) return;
+    final id = set.id;
+    setState(() => _changing[id] = 'now');
+    try {
+      final list = await _signedIn(
+        () => widget.api.endPricesNow(widget.token(), id, revision: revision, prices: set.shown),
+      );
+      if (!mounted) return;
+      _asked++; // (a read that was out says what was true before this)
+      _changing.remove(id);
+      _show(list.after(_list));
+      _say(endedSaid(set.count));
+      widget.onEnded?.call();
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _changing.remove(id));
+      // (a menu saved meanwhile, a set that started or that somebody took back: the hub's list says it)
+      if (endReadsAgain(err)) unawaited(_read());
+      await _refused(pricesEndRefused, notEnded(err, hourOver: pricesAheadHourOver));
+    }
+  }
+
   Future<void> _takeBack(PricesAheadSet set) async {
     final day = set.day == null ? 'their day' : startDayWords(set.day!, _now);
     final back = set.comesBack; // the prices from before, to come back after a stretch of days
@@ -1078,8 +1120,18 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
                     : const Icon(Icons.event_outlined, size: 18),
                 label: const Text('Change the day'),
               ),
-              // (prices that come back have no last day of their own: they end nothing)
-              if (!set.comesBack)
+              // (prices that come back have no last day of their own: they end a stretch, on their day
+              // or, at this press, now; one with no price that would be another ends nothing)
+              if (set.comesBack)
+                OutlinedButton.icon(
+                  key: ValueKey('prices-ahead-now:$id'),
+                  onPressed: changing != null || taking || set.shown.isEmpty ? null : () => _endNow(set),
+                  icon: changing == 'now'
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text(pricesEndButton),
+                )
+              else
                 OutlinedButton.icon(
                   key: ValueKey('prices-ahead-last:$id'),
                   onPressed: changing != null || taking ? null : () => _changeLast(set),
