@@ -23,7 +23,7 @@ from pos.menu.ahead import InMemory, Kept
 from pos.menu.defs import ReadOnlyError, StaleMenu
 from pos.menu.price_changes import saves
 
-from ..conftest import server
+from ..conftest import office, server
 from .test_price_changes import MORNING, menu
 from .test_price_changes import size as logged
 from .test_prices_ahead import SAVED, kept, option, refused, size
@@ -367,6 +367,9 @@ def test_a_stretch_is_ended_at_a_press_and_the_prices_from_before_ring_at_once()
     assert (over["id"], over["day"], over["last"]) == (kept_["id"], NEW_YEARS_EVE, NEW_YEARS_EVE)
     # said against the menu as it stands now: keeping it again would put the holiday prices on
     assert [(line["was"], line["now"]) for line in over["sizes"]] == [("24.95", "27.45")] and over["of"] == 2
+    # and what the hub keeps of the set says whose press it was
+    (row,) = [row for row in h.menu._ahead._rows if row.kept.id == back["id"]]
+    assert [(change["by"], change.get("early")) for change in row.kept.changes] == [("Mike (s3)", True)]
 
 
 def test_nothing_more_happens_on_the_day_the_prices_were_to_come_back():
@@ -560,6 +563,20 @@ def test_only_whoever_may_change_the_menu_ends_prices():
         answer = h.c.post(f"/admin/menu/prices-ahead/{back['id']}/now", json=body, headers=headers)
         assert answer.status_code == 401
     assert h.rings() == "28.95" and h.heard == []
+    # a host who was handed the reports has a back-office session, and it ends no price: that is the menu's
+    assert h.c.put("/settings/powers", json={"roles": {"reports": ["host"]}}, headers=h.manager).status_code == 200
+    holly = office(h.c, pin="3333")
+    del h.heard[:]
+    answer = h.c.post(f"/admin/menu/prices-ahead/{back['id']}/now", json=body, headers=holly)
+    assert (answer.status_code, answer.json()["detail"]) == (
+        403,
+        {"error": "not_allowed", "role": "host", "power": "menu"},
+    )
+    assert h.rings() == "28.95" and h.heard == []
+    # handed the menu, the same session ends them: who may is weighed at each call
+    assert h.c.put("/settings/powers", json={"roles": {"menu": ["host"]}}, headers=h.manager).status_code == 200
+    answer = h.c.post(f"/admin/menu/prices-ahead/{back['id']}/now", json=body, headers=holly)
+    assert answer.status_code == 200 and h.rings() == "25.95"
 
 
 def test_a_standby_hub_ends_nothing_and_says_so(monkeypatch):
@@ -760,6 +777,20 @@ def test_on_a_database_a_stretch_whose_end_was_moved_on_keeps_its_last_day(store
     assert (stretch_["ends_on"], came_back["starts_on"]) == (LAST, date(2027, 1, 3))
     assert [change.get("early") for change in came_back["changes"]] == [None, True]
     assert came_back["changes"][1]["day"] == {"was": "2027-01-05", "now": "2027-01-03"}
+
+
+@needs_database
+def test_on_a_database_only_the_stretch_that_is_ended_has_another_last_day(stored: Hub):  # noqa: F811
+    h = stored
+    kept_, back = running_hub(h)
+    valentines = h.kept("2027-02-13", ROLL, last="2027-02-14")
+    ended(h, back["id"])
+    assert {one["id"]: one["ends_on"] for one in sets()} == {
+        kept_["id"]: EVE,
+        back["id"]: None,
+        valentines["id"]: date(2027, 2, 14),
+    }
+    assert [one["id"] for one in h.waiting()] == [valentines["id"]]
 
 
 @needs_database
