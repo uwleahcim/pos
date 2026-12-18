@@ -54,9 +54,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- stopWithTask: the service ends when the app is swiped away. It keeps the app's phone awake, and
+             says so in a notification; with the app gone there is no phone to keep. -->
         <service
             android:name=".PhoneService"
             android:exported="false"
+            android:stopWithTask="true"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
