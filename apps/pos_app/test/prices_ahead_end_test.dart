@@ -334,8 +334,11 @@ void main() {
         'Back after the prices that started yesterday: kept by Mike on Dec 1',
       );
       expect(words(one(by: 'Mike')), 'Back after the prices that started yesterday: kept by Mike on Dec 1');
-      // (and a start that says it was early ends nothing: it is said as any start)
-      expect(words(one(early: true, backFrom: null, by: 'Mike')), 'Kept for this day by Mike on Dec 1');
+      // (and a start that says it was early ended nothing: it is said as prices started at a press)
+      expect(
+        words(one(early: true, backFrom: null, by: 'Mike')),
+        'Started early by Mike: kept on Dec 1 for a later day',
+      );
     });
   });
 

@@ -357,6 +357,31 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// Starts prices that wait for their first day now, before that day (docs/prices-ahead.md, "Start
+  /// prices early"): the set, by the number the list gives it, is put on the menu at once, as a save by
+  /// whoever is signed in. [prices] and [revision] are what this screen showed, as of [endPricesNow], and
+  /// the hub puts exactly those on the menu, or nothing. Returns the list as the hub reads it afterwards.
+  /// Answered as that call is, and 409 with a `message` of a set of prices that come back.
+  ///
+  /// Sent once, as that call is: a hub that took it and did not answer may have started them.
+  Future<PricesAhead> startPricesNow(
+    String token,
+    int id, {
+    required int revision,
+    required List<PriceToKeep> prices,
+  }) async => PricesAhead.fromJson(
+    await _post(
+      '/admin/menu/prices-ahead/$id/start',
+      {
+        'revision': revision,
+        'prices': [for (final price in prices) price.toJson()],
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
   /// Prints the prices of one set that waits, at [printer] (the one this screen keeps for its bills, by
   /// id) or, without one, where the location's bills print. Returns the name of the printer it was sent
   /// to. 409 with a `message` when the location has no printer, 404 when the set waits no longer.
