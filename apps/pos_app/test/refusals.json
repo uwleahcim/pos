@@ -126,6 +126,9 @@
    409,
    503
   ],
+  "cannot_start": [
+   409
+  ],
   "changed": [
    409
   ],
@@ -289,6 +292,9 @@
   ],
   "not_read": [
    422
+  ],
+  "not_running": [
+   409
   ],
   "not_showing": [
    409
