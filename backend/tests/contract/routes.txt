@@ -16,6 +16,7 @@ DELETE /admin/menu/prices-ahead/{set_id}  200  take_prices_back  d9b7026bd739
 PUT    /admin/menu/prices-ahead/{set_id}  200  change_prices_ahead  146a473d0eab
 PUT    /admin/menu/prices-ahead/{set_id}/name  200  name_prices_ahead  abeab9409fff
 POST   /admin/menu/prices-ahead/{set_id}/now  200  end_prices_now  d40654cbc068
+POST   /admin/menu/prices-ahead/{set_id}/start  200  start_prices_now  6d9ed61b0a62
 GET    /admin/menu/workbook  200  download_workbook  afd920f9a2bc
 POST   /admin/menu/workbook  200  upload_workbook  8f60d253c018
 POST   /admin/session  200  start_session  ea111d3e7dc9

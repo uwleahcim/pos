@@ -138,14 +138,17 @@ class NameAheadIn(BaseModel):
     name: str | None = Field(max_length=400)
 
 
-class NowIn(BaseModel):
-    """What the screen showed before the press that starts a set now (the end of a stretch, or prices that
-    wait for their first day): the menu's revision as its list said it, and every line of the set with
-    the price it would have (`{kind, id, price}`). Both are always sent: a body without either is refused,
-    and changes nothing."""
+class EndNowIn(BaseModel):
+    """What the screen showed before the press that ends a stretch now: the menu's revision as its list
+    said it, and every line of the set with the price it would have (`{kind, id, price}`). Both are always
+    sent: a body without either is refused, and changes nothing."""
 
     revision: int
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(max_length=5000)
+
+
+class StartNowIn(EndNowIn):
+    """The same of the press that starts prices that wait for their first day: what the screen showed."""
 
 
 class PrintAheadIn(BaseModel):
@@ -272,20 +275,22 @@ def add_prices_ahead(app: FastAPI) -> None:
         return {"taken_back": set_id, "waiting": menu.prices_ahead()}
 
     @app.post("/admin/menu/prices-ahead/{set_id}/now", responses=gives(PricesEndedNow))
-    def end_prices_now(grant: Annotated[Grant, Depends(holder("menu"))], set_id: int, body: NowIn) -> dict[str, Any]:
+    def end_prices_now(grant: Annotated[Grant, Depends(holder("menu"))], set_id: int, body: EndNowIn) -> dict[str, Any]:
         """Ends a stretch of days now: the prices that come back after it are put on the menu at once, as
         a save by whoever asked, where they are exactly the ones their screen showed. `ended` is the set,
         and `waiting`, `ran` and `revision` are what the read answers afterwards."""
         return now(hub.menu.end_ahead, grant, set_id, body)
 
     @app.post("/admin/menu/prices-ahead/{set_id}/start", responses=gives(PricesStartedNow))
-    def start_prices_now(grant: Annotated[Grant, Depends(holder("menu"))], set_id: int, body: NowIn) -> dict[str, Any]:
+    def start_prices_now(
+        grant: Annotated[Grant, Depends(holder("menu"))], set_id: int, body: StartNowIn
+    ) -> dict[str, Any]:
         """Starts prices that wait for their first day now: they are put on the menu at once, as a save by
         whoever asked, where they are exactly the ones their screen showed. `started` is the set, and
         `waiting`, `ran` and `revision` are what the read answers afterwards."""
         return now(hub.menu.start_ahead, grant, set_id, body)
 
-    def now(press: Callable[..., dict[str, Any] | str], grant: Grant, set_id: int, body: NowIn) -> dict[str, Any]:
+    def now(press: Callable[..., dict[str, Any] | str], grant: Grant, set_id: int, body: EndNowIn) -> dict[str, Any]:
         """A set started at a press (`MenuService.end_ahead`, `start_ahead`), and what each way of
         starting nothing is answered as."""
         menu: MenuService = hub.menu

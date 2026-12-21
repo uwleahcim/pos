@@ -145,6 +145,7 @@
   "POST /admin/menu/prices-ahead": "PricesKeptAhead",
   "POST /admin/menu/prices-ahead/print": "PricesAheadPrinted",
   "POST /admin/menu/prices-ahead/{set_id}/now": "PricesEndedNow",
+  "POST /admin/menu/prices-ahead/{set_id}/start": "PricesStartedNow",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
   "POST /admin/staff/{staff_id}/face/samples": "FaceSample",
@@ -18036,6 +18037,35 @@
    "required": [
     "kept",
     "waiting"
+   ],
+   "type": "object"
+  },
+  "PricesStartedNow": {
+   "properties": {
+    "ran": {
+     "items": {
+      "$ref": "#/components/schemas/PricesThatRan"
+     },
+     "type": "array"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "started": {
+     "type": "integer"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "ran",
+    "revision",
+    "started"
    ],
    "type": "object"
   },
