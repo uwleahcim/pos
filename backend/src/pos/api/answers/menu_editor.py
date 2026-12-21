@@ -464,6 +464,14 @@ class PricesEndedNow(PricesAhead):
     ended: int
 
 
+class PricesStartedNow(PricesAhead):
+    """`POST /admin/menu/prices-ahead/{set_id}/start`: the set whose prices started at that press, before
+    their day, and both lists as they are afterwards: it waits no longer, and where it was kept with a
+    last day the prices that come back after it wait."""
+
+    started: int
+
+
 class PricesTakenBack(TypedDict):
     """`DELETE /admin/menu/prices-ahead/{set_id}`: the set that was taken back, and the list without it."""
 
@@ -491,6 +499,7 @@ __all__ = [
     "PricesAheadPrinted",
     "PricesEndedNow",
     "PricesKeptAhead",
+    "PricesStartedNow",
     "PricesTakenBack",
     "WorkbookRead",
 ]

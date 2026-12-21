@@ -1660,6 +1660,28 @@ def the_holiday_prices_ended_early() -> None:
     assert h.rings() == "25.95"
 
 
+def the_holiday_prices_started_early() -> None:
+    """New Year's Eve has its own prices, kept for two days. Three weeks before, the manager starts them
+    that evening: the screen shows every price, and at the press the hub puts exactly those on the menu
+    and keeps the prices from before for the day after the last. (tests/menu/test_prices_ahead_start.py
+    holds the rules.)"""
+    h = prices_ahead.Hub()
+    kept = h.kept("2026-12-31", prices_ahead.QUART, prices_ahead.BROWN, last="2027-01-01")
+    seen = h.c.get("/admin/menu/prices-ahead", headers=h.manager).json()
+    (waits,) = seen["waiting"]
+    assert waits["id"] == kept["id"] and h.rings() == "25.95"
+    shown = [
+        *({"kind": "size", "id": line["id"], "price": line["now"]} for line in waits["sizes"]),
+        *({"kind": "option", "id": line["id"], "price": line["now"]} for line in waits["options"]),
+    ]
+    body = {"revision": seen["revision"], "prices": shown}
+    started = h.c.post(f"/admin/menu/prices-ahead/{kept['id']}/start", json=body, headers=h.manager)
+    assert started.status_code == 200, started.text
+    assert started.json()["started"] == kept["id"] and h.rings() == "28.95"
+    (back,) = started.json()["waiting"]
+    assert (back["day"], back["back_from"]) == ("2027-01-02", "2026-12-11") and started.json()["ran"] == []
+
+
 def the_hosts_book() -> None:
     """The host books two tables close together, puts one right, marks its party here and sits it down,
     writes the other off as a no-show and puts it back; and whoever picks up Linda's call is told the table
@@ -2170,6 +2192,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "PUT /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}/name": the_prices_kept_for_a_day,
     "POST /admin/menu/prices-ahead/{set_id}/now": the_holiday_prices_ended_early,
+    "POST /admin/menu/prices-ahead/{set_id}/start": the_holiday_prices_started_early,
     "POST /admin/menu/workbook": the_menu_editor,
     "POST /admin/session": who_signs_in,
     "GET /admin/staff": faces_and_tags,

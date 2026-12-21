@@ -66,6 +66,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "cannot_start": (409,),
     "changed": (409,),
     "clock_drift": (422,),
+    "comes_back": (409,),
     "day_over": (409,),
     "demo_pin": (401,),
     "encrypted_first": (409,),

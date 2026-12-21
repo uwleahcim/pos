@@ -222,7 +222,7 @@ def running(first: date = EVE, last: date = LAST) -> tuple[InMemory, Kept, Kept]
 def test_in_memory_prices_that_come_back_are_started_at_a_press_and_say_whose():
     sets, one, back = running()
     seen: list[Kept] = []
-    after = sets.ahead_end(back.id, "Holly (s4)", PRESSED, EVE, lambda kept_: (seen.append(kept_), 12)[1])
+    after = sets.ahead_now(back.id, "Holly (s4)", PRESSED, EVE, lambda kept_: (seen.append(kept_), 12)[1])
     assert seen == [back]  # what was put on the menu is the set as it stood
     assert isinstance(after, Kept) and (after.id, after.day, after.prices) == (back.id, EVE, back.prices)
     assert after.changes == (
@@ -243,7 +243,7 @@ def test_in_memory_prices_that_come_back_are_started_at_a_press_and_say_whose():
 def test_in_memory_a_stretch_ended_at_a_press_ran_from_that_moment_on():
     sets, one, back = running()
     assert sets.ahead_ran(EVE, 12) == [] and sets.ahead_ran(LAST, 12) == []  # it runs
-    sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, lambda kept_: 12)
+    sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, lambda kept_: 12)
     (over,) = sets.ahead_ran(EVE, 12)  # the same day: its prices are off the menu
     assert (over.id, over.day, over.last) == (one.id, EVE, EVE)
     assert [again.id for again in sets.ahead_ran(LAST, 12)] == [one.id]
@@ -260,7 +260,7 @@ def test_in_memory_a_stretch_of_one_day_that_runs_today_did_not_run_yet():
 
 def test_in_memory_a_stretch_ended_on_a_later_day_has_that_day_as_its_last():
     sets, one, back = running(last=date(2027, 1, 5))
-    sets.ahead_end(back.id, "Mike (s3)", PRESSED + timedelta(days=2), AFTER, lambda kept_: 12)
+    sets.ahead_now(back.id, "Mike (s3)", PRESSED + timedelta(days=2), AFTER, lambda kept_: 12)
     (over,) = sets.ahead_ran(AFTER, 12)
     assert (over.id, over.day, over.last) == (one.id, EVE, AFTER)
 
@@ -270,7 +270,7 @@ def test_in_memory_a_stretch_whose_end_was_moved_past_its_last_day_keeps_that_da
     kept with, as it does when its end comes by itself. Ended on the 4th, it says no later day."""
     sets, one, back = running()
     sets.ahead_change(back.id, "Mike (s3)", PRESSED, lambda kept_: (date(2027, 1, 5), list(kept_.prices), {"day": {}}))
-    sets.ahead_end(back.id, "Mike (s3)", PRESSED + timedelta(days=4), date(2027, 1, 4), lambda kept_: 12)
+    sets.ahead_now(back.id, "Mike (s3)", PRESSED + timedelta(days=4), date(2027, 1, 4), lambda kept_: 12)
     assert [(over.id, over.last) for over in sets.ahead_ran(date(2027, 1, 4), 12)] == [(one.id, LAST)]
 
 
@@ -278,7 +278,7 @@ def test_in_memory_only_the_stretch_it_ends_has_another_last_day():
     sets, one, back = running()
     other = sets.ahead_keep(date(2027, 2, 13), "Mike (s3)", ahead.asked(menu(), [size("WINGS:6pc", "12.00")]), SAVED,
                             nothing, last=date(2027, 2, 14))  # fmt: skip
-    sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, lambda kept_: 12)
+    sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, lambda kept_: 12)
     assert {row.kept.id: row.kept.last for row in sets._rows} == {
         one.id: EVE,
         back.id: None,
@@ -294,7 +294,7 @@ def test_in_memory_what_is_refused_while_it_is_put_on_the_menu_leaves_everything
         raise ahead.NotAsShown("not what was shown")
 
     with pytest.raises(ahead.NotAsShown):
-        sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, refuses)
+        sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, refuses)
     assert sets.ahead_waiting() == [back] and sets.ahead_ran(EVE, 12) == []
     assert [row.kept.last for row in sets._rows if row.kept.id == one.id] == [LAST]
 
@@ -307,15 +307,15 @@ def test_in_memory_a_set_that_started_was_taken_back_or_never_was_is_not_started
         put.append(kept_)
         return 12
 
-    assert sets.ahead_end(one.id, "Mike (s3)", PRESSED, EVE, never) == ahead.STARTED  # the stretch itself: it runs
-    assert sets.ahead_end(99, "Mike (s3)", PRESSED, EVE, never) == ahead.UNKNOWN
+    assert sets.ahead_now(one.id, "Mike (s3)", PRESSED, EVE, never) == ahead.STARTED  # the stretch itself: it runs
+    assert sets.ahead_now(99, "Mike (s3)", PRESSED, EVE, never) == ahead.UNKNOWN
     sets.ahead_back(back.id, "Mike (s3)", PRESSED)
-    assert sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, never) == ahead.UNKNOWN
+    assert sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, never) == ahead.UNKNOWN
     assert put == []
     # and one that was started at a press is not started a second time
     sets, one, back = running()
-    sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, never)
-    assert sets.ahead_end(back.id, "Mike (s3)", PRESSED, EVE, never) == ahead.STARTED and put == [back]
+    sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, never)
+    assert sets.ahead_now(back.id, "Mike (s3)", PRESSED, EVE, never) == ahead.STARTED and put == [back]
 
 
 # --- a hub that keeps its menu in memory -------------------------------------------------------------------------
@@ -586,7 +586,7 @@ def test_a_standby_hub_ends_nothing_and_says_so(monkeypatch):
     def standby(*args: Any, **more: Any) -> Any:
         raise ReadOnlyError("the menu's database is a standby")
 
-    monkeypatch.setattr(h.menu._ahead, "ahead_end", standby)
+    monkeypatch.setattr(h.menu._ahead, "ahead_now", standby)
     answer = end(h, back["id"])
     assert (answer.status_code, answer.json()) == (503, {"detail": {"error": "read_only"}})
     assert h.rings() == "28.95" and h.heard == []
@@ -599,7 +599,7 @@ def test_prices_the_menu_would_not_take_end_nothing_and_the_hub_says_so_in_words
     def will_not(*args: Any, **more: Any) -> Any:
         raise ahead.CannotStart("the prices that come back could not be written")
 
-    monkeypatch.setattr(h.menu._ahead, "ahead_end", will_not)
+    monkeypatch.setattr(h.menu._ahead, "ahead_now", will_not)
     status, word, words = refusal(end(h, back["id"]))
     assert (status, word) == (409, "cannot_start")
     assert words == (
@@ -848,7 +848,7 @@ def test_a_database_that_takes_no_writes_ends_nothing(stored: Hub):  # noqa: F81
     writer = h.menu.store
     try:
         with pytest.raises(ReadOnlyError):
-            standby.ahead_end(
+            standby.ahead_now(
                 back["id"], "Mike (s3)", EVE, None, ahead.applied, lambda one, defs: None, h.menu.revision
             )
         h.menu.store = standby
@@ -875,7 +875,7 @@ def test_on_a_database_the_table_has_not_reached_nothing_is_ended_and_nothing_fa
     try:
         with_psycopg("DROP TABLE prices_ahead, schema_migrations")
         store = h.menu.store
-        gone = store.ahead_end(1, "Mike (s3)", EVE, None, ahead.applied, lambda one, defs: None, h.menu.revision)
+        gone = store.ahead_now(1, "Mike (s3)", EVE, None, ahead.applied, lambda one, defs: None, h.menu.revision)
         assert gone == ahead.UNKNOWN
         assert refusal(end(h, 1, [dict(QUART)]))[:2] == (404, "no_such_set")
     finally:

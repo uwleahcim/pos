@@ -485,9 +485,9 @@ class MenuService:
         """Ends the prices of a stretch of days now, before their last day (docs/prices-ahead.md, "End
         holiday prices early"): the set of the prices that come back after it (`set_id`) is put on the
         menu then and there, as a save in the name of whoever asked (`actor`), in place of by itself on
-        its day. It is the one change of the menu's prices these calls make at a press, so nothing is put
-        on the menu that the one who pressed did not see: `shown` is what their screen showed of the set
-        (a list of `{kind, id, price}`) and `expect` the revision of the menu it showed them against.
+        its day. It changes the menu's prices at a press, so nothing is put on the menu that the one who
+        pressed did not see: `shown` is what their screen showed of the set (a list of `{kind, id,
+        price}`) and `expect` the revision of the menu it showed them against.
 
         What the screen of the prices that wait reads afterwards (`prices_ahead_read`: the set waits no
         longer, and the stretch it ended is among what ran, with the day of the press as its last day),
@@ -497,11 +497,39 @@ class MenuService:
         the set is another than was shown; refused (`ahead.Refused`) as `ahead.ended` refuses. Nothing is
         changed in any of these. `ReadOnlyError` on a standby, `ahead.CannotStart` where the menu's
         tables would not take the prices."""
+        return self._ahead_now(set_id, "ended", ahead.ended, shown, expect, actor)
+
+    def start_ahead(self, set_id: int, *, shown: object, expect: int, actor: str) -> dict[str, Any] | str:
+        """Starts prices that wait for their first day now, before that day (docs/prices-ahead.md, "Start
+        prices early"): the set (`set_id`) is put on the menu then and there, as a save in the name of
+        whoever asked (`actor`), in place of by itself on its day. Like an early end (`end_ahead`) it
+        changes the menu's prices at a press, and is held to the same: `shown` is what the screen showed
+        of the set and `expect` the revision of the menu it showed them against.
+
+        A set kept with a last day leaves its end behind as it does on its day: the prices the menu had,
+        for the day after the last. That last day stays.
+
+        What the screen reads afterwards, with the set (`started`); and everything `end_ahead` answers
+        and raises where nothing is started, refused as `ahead.started_early` refuses."""
+        return self._ahead_now(set_id, "started", ahead.started_early, shown, expect, actor)
+
+    def _ahead_now(
+        self,
+        set_id: int,
+        done: str,
+        rule: Callable[[ahead.Kept, Definitions, object], None],
+        shown: object,
+        expect: int,
+        actor: str,
+    ) -> dict[str, Any] | str:
+        """Starts a set that waits now, at a press (`end_ahead`, `start_ahead`): held to `rule` against the
+        menu as it stands, put on the menu as a save by `actor`, and answered as the read is with the set
+        under `done`."""
         self.refresh(force=True)
         today = ahead.service_day(self._now())
 
         def check(kept: ahead.Kept, defs: Definitions) -> None:
-            ahead.ended(kept, defs, shown)
+            rule(kept, defs, shown)
 
         def put(kept: ahead.Kept) -> int:
             # (a hub with no database: the menu is this one, and nobody saves it meanwhile)
@@ -511,14 +539,18 @@ class MenuService:
             self.save(ahead.applied(self.defs, kept.prices), actor=actor)
             return self.revision
 
+        def before(kept: ahead.Kept) -> list[dict[str, Any]]:
+            # (asked ahead of `put`: what the menu has now for the prices of a stretch that starts)
+            return ahead.before(self.defs, kept.prices)
+
         after: ahead.Kept | str
         if self.store is None:
-            after = self._ahead.ahead_end(set_id, actor, self._now(), today, put)
+            after = self._ahead.ahead_now(set_id, actor, self._now(), today, put, before)
         else:
-            after = self.store.ahead_end(set_id, actor, today, self.defs.localizer, ahead.applied, check, expect)
+            after = self.store.ahead_now(set_id, actor, today, self.defs.localizer, ahead.applied, check, expect)
         if isinstance(after, str):
             return after
-        return {"ended": set_id, **self.prices_ahead_read()}
+        return {done: set_id, **self.prices_ahead_read()}
 
     def _start_ahead(self) -> bool:
         """Puts on the menu the prices kept for a day that has come: the day whose service is running, or
