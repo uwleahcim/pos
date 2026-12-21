@@ -786,7 +786,13 @@ void main() {
       await page.open(tester, 'drinks');
       expect(await waitsOf(tester, 'TSINGTAO:bottle'), isNotNull);
       await openAhead(tester);
-      // (the soonest set is the one that is open: the beer's is opened first)
+      // (the soonest set is the one that is open: the beer's is opened first, brought up from under the
+      // prices and the buttons of that one)
+      await tester.scrollUntilVisible(
+        key('prices-ahead-set:5'),
+        120,
+        scrollable: find.descendant(of: key('prices-ahead-list'), matching: find.byType(Scrollable)).first,
+      );
       await tester.ensureVisible(key('prices-ahead-set:5'));
       await tester.pump();
       await tester.tap(key('prices-ahead-set:5'));

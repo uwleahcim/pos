@@ -381,6 +381,7 @@ PosApi.spendable: Future<SpendOffer?> spendable(String orderId)
 PosApi.staff: Future<Roster> staff()
 PosApi.staffHeld: Roster? get staffHeld
 PosApi.staffList: Future<StaffList?> staffList(String token)
+PosApi.startPricesNow: Future<PricesAhead> startPricesNow(String token, int id, {required int revision, required List<PriceToKeep> prices})
 PosApi.strikeLogEntry: Future<LogEntry> strikeLogEntry(String token, String entryId)
 PosApi.strikeWaste: Future<WasteEntry> strikeWaste(String entryId, {String staffId = '', String? token})
 PosApi.suggestAddresses: Future<AddressSuggestions?> suggestAddresses(String typed, {String phone = '', bool own = true})

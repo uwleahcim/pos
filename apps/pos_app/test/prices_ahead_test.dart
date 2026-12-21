@@ -781,6 +781,7 @@ void main() {
       await tester.tap(key('prices-ahead-set-row:3'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(key('prices-ahead-back:3'));
+      await tester.pump(); // (where the list had to move for it, the button is where it is drawn now)
       await tester.tap(key('prices-ahead-back:3'));
       await tester.pumpAndSettle();
       expect(

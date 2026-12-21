@@ -523,7 +523,9 @@ void main() {
     testWidgets('keeps exactly the lines shown for the days picked, with the revision they were shown against', (
       tester,
     ) async {
-      final t = await pumpRan(tester, waiting: [nextWeek()], fresh: typed);
+      // (a screen tall enough that the box of the new prices, at the top, stays laid out under the box of
+      // the days: what it and the heading under it do is read there)
+      final t = await pumpRan(tester, waiting: [nextWeek()], fresh: typed, size: const Size(800, 1100));
       await openBox(tester);
       await pickFirst(tester, 24);
       final box = tester.getRect(key('prices-ahead-box')), title = tester.getRect(key('prices-ahead-waiting'));
