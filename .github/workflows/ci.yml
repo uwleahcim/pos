@@ -418,6 +418,17 @@ jobs:
             echo "::error::the APK lets the system's own network code use plain http anywhere"
             exit 1
           fi
+          # (the service that keeps the phone awake ends with the app's task: with the app swiped away there
+          # is no phone, and its notification would say there is. It is read off that service's own element:
+          # another package's service that ends with its task says nothing of ours.)
+          grep -E 'android:stopWithTask\(|"[^"]*\.PhoneService"' <<< "$manifest" || true
+          awk '
+            /^ *E: / { if (ours && ends) found = 1; service = ($2 == "service"); ours = ends = 0 }
+            service && /android:name\(0x[0-9a-f]+\)="[^"]*\.PhoneService"/ { ours = 1 }
+            service && /android:stopWithTask\(0x[0-9a-f]+\)=(true|\(type 0x12\)0xffffffff)/ { ends = 1 }
+            END { exit !(found || (ours && ends)) }
+          ' <<< "$manifest" \
+            || { echo "::error::the APK's phone service does not end with the app's task (stopWithTask)"; exit 1; }
       - name: The release key's path, asked of Gradle with a key made here and thrown away
         # The build above took the debug key, or the repository's own. That build.gradle.kts takes a key it is
         # handed, and stops on one handed over in part, is asked here without a second build: only who would

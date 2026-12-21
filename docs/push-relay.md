@@ -100,6 +100,10 @@ foreground service (Android's term for "this app is doing something the user kno
 permanent notification, "POS phone is on") while the phone is on or a desk phone is linked to the screen.
 With it, Android neither freezes the app nor cuts its network, so the registration with the PBX and the
 request waiting at the hub both stay up with the screen off, and the PBX dials the tablet as it does today.
+The service is there for as long as the app is and no longer: swiped away from the recent apps, the app
+takes its notification with it (`android:stopWithTask`, and `MainActivity` stops the service as it goes),
+and Android does not start the service again without the app (`START_NOT_STICKY`). So the notification
+says the truth: while it shows, calls ring here.
 
 - A call: the app rings as now (on the ring volume) and posts a full-screen call notification, which turns
   the screen on and brings the app up over the lock screen with its banner; Answer and Decline are on the
@@ -242,8 +246,9 @@ code on the hub (`hubctl update`) and in the app build.
   to push to once the key is put right.
 - A push Apple refuses because the hub's own signed token ran out goes once more with a fresh one, and
   every phone of a push is asked for at once.
-- The Mac put to sleep by hand stays asleep; an Android app force-stopped from the app info screen does
-  nothing until it is opened again.
+- The Mac put to sleep by hand stays asleep; an Android app force-stopped from the app info screen, or
+  swiped away from the recent apps, does nothing until it is opened again, and shows no notification
+  meanwhile.
 - An iPad or Galaxy that stands at a station is best left as it is, Auto-Lock off (or Guided Access),
   plugged in: the relay is for the phone in a pocket, the tablet someone locked, the Mac left alone.
 
