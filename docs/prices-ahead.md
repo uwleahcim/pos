@@ -14,7 +14,9 @@ prices can be kept with a last day ("Prices that end by themselves" below): the 
 three new columns), then the apps. Since 15 December 2026 prices whose days are over can be kept again for
 new days ("Use holiday prices again" below): the hub first (no migration), then the apps. Since 15 December
 2026 as well, prices are kept under a name ("A name for a holiday's prices" below): the hub first (migration
-12, one new column), then the apps.
+12, one new column), then the apps. Since 21 December 2026 holiday prices can be ended early with one
+press, and prices that wait can be started early ("End holiday prices early" and "Start prices early"
+below): the hub first (no migration), then the apps.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -324,6 +326,53 @@ ends the stretch, and the prices from before are on the menu at once.
   Update the hub." **Update the hub before the apps, and with two hubs update both.**
 - Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
 
+## Start prices early
+
+The new prices were kept for the 31st, and you want them on the menu tonight. One press starts them, in
+place of typing each price again.
+
+- **Where.** On "Start on a day", open a set that waits for its first day (headed "Starts ..."). Under it,
+  after "Last day", is **Start now**.
+- **You see every price first.** The press opens a box that says what starts: "New Year's Eve starts now.
+  The 3 prices below are on the menu at once, not on Thursday, December 31. What is rung already keeps its
+  price." Under that is every price of the set, the price the menu has now to the new one: "$9.95 to
+  $12.95". **Cancel** starts nothing. **Start now** starts them.
+- **What goes on the menu is exactly what the box listed, or nothing.** If the menu was saved or these
+  prices were changed since the list was read, here or at another terminal, the hub starts nothing: a box
+  says so and the list is read again. Look at the prices, then start them again.
+- **Once they are started** the screen says "Started: the 3 prices are on the menu now." and the set is
+  gone from what waits. Nothing more happens on the day it was kept for.
+- **A last day stays.** Prices kept with a last day keep it, and the box says so: "Their last day stays
+  Friday, January 1, 2027: the prices from before come back the day after." From the press on, the prices
+  from before wait in the list under "Prices come back", as they do when a stretch starts on its day. To
+  have them back sooner, press "End now" there. A stretch that was started early is listed under "Ended:
+  keep again for new days" once it is over, with the day you pressed as its first day.
+- **Prices kept with no last day** stay until you change them, as they would from their day.
+- **It is one save, in the name of whoever pressed.** "Prices that changed" lists it and says so: "New
+  Year's Eve · Started early by Holly: kept on Dec 11 for a later day". The terminals take the new menu as
+  they take every save.
+- **What is rung already keeps its price**: an open check is not repriced. What is rung from then on has
+  the new price.
+- **Nothing starts by itself but on the day you picked.** An early start is always somebody's press, behind
+  the manager's PIN of the menu editor.
+- **To start only some of the prices**, first take the others out of the set (press the price, then "Take
+  out": that dish keeps the price it has, and waits for nothing), then press Start now. The box lists what
+  is left. To start a dish at another price, type that price over in the set first.
+- **With changes in the menu editor that are not saved**, Start now starts nothing and a box says "Save
+  your changes first": the start saves the menu at the hub, and your changes could not be saved after
+  that. Go back and press Save, or keep the new prices for a day, then start.
+- **After a start the menu editor reads the menu again**, so its price boxes hold the prices that started.
+- **Off where there is nothing to start**: under a set of which no price is left (the menu has its prices
+  already) the button is off. Take that set back.
+- **Prices that come back have no Start now.** They end a stretch, and "End now" brings them back.
+- **If the prices started by themselves a moment before**, or somebody took them back or started them at
+  another terminal, the screen says so in the hub's words and reads the list again.
+- **If the hub does not answer**, the screen says whether the prices may have been started all the same,
+  and reads the list so that nobody starts them a second time blindly.
+- **A hub older than this** cannot do it, and the button answers "This hub cannot start prices early yet.
+  Update the hub." **Update the hub before the apps, and with two hubs update both.**
+- Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
+
 ## On the day
 
 - **A day starts when its service does, at 4:00 in the morning.** A check rung at 1:30 AM on New Year's
@@ -344,8 +393,8 @@ ends the stretch, and the prices from before are on the menu at once.
   keep the new prices. (A second raise would be reckoned from today's price, not from the one that waits.)
 - **A price saved today for something that waits** is allowed: it rings from now on, and on the day the
   kept price replaces it. The list always shows the price the menu has now beside the one that waits.
-- **The day must be after today.** Prices for today are saved with Save. A day more than a year off is
-  refused.
+- **The day must be after today.** Prices for today are saved with Save, and prices that wait already are
+  started today with "Start now" ("Start prices early"). A day more than a year off is refused.
 - **A kept price is the amount you saw**, to the cent, not a percent to work out on the day.
 - **Only prices are kept**: what a size sells for and what an option adds. A name, a cost or a new dish is
   saved as always.
@@ -368,10 +417,11 @@ ends the stretch, and the prices from before are on the menu at once.
 - **Adding a price to a set that waits.** Keep it as a second set for the same day.
 - **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
-- **Starting prices that wait for their first day with one press.** Type them in their boxes and Save,
-  then take the set back. **Ending a stretch at an hour you set**, and **ending it from a dish's own
-  page**: it is ended on "Start on a day", when you press. **Undoing an early end with one press**: keep
-  the stretch again, it is listed under what ended at once.
+- **Starting or ending prices at an hour you set**, and **from a dish's own page**: they are started and
+  ended on "Start on a day", when you press. **Undoing an early end with one press**: keep the stretch
+  again, it is listed under what ended at once. **Undoing an early start with one press**: of prices with
+  a last day, "End now" brings the prices from before back; of prices that stay, type the old prices and
+  Save ("Prices that changed" says what they were).
 - **Prices that come back every year** by themselves, and **two stretches for one dish at once** (a second
   is kept once the first has ended).
 - **Changing a price in the box** before keeping a stretch again: keep it, then change it in the list of
@@ -571,7 +621,7 @@ ends the stretch, and the prices from before are on the menu at once.
   there twice); `ended(kept, defs, shown)` refuses a set that is no prices that come back (`not_running`,
   409: prices that have not started are taken back), one that would change nothing (`nothing_new`, 422),
   and raises `NotAsShown` where what was shown is not what would move, to the cent and to the last line.
-  `MenuService.end_ahead` runs it through `MenuStore.ahead_end`, in ONE transaction under the menu's lock,
+  `MenuService.end_ahead` runs it through `MenuStore.ahead_now`, in ONE transaction under the menu's lock,
   as a start is: the set's row locked (404 `no_such_set` for one taken back or never kept, 409 `started`
   for one on the menu already), the menu's revision held against `revision` (`StaleMenu`), the rule, then
   the menu written as `_save` writes a save, IN THE NAME OF WHOEVER PRESSED (a start on its day is in the
@@ -584,7 +634,7 @@ ends the stretch, and the prices from before are on the menu at once.
   told `prices_ahead`, and `menu` by the save. `ahead_ran` lists a stretch whose last day is today once
   its end has started, so it is under "Ended" at once and not the next morning; a stretch of one day that
   still runs is not listed. `price_changes.saves()` says `ahead_early` (from the last entry of `changes`)
-  on the save, and `InMemory.ahead_end` does for a hub with no database what the store does.
+  on the save, and `InMemory.ahead_now` does for a hub with no database what the store does.
 - **An early end in the app**: `PricesAheadSet.shown` (every size and option the hub named, at the price
   it will have; `PricesThatRan.prices` is the same of a stretch that ran), `PosApi.endPricesNow`
   (`lib/api/menu.dart`, sent once: of an end the hub took and did not answer the screen says it may have
@@ -602,6 +652,38 @@ ends the stretch, and the prices from before are on the menu at once.
   in no words of its own, or 405: `pricesEndOldHub`. Nothing shifts: the button is there with the set (off
   where `shown` is empty), the wheel turns where its sign was, the words of the box do not change, and an
   end made at another terminal is the dot on Read again.
+- **Start prices early** is the same press of the other kind of set, and has no table and no step either.
+  `POST /admin/menu/prices-ahead/{set_id}/start` takes the body of `/now` (`StartNowIn`, `{revision,
+  prices}`, both required) for whoever holds `menu`, and answers `PricesStartedNow`: `started` and what
+  `GET` answers afterwards. The rule is `ahead.started_early(kept, defs, shown)`: a set of prices that
+  come back is refused (`comes_back`, 409, a new word: such a set is started by ending its stretch), one
+  that would change nothing is `nothing_new` (422), and what was shown must be what `moves` says, or
+  `NotAsShown`. Both presses run through one helper of the service (`MenuService._ahead_now`, called by
+  `end_ahead` and `start_ahead`) and one of each store: `MenuStore.ahead_now` and `InMemory.ahead_now`
+  (called `ahead_end` while they only ended a stretch) start either kind of set at a press, with
+  everything said of an end above
+  (one transaction under the menu's lock, the revision held, the save in the name of whoever pressed,
+  `starts_on` the service day of the press, the entry of `changes` with `early: true`, nothing written on
+  a refusal, the same answers for each way of starting nothing). Of a set that waits for its first day
+  and has a last day it also keeps the prices that come back, as the start on its day does
+  (`_keep_end`, which `ahead_start` uses too): the prices the menu had just before, read ahead of the
+  write, in a row with `back_of` the set, `back_from` THE DAY OF THE PRESS (the day the stretch really
+  began), the day after the set's last day as its day, and the set's name and `saved_by`. The set's last
+  day is not touched. In memory the service hands `ahead_now` a `before` that gives those prices.
+  `price_changes.saves()` says `ahead_early` of such a save with no `ahead_back_from`. `/now` is as it
+  was: its line in `routes.txt` did not change.
+- **An early start in the app** adds no method to the screen: `_endNow` takes either kind of set, asks
+  `PosApi.endPricesNow` or `PosApi.startPricesNow` (`lib/api/menu.dart`, sent once as well) by
+  `set.comesBack`, and says everything in the `NowWords` of the set (`NowWords.end`, `NowWords.start`:
+  the button, the heading of the box and of a refusal, what the box says over the prices, what is said
+  once done, and the words of a stale list, an older hub, an answer that never came, a hub that was never
+  reached and an editor with changes nobody saved). The box is the one of "End now" (`askEndNow`, keys
+  `prices-end-*`) with the words of the set, and `notEnded` takes the words to say a refusal in. The
+  button is `prices-ahead-start:<id>`, after "Last day" under a set with no `backFrom`, off where `shown`
+  is empty or the set is being changed or taken back, with the wheel of `_changing[id] = 'now'`.
+  `savedByWords` says a save with `aheadEarly` and no `aheadBackFrom` as "Started early by ...: kept ...
+  for a later day". The row of buttons under such a set is one button longer, which on a narrow screen
+  is one row more: it is laid out with the set, and nothing moves for it afterwards.
 - **Nothing shifts** (`nothing-shifts.md`): the box at the top keeps the room of both of its wordings,
   the day's button is as wide whatever day it says, the button of the last day is as wide whatever it says
   and is there from the start (off until a day is picked), the two share a row from 460 across and stand
@@ -762,6 +844,39 @@ answering 404 or 405 or listing no revision, no answer, a standby, an answer tha
 asked once or not given); the editor behind (nothing ended over a change nobody saved, which stays typed,
 and the menu read again after an end); an end made here or at another terminal against the mark on Read
 again; and the line of "Prices that changed".
+Start prices early: `backend/tests/menu/test_prices_ahead_start.py` has the rule (prices that wait for
+their first day started where they are what was shown, one line or one cent off refused, held against the
+menu of now, prices that come back and prices that would change nothing refused), the sets of a hub with
+no database (a set started at a press with its entry of changes, a stretch leaving the prices that come
+back behind with the day of the press, the name and who kept it, those prices read before the menu is
+written, none kept for prices that stay or for an end, a refused write leaving everything), a hub in
+memory (the new prices ringing at once and what is rung keeping its price, nothing more happening on the
+day they were kept for, a stretch keeping its last day and its prices coming back by themselves after it,
+then listed as one that ran from the day of the press, a stretch started and then ended at a press, the
+small hours, a price typed since replaced and what comes back being the menu at the press, its dishes
+free to be kept again, a menu saved or a set changed since starting nothing, each refusal with its word,
+a second press, a set the day started meanwhile, who may ask, a standby, a menu that would not take the
+prices, other sets left alone, and `/now` still refusing a set that has not started), the save that says
+it was early, and against PostgreSQL: the save in the name of whoever pressed with its audit rows and the
+row's marks, the prices that come back kept in the same transaction, a stretch started and ended at a
+press, what is not as shown or against another menu writing nothing, the sets told apart, a constraint
+that refuses with everything undone, and a database that takes no writes.
+`apps/pos_app/test/prices_ahead_start_test.dart`: what is read and said (the words of each press by its
+set, the lines a set showed, the words of the box with and without a last day, each refusal's words, the
+save of an early start); the button (after "Last day" under prices that wait for their first day, with
+or without a last day, and not under prices that come back; off with nothing to start, while the set is
+taken back or changed; the row of buttons on a desk and two phones); the box (every price under its
+heading before the hub is asked for anything, Cancel and a tap beside it, forty prices scrolling over
+buttons that stay put); a start (the revision and every line sent once to the call that starts and never
+to the one that ends, the prices that come back listed in its place, a stretch started and then ended at
+a press, the next start going with the revision the hub answered, the wheel with nothing moving, a read
+of the list that was out meanwhile); what is not started (a menu saved since, a price changed at another
+terminal, prices that started or were taken back meanwhile, each word of the hub, a hub from before
+answering 404 or 405 or listing no revision, no answer, a standby, an answer that never comes, the PIN
+asked once or not given); the editor behind (nothing started over a change nobody saved, which stays
+typed, and the menu read again after a start); and a start made here or at another terminal against the
+mark on Read again. `test/failback_test.dart` sends both presses to a hub that is slow: neither is sent
+to the standby.
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
