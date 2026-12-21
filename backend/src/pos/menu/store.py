@@ -509,8 +509,8 @@ class MenuStore:
                 existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
                 defs = _definitions(existing, localizer)
                 check(one, defs)
-                first = row["back_of"] is None  # (it waits for its first day: it ends no stretch)
-                back = prices_before(defs, one.prices) if first and one.last is not None else []
+                # (only a set that waits for its first day has a last day: prices that come back have none)
+                back = prices_before(defs, one.prices) if one.last is not None else []
                 saved = _write(conn, existing, apply(defs, one.prices), by)
                 entry = {"day": {"was": one.day.isoformat(), "now": today.isoformat()}, EARLY: True}
                 row = conn.execute(
@@ -526,8 +526,7 @@ class MenuStore:
                     "UPDATE prices_ahead SET ends_on = %s WHERE id = %s AND ends_on > %s",
                     (today, cast(dict[str, Any], row)["back_of"], today),
                 )
-                if first:
-                    _keep_end(conn, one, back, today)
+                _keep_end(conn, one, back, today)
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
         except errors.UndefinedTable:

@@ -777,15 +777,14 @@ class InMemory:
                 return UNKNOWN
             if row.started_at is not None:
                 return STARTED
-            first = row.back_of is None  # (it waits for its first day: it ends no stretch)
-            back = before(row.kept) if before is not None and first and row.kept.last is not None else ()
+            # (only a set that waits for its first day has a last day: prices that come back have none)
+            back = before(row.kept) if before is not None and row.kept.last is not None else ()
             save = put(row.kept)
             moved = {"was": row.kept.day.isoformat(), "now": today.isoformat()}
             entry = {"at": at.isoformat(), "by": by, "day": moved, EARLY: True}
             row.kept = replace(row.kept, day=today, changes=(*row.kept.changes, entry))
             row.started_at, row.started_save = at, save
-            if first:
-                self._ends(row.kept, back)
+            self._ends(row.kept, back)
             for one in self._rows:
                 if one.kept.id == row.back_of and one.kept.last is not None and one.kept.last > today:
                     one.kept = replace(one.kept, last=today)
