@@ -7096,7 +7096,12 @@ class Hub {
       listed.remove(set);
       pricesRevision++;
       if (start) {
-        if (pricesBegunBack case final back?) listed.add(back);
+        // (kept among what waits, which the hub lists the soonest day first)
+        if (pricesBegunBack case final back?) {
+          listed
+            ..add(back)
+            ..sort((one, other) => '${one['day']}'.compareTo('${other['day']}'));
+        }
       } else if (pricesEndRan case final ran?) {
         pricesRan = [ran, ...?pricesRan];
       }
