@@ -496,6 +496,54 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a bag that is leaving is lit: no card has a ring to tick, and none moves for the pick', (
+      tester,
+    ) async {
+      // What is picked is lit, with no tick (docs/one-look.md). A ring stood before every bag that could
+      // leave, a tick in it once tapped, and a clock before one the kitchen has not got: the card says
+      // that in words ("not sent yet").
+      await pumpDeliveries(tester, [
+        bag('w1', 11, stage: 'new'),
+        bag('w2', 12),
+        bag('w3', 13, stage: 'new', sent: false),
+      ]);
+      const bags = ['w1', 'w2', 'w3'];
+      Card card(String id) =>
+          tester.widget<Card>(find.descendant(of: key('waiting-$id'), matching: find.byType(Card)).first);
+      Offset words(String id) =>
+          tester.getTopLeft(find.descendant(of: key('waiting-$id'), matching: find.byType(Text)).first);
+      List<Object> places() => [
+        for (final id in bags) ...[tester.getRect(key('waiting-$id')), words(id)],
+      ];
+      final scheme = Theme.of(tester.element(key('waiting-w2'))).colorScheme;
+      List<(Color, double)> edges() => [
+        for (final id in bags)
+          switch ((card(id).shape! as RoundedRectangleBorder).side) {
+            final side => (side.color, side.width),
+          },
+      ];
+      final plain = (scheme.outlineVariant, 1.0);
+      final before = places();
+      expect([for (final id in bags) card(id).color], [null, null, null]);
+      expect(edges(), [plain, plain, plain]);
+      expect(tester.getSemantics(key('waiting-w2')), isSemantics(isSelected: false));
+
+      await tapKey(tester, 'waiting-w2');
+      expect([for (final id in bags) card(id).color], [null, scheme.secondaryContainer, null]);
+      // lit on its ground and on its edge, and the thicker edge takes no room (the places below)
+      expect(edges(), [plain, (scheme.secondary, 2.0), plain]);
+      expect(tester.getSemantics(key('waiting-w2')), isSemantics(isSelected: true));
+      expect(places(), before);
+      for (final mark in [Icons.check_circle, Icons.radio_button_unchecked, Icons.schedule]) {
+        expect(find.byIcon(mark), findsNothing);
+      }
+      // the words of a card start at its edge: no room is kept for a mark
+      for (final id in bags) {
+        expect(words(id).dx - tester.getRect(key('waiting-$id')).left, 12, reason: id);
+      }
+      await stop(tester);
+    });
+
     testWidgets('bags tapped together leave with one driver, as one run', (tester) async {
       final t = await pumpDeliveries(tester, [
         bag('w1', 11, stage: 'new'),

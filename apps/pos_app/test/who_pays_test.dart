@@ -193,7 +193,11 @@ void main() {
       final t = await pumpTable(tester);
       await sayPays(tester, 1);
       await tapKey(tester, 'seated-payer:1');
-      expect(tester.widget<CheckedPopupMenuItem<bool>>(key('seated-pays-pick:1')).checked, isTrue); // ticked: Omar pays
+      // The menu's one line says what a tap on it does now. No tick stands for "pays" (docs/one-look.md): that
+      // is the "Pays" label beside the name.
+      expect(find.text('Omar does not pay'), findsOneWidget);
+      expect(find.text('Omar pays'), findsNothing);
+      expect(find.descendant(of: key('seated-pays-pick:1'), matching: find.byType(Icon)), findsNothing);
       await tapKey(tester, 'seated-pays-pick:1');
       expect(t.hub.payerSaid.last, ('o1', omarKey, false, 's3'));
       expect(t.hub.payers, isEmpty);

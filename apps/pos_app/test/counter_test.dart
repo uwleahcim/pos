@@ -683,8 +683,27 @@ void main() {
     expect(find.text('Quote times'), findsNWidgets(2)); // the row and the dialog
     expect(tester.widget<TextField>(find.byKey(const ValueKey('quote:phone'))).controller!.text, '20');
     await tester.enterText(find.byKey(const ValueKey('quote:phone')), '25');
+    // Whether a channel may pay at pickup is a switch, as on or off is everywhere else in the app: the
+    // one tick box there was stood here (docs/one-look.md).
+    Switch pays(String channel) => tester.widget<Switch>(find.byKey(ValueKey('pickup:$channel')));
+    expect((pays('phone').value, pays('online').value), (true, false));
+    final rows = [
+      for (final channel in const ['counter', 'phone', 'online']) tester.getRect(find.text(channelLabel(channel))),
+    ];
     await tester.tap(find.byKey(const ValueKey('pickup:online')));
     await tester.pumpAndSettle();
+    expect((pays('phone').value, pays('online').value), (true, true));
+    expect(
+      [
+        for (final channel in const ['counter', 'phone', 'online']) tester.getRect(find.text(channelLabel(channel))),
+      ],
+      rows,
+      reason: 'a switch that is turned moves nothing',
+    );
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey('pickup:online'))).label,
+      contains('${channelLabel('online')} may pay at pickup'),
+    );
     await tester.tap(find.byKey(const ValueKey('quotes-save')));
     await tester.pumpAndSettle();
 

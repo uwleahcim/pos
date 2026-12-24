@@ -612,11 +612,6 @@ abstract final class PosTheme {
         ),
         showCheckmark: false,
       ),
-      switchTheme: SwitchThemeData(
-        thumbIcon: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? const Icon(Icons.check_rounded) : null,
-        ),
-      ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           selectedBackgroundColor: baseScheme.primaryContainer,

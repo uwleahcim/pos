@@ -66,6 +66,42 @@ is tapped (`docs/nothing-shifts.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
 
+**A tick says done, never picked.** Until 2026-12-24 eleven more places ticked what was picked. Each is
+now lit, and nothing else says it:
+
+- The server of a table, in **Seat** and **Change server** (`server_picker.dart`). The tick also made the
+  picked button wider than the others, so the names beside it moved at a tap.
+- Who pays a check, in the menu under a seated guest's name: one line that says what a tap does, "Omar
+  does not pay" or "Omar pays" (`guest-list.md`). The **Pays** mark beside the name says how it stands.
+- A dish in hand on the split screen: its row is lit, and no ring stands before a dish, so a dish starts
+  under its check's name. The way in force there (By seat, Evenly, One check) is lit and keeps its own
+  picture.
+- The fee picked in the list of delivery fees (`delivery.md`).
+- The guest who paid, on **Who paid?**: the filled button of the theme beside outlined ones, no mark
+  before a name.
+- The colour picked in **Display & theme**: its shape, its ring and its bold name say it.
+- The ticket picked in **Preview with existing ticket** of the print layouts.
+- A bag that is leaving, on **Deliveries**: the card is lit and edged. No ring and no clock stand before
+  a bag; "not sent yet" is said in words beside its name, as before.
+- **Pay at pickup** in **Quote times**: a switch where a tick box was.
+- The thumb of every switch: `switchTheme` has no `thumbIcon`, so on is the thumb's side and colour.
+
+What holds it:
+
+- Nothing in `lib/` builds a tick box (`Checkbox`, `CheckboxListTile`) or a ticked line of a menu
+  (`CheckedPopupMenuItem`): on or off is a switch, one of several is a lit button. The test fails on the
+  first.
+- The ticks that stay say that something is done or right: a dish a cook made, a paper that printed, a
+  key that works, a check that is paid, a shift that is closed, **Close** on a check. The test holds the
+  list of every file of `lib/` that draws a tick and how many it draws: a new one is added to that list
+  on purpose, with a look at whether it says done.
+- A fee that is picked and a bag that is leaving also say so to a screen reader (`selected`). The other
+  places do not yet, and did not with their tick either.
+
+Not done: the ring before each line of a list where one of several is chosen (filled for the one chosen,
+empty for the others) in the box for cent rounding, the stations of the menu editor and the organizer of
+the print layouts. A ring is not a tick, and whether those lists lose it is a question for the owner.
+
 ## What opens under its line has one arrow
 
 A row that opens in place has the arrow `FoldArrow` (`lib/screens/fold_away.dart`): down while what it
@@ -231,7 +267,8 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 `apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
-keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scans of
+keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scan for a
+tick box and a ticked line of a menu, the list of files that draw a tick, a switch's thumb, the scans of
 the menu editor's pages and of a pane or an empty place of a screen's own, the count of joined buttons told
 to show no tick, the print layout editor's paper under its slot and over its editor, and the sign-in's one
 line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the

@@ -931,7 +931,7 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      // a hub that never heard of it starts at the hour; catering has no "pay at pickup" tick, it always may
+      // a hub that never heard of it starts at the hour; catering has no "pay at pickup" switch, it always may
       expect(tester.widget<TextField>(find.byKey(const ValueKey('quote:catering'))).controller!.text, '60');
       expect(find.byKey(const ValueKey('pickup:catering')), findsNothing);
       await tester.enterText(find.byKey(const ValueKey('quote:catering')), '90');

@@ -49,6 +49,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   the room of the pencil that says "changed, not saved yet" at its end, so the dish's words are no
   narrower once it is there. The Save button there is as wide saying "Saved" as saying "Save 12", so the
   buttons before it in the bar stay where they are as the first change is typed.
+- **What is picked is as wide and as tall as what is not** (`one-look.md`, "A picked button is lit, with
+  no tick"). Until 2026-12-24 the server picked for a table got a tick that made its button wider, and the
+  names beside it moved at the tap. On **Deliveries** the line "Tap the bags that are leaving, then hand
+  them to a driver." went away at the first bag picked, and every bag moved up under the finger that was
+  on its way to the second: the line now stays. `table_servers_test.dart` and `drivers_test.dart` measure
+  both.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
 - **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the

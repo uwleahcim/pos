@@ -760,11 +760,13 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
                         return ListTile(
                           key: ValueKey('existing-ticket:${item.orderId}'),
                           dense: true,
+                          // the ticket the preview shows now is lit, with no tick (docs/one-look.md)
                           selected: chosen,
+                          selectedTileColor: scheme.primaryContainer,
+                          selectedColor: scheme.onPrimaryContainer,
                           leading: Icon(_iconFor(item.orderType)),
                           title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w600)),
                           subtitle: Text(item.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-                          trailing: chosen ? Icon(Icons.check, color: scheme.primary) : null,
                           onTap: () => Navigator.of(context).pop(item),
                         );
                       },

@@ -354,6 +354,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('theme-palette:emerald')));
     await tester.pumpAndSettle();
     expect(settings.themePalette, 'emerald');
+    // The palette picked is the one with the scalloped edge and a ring round it, its name in bold. No tick
+    // is drawn on the colour (docs/one-look.md, "A picked button is lit, with no tick").
+    MorphPolygonBorder edge(String palette) =>
+        (tester
+                        .widget<AnimatedContainer>(
+                          find.descendant(
+                            of: find.byKey(ValueKey('theme-palette:$palette')),
+                            matching: find.byType(AnimatedContainer),
+                          ),
+                        )
+                        .decoration!
+                    as ShapeDecoration)
+                .shape
+            as MorphPolygonBorder;
+    expect((edge('emerald').shape, edge('emerald').side.width), (ExpressiveShape.cookie8, 2));
+    expect((edge('ocean').shape, edge('ocean').side.width), (ExpressiveShape.circle, 0));
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('display:theme')), matching: find.byIcon(Icons.check_rounded)),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox());
   });
 }
