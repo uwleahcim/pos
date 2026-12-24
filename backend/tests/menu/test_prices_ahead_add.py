@@ -435,6 +435,23 @@ def test_a_price_that_waits_already_is_not_added_here_or_from_another_set():
     assert len(lines(added(h, kept_, ROLL)["added"])) == 3
 
 
+def test_the_day_whose_service_is_running_says_what_year_it_is():
+    """Until 4 in the morning of January 1 the service of New Year's Eve is running: a day of the year that
+    begins then is said with its year, as it is everywhere a day is said to somebody at that hour."""
+    h = Hub()
+    kept_ = h.kept(THE_SECOND, QUART)
+    h.kept("2027-02-01", ROLL)
+    h.at = datetime(2027, 1, 1, 2, 0, tzinfo=EASTERN)
+    status, word, words = refusal(adding(h, kept_, ROLL))
+    assert (status, word) == (409, "already_waits") and words.endswith(
+        "already has a new price that waits for February 1, 2027. Take those prices back first, then keep these."
+    )
+    h.at = datetime(2027, 1, 1, 4, 0, tzinfo=EASTERN)
+    assert refusal(adding(h, kept_, ROLL))[2].endswith(
+        "that waits for February 1. Take those prices back first, then keep these."
+    )
+
+
 def test_new_prices_typed_against_a_menu_that_was_saved_since_are_not_added():
     h = Hub()
     kept_ = waiting_hub(h)
@@ -676,6 +693,56 @@ def test_on_a_database_an_add_waits_for_the_menus_lock_as_keeping_does(stored: H
         finally:
             holder.execute("SELECT pg_advisory_unlock(7032)")
     asking.join(10)
+    assert done.is_set() and len(lines(out[0])) == 3 and [len(row["prices"]) for row in sets()] == [3]
+
+
+@needs_database
+def test_on_a_database_the_row_keeps_every_addition_after_what_it_kept_before(stored: Hub):  # noqa: F811
+    h = stored
+    kept_ = held_for_the_holiday(h)
+    one = added(h, kept_, ROLL)["added"]
+    added(h, one, TEA)
+    (row,) = sets()
+    assert [[price["id"] for price in change["prices"]] for change in row["changes"]] == [
+        ["EGGROLL:regular"],
+        ["TEA:pot"],
+    ]
+    assert [change["by"] for change in row["changes"]] == ["Mike (s3)", "Mike (s3)"]
+
+
+@needs_database
+def test_on_a_database_an_add_takes_the_menus_lock_before_the_sets_row(stored: Hub):  # noqa: F811
+    """The day's own start takes the menu's lock first and a set's row second. An add that took them the
+    other way round could wait for a start that waits for it: so while it waits for the row, it holds the
+    menu's lock already, and nobody else gets it."""
+    import psycopg
+
+    h = stored
+    kept_ = held_for_the_holiday(h)
+    done = threading.Event()
+    out: list[Any] = []
+
+    def asks() -> None:
+        out.append(
+            h.menu.add_ahead(
+                kept_["id"], [ROLL], day=NEW_YEARS_EVE, last=THE_FIRST, expect=h.menu.revision, actor="Mike (s3)"
+            )
+        )
+        done.set()
+
+    asking = threading.Thread(target=asks)
+    try:
+        with psycopg.connect(DSN) as holder, psycopg.connect(DSN, autocommit=True) as other:
+            holder.execute("SELECT * FROM prices_ahead WHERE id = %s FOR UPDATE", (kept_["id"],))
+            asking.start()
+            assert not done.wait(0.6)  # it waits for whoever holds the set
+            got = other.execute("SELECT pg_try_advisory_lock(7032)").fetchone()
+            if got is not None and got[0]:
+                other.execute("SELECT pg_advisory_unlock(7032)")
+            assert got is not None and not got[0]
+            holder.rollback()
+    finally:
+        asking.join(10)
     assert done.is_set() and len(lines(out[0])) == 3 and [len(row["prices"]) for row in sets()] == [3]
 
 
