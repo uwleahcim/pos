@@ -264,6 +264,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   come back after it as they do when a stretch starts on its day; what is rung keeps its price, nothing is
   started over changes in the menu editor that nobody saved, and nothing starts by itself but on the day
   that was picked): `docs/prices-ahead.md`, "Start prices early"
+- Add to prices that wait (a dish that was forgotten joins the prices already kept for a day, in place
+  of a second lot for the same day: at "Keep for that day" a box says what waits and offers to add the new
+  prices or to keep them apart; added, they start and end with the others, under their name; nothing is
+  added where those prices were changed since the box said them, and nothing is put on the menu either
+  way): `docs/prices-ahead.md`, "Add to prices that wait"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

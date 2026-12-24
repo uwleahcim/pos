@@ -16,7 +16,9 @@ new days ("Use holiday prices again" below): the hub first (no migration), then 
 2026 as well, prices are kept under a name ("A name for a holiday's prices" below): the hub first (migration
 12, one new column), then the apps. Since 21 December 2026 holiday prices can be ended early with one
 press, and prices that wait can be started early ("End holiday prices early" and "Start prices early"
-below): the hub first (no migration), then the apps.
+below): the hub first (no migration), then the apps. Since 24 December 2026 new prices kept for a day on
+which prices already wait can be added to those ("Add to prices that wait" below): the hub first (no
+migration), then the apps.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -139,8 +141,8 @@ rest keeps waiting.
   The hub keeps every change with who made it and when, not only the last.
 - **A set keeps one price at the least.** The only price of a set cannot be taken out (the box says so):
   take the set back.
-- **No price is added to a set.** A new price for a dish that is not in it is kept as a set of its own
-  for the same day, from the page of every price.
+- **A price for a dish that is not in the set** is typed on the page of every price and kept for the same
+  day: the POS then offers to add it to the set ("Add to prices that wait" below).
 - **A set that has started is not changed.** Its prices are on the menu: one of them is changed in its
   box, with Save. If its day came while the box was open, the screen says so and reads the list again.
 - **Nothing is put on the menu by a change**, and nothing is sent anywhere. Until the day everything rings
@@ -373,6 +375,55 @@ place of typing each price again.
   Update the hub." **Update the hub before the apps, and with two hubs update both.**
 - Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
 
+## Add to prices that wait
+
+You kept the New Year's Eve prices last week and forgot the egg roll. Type its new price and keep it for
+the same day: the POS offers to put it with the others, in place of a second lot of prices for that day.
+
+- **Where.** As always: on the page of every price, type the new price in its box, open "Start on a day",
+  pick the day and press **Keep for that day**. If prices already wait for that day, a box comes before
+  anything is kept.
+- **The box says what waits and what each answer does**: "New Year's Eve already waits for Thursday,
+  December 31: 3 prices, last day Friday, January 1, 2027. Added, the 2 new prices start and end with
+  them: the prices from before come back Saturday, January 2, 2027. Kept apart, they wait on their own
+  for the same day."
+- **Add** puts the new prices with the ones that wait. They start with them and, where those have a last
+  day, end with them. They are listed under the same name, and "Start now", "Take back", "Print" and
+  "Change the day" under that set cover all of them.
+- **Keep apart** keeps them as it always did: prices of their own for the same day, with the last day and
+  the name you picked for them.
+- **Cancel**, or a tap beside the box, keeps nothing. The new prices, the day and the name stay as you had
+  them.
+- **Nothing is put on the menu either way.** The prices wait, and until the day everything rings as it
+  does now.
+- **Added prices take the last day and the name of the ones they join.** If you picked a last day or typed
+  a name for the new prices that is not theirs, the box says that it is not used.
+- **Once they are added** the screen says "Added: 2 new prices wait with New Year's Eve for Thursday,
+  December 31. Their last day is Friday, January 1, 2027: after it the prices from before come back." The
+  set is open in the list with the new prices after its own, and its small line says who changed it and
+  when. The boxes on the page of every price hold the menu's prices again.
+- **An added price is like any other of the set** from then on: press it to change it or to take it out.
+- **If prices were kept for that day more than once**, Add asks which ones the new prices join, and lists
+  each with its name or who kept it, how many prices it has and its last day.
+- **If those prices were changed meanwhile** (moved to another day or given another last day, here or at
+  another terminal), nothing is added: a box says so and the list is read again. The new prices never end
+  on a day the box did not say.
+- **A dish that already has a price among them** is not added a second time, and the screen says which:
+  press that price in the list to change it. A dish with a price that waits for another day is refused as
+  it always was ("Good to know").
+- **If the prices started meanwhile, or somebody took them back**, the screen says so in the hub's words
+  and reads the list again. The new prices stay in their boxes.
+- **If the menu was saved since you opened the editor**, nothing is added, as nothing is kept: go back,
+  reload the menu and type the prices again.
+- **Prices that come back after a stretch are not added to.** They are the hub's own list of what the menu
+  had before, and no box comes for them.
+- **If the hub does not answer**, the screen says whether the prices may have been added all the same, and
+  reads the list so that nobody adds them a second time blindly.
+- **A hub older than this** cannot add, and a box says "This hub cannot add to prices that wait yet.
+  Update the hub, or keep the new prices apart: press Keep again, then "Keep apart"." **Update the hub
+  before the apps, and with two hubs update both.**
+- Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
+
 ## On the day
 
 - **A day starts when its service does, at 4:00 in the morning.** A check rung at 1:30 AM on New Year's
@@ -414,7 +465,10 @@ place of typing each price again.
 - **What waits on an ordering screen, a bill or the website.** Only the places where a manager types a
   price say it.
 - **Changing what waits from a dish's own page or from Dishes sold.** It is changed on "Start on a day".
-- **Adding a price to a set that waits.** Keep it as a second set for the same day.
+- **Adding a price from the list of what waits** (a button under a set): a price is added where new
+  prices are kept, from the page of every price ("Add to prices that wait"). **Putting two sets for one
+  day together** afterwards: take one back and keep its prices again, then add. **Adding to prices that
+  come back.**
 - **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
 - **Starting or ending prices at an hour you set**, and **from a dish's own page**: they are started and
@@ -703,6 +757,36 @@ place of typing each price again.
   BEFORE the box is put up, and the box is drawn with it. The cost of that is the box coming later where
   the hub is slow, never anything moving in it.
 
+- **Add to prices that wait** has no table and no step: `POST /admin/menu/prices-ahead/{set_id}/prices`
+  takes `AddAheadIn` (`{revision, day, last, prices}`; `revision`, `day` and `prices` required, `last`
+  null for a set with none) for whoever holds `menu`, and answers `PricesAddedAhead`: `added`, the set as
+  it is listed now, and `waiting`. The rule is `ahead.added(kept, rows, waiting, defs, today, day=,
+  last=)`: a set of prices that come back is refused (`comes_back`); `day` and `last` must be the set's own
+  as text, or the call is refused as `changed` (409, the word the time clock has for the same thing: what
+  was shown is no longer what is kept); a price the set has already is `already_waits` with words that
+  say to press it in the list; the rest is held against every other set that waits with `free_of`, as a
+  keep is. `rows` come from `ahead.asked`, so a price that is none is `bad_price` and one the menu has
+  already is dropped (`nothing_new` where none is left). It answers the set's prices with the new ones
+  after them and the entry for the row's `changes` (`{prices: [{kind, id, was: null, now}]}`), so the list
+  says who changed the set last. `MenuStore.ahead_add(set_id, by, add, expect)` runs it in one transaction
+  under the menu's lock (`pg_advisory_xact_lock(7032)`, taken first, as a keep takes it: what is held
+  against the other sets must still hold when the row is written) with the set's row locked (a set is
+  added to or started, never both), says `unknown` and `started` before it holds the revision (a set that
+  started this morning moved the menu itself, and is said as started, not as a stale menu), and raises
+  `StaleMenu` where the menu was saved since `expect`. `InMemory.ahead_add` does the same for a hub with
+  no database, and `MenuService.add_ahead` runs either. The menu is not written, no audit row is made, and
+  the feed says `prices_ahead`. In the app: `PosApi.addPricesAhead` (`lib/api/menu.dart`, sent once: of an
+  add the hub took and did not answer the screen says it may have been made); the words, the two boxes
+  (`askWhereToKeep`: an `AlertDialog` with "Keep apart", "Cancel" and "Add", then a `SimpleDialog` where
+  `waitingFor` finds more than one set for the day) and what each refusal is said as (`notAdded`,
+  `addReadsAgain`) are `lib/screens/prices_ahead_add.dart`. The screen's `_keep` asks `askWhereToKeep`
+  before anything is sent; with nothing waiting for the day it answers "apart" without a box, so a keep is
+  what it always was. An add sends the set's `day` and `last` as the box said them with the editor's
+  `revision`, shows the hub's answer with that set open, and clears the boxes as a keep does
+  (`onKept`). A hub from before answers 404 in no words of its own: `pricesAddOldHub`. Nothing shifts:
+  the box is somebody's press, Keep turns its wheel where its sign was, and nothing in the list moves
+  before the hub answers.
+
 ## What is tested
 
 `backend/tests/menu/test_prices_ahead.py`: the rules (the day, each price against the menu, one new price
@@ -877,6 +961,31 @@ asked once or not given); the editor behind (nothing started over a change nobod
 typed, and the menu read again after a start); and a start made here or at another terminal against the
 mark on Read again. `test/failback_test.dart` sends both presses to a hub that is slow: neither is sent
 to the standby.
+Add to prices that wait: `backend/tests/menu/test_prices_ahead_add.py` has the rule (new prices after the
+ones a set has, with the entry the row keeps; a set with a last day; prices that come back refused before
+anything else; days that are not the ones shown, in eight shapes; a price the set has and one that waits
+elsewhere, each with its words; the days held before the prices; the set not held against itself), the
+sets of a hub with no database (who added and when, everything else of the set as kept, what the rule is
+handed, a refusal leaving the set, a set that started, was taken back or never was), a hub in memory (the
+answer and the list, the menu ringing as it did and no screen told of a save, the added prices starting
+with the set and ending with its stretch, changed, taken out and started like any other, added to twice,
+a price the menu has left out, a set moved or given a last day since, prices that come back, a price that
+waits here or elsewhere, a menu saved since, a set that started said before a menu that moved, a body
+with a part missing, a last day left out, who may ask, a standby, other sets left alone), and against
+PostgreSQL: the row and its entry with nothing of the menu or its log written, the stretch, each refusal
+writing nothing, the sets told apart, only that set's row another, the add waiting for the menu's lock
+and for the set's row, and a database that takes no writes.
+`apps/pos_app/test/prices_ahead_add_test.dart`: which sets new prices could join; every sentence of the
+box (a name, a last day, one price or several, what goes unused, several sets) and of what is said once
+they are added; each refusal's words and whether the list is read again; the box at Keep (what it says
+and its three buttons before anything is asked of the hub, Cancel and a tap beside it, Add sending the
+set's days as shown and listing the prices with the set while nothing over the list moves, Keep apart
+keeping as always, a last day and a name that go unused, prices with no last day, no box where nothing
+waits for the day, several sets and the box that asks which, the wheel while the hub is asked); what is
+not added (days changed at another terminal, a price that waits already, prices that started or were
+taken back, a menu saved since, the hub's other words, a hub from before, no answer, a hub that is down,
+the PIN asked once or not given); phones and large type; and from the page of every price.
+`test/failback_test.dart` sends the add to a hub that is slow: it is not sent to the standby.
 `apps/pos_app/test/prices_ahead_test.dart`: the answer read; the words of days; which boxes hold a new
 price and how they are put back; the screen (what waits, opening a set, nothing waiting, an older hub, a
 hub that does not answer, the hour over); Keep (what is sent, the day's limits, what the hub refuses, a
