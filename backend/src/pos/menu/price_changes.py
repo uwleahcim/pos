@@ -59,8 +59,9 @@ def saves(
     Where somebody changed those prices while they waited (`changed` has the last change of such a save,
     `{at, by}`), it says when that was and who (`ahead_changed`, `ahead_changed_by`): the day put on the
     menu what that person left. And where the save put prices back after a stretch of days (`back` has
-    those saves, each with the day its stretch began), it says that day (`ahead_back_from`); and where
-    that was somebody's press before the stretch's last day (the last change of its prices says `early`:
+    those saves, each with the day its stretch began), it says that day (`ahead_back_from`). Where a
+    save of either kind was somebody's press before its day, the end of a stretch before its last day or
+    prices started before their first (the last change of its prices says `early`:
     `pos.menu.ahead.EARLY`), it says so (`ahead_early`), and is that person's save (`by`). Where the
     prices that started were given a name (`named` has those saves, each with it), it says the name
     (`ahead_name`): "New Year's Eve", on the start of that stretch and on the save that ended it.

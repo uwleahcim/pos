@@ -174,6 +174,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PricesAheadNamed': PricesAhead.fromJson,
   'PricesEndedNow': PricesAhead.fromJson,
   'PricesKeptAhead': PricesAhead.fromJson,
+  'PricesStartedNow': PricesAhead.fromJson,
   'PricesTakenBack': PricesAhead.fromJson,
   'Priced': Priced.fromJson,
   'PricingRulesNow': PricingRules.fromJson,
@@ -281,6 +282,7 @@ const Map<String, List<String>> reads = {
   'PUT /admin/menu/prices-ahead/{set_id}': ['PricesAheadChanged'], // the sets that wait, the changed one among them
   'PUT /admin/menu/prices-ahead/{set_id}/name': ['PricesAheadNamed'], // the sets, the named one among them
   'POST /admin/menu/prices-ahead/{set_id}/now': ['PricesEndedNow'], // the sets that still wait, and what ran
+  'POST /admin/menu/prices-ahead/{set_id}/start': ['PricesStartedNow'], // the sets that wait now, and what ran
   'POST /admin/menu/prices-ahead/print': [], // read where it is asked: the printer that took it
   'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
   'POST /admin/menu/workbook': [], // the app never asks: a spreadsheet is sent from a browser

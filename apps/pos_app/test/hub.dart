@@ -874,6 +874,22 @@ class Hub {
   bool pricesEndDeaf = false;
   Completer<void>? pricesEndHeld;
   Map<String, dynamic>? pricesEndRan;
+
+  /// Starting prices that wait for their first day at a press ("Start prices early" in that guide):
+  /// `POST .../{id}/start` puts a set without `back_from` on the menu, and answers a set with one 409
+  /// `comes_back`; everything else as an end is answered. The set's number and the body go to
+  /// [pricesBegun] and the session to [pricesBegunAuths]. Then the set waits no longer, the menu has
+  /// another revision, and what a test says the hub keeps to come back after it ([pricesBegunBack], of a
+  /// set with a last day) waits in its place. The answer is what a read answers, with `started`.
+  /// [pricesNoStart] is a hub from before this, [refusePricesStart] what the hub answers instead,
+  /// [pricesStartDeaf] starts them and lets no answer back, and [pricesStartHeld] holds the answer.
+  final pricesBegun = <(int, Map<String, dynamic>)>[];
+  final pricesBegunAuths = <String?>[];
+  Map<String, dynamic>? pricesBegunBack;
+  bool pricesNoStart = false;
+  (int, Object)? refusePricesStart;
+  bool pricesStartDeaf = false;
+  Completer<void>? pricesStartHeld;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
   bool pricesChangeDeaf = false;
@@ -6884,7 +6900,7 @@ class Hub {
 
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
   static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
-  static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/now$');
+  static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/(now|start)$');
 
   /// A name as the hub keeps one: on one line, and none (null) for nothing or only room.
   static String? _nameKept(Object? sent) {
@@ -7017,14 +7033,17 @@ class Hub {
     }
     final toEnd = _aheadNow.firstMatch(path);
     if (toEnd != null && request.method == 'POST') {
-      pricesEndedAuths.add(auth);
-      if (pricesEndHeld != null) await pricesEndHeld!.future;
-      if (pricesNoEnd) return json({'detail': 'Not Found'}, 404);
+      final start = toEnd.group(2) == 'start'; // (prices that wait for their first day; else an end)
+      (start ? pricesBegunAuths : pricesEndedAuths).add(auth);
+      if ((start ? pricesStartHeld : pricesEndHeld) case final held?) await held.future;
+      if (start ? pricesNoStart : pricesNoEnd) return json({'detail': 'Not Found'}, 404);
       if (_noManager(auth) case final refused?) return refused;
       final id = int.parse(toEnd.group(1)!);
       final sent = jsonDecode(request.body) as Map<String, dynamic>;
-      pricesEnded.add((id, sent));
-      if (refusePricesEnd case (final status, final detail)?) return json({'detail': detail}, status);
+      (start ? pricesBegun : pricesEnded).add((id, sent));
+      if ((start ? refusePricesStart : refusePricesEnd) case (final status, final detail)?) {
+        return json({'detail': detail}, status);
+      }
       final set = listed.where((set) => set['id'] == id).firstOrNull;
       if (set == null) {
         return json({
@@ -7042,7 +7061,15 @@ class Hub {
           },
         }, 409);
       }
-      if (set['back_from'] == null) {
+      if (start && set['back_from'] != null) {
+        return json({
+          'detail': {
+            'error': 'comes_back',
+            'message': 'Those prices come back after a stretch of days. To have them back now, end that stretch.',
+          },
+        }, 409);
+      }
+      if (!start && set['back_from'] == null) {
         return json({
           'detail': {
             'error': 'not_running',
@@ -7068,9 +7095,23 @@ class Hub {
       }
       listed.remove(set);
       pricesRevision++;
-      if (pricesEndRan case final ran?) pricesRan = [ran, ...?pricesRan];
-      if (pricesEndDeaf) throw http.ClientException('no answer came back', request.url);
-      return json({'ended': id, 'waiting': listed, 'ran': pricesRan ?? const <Object>[], 'revision': pricesRevision});
+      if (start) {
+        // (kept among what waits, which the hub lists the soonest day first)
+        if (pricesBegunBack case final back?) {
+          listed
+            ..add(back)
+            ..sort((one, other) => '${one['day']}'.compareTo('${other['day']}'));
+        }
+      } else if (pricesEndRan case final ran?) {
+        pricesRan = [ran, ...?pricesRan];
+      }
+      if (start ? pricesStartDeaf : pricesEndDeaf) throw http.ClientException('no answer came back', request.url);
+      return json({
+        start ? 'started' : 'ended': id,
+        'waiting': listed,
+        'ran': pricesRan ?? const <Object>[],
+        'revision': pricesRevision,
+      });
     }
     final one = _aheadSet.firstMatch(path);
     if (one != null && request.method == 'DELETE') {

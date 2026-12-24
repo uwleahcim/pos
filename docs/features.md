@@ -257,6 +257,13 @@ this page is where a feature is described in a breath. Paths are from the top of
   what is rung keeps its price, nothing is ended over changes in the menu editor that nobody saved, and
   nothing ends by itself but on the last day that was picked): `docs/prices-ahead.md`, "End holiday prices
   early"
+- Start prices early (prices that wait for their first day are started today with "Start now" under the
+  set, in place of typing each price again: a box lists every price first, and the hub puts exactly those
+  on the menu at once, as one save in the name of whoever pressed, or nothing where the menu was saved or
+  the prices were changed since; prices kept with a last day keep it, and the prices from before wait to
+  come back after it as they do when a stretch starts on its day; what is rung keeps its price, nothing is
+  started over changes in the menu editor that nobody saved, and nothing starts by itself but on the day
+  that was picked): `docs/prices-ahead.md`, "Start prices early"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

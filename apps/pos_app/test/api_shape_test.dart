@@ -150,6 +150,7 @@ void main() {
         'reprint',
         'sendText',
         'shipdaySend',
+        'startPricesNow',
         'testPrint',
         'textCard',
         'textFile',

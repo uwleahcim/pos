@@ -374,7 +374,7 @@ class MenuStore:
 
     def ahead_ran(self, today: date, most: int) -> list[Kept]:
         """The sets kept for a stretch of days whose days are over: they started, and their last day is
-        before `today`, or it is `today` and their prices were ended at a press (`ahead_end`: the prices
+        before `today`, or it is `today` and their prices were ended at a press (`ahead_now`: the prices
         from before are on the menu again). The latest first, `most` at the most. A set with no last day
         is none of them, nor the prices that come back after one (they have no last day). None on a
         database the table or the columns of a stretch have not reached."""
@@ -449,20 +449,7 @@ class MenuStore:
                     "UPDATE prices_ahead SET started_at = now(), started_save = %s WHERE id = %s",
                     (saved.revision if saved.changed else None, one.id),
                 )
-                if one.last is not None and back:
-                    ends = (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(back), one.id, one.day)
-                    if one.name is None:
-                        conn.execute(
-                            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
-                            " VALUES (%s, %s, %s, %s, %s, %s)",
-                            ends,
-                        )
-                    else:  # (the prices that come back are called what the prices they end are called)
-                        conn.execute(
-                            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from, name)"
-                            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                            (*ends, one.name),
-                        )
+                _keep_end(conn, one, back, one.day)
                 return one
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
@@ -471,7 +458,7 @@ class MenuStore:
             # the one error a hub goes on selling through (`MenuService._start_ahead`)
             raise CannotStart(f"the prices kept for {day} could not be written: {err}") from err
 
-    def ahead_end(
+    def ahead_now(
         self,
         set_id: int,
         by: str | None,
@@ -481,23 +468,27 @@ class MenuStore:
         check: Callable[[Kept, Definitions], None],
         expect: int,
     ) -> Kept | str:
-        """Starts a set of prices that come back now, at a press, in place of on its day: the end of a
-        stretch of days before its last day (docs/prices-ahead.md, "End holiday prices early"). Its prices
-        are put on the menu as a save in the name of whoever pressed (`by`), and the set is written down as
-        started, in one transaction under the menu's lock, as the day's own start is (`ahead_start`): so
-        it is on the menu and waits no longer, or waits and is not on the menu, and a set that the day
-        starts, somebody changes or takes back in that moment is one or the other, never both.
+        """Starts a set that waits now, at a press, in place of on its day: prices that come back, which
+        is the end of a stretch of days before its last day (docs/prices-ahead.md, "End holiday prices
+        early"), or prices that wait for their first day ("Start prices early"). Its prices are put on the
+        menu as a save in the name of whoever pressed (`by`), and the set is written down as started, in
+        one transaction under the menu's lock, as the day's own start is (`ahead_start`): so it is on the
+        menu and waits no longer, or waits and is not on the menu, and a set that the day starts, somebody
+        changes or takes back in that moment is one or the other, never both.
 
         Before anything is written the menu must still be at `expect` (the revision the screen that asks
         showed the prices against; StaleMenu where a save came since), and `check` holds the set against
-        the menu read under the lock (`pos.menu.ahead.ended`: what it raises is not written). `apply`
-        makes the menu with the prices on it (`pos.menu.ahead.applied`).
+        the menu read under the lock (`pos.menu.ahead.ended`, `started_early`: what it raises is not
+        written). `apply` makes the menu with the prices on it (`pos.menu.ahead.applied`).
 
         The set says what was done in its changes: the day it was kept for and `today`, who pressed and
         when, and that it was early (`pos.menu.ahead.EARLY`). `today` is its day from now on. The stretch
-        it ends has `today` as its last day where that is before the one it had: a stretch never says a
-        last day after the day its prices ended. (One whose end had been moved past its last day keeps
-        that day, as it does when its end comes by itself.)
+        that prices that come back end has `today` as its last day where that is before the one it had: a
+        stretch never says a last day after the day its prices ended. (One whose end had been moved past
+        its last day keeps that day, as it does when its end comes by itself.) A set that waited for its
+        first day and has a last day has its end kept in the same transaction, as the day's own start
+        keeps it: the prices the menu had under the lock, for the day after the last, saying `today` as
+        the day the stretch began.
 
         The set as it stands afterwards, `started` for one that is on the menu already, `unknown` for one
         that was taken back or never was. `ReadOnlyError` on a standby; `CannotStart` where the menu's
@@ -518,6 +509,8 @@ class MenuStore:
                 existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
                 defs = _definitions(existing, localizer)
                 check(one, defs)
+                # (only a set that waits for its first day has a last day: prices that come back have none)
+                back = prices_before(defs, one.prices) if one.last is not None else []
                 saved = _write(conn, existing, apply(defs, one.prices), by)
                 entry = {"day": {"was": one.day.isoformat(), "now": today.isoformat()}, EARLY: True}
                 row = conn.execute(
@@ -533,13 +526,14 @@ class MenuStore:
                     "UPDATE prices_ahead SET ends_on = %s WHERE id = %s AND ends_on > %s",
                     (today, cast(dict[str, Any], row)["back_of"], today),
                 )
+                _keep_end(conn, one, back, today)
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
         except errors.UndefinedTable:
             return "unknown"
         except (errors.DataError, errors.IntegrityError) as err:
             # what the set holds does not fit the menu's tables: undone with its transaction
-            raise CannotStart(f"the prices that come back could not be written: {err}") from err
+            raise CannotStart(f"the prices started at a press could not be written: {err}") from err
         return _kept(cast(dict[str, Any], row))
 
     def ahead_change(self, set_id: int, by: str | None, change: Change) -> Kept | str:
@@ -696,6 +690,28 @@ def _kept(row: Mapping[str, Any]) -> Kept:
         back_from=row.get("back_from"),
         name=row.get("name") or None,
     )
+
+
+def _keep_end(conn: Any, one: Kept, back: Sequence[Mapping[str, Any]], began: date) -> None:
+    """Keeps the end of a stretch of days that starts in this transaction: the prices the menu had for what
+    the start changes (`back`), as a set of its own for the day after the stretch's last, in the name of
+    whoever kept the stretch and as of when they kept it, saying what it ends (`back_of`) and the day that
+    began (`back_from`: `began`). Nothing for a set with no last day, and where the start changes nothing."""
+    if one.last is None or not back:
+        return
+    ends = (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(list(back)), one.id, began)
+    if one.name is None:
+        conn.execute(
+            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
+            " VALUES (%s, %s, %s, %s, %s, %s)",
+            ends,
+        )
+    else:  # (the prices that come back are called what the prices they end are called)
+        conn.execute(
+            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from, name)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (*ends, one.name),
+        )
 
 
 def _waiting(conn: Any) -> list[Kept]:

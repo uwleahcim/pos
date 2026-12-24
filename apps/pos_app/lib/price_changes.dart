@@ -144,9 +144,10 @@ class PriceSave {
   /// themselves"): the day that stretch began. None for every other save, and from an older hub.
   final DateTime? aheadBackFrom;
 
-  /// Where that was somebody's press, before the stretch's last day (docs/prices-ahead.md, "End holiday
-  /// prices early"): the save is theirs ([by]), not the hub's own doing on a day. False for every other
-  /// save, and from an older hub.
+  /// Where the save was somebody's press before the day: the end of a stretch before its last day
+  /// (docs/prices-ahead.md, "End holiday prices early"; [aheadBackFrom] says which), or prices started
+  /// before their first day ("Start prices early"). The save is theirs ([by]), not the hub's own doing on
+  /// a day. False for every other save, and from an older hub.
   final bool aheadEarly;
 
   /// What the prices that started were called, where whoever kept them gave them a name
@@ -155,7 +156,8 @@ class PriceSave {
   final String aheadName;
 
   /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
-  /// prices kept for a day, whoever kept them; of a stretch ended at a press ([aheadEarly]), whoever pressed.
+  /// prices kept for a day, whoever kept them; of prices started or ended at a press ([aheadEarly]),
+  /// whoever pressed.
   final String by;
 
   /// How many prices the save took up, and how many down.
@@ -214,8 +216,10 @@ String wentWords(int up, int down) {
 /// they waited, who did last and when: "..., changed by Holly on Dec 20". And of a save that put prices back
 /// after a stretch of days, which the hub made by itself as well: "Back after the prices that started on
 /// Dec 31: kept by Mike on Dec 11". One that somebody ended at a press, before the stretch's last day, is
-/// that person's save: "Ended early by Holly: back after the prices that started on Dec 31". Prices that
-/// were given a name say it first: "New Year's Eve · Kept for this day by Mike on Dec 11".
+/// that person's save: "Ended early by Holly: back after the prices that started on Dec 31". So is one of
+/// prices that somebody started at a press, before their first day: "Started early by Holly: kept on Dec
+/// 11 for a later day". Prices that were given a name say it first: "New Year's Eve · Kept for this day by
+/// Mike on Dec 11".
 String savedByWords(PriceSave save, DateTime now) {
   final kept = save.ahead;
   if (kept == null) return 'Saved by ${save.by}';
@@ -225,8 +229,11 @@ String savedByWords(PriceSave save, DateTime now) {
     return day == 'today' || day == 'yesterday' ? day : 'on $day';
   }
 
-  if (save.aheadBackFrom case final began? when save.aheadEarly) {
-    return '${name}Ended early by ${save.by}: back after the prices that started ${on(began)}';
+  if (save.aheadEarly) {
+    return switch (save.aheadBackFrom) {
+      final began? => '${name}Ended early by ${save.by}: back after the prices that started ${on(began)}',
+      null => '${name}Started early by ${save.by}: kept ${on(kept)} for a later day',
+    };
   }
   final changed = save.aheadChanged;
   final who = save.aheadChangedBy.isEmpty ? '' : ' by ${save.aheadChangedBy}';

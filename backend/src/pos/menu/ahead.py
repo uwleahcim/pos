@@ -33,11 +33,16 @@ no change of the set. The prices that come back after a stretch are called what 
 
 Ending a stretch before its last day (docs/prices-ahead.md, "End holiday prices early"): the prices that
 come back are a set that waits, and whoever may change the menu can have it start now, at a press, in place
-of on its day. That is the one start that is somebody's doing and not the day's, so it is held to more
+of on its day. That is a start that is somebody's doing and not the day's, so it is held to more
 (`ended`): the set must be one of prices that come back, it must change something, and what it would put on
 the menu must be exactly what the screen that asks had shown (`shown_of`, `moves`; `NotAsShown` where not).
 The save is in the name of whoever pressed, the set says so in its changes (`EARLY`), and the stretch it
 ends has the day of the press as its last day from then on, where that is before the one it was kept with.
+
+Starting prices before their day (docs/prices-ahead.md, "Start prices early") is the same press on a set
+that waits for its first day (`started_early`): held to the same, and no set of prices that come back.
+Kept with a last day, it leaves the prices that come back behind as the day's own start does, and they say
+the day of the press as the day their stretch began.
 
 `InMemory` is where a hub with no database keeps the sets (`MenuStore` keeps them in PostgreSQL).
 """
@@ -402,6 +407,27 @@ def ended(kept: Kept, defs: Definitions, shown: object) -> None:
         raise NotAsShown("these prices are not the ones that were shown")
 
 
+def started_early(kept: Kept, defs: Definitions, shown: object) -> None:
+    """Holds a set that waits for its first day and is asked to start now, before that day, against what
+    may: new prices put on the menu at somebody's press. `shown` is what the screen that asks showed of it
+    (`shown_of`).
+
+    Refused (`Refused`) for a set of prices that come back (`comes_back`: they end a stretch, and that is
+    asked for as an end: `ended`), and for one that would change nothing on the menu as it stands
+    (`nothing_new`). `NotAsShown` where what it would put on the menu (`moves`) is not what was shown, to
+    the cent and to the last line: nothing is put on the menu that nobody saw."""
+    saw = shown_of(shown)
+    if kept.back_from is not None:
+        raise Refused(
+            "comes_back", "Those prices come back after a stretch of days. To have them back now, end that stretch."
+        )
+    would = moves(defs, kept.prices)
+    if not would:
+        raise Refused("nothing_new", "Starting these prices now would change nothing: the menu has them already.")
+    if saw != would:
+        raise NotAsShown("these prices are not the ones that were shown")
+
+
 def _called(defs: Definitions, price: Mapping[str, Any], locale: str = "en") -> str:
     """What a sentence calls a price of a set: as the menu names the size or the option now (`_what`), and
     for one that is gone from the menu the name it had when it was kept."""
@@ -651,7 +677,7 @@ class InMemory:
 
     def ahead_ran(self, today: date, most: int) -> list[Kept]:
         """The sets kept for a stretch of days that started and whose last day is before `today`, and the
-        one whose last day is `today` because its prices were ended at a press (`ahead_end`): the latest
+        one whose last day is `today` because its prices were ended at a press (`ahead_now`): the latest
         first, `most` at the most, as `MenuStore.ahead_ran` answers."""
         with self._lock:
             back = {row.back_of for row in self._rows if row.back_of is not None and row.started_at is not None}
@@ -660,7 +686,7 @@ class InMemory:
                 for row in self._rows
                 if row.started_at is not None
                 and row.kept.last is not None
-                # (its last day is over; or it is today, and its prices were ended at a press: `ahead_end`)
+                # (its last day is over; or it is today, and its prices were ended at a press: `ahead_now`)
                 and (row.kept.last < today or (row.kept.last == today and row.kept.id in back))
             ]
         return sorted(over, key=lambda kept: (kept.day, kept.id), reverse=True)[:most]
@@ -675,18 +701,22 @@ class InMemory:
             for row in list(self._rows):
                 if row.kept.id == set_id and row.waits:
                     row.started_at, row.started_save = at, save
-                    one = row.kept
-                    if one.last is not None and back:
-                        ends = Kept(
-                            len(self._rows) + 1,
-                            one.last + timedelta(days=1),
-                            one.saved_at,
-                            one.saved_by,
-                            tuple(dict(price) for price in back),
-                            back_from=one.day,
-                            name=one.name,
-                        )
-                        self._rows.append(_Row(ends, back_of=one.id))
+                    self._ends(row.kept, back)
+
+    def _ends(self, one: Kept, back: Sequence[Mapping[str, Any]]) -> None:
+        """Keeps the end of a stretch that just started (held under the lock): the prices the menu had
+        before it (`back`), for the day after its last, under its name, saying the day it began."""
+        if one.last is not None and back:
+            ends = Kept(
+                len(self._rows) + 1,
+                one.last + timedelta(days=1),
+                one.saved_at,
+                one.saved_by,
+                tuple(dict(price) for price in back),
+                back_from=one.day,
+                name=one.name,
+            )
+            self._rows.append(_Row(ends, back_of=one.id))
 
     def ahead_name(self, set_id: int, name: str | None) -> bool:
         """Names a set (None: it has no name any more), and with it the prices that come back after it and
@@ -720,27 +750,41 @@ class InMemory:
                 )
             return row.kept
 
-    def ahead_end(
-        self, set_id: int, by: str | None, at: datetime, today: date, put: Callable[[Kept], int | None]
+    def ahead_now(
+        self,
+        set_id: int,
+        by: str | None,
+        at: datetime,
+        today: date,
+        put: Callable[[Kept], int | None],
+        before: Callable[[Kept], Sequence[Mapping[str, Any]]] | None = None,
     ) -> Kept | str:
-        """Starts a set of prices that come back now, at a press, in place of on its day, as
-        `MenuStore.ahead_end` does: `put` holds it against what may and puts its prices on the menu, and
-        answers the number of that save (what it raises leaves everything as it was). The set is then
-        started as of `today`, and says in its changes that it was early and whose press it was; the
-        stretch it ends has `today` as its last day where that is before the one it had. The set as it
-        stands, or `STARTED` for one that is on the menu already and `UNKNOWN` for one that waits no
-        longer or never did."""
+        """Starts a set that waits now, at a press, in place of on its day, as `MenuStore.ahead_now` does:
+        `put` holds it against what may and puts its prices on the menu, and answers the number of that
+        save (what it raises leaves everything as it was). The set is then started as of `today`, and says
+        in its changes that it was early and whose press it was.
+
+        Of prices that come back, the stretch they end has `today` as its last day where that is before
+        the one it had. Of a set that waited for its first day and has a last day, the prices that come
+        back after it are kept as the day's own start keeps them (`ahead_started`): `before` says what the
+        menu has for them, and is asked ahead of `put`.
+
+        The set as it stands, or `STARTED` for one that is on the menu already and `UNKNOWN` for one that
+        waits no longer or never did."""
         with self._lock:
             row = next((row for row in self._rows if row.kept.id == set_id), None)
             if row is None or row.back_at is not None:
                 return UNKNOWN
             if row.started_at is not None:
                 return STARTED
+            # (only a set that waits for its first day has a last day: prices that come back have none)
+            back = before(row.kept) if before is not None and row.kept.last is not None else ()
             save = put(row.kept)
             moved = {"was": row.kept.day.isoformat(), "now": today.isoformat()}
             entry = {"at": at.isoformat(), "by": by, "day": moved, EARLY: True}
             row.kept = replace(row.kept, day=today, changes=(*row.kept.changes, entry))
             row.started_at, row.started_save = at, save
+            self._ends(row.kept, back)
             for one in self._rows:
                 if one.kept.id == row.back_of and one.kept.last is not None and one.kept.last > today:
                     one.kept = replace(one.kept, last=today)

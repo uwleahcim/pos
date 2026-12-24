@@ -397,6 +397,10 @@ void main() {
       ),
       'PUT /admin/menu/prices-ahead/3': (api) => api.changePricesAhead('t', 3, day: '2027-01-02'),
       'POST /admin/menu/prices-ahead/print': (api) => api.printPricesAhead('t', 3),
+      'POST /admin/menu/prices-ahead/3/now': (api) =>
+          api.endPricesNow('t', 3, revision: 7, prices: const [PriceToKeep.size('WINGS:6pc', '9.95')]),
+      'POST /admin/menu/prices-ahead/3/start': (api) =>
+          api.startPricesNow('t', 3, revision: 7, prices: const [PriceToKeep.size('WINGS:6pc', '10.95')]),
       'POST /print/test': (api) => api.testPrint('front'),
       'POST /print/log/reprint': (api) => api.reprint('t', 'job1'),
       'POST /print/layouts/sample': (api) => api.printLayoutSample(
