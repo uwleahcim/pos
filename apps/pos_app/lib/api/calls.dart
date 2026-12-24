@@ -33,13 +33,19 @@ mixin _CallsApi on PosTransport {
       timeout: hold > Duration.zero ? hold + const Duration(seconds: 5) : null,
     );
     final now = clock();
-    return AnsweredCalls(
-      linked: json['linked'] as bool? ?? false,
-      calls: [
-        for (final call in json['calls'] as List? ?? const [])
-          DeskPhoneCall.fromJson(call as Map<String, dynamic>, now: now),
-      ],
-      cursor: (json['cursor'] as num?)?.toInt() ?? 0,
+    // (read as a failure of the call when it is of another shape than this app knows: the watcher asks again,
+    // where an error of the program's own ended its asking)
+    return PosTransport._read(
+      json,
+      (json) => AnsweredCalls(
+        linked: json['linked'] as bool? ?? false,
+        calls: [
+          for (final call in json['calls'] as List? ?? const [])
+            DeskPhoneCall.fromJson(call as Map<String, dynamic>, now: now),
+        ],
+        cursor: (json['cursor'] as num?)?.toInt() ?? 0,
+      ),
+      200,
     );
   }
 

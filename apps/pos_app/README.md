@@ -262,6 +262,9 @@ Settings shows, under Smoothness, how many frames this device drew late since th
 latest of them, split into building the screen and painting it. Start over, do the thing that feels slow,
 and look again: that is how to find what one device struggles with.
 
+Under it, What went wrong lists what the app could not do on this device and went on from
+(`lib/mishaps.dart`, `docs/when-something-breaks.md`).
+
 ## Android tablets and phones
 
 Two ways to put the app on a Galaxy tablet or phone. Neither needs a signing key: until the repository has

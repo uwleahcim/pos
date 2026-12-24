@@ -7,9 +7,15 @@ enum ConnectionLevel { usual, backup, capturing, lost }
 
 /// What the status icon shows: which address answers, whether it is the usual one, or none, and since when.
 class Connection {
-  const Connection({this.endpoint, this.error, this.capturing = false, this.since});
+  const Connection({this.endpoint, this.error, this.cause, this.capturing = false, this.since});
   final String? endpoint;
+
+  /// Why nothing answers, in words for the staff ([hubAway], [noHubAddress]).
   final String? error;
+
+  /// What the system said of the last address asked (a refused connection, no answer in time, a page that
+  /// is not the hub's): for whoever looks into the outage, under the words in the status details.
+  final Object? cause;
 
   /// No backend answers, but the menu saved on this device still lets it take orders (ADR 6).
   final bool capturing;
@@ -25,13 +31,33 @@ class Connection {
     return endpoint == endpoints.firstOrNull ? ConnectionLevel.usual : ConnectionLevel.backup;
   }
 
-  Connection _since(DateTime? at) => Connection(endpoint: endpoint, error: error, capturing: capturing, since: at);
+  Connection _since(DateTime? at) =>
+      Connection(endpoint: endpoint, error: error, cause: cause, capturing: capturing, since: at);
 }
 
+/// What a call says when no backend answered it, as the staff read it. Never the system's own words for
+/// why ("SocketException: Connection refused…"): those are the call's [ApiException.cause].
+const hubAway = 'The hub is not answering';
+
+/// What a call says on a device that keeps no address to ask.
+const noHubAddress = 'No hub address is set in Settings';
+
+/// What a call says when a backend answered and this app could make nothing of the answer: the hub and this
+/// screen are of different versions, or something that is not the hub answers at its address.
+const hubUnreadable = "The hub's answer could not be read";
+
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.detail, this.said, this.unsure = false});
+  ApiException(this.message, {this.status, this.detail, this.said, this.unsure = false, this.cause});
+
+  /// What went wrong, in words a screen can show: [hubAway] when nothing answered, [hubUnreadable] for an
+  /// answer the app could not read, the hub's own word for a refusal (which the screens put into theirs).
   final String message;
   final int? status;
+
+  /// What lay behind it, where the words are the app's own: the system's error for a call nothing answered,
+  /// what the app tripped over in an answer it could not read. For whoever looks into it (the status
+  /// details, Settings); never shown to the staff in place of [message].
+  final Object? cause;
 
   /// A call that is sent once (a print, a text) reached a backend and no answer came back: it may have been
   /// done all the same, so the screen must not say that nothing happened ([tookTooLong]).
@@ -363,10 +389,15 @@ abstract class PosTransport {
           headers: had == null ? null : {'if-none-match': had.$1},
         ),
       );
-    } on ApiException {
+    } on ApiException catch (away, trace) {
       final saved = remember == null ? null : await cache?.get(remember);
       if (saved == null) rethrow;
-      return parse(saved);
+      try {
+        return parse(saved);
+      } on Object {
+        // A saved copy this app can make nothing of is no copy: the call failed as it did.
+        Error.throwWithStackTrace(away, trace);
+      }
     }
     if (response.statusCode == 304 && had != null && had.$2 is T) {
       _answers
@@ -376,15 +407,12 @@ abstract class PosTransport {
       return had.$2 as T;
     }
     if (response.statusCode >= 400) throw _refused(response);
-    final Map<String, dynamic> json;
-    try {
-      json = jsonDecode(response.body) as Map<String, dynamic>;
-    } on FormatException catch (err) {
-      throw ApiException('unreadable answer: $err');
-    }
+    final json = _decoded(response);
+    // Read before it is kept: an answer this app cannot make anything of is never saved over the last one
+    // it could, which is what the device falls back on when nothing answers.
+    final value = _read(json, parse, response.statusCode);
     await fresh?.call(json);
     if (remember != null) await cache?.putText(remember, response.body);
-    final value = parse(json);
     final etag = response.headers['etag'];
     _answers.remove(key);
     if (etag != null) {
@@ -479,10 +507,39 @@ abstract class PosTransport {
     final response = await _send(send, timeout: timeout, once: once);
     if (response.statusCode >= 400) throw _refused(response);
     if (response.body.isEmpty) return <String, dynamic>{};
+    return _decoded(response);
+  }
+
+  /// The object a backend answered with. An answer that is not JSON, or is JSON and no object (a list, a
+  /// word), is a failure of the call like any other ([hubUnreadable]): never an error of the program's own,
+  /// which no screen is written for.
+  static Map<String, dynamic> _decoded(http.Response response) {
+    final Object? decoded;
     try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
+      decoded = jsonDecode(response.body);
     } on FormatException catch (err) {
-      throw ApiException('unreadable answer: $err');
+      throw ApiException(hubUnreadable, status: response.statusCode, cause: err);
+    }
+    if (decoded is Map<String, dynamic>) return decoded;
+    throw ApiException(
+      hubUnreadable,
+      status: response.statusCode,
+      cause: 'the answer is ${decoded.runtimeType}, not an object',
+    );
+  }
+
+  /// What [parse] makes of an answer that came with [status]. An answer it can make nothing of (a field
+  /// that is not there, or holds something else than this app knows: the hub and this screen are of
+  /// different versions) is a failure of the call too ([hubUnreadable]), with what it tripped over as the
+  /// [ApiException.cause]. It was an error no screen expects: a kitchen screen went stale without a word,
+  /// the outbox stopped sending, a pad stayed busy.
+  static T _read<T>(Map<String, dynamic> json, T Function(Map<String, dynamic> json) parse, int status) {
+    try {
+      return parse(json);
+    } on ApiException {
+      rethrow;
+    } on Object catch (err) {
+      throw ApiException(hubUnreadable, status: status, cause: err);
     }
   }
 
@@ -512,8 +569,11 @@ abstract class PosTransport {
     final endpoints = settings.endpoints;
     final base = _on ?? (endpoints.isEmpty ? null : endpoints.first);
     if (base == null || _disposed) return;
+    // (the app starts this before its first frame: whatever was kept as an address, nothing here may throw)
+    final health = Uri.tryParse('$base/health');
+    if (health == null) return;
     for (var i = 0; i < _warmed; i++) {
-      unawaited(_client.get(Uri.parse('$base/health')).timeout(timeout).then((_) {}, onError: (Object _) {}));
+      unawaited(_client.get(health).timeout(timeout).then((_) {}, onError: (Object _) {}));
     }
   }
 
@@ -574,6 +634,15 @@ abstract class PosTransport {
         _back.remove(base);
         continue;
       }
+      if (_aPage(response)) {
+        // Not the hub's either: it never answers with a page. A guest network's sign-in page or a proxy
+        // stands at the address and answered 200 itself, so the hub never had the call: the next is asked,
+        // even with a call that is sent once, and with none left this is an outage like any other.
+        lastError = ApiException('$base is not the hub: a page answers there', status: status);
+        failed[base] = had;
+        _back.remove(base);
+        continue;
+      }
       if (status >= 500) {
         if (once && (status == 502 || status == 504)) {
           // Not the hub's word but its door's: the door passed the call on and the hub behind it said
@@ -592,13 +661,22 @@ abstract class PosTransport {
       _askAhead();
       return response;
     }
-    final message = settings.endpoints.isEmpty ? 'no backend address configured' : 'no backend answers: $lastError';
+    // In words for the staff. What the system said of the last address asked goes along as the cause, and
+    // is never the message: "SocketException: Connection refused (OS Error…)" on the PIN pad helps nobody.
+    final message = settings.endpoints.isEmpty ? noHubAddress : hubAway;
     // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
     final current = _on;
     if (current == null || !_aliveSince(current, failed)) {
-      _become(Connection(error: message, capturing: cache?.hasMenu ?? false));
+      _become(Connection(error: message, cause: lastError, capturing: cache?.hasMenu ?? false));
     }
-    throw ApiException(message);
+    throw ApiException(message, cause: lastError);
+  }
+
+  /// Whether an answer that looks like success is a page (`text/html`): the hub answers the app with JSON,
+  /// files and pictures, and never with a page, so whatever sent this is not the hub.
+  static bool _aPage(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) return false;
+    return (response.headers['content-type'] ?? '').trimLeft().toLowerCase().startsWith('text/html');
   }
 
   /// The answers that send a call to another address. (304 is not one: it is the hub's "nothing new".)

@@ -8,6 +8,10 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Menu engine specification: `docs/menu-engine-design.md` (the binding spec for the engine)
 - Decisions: `docs/adr/`
 - Offline runbook (the cards the app shows from its status icon, to print for every station): `docs/offline-runbook.md`
+- When something breaks in the app (a start that fails says which step failed and can be tried again; a
+  part of a screen that cannot be drawn says so in words; what went wrong is kept under Settings; a
+  mistyped hub address is refused; an answer the app cannot read fails like any other call):
+  `docs/when-something-breaks.md`
 - Menus (Food, Drinks and Lunch as tabs on the order screen, what is on which, where a drink prints, moving a
   running hub's drinks to their menu): `docs/menus.md`
 - Choices that are dishes (the soup with a lunch special, the rolls of a maki combination; a group that offers a

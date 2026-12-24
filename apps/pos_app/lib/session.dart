@@ -71,6 +71,10 @@ class Session extends ChangeNotifier {
       if (err.status == 401) return 'Wrong PIN';
       if (err.status == 423) return tooManyTries(err);
       return err.message;
+    } on TypeError {
+      // The hub answered, and not with a sign-in as this app reads one (a hub of another version): said on
+      // the pad like any other answer. It was an error of the program's own, and the pad took no key again.
+      return hubUnreadable;
     }
   }
 
