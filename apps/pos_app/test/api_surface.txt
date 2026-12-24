@@ -2,9 +2,10 @@
 #   POS_API_WRITE=1 flutter test test/api_surface_test.dart
 # and held by that test: a line changes only when a name is new, gone, renamed or shaped differently.
 ApiException: class ApiException
+ApiException.cause: final Object? cause
 ApiException.detail: final Map<String, dynamic>? detail
 ApiException.message: final String message
-ApiException.new: ApiException(message, {status, detail, said, unsure})
+ApiException.new: ApiException(message, {status, detail, said, unsure, cause})
 ApiException.said: final Object? said
 ApiException.status: final int? status
 ApiException.toString: String toString()
@@ -18,11 +19,12 @@ AppendResult.new: const AppendResult({required accepted, refused, elsewhere})
 AppendResult.refused: final Map<String, String> refused
 Connection: class Connection
 Connection.capturing: final bool capturing
+Connection.cause: final Object? cause
 Connection.endpoint: final String? endpoint
 Connection.error: final String? error
 Connection.isOnline: bool get isOnline
 Connection.levelWith: ConnectionLevel levelWith(List<String> endpoints)
-Connection.new: const Connection({endpoint, error, capturing, since})
+Connection.new: const Connection({endpoint, error, cause, capturing, since})
 Connection.since: final DateTime? since
 ConnectionLevel: enum ConnectionLevel {usual, backup, capturing, lost}
 Line: class Line
@@ -485,7 +487,10 @@ enrollHeader: const enrollHeader
 enrollmentWords: String? enrollmentWords(ApiException err)
 guidePinWords: String? guidePinWords(ApiException err)
 httpDateMs: int? httpDateMs(String? header)
+hubAway: const hubAway
+hubUnreadable: const hubUnreadable
 isoDay: String isoDay(DateTime day)
+noHubAddress: const noHubAddress
 renewedHeader: const renewedHeader
 screenHeader: const screenHeader
 splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)

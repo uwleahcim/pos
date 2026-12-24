@@ -400,13 +400,13 @@ def test_a_bill_names_it_as_the_day_it_next_falls_on_in_the_thirty_days_before()
     # the 23rd is 31 days before Christmas Eve, the 24th thirty: from then on the bill names it
     h.now = at(12, day=23)
     walk_in(h, "w-2", "B5")
-    assert not any("Dec 24" in line for line in bill(h, "w-2"))
+    assert not any("Dec 24" in line for line in told(bill(h, "w-2")))
     h.now = at(12, day=24)
     walk_in(h, "w-3", "B6")
     assert told(bill(h, "w-3"))[-1] == "Triple points on Thu, Dec 24"
     # with the switch off no bill names one, as before
     save(h, slow_on_bill=False)
-    assert not any("Dec 24" in line for line in bill(h, "w-3"))
+    assert not any("Dec 24" in line for line in told(bill(h, "w-3")))
 
 
 def test_on_the_day_itself_the_bill_says_today_and_names_it_no_more_until_next_year():
@@ -431,7 +431,7 @@ def test_on_the_day_itself_the_bill_says_today_and_names_it_no_more_until_next_y
     assert told(bill(h, "w-3"))[-1] == "Double points on Sat, Nov 20"
     h.now -= 24 * 60 * 60 * 1000
     walk_in(h, "w-4", "B7")
-    assert not any("Nov 20" in line for line in bill(h, "w-4"))
+    assert not any("Nov 20" in line for line in told(bill(h, "w-4")))
 
 
 def test_it_stands_among_the_dates_the_soonest_first_and_three_at_the_most():
@@ -483,9 +483,9 @@ def test_a_bill_that_asks_for_a_number_names_it_and_one_of_drinks_alone_or_cater
     ]
     check(h, "w-2", "B5", BEER)
     type_number(h, "w-2", NOVAK, "Novak")
-    assert not any("Nov 20" in line for line in bill(h, "w-2"))
+    assert not any("Nov 20" in line for line in told(bill(h, "w-2")))
     another(h, "c1", h.now + 1, (GTC, 10), channel="catering")
-    assert not any("Nov 20" in line for line in bill(h, "c1"))
+    assert not any("Nov 20" in line for line in told(bill(h, "c1")))
 
 
 def test_the_sample_bill_names_the_ones_that_are_near():
@@ -493,7 +493,7 @@ def test_the_sample_bill_names_the_ones_that_are_near():
     said = [line.strip() for line in sample(h)]
     at_ = said.index("Double points on Mondays")
     assert said[at_ + 1] == "Double points on Fri, Nov 20"
-    assert not any("Nov 16" in line or "Dec 24" in line for line in said)  # today's own, and one too far off
+    assert not any("Nov 16" in line or "Dec 24" in line for line in told(said))  # today's own, and one too far off
 
 
 # --- nothing else moves -----------------------------------------------------------------------------------------------

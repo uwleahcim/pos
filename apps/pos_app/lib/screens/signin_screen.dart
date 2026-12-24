@@ -8,6 +8,7 @@ import '../api.dart';
 import '../camera.dart';
 import '../face_signin.dart';
 import '../live.dart';
+import '../mishaps.dart';
 import '../session.dart';
 import '../settings.dart';
 import '../staff_list.dart' show pinLength;
@@ -186,7 +187,15 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
     if (_pin.length < pinLength || _busy) return;
     if (_clocking) return _submitClock();
     setState(() => _busy = true);
-    final message = await widget.session.signInWithPin(widget.settings.device, _pin);
+    String? message;
+    try {
+      message = await widget.session.signInWithPin(widget.settings.device, _pin);
+    } on Object catch (err, trace) {
+      // Whatever went wrong that nobody wrote for: the pad is the one screen that must take the next key. It
+      // is kept for Settings, and said.
+      Mishaps.shared.record(err, trace, where: 'signing in');
+      message = 'Could not sign in: try again';
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;

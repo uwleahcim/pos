@@ -76,10 +76,7 @@ mixin _SettingsView
             decoration: InputDecoration(
               labelText: 'Backend addresses, one per line, in failover order',
               helperText: 'Hub first, then the standby hub, then the cloud. e.g. http://172.19.1.179:8000',
-              errorText: _unused.isEmpty
-                  ? null
-                  : "Not used: $_unused. Plain http is for the restaurant's own network; "
-                        'an address outside it starts with https://',
+              errorText: _addressTrouble,
               errorMaxLines: 4,
               alignLabelWithHint: true,
             ),
@@ -208,6 +205,11 @@ mixin _SettingsView
                 KeyedSubtree(
                   key: const ValueKey('terminal:smoothness'),
                   child: SmoothnessCard(frames: widget.frames ?? FrameWatch.shared),
+                ),
+                // last on the page: a line that comes into it pushes nothing down
+                KeyedSubtree(
+                  key: const ValueKey('terminal:mishaps'),
+                  child: MishapsCard(mishaps: widget.mishaps ?? Mishaps.shared),
                 ),
               ],
             ),

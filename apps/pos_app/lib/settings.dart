@@ -40,7 +40,7 @@ class Settings extends ChangeNotifier {
     this._prefs,
     this._keys,
     Set<String> stillFiled = const {},
-  }) : _endpoints = List.of(endpoints),
+  }) : _endpoints = endpoints.where(isAddress).toList(),
        _stillFiled = {...stillFiled},
        guestDisplayOf = cleanScreen(guestDisplayOf),
        lockMinutes = cleanLockMinutes(lockMinutes),
@@ -384,7 +384,7 @@ class Settings extends ChangeNotifier {
 
   Future<void> save({required String device, required List<String> endpoints, bool? printRelay}) async {
     this.device = normalizeDevice(device);
-    _endpoints = endpoints.map((e) => e.trim()).where((e) => e.isNotEmpty).map(_normalizeUrl).toList();
+    _endpoints = endpoints.map((e) => e.trim()).where(isAddress).map(_normalizeUrl).toList();
     this.printRelay = printRelay ?? this.printRelay;
     await _prefs?.setString('device', this.device);
     await _prefs?.setStringList('endpoints', _endpoints);

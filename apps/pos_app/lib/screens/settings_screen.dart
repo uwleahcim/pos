@@ -14,6 +14,7 @@ import '../hub_finder.dart';
 import '../hub_keys.dart' show keyDay;
 import '../kitchen_bell.dart';
 import '../local_network.dart';
+import '../mishaps.dart';
 import '../phone.dart';
 import '../print_relay.dart';
 import '../printers.dart';
@@ -25,6 +26,7 @@ import 'expressive.dart';
 import 'hubs_found.dart';
 import 'kitchen_stations.dart';
 import 'location_search.dart';
+import 'mishaps_card.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'save_bar.dart';
 import 'settings_pane.dart';
@@ -64,6 +66,7 @@ class SettingsScreen extends StatefulWidget {
     this.screen,
     this.camera,
     this.frames,
+    this.mishaps,
     this.bell,
     this.spot,
     this.onOpenDisplay,
@@ -83,6 +86,9 @@ class SettingsScreen extends StatefulWidget {
 
   /// How smoothly this device draws; the app's own count when not given.
   final FrameWatch? frames;
+
+  /// What went wrong on this device that nobody wrote for; the app's own list when not given.
+  final Mishaps? mishaps;
 
   /// A kitchen screen's chime, for the button that plays it; no button without one.
   final KitchenBell? bell;

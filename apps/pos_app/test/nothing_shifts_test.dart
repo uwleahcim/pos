@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -268,7 +270,21 @@ void main() {
     }
 
     testWidgets('what the camera says under its picture, short or long, moves nothing under it', (tester) async {
-      final pad = Pad();
+      // A hub that can refuse a tag in a sentence of its own: whatever a hub says of one is what is shown.
+      // (Until 2026-12-24 the many words here were the system's own for a pulled cable; a pulled cable is
+      // said in five words now, "The hub is not answering".)
+      String? says;
+      final hub = Hub();
+      final settings = Settings(device: 't1', endpoints: ['http://hub:8000']);
+      final api = PosApi(
+        settings,
+        client: MockClient(
+          (request) async => says != null && request.url.path == '/signin'
+              ? http.Response(jsonEncode({'detail': says}), 409)
+              : hub.handle(request),
+        ),
+      );
+      final pad = (api: api, settings: settings, session: Session(api));
       final faces = FaceSignIn(pad.api, pad.settings, NoCamera(), pad.session);
       addTearDown(faces.dispose);
       tester.view
@@ -294,11 +310,20 @@ void main() {
       expect(hint(), usual);
       expect(padPlaces(tester), before);
 
-      // the hub's cable pulled: many words, which wrap on a phone
-      pad.hub.down = true;
+      // the hub's cable pulled: a few words too
+      hub.down = true;
       await faces.tag('04:AA:BB');
       await tester.pump();
-      expect(hint().length, greaterThan(40), reason: hint());
+      expect(hint(), 'The hub is not answering');
+      expect(padPlaces(tester), before);
+      await tester.pump(const Duration(seconds: 5));
+      hub.down = false;
+
+      // a hub that says a sentence: many words, which wrap on a phone
+      says = 'Tags are switched off for this terminal: sign in with a PIN, or ask a manager to switch them on';
+      await faces.tag('04:AA:BB');
+      await tester.pump();
+      expect(hint(), says);
       expect(tester.getSize(byKey('sign-in-hint')).height, greaterThan(20), reason: 'two lines of it');
       expect(padPlaces(tester), before);
       await tester.pump(const Duration(seconds: 5));

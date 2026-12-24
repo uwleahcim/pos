@@ -143,7 +143,8 @@ void main() {
     await expectLater(api.health(), throwsA(isA<ApiException>()));
     final lost = api.connection.value;
     expect((lost.endpoint, lost.isOnline, lost.capturing), (null, false, false));
-    expect(lost.error, contains('no backend answers'));
+    expect(lost.error, 'The hub is not answering'); // in words for the staff
+    expect('${lost.cause}', contains('Connection refused')); // and what the system said, for whoever looks
     expect(lost.since, isNotNull);
     await expectLater(api.health(), throwsA(isA<ApiException>()));
     expect(api.connection.value.since, lost.since, reason: 'the same outage, not a new one');

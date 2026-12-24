@@ -204,7 +204,8 @@ void main() {
       );
       await expectLater(api.health(), throwsA(isA<ApiException>()));
       expect(api.connection.value.endpoint, isNull);
-      expect(api.connection.value.error, contains('sign-in.example.com')); // where it was sent, for whoever looks
+      expect(api.connection.value.error, 'The hub is not answering');
+      expect('${api.connection.value.cause}', contains('sign-in.example.com')); // where it was sent, for whoever looks
     });
 
     test('a call that is sent once goes on to the next address: the hub never had it', () async {
