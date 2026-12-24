@@ -162,6 +162,9 @@ jobs:
           # The face models baked into the image load on a thread after the start: the API must say they are ready.
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/faces/status | grep -q '"ready":true' && break; sleep 1; done
           curl -fsS http://127.0.0.1:8000/faces/status | tee /dev/stderr | grep -q '"ready":true'
+          # The web dashboard's page and files are in the image with the code (docs/web-dashboard.md).
+          curl -fsS http://127.0.0.1:8000/dashboard | grep -q '/dashboard/app.js'
+          curl -fsS -o /dev/null http://127.0.0.1:8000/dashboard/app.js
           docker logs api
           docker rm -f api
       - name: The hub's services together, as a hub runs them
@@ -192,6 +195,8 @@ jobs:
           test "$(push -H 'Authorization: ci-only-key-for-pushes-0123456789')" = 200
           test "$(push -H 'Authorization: somebody-else')" = 401
           test "$(push)" = 401
+          # The door is the internet's one way in, and the web dashboard is not behind it (docs/web-dashboard.md).
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/dashboard)" = 404
           compose exec -T door sh -c 'grep -q sha256 /door/key.json && ! grep -q ci-only /door/key.json'
           compose exec -T door sh -c '! touch /door/x 2> /dev/null'
           # Twilio's way in (docs/text-inbox.md) is shut until a manager turns it on: the API told the door
