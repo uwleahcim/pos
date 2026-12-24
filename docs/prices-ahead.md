@@ -539,7 +539,10 @@ the same day: the POS offers to put it with the others, in place of a second lot
 - **The store** (`MenuStore`, `backend/src/pos/menu/store.py`): `ahead_keep`, `ahead_waiting`, `ahead_due`,
   `ahead_start`, `ahead_back`, `ahead_starts`. `ahead_start` starts **one** set in one transaction under
   the menu's lock: it reads the menu, applies the set, writes it as `_save` writes a save (so the audit
-  log has its rows, in the name of whoever kept the set), and marks the row with the save it made.
+  log has its rows, in the name of whoever kept the set), and marks the row with the save it made. What
+  reads a row into `Kept`, lists what waits and keeps the set a stretch leaves behind stands beside it in
+  `backend/src/pos/menu/ahead_rows.py` (moved there on 24 December 2026 to keep the store's file under its
+  1,500 lines): the store runs it inside its own transactions.
 - **The start** is `MenuService._start_ahead`, called from `refresh` (the feed's loop calls it at most
   every 2 seconds): once the service day (`localtime.service_day_of`) is a set's day or later. A standby
   writes nothing. A set that cannot be put on the menu (`ahead.CannotStart`) is logged and tried again a

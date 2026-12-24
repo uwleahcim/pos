@@ -23,7 +23,7 @@ import json
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -35,6 +35,10 @@ from .. import db
 from . import kitchen_names
 from .ahead import EARLY, Add, CannotStart, Change, Kept, last_after
 from .ahead import before as prices_before
+from .ahead_rows import WAITS as _WAITS
+from .ahead_rows import keep_end as _keep_end
+from .ahead_rows import kept as _kept
+from .ahead_rows import waiting as _waiting
 from .defs import (
     Allergen,
     AllergenDecl,
@@ -711,55 +715,6 @@ class MenuStore:
         except (errors.UndefinedTable, errors.UndefinedColumn):
             return {}
         return {int(row["started_save"]): row["back_from"] for row in rows}
-
-
-_WAITS = "started_at IS NULL AND back_at IS NULL"
-"""A set of prices kept ahead waits while it has neither started nor been taken back."""
-
-
-def _kept(row: Mapping[str, Any]) -> Kept:
-    # (a database the column of the changes has not reached, a standby of an older primary: none was made;
-    # and one the columns of a stretch of days have not reached: no set has a last day there; nor a name
-    # on one the column of the names has not reached)
-    changes = tuple(row.get("changes") or ())
-    return Kept(
-        int(row["id"]),
-        row["starts_on"],
-        row["saved_at"],
-        row["saved_by"],
-        tuple(row["prices"]),
-        changes,
-        last=row.get("ends_on"),
-        back_from=row.get("back_from"),
-        name=row.get("name") or None,
-    )
-
-
-def _keep_end(conn: Any, one: Kept, back: Sequence[Mapping[str, Any]], began: date) -> None:
-    """Keeps the end of a stretch of days that starts in this transaction: the prices the menu had for what
-    the start changes (`back`), as a set of its own for the day after the stretch's last, in the name of
-    whoever kept the stretch and as of when they kept it, saying what it ends (`back_of`) and the day that
-    began (`back_from`: `began`). Nothing for a set with no last day, and where the start changes nothing."""
-    if one.last is None or not back:
-        return
-    ends = (one.last + timedelta(days=1), one.saved_at, one.saved_by, Jsonb(list(back)), one.id, began)
-    if one.name is None:
-        conn.execute(
-            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from)"
-            " VALUES (%s, %s, %s, %s, %s, %s)",
-            ends,
-        )
-    else:  # (the prices that come back are called what the prices they end are called)
-        conn.execute(
-            "INSERT INTO prices_ahead (starts_on, saved_at, saved_by, prices, back_of, back_from, name)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (*ends, one.name),
-        )
-
-
-def _waiting(conn: Any) -> list[Kept]:
-    rows = conn.execute(f"SELECT * FROM prices_ahead WHERE {_WAITS} ORDER BY starts_on, id").fetchall()  # noqa: S608
-    return [_kept(row) for row in rows]
 
 
 def _write(conn: Any, existing: Mapping[str, list[dict[str, Any]]], defs: Definitions, actor: str | None) -> SaveResult:
