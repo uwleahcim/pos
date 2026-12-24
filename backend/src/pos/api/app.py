@@ -126,6 +126,7 @@ from .calls import add_calls
 from .conditional import ConditionalGet
 from .contests import add_contests
 from .customers import add_customers
+from .dashboard import add_dashboard
 from .day import add_day_report
 from .delivery import add_delivery
 from .faces import add_face_signin
@@ -854,6 +855,7 @@ def create_app(
     add_address_list(app)
     add_staff_list(app)
     add_guest_display(app, lambda: greeting_of(app))
+    add_dashboard(app)  # the page a browser opens, and its files; it asks the calls above for what it shows
     describe(app)  # after every route is on: what each says it answers, in the hub's description of itself
     return app
 

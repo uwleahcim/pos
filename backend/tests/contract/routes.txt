@@ -32,6 +32,8 @@ GET    /customers/lookup  200  read_customer  f17aa15e7792
 POST   /customers/match  200  match_numbers  6bac948be5a2
 GET    /customers/tags  200  read_customer_tags  781e2ffa5dcb
 PUT    /customers/{phone}  200  save_customer  0a222febc534
+GET    /dashboard  200  read_dashboard  3b4129140cb0
+GET    /dashboard/{name}  200  read_dashboard_file  b515bd4aff46
 GET    /deliveries/runs  200  read_runs  43c666239348
 POST   /delivery/distance  200  delivery_distance  2518ee3a75bb
 GET    /devices  200  read_devices  8d2109776d3c

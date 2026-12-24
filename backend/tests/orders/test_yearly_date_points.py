@@ -400,7 +400,8 @@ def test_a_bill_names_it_as_the_day_it_next_falls_on_in_the_thirty_days_before()
     # the 23rd is 31 days before Christmas Eve, the 24th thirty: from then on the bill names it
     h.now = at(12, day=23)
     walk_in(h, "w-2", "B5")
-    # (the lines that speak of points: the paper's own date is the day it prints, whatever the test's clock says)
+    # (only what the bill says of points is read: its head carries the day it was printed, which is the
+    # wall clock's, and on a real Dec 24 that line says "Dec 24" too)
     assert not any("Dec 24" in line for line in told(bill(h, "w-2")))
     h.now = at(12, day=24)
     walk_in(h, "w-3", "B6")
@@ -494,8 +495,8 @@ def test_the_sample_bill_names_the_ones_that_are_near():
     said = [line.strip() for line in sample(h)]
     at_ = said.index("Double points on Mondays")
     assert said[at_ + 1] == "Double points on Fri, Nov 20"
-    # today's own, and one too far off (among the lines of points: the paper's own date is the day it prints)
-    assert not any("Nov 16" in line or "Dec 24" in line for line in told(said))
+    # today's own, and one too far off (of the lines about points: the bill's head has the wall clock's day)
+    assert not any("Nov 16" in line or "Dec 24" in line for line in said if "points" in line)
 
 
 # --- nothing else moves -----------------------------------------------------------------------------------------------
