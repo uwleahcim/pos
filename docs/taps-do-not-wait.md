@@ -63,6 +63,14 @@ the pattern; `_quotesNow` beside them asks nothing, because the order asks as it
 held is the hub asked first. A hub too old to name its answers leaves the `...Held` getter empty: what the
 screen read itself is the second place to look (`quotesHeld ?? _quotes`).
 
+## No tap waits out a hub that is known to be away
+
+While the bar already says that no hub answers, a read this device has a saved copy of (the menu, a dish,
+the floor, the staff) is answered from the copy at once, and the hub is asked behind it, one call per read
+at a time. A check read before the outage stands from the first frame the same way. Before, each such read
+waited two seconds at every address of the hub first, at every tap, for as long as the outage lasted. What
+the screen of a check shows meanwhile, and what happens when the hub is back, is in `through-an-outage.md`.
+
 ## The home screen is there when somebody signs in
 
 The app builds the home screen anew for whoever signs in. The list of checks and the floor map start from

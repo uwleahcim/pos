@@ -44,8 +44,12 @@ class Slow {
   }
 }
 
-/// A terminal whose hub can be made slow to answer the calls [on] picks.
-Future<(Terminal, Slow)> slowTerminal(WidgetTester tester, bool Function(Uri url) on) async {
+/// A terminal whose hub can be made slow to answer the calls [on] picks; with [clock], the time it goes by.
+Future<(Terminal, Slow)> slowTerminal(
+  WidgetTester tester,
+  bool Function(Uri url) on, {
+  DateTime Function()? clock,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final settings = Settings(
     device: 't1',
@@ -61,6 +65,7 @@ Future<(Terminal, Slow)> slowTerminal(WidgetTester tester, bool Function(Uri url
       if (slow.away(request.url)) throw http.ClientException('connection refused', request.url);
       return slow.refuse(request.url) ?? hub.handle(request);
     }),
+    clock: clock,
   )..offThread = atOnce;
   final session = Session(api)..staff = const Staff(staffId: 's3', name: 'Mike', role: 'manager', method: 'pin');
   final outbox = Outbox(api, settings, store: MemoryStore());

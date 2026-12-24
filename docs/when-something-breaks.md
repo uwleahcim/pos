@@ -4,8 +4,8 @@ The owner, 2026-12-24: "If something does break, break gracefully and fully reco
 
 A screen of the app is never left blank, frozen, or showing the program's own words as if they were an
 answer. This page says what the app shows instead in each case, and what holds it. What a screen does while
-no hub answers (orders are taken down and sent later) is in `outbox.md` and `offline-runbook.md`; this page
-is about the cases nobody wrote a screen for.
+no hub answers (orders are taken down and sent later) is in `outbox.md` and `offline-runbook.md`, and what
+a check shows meanwhile in `through-an-outage.md`; this page is about the cases nobody wrote a screen for.
 
 ## The app cannot start
 

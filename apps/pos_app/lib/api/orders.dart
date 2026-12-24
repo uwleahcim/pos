@@ -32,6 +32,12 @@ mixin _OrdersApi on PosTransport {
 
   Future<Order> order(String orderId) => _repeated('/orders/$orderId', Order.fromJson);
 
+  /// [order] as last answered ([_held]), and [orderHeldAt] when: what a check shows that is opened, or
+  /// stands open, while no backend answers (docs/through-an-outage.md). Null for a check this device has
+  /// not read since the app started, and from a backend that names no answers.
+  Order? orderHeld(String orderId) => _held('/orders/$orderId');
+  DateTime? orderHeldAt(String orderId) => _heldAt('/orders/$orderId');
+
   /// The orders ahead (docs/catering.md): every to-go order a customer named a time for that has not been
   /// handed over, by the day it is for, with the money on each. Null from a hub older than the list.
   Future<OrdersAhead?> ordersAhead() async {
@@ -79,6 +85,9 @@ mixin _OrdersApi on PosTransport {
 
   /// What the table owes. The tax rates on every new answer are kept for [savedTaxesFor].
   Future<Check> check(String orderId) => _repeated('/orders/$orderId/check', Check.fromJson, fresh: _saveTaxes);
+
+  /// [check] as last answered ([_held]), beside [orderHeld].
+  Check? checkHeld(String orderId) => _held('/orders/$orderId/check');
 
   /// Keeps the rates a check came with, for a check opened while no backend answers: as the last ones read,
   /// and under the kind of order the check is of (`order_type`), because the hub's table is the one for

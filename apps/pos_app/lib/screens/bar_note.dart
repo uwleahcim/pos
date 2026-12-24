@@ -24,6 +24,30 @@ const captureWords = 'Nothing prints, cash only, prices are estimates';
 /// The same in fewer words, for a phone's bar with its four buttons.
 const captureBriefer = ['Nothing prints, cash only', 'Nothing prints'];
 
+/// What a check says under its title while no backend answers and it is shown as this device last read it,
+/// at [at] on its clock: the check may have moved on at another screen since. With [capturing], what the
+/// outage means for taking orders goes along ([captureWords]).
+String asReadWords(String at, {required bool capturing}) =>
+    capturing ? 'As read at $at. $captureWords' : 'The hub is not answering: this check is as read at $at';
+
+/// The same in fewer words, for a phone's bar: when it was read is the last to go.
+List<String> asReadBriefer(String at, {required bool capturing}) => [
+  if (capturing) 'As read at $at. Nothing prints',
+  'As read at $at',
+];
+
+/// What a check says under its title while no backend answers, this device has no copy of it and something
+/// was added to it here: what was added stands there alone, as if it were all the check had.
+String notReadWords({required bool capturing}) =>
+    capturing ? 'Only what you added shows. $captureWords' : 'This check could not be read: only what you added shows';
+
+/// The same in fewer words, for a phone's bar: that it was not read is the last to go.
+List<String> notReadBriefer({required bool capturing}) => [
+  if (capturing) 'Only what you added shows. Nothing prints',
+  'Only what you added shows',
+  'Not read',
+];
+
 /// What the home screen says under the name of the person signed in.
 const captureShort = 'Orders only';
 

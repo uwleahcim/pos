@@ -32,6 +32,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   says "Nothing prints, cash only, prices are estimates" under its title. The home screen says it beside
   the Floor and Checks switch where a wide bar has room, under the name on a phone, and by its colour alone
   where neither fits. The red cloud in the same bar opens the whole card, as before.
+- **A check that no hub can be asked about says how old it is in the same line of the bar:** "As read at
+  17:02", ahead of what the outage means for taking orders, and "Only what you added shows" for a check this
+  device never read (`through-an-outage.md`). The line comes when the hub goes and goes when it is back, and
+  the check and the menu under the bar stay where they are. When the hub is back, a check that was shown
+  from this device's copy is drawn anew together with what hangs on it (the customer's line, the calls, who
+  sits at the table), not ahead of them.
 - **A place the hub could not fill says so in its own middle**, where its content would be and nothing
   else is (`one-look.md`, "A place the hub could not fill"). **Try again** puts the reading mark where the
   words were, and a dish's sheet stays the size it was while the hub is asked again.

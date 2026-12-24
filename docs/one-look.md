@@ -222,6 +222,10 @@ Before, the list of checks said "No open orders" with no hub answering, the floo
 long as the outage lasted, the menu said "Menu not loaded:" with the program's own text over a button called
 Retry, and a dish's sheet showed that text with no way on but Cancel.
 
+A check is the fifth such place: **This check could not be read. What you add is kept.** with Try again,
+where no hub answers and this device has no copy of the check from before (`through-an-outage.md`). With a
+copy, the check is shown as it was read and its bar says when.
+
 A price the hub will not give for a dish as it stands (a size that left the menu since the sheet opened) is
 said under the total in the dish's sheet, and **Add** waits for a price. Before, the sheet said nothing and
 kept the price of what was picked before.

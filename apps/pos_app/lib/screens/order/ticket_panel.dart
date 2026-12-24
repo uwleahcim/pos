@@ -6,6 +6,8 @@ class _TicketPanel extends StatefulWidget {
   const _TicketPanel({
     required this.order,
     required this.check,
+    this.notRead,
+    this.onAgain,
     required this.open,
     required this.coursing,
     required this.ofTable,
@@ -58,6 +60,11 @@ class _TicketPanel extends StatefulWidget {
   /// another heading changes bags. 0 for an order in no bags and for a table's check.
   final int bags;
   final Map<int, String> bagNames;
+
+  /// With no [order] to show: why not, where no backend answers and this device has nothing of the check
+  /// (docs/one-look.md, "A place the hub could not fill"). Null while it is being read. [onAgain] asks again.
+  final String? notRead;
+  final VoidCallback? onAgain;
 
   /// The bag the next dish goes in: its heading is filled in. Null for an order in no bags and on a closed
   /// check.
@@ -235,7 +242,16 @@ class _TicketPanelState extends State<_TicketPanel> {
     final open = widget.open;
     final scheme = Theme.of(context).colorScheme;
     final posColors = PosColors.of(context);
-    if (order == null) return const Center(child: ExpressiveLoadingIndicator());
+    if (order == null) {
+      final failed = widget.notRead;
+      if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
+      return MiddleWords(
+        key: const ValueKey('check-away'),
+        icon: Icons.cloud_off_outlined,
+        words: failed,
+        under: OutlinedButton(onPressed: widget.onAgain, child: const Text('Try again')),
+      );
+    }
     if (order.shownLines.isEmpty) {
       return Material(
         color: posColors.checkPaper,

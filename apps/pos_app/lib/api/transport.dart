@@ -356,6 +356,11 @@ abstract class PosTransport {
     _ => null,
   };
 
+  /// When a backend last gave the answer [_held] hands out for [path], or said it still stands (304): how
+  /// old a screen is that shows it while nothing answers. By [_clock], this device's own.
+  DateTime? _heldAt(String path) => _answers.containsKey(path) ? _answeredAt[path] : null;
+  final _answeredAt = <String, DateTime>{};
+
   // The `...Held` getters beside the reads (`staffHeld`, `quotesHeld`, `waitlistHeld`, `reservationsHeld`,
   // `onlineStatusHeld`, `shipdayHeld`) hand these out. They are what the home screen starts from when
   // somebody signs in: the answers the last person at this screen had, so that the buttons and marks that
@@ -372,7 +377,51 @@ abstract class PosTransport {
   /// A new answer goes to [fresh] first. With [remember], it is also saved under that name in the
   /// [ReadCache], as the text it came as, and read back from there when no backend answers (a backend that
   /// answers and refuses is not papered over: the saved answer would be wrong).
+  ///
+  /// In an outage that is already known (the last call found no backend, and the bar says so), a read with
+  /// a saved copy is answered from it at once, and the backends are asked behind the answer ([_behind]).
+  /// The copy is what the caller would be handed anyway, once every backend had been waited for in turn: on
+  /// a tap, that was the whole timeout of each, at every dish, for as long as the outage lasted (audit of
+  /// 2026-12-24, part 3). The call behind it is how the outage ends: a backend that answers it is the one
+  /// the terminal is on again, the screens that follow the connection read anew, and what it said is kept.
+  /// Before any call has said anything of the backends (a device just started), they are asked first.
   Future<T> _repeated<T extends Object>(
+    String path,
+    T Function(Map<String, dynamic> json) parse, {
+    Map<String, String>? query,
+    String? remember,
+    Future<void> Function(Map<String, dynamic> json)? fresh,
+  }) async {
+    if (remember != null && connection.value.endpoint == null && connection.value.error != null) {
+      final saved = await cache?.get(remember);
+      if (saved != null) {
+        T? value;
+        try {
+          value = parse(saved);
+        } on Object {
+          // A saved copy this app can make nothing of is no copy: the backends are asked, and waited for.
+        }
+        if (value != null) {
+          if (_behind.add(remember)) {
+            unawaited(
+              _asked(path, parse, query: query, remember: remember, fresh: fresh)
+                  .then<void>((_) {}, onError: (Object _) {}) // still away, or it refuses: the next read hears it
+                  .whenComplete(() => _behind.remove(remember)),
+            );
+          }
+          return value;
+        }
+      }
+    }
+    return _asked(path, parse, query: query, remember: remember, fresh: fresh);
+  }
+
+  /// The saved reads a backend is being asked for behind an answer from the saved copy: one call each at a
+  /// time, however often the read is repeated meanwhile.
+  final _behind = <String>{};
+
+  /// [_repeated], asking the backends.
+  Future<T> _asked<T extends Object>(
     String path,
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
@@ -403,6 +452,7 @@ abstract class PosTransport {
       _answers
         ..remove(key)
         ..[key] = had; // used last: the last to go
+      _answeredAt[key] = _clock();
       if (remember != null) await cache?.touch(remember); // still what a backend says: the saved copy is as new
       return had.$2 as T;
     }
@@ -416,9 +466,15 @@ abstract class PosTransport {
     if (remember != null) cache?.keepText(remember, response.body);
     final etag = response.headers['etag'];
     _answers.remove(key);
+    _answeredAt.remove(key);
     if (etag != null) {
       _answers[key] = (etag, value);
-      if (_answers.length > _keep) _answers.remove(_answers.keys.first);
+      _answeredAt[key] = _clock();
+      if (_answers.length > _keep) {
+        final oldest = _answers.keys.first;
+        _answers.remove(oldest);
+        _answeredAt.remove(oldest);
+      }
     }
     return value;
   }
