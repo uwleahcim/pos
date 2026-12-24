@@ -85,6 +85,20 @@ List<String> notLocal(Iterable<String> typed) {
   return hosts;
 }
 
+/// Whether a line typed in Settings is an address at all, read as Settings keeps it ([withScheme]): the
+/// system can read it, there is a host in it, and no blank. Two addresses on one line, a note after the
+/// port and a letter O for a zero are none (`http://192.168.1.10:8000 192.168.1.11:8000`, `… (hub)`,
+/// `…:8OOO`): the system refuses to read any of them, and did so where the app started, before its first
+/// frame, at every start from then on.
+bool isAddress(String typed) {
+  final line = typed.trim();
+  if (line.isEmpty || line.contains(_blank)) return false;
+  final url = Uri.tryParse(withScheme(line));
+  return url != null && url.host.isNotEmpty;
+}
+
+final _blank = RegExp(r'\s');
+
 /// A call was not sent: it would have gone in the clear to an address that is not on the local network.
 /// Its words say "refused", which is how [PosApi] knows that nothing of the call ever left the device.
 class NotLocalException extends http.ClientException {

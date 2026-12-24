@@ -79,8 +79,9 @@ mixin _MenuApi on PosTransport {
     final (int, Map<String, String>) split;
     try {
       split = await compute(splitItems, (body, locale));
-    } on FormatException catch (err) {
-      throw ApiException('unreadable answer: $err');
+    } on Object catch (err) {
+      // not JSON, or not the dishes as this app reads them: a failure of the read like any other
+      throw ApiException(hubUnreadable, status: 200, cause: err);
     }
     final (revision, items) = split;
     // A disk that takes no write: none kept, and the next load asks again.

@@ -958,6 +958,12 @@ final List<SettingEntry> terminalSettings = List.unmodifiable(const [
     about: 'This terminal · frame timing and rendering diagnostics',
     also: 'fps jank lag frames performance diagnostics',
   ),
+  SettingEntry(
+    'terminal:mishaps',
+    'What went wrong',
+    about: 'This terminal · what the app could not do since it started, for whoever looks after the system',
+    also: 'error errors crash crashed bug broken problem trouble fault log diagnostics',
+  ),
 ]);
 
 /// Personal per-staff preferences (`DisplayDialog`), searchable across Settings.

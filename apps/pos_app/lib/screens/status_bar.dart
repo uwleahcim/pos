@@ -178,6 +178,17 @@ Future<void> showStatusDetails(
                       ),
                       subtitle: subtitle == null ? null : Text(subtitle),
                     ),
+                    // What the system said of the last address asked, for whoever looks into the outage: the
+                    // words above are for the staff, and no longer carry it.
+                    if (!conn.isOnline && conn.cause != null) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('what-the-system-said'),
+                        leading: const Icon(Icons.info_outline),
+                        title: const Text('What the system said'),
+                        subtitle: Text('${conn.cause}'),
+                      ),
+                    ],
                     if (conn.isOnline) ...[
                       const Divider(height: 1),
                       ListTile(

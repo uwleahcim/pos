@@ -383,6 +383,7 @@ class Outbox extends ChangeNotifier {
   static String _why(ApiException err) {
     final words = err.detail?['message'];
     if (words is String && words.isNotEmpty) return words;
+    if (err.message == hubUnreadable) return '$hubUnreadable.';
     return switch (err.status) {
       401 => 'The hub asks for a sign-in: sign in again.',
       408 => 'The hub did not get it in time.',

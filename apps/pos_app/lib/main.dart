@@ -20,6 +20,7 @@ import 'hub_by_name.dart';
 import 'hub_finder.dart';
 import 'idle_lock.dart';
 import 'kitchen_bell.dart';
+import 'mishaps.dart';
 import 'outbox.dart';
 import 'phone.dart';
 import 'photos.dart';
@@ -43,27 +44,60 @@ import 'screens/wheel.dart';
 import 'session.dart';
 import 'settings.dart';
 import 'sip_ua_stack.dart';
+import 'start.dart';
 import 'switching.dart';
 import 'tags.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The net under everything, before anything is waited for: what goes wrong that nobody wrote for is kept
+  // (Settings shows it under What went wrong) and a part of a screen that cannot be drawn says so
+  // (lib/mishaps.dart).
+  Mishaps.shared.install();
   FrameWatch.shared.start(); // counts the frames drawn late: Settings shows them under Smoothness
-  final settings = await Settings.load();
-  // A terminal that is being set up starts with the device's own name in the box of its name, and every
-  // terminal's Settings look for the hubs on its network while they are open, and ask the network for a hub
-  // by name, which finds one on another network too (docs/finding-hubs.md). A terminal that has a name
-  // keeps it, so its device is not asked.
-  final ownName = settings.device.isEmpty ? nameOf(await askOwnDevice()) : '';
-  final finder = withNames(HubFinder.forPlatform());
+  // A start that fails or never ends says which step it stopped at and can be tried again, in place of a
+  // blank window (lib/start.dart).
+  await startGuarded(_start);
+}
+
+/// What the app reads from this device before its first screen: a named step each, so that one that fails
+/// or never ends is said in words, and one that went well is not done twice when the start is tried again.
+/// Nothing is waited for in here but a step (test/start_test.dart holds it to that).
+Future<void> _start(StartSteps steps) async {
+  final settings = await steps.once("reading this terminal's settings", Settings.load);
+  // A terminal that is being set up starts with the device's own name in the box of its name. A terminal
+  // that has a name keeps it, so its device is not asked.
+  final ownName = await steps.once('asking this device its name', () => _ownName(settings));
   // The last menu, dishes, floor and tax rates read stay on disk, so the screen can still take orders when
   // no backend answers (ADR 6).
-  // learnAuthority: a screen takes the location's authority from its hub by itself (docs/tls.md)
-  final api = PosApi(settings, cache: await ReadCache.load(), learnAuthority: true);
+  final cache = await steps.once('opening what was saved from the hub', ReadCache.load);
   // The taps and the audit photos not sent yet are files too, beside the saved reads: a tap costs the same
   // however many are waiting. What an older build left in the preference store is taken over on the way.
-  final prefs = await SharedPreferences.getInstance();
-  final support = (await getApplicationSupportDirectory()).path;
+  final prefs = await steps.once('opening what this terminal keeps', SharedPreferences.getInstance);
+  final support = await steps.once("finding the app's own folder", _supportFolder);
+  // What runs for as long as the app does (the queues, the phone, the printing, the timers) is made once: a
+  // second one of any of it would send, print or ring twice. A failure in there says to close the app and
+  // open it again, with no Try again.
+  await steps.once(
+    'putting the app together',
+    () => _assemble(settings, ownName: ownName, cache: cache, prefs: prefs, support: support),
+    again: false,
+  );
+}
+
+/// Everything that runs for as long as the app does, and the first screen.
+Future<void> _assemble(
+  Settings settings, {
+  required String ownName,
+  required ReadCache cache,
+  required SharedPreferences prefs,
+  required String support,
+}) async {
+  // Every terminal's Settings look for the hubs on its network while they are open, and ask the network for
+  // a hub by name, which finds one on another network too (docs/finding-hubs.md).
+  final finder = withNames(HubFinder.forPlatform());
+  // learnAuthority: a screen takes the location's authority from its hub by itself (docs/tls.md)
+  final api = PosApi(settings, cache: cache, learnAuthority: true);
   final session = Session(api);
   // Every step taken on a check says who was signed in when it was taken: a check's history names them.
   // It is stamped by the hub's clock as this device last heard it, not by its own: a hub refuses a stamp
@@ -181,6 +215,11 @@ Future<void> main() async {
     ),
   );
 }
+
+/// The device's own name as a terminal keeps one, for a terminal that has no name yet; empty otherwise.
+Future<String> _ownName(Settings settings) async => settings.device.isEmpty ? nameOf(await askOwnDevice()) : '';
+
+Future<String> _supportFolder() async => (await getApplicationSupportDirectory()).path;
 
 /// What the device's screen tells the app, handed to whoever it concerns.
 class _ScreenEvents implements CallScreenEvents {

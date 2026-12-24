@@ -72,6 +72,11 @@ class ReadCache {
       // nothing saved yet
     } on FormatException {
       // a write that did not finish: this device starts over, as it would with nothing saved
+    } on TypeError {
+      // JSON, and not an index as this app writes one: it starts over just the same, with what was read of
+      // the index so far forgotten. (Thrown where the app starts, this was a window that never drew.)
+      _at.clear();
+      _itemsRevision.clear();
     }
     for (final name in inMemory) {
       if (!_at.containsKey(name)) continue;
@@ -85,18 +90,33 @@ class ReadCache {
     if (!_at.containsKey(name)) return null;
     final text = _memory[name] ?? await _read(name);
     if (text == null) return null;
-    try {
-      return jsonDecode(text) as Map<String, dynamic>;
-    } on FormatException {
-      await _forget(name);
-      return null;
-    }
+    final answer = _object(text);
+    if (answer == null) await _forget(name);
+    return answer;
   }
 
   /// A saved answer kept in memory ([inMemory]), without waiting: the tax rates while a check is drawn.
+  /// One that is damaged reads as none saved and is forgotten, as [get] does: every check asks for the tax
+  /// rates as it is drawn, and a file cut short must not stop each of them, at every start.
   Map<String, dynamic>? peek(String name) {
     final text = _memory[name];
-    return text == null ? null : jsonDecode(text) as Map<String, dynamic>;
+    if (text == null) return null;
+    final answer = _object(text);
+    if (answer == null) {
+      _memory.remove(name);
+      unawaited(_forget(name));
+    }
+    return answer;
+  }
+
+  /// The object a saved text holds, or null when it holds none: cut short, or JSON of another shape.
+  static Map<String, dynamic>? _object(String text) {
+    try {
+      final decoded = jsonDecode(text);
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   bool has(String name) => _at.containsKey(name);
