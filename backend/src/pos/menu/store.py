@@ -33,7 +33,7 @@ from psycopg.types.json import Jsonb
 
 from .. import db
 from . import kitchen_names
-from .ahead import EARLY, CannotStart, Change, Kept, last_after
+from .ahead import EARLY, Add, CannotStart, Change, Kept, last_after
 from .ahead import before as prices_before
 from .defs import (
     Allergen,
@@ -566,6 +566,49 @@ class MenuStore:
                      WHERE id = %s RETURNING *
                     """,
                     (day, Jsonb([dict(one) for one in prices]), last_after(kept, entry), by, Jsonb(entry), set_id),
+                ).fetchone()
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
+        except errors.UndefinedTable:
+            return "unknown"
+        return _kept(cast(dict[str, Any], row))
+
+    def ahead_add(self, set_id: int, by: str | None, add: Add, expect: int) -> Kept | str:
+        """Adds new prices to a set that waits (docs/prices-ahead.md, "Add to prices that wait"): `add` says
+        what the set is to hold from now on and what its row keeps of the change (`pos.menu.ahead.added`),
+        from the set and every set that waits, read here. Nothing of the menu changes.
+
+        Under the menu's lock, as a set is kept (`ahead_keep`): what `add` holds against the sets that wait
+        (a size or an option waits for one new price at a time) still holds when this is written, and two
+        that come at once are weighed one after the other. And with the set's row held, as a change of it
+        holds it (`ahead_change`): it is added to or started, never both. The lock is taken first and the
+        row second, as the day's own start takes them (`ahead_start`).
+
+        The set as it stands afterwards, `started` for one that is on the menu already, `unknown` for one
+        that was taken back or never was; those are said before anything else, so that a set that started
+        this morning is not answered as a menu that was saved. StaleMenu unless the menu is still at
+        `expect`, the revision the new prices were typed against. What `add` refuses (`Refused`) is not
+        written. `ReadOnlyError` on a standby."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute("SELECT pg_advisory_xact_lock(7032)")
+                row = conn.execute("SELECT * FROM prices_ahead WHERE id = %s FOR UPDATE", (set_id,)).fetchone()
+                if row is None or row["back_at"] is not None:
+                    return "unknown"
+                if row["started_at"] is not None:
+                    return "started"
+                current = _revision(conn)
+                if current != expect:
+                    raise StaleMenu(expect, current)
+                prices, entry = add(_kept(row), _waiting(conn))
+                row = conn.execute(
+                    """
+                    UPDATE prices_ahead
+                       SET prices = %s,
+                           changes = changes || jsonb_build_array(jsonb_build_object('at', now(), 'by', %s::text) || %s)
+                     WHERE id = %s RETURNING *
+                    """,
+                    (Jsonb([dict(one) for one in prices]), by, Jsonb(entry), set_id),
                 ).fetchone()
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err

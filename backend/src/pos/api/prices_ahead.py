@@ -1,5 +1,5 @@
 """New prices that start on a day, on the wire (docs/prices-ahead.md). The rules are in `pos.menu.ahead`;
-this is the shape of the calls. All eight are for whoever may change the menu.
+this is the shape of the calls. All nine are for whoever may change the menu.
 
 - `GET /admin/menu/prices-ahead`: the sets that wait for their day (`waiting`), the soonest day first, each
   with every price as the menu has it now and as it will be. With them the sets that were kept for a stretch
@@ -26,6 +26,17 @@ this is the shape of the calls. All eight are for whoever may change the menu.
   last day for prices that come back), `bad_price` (also a price of something the set has none for) and
   `nothing_new` (the set would be left with no price: it is taken back whole); 409 `started` once its prices
   are on the menu, 404 `no_such_set` for one that was taken back.
+- `POST /admin/menu/prices-ahead/{id}/prices` `{revision, day, last, prices}`: adds new prices to a set that
+  waits for its first day, in place of keeping them as a second set for the same day. `prices` is as the
+  call that keeps new prices takes it, and `revision` the menu's as the editor read it: the prices were
+  typed against that menu. `day` and `last` are the set's first and last day as the screen that asks
+  showed them (`last` left out or null: it has none). The menu is not changed: the new prices wait, and
+  start and end with the others of the set. Answered with `added` (the set as the list says it afterwards)
+  and `waiting`. 409 `changed` where the set has other days by now (nothing is added; read the list
+  again), 409 `comes_back` for a set of prices that come back, 409 `already_waits` where one of them waits
+  for a new price already, in this set or another, 409 `stale` where the menu moved since `revision`, 409
+  `started` once the set's prices are on the menu, 404 `no_such_set`, and 422 `bad_price` and `nothing_new`
+  as the call that keeps answers them.
 - `PUT /admin/menu/prices-ahead/{id}/name` `{name}`: names a set, or with no name (null, or nothing but
   room) takes its name away. For a set that waits, one that runs and one whose days are over alike: a name
   is a label. No price and no day is another for it, the menu is not changed, and the set does not count as
@@ -65,10 +76,10 @@ stretch stay.
 Nothing else here changes the menu: the hub does that by itself on the day (`MenuService.refresh`). And
 nothing is sent anywhere: the menu on the website and a printed menu are changed by whoever keeps them.
 
-A set that was kept, changed, named, taken back, or started or ended early is told to the screens on the
-change feed (`prices_ahead`), so a list of what waits that is up at another terminal marks its "Read again"
-at once. For the first four the menu did not change, and `menu` is not told: no screen reads the menu again
-for it. The day's start is a save, told as `menu`, and so is a start or an end at a press.
+A set that was kept, changed, added to, named, taken back, or started or ended early is told to the screens
+on the change feed (`prices_ahead`), so a list of what waits that is up at another terminal marks its "Read
+again" at once. For the first five the menu did not change, and `menu` is not told: no screen reads the menu
+again for it. The day's start is a save, told as `menu`, and so is a start or an end at a press.
 """
 
 from __future__ import annotations
@@ -88,6 +99,7 @@ from ..printing.prices import ahead_paper
 from ..printing.service import PrintService
 from .answers import gives
 from .answers.menu_editor import (
+    PricesAddedAhead,
     PricesAhead,
     PricesAheadChanged,
     PricesAheadNamed,
@@ -101,7 +113,7 @@ from .auth import holder
 from .feed import ChangeFeed
 from .restaurant import greeting_of
 
-REFUSALS = {"already_waits": 409, "comes_back": 409, "not_running": 409}
+REFUSALS = {"already_waits": 409, "changed": 409, "comes_back": 409, "not_running": 409}
 """The status of a refusal that is not 422: what was asked is in order, and something that waits is in its
 way, or the set it names is not one it can be asked of."""
 
@@ -128,6 +140,17 @@ class ChangeAheadIn(BaseModel):
     day: str | None = Field(None, max_length=10)
     last: str | None = Field(None, max_length=10)
     prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(default_factory=list, max_length=5000)
+
+
+class AddAheadIn(BaseModel):
+    """New prices for a set that waits, and what the screen that asks showed: the menu's revision as the
+    editor read it (the prices were typed against that menu) and the set's first and last day ("2026-12-31";
+    no last day: left out or null). The revision, the day and the prices are always sent."""
+
+    revision: int
+    day: str = Field(max_length=10)
+    last: str | None = Field(None, max_length=10)
+    prices: list[Annotated[dict[str, Any], Field(max_length=8)]] = Field(max_length=5000)
 
 
 class NameAheadIn(BaseModel):
@@ -237,6 +260,36 @@ def add_prices_ahead(app: FastAPI) -> None:
             raise started()
         hub.feed.changed("prices_ahead")  # (also where nothing was another: the list read again says the same)
         return {"changed": after, "waiting": menu.prices_ahead()}
+
+    @app.post("/admin/menu/prices-ahead/{set_id}/prices", responses=gives(PricesAddedAhead))
+    def add_prices_ahead(
+        grant: Annotated[Grant, Depends(holder("menu"))], set_id: int, body: AddAheadIn
+    ) -> dict[str, Any]:
+        """Adds new prices to a set that waits for its first day: they start and end with it. The menu
+        rings as it did. `added` is the set as the list says it afterwards, `waiting` the whole list."""
+        menu: MenuService = hub.menu
+        try:
+            after = menu.add_ahead(
+                set_id,
+                body.prices,
+                day=body.day,
+                last=body.last,
+                expect=body.revision,
+                actor=f"{grant.name} ({grant.staff_id})",
+            )
+        except ahead.Refused as err:
+            status = REFUSALS.get(err.code, 422)
+            raise HTTPException(status, {"error": err.code, "message": err.message}) from err
+        except StaleMenu as err:
+            raise HTTPException(409, {"error": "stale", "revision": err.current}) from err
+        except ReadOnlyError as err:
+            raise read_only(err) from err
+        if after == ahead.UNKNOWN:
+            raise HTTPException(404, {"error": "no_such_set", "message": "Those prices do not wait any more."})
+        if after == ahead.STARTED:
+            raise started()
+        hub.feed.changed("prices_ahead")
+        return {"added": after, "waiting": menu.prices_ahead()}
 
     @app.put(
         "/admin/menu/prices-ahead/{set_id}/name",
