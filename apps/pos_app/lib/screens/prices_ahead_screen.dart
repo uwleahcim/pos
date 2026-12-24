@@ -12,6 +12,7 @@ import '../prices_ahead.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'prices_ahead_add.dart';
 import 'prices_ahead_again.dart';
 import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
@@ -460,12 +461,27 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final day = _day, last = _last;
     if (day == null || _fresh.isEmpty || _keeping) return;
     final before = {for (final set in _list?.waiting ?? const <PricesAheadSet>[]) set.id};
-    final name = nameTyped(_name.text);
+    final name = nameTyped(_name.text), count = _fresh.length;
+    // Where prices wait for that day already, a box asks whether these join them (prices_ahead_add.dart).
+    final where = await askWhereToKeep(context, list: _list, day: day, last: last, name: name, count: count, now: _now);
+    if (where == null || !mounted || _keeping) return;
+    final to = where.to, ends = to?.last;
     setState(() => _keeping = true);
     try {
-      final list = await _send(day, last, name);
+      // (an add goes with the days of those prices as the box said them: the hub adds to that, or nothing)
+      final list = to == null
+          ? await _send(day, last, name)
+          : await _signedIn(
+              () => widget.api.addPricesAhead(
+                widget.token(),
+                to.id,
+                day: dayText(day),
+                last: ends == null ? null : dayText(ends),
+                prices: _fresh,
+                revision: widget.revision,
+              ),
+            );
       if (!mounted) return;
-      final count = _fresh.length;
       _asked++; // (a read that was out says what was true before this)
       widget.onKept?.call();
       setState(() {
@@ -475,10 +491,20 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         _name.clear(); // (the name went with the prices, as the days did)
         _keeping = false;
       });
-      await _showKept(list, before, count, day, last, name);
+      if (to == null) {
+        await _showKept(list, before, count, day, last, name);
+      } else {
+        _show(list.after(_list), open: {to.id});
+        _say(addedSaid(count, to, day, _now));
+      }
     } on ApiException catch (err) {
       if (!mounted) return;
       setState(() => _keeping = false);
+      if (to != null) {
+        // (their days were changed, they started or somebody took them back: the hub's list says it)
+        if (addReadsAgain(err)) unawaited(_read());
+        return _refused(pricesAddRefused, notAdded(err, hourOver: pricesAheadHourOver));
+      }
       await _refused('Not kept', _notKept(err, stale: pricesAheadStale));
       // (what may have been kept all the same is looked for at once)
       if (mounted && err.unsure) unawaited(_read());
