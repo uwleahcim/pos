@@ -471,7 +471,8 @@ def test_the_sample_bill_names_the_dates_to_come():
         "Double points on Fri, Nov 20",
         "Triple points on Thu, Dec 24",
     ]
-    assert not any("Nov 16" in line for line in said)  # today's own is on no bill
+    # today's own is on no bill (among the lines of points: the paper's own date is the day it prints)
+    assert not any("Nov 16" in line for line in told(said))
 
 
 # --- nothing else moves -----------------------------------------------------------------------------------------------
