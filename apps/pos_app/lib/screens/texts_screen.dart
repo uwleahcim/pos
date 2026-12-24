@@ -18,6 +18,7 @@ import 'middle_words.dart';
 import 'phone_box.dart';
 import 'text_files.dart';
 import 'theme.dart';
+import 'tile_picture.dart';
 
 part 'texts/attached.dart';
 part 'texts/new_text.dart';

@@ -161,8 +161,10 @@ mixin _OrdersApi on PosTransport {
     return CentRounding.fromJson(kept);
   }
 
-  /// The discount reasons and service charges this location allows, with who may apply them.
-  Future<PricingRules> pricingRules() async => PricingRules.fromJson(await _get('/pricing/rules'));
+  /// The discount reasons and service charges this location allows, with who may apply them. A read a
+  /// screen repeats (the discount sheet, a comp, a line moved to another check): a hub with nothing newer
+  /// says so, and the rules read last come back as they are.
+  Future<PricingRules> pricingRules() => _repeated('/pricing/rules', PricingRules.fromJson);
 
   /// Appends operations; returns the op ids the backend had not seen before and the ones it refused
   /// (a line the menu would not sell), each with the reason.

@@ -235,10 +235,19 @@ class Outbox extends ChangeNotifier {
     final unopened = _elsewhere.remove(orderId);
     if (unopened != null) added.insert(0, _asked(unopened.$2));
     _pending.addAll(added);
+    // The check draws from this queue, so the screens are told now and not a disk write later: a dish used
+    // to show one flushed write after its tap, behind the write that took the last tap's off the file
+    // (audit of 2026-12-24, part 4). Told once this call has handed back, never inside it: a check that is
+    // closing queues what was said of it while the widgets are being taken down, and no screen is to be
+    // told to draw then.
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
+    final trouble = diskTrouble;
     // A disk that takes no write is no reason to lose the tap: it is in the queue and goes from there.
     await _write(() => store.add(added));
     if (_disposed) return ids;
-    notifyListeners();
+    if (diskTrouble != trouble) notifyListeners(); // what the status icon says of the disk changed
     unawaited(flush());
     return ids;
   }

@@ -451,6 +451,27 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a picture is decoded for its tile, not at the size the phone took it', (tester) async {
+      await pumpTexts(
+        tester,
+        hub: (hub) {
+          hub.conversation(pat, name: 'Pat', [
+            Hub.aText('t1', pat, 'Is this the dish?', atMs: at(15, 40), channel: 'mms', pictures: ['image/png']),
+          ]);
+          hub.textPictures['t1/0'] = dot;
+        },
+      );
+      await tapKey(tester, 'text-thread:$pat');
+      final tile = find.descendant(of: key('text-picture:t1/0'), matching: find.byType(Image));
+      // A phone's photo is twelve million dots: decoded whole, 48 MB of memory filled a tile of 132.
+      final dots = tester.view.devicePixelRatio;
+      expect(
+        tester.widget<Image>(tile).image,
+        isA<ResizeImage>().having((image) => image.width, 'the width it is decoded at', (132 * dots * 2).ceil()),
+      );
+      await stop(tester);
+    });
+
     testWidgets('told by the hub that a text came, the screen reads again', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final settings = Settings(

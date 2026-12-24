@@ -84,12 +84,22 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     if (!await _askBag(order, action: 'Next')) return;
     if (!mounted) return;
     var payAtPickup = false;
-    try {
-      payAtPickup = (await widget.api.quotes()).mayPayAtPickup(order.channel);
-    } on ApiException {
-      // nothing answers: cash and paid elsewhere need nothing from a backend
+    // The quote times this device read last (a to-go check reads them as it opens) say whether the channel
+    // may pay at pickup, so the dialog comes at the tap. The hub used to be asked again first, every time:
+    // with none answering that was two seconds an address before anybody could take cash. It is asked
+    // meanwhile, for the next one.
+    final held = widget.api.quotesHeld ?? _quotes;
+    if (held != null) {
+      payAtPickup = held.mayPayAtPickup(order.channel);
+      unawaited(widget.api.quotes().then((_) {}, onError: (Object _) {}));
+    } else {
+      try {
+        payAtPickup = (await widget.api.quotes()).mayPayAtPickup(order.channel);
+      } on ApiException {
+        // nothing answers: cash and paid elsewhere need nothing from a backend
+      }
+      if (!mounted) return;
     }
-    if (!mounted) return;
     // Where the order may go to the kitchen with money still to collect, a part of it can be taken now: a
     // deposit (docs/catering.md). The counter pays the whole.
     final choice = await showDialog<PayChoice>(

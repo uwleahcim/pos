@@ -87,12 +87,14 @@ void main() {
   test('a saved read is written when it changes, and only then', () async {
     final (hub, api, cache) = await device();
     await api.floor();
+    await cache.settled(); // the answer is handed over first and written after: this looks at the disk
     final file = File('${cache.folder.path}/${ReadCache.fileName('floor')}');
     final index = File('${cache.folder.path}/index.json');
     final written = (file.lastModifiedSync(), index.lastModifiedSync(), file.readAsStringSync());
     expect(jsonDecode(written.$3), isA<Map<String, dynamic>>());
     await api.check('o1');
     expect(api.savedTaxes, isNotNull);
+    await cache.settled();
     final taxesWritten = index.lastModifiedSync();
     await Future<void>.delayed(const Duration(milliseconds: 1100)); // file times are whole seconds on some disks
     for (var i = 0; i < 5; i++) {
@@ -100,6 +102,7 @@ void main() {
       await api.check('o1');
     }
     expect(hub.unchanged, 10);
+    await cache.settled();
     expect(file.lastModifiedSync(), written.$1);
     expect(index.lastModifiedSync(), taxesWritten);
 

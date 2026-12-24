@@ -6,6 +6,7 @@ import '../api.dart';
 import '../check_history.dart';
 import 'expressive.dart';
 import 'theme.dart';
+import 'tile_picture.dart';
 
 /// A check's whole history, for a manager (docs/check-history.md): every step the hub keeps of it, oldest
 /// first, each with when it happened, who did it and at which screen, the manager who approved it where one
@@ -336,6 +337,7 @@ class _Photo extends StatelessWidget {
                 width: _side,
                 height: _side,
                 fit: BoxFit.cover,
+                cacheWidth: tileDecodeWidth(context, _side),
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => Icon(Icons.no_photography_outlined, size: 20, color: scheme.outline),
               ),

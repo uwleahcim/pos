@@ -412,7 +412,8 @@ abstract class PosTransport {
     // it could, which is what the device falls back on when nothing answers.
     final value = _read(json, parse, response.statusCode);
     await fresh?.call(json);
-    if (remember != null) await cache?.putText(remember, response.body);
+    // Kept without waiting for the disk: the screen that asked has its answer first ([ReadCache.keepText]).
+    if (remember != null) cache?.keepText(remember, response.body);
     final etag = response.headers['etag'];
     _answers.remove(key);
     if (etag != null) {
@@ -433,14 +434,42 @@ abstract class PosTransport {
   );
 
   /// A read whose body is handed over as it came, undecoded, for an answer too big to decode on the UI
-  /// thread (every dish's choices at once).
-  Future<String> _getText(String path, {Map<String, String>? query, Duration? timeout}) async {
+  /// thread (every dish's choices at once, the guests of a year).
+  Future<String> _getText(
+    String path, {
+    Map<String, String>? query,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
     final response = await _send(
-      (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query)),
+      (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
       timeout: timeout,
     );
     if (response.statusCode >= 400) throw _refused(response);
     return response.body;
+  }
+
+  /// From this many characters on, an answer is read by a worker ([_readBig]). The guests of a year are a
+  /// couple of megabytes: decoded and made into objects on the UI thread, they held the screen still for
+  /// a tenth of a second on a Mac and half a second or more on a tablet (audit of 2026-12-24, part 4).
+  static const bigAnswer = 200 * 1024;
+
+  /// What runs a function off the UI thread: Flutter's own. A test counts the calls.
+  @visibleForTesting
+  ComputeImpl offThread = compute;
+
+  /// [body] as [read] reads it, which must be a function that stands by itself (a worker is handed nothing
+  /// else): by a worker when the answer is big, at once when it is not (starting a worker costs more than
+  /// a small answer does). An answer [read] can make nothing of is a failure of the call like any other
+  /// ([hubUnreadable]).
+  Future<T> _readBig<T>(String body, T Function(String body) read) async {
+    try {
+      return body.length < bigAnswer ? read(body) : await offThread(read, body);
+    } on ApiException {
+      rethrow;
+    } on Object catch (err) {
+      throw ApiException(hubUnreadable, status: 200, cause: err);
+    }
   }
 
   /// [once]: what the call does cannot be taken back or told apart from a second time (a print, a text):

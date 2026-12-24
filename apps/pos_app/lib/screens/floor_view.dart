@@ -168,7 +168,9 @@ class FloorViewState extends _FloorCore
     super.dispose();
   }
 
+  /// What waits to be sent changed. Under an open check nobody sees the map, and every dish rung in there
+  /// used to build it again; it is built when it comes back to the front ([didChangeDependencies]).
   void _onOutbox() {
-    if (mounted) setState(() {});
+    if (mounted && _inFront) setState(() {});
   }
 }

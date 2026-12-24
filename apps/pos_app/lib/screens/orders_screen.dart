@@ -258,8 +258,10 @@ class _OrdersScreenState extends _OrdersCore
     super.dispose();
   }
 
+  /// What waits to be sent changed. Under an open check nobody sees this screen, and every dish rung in
+  /// there used to build it again; it is built when it comes back to the front ([didChangeDependencies]).
   void _onOutbox() {
-    if (mounted) setState(() {});
+    if (mounted && _inFront) setState(() {});
   }
 
   /// The device was given another screen to open on, or another person took this screen over (a hands-free

@@ -12,6 +12,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   part of a screen that cannot be drawn says so in words; what went wrong is kept under Settings; a
   mistyped hub address is refused; an answer the app cannot read fails like any other call):
   `docs/when-something-breaks.md`
+- Taps do not wait (a dish shows before the disk has it; a hub's answer shows before it is saved; To go, Pay
+  and Discount open from what the screen holds; signing in redraws nothing; the guest list is read by a
+  worker; pictures in tiles are decoded for the tile): `docs/taps-do-not-wait.md`
 - Menus (Food, Drinks and Lunch as tabs on the order screen, what is on which, where a drink prints, moving a
   running hub's drinks to their menu): `docs/menus.md`
 - Choices that are dishes (the soup with a lunch special, the rolls of a maki combination; a group that offers a

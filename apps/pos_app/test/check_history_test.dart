@@ -494,6 +494,21 @@ void main() {
       expect(heading, lessThan(tester.getTopLeft(find.byKey(const ValueKey('history-step:10'))).dy));
     });
 
+    testWidgets('a step\'s picture is decoded for its small tile; shown large, it is decoded whole', (tester) async {
+      await pumpHistory(tester);
+      final tile = find.descendant(of: find.byKey(const ValueKey('history-photo:4')), matching: find.byType(Image));
+      final dots = tester.view.devicePixelRatio;
+      expect(
+        tester.widget<Image>(tile).image,
+        isA<ResizeImage>().having((image) => image.width, 'the width it is decoded at', (44 * dots * 2).ceil()),
+      );
+      await tester.tap(find.byKey(const ValueKey('history-photo:4')));
+      await tester.pumpAndSettle();
+      final large = find.descendant(of: find.byKey(const ValueKey('history-picture')), matching: find.byType(Image));
+      expect(tester.widget<Image>(large).image, isA<MemoryImage>());
+      await stop(tester);
+    });
+
     testWidgets('the picture taken with a step is asked for once, and a tap shows it large', (tester) async {
       final t = await pumpHistory(tester);
       expect(t.hub.requests.where((r) => r.contains('/events/photos/')), [

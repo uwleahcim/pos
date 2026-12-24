@@ -1,5 +1,8 @@
 part of '../api.dart';
 
+/// Worker: the guest list out of the hub's answer as it came ([PosApi.guestsReport]).
+GuestsReport readGuests(String body) => GuestsReport.fromJson(jsonDecode(body) as Map<String, dynamic>);
+
 /// The guests: the guest display, who is calling and what is known of them, who pays, points, the guests'
 /// report, and the checks that wait to be paid.
 mixin _GuestsApi on PosTransport {
@@ -208,8 +211,10 @@ mixin _GuestsApi on PosTransport {
   /// The guest list (manager token): every customer who ordered with a phone number in the last year, with
   /// how often they came, what they spent and what they order most (docs/guest-list.md). A year of orders
   /// is read, so it waits as long as [salesReport]. 404 from a hub older than the list.
-  Future<GuestsReport> guestsReport(String token) async => GuestsReport.fromJson(
-    await _get('/reports/guests', headers: _bearer(token), timeout: const Duration(seconds: 90)),
+  /// Read by a worker when it is big ([PosTransport.bigAnswer]): the whole list is some 19,000 guests.
+  Future<GuestsReport> guestsReport(String token) async => _readBig(
+    await _getText('/reports/guests', headers: _bearer(token), timeout: const Duration(seconds: 90)),
+    readGuests,
   );
 
   /// One guest of the list read closely (manager token): more of their favourite dishes and their latest

@@ -9414,7 +9414,7 @@ Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceK
       hub.overHttps.add(request.url.path);
       return hub.handle(request);
     }),
-  );
+  )..offThread = atOnce;
   final session = Session(api)..staff = Staff(staffId: 's3', name: 'Mike', role: role, method: 'pin');
   final outbox = Outbox(api, settings, store: MemoryStore());
   final photos = PhotoQueue(api, settings, NoCamera(), session, store: MemoryStore());
@@ -9424,6 +9424,12 @@ Future<Terminal> terminal(WidgetTester tester, {String role = 'manager', DeviceK
   addTearDown(tester.view.reset);
   return Terminal(hub, api, outbox, photos, session, settings);
 }
+
+/// A big answer read where the test stands ([PosTransport.offThread]). A worker started in a widget test
+/// never ends, since the clock there is the test's own, and the screen that waits for its answer spins
+/// until the test gives up. That a worker is started for a big answer, and only for one, is held by
+/// taps_do_not_wait_test.dart.
+Future<R> atOnce<M, R>(FutureOr<R> Function(M message) read, M message, {String? debugLabel}) async => read(message);
 
 /// The list of orders, with the hub listing [orders].
 Future<Terminal> pumpOrders(WidgetTester tester, List<Map<String, dynamic>> orders, {String role = 'manager'}) async {

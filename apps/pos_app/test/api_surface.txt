@@ -240,6 +240,7 @@ PosApi.notTrusted: final ValueNotifier<String?> notTrusted
 PosApi.notesBoard: Future<NotesBoard> notesBoard(String token)
 PosApi.notesSeen: Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds)
 PosApi.nowMs: int nowMs()
+PosApi.offThread: ComputeImpl offThread
 PosApi.onSignedOut: void Function(String? token)? onSignedOut
 PosApi.onlineFetch: Future<OnlineAsked> onlineFetch()
 PosApi.onlineSeen: Future<OnlineStatus> onlineSeen(String by)
@@ -432,6 +433,7 @@ PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked
 PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device, String? id})
 PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id})
 PosTransport: abstract class PosTransport
+PosTransport.bigAnswer: static const bigAnswer
 PosTransport.cache: final ReadCache? cache
 PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
@@ -443,6 +445,7 @@ PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
 PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
 PosTransport.notTrusted: final ValueNotifier<String?> notTrusted
 PosTransport.nowMs: int nowMs()
+PosTransport.offThread: ComputeImpl offThread
 PosTransport.onSignedOut: void Function(String? token)? onSignedOut
 PosTransport.openLive: Future<http.StreamedResponse> openLive(String base)
 PosTransport.probeEvery: static const probeEvery
@@ -491,6 +494,7 @@ hubAway: const hubAway
 hubUnreadable: const hubUnreadable
 isoDay: String isoDay(DateTime day)
 noHubAddress: const noHubAddress
+readGuests: GuestsReport readGuests(String body)
 renewedHeader: const renewedHeader
 screenHeader: const screenHeader
 splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)

@@ -321,6 +321,12 @@ class _PosAppState extends State<PosApp> {
   }
 
   @override
+  void reassemble() {
+    super.reassemble();
+    PosTheme.forget(); // a hot reload: the looks are built again by the code as it is now
+  }
+
+  @override
   void dispose() {
     _switching.dispose();
     super.dispose();
