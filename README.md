@@ -69,7 +69,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Which backend a screen talks to](docs/which-backend.md),
   [What a screen has taken and not yet sent](docs/outbox.md), [Window size and the mouse wheel](docs/window-size.md),
   [Keeping the screen on, and brightness that follows the room](docs/screen-light.md),
-  [One tap, one check](docs/one-tap-one-check.md), [When something breaks in the app](docs/when-something-breaks.md)
+  [One tap, one check](docs/one-tap-one-check.md), [When something breaks in the app](docs/when-something-breaks.md),
+  [The web dashboard](docs/web-dashboard.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),
   [Nothing shifts by itself](docs/nothing-shifts.md), [How much fits](docs/how-much-fits.md)
 - **The hub:** [Keeping a hub](docs/hub-operations.md), [A hub that runs for months](docs/hub-reliability.md),

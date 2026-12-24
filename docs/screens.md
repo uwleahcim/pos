@@ -82,7 +82,9 @@ and the calls go as they always did.
   no line for the screen is turned away too (401 `not_enrolled`, `screen_expired`). The answer carries
   `x-pos-enroll: none|unknown|revoked|expired`, and the app reads that header: it forgets a key that was
   taken back and says so at sign-in. Open to all: `/health`, `POST /admin/session`, `POST /screens/enroll`,
-  `GET /screens/me`, `/online/push`, `/twilio/...`, and `OPTIONS`.
+  `GET /screens/me`, `/online/push`, `/twilio/...`, and `OPTIONS`; and the web dashboard's page and files
+  (`/dashboard`, `docs/web-dashboard.md`), which hold nothing of the restaurant: every call that page makes
+  meets this gate, and a browser gets its key the way a screen does.
 - The gate makes a live screen's key again on the way through, when the key is in its last week
   (`RENEW_FROM`), has run out, or is longer than two weeks (made before keys ran out): the answer carries the
   new key as `x-pos-screen-renewed`, and the app keeps it (`Settings.renewScreenKey`) and sends it from then

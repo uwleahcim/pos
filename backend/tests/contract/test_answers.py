@@ -158,6 +158,8 @@ NO_JSON = {
     "GET /orders/{order_id}/calls/{call_id}/audio": "a recorded call",
     "GET /texts/picture/{text_id}/{n}": "a picture a customer sent",
     "GET /texts/link/{text_id}/{n}/image": "the picture of a link",
+    "GET /dashboard": "the web dashboard's page",
+    "GET /dashboard/{name}": "a file of the web dashboard: a style sheet, a script, a picture",
 }
 """The calls that answer with something other than JSON, and what: there is no shape to declare."""
 
