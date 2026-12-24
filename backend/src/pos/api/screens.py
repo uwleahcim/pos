@@ -29,8 +29,10 @@ A hub that serves no https (no secret, a laptop) has no such rule: plain http is
 What the gate never turns away, rule or no rule: `/health` (the hub's own checks and `hubctl` ask it),
 `POST /admin/session` and `POST /screens/enroll` (how a screen without a key gets one: a manager's PIN, typed
 on that screen), `GET /screens/me` (what the hub makes of this screen's key), GloriaFood's pushes
-(`/online/push`) and Twilio's calls (`/twilio/...`), which come from the door with keys of their own, and
-`OPTIONS`, which a browser sends before it sends anything. A manager's session alone opens none of the rest
+(`/online/push`) and Twilio's calls (`/twilio/...`), which come from the door with keys of their own, the
+web dashboard's page and its files (`/dashboard`, `/dashboard/...`: they hold nothing of the restaurant, and
+every call the page makes meets the gate like any other; `pos.api.dashboard`), and `OPTIONS`, which a
+browser sends before it sends anything. A manager's session alone opens none of the rest
 on a screen that is not enrolled: the gate stands before every route.
 
 The routes, all a manager's but the last:
@@ -87,11 +89,14 @@ screen live: the key made again, which the screen sends from then on."""
 TLS = "x-pos-tls"
 """The header on the answer that turns a call in plain http away: `required`."""
 
-OPEN = frozenset({"/health", "/admin/session", "/screens/enroll", "/screens/me", "/screens/tls", "/online/push"})
-OPEN_UNDER = ("/twilio/",)
-PLAIN_OPEN = frozenset({"/health", "/screens/me", "/screens/tls", "/online/push"})
-"""What plain http still reaches with `encrypted_only` on: what a screen asks before it can speak https, and
-the door's calls, which come from the hub's own network."""
+OPEN = frozenset(
+    {"/health", "/admin/session", "/screens/enroll", "/screens/me", "/screens/tls", "/online/push", "/dashboard"}
+)
+OPEN_UNDER = ("/twilio/", "/dashboard/")
+PLAIN_OPEN = frozenset({"/health", "/screens/me", "/screens/tls", "/online/push", "/dashboard"})
+"""What plain http still reaches with `encrypted_only` on: what a screen asks before it can speak https, the
+door's calls, which come from the hub's own network, and the web dashboard's page and files, which hold
+nothing of the restaurant (`pos.api.dashboard`) and say in a browser what the rule asks."""
 
 _state: ContextVar[tuple[str, ScreenGrant | None]] = ContextVar("pos_screen", default=("none", None))
 """What the call being answered carried: `ok` and the grant, else `none`, `unknown`, `revoked` or `expired`

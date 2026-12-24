@@ -409,6 +409,12 @@ this page is where a feature is described in a breath. Paths are from the top of
   moves the rest of the screen; trouble with the hub is said in the top bar, which turns red, and a line
   that may appear under a box has its room from the start; what is done and what is left):
   `docs/nothing-shifts.md`
+- The web dashboard (one page in any browser on the restaurant's network, at the hub's own address with
+  `/dashboard` after it, behind a manager's or an owner's PIN: Now, the night as it stands with what needs
+  somebody and one-tap actions; Sales, any one day in full; System, the printers, screens, connections and
+  whether each key is set; Settings, fifteen of the location's settings behind one Save bar; made for a
+  phone and an office computer alike, light and dark; served by the hub, nothing installed, nothing from
+  another server, not reachable from outside the restaurant): `docs/web-dashboard.md`
 - Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
   leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
   waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks

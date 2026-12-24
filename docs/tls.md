@@ -26,7 +26,9 @@ reaches the hub encrypted itself, so the hand that turns it on is not the first 
 hub: `sudo hubctl tls rule on` (and `off`).
 
 What plain http still reaches with the rule on: the hub's health check, and the two questions a screen asks
-before it can speak https at all (`GET /screens/tls`, `GET /screens/me`). The online orders' door and Twilio
+before it can speak https at all (`GET /screens/tls`, `GET /screens/me`), and the web dashboard's page and
+files, so that the page can say which address to open instead (`docs/web-dashboard.md`; no PIN and no figure
+is in them, and its sign-in is refused in the clear like any other). The online orders' door and Twilio
 come from the hub's own network and are not screens; `hubctl` sends the terminal's own key and is let through.
 
 ## How it works

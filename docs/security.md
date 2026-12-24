@@ -163,7 +163,8 @@ and that screen is turned away from its next call on, whatever it carries. The l
 (`screens.enrolled_only`, off to start) says whether a screen without a key is turned away at all: a location
 enrolls its screens one by one with the hub running as before, then turns the rule on. With it on, a screen
 without a key gets 401 `not_enrolled` on everything but `/health`, `POST /admin/session`,
-`POST /screens/enroll` and `GET /screens/me`, which is how it gets a key. `hubctl` sends a short key of the
+`POST /screens/enroll` and `GET /screens/me`, which is how it gets a key (and on the web dashboard's page and
+files, which hold nothing of the restaurant: `docs/web-dashboard.md`). `hubctl` sends a short key of the
 terminal's own with its calls.
 
 A key runs two weeks, and the hub that has the screen on its list makes it again as the screen is used (the
