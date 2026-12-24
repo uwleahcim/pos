@@ -163,6 +163,12 @@ void main() {
         '1 price already waits for Thursday, December 31, with no last day. Added, the 1 new price starts with '
         'it and stays until you change it. Kept apart, it waits on its own for the same day.',
       );
+      // one price that waits under a name is one price there too
+      expect(
+        asks({...beerWaits(), 'name': 'Beer night'}, count: 1),
+        'Beer night already waits for Thursday, December 31: 1 price, with no last day. Added, the 1 new price '
+        'starts with it and stays until you change it. Kept apart, it waits on its own for the same day.',
+      );
     });
 
     test('of prices nobody named and with no last day: the new ones stay as they do', () {
@@ -411,6 +417,34 @@ void main() {
       expect(((eve['sizes'] as List).length, (eve['options'] as List).length), (3, 2));
     });
 
+    testWidgets('a read of the list that was out while they were added does not put the old list back', (tester) async {
+      final t = await pumpForgotten(tester);
+      await pressKeep(tester);
+      // a read of the list is out, and the hub is slow to answer it (the button lies under the box: it is
+      // pressed as it would have been just before the box came up)
+      final held = t.hub.pricesAheadHeld = Completer<void>();
+      tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed!();
+      await tester.pump();
+      await pressOver(tester, 'prices-add-yes');
+      expect(addings(t.hub), hasLength(1));
+      expect(find.text(eveAdded), findsOneWidget);
+      final added = [...t.hub.pricesAhead!];
+      // the answer to the read says what was true when it was asked for: three prices waited
+      t.hub
+        ..pricesAhead = [eveWaits()]
+        ..pricesAheadHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      t.hub.pricesAhead = added;
+      await bringWords(tester, 'addons:shrimp');
+      expect(
+        rows(tester).map((row) => row.$1),
+        containsAll(['EGGROLL:regular', 'addons:shrimp']),
+        reason: 'the add since is what is true',
+      );
+      expect(tester.widget<IconButton>(key('prices-ahead-refresh')).onPressed, isNotNull);
+    });
+
     testWidgets('Keep apart keeps them as always: for the day, with the last day and the name picked', (tester) async {
       final t = await pumpForgotten(tester);
       await pressLast(tester);
@@ -655,6 +689,22 @@ void main() {
       expect((keptTimes, boxSays(tester)), (0, stay));
     });
 
+    testWidgets('the menu the new prices were typed against is what the hub is told, not the one its list says', (
+      tester,
+    ) async {
+      // somebody saved the menu since the editor behind read it at 7: the hub's list says the menu at 9
+      final t = await pumpForgotten(
+        tester,
+        hub: (hub) => hub
+          ..pricesRan = []
+          ..pricesStaleChecked = true
+          ..pricesRevision = 9,
+      );
+      expect(await addRefused(tester), ('Not added', pricesAddStale));
+      expect(addings(t.hub).single.last, containsPair('revision', 7));
+      expect((t.hub.pricesAhead!.single['sizes'] as List).length, 2);
+    });
+
     testWidgets('words the hub has for anything else are said as they are', (tester) async {
       for (final (status, word, words) in const [
         (409, 'comes_back', 'Those prices come back after a stretch of days: no new price is added to them.'),
@@ -759,6 +809,9 @@ void main() {
         await pressKeep(tester);
         expect(tester.takeException(), isNull);
         expect(said(tester, 'prices-add-says'), contains('are not used for them.'));
+        // every word can be read: where the screen has no room for all of them, they scroll in the box
+        final words = tester.renderObject<RenderBox>(key('prices-add-says'));
+        expect(words.size.height, greaterThanOrEqualTo(words.getMaxIntrinsicHeight(words.size.width) - 0.5));
         final box = tester.getRect(key('prices-add-box'));
         expect(
           (box.left >= 0, box.right <= size.width, box.top >= 0, box.bottom <= size.height),
