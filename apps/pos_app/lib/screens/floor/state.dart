@@ -5,6 +5,10 @@ part of '../floor_view.dart';
 /// rings (`clock.dart`), where the tables stand and glide (`rooms.dart`).
 abstract class _FloorCore extends State<FloorView> with TickerProviderStateMixin {
   FloorPlan? _plan;
+
+  /// What the last read of the floor failed with, in words (`notRead`); null once one went well. With no
+  /// plan to draw, the map says it in its middle.
+  String? _notRead;
   String? _room; // null = the whole floor
   bool _inFront = true; // no check, screen or dialog is open over the map
 }

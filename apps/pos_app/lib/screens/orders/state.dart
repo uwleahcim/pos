@@ -7,6 +7,14 @@ part of '../orders_screen.dart';
 abstract class _OrdersCore extends State<OrdersScreen> {
   List<Order> _orders = const [];
 
+  /// Whether [_orders] is what a hub said: its answer, or the one this terminal held as the screen opened.
+  /// Until then the list is not empty, it is unread, and it says so (docs/one-look.md).
+  bool _ordersRead = false;
+
+  /// What the last read of the checks failed with, in words (`notRead`); null once one went well. With
+  /// nothing read, the list says it in its middle.
+  String? _ordersNotRead;
+
   // The floor map or the list of checks. It starts on what the device opens on (Settings.opensOn) with
   // each sign-in, and goes back to that when another person takes the screen over or the device's choice
   // changes. The button in the bar switches between the two.

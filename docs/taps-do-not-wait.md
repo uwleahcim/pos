@@ -63,6 +63,17 @@ the pattern; `_quotesNow` beside them asks nothing, because the order asks as it
 held is the hub asked first. A hub too old to name its answers leaves the `...Held` getter empty: what the
 screen read itself is the second place to look (`quotesHeld ?? _quotes`).
 
+## The home screen is there when somebody signs in
+
+The app builds the home screen anew for whoever signs in. The list of checks and the floor map start from
+what this terminal read last (`ordersHeld`, `floorHeld`), in the first frame, and the hub is asked as it
+always was. Before, the list stood empty, saying that nothing was open, and a mark turned where the map
+would be, until the hub answered: every sign-in, on every screen.
+
+What this costs: a check another terminal closed in the last moments can show for as long as the hub takes
+to answer, and then goes. A hub too old to name its answers leaves nothing held: the home screen shows the
+reading mark then, as a terminal does that was just started.
+
 ## Signing in does not redraw the whole app
 
 The app is built again whenever somebody signs in, signs out, locks the screen or switches **Mine**. A look
@@ -114,4 +125,5 @@ shown large at a tap, a picture is decoded whole, as before.
 ## Tests
 
 `apps/pos_app/test/taps_do_not_wait_test.dart`, and one test each in `texts_test.dart` and
-`check_history_test.dart` for the tiles.
+`check_history_test.dart` for the tiles. `reading_nothing_failed_test.dart` holds the home screen at a
+sign-in.

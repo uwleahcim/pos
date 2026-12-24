@@ -4728,6 +4728,10 @@ class Hub {
   Map<String, dynamic>? menu;
   int revision = 0;
 
+  /// What the hub says when it will not price a dish as it stands (`POST /menu/price`): a size that left
+  /// the menu since the sheet opened. Null prices every dish.
+  String? refusePrice;
+
   /// The dishes it describes that have no fixture (`GET /menu/items/<code>`), by code, and every line it was
   /// asked to price (`POST /menu/price`). Like the real hub, it prices a dish that came with a typed price
   /// at that price and calls it what was typed for it.
@@ -9028,6 +9032,7 @@ class Hub {
       case '/menu/price':
         final asked = jsonDecode(request.body) as Map<String, dynamic>;
         priced.add(asked);
+        if (refusePrice != null) return json({'detail': refusePrice}, 409);
         if (asked['price'] != null) {
           return json({'name': asked['name'] ?? 'Market fish', 'unit_price': asked['price']});
         }

@@ -270,6 +270,11 @@ and look again: that is how to find what one device struggles with.
 Under it, What went wrong lists what the app could not do on this device and went on from
 (`lib/mishaps.dart`, `docs/when-something-breaks.md`).
 
+A place the hub could not fill says so in its middle with Try again under the words (`MiddleWords`, the
+words from `notRead` in `lib/screens/not_read.dart`; `docs/one-look.md`, "A place the hub could not fill").
+A new screen that reads from the hub starts from the `...Held` getter where there is one, shows
+`ExpressiveLoadingIndicator` while nothing is read, and says a failed read this way.
+
 ## Android tablets and phones
 
 Two ways to put the app on a Galaxy tablet or phone. Neither needs a signing key: until the repository has

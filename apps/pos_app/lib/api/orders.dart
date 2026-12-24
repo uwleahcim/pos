@@ -14,14 +14,21 @@ mixin _OrdersApi on PosTransport {
   /// every order it ever took. Such a hub's orders carry no [Order.openedMs], which is how a screen tells.
   Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day}) => _repeated(
     '/orders',
-    query: {
-      'status': ?status,
-      if (day != null) 'day': isoDay(day),
-      if (within != null) 'hours': (within.inMinutes / 60).toString(),
-      'brief': 'true',
-    },
+    query: _listAsked(status, within, day),
     (json) => (json['orders'] as List).map((o) => Order.fromJson(o as Map<String, dynamic>)).toList(),
   );
+
+  /// [listOrders] as last answered ([_held]): what the list of checks shows from its first frame as somebody
+  /// signs in, while the hub is asked whether it still stands. The open checks are everybody's to list.
+  List<Order>? ordersHeld({String? status, Duration? within, DateTime? day}) =>
+      _held('/orders?${Uri(queryParameters: _listAsked(status, within, day)).query}');
+
+  static Map<String, String> _listAsked(String? status, Duration? within, DateTime? day) => {
+    'status': ?status,
+    if (day != null) 'day': isoDay(day),
+    if (within != null) 'hours': (within.inMinutes / 60).toString(),
+    'brief': 'true',
+  };
 
   Future<Order> order(String orderId) => _repeated('/orders/$orderId', Order.fromJson);
 

@@ -81,12 +81,19 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       // An answer to what the screen no longer asks (the search was closed, another day picked) is dropped.
       if (finding != _finding || day != (_finding ? _findDay : null)) return;
       // A backend with nothing new hands back the list it gave last time: nothing to redraw then.
-      if (mounted && !identical(orders, _orders)) {
-        setState(() => _orders = orders);
+      if (mounted && (!identical(orders, _orders) || !_ordersRead)) {
+        setState(() {
+          _orders = orders;
+          _ordersRead = true;
+          _ordersNotRead = null;
+        });
         _armClock();
       }
-    } on ApiException {
-      // The status bar already shows the outage; the list keeps its last picture.
+    } on ApiException catch (err) {
+      // The status bar already shows the outage; the list keeps its last picture. One that has no picture
+      // yet says in its middle that it could not be read, where "No checks are open" would be a guess.
+      final words = notRead(err, 'The checks');
+      if (mounted && !_ordersRead && _ordersNotRead != words) setState(() => _ordersNotRead = words);
     }
   }
 

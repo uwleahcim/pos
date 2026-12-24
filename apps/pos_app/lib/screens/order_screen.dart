@@ -60,6 +60,7 @@ import 'landed.dart';
 import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';
+import 'not_read.dart';
 import 'online_strip.dart';
 import 'order_details.dart';
 import 'pay_dialog.dart';

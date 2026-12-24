@@ -356,41 +356,51 @@ mixin _OrdersView
                       mine: widget.session.prefs.myTables,
                       onMine: _setMine,
                     )
+                  : listed.isEmpty && !_ordersRead
+                  // nothing a hub said yet: reading, or (no hub answered) not read. Never "No checks are open".
+                  ? (_ordersNotRead != null
+                        ? MiddleWords(
+                            key: const ValueKey('checks-away'),
+                            icon: Icons.cloud_off_outlined,
+                            words: _ordersNotRead!,
+                            under: OutlinedButton(
+                              onPressed: () {
+                                setState(() => _ordersNotRead = null); // reading again, and it shows
+                                unawaited(_refresh());
+                              },
+                              child: const Text('Try again'),
+                            ),
+                          )
+                        : const Center(child: ExpressiveLoadingIndicator()))
+                  // Each way the list can be empty says so as every screen does (docs/one-look.md): a sign of
+                  // what would be there over its words, in the middle.
                   : listed.isEmpty && finding
-                  ? Center(
+                  ? MiddleWords(
                       key: const ValueKey('empty-find'),
-                      child: Text(
-                        _find.text.trim().isEmpty
-                            ? 'No checks were opened ${_findDay == null ? 'in the last day' : 'that day'}.'
-                            : 'No check matches.',
-                        style: TextStyle(color: scheme.onSurfaceVariant),
-                      ),
+                      icon: Icons.search_off,
+                      words: _find.text.trim().isEmpty
+                          ? 'No checks were opened ${_findDay == null ? 'in the last day' : 'that day'}.'
+                          : 'No check matches.',
                     )
                   : listed.isEmpty && tabsOnly
-                  ? Center(
-                      key: const ValueKey('empty-chip:tabs'),
-                      child: Text('No tabs are open.', style: TextStyle(color: scheme.onSurfaceVariant)),
+                  ? const MiddleWords(
+                      key: ValueKey('empty-chip:tabs'),
+                      icon: Icons.local_bar_outlined,
+                      words: 'No tabs are open.',
                     )
                   : listed.isEmpty && chip != null
-                  ? Center(
+                  ? MiddleWords(
                       key: ValueKey('empty-chip:${chip.name}'),
-                      child: Text(chip.none, style: TextStyle(color: scheme.onSurfaceVariant)),
+                      icon: Icons.shopping_bag_outlined,
+                      words: chip.none,
                     )
                   : listed.isEmpty
-                  ? Center(
-                      key: const ValueKey('empty-orders'),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(color: scheme.surfaceContainerLow, shape: BoxShape.circle),
-                            child: Icon(Icons.receipt_long_outlined, size: 36, color: scheme.outline),
-                          ),
-                          const SizedBox(height: 14),
-                          const Text('No open orders. Tap + to start one.'),
-                        ],
-                      ),
+                  ? const MiddleWords(
+                      key: ValueKey('empty-orders'),
+                      icon: Icons.receipt_long_outlined,
+                      // It told people to "Tap + to start one" long after the + had become the two buttons
+                      // under the list, which say what they start themselves.
+                      words: 'No checks are open.',
                     )
                   : _checkRows(listed, now: now, finding: finding),
             ),

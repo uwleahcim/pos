@@ -158,6 +158,38 @@ came down), the words head that part as a line, as they did.
 
 It is not the loading mark: that says the screen is reading, this says it has read and there is nothing.
 
+The list of checks on the home screen says each way it can be empty like this: no checks are open, no tabs
+are open, no to-go order is at the stage that was picked, a search found nothing. Three of the four were a
+bare line of grey words, and the fourth told people to "Tap + to start one" long after the + had become the
+**Tab** and **To go** buttons under the list.
+
+### A place the hub could not fill
+
+The list of checks, the floor map, the menu of a check and a dish's sheet say it in the same look, with
+**Try again** under the words (since 2026-12-24):
+
+- **No hub answered:** "The checks could not be read." (the floor, the menu, this dish). The top bar says
+  that the hub is not answering, as it always did; the middle says what that means here.
+- **A hub answered and would not give it:** the hub's own words go along, "The menu could not be read. The
+  hub said: ...". They are all anybody has to go on. `notRead` (`lib/screens/not_read.dart`) makes both
+  sentences, and a tap on a dish whose choices cannot be read, or on a line of the check, says the same.
+- **Try again shows that it is reading:** the words give way to the reading mark while the hub is asked, and
+  come back if it still does not answer. A press that showed nothing looked like a button that was broken.
+- **A sheet stays the size it was meanwhile:** a dish's sheet takes its height from what is in it, so the
+  mark stands in a sheet as tall as the words it stands in for (`MiddleWords(snug: true)` is the look for a
+  sheet). Nothing moves under the finger that pressed.
+- **The place fills by itself** when the hub is back: nobody has to press anything.
+- **Nothing is said that nobody knows:** with nothing read yet the list of checks shows the reading mark,
+  not "No checks are open". That is for the hub to say.
+
+Before, the list of checks said "No open orders" with no hub answering, the floor map's mark turned for as
+long as the outage lasted, the menu said "Menu not loaded:" with the program's own text over a button called
+Retry, and a dish's sheet showed that text with no way on but Cancel.
+
+A price the hub will not give for a dish as it stands (a size that left the menu since the sheet opened) is
+said under the total in the dish's sheet, and **Add** waits for a price. Before, the sheet said nothing and
+kept the price of what was picked before.
+
 ## A list to read keeps to a column
 
 A list of words to read and work in (the notes for the shift, the manager's log, the contests) is not
@@ -209,4 +241,6 @@ hold the pane over its list and the words in the middle on their screens. `carry
 words in the middle with their button, the scan for a screen's own way to say one thing, the empty Contests,
 notes and log, the column on a tablet and on a phone with its button, the tint of a board's rows and of the
 band under a note, a contest's tag lit and plain and under a long name, the log's card for each day, and the
-print log's paper coming out of its slot.
+print log's paper coming out of its slot. `reading_nothing_failed_test.dart` holds the list of checks, the
+floor map, the menu of a check and a dish's sheet while they read, with nothing in them, and when no hub
+gave them or one would not.

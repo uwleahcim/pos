@@ -17,6 +17,8 @@ import '../seated.dart';
 import 'booked_table_dialog.dart' show holdColors;
 import 'expressive.dart';
 import 'guest_tag_mark.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 import 'ready_mark.dart';
 import 'compact.dart';
 import 'theme.dart';
@@ -138,6 +140,9 @@ class FloorViewState extends _FloorCore
       if (status == AnimationStatus.completed && _from != null && mounted) setState(() => _from = null);
     });
     widget.outbox?.addListener(_onOutbox);
+    // The map stands from the first frame as this terminal read it last (somebody signing in builds it anew):
+    // a mark used to turn in its place until the hub answered. The hub is asked at once all the same.
+    _plan = widget.api.floorHeld;
     refresh();
   }
 

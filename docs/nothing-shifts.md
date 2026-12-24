@@ -32,6 +32,9 @@ getting the address boxes) may make room for it: that is the person's own doing,
   says "Nothing prints, cash only, prices are estimates" under its title. The home screen says it beside
   the Floor and Checks switch where a wide bar has room, under the name on a phone, and by its colour alone
   where neither fits. The red cloud in the same bar opens the whole card, as before.
+- **A place the hub could not fill says so in its own middle**, where its content would be and nothing
+  else is (`one-look.md`, "A place the hub could not fill"). **Try again** puts the reading mark where the
+  words were, and a dish's sheet stays the size it was while the hub is asked again.
 - **What a box says about what is typed in it has its room from the start**: see "Under a box" below.
 - **Words that change keep their place.** The sign-in pad's "Enter your PIN" stays while the PIN is typed;
   the dots under it say how far it is, each in a box that does not grow with its dot. The line under the
@@ -261,6 +264,9 @@ open). `kitchen_screen_test.dart` ("the look, and what moves for a tap") measure
 turns amber, as its minutes pass 10 and 100, and as a new ticket comes in; `kitchen_pass_test.dart` the
 station's pill and the dish beside it as the station says made. A new screen that can fall behind the hub
 says so with `BarTitle` and adds its case.
+
+`reading_nothing_failed_test.dart` measures a dish's sheet before, while and after the hub is asked for the
+dish again.
 
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the

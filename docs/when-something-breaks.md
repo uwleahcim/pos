@@ -60,6 +60,13 @@ every start, because the system refuses to read it.
   keeps trying, a linked desk phone keeps being watched, and the sign-in pad takes the next PIN. Before,
   each of those three stopped until the app was restarted.
 
+## A screen the hub could not fill
+
+The list of checks, the floor map, the menu of a check and a dish's sheet say in their middle that they
+could not be read, with **Try again** under the words, and fill by themselves when the hub is back
+(`one-look.md`, "A place the hub could not fill"). None of them shows an empty list or a mark that turns for
+the length of an outage.
+
 ## A saved file is damaged
 
 One damaged file among what the app saved from the hub is forgotten and read again from the hub. It does
@@ -69,3 +76,4 @@ not stop a check from opening, and a damaged list of the saved files does not st
 
 `apps/pos_app/test/start_test.dart`, `test/broken_part_test.dart` and `test/dead_screen_test.dart`. The
 first also holds `main` to waiting for nothing before the first screen but a named step.
+`test/reading_nothing_failed_test.dart` holds the screens the hub could not fill.

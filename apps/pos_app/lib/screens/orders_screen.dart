@@ -58,6 +58,8 @@ import 'hand_over.dart';
 import 'home_bar.dart';
 import 'location_settings_screen.dart';
 import 'menu_editor.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 import 'online_orders_screen.dart';
 import 'order_details.dart' show BookForCaller;
 import 'order_screen.dart';
@@ -182,6 +184,12 @@ class _OrdersScreenState extends _OrdersCore
     // first frame as the last person at this screen had them, and every one is read again at once, so
     // nothing pops in beside the button a finger is on its way to (docs/nothing-shifts.md).
     _quotes = widget.api.quotesHeld;
+    // The list of checks too: it used to stand empty, saying that no checks are open, until the hub
+    // answered, and the rows then took the place of those words at every sign-in.
+    if (widget.api.ordersHeld(status: 'open') case final held?) {
+      _orders = held;
+      _ordersRead = true;
+    }
     _wait = widget.api.waitlistHeld;
     _book = widget.api.reservationsHeld;
     _shipday = widget.api.shipdayHeld;

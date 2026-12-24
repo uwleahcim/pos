@@ -30,17 +30,21 @@ mixin _MenuView
   @override
   Widget build(BuildContext context) {
     if (_menus == null) {
-      return Center(
-        child: _error == null
-            ? const ExpressiveLoadingIndicator()
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Menu not loaded: $_error'),
-                  const SizedBox(height: 8),
-                  FilledButton.tonal(onPressed: _load, child: const Text('Retry')),
-                ],
-              ),
+      final failed = _error;
+      if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
+      // Said as every place the hub could not fill says it (docs/one-look.md). It was a line of the
+      // program's own words over a button called Retry.
+      return MiddleWords(
+        key: const ValueKey('menu-away'),
+        icon: Icons.cloud_off_outlined,
+        words: failed,
+        under: OutlinedButton(
+          onPressed: () {
+            setState(() => _error = null); // reading again, and it shows
+            unawaited(_load());
+          },
+          child: const Text('Try again'),
+        ),
       );
     }
     return LayoutBuilder(
