@@ -2,15 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../live.dart';
+import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
 import 'theme.dart';
 
 /// Which backend answers and how many taps still wait to be sent, as one small icon for the app bar: green
 /// on the usual backend, amber on a backup, red when nothing answers. A tap opens the details and the card
-/// for what still works in that state. A line the backend refused shows once as a message and keeps a red
-/// mark here. With a [phone], a red phone mark appears beside the icon only while the phone is on but cannot
-/// register; the details list the phone whenever it is on.
+/// for what still works in that state. What a backend refused is said once as a message, whichever screens
+/// are up, and keeps a red mark here until somebody has read it in the card and dismissed it
+/// (docs/outbox.md, "What a hub did not add"). With a [phone], a red phone mark appears beside the icon
+/// only while the phone is on but cannot register; the details list the phone whenever it is on.
 class StatusIcon extends StatefulWidget {
   const StatusIcon({super.key, required this.api, required this.outbox, this.phone});
 
@@ -22,13 +24,46 @@ class StatusIcon extends StatefulWidget {
   State<StatusIcon> createState() => _StatusIconState();
 }
 
-class _StatusIconState extends State<StatusIcon> {
-  String? _told; // the refusal already shown as a message
+/// The words of the line that says what was not added. It knows whether it is on the screen ([up]),
+/// whichever screen's icon said it, so a tap on any cloud can take it away. (A key would not do: a message
+/// is drawn in every screen under it, the list of checks and the check over it.)
+class _Line extends StatefulWidget {
+  const _Line(this.words);
 
+  final String words;
+
+  /// How many of these are drawn just now.
+  static int up = 0;
+
+  @override
+  State<_Line> createState() => _LineState();
+}
+
+class _LineState extends State<_Line> {
+  @override
+  void initState() {
+    super.initState();
+    _Line.up += 1;
+  }
+
+  @override
+  void dispose() {
+    _Line.up -= 1;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(widget.words);
+}
+
+class _StatusIconState extends State<StatusIcon> {
   @override
   void initState() {
     super.initState();
     widget.outbox.addListener(_onOutbox);
+    // What was refused while no screen with this icon was up (the PIN pad, while what waited went) is said
+    // by the first that comes up.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onOutbox());
   }
 
   @override
@@ -37,16 +72,41 @@ class _StatusIconState extends State<StatusIcon> {
     super.dispose();
   }
 
+  /// Says what was refused since the last line, once: the news is taken by the first icon that hears of
+  /// it ([Outbox.takeNews]), so a check open over the list of checks does not say it twice, one line
+  /// behind the other. And only when nothing is waiting any more: what a queue was refused as it drained
+  /// after an outage, check after check, is one line and not one a check. One step a rule refused is said
+  /// whole, and Dismiss takes it off the list; anything more is a number, and Show opens the card that
+  /// lists it by check. The line stays until its button is tapped, as a message with a button does.
   void _onOutbox() {
-    final refusal = widget.outbox.lastRefusal;
-    if (refusal == null || refusal == _told || !mounted) return;
-    _told = refusal;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    if (!mounted) return;
+    final outbox = widget.outbox;
+    if (outbox.pending > 0) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    final news = outbox.takeNews();
+    if (news.isEmpty) return;
+    final single = news.length == 1 && outbox.notAdded.contains(news.single);
+    messenger.showSnackBar(
       SnackBar(
-        content: Text('Not added: $refusal'),
-        action: SnackBarAction(label: 'Dismiss', onPressed: widget.outbox.clearRefusal),
+        content: _Line(newsWords(news)),
+        action: single
+            ? SnackBarAction(label: 'Dismiss', onPressed: () => outbox.dismiss([news.single[Outbox.idField]]))
+            : SnackBarAction(
+                label: 'Show',
+                onPressed: () {
+                  if (mounted) _details();
+                },
+              ),
       ),
     );
+  }
+
+  /// Opens the card. The line that says what was not added goes as it does: the card says all of it, and
+  /// the line is not left standing behind the card, nor after it with what was dismissed there.
+  void _details() {
+    if (_Line.up > 0) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    showStatusDetails(context, api: widget.api, outbox: widget.outbox, phone: widget.phone);
   }
 
   @override
@@ -60,18 +120,17 @@ class _StatusIconState extends State<StatusIcon> {
         final conn = widget.api.connection.value;
         final level = conn.levelWith(widget.api.settings.endpoints);
         final pending = widget.outbox.pending;
-        // Something to look at in the card: a line a backend refused, steps it did not take and that are
-        // kept aside (for as long as they are: the words of the refusal go with a restart, the pile does
-        // not), or a disk that keeps nothing.
+        // Something to look at in the card: steps a backend refused by a rule and nobody has dismissed,
+        // steps it can never take and that are kept aside (both for as long as they are kept, after a
+        // restart too), or a disk that keeps nothing.
         final refused =
-            widget.outbox.lastRefusal != null || widget.outbox.setAside.isNotEmpty || widget.outbox.diskTrouble != null;
+            widget.outbox.notAdded.isNotEmpty || widget.outbox.setAside.isNotEmpty || widget.outbox.diskTrouble != null;
         final (icon, color) = switch (level) {
           ConnectionLevel.capturing || ConnectionLevel.lost => (Icons.cloud_off, scheme.error),
           ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),
           ConnectionLevel.usual when pending > 0 => (Icons.cloud_upload_outlined, scheme.onSurfaceVariant),
           ConnectionLevel.usual => (Icons.cloud_done_outlined, scheme.primary),
         };
-        void details() => showStatusDetails(context, api: widget.api, outbox: widget.outbox, phone: phone);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -80,13 +139,13 @@ class _StatusIconState extends State<StatusIcon> {
               IconButton(
                 key: const ValueKey('phone-status'),
                 tooltip: phoneStatusLine(phone),
-                onPressed: details,
+                onPressed: _details,
                 icon: Icon(Icons.phone_disabled, color: scheme.error),
               ),
             IconButton(
               key: const ValueKey('status'),
               tooltip: statusTitle(level),
-              onPressed: details,
+              onPressed: _details,
               icon: Badge(
                 isLabelVisible: refused || pending > 0,
                 backgroundColor: refused ? scheme.error : scheme.secondary,
@@ -142,7 +201,7 @@ Future<void> showStatusDetails(
       final conn = api.connection.value;
       final endpoints = api.settings.endpoints;
       final level = conn.levelWith(endpoints);
-      final refusal = outbox.lastRefusal;
+      final notAdded = notAddedByCheck(outbox.notAdded);
       final held = outbox.setAside;
       final cache = api.cache;
       final now = DateTime.now();
@@ -253,12 +312,19 @@ Future<void> showStatusDetails(
                         ),
                       ),
                     ],
-                    if (refusal != null) ...[
+                    // What a hub refused by one of its rules, a row a check, until somebody dismisses it.
+                    for (final check in notAdded) ...[
                       const Divider(height: 1),
                       ListTile(
+                        key: ValueKey('not-added:${check.orderId}'),
                         leading: Icon(Icons.block, color: scheme.error),
-                        title: Text('Not added: $refusal'),
-                        trailing: TextButton(onPressed: outbox.clearRefusal, child: const Text('Dismiss')),
+                        title: Text(check.title),
+                        subtitle: Text(check.lines.join('\n')),
+                        trailing: TextButton(
+                          key: ValueKey('not-added-dismiss:${check.orderId}'),
+                          onPressed: () => outbox.dismiss(check.ids),
+                          child: const Text('Dismiss'),
+                        ),
                       ),
                     ],
                     if (phone != null && phone.settings.enabled) ...[

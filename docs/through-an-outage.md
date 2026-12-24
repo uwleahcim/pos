@@ -60,6 +60,11 @@ A check started on this device during the outage says none of this. All of it is
   none of them drops in a moment later and pushes the check down.
 - **A hub that answers and has no such check** takes the copy down: the screen is back on the reading mark,
   as for any check a hub does not have yet. The bar never goes on saying that no hub answers once one does.
+- **What the hub would not add is listed by check.** What was rung in during the outage goes to the hub
+  now, and a check somebody voided or closed at another screen meanwhile takes none of it. One line says
+  how much was refused ("3 not added, on 2 checks", with Show), and the status card lists it a row a
+  check, with what and why, until each is dismissed (`docs/outbox.md`, "What a hub did not add"; second
+  part of the round).
 
 ## A saved read does not wait out a hub that is known to be away
 
