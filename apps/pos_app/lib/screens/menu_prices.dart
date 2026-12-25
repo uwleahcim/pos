@@ -294,11 +294,11 @@ class _PricesPageState extends SizesPageState<PricesPage> {
     // (a menu read again meanwhile is another menu: what was asked of the one before is not done to it)
     if (answer == null || !mounted || !identical(catalog, widget.catalog)) return;
     switch (answer) {
-      case RaiseBy(:final percent, :final round, :final category, :final options):
+      case RaiseBy(:final how, :final round, :final category, :final options):
         final plan = raisePlan(
           catalog,
           costCategories(catalog),
-          percent: percent,
+          how: how,
           round: round,
           category: category,
           raised: _raised,
@@ -314,13 +314,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
         // what the options add, where that was asked for too ([RaiseBy.options], never with one category):
         // the same raise, kept track of the same way
         if (options) {
-          final adds = raiseOptionsPlan(
-            catalog,
-            priceGroups(catalog),
-            percent: percent,
-            round: round,
-            raised: _raisedOptions,
-          );
+          final adds = raiseOptionsPlan(catalog, priceGroups(catalog), how: how, round: round, raised: _raisedOptions);
           for (final MapEntry(key: id, value: price) in adds.prices.entries) {
             catalog.get('option', id)!['price'] = price;
             if (price == catalog.saved('option', id)!['price']) {
@@ -358,7 +352,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
             key: const ValueKey('prices-raise'),
             onPressed: () => _raise(categories),
             icon: const Icon(Icons.trending_up),
-            label: const Text('Raise prices by a percent'),
+            label: const Text('Raise or lower prices'),
           ),
           if (widget.ahead case final door?)
             TextButton.icon(

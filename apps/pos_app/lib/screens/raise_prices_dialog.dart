@@ -12,6 +12,11 @@ import 'menu_editor.dart' show asksPrice, optionName;
 /// that comes to, and closes with what was asked. The page then writes the raised prices into its boxes,
 /// where each can be typed over. Nothing is kept by it: the editor's Save keeps what the boxes hold.
 ///
+/// Since 25 December 2026 the same box lowers prices too, and raises or lowers them by an amount of money
+/// in place of a percent ("Raised or lowered, by a percent or by an amount" there): [RaiseHow] is what is
+/// asked of each price, and [changedPrice] what that comes to. A price is never lowered to nothing: one
+/// that would be stays, and the box says how many.
+///
 /// A raise is reckoned from the price the menu has, never from a price a raise before it put in a box: 3%
 /// asked twice is 3%, and 5% asked after 3% is 5%. A price somebody typed here is theirs and stays.
 ///
@@ -38,21 +43,55 @@ const raiseRoundSays = {
   RaiseRound.same: 'Each raised price goes to the nearest one that ends as it does now: .95 stays .95.',
 };
 
-/// A price of [price] cents raised by [percent] ("3", "2.5") and rounded: the percent of it added, to the
-/// cent with a half going up, and that rounded as [round] says, a half going up again. Rounding never
-/// takes a price under the one it has: such a price stays.
-int raisedPrice(int price, String percent, RaiseRound round) {
-  final raised = price + percentOf(price, percent);
-  final rounded = switch (round) {
-    RaiseRound.cent => raised,
-    RaiseRound.quarter => nearest(raised, 25),
-    RaiseRound.dollar => nearest(raised, 100),
-    RaiseRound.same => nearest(raised - price % 100, 100) + price % 100,
+/// The same of prices that are lowered.
+const lowerRoundSays = {
+  RaiseRound.cent: 'Each price is lowered and written to the cent.',
+  RaiseRound.quarter: 'Each lowered price goes to the nearest 25 cents.',
+  RaiseRound.dollar: 'Each lowered price goes to the nearest dollar.',
+  RaiseRound.same: 'Each lowered price goes to the nearest one that ends as it does now: .95 stays .95.',
+};
+
+/// What is asked of each price: that it goes up, or down ([down]), by a percent of itself, or by an amount
+/// of money ([amount]). [by] is the percent ("3", "2.5") or the amount ("0.50", "1") as it was typed.
+typedef RaiseHow = ({String by, bool amount, bool down});
+
+/// A raise by [percent]: all the box did before it could do more.
+RaiseHow raiseBy(String percent) => (by: percent, amount: false, down: false);
+
+/// A price of [price] cents changed as [how] says, and rounded. Raised: the percent of it, or the amount,
+/// is added, to the cent with a half going up, and that is rounded as [round] says, a half going up again.
+/// Lowered: the same is taken off. Rounding never takes a raised price under the one it has, nor a lowered
+/// one over it: such a price stays. What sells for nothing stays as it is: there is no percent of it, and
+/// an amount on top would put a price on what is free.
+///
+/// Null for a price that would be lowered to nothing or under it, by what is taken off or by the rounding
+/// after: a price is never lowered to nothing.
+int? changedPrice(int price, RaiseHow how, RaiseRound round) {
+  if (price <= 0) return price;
+  final step = how.amount ? cents(how.by) : percentOf(price, how.by);
+  final ends = price % 100;
+  int rounded(int moved) => switch (round) {
+    RaiseRound.cent => moved,
+    RaiseRound.quarter => nearest(moved, 25),
+    RaiseRound.dollar => nearest(moved, 100),
+    // (a price lowered under the cents it ends in has those cents left and no dollar)
+    RaiseRound.same => (moved > ends ? nearest(moved - ends, 100) : 0) + ends,
   };
-  return rounded < price ? price : rounded;
+  if (!how.down) {
+    final raised = rounded(price + step);
+    return raised < price ? price : raised;
+  }
+  if (step >= price) return null;
+  final lowered = rounded(price - step);
+  if (lowered <= 0) return null;
+  return lowered > price ? price : lowered;
 }
 
+/// A price of [price] cents raised by [percent] ("3", "2.5") and rounded ([changedPrice]).
+int raisedPrice(int price, String percent, RaiseRound round) => changedPrice(price, raiseBy(percent), round)!;
+
 final _percent = RegExp(r'^\d{0,3}(\.\d{0,2})?$');
+final _amount = RegExp(r'^\d{0,2}(\.\d{0,2})?$');
 
 /// The percent somebody typed, less the spaces around it, or null for what is none: a number over 0 and up
 /// to 100, with two places at the most.
@@ -63,44 +102,74 @@ String? raiseTyped(String text) {
   return percent == null || percent.sign <= 0 || percent > Dec.whole(100) ? null : typed;
 }
 
+/// The amount of money somebody typed, less the spaces around it, or null for what is none: over 0 and up
+/// to 99.99, with two places at the most.
+String? amountTyped(String text) {
+  final typed = text.trim();
+  if (!_amount.hasMatch(typed)) return null;
+  final amount = Dec.tryParse(typed);
+  return amount == null || amount.sign <= 0 ? null : typed;
+}
+
+/// What somebody typed as the percent, or as the amount where the box takes one ([amount]).
+String? changeTyped(String text, {required bool amount}) => amount ? amountTyped(text) : raiseTyped(text);
+
 /// A price that goes up, to show what the raise does: the dish, its size, and the two prices. Of what an
 /// option adds: its group where the dish is, and the option where the size is.
 typedef RaiseLike = ({String dish, String size, String was, String now});
 
 /// What a raise would do to the menu.
 class RaisePlan {
-  const RaisePlan({required this.prices, required this.up, required this.same, required this.typed, this.like});
+  const RaisePlan({
+    required this.prices,
+    required this.up,
+    required this.same,
+    required this.typed,
+    this.like,
+    this.nothing = 0,
+    this.down = false,
+  });
 
   /// The price it gives each size it touches, by the size's id: the menu's price raised and rounded, which
   /// for some is the menu's price itself.
   final Map<String, String> prices;
 
-  /// How many prices go up; how many round back to the price the menu has; and how many somebody typed
-  /// here, which it leaves as typed.
+  /// How many prices go up (down, where it lowers: [down]); how many round back to the price the menu
+  /// has; and how many somebody typed here, which it leaves as typed.
   final int up;
   final int same;
   final int typed;
 
-  /// The first price that goes up, in menu order; null where none does.
+  /// The first price that goes up (or down), in menu order; null where none does.
   final RaiseLike? like;
 
-  int get all => up + same + typed;
+  /// How many prices it would lower to nothing or under it, which stay as they are ([changedPrice]).
+  final int nothing;
+
+  /// It lowers: what [up] counts goes down.
+  final bool down;
+
+  int get all => up + same + typed + nothing;
 }
 
-/// What a raise of [percent] rounded as [round] would do: to every size the page of every price has a box
+/// What a raise of [percent] rounded as [round] would do, or what is asked as [how] says where it is more
+/// than a raise by a percent (one of the two is given): to every size the page of every price has a box
 /// for, or to those of the one [category] (its code). A size that is new has no price in the menu and is
 /// left out. A size whose price is neither the menu's nor what a raise before this one put there
 /// ([raised], by id) was typed by somebody, and is left as typed.
 RaisePlan raisePlan(
   MenuCatalog catalog,
   Iterable<CostCategory> categories, {
-  required String percent,
+  String? percent,
+  RaiseHow? how,
   required RaiseRound round,
   String? category,
   Map<String, String> raised = const {},
 }) {
+  assert((percent == null) != (how == null), 'a percent, or how the prices change: one of the two');
+  final asked = how ?? raiseBy(percent!);
   final prices = <String, String>{};
-  var up = 0, same = 0, typed = 0;
+  var up = 0, same = 0, typed = 0, nothing = 0;
   RaiseLike? like;
   for (final listed in categories) {
     if (category != null && listed.code != category) continue;
@@ -115,8 +184,14 @@ RaisePlan raisePlan(
           typed++;
           continue;
         }
-        final now = money(raisedPrice(cents(was), percent, round));
+        final changed = changedPrice(cents(was), asked, round);
+        // (one that would go to nothing stays: its box says the menu's price, as one that rounds back does)
+        final now = changed == null ? was : money(changed);
         prices[id] = now;
+        if (changed == null) {
+          nothing++;
+          continue;
+        }
         if (now == was) {
           same++;
           continue;
@@ -126,7 +201,7 @@ RaisePlan raisePlan(
       }
     }
   }
-  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like);
+  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like, nothing: nothing, down: asked.down);
 }
 
 /// The options of [groups] (as the page of every price lists them) that add more than nothing in the menu:
@@ -154,12 +229,15 @@ int raisableOptions(MenuCatalog catalog, Iterable<CostGroup> groups) => _adding(
 RaisePlan raiseOptionsPlan(
   MenuCatalog catalog,
   Iterable<CostGroup> groups, {
-  required String percent,
+  String? percent,
+  RaiseHow? how,
   required RaiseRound round,
   Map<String, String> raised = const {},
 }) {
+  assert((percent == null) != (how == null), 'a percent, or how the amounts change: one of the two');
+  final asked = how ?? raiseBy(percent!);
   final prices = <String, String>{};
-  var up = 0, same = 0, typed = 0;
+  var up = 0, same = 0, typed = 0, nothing = 0;
   RaiseLike? like;
   for (final (:group, :option, :was) in _adding(catalog, groups)) {
     final id = option['id'] as String;
@@ -168,8 +246,13 @@ RaisePlan raiseOptionsPlan(
       typed++;
       continue;
     }
-    final now = money(raisedPrice(cents(was), percent, round));
+    final changed = changedPrice(cents(was), asked, round);
+    final now = changed == null ? was : money(changed);
     prices[id] = now;
+    if (changed == null) {
+      nothing++;
+      continue;
+    }
     if (now == was) {
       same++;
       continue;
@@ -177,24 +260,32 @@ RaisePlan raiseOptionsPlan(
     up++;
     like ??= (dish: nameOf(group.group), size: optionName(catalog, option), was: was, now: now);
   }
-  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like);
+  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like, nothing: nothing, down: asked.down);
 }
 
 String _stay(int n) => n == 1 ? '1 stays as it is after rounding.' : '$n stay as they are after rounding.';
 String _typed(int n) => '$n you typed yourself ${n == 1 ? 'stays' : 'stay'} as typed.';
+String _nothing(int n) =>
+    n == 1 ? '1 would go to nothing and stays as it is.' : '$n would go to nothing and stay as they are.';
 
 /// What the box says a raise comes to: how many prices go up, one of them to see, and how many stay.
 String raiseSays(RaisePlan plan) {
   final like = plan.like;
   final all = plan.all;
+  final way = plan.down ? 'down' : 'up';
   return [
-    if (like == null)
-      'No price goes up: rounded, each is the price it has now.'
-    else ...[
-      '${plan.up} of $all ${all == 1 ? 'price' : 'prices'} ${plan.up == 1 ? 'goes' : 'go'} up, '
+    if (like != null) ...[
+      '${plan.up} of $all ${all == 1 ? 'price' : 'prices'} ${plan.up == 1 ? 'goes' : 'go'} $way, '
           'like ${like.dish}, ${like.size}: \$${like.was} becomes \$${like.now}.',
       if (plan.same > 0) _stay(plan.same),
+    ] else if (plan.nothing == 0)
+      'No price goes $way: rounded, each is the price it has now.'
+    else ...[
+      // (it is not the rounding that keeps them, or not that alone)
+      'No price goes $way.',
+      if (plan.same > 0) _stay(plan.same),
     ],
+    if (plan.nothing > 0) _nothing(plan.nothing),
     if (plan.typed > 0) _typed(plan.typed),
   ].join(' ');
 }
@@ -204,24 +295,30 @@ String raiseSays(RaisePlan plan) {
 String raiseOptionsSays(RaisePlan plan) {
   final like = plan.like;
   return [
-    if (like == null)
-      _optionsNoneUp
-    else ...[
-      'What options add: ${plan.up} of ${plan.all} ${plan.up == 1 ? 'goes' : 'go'} up, '
+    if (like != null) ...[
+      'What options add: ${plan.up} of ${plan.all} ${plan.up == 1 ? 'goes' : 'go'} ${plan.down ? 'down' : 'up'}, '
           'like ${like.dish}, ${like.size}: \$${like.was} becomes \$${like.now}.',
       if (plan.same > 0) _stay(plan.same),
+    ] else if (plan.nothing == 0)
+      plan.down ? _optionsNoneDown : _optionsNoneUp
+    else ...[
+      'What options add does not go down.',
+      if (plan.same > 0) _stay(plan.same),
     ],
+    if (plan.nothing > 0) _nothing(plan.nothing),
     if (plan.typed > 0) _typed(plan.typed),
   ].join(' ');
 }
 
 const _optionsNoneUp = 'What options add does not go up: rounded, each adds what it adds now.';
+const _optionsNoneDown = 'What options add does not go down: rounded, each adds what it adds now.';
 
 /// What it says of the options where the raise leaves them as they are (the switch is off, or one category
-/// is picked): [standing] of them hold what a raise before this one put there, and go on holding it.
-String raiseOptionsStay(int standing) => standing == 0
+/// is picked): [standing] of them hold what a raise before this one put there, and go on holding it. Where
+/// what was asked before lowered one of them ([lowered]), it is a change and not a raise that left them.
+String raiseOptionsStay(int standing, {bool lowered = false}) => standing == 0
     ? 'What options add stays as it is.'
-    : 'What options add stays as it is, $standing of them as the raise before left '
+    : 'What options add stays as it is, $standing of them as the ${lowered ? 'change' : 'raise'} before left '
           '${standing == 1 ? 'it' : 'them'}.';
 
 /// The longest sentences the box can come to say of the options for this menu, which it keeps room for
@@ -249,6 +346,22 @@ List<String> longestRaiseOptionsSays(MenuCatalog catalog, Iterable<CostGroup> gr
         ),
     wide(raiseOptionsStay(n < 2 ? 2 : n)),
     _optionsNoneUp,
+    // The same where the amounts go down, and some would go to nothing; and where they go up by an amount
+    // of money, which can make one two figures longer ($0.50 and $99.99 are $100.49).
+    wide('What options add: $n of $n goes down, like ') +
+        name +
+        wide(
+          ': \$$price becomes \$$price. $n stay as they are after rounding. '
+          '$n would go to nothing and stay as they are. $n you typed yourself stays as typed.',
+        ),
+    wide('What options add: $n of $n goes up, like ') +
+        name +
+        wide(
+          ': \$$price becomes \$00$price. $n stay as they are after rounding. '
+          '$n you typed yourself stays as typed.',
+        ),
+    wide(raiseOptionsStay(n < 2 ? 2 : n, lowered: true)),
+    _optionsNoneDown,
   ];
 }
 
@@ -265,14 +378,27 @@ const raiseOptionsCan = 'Each amount an option adds goes up by the same percent,
 const raiseOptionsOneCategory = 'Only with every category: an option is shared by the dishes of several.';
 const raiseOptionsNone = 'No option of the menu adds to a price.';
 
-/// What it says before a percent is typed.
+/// What the switch does ([raiseOptionsCan]) where the box lowers, or takes an amount of money.
+String raiseOptionsCanSay({required bool amount, required bool down}) =>
+    'Each amount an option adds goes ${down ? 'down' : 'up'} by the same ${amount ? 'amount' : 'percent'}, '
+    'rounded the same way.';
+
+/// What it says before a percent is typed, and before an amount is.
 const raiseAsks = 'Type the percent to see what it comes to.';
+const amountAsks = 'Type the amount to see what it comes to.';
+
+/// What the line under the box that is typed in says, in the colour of a mistake once what is typed is
+/// none: of a percent, and of an amount of money.
+const raisePercentSays = 'A percent over 0, up to 100, like 3 or 2.5';
+const raiseAmountSays = 'An amount over 0, up to 99.99, like 0.50 or 1';
 
 /// The longest [raiseSays] can come to for this menu, which the box keeps room for from the start: every
 /// count as long as the count of all the prices, the longest name of a dish and its size, and prices as
 /// long as the menu's longest (a digit more for the raised one), every figure the digit that is widest in
-/// most type.
-String longestRaiseSays(Iterable<CostCategory> categories) {
+/// most type. With [down], the longest of prices that go down, where some would go to nothing; with
+/// [amount], of prices that go up by an amount of money, which can make one two figures longer ($9.95 and
+/// $99.99 are $109.94).
+String longestRaiseSays(Iterable<CostCategory> categories, {bool down = false, bool amount = false}) {
   var n = 0;
   var name = '', price = '';
   for (final listed in categories) {
@@ -287,9 +413,12 @@ String longestRaiseSays(Iterable<CostCategory> categories) {
       }
     }
   }
-  return '$n of $n prices go up, like '.replaceAll(RegExp(r'\d'), '0') +
+  final becomes = down ? price : '${amount ? '00' : '0'}$price';
+  final nothing = down ? ' $n would go to nothing and stay as they are.' : '';
+  return '$n of $n prices go ${down ? 'down' : 'up'}, like '.replaceAll(RegExp(r'\d'), '0') +
       name +
-      ': \$$price becomes \$0$price. $n stay as they are after rounding. $n you typed yourself stay as typed.'
+      ': \$$price becomes \$$becomes. $n stay as they are after rounding.$nothing '
+              '$n you typed yourself stay as typed.'
           .replaceAll(RegExp(r'\d'), '0');
 }
 
@@ -301,10 +430,18 @@ sealed class RaiseAnswer {
 class RaiseBy extends RaiseAnswer {
   /// [options] counts only where the raise is of every category: an option is shared by the dishes of
   /// several, so a raise of one category never takes the options with it, whatever is asked for here.
-  const RaiseBy(this.percent, this.round, this.category, {bool options = false})
+  const RaiseBy(this.by, this.round, this.category, {bool options = false, this.amount = false, this.down = false})
     : options = options && category == null;
-  final String percent;
+
+  /// The percent as it was typed, or the amount of money where [amount] says so; and whether the prices go
+  /// down by it ([down]) and not up.
+  final String by;
+  final bool amount;
+  final bool down;
   final RaiseRound round;
+
+  /// What is asked of each price ([changedPrice]).
+  RaiseHow get how => (by: by, amount: amount, down: down);
 
   /// The code of the one category it is for; null for every category.
   final String? category;
@@ -351,9 +488,9 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
   /// The switch as somebody turned it: off each time the box opens. It counts only with every category.
   bool _options = false;
 
-  /// What the line under the percent box says, in the colour of a mistake once what is typed is none: the
-  /// same words, so the line is as tall as before and nothing under it moves.
-  static const _says = 'A percent over 0, up to 100, like 3 or 2.5';
+  /// Up or down, and by a percent or by an amount of money: a raise by a percent each time the box opens.
+  bool _down = false;
+  bool _amount = false;
 
   @override
   void dispose() {
@@ -363,31 +500,64 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
   }
 
   void _show() {
-    final percent = raiseTyped(_box.text);
-    if (percent != null) {
-      Navigator.of(context).pop(RaiseBy(percent, _round, _category, options: _options));
+    final by = changeTyped(_box.text, amount: _amount);
+    if (by != null) {
+      Navigator.of(context).pop(RaiseBy(by, _round, _category, options: _options, amount: _amount, down: _down));
     }
   }
+
+  /// How the box that is typed in is drawn, with [line] under it: in the colour of a mistake where [wrong],
+  /// the same words, so the line is as tall as before and nothing under it moves.
+  InputDecoration _typedIn(String line, {bool wrong = false}) => InputDecoration(
+    labelText: _down ? 'Lower by' : 'Raise by',
+    prefixText: _amount ? r'$' : null,
+    suffixText: _amount ? null : '%',
+    border: const OutlineInputBorder(),
+    helperText: line,
+    helperMaxLines: 2,
+    errorText: wrong ? line : null,
+    errorMaxLines: 2,
+  );
+
+  /// One of the two picks at the top of the box, as the rounding is picked: a button for each, the picked
+  /// one filled in.
+  Widget _pick(String name, List<(bool, String, String)> of, bool picked, ValueChanged<bool> onPicked) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final (value, id, says) in of)
+        ChoiceChip(
+          key: ValueKey('raise-$name:$id'),
+          label: Text(says),
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          selected: picked == value,
+          onSelected: (_) => onPicked(value),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall!.copyWith(color: scheme.onSurfaceVariant);
-    final percent = raiseTyped(_box.text);
-    final wrong = percent == null && _box.text.trim().isNotEmpty;
+    final by = changeTyped(_box.text, amount: _amount);
+    final wrong = by == null && _box.text.trim().isNotEmpty;
+    final RaiseHow? how = by == null ? null : (by: by, amount: _amount, down: _down);
+    final line = _amount ? raiseAmountSays : raisePercentSays;
     // the categories that have a price to raise, in menu order
     final listed = [
       for (final category in widget.categories)
         if (category.dishes.any((dish) => !asksPrice(dish.item))) category,
     ];
-    final says = percent == null
-        ? raiseAsks
+    final says = how == null
+        ? (_amount ? amountAsks : raiseAsks)
         : raiseSays(
             raisePlan(
               widget.catalog,
               widget.categories,
-              percent: percent,
+              how: how,
               round: _round,
               category: _category,
               raised: widget.raised,
@@ -398,21 +568,19 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
     final reach = raisableOptions(widget.catalog, widget.groups);
     final can = reach > 0 && _category == null;
     final options = can && _options;
-    final optionsSay = percent == null
+    // (what was asked before lowered an option where its box holds less than the menu has it add)
+    final loweredBefore = widget.raisedOptions.entries.any(
+      (put) => cents(put.value) < cents(widget.catalog.saved('option', put.key)?['price'] as String?),
+    );
+    final optionsSay = how == null
         ? ''
         : options
         ? raiseOptionsSays(
-            raiseOptionsPlan(
-              widget.catalog,
-              widget.groups,
-              percent: percent,
-              round: _round,
-              raised: widget.raisedOptions,
-            ),
+            raiseOptionsPlan(widget.catalog, widget.groups, how: how, round: _round, raised: widget.raisedOptions),
           )
-        : raiseOptionsStay(widget.raisedOptions.length);
+        : raiseOptionsStay(widget.raisedOptions.length, lowered: loweredBefore);
     return AlertDialog(
-      title: const Text('Raise prices by a percent'),
+      title: const Text('Raise or lower prices'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
       content: SizedBox(
@@ -431,32 +599,56 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Each price the menu has is raised by the percent you type and rounded as you pick. The '
+                  'Each price the menu has is raised or lowered by what you type and rounded as you pick. The '
                   'boxes of the page then show the new prices, and you can type over any of them. Nothing is '
                   'kept until you press Save.',
                   style: small,
                 ),
+                const SizedBox(height: 10),
+                // Up or down, and by what: two picks, each drawn as the rounding is. What is typed stays as
+                // typed when one is picked: it is read as the pick says.
+                _pick(
+                  'way',
+                  const [(false, 'up', 'Raise'), (true, 'down', 'Lower')],
+                  _down,
+                  (down) => setState(() => _down = down),
+                ),
+                const SizedBox(height: 6),
+                _pick(
+                  'by',
+                  const [(false, 'percent', 'By a percent'), (true, 'amount', 'By an amount')],
+                  _amount,
+                  (amount) => setState(() => _amount = amount),
+                ),
                 const SizedBox(height: 14),
-                TextField(
-                  key: const ValueKey('raise-percent'),
-                  controller: _box,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
-                    LengthLimitingTextInputFormatter(6),
+                // The box that is typed in stands over unseen copies of itself, one for each line it can say
+                // under itself: the room it takes is that of the taller, whichever of them it says, so
+                // nothing under it moves when the other pick is made.
+                Stack(
+                  key: const ValueKey('raise-typed-room'),
+                  children: [
+                    for (final other in const [raisePercentSays, raiseAmountSays])
+                      Visibility(
+                        visible: false,
+                        maintainSize: true,
+                        maintainAnimation: true,
+                        maintainState: true,
+                        child: ExcludeFocus(child: TextField(enabled: false, decoration: _typedIn(other))),
+                      ),
+                    TextField(
+                      key: const ValueKey('raise-percent'),
+                      controller: _box,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[\d.]')),
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      decoration: _typedIn(line, wrong: wrong),
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _show(),
+                    ),
                   ],
-                  decoration: InputDecoration(
-                    labelText: 'Raise by',
-                    suffixText: '%',
-                    border: const OutlineInputBorder(),
-                    helperText: _says,
-                    helperMaxLines: 2,
-                    errorText: wrong ? _says : null,
-                    errorMaxLines: 2,
-                  ),
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _show(),
                 ),
                 // (clear of the line under the percent box, also where large type wraps it)
                 const SizedBox(height: 20),
@@ -496,9 +688,13 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                 // the longest it can say from the start, so nothing in the box moves while it is typed in.
                 _Kept(
                   key: const ValueKey('raise-round-room'),
-                  longest: raiseRoundSays.values.toList(),
+                  longest: [...raiseRoundSays.values, ...lowerRoundSays.values],
                   style: small,
-                  child: Text(raiseRoundSays[_round]!, key: const ValueKey('raise-round-says'), style: small),
+                  child: Text(
+                    (_down ? lowerRoundSays : raiseRoundSays)[_round]!,
+                    key: const ValueKey('raise-round-says'),
+                    style: small,
+                  ),
                 ),
                 // The switch for what the options add, as any switch of the app. Under its name it says what
                 // it does, or why it cannot be turned, in the room of the longest of those.
@@ -508,13 +704,18 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                   title: const Text('What options add, too'),
                   subtitle: _Kept(
                     key: const ValueKey('raise-options-about-room'),
-                    longest: const [raiseOptionsCan, raiseOptionsOneCategory, raiseOptionsNone],
+                    longest: [
+                      for (final amount in const [false, true])
+                        for (final down in const [false, true]) raiseOptionsCanSay(amount: amount, down: down),
+                      raiseOptionsOneCategory,
+                      raiseOptionsNone,
+                    ],
                     style: small,
                     child: Text(
                       reach == 0
                           ? raiseOptionsNone
                           : can
-                          ? raiseOptionsCan
+                          ? raiseOptionsCanSay(amount: _amount, down: _down)
                           : raiseOptionsOneCategory,
                       key: const ValueKey('raise-options-about'),
                       style: small,
@@ -526,7 +727,13 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                 const SizedBox(height: 6),
                 _Kept(
                   key: const ValueKey('raise-says-room'),
-                  longest: [longestRaiseSays(widget.categories), raiseAsks],
+                  longest: [
+                    longestRaiseSays(widget.categories),
+                    longestRaiseSays(widget.categories, down: true),
+                    longestRaiseSays(widget.categories, amount: true),
+                    raiseAsks,
+                    amountAsks,
+                  ],
                   style: theme.textTheme.bodyMedium!,
                   child: Text(says, key: const ValueKey('raise-says'), style: theme.textTheme.bodyMedium),
                 ),
@@ -550,7 +757,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
           TextButton(
             key: const ValueKey('raise-back'),
             onPressed: () => Navigator.of(context).pop(const RaiseBack()),
-            child: const Text('Take the raise back'),
+            child: const Text('Take the new prices back'),
           ),
         TextButton(
           key: const ValueKey('raise-cancel'),
@@ -559,7 +766,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
         ),
         FilledButton(
           key: const ValueKey('raise-show'),
-          onPressed: percent == null ? null : _show,
+          onPressed: by == null ? null : _show,
           child: const Text('Show the new prices'),
         ),
       ],
