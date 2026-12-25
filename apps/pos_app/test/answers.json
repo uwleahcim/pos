@@ -142,6 +142,7 @@
   "POST /addresses/whole": "AddressWhole",
   "POST /admin/menu/changes": "MenuSaved",
   "POST /admin/menu/price-changes/print": "PricePaperPrinted",
+  "POST /admin/menu/price-changes/{save}/back": "PricesPutBack",
   "POST /admin/menu/prices-ahead": "PricesKeptAhead",
   "POST /admin/menu/prices-ahead/print": "PricesAheadPrinted",
   "POST /admin/menu/prices-ahead/{set_id}/now": "PricesEndedNow",
@@ -17088,6 +17089,9 @@
   },
   "PriceChanges": {
    "properties": {
+    "revision": {
+     "type": "integer"
+    },
     "saves": {
      "items": {
       "$ref": "#/components/schemas/PriceSave"
@@ -17096,39 +17100,8 @@
     }
    },
    "required": [
-    "saves"
-   ],
-   "type": "object"
-  },
-  "PriceOfOption": {
-   "properties": {
-    "group": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "now": {
-     "pattern": "^-?\\d+\\.\\d\\d$",
-     "type": "string"
-    },
-    "option": {
-     "type": "string"
-    },
-    "was": {
-     "pattern": "^-?\\d+\\.\\d\\d$",
-     "type": "string"
-    }
-   },
-   "required": [
-    "group",
-    "option",
-    "was",
-    "now"
+    "saves",
+    "revision"
    ],
    "type": "object"
   },
@@ -17168,9 +17141,20 @@
    ],
    "type": "object"
   },
-  "PriceOfSize": {
+  "PriceOfOptionSaved": {
    "properties": {
-    "category": {
+    "back": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "group": {
      "anyOf": [
       {
        "type": "string"
@@ -17180,7 +17164,18 @@
       }
      ]
     },
-    "dish": {
+    "has": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
      "anyOf": [
       {
        "type": "string"
@@ -17194,15 +17189,8 @@
      "pattern": "^-?\\d+\\.\\d\\d$",
      "type": "string"
     },
-    "size": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
+    "option": {
+     "type": "string"
     },
     "was": {
      "pattern": "^-?\\d+\\.\\d\\d$",
@@ -17210,11 +17198,13 @@
     }
    },
    "required": [
-    "category",
-    "dish",
-    "size",
+    "group",
+    "option",
     "was",
-    "now"
+    "now",
+    "id",
+    "has",
+    "back"
    ],
    "type": "object"
   },
@@ -17269,6 +17259,91 @@
     "was",
     "now",
     "id"
+   ],
+   "type": "object"
+  },
+  "PriceOfSizeSaved": {
+   "properties": {
+    "back": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "category": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "dish": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "has": {
+     "anyOf": [
+      {
+       "pattern": "^-?\\d+\\.\\d\\d$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "size": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "was": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    }
+   },
+   "required": [
+    "category",
+    "dish",
+    "size",
+    "was",
+    "now",
+    "id",
+    "has",
+    "back"
    ],
    "type": "object"
   },
@@ -17355,9 +17430,19 @@
     "down": {
      "type": "integer"
     },
+    "ends": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "options": {
      "items": {
-      "$ref": "#/components/schemas/PriceOfOption"
+      "$ref": "#/components/schemas/PriceOfOptionSaved"
      },
      "type": "array"
     },
@@ -17366,7 +17451,7 @@
     },
     "sizes": {
      "items": {
-      "$ref": "#/components/schemas/PriceOfSize"
+      "$ref": "#/components/schemas/PriceOfSizeSaved"
      },
      "type": "array"
     },
@@ -17383,6 +17468,7 @@
     "ahead_back_from",
     "ahead_early",
     "ahead_name",
+    "ends",
     "by",
     "up",
     "down",
@@ -18056,6 +18142,32 @@
    "required": [
     "kept",
     "waiting"
+   ],
+   "type": "object"
+  },
+  "PricesPutBack": {
+   "properties": {
+    "prices": {
+     "type": "integer"
+    },
+    "put_back": {
+     "type": "integer"
+    },
+    "revision": {
+     "type": "integer"
+    },
+    "saves": {
+     "items": {
+      "$ref": "#/components/schemas/PriceSave"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "saves",
+    "revision",
+    "put_back",
+    "prices"
    ],
    "type": "object"
   },

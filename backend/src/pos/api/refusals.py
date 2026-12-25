@@ -71,6 +71,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "demo_pin": (401,),
     "encrypted_first": (409,),
     "ended": (409,),
+    "ends_by_itself": (409,),
     "first_account": (409,),
     "forgotten": (410,),
     "full": (409,),
