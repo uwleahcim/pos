@@ -179,6 +179,10 @@ are added by themselves, and the check under the line does not move when they ar
   the kitchen starts it 25 minutes sooner."
 - Once the kitchen has the ticket, the time stays as it is. Tell the customer yourself.
 
+Whether the kitchen has the ticket of an order that was sent ahead for a later time is told by the hub's
+clock, since the hub prints that ticket by its own: a tablet whose clock is a few minutes off decides the
+same as one that is right (`when-something-breaks.md`, "A device whose clock is a few minutes off").
+
 The check's history keeps who changed what.
 
 ## The delivery fee

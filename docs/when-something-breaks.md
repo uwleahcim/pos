@@ -114,22 +114,33 @@ round 7, fourth part):
   and the moment it leaves the To go button by itself;
 - a new to-go order's promised time (the quote counted from the hub's "now") and whether it takes the
   rush; whether an older order's time was named by the customer;
+- on a to-go order's details (third batch of that audit): the time a time button names ("30 min" is 30
+  minutes from the hub's minute), the words beside the buttons ("Ready in about 35 min (busy kitchen:
+  +20)", "sooner than the 20 min quote", a catering order's lead with the rush), whether a time moved on
+  an order for later has passed, and, when an order becomes a delivery or stops being one, whether the
+  kitchen has the ticket of an order sent ahead yet (the quote moves only until it has);
 - when a bag left with a driver (`out_at`): the screen stamps it, by the hub's clock, and every screen
   reads it;
 - on Today: whether the rush is on; on Screens: "heard 4 minutes ago".
 
 What stays the device's own: a time of day as it is read (18:42 is the device's local time of that
-moment), which day a calendar opens on, a time somebody types, and everything the device stamps and
-compares only with itself (how long a message shows, when a file was saved here, how long the hub has not
-answered).
+moment), which day a calendar opens on, a time somebody types (it is read as the device's time of day; on
+a to-go order's details, whether it has passed is then asked of the hub's clock), and everything the
+device stamps and compares only with itself (how long a message shows, when a file was saved here, how
+long the hub has not answered).
 
 For a new screen: take the time from `api.nowMs()`; where a test hands a clock in, make it nullable and
 fall back to the hub's (`now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs())`), as
 `KitchenScreen` does. Never start a timer that redraws every second for it: arm one timer for the next
 moment the clock alone changes what is shown (`taps-do-not-wait.md`).
 
-Held by `test/by_the_hubs_clock_test.dart` and `test/by_the_hubs_clock_everywhere_test.dart`: each case
-runs on a device that is right, one five minutes behind and one five minutes ahead, and expects the same.
+Two reads that answer each other go by the same clock. A time button names its time by the hub's clock, so
+"has that time passed?" is asked of the hub's clock too: asked of the device's, a short button ("5 min")
+on a tablet that is five minutes ahead would name a time that tablet takes for gone, and write nothing.
+
+Held by `test/by_the_hubs_clock_test.dart`, `test/by_the_hubs_clock_everywhere_test.dart` and
+`test/by_the_hubs_clock_details_test.dart`: each case runs on a device that is right, one five minutes
+behind and one five minutes ahead, and expects the same.
 
 ## The tests
 
