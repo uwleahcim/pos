@@ -205,7 +205,8 @@ this page is where a feature is described in a breath. Paths are from the top of
 - All the prices on one page (in the menu editor, every dish and size with a box that holds its price, to
   raise prices down the list and save them in one go; each line says what the price in its box leaves
   after the size's cost, and where a food cost is aimed for, the price that would meet it, with a filter
-  for the sizes that are over; and every price raised by a percent when a manager asks for it there, for
+  for the sizes that are over; and every price raised by a percent when a manager asks for it there, or
+  since 25 December 2026 lowered, or raised or lowered by an amount of money (50 cents on everything), for
   the whole menu or one category, rounded to the cent, to 25 cents, to the dollar or to the cents a price
   has now: the boxes show the raised prices to look over and type over, a price typed by hand stays, and
   nothing is kept before Save; after the dishes the page lists what each option adds, with a box for it,

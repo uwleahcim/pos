@@ -18,7 +18,7 @@ the menu of the POS. That part needs the hub and the app of that day; no migrati
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the last of the
-three buttons under the note at the top of the page, after "Raise prices by a percent" and "Start on a
+three buttons under the note at the top of the page, after "Raise or lower prices" and "Start on a
 day". On a phone the three stand one under the other.
 
 The list is of what was **saved**. A price typed on the page and not saved yet is not in it.

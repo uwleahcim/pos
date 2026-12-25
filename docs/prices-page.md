@@ -12,6 +12,10 @@ Since 11 December 2026 the page also lists **what the options add** (the extra s
 after the dishes, and the raise by a percent takes them along where you ask it to: "What the options add"
 and "What the options add, raised too" below.
 
+Since 25 December 2026 (the owner's pick) the same box **lowers** prices too, and raises or lowers them **by
+an amount of money** in place of a percent, 50 cents on everything: "Raised or lowered, by a percent or by
+an amount" below. The app only again.
+
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page**, the second line of the list of dishes,
@@ -137,10 +141,12 @@ Since 8 December 2026. For the day everything goes up: you say the percent and h
 the page fill with the raised prices, you look them over and type over any you like, and you press Save.
 **Nothing is raised by itself, and nothing is kept before Save.**
 
-- **Raise prices by a percent** is the button under the note at the top of the page. It opens a box that
-  asks three things.
-  - **Raise by**: the percent, over 0 and up to 100, with two places at the most: "3", "2.5". It only
-    raises. What is no such percent says so in red, and shows nothing.
+- **Raise or lower prices** is the button under the note at the top of the page (until 25 December 2026 it
+  was called "Raise prices by a percent", which is what the box does as it opens). It opens a box that
+  asks three things. Since that day two picks stand over them, Raise or Lower and By a percent or By an
+  amount: "Raised or lowered, by a percent or by an amount" below says what they do.
+  - **Raise by**: the percent, over 0 and up to 100, with two places at the most: "3", "2.5". What is no
+    such percent says so in red, and shows nothing.
   - **Of**: "Every category", or the one category you pick. What the page is searched for or filtered to
     does not narrow it: the box says what it raises.
   - **How to round.** Picked like any other choice in the app:
@@ -164,8 +170,9 @@ the page fill with the raised prices, you look them over and type over any you l
 - **A price you typed yourself stays as typed.** The raise goes around it, and the box says how many it
   leaves: "1 you typed yourself stays as typed." A raised price you typed over is yours from then on.
 - **A raise of one category leaves the others as they are**, also where an earlier raise stands in them.
-- **Take the raise back** is in the box while a raise stands in the page: every price still as the raise
-  left it is the menu's again, and what you typed stays.
+- **Take the new prices back** (until 25 December 2026 "Take the raise back") is in the box while a raise
+  stands in the page: every price still as the raise left it is the menu's again, and what you typed
+  stays.
 - **Save keeps what the boxes hold**, as always, and sends only the sizes whose price changed. Once it is
   saved, the raised prices are the menu's, and the next raise is reckoned from them. Reload, or leaving
   without saving, drops the raise with everything else that was not saved.
@@ -213,17 +220,61 @@ opens**, and while it is off no option changes.
 - **With the switch off, what options add stays as it is**, also where a raise before this one stands in
   them. The box says so before you agree: "What options add stays as it is, 3 of them as the raise before
   left them."
-- **Take the raise back** takes the options back with the prices: every amount still as the raise left it
-  is the menu's again, and what you typed stays.
+- **Take the new prices back** takes the options back with the prices: every amount still as the raise
+  left it is the menu's again, and what you typed stays.
 - On a menu where no option adds to a price, the switch cannot be turned and says "No option of the menu
   adds to a price."
 - **Nothing in the box moves** while you type or turn the switch: the switch's line and the sentence for
   the options have their room from the start.
 
+### Raised or lowered, by a percent or by an amount
+
+Since 25 December 2026 (the Toast comparison; the owner's pick). The box has two picks at its top, drawn
+as the rounding is: the one picked is filled in.
+
+- **Raise** or **Lower**. As the box opens it raises. With Lower, each price goes down by what you type.
+- **By a percent** or **By an amount**. As the box opens it is a percent. With an amount you type money,
+  and every price goes up or down by that much: "0.50" is 50 cents on everything. An amount is over 0 and
+  up to 99.99, with two places at the most; what is none says so in red under the box, and shows nothing.
+- **The box that is typed in says which it is**: "Raise by" or "Lower by", with % after what you type or
+  $ before it. **What you typed stays when you make a pick**, and is read as the pick says: 3 is 3 percent,
+  or 3 dollars. Look at the sentence under it before you agree.
+- **Everything else is as it was for a raise by a percent**: of every category or one; rounded the four
+  ways; reckoned from the price the menu has, never from what an earlier change put in a box; around a
+  price you typed yourself; shown in the boxes of the page, where you can type over any; **and nothing is
+  kept before Save.**
+- **The box says what it comes to before you agree**: "10 of 10 prices go down, like Egg Roll (2),
+  Regular: $4.95 becomes $4.45."
+- **A price is never lowered to nothing.** One that would go to nothing or under it, by what is taken off
+  or by the rounding after, stays as it is, and the box says how many: "9 of 10 prices go down, like
+  Chicken Wings, 6 pieces: $9.95 becomes $4.95. 1 would go to nothing and stays as it is." A dish you mean
+  to give away is typed in its own box.
+- **Rounding never takes a lowered price over the one it has**, as it never takes a raised one under it:
+  such a price stays, and is counted with those that "stay as they are after rounding".
+- **With "Keep the cents"** a lowered price goes to the nearest price below that ends as it does now:
+  $24.95 lowered 3% is $23.95. A price under a dollar has no such price below it and stays.
+- **What sells for nothing stays as it is**, whatever is asked: an amount on top would put a price on
+  what is free.
+- **What options add, too** works with every pick: turned on, each amount an option adds goes up or down
+  by the same percent or the same amount, rounded the same way, and the switch says so under its name. An
+  option is never lowered to nothing either: "What options add: 3 of 4 go down, like Add-ons, Add shrimp:
+  $3.00 becomes $2.50. 1 would go to nothing and stays as it is." An option that adds nothing is not
+  reached by an amount: it stays free.
+- **With the switch off after a lowering**, the box says the options are as a change left them, not a
+  raise: "What options add stays as it is, 4 of them as the change before left them."
+- **Take the new prices back** takes a lowering back as it takes a raise back.
+- **Nothing in the box moves when you make a pick**: the line under the box you type in has the room of
+  the longer of its two, and every sentence has the room of the longest it can come to, lowered or by an
+  amount too.
+- **The box opens as a raise by a percent each time.** The picks of the last time are not remembered.
+- **Once saved**, a lowering is a save like any other: it is listed under **Prices that changed**, where
+  "Put prices back" takes it back (`price-changes.md`). To lower prices from a day on, press **Start on a
+  day** in place of Save (`prices-ahead.md`).
+
 ## New prices kept for a day
 
-The prices in the boxes need not start today. **Start on a day**, the button between "Raise prices by a
-percent" and "Prices that changed", keeps them for a day you pick: until then everything rings at the
+The prices in the boxes need not start today. **Start on a day**, the button between "Raise or lower
+prices" and "Prices that changed", keeps them for a day you pick: until then everything rings at the
 price it has, and on that day the POS puts them on the menu by itself. The boxes then go back to the
 prices of today. While prices wait, the button is marked with how many sets do, **each price that waits
 says so beside its box** ("$10.95 waits for Fri, Jan 1, 2027") and a heading says under its count how many
@@ -257,11 +308,14 @@ dish stood at $2.00 with an empty box, and Save sent that.
   here. An option that takes money off has no box here either.
 - **A price a menu has of its own for a size**, typed here: the line says it and leaves it.
 - **A price filled in for you to meet your food cost**, for one size or for all that are over.
-- **Prices lowered by a percent**, or raised by an amount ("50 cents on everything"), or raised for one
-  dish, for several categories picked together, or for the sizes over your food cost alone.
+- **Prices raised or lowered for one dish**, for several categories picked together, or for the sizes
+  over your food cost alone. (Lowered, and by an amount, are built since 25 December 2026.)
+- **An amount over 99.99**, **a price lowered to nothing** (type it in its box), **one amount for the
+  dishes and another for the options**, and **an amount that is a different one for each category** in one
+  go: ask once for each category.
 - **What options add raised for one category alone**, or without the prices. **A menu's own prices**
   raised.
-- **A raise remembered** from one opening of the box to the next. What each save changed, price by
+- **A raise remembered** from one opening of the box to the next, or the picks of the last time. What each save changed, price by
   price, is a list of its own: **Prices that changed**, the button beside the raise
   (`price-changes.md`). A raise that was saved is taken back from that list: "Put prices back" under its
   save.
@@ -305,6 +359,17 @@ dish stood at $2.00 with an empty box, and Save sent that.
   `RaiseBack` and changes nothing. The page (`_raise` in `menu_prices.dart`) writes the plan into the
   catalog and remembers in `_raised` which prices a raise put there, so the next raise replaces those and
   leaves what was typed; a catalog read again forgets them. `nearest` (`lib/money.dart`) is the rounding.
+- **Lowered, and by an amount**, are the same file and the same plan. `RaiseHow` (`by`, `amount`, `down`)
+  is what is asked of each price and `changedPrice` what that comes to: **null for a price that would be
+  lowered to nothing**, which the plan counts in `RaisePlan.nothing` and leaves at the menu's price.
+  `raisedPrice` and the `percent:` of `raisePlan` and `raiseOptionsPlan` are a raise by a percent, as
+  before; anything else is given as `how:`. `RaisePlan.down` turns "go up" into "go down" in `raiseSays`
+  and `raiseOptionsSays`. `amountTyped` reads an amount as `raiseTyped` reads a percent. `RaiseBy` carries
+  `by`, `amount` and `down`, and `RaiseBy.how` is what the page hands to the plan. The rooms:
+  `longestRaiseSays(down:, amount:)`, the four last entries of `longestRaiseOptionsSays`,
+  `lowerRoundSays`, `raiseOptionsCanSay`; and the box that is typed in stands in a `Stack` over two unseen,
+  disabled copies of itself, one for each line it can say under itself (`raisePercentSays`,
+  `raiseAmountSays`), so its room is that of the taller whichever it says.
 - **The options in a raise** are the same file's `raiseOptionsPlan` (a `RaisePlan` by option id, whose
   `like` names the group and the option), `raisableOptions`, `raiseOptionsSays`, `raiseOptionsStay` and
   `longestRaiseOptionsSays`. The dialog is given `groups` and `raisedOptions`. **`RaiseBy.options` is
@@ -355,6 +420,16 @@ and after Reload; that Search and the filter do not narrow it; a menu's own pric
 the box is open; the bar of a box that scrolls; and that nothing in the box moves while it is typed in, on
 seven screens. `costs_page_test.dart` holds the row by itself: its box follows an amount put into its row,
 and is left as it is by any other rebuild.
+`apps/pos_app/test/prices_lowered_test.dart`: what a price lowered by a percent comes to, each way of
+rounding; that rounding never takes it over the price it has; that it is never lowered to nothing, by what
+is taken off or by the rounding; an amount on top and taken off; what sells for nothing; that a raise by a
+percent is what it was; the amount that is one; what each does to a menu, one category or all, around a
+price typed and over a raise that stands; the options; every sentence the box says of them and that each
+takes no more lines than its room at any width; the two picks as the box opens, and what each changes in
+it; that what is typed stays and is read as the pick says; nothing sent before Save and only the changed
+sizes after; a lowering after a raise, and taken back; the switch for each pick; "a change" and "a raise"
+where the options are left; and that nothing in the box moves when a pick is made or while an amount is
+typed, on seven screens, with the room of the box that is typed in.
 `apps/pos_app/test/money_box_test.dart`: the four boxes of a dish's page and an option group's page, each
 left holding what is no amount: a price emptied a key at a time, what is no price after a price was typed,
 after a save, a size that is new, a cost, and what an option adds and costs; a dish or a group left and
