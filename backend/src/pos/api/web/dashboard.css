@@ -382,13 +382,21 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* --- settings ----------------------------------------------------------------------------------------------- */
 
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 900px) {
-  .settings { grid-template-columns: 280px minmax(0, 1fr); }
-  .menu { position: sticky; top: calc(var(--bar) + 20px); max-height: calc(100vh - var(--bar) - var(--save) - 56px); overflow-y: auto; }
+/* Beside each other, the list and the page are two panels between the top bar and the Save bar's room, and each
+   scrolls by itself. The window does not scroll while Settings is open (`panes` on the body, settings.js), so
+   picking a page can move nothing but the page: no panel's place depends on how far a window was scrolled. */
+@media (min-width: 720px) {
+  body.panes { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  body.panes main { flex: 1 1 0; min-height: 0; }
+  .settings { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100%; }
+  .menu, .page { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .back { display: none !important; }
 }
+/* (under the rail's width the frame centers the page: as one of the two panels' column it fills the width) */
+@media (min-width: 720px) and (max-width: 1079px) { body.panes main { width: 100%; margin: 0; } }
+@media (min-width: 1080px) { .settings { grid-template-columns: 280px minmax(0, 1fr); } }
 /* On a phone the list is one screen and a page the next: the list drills down, as the app's does. */
-@media (max-width: 899px) {
+@media (max-width: 719px) {
   .settings.on-page .menu { display: none; }
   .settings.on-list .page { display: none; }
   /* (on the list alone nothing is open yet, so nothing is picked; each line leads on) */
@@ -401,6 +409,8 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .menu a:hover { background: var(--well); }
 .menu a[aria-current="page"] { background: var(--picked); color: var(--on-picked); font-weight: 600; }
 .page { min-width: 0; max-width: 760px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); padding: 20px; }
+/* (the hub is slow to answer about the page that was picked: the one still shown is seen to be on its way out) */
+.page.waits { opacity: 0.55; }
 .page-head { margin-bottom: 8px; }
 .page-head h2 { font-size: 20px; font-weight: 700; }
 .page-head p { margin-top: 2px; color: var(--ink-2); font-size: 14px; }

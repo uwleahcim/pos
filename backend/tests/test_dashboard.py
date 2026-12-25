@@ -338,6 +338,23 @@ def test_what_a_settings_page_sends_is_what_the_hub_keeps():
         assert {k: v for k, v in after.items() if k != "saved"} == {k: v for k, v in kept.items() if k != "saved"}, one
 
 
+def test_the_list_of_settings_is_beside_the_page_from_one_width_in_the_script_and_the_style_sheet():
+    """Settings (docs/web-dashboard.md, "Settings"): from one width on the list and the page are two panels
+    that scroll each by itself, and the script asks that same width whether a pick may scroll the window (a
+    phone, where the list is a screen of its own) or must move nothing but the page. Two numbers that drift
+    apart bring back a list that jumps when a page is picked."""
+    said = re.search(r"const BESIDE = '\(min-width: (\d+)px\)';", text("settings.js"))
+    assert said, "settings.js no longer says from which width the list is beside the page"
+    wide = int(said.group(1))
+    sheet = text("dashboard.css")
+    assert f"@media (min-width: {wide}px) {{\n  body.panes " in sheet
+    assert f"@media (max-width: {wide - 1}px) {{\n  .settings.on-page .menu " in sheet
+    # no panel's place hangs on how far a window was scrolled: nothing of Settings is stuck to the window
+    settings = sheet[sheet.index("/* --- settings") : sheet.index("/* --- the Save bar")]
+    assert "sticky" not in settings and "100%" in settings
+    assert "classList.add('panes')" in text("settings.js") and "classList.remove('panes')" in text("settings.js")
+
+
 def test_the_dashboard_shows_no_part_of_a_key():
     """Of a key the page says whether it is set. What the hub answers beside that (how a key ends, the key
     as it may be shown) is never read by a script."""
