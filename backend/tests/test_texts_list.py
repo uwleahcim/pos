@@ -333,6 +333,7 @@ def test_a_text_is_written_moved_and_taken_out_in_one_place_each():
             "INSERT INTO TEXT_THREAD",  # add: the conversation of a number's first text
             "UPDATE TEXT_MESSAGE",  # change
             "DELETE FROM TEXT_MESSAGE",  # drop
+            "UPDATE TEXT_MESSAGE",  # fail_waiting: where a text stands, which no newest text is worked out from
             "UPDATE TEXT_THREAD",  # set_thread: the name, how far it was read, STOP
         ]
     }

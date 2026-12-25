@@ -104,6 +104,11 @@ STAFF = ""
 """The kind of a text a person typed at a terminal. The POS's own texts carry theirs (`ready`, `out`,
 `delayed`: `pos.messaging`)."""
 
+RESTARTED = "the hub restarted before it went"
+"""Why a text did not go that still waited in the line when the hub stopped: a reason as the others are
+said (`pos.twilio`), which the app shows after "Not sent: ". The hub does not send such a text when it is
+back: one that reaches a guest hours late is worse than one a person sends again."""
+
 STOP_WORDS = frozenset({"stop", "stopall", "unsubscribe", "cancel", "end", "quit", "revoke", "optout"})
 START_WORDS = frozenset({"start", "yes", "unstop"})
 """What the phone companies take as "send me no more" and "send me texts again", whatever the case. Twilio
@@ -429,6 +434,20 @@ class TextStore:
             old = self._texts.pop(text_id, None)
             if old is not None and old.sid and self._by_sid.get(old.sid) == text_id:
                 del self._by_sid[old.sid]
+
+    def fail_waiting(self, before_seq: int | None, said: str) -> int:
+        """Marks as not sent, with why, every text of the restaurant's that still waits to go and was
+        written down before the text `before_seq` (every one that waits, where that is None). Gives how
+        many. For the texts a hub that stopped left behind (`Texts.left_waiting`)."""
+        with self._lock:
+            left = [
+                text
+                for text in self._texts.values()
+                if not text.inbound and text.state == WAITING and (before_seq is None or text.seq < before_seq)
+            ]
+            for text in left:
+                self._texts[text.text_id] = replace(text, state=FAILED, code=None, said=said)
+            return len(left)
 
     def texts(
         self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
@@ -809,6 +828,15 @@ class PgTextStore(TextStore):
 
         self._writing(write)
 
+    def fail_waiting(self, before_seq: int | None, said: str) -> int:
+        # where a text stands is nothing a conversation's newest text is worked out from: no `_newest`
+        rows = self._write(
+            "UPDATE text_message SET state = %s, code = NULL, said = %s WHERE NOT inbound AND state = %s "
+            "AND (%s::bigint IS NULL OR seq < %s::bigint) RETURNING seq",
+            (FAILED, said, WAITING, before_seq, before_seq),
+        )
+        return len(rows)
+
     def texts(
         self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
     ) -> list[Text]:
@@ -1026,6 +1054,8 @@ class Texts:
         self.on_change = on_change
         self.location = location
         self._lock = threading.RLock()  # one text at a time is written down, however it was heard of
+        self._own_seq: int | None = None  # the first text this hub itself wrote down as waiting to go
+        self._looked_back = False  # whether what a hub before this one left waiting was marked (`left_waiting`)
 
     def _now_ms(self) -> int:
         return int(self._now() * 1000)
@@ -1060,6 +1090,7 @@ class Texts:
         try:
             with self._lock:
                 kept = self.store.add(text, name=clean_name(name) or self._name(phone))
+                self._mine(kept)
         except ReadOnlyError:
             return None
         except Exception:  # noqa: BLE001 - an order's text is never held back for the want of a note of it
@@ -1067,6 +1098,36 @@ class Texts:
             return None
         self.tell()
         return kept.text_id if kept is not None else None
+
+    def _mine(self, kept: Text | None) -> None:
+        """A text this hub wrote down as waiting to go: the first of them is remembered, so that the look
+        back at what a hub before left waiting never takes one of this hub's own (`left_waiting`)."""
+        if kept is not None and self._own_seq is None:
+            self._own_seq = kept.seq
+
+    def left_waiting(self) -> int:
+        """Marks as not sent the texts a hub before this one left waiting to go: it stopped with them in
+        its line (its power went, it was killed), and a line is not kept. Gives how many, and is done once
+        in a hub's life: nothing after it has been done.
+
+        Called once Twilio has answered what it has (`Listener.round`): a text Twilio took a moment before
+        the hub died was found there by then and stands where Twilio says. What is left never reached
+        Twilio. It is not sent now: a text that reaches a guest hours late is worse than one a person sends
+        again, and the conversation says "Not sent" with the reason, where somebody sees it.
+
+        Only texts written down before this hub's own first: one in this hub's line goes. Nothing on a hub
+        whose database takes no writes; the next asking tries again."""
+        with self._lock:
+            if self._looked_back:
+                return 0
+            try:
+                left = self.store.fail_waiting(self._own_seq, RESTARTED)
+            except ReadOnlyError:
+                return 0
+            self._looked_back = True
+        if left:
+            log.warning("texts: %d still waited to go when the hub last stopped: marked as not sent", left)
+        return left
 
     def became(self, text_id: str, *, state: str, sid: str = "", code: int | None = None, said: str = "") -> None:
         """What became of a text the hub handed to Twilio: taken (with Twilio's name for it), delivered,
@@ -1299,6 +1360,7 @@ class Texts:
             kept = self.store.add(text, name=clean_name(name) or self._name(phone))
             if kept is None:
                 raise Refused("bad_id", "That id is another text's.")
+            self._mine(kept)
             try:
                 for n, data in enumerate(held):
                     self.store.keep_picture(f"{OWN}{kept.text_id}", n, carried[n].type, data, now_ms)
@@ -1500,8 +1562,10 @@ class Listener:
         return {"ok": self.ok, "at_ms": self.at_ms}
 
     def round(self) -> int:
-        """Asks Twilio once. Gives how many texts were new or changed; nothing on a hub without an account,
-        and on one whose database is a standby (the hub that has the database asks)."""
+        """Asks Twilio once. Gives how many texts were new or changed, the ones counted in that a hub
+        before this one left waiting and that are marked as not sent now (`Texts.left_waiting`); nothing on
+        a hub without an account, and on one whose database is a standby (the hub that has the database
+        asks)."""
         source = self._source()
         if source is None:
             self.ok = None
@@ -1523,6 +1587,10 @@ class Listener:
                 break  # the hub cannot write now: the next asking has the rest
             if took:
                 changed += 1
+        else:
+            # Twilio said what it has, and all of it is written down: what a hub before this one left
+            # waiting to go and Twilio does not know never went (once in a hub's life)
+            changed += self.texts.left_waiting()
         if changed:
             self.texts.tell()  # the screens read what came
         if now_ms - self._tidied_ms > 3600 * 1000:
@@ -1642,6 +1710,7 @@ __all__ = [
     "FAILED",
     "READ",
     "RECEIVED",
+    "RESTARTED",
     "SENT",
     "WAITING",
     "Hears",

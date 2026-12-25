@@ -107,7 +107,11 @@ Sending never holds an order up. Ready answers at once on the screen; the text g
   them.
 - **Where it shows.** On the card under Keys and connections only. Nobody is alerted when a text fails, and
   the order does not say whether its text went.
-- A hub that is restarted (an update) drops the texts still waiting for a second try.
+- **A hub that stops** (an update, a restart) does not send the texts that still wait in its line, and does
+  not send them when it is back: a text that reaches a guest hours late is worse than one a person sends
+  again. Each is marked **Not sent: the hub restarted before it went** in its conversation, and the
+  order's line says the ready text failed, so somebody sees it and texts or calls
+  (`text-inbox.md`, "A hub that stops with texts in its line").
 
 ## What leaves the building
 
