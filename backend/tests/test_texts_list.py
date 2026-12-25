@@ -327,7 +327,7 @@ def test_a_text_is_written_moved_and_taken_out_in_one_place_each():
         for wrote in WRITES.finditer(path.read_text()):
             found.setdefault(str(path.relative_to(SRC)), []).append(" ".join(wrote.group(0).upper().split()))
     assert found == {
-        "texts.py": [
+        "texts_pg.py": [
             "UPDATE TEXT_THREAD",  # `_NEWEST`: the newest text of one conversation, worked out again
             "INSERT INTO TEXT_MESSAGE",  # add
             "INSERT INTO TEXT_THREAD",  # add: the conversation of a number's first text

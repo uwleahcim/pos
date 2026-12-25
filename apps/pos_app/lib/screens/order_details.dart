@@ -17,6 +17,7 @@ import 'event_fields.dart';
 import 'fee_lookup.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
+import 'order_details_parts.dart';
 import 'phone_box.dart';
 import 'say.dart';
 import 'theme.dart';
@@ -968,7 +969,7 @@ class OrderDetailsState extends State<OrderDetails> {
               onTap: _toggle,
               child: Padding(
                 // as high as the line, also where large type makes the line taller than the arrow
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: (_slimTall(theme) - 20) / 2),
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: (slimLineTall(context, theme) - 20) / 2),
                 child: FoldArrow(out: _open, size: 20),
               ),
             ),
@@ -1164,23 +1165,8 @@ class OrderDetailsState extends State<OrderDetails> {
   /// the line is 44 high.
   double _reach(ThemeData theme) {
     if (_tab || !compact(context) || _open || _editing) return 0;
-    final line = _slimTall(theme) + 1; // with the rule under it
+    final line = slimLineTall(context, theme) + 1; // with the rule under it
     return line >= _finger ? 0 : _finger - line;
-  }
-
-  /// How high a phone's slim line is, as [_slim] lays it out: 7 over and under its words, and never less
-  /// than its arrow of 20 with 5 around it.
-  double _slimTall(ThemeData theme) {
-    // (measured with a letter in it: a line of no letters comes out a point lower with large type)
-    final line = TextPainter(
-      text: TextSpan(text: 'A', style: theme.textTheme.bodySmall),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final words = 14 + line.height;
-    line.dispose();
-    return words > 30 ? words : 30;
   }
 
   /// Whether the buttons of when it is for are out: always where there is the room, on a phone while
@@ -1446,71 +1432,6 @@ class OrderDetailsState extends State<OrderDetails> {
     );
   }
 
-  /// The tables the number has booked, each a way to it in the book: the call may be about one. When it is
-  /// for, over what it is; whose it is too, when that is not the name in the box above.
-  Widget _tablesCard(ThemeData theme, CallerTables tables) {
-    final scheme = theme.colorScheme;
-    final ink = scheme.onSecondaryContainer;
-    final onBooking = widget.onBooking;
-    return Column(
-      key: const ValueKey('caller-tables'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final booking in tables.booked)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Material(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(10),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('caller-table-open:${booking.id}'),
-                onTap: onBooking == null ? null : () => onBooking(booking),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-                  child: Row(
-                    children: [
-                      Icon(Icons.event_rounded, size: 20, color: ink),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              callerTableWhen(booking, tables.today),
-                              key: ValueKey('caller-table:${booking.id}'),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: ink,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: PosTheme.tabular,
-                              ),
-                            ),
-                            // whose it is follows the name as it is typed
-                            ListenableBuilder(
-                              listenable: _name,
-                              builder: (context, _) => Text(
-                                callerTableWhat(booking, asName: _name.text),
-                                key: ValueKey('caller-table-what:${booking.id}'),
-                                style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Tooltip(
-                        message: 'Open in the reservation book',
-                        child: Icon(Icons.chevron_right, color: ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
   static String _capital(String word) => word.isEmpty ? word : word[0].toUpperCase() + word.substring(1);
 
   Widget _hint(ThemeData theme, String key, String words, {bool wrong = false}) => Padding(
@@ -1612,7 +1533,8 @@ class OrderDetailsState extends State<OrderDetails> {
           ),
           const SizedBox(height: 10),
         ],
-        if (tables != null && tables.booked.isNotEmpty) _tablesCard(theme, tables),
+        if (tables != null && tables.booked.isNotEmpty)
+          CallerTablesCard(tables: tables, name: _name, onBooking: widget.onBooking),
         if (customer != null) ...[_customerCard(theme, customer), const SizedBox(height: 10)],
         // Three things are asked here, each by its own buttons: how the order came in, the language of its
         // papers, and (by phone) a table and no food. Each stays whole: a row too narrow for two of them

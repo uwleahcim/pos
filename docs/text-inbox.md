@@ -559,7 +559,8 @@ the conversations and no text. Both answer exactly what they answered before.
 
 **The rule that later work must keep: the three columns say what the messages say, always.**
 
-- A text is written, moved in time and taken out in `PgTextStore` (`add`, `change` with `at_ms`, `drop`)
+- A text is written, moved in time and taken out in `PgTextStore` (`backend/src/pos/texts_pg.py`: `add`,
+  `change` with `at_ms`, `drop`)
   and nowhere else, and each of the three works the conversation's columns out again from its messages, in
   the same transaction (`_newest`). Anything new that writes to `text_message` does the same, and is added
   to the list in `tests/test_texts_list.py` (which fails for a write it does not know).
@@ -790,7 +791,8 @@ The change feed says `texts` when a text came, one went, one was delivered or wa
 was read (`GET /live`).
 
 The code: `backend/src/pos/texts.py` keeps the conversations and makes the rules (`Texts`), and asks Twilio
-(`Listener`; `hear` for one text Twilio called about); `backend/src/pos/twilio.py` reads Twilio's list and
+(`Listener`; `hear` for one text Twilio called about); `backend/src/pos/texts_pg.py` is the conversations
+in PostgreSQL (`PgTextStore`, which `pos.texts` still names); `backend/src/pos/twilio.py` reads Twilio's list and
 its pictures (`heard`, `one`, `pictures_of`, `picture`) and sends a typed text (`deliver`);
 `backend/src/pos/api/texts.py` is the calls; `backend/src/pos/text_media.py` sorts a text's files, runs
 the programs and reads cards, invitations and words; `backend/src/pos/text_docs.py` reads Office files;
