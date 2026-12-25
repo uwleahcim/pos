@@ -484,6 +484,8 @@ def create_app(
     app.state.pricing = pricing if pricing is not None else load_rules()
     app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
     app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
+    # held while a discount or a charge is judged against its check, and stored (pos.api.ops.adjusting)
+    app.state.adjusting = threading.Lock()
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
     # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
