@@ -126,7 +126,8 @@ word was said (shift test of 2026-12-25, finding 4). Now:
   asked again every half minute.") and **Try again**. The cloud gets its red mark. One line says it at the
   foot of the screen, the way a step a hub did not add is said: "Table A1 is not sent yet: the hub could
   not take it", with **Show**. The row above counts only what is on its way, and reads "Everything else is
-  sent" when nothing but held checks waits.
+  sent" when nothing but held checks waits. The card of what still works says that the kitchen has not got it
+  and is to be told by hand (`offline-runbook.md`, "Something rung in here is not on the hub yet").
 - **From then on the hub is asked every 30 seconds**, and at a tap on Try again. Before, the check was
   sent 20 times a minute for ever; now 3 times in the first 6 seconds, then twice a minute. The moment the
   hub takes it, the row and the mark go by themselves.

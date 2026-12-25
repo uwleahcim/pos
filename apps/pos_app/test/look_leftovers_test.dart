@@ -255,8 +255,8 @@ void main() {
         expect(find.textContaining('in failover order'), findsOneWidget);
         expect(find.textContaining('unique per terminal, e.g. bar1 or ipad3'), findsOneWidget);
         // (the example is whole and on one line: no line ends inside it)
-        final example = words(tester, '172.19.1.179:8000');
-        expect(example.text.toPlainText(), endsWith('e.g. http://\u2060172.19.1.179:8000'));
+        final example = words(tester, '10.27.1.81:8000');
+        expect(example.text.toPlainText(), endsWith('e.g. http://\u206010.27.1.81:8000'));
         final ends = example.getBoxesForSelection(
           TextSelection(
             baseOffset: example.text.toPlainText().indexOf('http://'),

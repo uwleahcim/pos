@@ -10,6 +10,7 @@ The status icon tells you which card applies:
 | Icon | Meaning | Card |
 |------|---------|------|
 | Green cloud | Connected to the usual backend (the hub) | Everything works |
+| Cloud with an arrow, and a number that stays or a red mark | The hub answers and has not taken something rung in here | Something rung in here is not on the hub yet |
 | Amber cloud with arrows | Working through a backup (the standby hub or the cloud) | Both hubs are down |
 | Red cloud, and the top bar itself is red | Nothing answers; the screen is taking orders only | Hubs and internet down |
 | Red cloud, the top bar its usual colour | Nothing answers and this screen has no saved menu | Not connected |
@@ -21,6 +22,17 @@ do not retype them.
 
 - This screen is on its usual backend.
 - If the icon turns amber or red, tap it: the card then says what still works.
+
+## Something rung in here is not on the hub yet
+
+The hub is there and the other screens work, and it does not take a step of this screen: it fails on one
+check ("Not sent yet: Table A1"), or it cannot write anything down just now, or this device's clock is ahead.
+The rows above the card say which.
+
+- It is kept on this screen and sent again by itself. Do not ring it in twice.
+- The kitchen has not got it: tell the kitchen by hand, and that its ticket may still come.
+- Checks and the menu open as usual, and other tables can be rung in.
+- If it stays for more than ten minutes, call the manager on duty.
 
 ## Both hubs are down: working through a backup
 

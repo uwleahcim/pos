@@ -433,7 +433,12 @@ Future<void> showStatusDetails(
                   ],
                 ),
               ),
-              RunbookCard(level: level, endpoint: conn.endpoint, clock: clock),
+              RunbookCard(
+                level: level,
+                endpoint: conn.endpoint,
+                clock: clock,
+                waits: outbox.held.isNotEmpty || (outbox.pending > 0 && outbox.holdup != null),
+              ),
             ],
           ),
         ),
@@ -446,7 +451,7 @@ Future<void> showStatusDetails(
 /// to do, and who to call (architecture section 15; the capture-only card from ADR 6). The printed card at
 /// every station says the same.
 class RunbookCard extends StatelessWidget {
-  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false});
+  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false, this.waits = false});
 
   final ConnectionLevel level;
   final String? endpoint;
@@ -454,6 +459,11 @@ class RunbookCard extends StatelessWidget {
   /// Nothing answers because this device's own date or time is wrong ([clockLooksWrong]): the card says
   /// that and how to cure it ([clockCards]) where it would say that hubs and internet are down.
   final bool clock;
+
+  /// The hub answers and does not take something that was rung in here (a check it fails on, a log it cannot
+  /// write in, a clock that is ahead): the card says that ([waitsCard]) where it would say that everything
+  /// works. The kitchen has not got it, and no other screen knows.
+  final bool waits;
 
   /// The cards, by state: a title and its lines. Plain data so the printed version can be made from it.
   static const cards = <ConnectionLevel, (String, List<String>)>{
@@ -492,6 +502,17 @@ class RunbookCard extends StatelessWidget {
     ),
   };
 
+  /// The card of a screen that is connected and holds something the hub does not take ([waits]).
+  static const waitsCard = (
+    'Something rung in here is not on the hub yet',
+    [
+      'It is kept on this screen and sent again by itself. Do not ring it in twice.',
+      'The kitchen has not got it: tell the kitchen by hand, and that its ticket may still come.',
+      'Checks and the menu open as usual, and other tables can be rung in.',
+      'If it stays for more than ten minutes, call the manager on duty.',
+    ],
+  );
+
   /// The cards of a device whose own date or time is wrong, by state. The hub is there and the other
   /// screens work: what still works on this one is the same as in any outage, the cure is not to wait.
   static const clockCards = <ConnectionLevel, (String, List<String>)>{
@@ -522,10 +543,11 @@ class RunbookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (title, lines) = (clock ? clockCards[level] : null) ?? cards[level]!;
+    final held = waits && level == ConnectionLevel.usual;
+    final (title, lines) = held ? waitsCard : (clock ? clockCards[level] : null) ?? cards[level]!;
     final red = level == ConnectionLevel.capturing || level == ConnectionLevel.lost;
     return Card(
-      key: ValueKey('runbook:${level.name}'),
+      key: ValueKey('runbook:${held ? 'waits' : level.name}'),
       color: red ? scheme.errorContainer : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

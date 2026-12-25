@@ -49,7 +49,7 @@ mixin _SettingsView
     // The example goes to the next line whole: U+2060 lets no line end after its two strokes.)
     const addressHelp =
         'One per line, in failover order. Hub first, then the standby hub, then the cloud. '
-        'e.g. http://\u2060172.19.1.179:8000';
+        'e.g. http://\u206010.27.1.81:8000';
     final trouble = _addressTrouble;
     return Padding(
       padding: const EdgeInsets.all(20),

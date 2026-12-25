@@ -39,6 +39,9 @@ class Hub {
   var healthy = true;
   var up = true;
 
+  /// Whether its order log is stuck: it answers what is read and takes no step of any check (503 `not_written`).
+  var stuck = false;
+
   /// What a door in front of it answers every send with, where the hub behind it is not there (502).
   int? door;
 
@@ -91,6 +94,7 @@ class Hub {
     // test here sends, this hub stops answering, the turn ends, and the counts say what went wrong.
     if (sends.length > sendsAtMost) throw http.ClientException('Sent without end', request.url);
     if (door != null) return http.Response('<html>Bad Gateway</html>', door!);
+    if (stuck) return http.Response('{"detail":{"error":"not_written","message":"Not now."}}', 503, headers: json);
     final fails = failsOn.contains(orderId);
     if (fails && !keepsThenFails) return http.Response('Internal Server Error', 500);
     final accepted = <String>[];
@@ -507,12 +511,17 @@ void main() {
       );
       expect(title(tester, 'waiting'), 'Everything else is sent');
       expect(find.text('Connected: $base'), findsOneWidget, reason: 'the hub is there, and the card says so');
+      // what still works is not everything: the kitchen has not got it, and nobody else would say so
+      expect(find.text('Everything works'), findsNothing);
+      expect(find.byKey(const ValueKey('runbook:waits')), findsOneWidget);
+      expect(find.textContaining('tell the kitchen by hand'), findsOneWidget);
       // Try again, with the hub mended: the row goes, and the mark with it
       b.hub.failsOn.clear();
       await tester.tap(find.byKey(const ValueKey('not-sent-again:a1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('not-sent:a1')), findsNothing);
       expect(title(tester, 'waiting'), 'Everything is sent');
+      expect(find.text('Everything works'), findsOneWidget);
       expect(outbox.pending, 0);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
@@ -601,6 +610,60 @@ void main() {
       outbox.dispose();
     });
 
+    testWidgets('a hub that takes nothing down just now: the card says so, and to tell the kitchen', (tester) async {
+      final b = await bench();
+      await b.api.health();
+      b.hub.stuck = true;
+      final outbox = b.outbox();
+      await outbox.add('a1', 'add_line', dish('Hot tea'));
+      await outbox.flush();
+      await tester.pumpWidget(screen(b, outbox));
+      await openCard(tester);
+      expect(title(tester, 'waiting'), '1 waiting to send');
+      expect(under(tester, 'waiting'), 'The hub cannot write anything down just now. It is asked again by itself.');
+      expect(find.text('Everything works'), findsNothing);
+      expect(find.byKey(const ValueKey('runbook:waits')), findsOneWidget);
+      b.hub.stuck = false;
+      await outbox.flush();
+      await tester.pumpAndSettle();
+      expect(title(tester, 'waiting'), 'Everything is sent');
+      expect(find.text('Everything works'), findsOneWidget);
+      outbox.dispose();
+    });
+
+    testWidgets('when nothing answers any more, the card is the one of an outage, whatever was held back', (
+      tester,
+    ) async {
+      final b = await bench();
+      b.hub.failsOn.add('a1');
+      final outbox = b.outbox();
+      await outbox.add('a1', 'add_line', dish('Hot tea'));
+      for (var tries = 0; tries < Outbox.asideAfter; tries++) {
+        await outbox.tryAgain();
+      }
+      expect(outbox.held, hasLength(1));
+      b.hub.up = false;
+      await expectLater(b.api.health(), throwsA(isA<ApiException>()));
+      await tester.pumpWidget(screen(b, outbox));
+      await openCard(tester);
+      expect(find.byKey(const ValueKey('runbook:waits')), findsNothing);
+      expect(find.byKey(const ValueKey('runbook:lost')), findsOneWidget);
+      outbox.dispose();
+    });
+
+    testWidgets('a step on its way is no trouble: everything works', (tester) async {
+      final b = await bench();
+      final outbox = b.outbox();
+      b.hub.failsOn.add('a1');
+      await outbox.add('a1', 'add_line', dish('Hot tea'));
+      await outbox.flush(); // failed once: it is tried again by itself, and nothing is said of it yet
+      await tester.pumpWidget(screen(b, outbox));
+      await openCard(tester);
+      expect(title(tester, 'waiting'), '1 waiting to send');
+      expect(find.text('Everything works'), findsOneWidget);
+      outbox.dispose();
+    });
+
     testWidgets('with nothing set aside the card and the cloud are as they were', (tester) async {
       final b = await bench();
       final outbox = b.outbox();
@@ -676,6 +739,22 @@ void main() {
       expect(outbox.unreadable, hasLength(1), reason: 'kept until somebody has read it');
       expect(b.hub.sends, isEmpty);
       expect(outbox.takeNews(), isEmpty, reason: 'news once; the cloud\'s mark and the card keep it after that');
+      outbox.dispose();
+    });
+
+    test('a start cut short between the two files finds it in both, and it is kept once and said once', () async {
+      await leaveThree();
+      final damaged = queue.readAsStringSync().replaceFirst('"order_id"', '"order_ie"');
+      queue.writeAsStringSync(damaged);
+      final (_, first) = await start();
+      first.dispose();
+      // the power went when the pile's file had it and the queue's was not written anew yet
+      queue.writeAsStringSync(damaged);
+      final (b, outbox) = await start();
+      expect(outbox.unreadable, hasLength(1));
+      expect(outbox.takeNews(), isEmpty);
+      expect(b.hub.sends, isNotEmpty, reason: 'what is behind it goes again, and the hub takes each step once');
+      expect(queue.readAsStringSync(), isNot(contains('order_ie')), reason: 'now it is out of the queue\'s file');
       outbox.dispose();
     });
 
