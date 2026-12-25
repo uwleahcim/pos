@@ -91,6 +91,13 @@ editing** and **Discard changes**. A setting that somebody changed on another sc
 is shown again with a line saying so, never under a change that is waiting. What is switched off goes pale
 and stays where it is.
 
+**Picking a page moves nothing but the page.** Where the list and the page are beside each other (from a
+tablet's width up), they are two panels that each scroll by themselves, and the window does not scroll at
+all: the list stays exactly where it was scrolled to, and the page's panel keeps what it shows until the hub
+has answered about the page that was picked, so it changes once and is never seen empty. A page that was
+picked starts at its top; a page that was saved stays where it was scrolled to. On a phone the list is a
+screen of its own, and going back to it brings it back where it stood.
+
 ### What is not in it
 
 - **It is not reachable from outside the restaurant.** The owner chose the restaurant's network only. The
@@ -136,5 +143,10 @@ dark look) were checked with a validator for color-blind readers on both backgro
 - **Trying it.** `POS_DEMO=1` on a development hub, then `http://localhost:8000/dashboard` and PIN 9999. The
   browser checks (signing in, the Save bar, the two rules) were run by hand with Playwright against such a
   hub; they are not part of CI.
+- **How Settings is laid out.** While it is open the body has the class `panes` (`settings.js`), and from
+  720 px the style sheet makes the frame as tall as the window, with the list and the page as two scrolling
+  panels in it. Nothing of it is stuck to the window (`position: sticky`), because a panel stuck to a window
+  that a pick scrolls is a panel that jumps. The script's `BESIDE` is the style sheet's width, and a test
+  holds the two together.
 - **Adding a settings page**: an entry in `pages.js` (`key`, `title`, `about`, `draw`, `check`, `out`) under
   its heading in `GROUPS`, with the app's own wording for the same setting. `out` sends the setting whole.
