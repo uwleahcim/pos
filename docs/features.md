@@ -282,6 +282,13 @@ this page is where a feature is described in a breath. Paths are from the top of
   prices or to keep them apart; added, they start and end with the others, under their name; nothing is
   added where those prices were changed since the box said them, and nothing is put on the menu either
   way): `docs/prices-ahead.md`, "Add to prices that wait"
+- Put old prices back (under a save on "Prices that changed", "Put prices back" puts every price of that
+  save back to what it was, after a box listed each one: a price goes back only where the menu still has
+  what that save left, and what was changed again since stays and is listed with why; what goes back is
+  one save in the name of whoever pressed, exactly what the box showed or nothing where the menu was saved
+  since; holiday prices that are running are ended on "Start on a day" and not put back here; what is rung
+  keeps its price, and the website's menu and a printed menu are not changed): `docs/price-changes.md`,
+  "Put the old prices back"
 - A food cost to aim for (a manager types the percent of its price a dish may cost, like 30, under
   Location; the page of every cost, a dish's own page and Dishes sold then mark each dish and size over it
   and say the price that would meet it; one number for the location, none to start, and a category that

@@ -60,10 +60,21 @@ STARTS_AS: dict[str, dict[str, Any]] = {
 }
 """What each of those columns holds in a row that was there before the column."""
 
-SINCE_COLUMNS = {"modifier_option": ("cost",), "ops": ("v",), "category": ("course",), "item": ("course",)}
+SINCE_COLUMNS = {
+    "modifier_option": ("cost",),
+    "ops": ("v",),
+    "text_thread": ("last_at_ms", "last_seq", "last_in_seq"),
+    "category": ("course",),
+    "item": ("course",),
+}
 """The columns that the steps after the first added. The last build before the migrations had none of them,
 and today's stores write them: so they are there while today's hub fills a database "from before" (see
 `hub_before`), and are taken away again before a test sees that database."""
+
+SINCE_INDEXES: tuple[str, ...] = ("text_message_inbound",)
+"""The indexes that the steps after the first added to a table of the first, for the same reason (migration
+13: the customer's texts of a conversation, for the count of unread ones). An index on a column of
+`SINCE_COLUMNS` goes with its column."""
 
 SINCE_TABLES: tuple[str, ...] = (
     "print_job",
@@ -161,6 +172,8 @@ def hub_before(scratch: Scratch, monkeypatch) -> Scratch:
     for table, columns in SINCE_COLUMNS.items():
         for column in columns:
             scratch.run(f"ALTER TABLE {table} DROP COLUMN {column}")
+    for index in SINCE_INDEXES:
+        scratch.run(f"DROP INDEX {index}")
     for table in SINCE_TABLES:
         scratch.run(f"DROP TABLE {table}")
     assert scratch.tables() == TABLES  # no `schema_migrations`: nothing here has heard of the migrations

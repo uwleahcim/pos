@@ -33,7 +33,7 @@ from psycopg.types.json import Jsonb
 
 from .. import db
 from . import kitchen_names
-from .ahead import EARLY, Add, CannotStart, Change, Kept, last_after
+from .ahead import EARLY, Add, CannotStart, Change, Kept, applied, last_after
 from .ahead import before as prices_before
 from .ahead_rows import WAITS as _WAITS
 from .ahead_rows import keep_end as _keep_end
@@ -66,6 +66,7 @@ from .defs import (
     Variant,
     Word,
 )
+from .price_rows import ENDS, PRICES
 
 # audit_log.row_id is text rather than the sketch's uuid: unit and allergen rows are keyed by their code.
 
@@ -300,30 +301,7 @@ class MenuStore:
         option whose number nobody is charged (one that is free, or takes its price from a dish), or one
         whose way of pricing the save changed: what it was free at and what it adds are not one price."""
         with self._pool.connection() as conn:
-            return conn.execute(
-                """
-                WITH changed AS (
-                  SELECT a.id, a.at, a.actor, 'size' AS kind, i.code AS owner, a.after->>'code' AS code,
-                         a.after->'names' AS names,
-                         (a.before->>'base_price')::numeric AS was, (a.after->>'base_price')::numeric AS now
-                    FROM audit_log a LEFT JOIN item i ON i.id::text = a.after->>'item_id'
-                   WHERE a.table_name = 'item_variant' AND a.action = 'update'
-                     AND (a.before->>'base_price')::numeric <> (a.after->>'base_price')::numeric
-                  UNION ALL
-                  SELECT a.id, a.at, a.actor, 'option', g.code, a.after->>'code', a.after->'names',
-                         (a.before->>'price')::numeric, (a.after->>'price')::numeric
-                    FROM audit_log a LEFT JOIN modifier_group g ON g.id::text = a.after->>'group_id'
-                   WHERE a.table_name = 'modifier_option' AND a.action = 'update'
-                     AND a.after->>'price_mode' IN ('delta', 'absolute')
-                     AND a.before->>'price_mode' = a.after->>'price_mode'
-                     AND (a.before->>'price')::numeric <> (a.after->>'price')::numeric
-                )
-                SELECT * FROM changed
-                 WHERE at IN (SELECT DISTINCT at FROM changed ORDER BY at DESC LIMIT %s)
-                 ORDER BY at DESC, id
-                """,
-                (saves,),
-            ).fetchall()
+            return conn.execute(PRICES, (saves,)).fetchall()
 
     # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -----------------
 
@@ -715,6 +693,40 @@ class MenuStore:
         except (errors.UndefinedTable, errors.UndefinedColumn):
             return {}
         return {int(row["started_save"]): row["back_from"] for row in rows}
+
+    def ahead_ends(self) -> dict[int, date]:
+        """Of those saves, the starts of a stretch of days whose end still waits, each with the day its
+        prices come back: such a start is ended there, not put back (`pos.menu.put_back`)."""
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(ENDS).fetchall()
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return {}
+        return {int(row["started_save"]): row["starts_on"] for row in rows}
+
+    def reprice(
+        self,
+        by: str | None,
+        localizer: Localizer | None,
+        prices: Callable[[Definitions], Sequence[Mapping[str, Any]]],
+        expect: int,
+    ) -> SaveResult:
+        """Puts prices on the menu as one save in the name of `by` (docs/price-changes.md, "Put the old
+        prices back"), under the menu's lock: the menu must still be at `expect` (StaleMenu), and `prices`
+        says which, of the menu read there (`{kind, id, price}`; what it raises is not written).
+        `ReadOnlyError` on a standby."""
+        try:
+            with self._pool.connection() as conn, conn.transaction():
+                conn.execute("SET CONSTRAINTS ALL DEFERRED")
+                conn.execute("SELECT pg_advisory_xact_lock(7032)")  # the menu's writer
+                current = _revision(conn)
+                if current != expect:
+                    raise StaleMenu(expect, current)
+                existing = {name: conn.execute(f"SELECT * FROM {name}").fetchall() for name in ORDER}  # noqa: S608
+                defs = _definitions(existing, localizer)
+                return _write(conn, existing, applied(defs, prices(defs)), by)
+        except errors.ReadOnlySqlTransaction as err:
+            raise ReadOnlyError("the menu's database is a standby") from err
 
 
 def _write(conn: Any, existing: Mapping[str, list[dict[str, Any]]], defs: Definitions, actor: str | None) -> SaveResult:
@@ -1142,7 +1154,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["prep_minutes"],
                 r["sort"],
                 r["active"],
-                r.get("course"),  # a standby reads the row before the column reaches it (migration 13)
+                r.get("course"),  # a standby reads the row before the column reaches it (migration 14)
             )
         )
     for r in _by_sort(rows["item"]):

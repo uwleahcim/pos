@@ -375,7 +375,7 @@ def test_a_party_is_no_check_and_no_sale():
     chen = add(c, "Chen", 4)
     c.post(f"/waitlist/{chen['id']}/seat", json={"staff_id": "s4", "table": "A7", "order_id": "o-none"})
     # the list opens no check by itself: the screen that seats the party does, as for a party walking in
-    assert c.get("/orders").json()["orders"] == []
+    assert c.get("/orders", params={"hours": 24}).json()["orders"] == []
     assert c.get("/floor").json()["status"] == {}
 
 

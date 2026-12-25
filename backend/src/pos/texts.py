@@ -39,7 +39,6 @@ Kept in memory or in PostgreSQL, like the notes: a second hub has the conversati
 from __future__ import annotations
 
 import logging
-import os
 import re
 import threading
 import time
@@ -53,7 +52,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from . import db, migrations, text_out
+from . import text_out
 from .sync.oplog import phone_digits
 from .text_links import links_in
 from .text_media import kind_of
@@ -103,6 +102,11 @@ program, or Twilio's own answer to STOP and HELP."""
 STAFF = ""
 """The kind of a text a person typed at a terminal. The POS's own texts carry theirs (`ready`, `out`,
 `delayed`: `pos.messaging`)."""
+
+RESTARTED = "the hub restarted before it went"
+"""Why a text did not go that still waited in the line when the hub stopped: a reason as the others are
+said (`pos.twilio`), which the app shows after "Not sent: ". The hub does not send such a text when it is
+back: one that reaches a guest hours late is worse than one a person sends again."""
 
 STOP_WORDS = frozenset({"stop", "stopall", "unsubscribe", "cancel", "end", "quit", "revoke", "optout"})
 START_WORDS = frozenset({"start", "yes", "unstop"})
@@ -345,7 +349,7 @@ def _matches(thread: Thread, texts: Sequence[Text], words: Sequence[str]) -> boo
     return True
 
 
-def _search_words(q: str) -> list[str]:
+def search_words(q: str) -> list[str]:
     return [word for word in q.lower().split() if word][:6]
 
 
@@ -430,6 +434,20 @@ class TextStore:
             if old is not None and old.sid and self._by_sid.get(old.sid) == text_id:
                 del self._by_sid[old.sid]
 
+    def fail_waiting(self, before_seq: int | None, said: str) -> int:
+        """Marks as not sent, with why, every text of the restaurant's that still waits to go and was
+        written down before the text `before_seq` (every one that waits, where that is None). Gives how
+        many. For the texts a hub that stopped left behind (`Texts.left_waiting`)."""
+        with self._lock:
+            left = [
+                text
+                for text in self._texts.values()
+                if not text.inbound and text.state == WAITING and (before_seq is None or text.seq < before_seq)
+            ]
+            for text in left:
+                self._texts[text.text_id] = replace(text, state=FAILED, code=None, said=said)
+            return len(left)
+
     def texts(
         self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
     ) -> list[Text]:
@@ -469,7 +487,7 @@ class TextStore:
     def threads(self, *, q: str = "", limit: int = THREADS) -> list[Thread]:
         """The conversations, the one with the newest text first; with `q`, those that hold every word of it
         in the name, the number or a text."""
-        words = _search_words(q)
+        words = search_words(q)
         with self._lock:
             found = [self._thread(thread) for thread in self._threads.values()]
             if words:
@@ -513,304 +531,6 @@ class TextStore:
         with self._lock:
             for key in [key for key, kept in self._pictures.items() if kept[2] < before_ms]:
                 del self._pictures[key]
-
-
-_TEXT = (
-    "text_id, phone, inbound, body, at_ms, state, sid, channel, pictures, pictures_n, code, said, kind, "
-    "order_id, by_id, by_name, device, seq"
-)
-_CHANGED = frozenset({"state", "sid", "channel", "pictures", "pictures_n", "code", "said", "at_ms"})
-_THREAD_CHANGED = frozenset({"name", "read_seq", "read_by", "stopped_ms"})
-
-
-def _pictures_of(value: Any) -> tuple[Picture, ...]:
-    if not isinstance(value, list):
-        return ()
-    return tuple(
-        Picture(
-            str(row.get("sid") or ""),
-            str(row.get("type") or ""),
-            str(row.get("name") or ""),
-            str(row.get("link") or ""),
-        )
-        for row in value
-        if isinstance(row, Mapping)
-    )
-
-
-def _text_of(row: Sequence[Any]) -> Text:
-    return Text(
-        text_id=row[0],
-        phone=row[1],
-        inbound=bool(row[2]),
-        body=row[3],
-        at_ms=int(row[4]),
-        state=row[5],
-        sid=row[6] or "",
-        channel=row[7],
-        pictures=_pictures_of(row[8]),
-        pictures_n=int(row[9]),
-        code=None if row[10] is None else int(row[10]),
-        said=row[11],
-        kind=row[12],
-        order_id=row[13],
-        by_id=row[14],
-        by_name=row[15],
-        device=row[16],
-        seq=int(row[17]),
-    )
-
-
-def _like(word: str) -> str:
-    """A word as a pattern that finds it anywhere, its own `%` and `_` meaning themselves."""
-    return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-
-
-class PgTextStore(TextStore):
-    """The same calls, in PostgreSQL, so the conversations are there after a restart and on the hub that
-    takes over."""
-
-    def __init__(self, dsn: str) -> None:
-        super().__init__()
-
-        self._pool = db.pool(dsn)  # which made the tables, on a database that takes writes (pos.migrations)
-        # Whether the tables are there: made sure of once, the first time the database is found writable
-        # (`writable`), not every time Twilio is asked or calls. Not taken on trust from "this is no
-        # standby": a database set to refuse writes says that too, and so does one promoted this moment.
-        self._prepared = False
-
-    def close(self) -> None:
-        self._pool.close()
-
-    def writable(self) -> bool:
-        """Asked before every look at Twilio, every few seconds, and at each of its calls: one question of the
-        database. The first time it is found to take writes it is made sure that it has every step (it has
-        not where it was a standby when this hub started and was promoted since: then it is brought up to
-        date here), and that is remembered once it is so."""
-        try:
-            with self._pool.connection() as conn:
-                row = conn.execute("SELECT pg_is_in_recovery()").fetchone()
-            if row is None or row[0]:
-                return False  # a standby: the hub that has the database asks Twilio
-            if not self._prepared and not migrations.migrate(self._pool).current:
-                return False  # it takes no writes after all
-            self._prepared = True  # only once it is done: tables that could not be made are tried again
-            return True
-        except Exception:  # noqa: BLE001 - whatever is wrong with the database, nothing can be written
-            return False
-
-    def _write(self, sql: str, args: Sequence[Any]) -> list[Any]:
-        from psycopg import errors
-
-        try:
-            with self._pool.connection() as conn:
-                done = conn.execute(sql, args)
-                return done.fetchall() if done.description is not None else []
-        except errors.ReadOnlySqlTransaction as err:
-            raise ReadOnlyError("this database is a standby") from err
-
-    def _read(self, sql: str, args: Sequence[Any] = ()) -> list[Any]:
-        from psycopg import errors
-
-        try:
-            with self._pool.connection() as conn:
-                return conn.execute(sql, args).fetchall()
-        except errors.UndefinedTable:
-            return []  # a standby whose primary has not been updated yet
-
-    # -- texts
-
-    def add(self, text: Text, *, name: str = "") -> Text | None:
-        from psycopg import errors
-        from psycopg.types.json import Jsonb
-
-        pictures = Jsonb([p.kept() for p in text.pictures])
-        try:
-            with self._pool.connection() as conn:
-                row = conn.execute(
-                    "INSERT INTO text_message (text_id, phone, inbound, body, at_ms, state, sid, channel, pictures, "
-                    "pictures_n, code, said, kind, order_id, by_id, by_name, device) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
-                    "ON CONFLICT DO NOTHING RETURNING seq",
-                    (
-                        text.text_id,
-                        text.phone,
-                        text.inbound,
-                        text.body,
-                        text.at_ms,
-                        text.state,
-                        text.sid or None,
-                        text.channel,
-                        pictures,
-                        text.pictures_n,
-                        text.code,
-                        text.said,
-                        text.kind,
-                        text.order_id,
-                        text.by_id,
-                        text.by_name,
-                        text.device,
-                    ),
-                ).fetchone()
-                if row is None:
-                    return None
-                conn.execute(
-                    "INSERT INTO text_thread (phone, name) VALUES (%s, %s) ON CONFLICT (phone) DO UPDATE "
-                    "SET name = EXCLUDED.name WHERE EXCLUDED.name <> ''",
-                    (text.phone, name),
-                )
-        except errors.ReadOnlySqlTransaction as err:
-            raise ReadOnlyError("this database is a standby") from err
-        return replace(text, seq=int(row[0]))
-
-    def get(self, text_id: str) -> Text | None:
-        rows = self._read(f"SELECT {_TEXT} FROM text_message WHERE text_id = %s", (text_id,))
-        return _text_of(rows[0]) if rows else None
-
-    def by_sid(self, sid: str) -> Text | None:
-        rows = self._read(f"SELECT {_TEXT} FROM text_message WHERE sid = %s", (sid,))
-        return _text_of(rows[0]) if rows else None
-
-    def unsent(self, phone: str, body: str, since_ms: int) -> Text | None:
-        rows = self._read(
-            f"SELECT {_TEXT} FROM text_message WHERE phone = %s AND NOT inbound AND sid IS NULL AND body = %s "
-            "AND state <> %s AND at_ms >= %s ORDER BY seq LIMIT 1",
-            (phone, body, FAILED, since_ms),
-        )
-        return _text_of(rows[0]) if rows else None
-
-    def change(self, text_id: str, **fields: Any) -> Text | None:
-        from psycopg.types.json import Jsonb
-
-        unknown = set(fields) - _CHANGED
-        if unknown:
-            raise ValueError(f"not something of a text that changes: {sorted(unknown)}")
-        if not fields:
-            return self.get(text_id)
-        values: list[Any] = []
-        for name, value in fields.items():
-            if name == "pictures":
-                value = Jsonb([p.kept() for p in value])
-            elif name == "sid":
-                value = value or None
-            values.append(value)
-        sets = ", ".join(f"{name} = %s" for name in fields)  # the names are this module's own (`_CHANGED`)
-        rows = self._write(f"UPDATE text_message SET {sets} WHERE text_id = %s RETURNING {_TEXT}", (*values, text_id))
-        return _text_of(rows[0]) if rows else None
-
-    def drop(self, text_id: str) -> None:
-        self._write("DELETE FROM text_message WHERE text_id = %s", (text_id,))
-
-    def texts(
-        self, phone: str, *, before_ms: int | None = None, before_seq: int | None = None, limit: int = PAGE
-    ) -> list[Text]:
-        rows = self._read(
-            f"SELECT {_TEXT} FROM text_message WHERE phone = %s AND (%s::bigint IS NULL OR at_ms < %s::bigint "
-            "OR (%s::bigint IS NOT NULL AND at_ms = %s::bigint AND seq < %s::bigint)) "
-            "ORDER BY at_ms DESC, seq DESC LIMIT %s",
-            (phone, before_ms, before_ms, before_seq, before_ms, before_seq, limit),
-        )
-        return [_text_of(row) for row in reversed(rows)]
-
-    def newest_ms(self) -> int | None:
-        rows = self._read("SELECT max(at_ms) FROM text_message")
-        return int(rows[0][0]) if rows and rows[0][0] is not None else None
-
-    # -- conversations
-
-    _THREADS = (
-        "SELECT t.phone, t.name, t.read_seq, t.read_by, t.stopped_ms, "
-        "(SELECT count(*) FROM text_message u WHERE u.phone = t.phone AND u.inbound AND u.seq > t.read_seq), "
-        + ", ".join(f"l.{name.strip()}" for name in _TEXT.split(","))
-        + " FROM text_thread t JOIN LATERAL (SELECT * FROM text_message m WHERE m.phone = t.phone "
-        "ORDER BY m.at_ms DESC, m.seq DESC LIMIT 1) l ON TRUE"
-    )
-
-    @staticmethod
-    def _thread_of(row: Sequence[Any]) -> Thread:
-        return Thread(
-            phone=row[0],
-            name=row[1],
-            read_seq=int(row[2]),
-            read_by=row[3],
-            stopped_ms=None if row[4] is None else int(row[4]),
-            unread=int(row[5]),
-            last=_text_of(row[6:]),
-        )
-
-    def thread(self, phone: str) -> Thread | None:
-        rows = self._read(f"{self._THREADS} WHERE t.phone = %s", (phone,))
-        if rows:
-            return self._thread_of(rows[0])
-        bare = self._read(
-            "SELECT phone, name, read_seq, read_by, stopped_ms FROM text_thread WHERE phone = %s", (phone,)
-        )
-        if not bare:
-            return None
-        row = bare[0]
-        return Thread(row[0], row[1], int(row[2]), row[3], None if row[4] is None else int(row[4]))
-
-    def threads(self, *, q: str = "", limit: int = THREADS) -> list[Thread]:
-        where: list[str] = []
-        args: list[Any] = []
-        for word in _search_words(q):
-            number = re.sub(r"\D", "", word)
-            parts = [
-                "t.name ILIKE %s",
-                "EXISTS (SELECT 1 FROM text_message b WHERE b.phone = t.phone AND b.body ILIKE %s)",
-            ]
-            args += [_like(word), _like(word)]
-            if len(number) >= 3:
-                parts.append("t.phone LIKE %s")
-                args.append(_like(number))
-            where.append("(" + " OR ".join(parts) + ")")
-        sql = self._THREADS + (" WHERE " + " AND ".join(where) if where else "")
-        rows = self._read(f"{sql} ORDER BY l.at_ms DESC, l.seq DESC LIMIT %s", (*args, limit))
-        return [self._thread_of(row) for row in rows]
-
-    def unread(self) -> int:
-        rows = self._read(
-            "SELECT count(*) FROM text_thread t WHERE EXISTS "
-            "(SELECT 1 FROM text_message u WHERE u.phone = t.phone AND u.inbound AND u.seq > t.read_seq)"
-        )
-        return int(rows[0][0]) if rows else 0
-
-    def set_thread(self, phone: str, **fields: Any) -> Thread | None:
-        unknown = set(fields) - _THREAD_CHANGED
-        if unknown:
-            raise ValueError(f"not something of a conversation that changes: {sorted(unknown)}")
-        if fields:
-            sets = ", ".join(f"{name} = %s" for name in fields)  # this module's own names (`_THREAD_CHANGED`)
-            self._write(f"UPDATE text_thread SET {sets} WHERE phone = %s", (*fields.values(), phone))
-        return self.thread(phone)
-
-    def top_seq(self, phone: str) -> int:
-        rows = self._read("SELECT max(seq) FROM text_message WHERE phone = %s", (phone,))
-        return int(rows[0][0]) if rows and rows[0][0] is not None else 0
-
-    # -- pictures somebody looked at
-
-    def picture(self, sid: str, n: int) -> tuple[str, bytes] | None:
-        rows = self._read("SELECT kind, data FROM text_picture WHERE sid = %s AND n = %s", (sid, n))
-        return (rows[0][0], bytes(rows[0][1])) if rows else None
-
-    def keep_picture(self, sid: str, n: int, kind: str, data: bytes, at_ms: int) -> None:
-        # what is kept under a name again takes the place of what was there, as in memory: a link's preview
-        # is kept again when the one from before no longer holds (`pos.api.texts`, its map)
-        self._write(
-            "INSERT INTO text_picture (sid, n, kind, data, at_ms) VALUES (%s, %s, %s, %s, %s) "
-            "ON CONFLICT (sid, n) DO UPDATE SET kind = EXCLUDED.kind, data = EXCLUDED.data, at_ms = EXCLUDED.at_ms",
-            (sid, n, kind, data, at_ms),
-        )
-
-    def drop_pictures(self, before_ms: int) -> None:
-        self._write("DELETE FROM text_picture WHERE at_ms < %s", (before_ms,))
-
-
-def default_text_store() -> TextStore:
-    """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise (tests, a laptop)."""
-    dsn = os.environ.get("DATABASE_URL")
-    return PgTextStore(dsn) if dsn else TextStore()
 
 
 def _when(told: Mapping[str, Any], now_ms: int) -> int:
@@ -859,6 +579,8 @@ class Texts:
         self.on_change = on_change
         self.location = location
         self._lock = threading.RLock()  # one text at a time is written down, however it was heard of
+        self._own_seq: int | None = None  # the first text this hub itself wrote down as waiting to go
+        self._looked_back = False  # whether what a hub before this one left waiting was marked (`left_waiting`)
 
     def _now_ms(self) -> int:
         return int(self._now() * 1000)
@@ -893,6 +615,7 @@ class Texts:
         try:
             with self._lock:
                 kept = self.store.add(text, name=clean_name(name) or self._name(phone))
+                self._mine(kept)
         except ReadOnlyError:
             return None
         except Exception:  # noqa: BLE001 - an order's text is never held back for the want of a note of it
@@ -900,6 +623,36 @@ class Texts:
             return None
         self.tell()
         return kept.text_id if kept is not None else None
+
+    def _mine(self, kept: Text | None) -> None:
+        """A text this hub wrote down as waiting to go: the first of them is remembered, so that the look
+        back at what a hub before left waiting never takes one of this hub's own (`left_waiting`)."""
+        if kept is not None and self._own_seq is None:
+            self._own_seq = kept.seq
+
+    def left_waiting(self) -> int:
+        """Marks as not sent the texts a hub before this one left waiting to go: it stopped with them in
+        its line (its power went, it was killed), and a line is not kept. Gives how many, and is done once
+        in a hub's life: nothing after it has been done.
+
+        Called once Twilio has answered what it has (`Listener.round`): a text Twilio took a moment before
+        the hub died was found there by then and stands where Twilio says. What is left never reached
+        Twilio. It is not sent now: a text that reaches a guest hours late is worse than one a person sends
+        again, and the conversation says "Not sent" with the reason, where somebody sees it.
+
+        Only texts written down before this hub's own first: one in this hub's line goes. Nothing on a hub
+        whose database takes no writes; the next asking tries again."""
+        with self._lock:
+            if self._looked_back:
+                return 0
+            try:
+                left = self.store.fail_waiting(self._own_seq, RESTARTED)
+            except ReadOnlyError:
+                return 0
+            self._looked_back = True
+        if left:
+            log.warning("texts: %d still waited to go when the hub last stopped: marked as not sent", left)
+        return left
 
     def became(self, text_id: str, *, state: str, sid: str = "", code: int | None = None, said: str = "") -> None:
         """What became of a text the hub handed to Twilio: taken (with Twilio's name for it), delivered,
@@ -1132,6 +885,7 @@ class Texts:
             kept = self.store.add(text, name=clean_name(name) or self._name(phone))
             if kept is None:
                 raise Refused("bad_id", "That id is another text's.")
+            self._mine(kept)
             try:
                 for n, data in enumerate(held):
                     self.store.keep_picture(f"{OWN}{kept.text_id}", n, carried[n].type, data, now_ms)
@@ -1333,8 +1087,10 @@ class Listener:
         return {"ok": self.ok, "at_ms": self.at_ms}
 
     def round(self) -> int:
-        """Asks Twilio once. Gives how many texts were new or changed; nothing on a hub without an account,
-        and on one whose database is a standby (the hub that has the database asks)."""
+        """Asks Twilio once. Gives how many texts were new or changed, the ones counted in that a hub
+        before this one left waiting and that are marked as not sent now (`Texts.left_waiting`); nothing on
+        a hub without an account, and on one whose database is a standby (the hub that has the database
+        asks)."""
         source = self._source()
         if source is None:
             self.ok = None
@@ -1356,6 +1112,10 @@ class Listener:
                 break  # the hub cannot write now: the next asking has the rest
             if took:
                 changed += 1
+        else:
+            # Twilio said what it has, and all of it is written down: what a hub before this one left
+            # waiting to go and Twilio does not know never went (once in a hub's life)
+            changed += self.texts.left_waiting()
         if changed:
             self.texts.tell()  # the screens read what came
         if now_ms - self._tidied_ms > 3600 * 1000:
@@ -1475,11 +1235,11 @@ __all__ = [
     "FAILED",
     "READ",
     "RECEIVED",
+    "RESTARTED",
     "SENT",
     "WAITING",
     "Hears",
     "Listener",
-    "PgTextStore",
     "Picture",
     "ReadOnlyError",
     "Refused",
@@ -1488,7 +1248,7 @@ __all__ = [
     "Texts",
     "Thread",
     "channel_of",
-    "default_text_store",
     "number_of",
     "picture_kind",
+    "search_words",
 ]

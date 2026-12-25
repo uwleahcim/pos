@@ -39,7 +39,7 @@ STORES = {
     "PgTagStore": "pos.identity.tags",
     "PgPreferenceStore": "pos.identity.preferences",
     "PgWasteStore": "pos.waste",
-    "PgTextStore": "pos.texts",
+    "PgTextStore": "pos.texts_pg",
     "PgWaitStore": "pos.waitlist",
     "PgPushDevices": "pos.push.devices",
     "PgCustomerNotes": "pos.customers",

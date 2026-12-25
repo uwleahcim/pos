@@ -74,7 +74,7 @@ Good to know:
 
 ## For developers
 
-- **Stored** in two columns, `category.course` and `item.course` (migration 13, `m013_own_course.py`), each
+- **Stored** in two columns, `category.course` and `item.course` (migration 14, `m014_own_course.py`), each
   the id of one of the location's courses or null. `Definitions.inherited(item, "course")` reads the dish's,
   else that of the nearest category above it, as it does for a station.
 - **The menu does not check that the course exists.** The courses are a location setting (`coursing`) that
@@ -96,5 +96,5 @@ Good to know:
 - **Older hubs and older apps.** An app from before reads no `course` and no `by_dish` and rings as before.
   A hub from before sends neither: `byDish` is false, there is no Auto, and the editor offers no box (its
   rows carry no `course` key, `MenuCatalog.keepsCourses`), because that hub would refuse the field.
-- **Tests:** `backend/tests/menu/test_own_course.py`, `backend/tests/migrations/test_m013_own_course.py`,
+- **Tests:** `backend/tests/menu/test_own_course.py`, `backend/tests/migrations/test_m014_own_course.py`,
   `apps/pos_app/test/own_course_test.dart`.

@@ -134,7 +134,7 @@ def test_an_order_gloriafood_sends_twice_is_one_order():
     hub.clock += MINUTE
     assert hub.accept(lunch()) == {**NONE, "came": 1, "known": 1}
     assert (len(hub.store.for_order("gf-301")), tickets(hub)) == before
-    assert len(hub.client.get("/orders").json()["orders"]) == 1
+    assert len(hub.client.get("/orders", params={"hours": 24}).json()["orders"]) == 1
     assert hub.status()["today"]["came"] == 1
 
 
@@ -582,7 +582,7 @@ def test_the_reports_count_an_online_order_as_the_sale_it_is():
     }
     for path in ("/reports/today", "/reports/guests", "/orders/gf-301/history", "/deliveries/runs"):
         assert hub.client.get(path, headers=manager).status_code == 200, path
-    assert hub.client.get("/orders", params={"brief": True}).json()["orders"][0]["order_id"] == "gf-301"
+    assert hub.client.get("/orders", params={"brief": True, "hours": 24}).json()["orders"][0]["order_id"] == "gf-301"
     steps = hub.client.get("/orders/gf-301/history", headers=manager).json()["steps"]
     assert steps[0]["what"] == "opened" and steps[0]["device"] == "online"
 

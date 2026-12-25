@@ -32,6 +32,7 @@ from pos.sync.hlc import HLC
 from pos.sync.oplog import OpStore
 from pos.tax import massachusetts
 from pos.twilio import (
+    EXCHANGED,
     MOST_AN_HOUR,
     TwilioConfig,
     TwilioMessenger,
@@ -583,6 +584,20 @@ def test_the_same_account_typed_again_keeps_the_messenger_and_another_exchanges_
     assert api.app.state.notifier.messenger is second
     first.send(text())  # the old one takes nothing more
     assert first.waiting == 0
+
+
+def test_a_text_in_the_line_when_the_account_is_exchanged_is_told_that_and_does_not_go():
+    """It was dropped without a word. Now it is told why it did not go, in the words for an account that
+    was changed, not the ones for a hub that stopped."""
+    api, twilio = wired()
+    auth = token(api)
+    api.put("/hub/keys/texts", json=TYPED, headers=auth)
+    first = api.app.state.messenger
+    first.send(text())
+    assert first.waiting == 1
+    api.put("/hub/keys/texts", json={**TYPED, "sender": SERVICE}, headers=auth)
+    assert first.waiting == 0 and twilio.posts == []
+    assert first.about()["last_failed"]["said"] == EXCHANGED
 
 
 def test_with_the_account_removed_the_texts_go_nowhere_again():

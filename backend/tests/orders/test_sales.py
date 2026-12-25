@@ -57,7 +57,13 @@ def test_the_sales_are_for_managers_and_a_span_has_to_make_sense():
     h = Hub()
     assert h.c.get("/reports/sales").status_code == 401
     assert h.c.get("/reports/sales", headers={"authorization": "Bearer nobody"}).status_code == 401
-    for params in ({"from": "yesterday"}, {"to": "2026-02-30"}, {"from": "2026-11-16", "to": "2026-11-15"}):
+    for params in (
+        {"from": "yesterday"},
+        {"to": "2026-02-30"},
+        {"from": "2026-11-16", "to": "2026-11-15"},
+        # the calendar's ends: no day of service
+        *({"from": end} for end in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01")),
+    ):
         assert h.c.get("/reports/sales", params=params, headers=h.manager()).status_code == 422, params
     long = h.c.get("/reports/sales", params={"from": "2026-08-16", "to": "2026-11-16"}, headers=h.manager())
     assert long.status_code == 422 and long.json()["detail"]["error"] == "too_long"
@@ -187,6 +193,39 @@ def test_how_long_a_table_stood_is_the_middle_one_of_the_closed_tables():
     assert sales(h)["span"]["turn"] == {"tables": 3, "minutes": 300}
     h.op("c", "void_order", at(18, 40), reason="rung-in-wrong")  # a check voided whole is no table served
     assert sales(h)["span"]["turn"] == {"tables": 2, "minutes": 210}
+
+
+def test_two_tables_put_together_are_their_guests_once_and_one_tables_turn():
+    """The app writes the joined head count on the check that is kept and closes the emptied one with its
+    own guests still on it (`mergeOps` in apps/pos_app/lib/moves.dart)."""
+    h = Hub(now=at(18))
+    h.table("a", at(18), table="1", guests=2)
+    h.ring("a", "L1", WINGS, at(18, 1))
+    h.op("a", "fire", at(18, 2))
+    h.table("b", at(18, 5), table="2", guests=3)
+    h.ring("b", "L1", EGGROLL, at(18, 6))
+    h.op("b", "fire", at(18, 7))
+    # table 1 joins table 2: its dish goes over, the guests add up there, and its own check is closed, empty
+    h.op("b", "add_line", at(18, 20), line_id="M1", item="?", qty=1, **{"from": {"order_id": "a", "line_id": "L1"}})
+    h.op("b", "set_field", at(18, 20), guests=5)
+    h.op("a", "move_line", at(18, 20), line_id="L1", to={"order_id": "b", "line_id": "M1"})
+    h.op("a", "set_field", at(18, 20), merged_into="b")
+    h.op("a", "close", at(18, 20))
+    h.pay("b", at(19, 4), h.check("b")["total"], "card")
+    h.op("b", "close", at(19, 5))
+    h.now = at(21)
+    span = sales(h)["span"]
+    # five people ate, not seven: the two who moved are counted where they sit now
+    assert (span["guests"], span["sales"]["net"], span["per_guest"]) == (5, "12.45", "2.49")
+    assert {k["kind"]: k["guests"] for k in span["kinds"]} == {"dine_in": 5}
+    # (by whose check it was, the rows still add up to the span's: these two checks name no server)
+    assert sum(row["guests"] for row in span["servers"]) == 5 and sum(row["checks"] for row in span["servers"]) == 2
+    # and one table turned, in an hour: the emptied check stood nowhere for its twenty minutes
+    assert span["turn"] == {"tables": 1, "minutes": 60}
+    day = h.report()
+    assert day["guests"] == 5 and {k["kind"]: k["guests"] for k in day["kinds"]} == {"dine_in": 5}
+    # the emptied check is still a check that came to nothing, as an emptied tab is (test_tabs.py)
+    assert (span["checks"], day["checks"]) == (2, 2)
 
 
 def test_the_hours_run_in_the_order_of_a_night_whatever_the_day():
@@ -393,7 +432,13 @@ def test_the_sheet_is_for_managers_and_its_days_are_asked_like_the_sales():
     h = Hub()
     assert h.c.get("/reports/sales/sheet").status_code == 401
     assert h.c.get("/reports/sales/sheet", headers={"authorization": "Bearer nobody"}).status_code == 401
-    for params in ({"from": "yesterday"}, {"to": "2026-02-30"}, {"from": "2026-11-16", "to": "2026-11-15"}):
+    for params in (
+        {"from": "yesterday"},
+        {"to": "2026-02-30"},
+        {"from": "2026-11-16", "to": "2026-11-15"},
+        # the calendar's ends: no day of service
+        *({"from": end} for end in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01")),
+    ):
         assert h.c.get("/reports/sales/sheet", params=params, headers=h.manager()).status_code == 422, params
     long = h.c.get("/reports/sales/sheet", params={"from": "2026-08-16", "to": "2026-11-16"}, headers=h.manager())
     assert long.status_code == 422 and long.json()["detail"]["error"] == "too_long"

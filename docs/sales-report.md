@@ -50,10 +50,10 @@ columns on a tablet (`reports-look.md`).
 | --- | --- |
 | Net sales | every dish sold at the price it was sold at, less comps and discounts |
 | Checks | how many checks, not counting a check voided whole |
-| Guests | the guests the checks say they had |
+| Guests | the guests the checks say they had. Two tables put together are counted once, on the check that was kept (`moves.md`) |
 | Average check | net sales over the checks |
 | Average per guest | the net sales of the checks that say their guests, over those guests; a to-go order says none and is left out |
-| A table, opened to closed | how long a table's check stood, for the tables closed: the middle one of them, so that half stood longer and half not as long. One table forgotten open overnight does not move it |
+| A table, opened to closed | how long a table's check stood, for the tables closed: the middle one of them, so that half stood longer and half not as long. One table forgotten open overnight does not move it. A check emptied onto another table's is no table that turned |
 | Hours worked | where the time clock is used: the hours of the shifts that began in those days |
 | Net sales per hour worked | net sales over those hours |
 
@@ -189,10 +189,38 @@ finished.
   or a payment made afterwards is in the next reading.
 - The first reading of many days takes the hub some seconds (four weeks beside four weeks is several
   thousand checks). After that it is quick, until the hub is restarted: the hub remembers what each check
-  came to for as long as nobody touches it.
+  came to for as long as nobody touches it. Screens that ask together wait for the one reading ("Asked by
+  several at once", below).
 - A shift nobody clocked out of counts until 4 AM, so the hours worked are too many until a manager
   corrects it under Hours. The screen says when there is one.
 - Categories and discounts are called by the names they have today.
+
+## Asked by several at once
+
+The first reading of many days after the hub was updated or restarted is long work: every check of those
+days is read again, because what each came to is remembered in the hub's memory only. For a quarter beside
+the days before it (some 45,000 checks) that is about half a minute on a small hub.
+
+Until 2026-12-25 every screen that asked meanwhile started the same work again beside the first: a second
+manager, or the same screen asking again because it had heard nothing. They all shared the hub's one core,
+so each made the others slower, and so they made everything else the hub was doing.
+
+Now **one works, and the others wait for its answer.** Whoever asks for the same thing while it is being
+worked out (the same report of the same days) gets the answer of the one working, at the moment it is done.
+
+Three things it holds to:
+
+- **Nobody is handed figures from before a change.** Each one who asks first looks how the checks of those
+  days stand. If a check was rung, paid or changed since the one working looked, the later one does not
+  take that answer: it waits until the long work is done, and then works out its own, which is quick by
+  then because the hub remembers nearly every check. The same when the menu was saved or the food cost
+  aimed for was changed meanwhile.
+- **Nothing is kept.** Once an answer is given, the next one who asks has it worked out again (quickly, from
+  what the hub remembers). So there is no second place where an old figure could linger.
+- **If it fails, everyone who waited is told at once,** and the next one who asks starts afresh.
+
+Different things are still worked out side by side: the sales and the dishes of the same days, or two
+different spans of days.
 
 ## Not built
 
@@ -222,6 +250,16 @@ finished.
   the orders that changed are replayed again. It is dropped whole when the taxes or the rules are other
   objects, and holds 40,000 orders at most. It can never make a reading differ from one reckoned afresh:
   `test_a_check_is_replayed_again_only_when_it_changed_and_reads_the_same_either_way` holds it to that.
+- One working for each thing asked for: `OneWorking` and `Standing` in `backend/src/pos/api/sales.py`,
+  through which all five readings of what was sold go (`once` in `add_sales_report`: the sales, their
+  sheet, the dishes, the food cost week after week, the suggestions taken). Rules to keep: (1) a waiter
+  takes an answer only when its own reading of the index gave the same `(order, version, tip)` for every
+  check as the worker's, under the very same taxes, rules and menu objects and the same words of the
+  settings: the memo's own way of telling, so whatever a reading is made of goes into `Standing`, or is
+  read after the long work as the hours are; (2) the lock is held to look up who is working and for
+  nothing else, never while the index is read, the checks are replayed or an answer is sent; (3) nothing
+  is kept after `done`, a failure included; (4) the answer is shared between callers: read it, never
+  change it. Tests: `tests/orders/test_sales_worked_out_once.py`.
 - `OrderState.closed_at` (`pos/sync/oplog.py`) is the stamp of the close that closed an open check, for
   the time a table stood.
 - The accountant's table: `day_sheet(sales, first, last, defs=, now_ms=)` in the same module, from the same

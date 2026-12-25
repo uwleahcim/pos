@@ -27,7 +27,7 @@ saw and hears about it when its orders arrive.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
@@ -44,7 +44,14 @@ RAISES = frozenset({"add_line", "set_line"})
 
 def uses(line: Line) -> dict[str, int]:
     """How many of each dish one of this line takes, by variant id."""
-    priced = line.priced or {}
+    return _uses(line.priced)
+
+
+def _uses(priced: Any) -> dict[str, int]:
+    """What one of a dish takes, read from what it was sold as (`priced`): a line's, or a new line's as its
+    operation carries it. Nothing for what is no snapshot."""
+    if not isinstance(priced, Mapping):
+        return {}
     listed = priced.get("uses")
     if isinstance(listed, dict):
         return {str(t): n for t, n in listed.items() if isinstance(n, int) and not isinstance(n, bool) and n > 0}
@@ -106,7 +113,10 @@ def count_ops(
             continue
         together = [op, partner[op.op_id]] if op.op_id in partner else [op]
         was = held[op.order_id]
-        after = deepcopy(state) if any(o.kind in RAISES for o in together) else state
+        # Only a step that can put more of a counted dish on the check can be left out, and only that one is
+        # tried on a copy of the check first. The copy costs the whole check: made for every dish of a batch,
+        # one call cost the square of what it carried, with every other screen's steps waiting behind it.
+        after = deepcopy(state) if any(_may_take(state, o, counts) for o in together) else state
         for each in together:
             apply(after, each)
         now = holds(after, counts)
@@ -129,6 +139,21 @@ def count_ops(
         for each in together[1:]:
             settled[each.op_id] = None
     return kept, refused, {target: n for target, n in taken.items() if n}
+
+
+def _may_take(state: OrderState, op: Op, counts: Collection[str]) -> bool:
+    """Whether storing `op` can put more of a dish that has a number left on its check: a new line that
+    takes one, or another quantity on a line that does. Any other step leaves every number where it is or
+    gives back, so it is never left out for want of a dish."""
+    if op.kind not in RAISES:
+        return False
+    if op.kind == "add_line":
+        return any(target in counts for target in _uses(op.data.get("priced")))
+    line_id = op.data.get("line_id")
+    if not isinstance(line_id, str):
+        return True  # not a line anybody can name: weighed on a copy, as every such step was
+    line = state.lines.get(line_id)
+    return line is not None and any(target in counts for target in uses(line))
 
 
 def _partners(ops: list[Op]) -> dict[str, Op]:

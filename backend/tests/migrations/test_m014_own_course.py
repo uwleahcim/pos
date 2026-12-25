@@ -1,4 +1,4 @@
-"""Migration 13 (`category.course` and `item.course`: the course a category's dishes, or one dish, are served
+"""Migration 14 (`category.course` and `item.course`: the course a category's dishes, or one dish, are served
 in) on the databases it meets: a hub's at the step before, with its menu in it; one from before the migrations
 (every step in one start); and one that has the columns already and no record of the step, which is what the
 suite's own tests leave when they make room (docs/migrations.md, "Tests"). And the menu's store on a database
@@ -12,17 +12,17 @@ from dataclasses import replace
 from pos import migrations
 from pos.menu.service import load_definitions
 from pos.menu.store import MenuStore
-from pos.migrations import MIGRATIONS, m013_own_course
+from pos.migrations import MIGRATIONS, m014_own_course
 
 from .conftest import Scratch, needs_database
 from .test_baseline import hub_before, same_shape  # noqa: F401  (hub_before is a fixture)
 
 pytestmark = needs_database
 
-TWELVE = MIGRATIONS[:12]
+THIRTEEN = MIGRATIONS[:13]
 """The steps before this one: the hub as the update before left it."""
 
-THIRTEEN = MIGRATIONS[:13]
+FOURTEEN = MIGRATIONS[:14]
 """The steps up to this one: what this file is about, whatever comes after it."""
 
 COLUMNS = {("category", "course"), ("item", "course")}
@@ -52,23 +52,23 @@ def courses(scratch: Scratch) -> dict[str, list[tuple[str, str]]]:
     }
 
 
-def test_it_is_the_thirteenth_step():
-    step = MIGRATIONS[12]
-    assert (step.version, step.name, step.change) == (13, "own course", m013_own_course.SQL)
+def test_it_is_the_fourteenth_step():
+    step = MIGRATIONS[13]
+    assert (step.version, step.name, step.change) == (14, "own course", m014_own_course.SQL)
 
 
 def test_a_hub_at_the_step_before_gains_the_two_columns_and_keeps_every_row(hub_before: Scratch):  # noqa: F811
     """What `hubctl update` does to a restaurant's database on the day this arrives."""
-    migrations.migrate(hub_before.url, TWELVE)
+    migrations.migrate(hub_before.url, THIRTEEN)
     rows, shape = hub_before.everything(), hub_before.shape()
     held = {table: hub_before.records(table) for table in TABLES}
     assert len(held["category"]) >= 5 and len(held["item"]) >= 5  # the test has something to lose
     assert not COLUMNS & set(shape["columns"])
 
-    outcome = migrations.migrate(hub_before.url, THIRTEEN)
+    outcome = migrations.migrate(hub_before.url, FOURTEEN)
 
-    assert outcome.applied == (13,) and outcome.version == 13 and outcome.made == frozenset()
-    assert hub_before.written()[-1] == (13, "own course")
+    assert outcome.applied == (14,) and outcome.version == 14 and outcome.made == frozenset()
+    assert hub_before.written()[-1] == (14, "own course")
     # two columns of text, which may be empty and have no value of their own to start from
     after = hub_before.shape()
     added = {key: value for key, value in after["columns"].items() if key not in shape["columns"]}
@@ -86,18 +86,18 @@ def test_a_hub_at_the_step_before_gains_the_two_columns_and_keeps_every_row(hub_
 
 
 def test_run_again_it_is_not_applied_again_and_a_course_stays(hub_before: Scratch):  # noqa: F811
-    migrations.migrate(hub_before.url, THIRTEEN)
+    migrations.migrate(hub_before.url, FOURTEEN)
     hub_before.run("UPDATE category SET course = '1' WHERE code = (SELECT min(code) FROM category)")
     hub_before.run("UPDATE item SET course = 'drinks' WHERE code = (SELECT min(code) FROM item)")
     rows, shape = hub_before.everything(), hub_before.shape()
-    outcome = migrations.migrate(hub_before.url, THIRTEEN)
+    outcome = migrations.migrate(hub_before.url, FOURTEEN)
     assert outcome.applied == () and outcome.current
     assert (hub_before.everything(), hub_before.shape()) == (rows, shape)
 
 
 def test_a_hub_from_before_the_migrations_goes_through_every_step_in_one_start(hub_before: Scratch):  # noqa: F811
-    outcome = migrations.migrate(hub_before.url, THIRTEEN)
-    assert (outcome.applied, outcome.version) == (tuple(range(1, 14)), 13)
+    outcome = migrations.migrate(hub_before.url, FOURTEEN)
+    assert (outcome.applied, outcome.version) == (tuple(range(1, 15)), 14)
     assert COLUMNS <= set(hub_before.shape()["columns"])
     assert courses(hub_before) == {"category": [], "item": []}
 
@@ -112,8 +112,8 @@ def test_a_database_that_has_the_columns_and_no_record_of_the_step_takes_it_and_
     assert kept == {"category": [("sides", "1")], "item": [("WINGS", "2")]}
     held = {table: scratch.records(table) for table in TABLES}
     scratch.run("DROP TABLE schema_migrations")
-    outcome = migrations.migrate(scratch.url, THIRTEEN)
-    assert outcome.applied == tuple(range(1, 14)) and outcome.made == frozenset()
+    outcome = migrations.migrate(scratch.url, FOURTEEN)
+    assert outcome.applied == tuple(range(1, 15)) and outcome.made == frozenset()
     assert {table: scratch.records(table) for table in TABLES} == held and courses(scratch) == kept
 
 
@@ -155,7 +155,7 @@ def test_a_menu_the_step_has_not_reached_is_read_with_no_course_anywhere(scratch
         assert {c.course for c in read.categories.values()} == {None}
         assert {i.course for i in read.items.values()} == {None}
         # the step arrives: what is set from then on is kept
-        scratch.run(m013_own_course.SQL)
+        scratch.run(m014_own_course.SQL)
         read.categories["sides"] = replace(read.categories["sides"], course="1")
         store.save(read, actor="Mike (s3)")
         assert store.load().categories["sides"].course == "1"

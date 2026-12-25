@@ -263,7 +263,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
   raised.
 - **A raise remembered** from one opening of the box to the next. What each save changed, price by
   price, is a list of its own: **Prices that changed**, the button beside the raise
-  (`price-changes.md`).
+  (`price-changes.md`). A raise that was saved is taken back from that list: "Put prices back" under its
+  save.
 - **A new price that comes on by the clock** (lunch prices). New prices that come on at a day are built:
   **Start on a day**, the button beside the raise (`prices-ahead.md`).
 - The dishes that sell most first, or the sizes with a new price listed alone.

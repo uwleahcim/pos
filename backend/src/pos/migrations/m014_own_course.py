@@ -1,4 +1,4 @@
-"""Migration 13: the course a category's dishes, or one dish, are served in (docs/own-course.md).
+"""Migration 14: the course a category's dishes, or one dish, are served in (docs/own-course.md).
 
 A table's dishes go to the kitchen in courses, and until now every dish rung in went to the one course the
 location starred, or to the one whoever rang it had picked first. The menu may now say where a dish belongs:

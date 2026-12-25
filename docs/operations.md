@@ -87,6 +87,9 @@ discount's `value`) is taken by its rule as it always was, and is now stored as 
   the log. A detail that goes missing on a check is found there.
 - **A manager's token is never stored.** The rule it was for swaps `approval` for who approved. One sent
   with an operation no rule asked it of (a note changed, a token beside it) is dropped before the log.
+- **An order's number of the day is never a screen's.** `order_no` on a `create` or a `set_field` is dropped
+  before the log, and the hub writes its own on a to-go order's `create`: the day's count goes on from the
+  numbers the orders carry ([counter-mode.md](counter-mode.md), "A screen never says the number").
 - **A log that holds such an operation already still reads.** The hub that keeps its log in memory used to
   store first and fail after. The replay (`pos.sync.oplog.apply`) now passes over an operation that says no
   dish, discount, charge or payment in text (`NAMED`), and the operations after it count. A `fire` with
@@ -155,6 +158,34 @@ Refused and not taken out: there is nothing to put in the number's place, and no
 Dart's `jsonEncode` throws on each. A text that spells one (`"NaN"`) is a text, and a number too small for
 a float (`1e-400`) is read as 0, both as before. `backend/tests/contract/test_bodies.py` holds it on both
 logs, under five keys and deep inside a list.
+
+**A day near the end of the calendar is no day.** The calendar the hub counts with stops at the year 9999
+and starts at the year 1. A report adds a day to the day it is asked for (a day of service ends at four the
+next morning) and holds a span beside the weeks before it, so the calendar's last day and its first weeks
+could not be reckoned with. Twelve calls that read a day or a span from their address fell over there and
+were answered 500: `GET /reports/day`, `/reports/sales`, `/reports/sales/sheet`, `/reports/dishes`,
+`/reports/kitchen`, `/reports/suggestions`, `/reports/waste`, `/waste`, `/orders`, `/orders/ahead/prep`,
+`/deliveries/runs` and `/reservations` with `9999-12-31`, and three of the reports with `0001-01-01`; so
+did `POST /reports/day/print` with the day in its body (the audit of 2026-12-24; no screen's calendar
+reaches either, a typed address does). A day that comes in a call
+is read in one place, `a_day` in `backend/src/pos/localtime.py`, which takes the days from 1900 to 2999
+(`FIRST_DAY`, `LAST_DAY`) and no others. Each call refuses the rest in the words it already had for what is
+no day: 422 `bad_value` "That is not a day.", and `bad_day` for the reservations. **A new call that reads a
+day from its address or its body reads it through `a_day`, never through `date.fromisoformat`.**
+`backend/tests/contract/test_urls.py` holds it: every call that only reads is sent such days under each
+thing its query declares, and none may fall over; the test files of the twelve calls hold their words.
+
+**What a manager's setting holds is weighed before it is worked with.** A setting is checked by hand, key
+by key, deeper than the hub's description of the call says, and two of those checks fell over (500) on what
+they were handed (the audit of 2026-12-24). The small check of the guest display (`small_under`, and each
+of `small_amounts`) was rounded to cents before it was held against its most, and an amount with more
+digits than the hub counts with (thirty of them, or `1e400`) cannot be rounded at all: it is now held
+against its bounds first (`_tip_money` in `backend/src/pos/guest_display.py`). And what a print layout is
+for (`match`: `order_types`, `stations`, `ticket_kinds`) was walked as a list whatever it was: `true` or a
+number cannot be walked, and a text was walked letter by letter. What is no list is refused, `… must be a
+list` (`_listed` in `backend/src/pos/printing/layouts/clean.py`). **A new check does the same: the kind of
+a value first, then its bounds, then the arithmetic.** `backend/tests/test_guest_display.py` and
+`backend/tests/printing/test_print_layouts.py` hold the two.
 
 `backend/tests/contract/test_door.py` holds the door. Every kind is sent with each of ten odd values under each
 of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an

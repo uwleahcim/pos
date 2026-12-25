@@ -174,10 +174,19 @@ mixin _MenuEditorView
                             aim: _aim,
                             onChanged: _changed,
                             onClose: () => setState(() => _prices = false),
-                            // (the prices that saves changed, with the session this editor has)
+                            // (the prices that saves changed, with the session this editor has; old
+                            // prices put back there put other prices on the menu: nothing is put back
+                            // while something typed here is not saved, and the menu is read again after)
                             onList: () => Navigator.of(context).push(
                               PosPageRoute<void>(
-                                builder: (_) => PriceChangesScreen(api: widget.api, token: _token!),
+                                builder: (_) => PriceChangesScreen(
+                                  api: widget.api,
+                                  token: _token!,
+                                  unsaved: () => mounted && (_catalog?.dirty ?? false),
+                                  onPutBack: () {
+                                    if (mounted && !(_catalog?.dirty ?? false)) _load();
+                                  },
+                                ),
                               ),
                             ),
                             // (prices that start on a day, with the same session: read each time it is

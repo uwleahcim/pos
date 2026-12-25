@@ -17,7 +17,7 @@ import pytest
 
 from pos import migrations
 from pos.online.inbox import PgInbox
-from pos.texts import PgTextStore
+from pos.texts_pg import PgTextStore
 
 
 class Answer:
@@ -45,8 +45,13 @@ class Database:
     def execute(self, sql: Any, args: Any = ()) -> Answer:
         said = " ".join(str(sql).split())
         self.told.append(said)
+        if said.startswith("SELECT NOT pg_is_in_recovery()"):
+            # the texts' other way of asking (`PgTextStore._true_up`): whether it takes writes, said as yes
+            return Answer([(not self.standby,)])
         if "pg_is_in_recovery" in said:
             return Answer([(self.standby,)])
+        if "FROM text_thread" in said:
+            return Answer([])  # no conversation is behind its texts: there are none
         return Answer([(1,)])
 
     def made(self) -> int:

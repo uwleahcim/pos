@@ -5,7 +5,8 @@ name: audit
 # changes, every Monday morning, and on demand (Actions, audit, Run workflow).
 #
 # packages: the Python packages the image is built from (backend/requirements.lock) and the ones the tests
-# run with (backend/requirements-dev.lock), asked of the Python advisory database.
+# run with (backend/requirements-dev.lock), asked of the Python advisory database. Red for every flaw but
+# one that no version mends yet and that somebody has read and written down in .github/pip-audit.toml.
 #
 # image: the image itself, built here as a hub would build it today and read package by package: Debian's
 # own in the base image, the ones the image adds (a font, the ssh client, ffmpeg, poppler), Cloudflare's
@@ -28,6 +29,8 @@ on:
       - backend/requirements-dev.lock
       - backend/Dockerfile
       - .github/grype.yaml
+      - .github/pip-audit.toml
+      - .github/pip_audit.py
       - .github/workflows/audit.yml
   pull_request:
     paths:
@@ -36,6 +39,8 @@ on:
       - backend/requirements-dev.lock
       - backend/Dockerfile
       - .github/grype.yaml
+      - .github/pip-audit.toml
+      - .github/pip_audit.py
       - .github/workflows/audit.yml
   schedule:
     - cron: "17 9 * * 1" # Mondays, early morning in Massachusetts
@@ -67,11 +72,20 @@ jobs:
           python-version: "3.12"
       # --require-hashes: the lock is read as it is (every line with its checksums), nothing is resolved again
       # and nothing is installed. pip-audit itself is held at one version, as the actions are.
+      #
+      # `|| true`, and the answer read by .github/pip_audit.py: pip-audit ends the same way for a flaw it found
+      # and for an answer it could not get, and can pass a flaw over only for ever. The reader is red unless
+      # every package of the lock was answered for, red for a flaw nobody has read, and red for one passed
+      # over (.github/pip-audit.toml, each with its reason) on the day a version mends it.
       - name: What the hub's image is built from
-        run: uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements.lock
+        run: |
+          uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements.lock -f json -o "$RUNNER_TEMP/image.json" || true
+          python3 ../.github/pip_audit.py requirements.lock "$RUNNER_TEMP/image.json"
       - name: What the tests and the checks run with
         if: ${{ !cancelled() }}
-        run: uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements-dev.lock
+        run: |
+          uvx pip-audit@2.10.1 --require-hashes --disable-pip -r requirements-dev.lock -f json -o "$RUNNER_TEMP/dev.json" || true
+          python3 ../.github/pip_audit.py requirements-dev.lock "$RUNNER_TEMP/dev.json"
 
   image:
     runs-on: ubuntu-latest

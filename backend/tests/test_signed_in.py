@@ -275,7 +275,7 @@ def test_an_order_is_taken_and_sent_with_nobody_signed_in():
     }
     assert c.post("/orders/o1/ops", json=[op]).status_code == 202
     assert c.get("/orders/o1").json()["status"] == "open"
-    assert c.get("/orders").status_code == 200
+    assert c.get("/orders", params={"hours": 24}).status_code == 200
     assert c.get("/menu").status_code == 200
     assert c.get("/staff").status_code == 200
 

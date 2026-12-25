@@ -15,8 +15,10 @@ no authority and answers plain http only.
 **Each hub makes its own certificate** under that authority, with a key of its own that never leaves it
 (`/keys/tls/`, the volume the hub's own secret is in, in no backup), for the names and addresses it is
 reached by: the ones `hubctl` writes into the hub's file (`POS_TLS_NAMES`: the hub's name, `<name>.local`,
-its addresses), and `localhost`. It is made again when those change, when it has less than a month left, and
-when the authority changed.
+its addresses), and `localhost`. It is made again when those change, when it has less than a month left, when
+the authority changed, and when a server cannot open what is on file (a key that is empty, cut short or
+another certificate's: what a power cut leaves as the two files are written). Each file is written whole
+(`pos.files.write_whole`), the key first.
 
 A screen takes the authority from its hub once (`GET /screens/tls`, `pos.api.screens`), and from then on
 reaches every address of the restaurant's network over https, trusting that authority and no other.
@@ -40,6 +42,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from .files import write_whole
 from .keys import signing_key
 
 log = logging.getLogger(__name__)
@@ -279,6 +282,18 @@ def _due(certificate: x509.Certificate, ca: LocationCA, names: list[str], now: d
     return None
 
 
+def _shut(on_file: HubTls) -> str | None:
+    """Why a server cannot start https with what is on file, or None when it can. Opened here the very way
+    the server opens it (`HubTls.context`): that the key is there, is whole and is this certificate's own,
+    and that the certificate's file is whole to its end. A hub that only looked whether the key's file was
+    there found out when it built its server, and stopped at every start from then on."""
+    try:
+        on_file.context()
+    except (OSError, ValueError):  # `ssl.SSLError` is an OSError
+        return "it does not open with the key on file"
+    return None
+
+
 def hub_tls(
     environ: Mapping[str, str] | None = None, *, folder: str | Path | None = None, now: dt.datetime | None = None
 ) -> HubTls | None:
@@ -296,8 +311,7 @@ def hub_tls(
     why: str | None = "there is none yet"
     try:
         current = x509.load_pem_x509_certificate(cert_file.read_bytes())
-        key_file.stat()
-        why = _due(current, ca, names, now)
+        why = _due(current, ca, names, now) or _shut(HubTls(ca, current, cert_file, key_file))
     except (OSError, ValueError):
         current = None
     if why is None and current is not None:
@@ -305,7 +319,9 @@ def hub_tls(
     try:
         key, certificate = hub_certificate(ca, names, now=now)
         where.mkdir(mode=0o700, parents=True, exist_ok=True)
-        _write(
+        # Each whole, and the hub's user's alone (`write_whole`). The key first: a hub that loses its power
+        # between the two has the new key beside the old certificate, which `_shut` finds at the next start.
+        write_whole(
             key_file,
             key.private_bytes(
                 serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
@@ -314,18 +330,9 @@ def hub_tls(
         chain = certificate.public_bytes(serialization.Encoding.PEM) + ca.certificate.public_bytes(
             serialization.Encoding.PEM
         )
-        _write(cert_file, chain)
+        write_whole(cert_file, chain)
     except OSError as err:
         log.warning("tls: the hub's certificate cannot be written in %s (%s); plain http only", where, err)
         return None
     log.info("tls: made the hub's certificate (%s), for %s", why, ", ".join(names))
     return HubTls(ca, certificate, cert_file, key_file)
-
-
-def _write(path: Path, data: bytes) -> None:
-    """Written beside its name and moved into place, readable by the hub's user alone."""
-    part = path.with_name(path.name + ".tmp")
-    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(data)
-    os.replace(part, path)

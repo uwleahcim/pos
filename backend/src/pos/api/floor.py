@@ -37,6 +37,8 @@ from .old_logs import field
 from .seated import Tagging, seated_by_check
 
 if TYPE_CHECKING:
+    from threading import Lock
+
     from ..floor.plan import FloorPlan
     from ..orders.adjustments import PricingRules
     from ..printing.service import PrintService
@@ -94,6 +96,7 @@ class Needs(Signing, Tagging, Drawing, Protocol):
     settings: SettingStore
     store: OpStore | PgOpStore
     taxes: TaxProfile
+    turning: Lock
 
 
 def add_floor(app: FastAPI) -> None:
@@ -181,20 +184,24 @@ def add_floor(app: FastAPI) -> None:
             raise HTTPException(422, {"error": "no_tables", "message": f"{server.name} does not take tables."})
         store: OpStore | PgOpStore = hub.store
         settings: SettingStore = hub.settings
-        now = store.now_ms()
-        word = say(
-            settings.get("turn"),
-            localtime.service_day_of(now),
-            server.staff_id,
-            body.on,
-            at_ms=now,
-            by_id=host.staff_id,
-            by=host.name,
-        )
-        try:
-            settings.put("turn", word)
-        except ReadOnlyError as err:
-            raise HTTPException(503, {"error": "read_only"}) from err
+        # Everybody's words are one setting: it is read, this word is put in, and the whole of it is written
+        # back. As one step, so that two hosts who each put somebody in at the same moment are both heard
+        # (the second word was written over the first, and that server got no table).
+        with hub.turning:
+            now = store.now_ms()
+            word = say(
+                settings.get("turn"),
+                localtime.service_day_of(now),
+                server.staff_id,
+                body.on,
+                at_ms=now,
+                by_id=host.staff_id,
+                by=host.name,
+            )
+            try:
+                settings.put("turn", word)
+            except ReadOnlyError as err:
+                raise HTTPException(503, {"error": "read_only"}) from err
         hub.feed.changed("floor")
         return {"turn": turn_now()}
 

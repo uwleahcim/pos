@@ -111,6 +111,12 @@ def kind_of(state: OrderState, check: Mapping[str, Any]) -> str:
 
 
 def guests_of(state: OrderState) -> int:
+    """How many guests a check counts for: the head count it says, and nobody for a check whose dishes all
+    went onto another's (`merged_into`). The screen that put two tables together wrote the joined count on
+    the check that was kept and closed this one with its own count still on it (docs/moves.md), so its
+    guests are counted there, once."""
+    if state.fields.get("merged_into"):
+        return 0
     guests = state.fields.get("guests")
     return guests if isinstance(guests, int) and not isinstance(guests, bool) and guests > 0 else 0
 

@@ -175,6 +175,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PricesAheadNamed': PricesAhead.fromJson,
   'PricesEndedNow': PricesAhead.fromJson,
   'PricesKeptAhead': PricesAhead.fromJson,
+  'PricesPutBack': PutBack.fromJson,
   'PricesStartedNow': PricesAhead.fromJson,
   'PricesTakenBack': PricesAhead.fromJson,
   'Priced': Priced.fromJson,
@@ -277,6 +278,7 @@ const Map<String, List<String>> reads = {
   'GET /admin/menu/audit': [], // read where it is asked: each change, for the editor's history
   'GET /admin/menu/price-changes': ['PriceChanges'],
   'POST /admin/menu/price-changes/print': [], // read where it is asked: the printer that took it
+  'POST /admin/menu/price-changes/{save}/back': ['PricesPutBack'], // the list from then on, and how many
   'GET /admin/menu/prices-ahead': ['PricesAhead'],
   'POST /admin/menu/prices-ahead': ['PricesKeptAhead'], // the sets that wait now, the one kept among them
   'DELETE /admin/menu/prices-ahead/{set_id}': ['PricesTakenBack'], // the sets that still wait
@@ -618,9 +620,22 @@ final Map<String, String> unnamed = {
   'Order.due': _alsoBrief,
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
-  for (final lines in ['sizes', 'options']) 'PriceChanges.saves[].$lines[].id': _alsoWhatWaits,
   for (final answer in ['PricesAddedAhead', 'PricesAheadChanged', 'PricesKeptAhead', 'PricesTakenBack'])
     for (final key in ['ran', 'revision']) '$answer.$key': _alsoWhatRan,
+  // a price of a set that waits or that ran, in each answer that lists such sets
+  for (final (sets, answers) in [
+    (
+      'waiting',
+      [
+        ...['PricesAddedAhead', 'PricesAhead', 'PricesAheadChanged', 'PricesAheadNamed'],
+        ...['PricesEndedNow', 'PricesKeptAhead', 'PricesStartedNow', 'PricesTakenBack'],
+      ],
+    ),
+    ('ran', ['PricesAhead', 'PricesAheadNamed', 'PricesEndedNow', 'PricesStartedNow']),
+  ])
+    for (final answer in answers)
+      for (final lines in ['sizes', 'options'])
+        for (final key in ['has', 'back']) '$answer.$sets[].$lines[].$key': _alsoWhatWasSaved,
   // a layout's elements, the kept ones and the ones the hub came with: what stands inside a row or a box
   for (final profiles in ['profiles', 'defaults']) ...{
     for (final key in _ofARow) 'PrintLayoutsKept.$profiles[].elements[].cells[].elements[].$key': _alsoAnywhere,
@@ -656,10 +671,10 @@ final Map<String, String> unnamed = {
   'WasteReport.reasons[].typed': _alsoWastedDish,
 };
 
-const _alsoWhatWaits =
+const _alsoWhatWasSaved =
     'PriceOfSize.fromJson and PriceOfOption.fromJson read a price as a save lists it and as a set that waits '
-    'for a day does; only the set names what each is the price of, for the hub to be asked to change it '
-    'by. Nothing is asked for by a price that was saved, and the model takes it without';
+    'for a day does; only a save\'s line says what the menu has for it and what it would go back to, for the '
+    'press that puts old prices back. A set that waits says neither, and the model takes it without';
 
 const _alsoWhatRan =
     'PricesAhead.fromJson reads the list of what waits itself too, which says with it the prices that ran for '

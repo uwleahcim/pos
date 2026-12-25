@@ -29,6 +29,7 @@ from .oplog import (
     KINDS,
     MAX_DRIFT_MS,
     OP_VERSION,
+    Carries,
     ClockDriftError,
     NewerOpError,
     Op,
@@ -36,6 +37,7 @@ from .oplog import (
     OrderState,
     Owed,
     Views,
+    numbers_of,
     owed_for,
     replay,
 )
@@ -59,6 +61,14 @@ ON CONFLICT (order_id) DO UPDATE SET status = EXCLUDED.status, first_ms = EXCLUD
 """
 
 _ENTRY = "order_id, status, first_ms, last_ms, version, tip, phone, promised_ms"
+
+_NUMBERS = """
+SELECT phone, COUNT(*), MAX(first_ms)
+FROM orders
+WHERE phone <> '' AND status <> 'void' AND first_ms IS NOT NULL
+GROUP BY phone
+"""
+"""What `numbers_of` says of the orders, counted by the database."""
 
 _APPEND_LOCK = 7_031  # advisory lock key: one appender at a time on this database
 
@@ -360,15 +370,30 @@ class PgOpStore:
                 e for e in self._scan() if e.picked(status, opened_since, active_since, phone, promised, opened_until)
             ]
 
-    def with_phone(self) -> list[OrderEntry]:
+    def with_phone(self, since_ms: int | None = None) -> list[OrderEntry]:
         """Every order that carries a customer's number, however old, by order id: what a list of the
-        customers is read from (the index of the numbers answers it without the other orders)."""
+        customers is read from (the index of the numbers answers it without the other orders). With
+        `since_ms`, only the ones opened at or after that moment (wall-clock ms): what a list of the year's
+        addresses is read from. The database makes the cut, so the hub is handed no row of the years before."""
+        cut, params = ("", ()) if since_ms is None else (" AND first_ms >= %s", (since_ms,))
         try:
             with self._pool.connection() as conn:
-                rows = conn.execute(f"SELECT {_ENTRY} FROM orders WHERE phone <> '' ORDER BY order_id")
+                rows = conn.execute(f"SELECT {_ENTRY} FROM orders WHERE phone <> ''{cut} ORDER BY order_id", params)
                 return [OrderEntry(*row) for row in rows]
         except (errors.UndefinedTable, errors.UndefinedColumn):
-            return [entry for entry in self.index() if entry.phone]
+            return [entry for entry in self.index(opened_since=since_ms) if entry.phone]
+
+    def numbers(self) -> list[Carries]:
+        """What the orders say of each customer's number, however old, by number (`Carries`, and the rule
+        in `numbers_of`): what a list of numbers is read from. The database counts, so the hub is handed
+        one line for each number and no order."""
+        try:
+            with self._pool.connection() as conn:
+                said = [Carries(phone, int(orders), int(last_ms)) for phone, orders, last_ms in conn.execute(_NUMBERS)]
+        except (errors.UndefinedTable, errors.UndefinedColumn):
+            return numbers_of(self.with_phone())
+        # put in order here and not by the database, whose alphabet need not be the one in memory's
+        return sorted(said, key=lambda one: one.phone)
 
     def entries(self, order_ids: Iterable[str]) -> list[OrderEntry]:
         """The index's rows for these orders, by order id (in one query); one the log has never heard of

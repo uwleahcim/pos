@@ -80,6 +80,49 @@ the length of an outage.
 One damaged file among what the app saved from the hub is forgotten and read again from the hub. It does
 not stop a check from opening, and a damaged list of the saved files does not stop the app from starting.
 
+## A device whose clock is a few minutes off
+
+A tablet or a phone five minutes ahead or behind is common, and nobody notices it. The hub keeps the
+moments that count (a dish sent, a dish made, an order's promised time, the end of tonight's rush, a bag
+handed to a driver, a party put on the waitlist), so a screen that worked out "how long ago" or "is it
+time yet" with its own clock was wrong by as much as that device was off, and two screens side by side
+disagreed.
+
+**The rule: whatever is counted from, compared with, or stamped for a moment the hub keeps goes by the
+hub's clock, `PosTransport.nowMs()`.** The app learns how far its own clock is from the hub's from every
+answer (to the second) and keeps it. Until the first answer the difference is taken to be nothing, so a
+screen that has not heard from the hub behaves as it always did. A device within two seconds of the hub is
+taken to be right.
+
+What goes by the hub's clock (audit of 2026-12-24; the list of every read of the clock is in that audit's
+round 7, fourth part):
+
+- the kitchen screen's minutes and the pickup board (`kitchen-screens.md`, `pickup-board.md`);
+- the floor map's rings, the waitlist and the reservations (they always did);
+- on a check: "sent 18:42, 23 min ago", and whether food made still waits at the pass (a quarter of an
+  hour from the moment the kitchen marked it);
+- on the list of checks and on Deliveries: whether an order sent ahead is with the kitchen yet (the hub
+  prints its ticket by its own clock), the marks of an order for later, whether tonight's rush still runs
+  and the moment it leaves the To go button by itself;
+- a new to-go order's promised time (the quote counted from the hub's "now") and whether it takes the
+  rush; whether an older order's time was named by the customer;
+- when a bag left with a driver (`out_at`): the screen stamps it, by the hub's clock, and every screen
+  reads it;
+- on Today: whether the rush is on; on Screens: "heard 4 minutes ago".
+
+What stays the device's own: a time of day as it is read (18:42 is the device's local time of that
+moment), which day a calendar opens on, a time somebody types, and everything the device stamps and
+compares only with itself (how long a message shows, when a file was saved here, how long the hub has not
+answered).
+
+For a new screen: take the time from `api.nowMs()`; where a test hands a clock in, make it nullable and
+fall back to the hub's (`now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs())`), as
+`KitchenScreen` does. Never start a timer that redraws every second for it: arm one timer for the next
+moment the clock alone changes what is shown (`taps-do-not-wait.md`).
+
+Held by `test/by_the_hubs_clock_test.dart` and `test/by_the_hubs_clock_everywhere_test.dart`: each case
+runs on a device that is right, one five minutes behind and one five minutes ahead, and expects the same.
+
 ## The tests
 
 `apps/pos_app/test/start_test.dart`, `test/broken_part_test.dart` and `test/dead_screen_test.dart`. The

@@ -41,8 +41,7 @@ What can be owed:
 
 ## What a ticket that is made late says
 
-It is made as the call would have made it: on the order as it stood when the batch was stored
-(`as_it_stood`).
+It is made as the call makes it: on the order as it stood when the batch was stored (`as_it_stood`).
 
 - **A dish sent since is not taken for one this batch sent.** A second dish was rung in and fired after the
   fire that was left, and its ticket was made with the first dish counting as sent. Read as the log stands
@@ -53,6 +52,18 @@ It is made as the call would have made it: on the order as it stood when the bat
   from this minute. One made seconds late looks like any other.
 - A check that changed tables since prints with the table it had; the slip headed MOVED, where the location
   prints one, was made by the step that moved it.
+
+## Two screens at once
+
+The call that stored a batch reads the order the same way, as it stood when its batch was stored, and not
+as the log stands a moment later (since the shift test of 2026-12-25). Two screens can press **Ready** on
+one to-go order, or **Send** on one check, in the same instant: the log takes both steps, and only then
+does each call go on to what follows its own. Read as the log stood by then, each call found that the
+other's step had already made the order ready, or sent its dishes. So neither texted the customer (one
+order in ten when two screens were made to press together), and neither printed the ticket (one in 170),
+while both screens showed the order as ready, or its dishes as sent. Now the call whose step the log took
+first tells the customer and prints the ticket, and the other finds it done. `tests/test_owed.py` holds
+both.
 
 ## What the person at the screen sees
 

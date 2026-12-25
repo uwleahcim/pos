@@ -349,10 +349,10 @@ def an_order() -> None:
 
 def the_orders() -> None:
     c, _ = table()
-    (whole,) = c.get("/orders").json()["orders"]
+    (whole,) = c.get("/orders", params={"hours": 24}).json()["orders"]
     assert whole == c.get("/orders/o1").json()  # the same order, when the kitchen has said nothing of it
     # brief: no dish says what it was configured as or priced at, and the order says when it was opened
-    answer = c.get("/orders", params={"brief": True}).json()
+    answer = c.get("/orders", params={"brief": True, "hours": 24}).json()
     (brief,) = answer["orders"]
     assert answer["cursor"] == 8 and brief["opened_ms"] == T0
     assert {"request", "priced"} & set(brief["lines"]["L1"]) == set()
@@ -1610,6 +1610,22 @@ def the_prices_that_changed() -> None:
     assert (noon["sizes"][0]["dish"], noon["sizes"][0]["size"], noon["options"][0]["group"]) == (None, "Half", None)
     printed = h.print(morning["save"]).json()
     assert (printed["save"], printed["printed_at"]) == (morning["save"], {"id": "front", "name": "takeout"})
+    # then the morning's raise is regretted: its seven prices go back to what they were, as one save of the
+    # manager's, after the page showed each (tests/menu/test_put_back.py holds the rules)
+    read = h.c.get("/admin/menu/price-changes", headers=h.manager).json()
+    shown = [
+        {"kind": kind, "id": line["id"], "price": line["back"]}
+        for kind in ("size", "option")
+        for line in morning[kind + "s"]
+        if line["back"] is not None
+    ]
+    back = h.c.post(
+        f"/admin/menu/price-changes/{morning['save']}/back",
+        json={"revision": read["revision"], "prices": shown},
+        headers=h.manager,
+    )
+    assert back.status_code == 200, back.text
+    assert (back.json()["put_back"], back.json()["prices"]) == (morning["save"], 7)
 
 
 def the_prices_kept_for_a_day() -> None:
@@ -2194,6 +2210,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /admin/menu/changes": the_menu_editor,
     "GET /admin/menu/price-changes": the_prices_that_changed,
     "POST /admin/menu/price-changes/print": the_prices_that_changed,
+    "POST /admin/menu/price-changes/{save}/back": the_prices_that_changed,
     "GET /admin/menu/prices-ahead": the_prices_kept_for_a_day,
     "POST /admin/menu/prices-ahead": the_prices_kept_for_a_day,
     "POST /admin/menu/prices-ahead/print": the_prices_kept_for_a_day,

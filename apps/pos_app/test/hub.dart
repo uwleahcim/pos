@@ -778,7 +778,7 @@ class Hub {
   /// the saves the hub lists, newest first, and null is a hub older than the list (404). They are read by
   /// whoever may edit the menu alone ([_noManager]). [priceChangeAsks] is how many saves each read asked
   /// for, [priceChangesDown] fails a read as if no hub answered, and while [priceChangesHeld] is set no
-  /// answer to one goes out until a test completes it. `POST /admin/menu/price-changes/print` keeps its
+  /// answer to one goes out until a test completes it (it then says the list as it was when asked for). `POST /admin/menu/price-changes/print` keeps its
   /// body in [pricePrints] and answers the printer [pricePrinter], 409 `no_printer` when that is null, and
   /// 404 `no_such_save` for a save that is not among [priceChanges]; [pricePrintHeld] holds its answer
   /// back.
@@ -789,6 +789,30 @@ class Hub {
   final pricePrints = <Map<String, dynamic>>[];
   String? pricePrinter = 'Takeout';
   Completer<void>? pricePrintHeld;
+
+  /// Putting the old prices of a save back (`POST /admin/menu/price-changes/{save}/back`): the list says
+  /// the menu's revision with its saves ([priceRevision]; null is a hub from before this, whose list says
+  /// none), and each line of a save says what the menu has and what it would go back to as a test wrote
+  /// them (`has`, `back`). The save's number and the body go to [putBacks] and the session to
+  /// [putBackAuths]. The hub puts back what the lines say, as the screen must have shown it: 404
+  /// `no_such_save` for a save that is not listed, 409 `stale` for another revision than [priceRevision],
+  /// 409 `ends_by_itself` for a save that says `ends`, 422 `nothing_new` where no line would go back, and
+  /// 409 `stale` for other prices than the lines say. Then a save of [putBackBy] at [putBackAt] is the first of
+  /// the list, with each of those prices from what it was to what it is again (and it can be put back in
+  /// its turn); the lines of the save put back have what they had before and go back no further; and the
+  /// menu's revision is one more.
+  /// [noPutBack] is a hub from before this (404, in no words of the hub's), [refusePutBack] what the
+  /// hub answers instead, [putBackDeaf] puts them back and lets no answer out, and [putBackHeld]
+  /// holds the answer.
+  int? priceRevision = 7;
+  final putBacks = <(int, Map<String, dynamic>)>[];
+  final putBackAuths = <String?>[];
+  bool noPutBack = false;
+  (int, Map<String, dynamic>)? refusePutBack;
+  bool putBackDeaf = false;
+  Completer<void>? putBackHeld;
+  String putBackBy = 'Mike';
+  String putBackAt = '2026-12-08T14:00:00';
 
   /// New prices that start on a day (docs/prices-ahead.md; `/admin/menu/prices-ahead`): the sets that wait
   /// as the hub lists them, the soonest day first, and null is a hub older than them (404). They are for
@@ -6940,6 +6964,100 @@ class Hub {
     return json(text);
   }
 
+  static final _priceBack = RegExp(r'^/admin/menu/price-changes/(\d+)/back$');
+
+  /// The call that puts the old prices of a save back ([putBacks]).
+  Future<http.Response> _putPricesBack(http.Request request, int id) async {
+    final auth = request.headers['authorization'];
+    final listed = priceChanges;
+    putBackAuths.add(auth);
+    if (putBackHeld case final held?) await held.future;
+    if (listed == null || noPutBack) return json({'detail': 'Not Found'}, 404);
+    if (_noManager(auth) case final refused?) return refused;
+    final sent = jsonDecode(request.body) as Map<String, dynamic>;
+    putBacks.add((id, sent));
+    if (refusePutBack case (final status, final detail)?) return json({'detail': detail}, status);
+    final save = listed.where((save) => save['save'] == id).firstOrNull;
+    if (save == null) {
+      return json({
+        'detail': {'error': 'no_such_save', 'message': 'That save is not in the list any more.'},
+      }, 404);
+    }
+    // (the menu's revision is held first, under its lock: on another menu nothing else is looked at)
+    if (sent['revision'] != priceRevision) {
+      return json({
+        'detail': {'error': 'stale', 'revision': priceRevision},
+      }, 409);
+    }
+    if (save['ends'] != null) {
+      return json({
+        'detail': {
+          'error': 'ends_by_itself',
+          'message':
+              'These prices end by themselves: the prices from before come back on their day. To have them '
+              'back now, press End now under "Prices come back" on "Start on a day".',
+        },
+      }, 409);
+    }
+    final lines = {
+      for (final kind in ['size', 'option'])
+        for (final line in (save['${kind}s'] as List? ?? const []).cast<Map<String, dynamic>>())
+          if (line['back'] != null) '$kind ${line['id']}': line,
+    };
+    if (lines.isEmpty) {
+      return json({
+        'detail': {
+          'error': 'nothing_new',
+          'message': 'There is nothing to put back: the menu has none of these prices as that change left them.',
+        },
+      }, 422);
+    }
+    // (what the screen showed against what the lines say: every line, at the price it would have)
+    final shown = {
+      for (final price in (sent['prices'] as List).cast<Map<String, dynamic>>())
+        '${price['kind']} ${price['id']}': price['price'],
+    };
+    final asShown = shown.length == lines.length && shown.entries.every((one) => lines[one.key]?['back'] == one.value);
+    if (!asShown) {
+      return json({
+        'detail': {'error': 'stale', 'revision': priceRevision},
+      }, 409);
+    }
+    Map<String, dynamic> again(Map<String, dynamic> line) => {
+      ...line,
+      'was': line['now'],
+      'now': line['back'],
+      'has': line['back'],
+      'back': line['now'], // (the menu has what this save left: it can be put back in its turn)
+    };
+    final sizes = [
+      for (final MapEntry(:key, value: line) in lines.entries)
+        if (key.startsWith('size ')) again(line),
+    ];
+    final options = [
+      for (final MapEntry(:key, value: line) in lines.entries)
+        if (key.startsWith('option ')) again(line),
+    ];
+    bool up(Map<String, dynamic> line) => double.parse('${line['now']}') > double.parse('${line['was']}');
+    final all = [...sizes, ...options];
+    for (final line in lines.values) {
+      line['has'] = line['back'];
+      line['back'] = null;
+    }
+    listed.insert(0, {
+      'save': listed.map((save) => save['save'] as int).reduce((a, b) => a > b ? a : b) + 1,
+      'at': putBackAt,
+      'by': putBackBy,
+      'up': all.where(up).length,
+      'down': all.where((line) => !up(line)).length,
+      'sizes': sizes,
+      'options': options,
+    });
+    priceRevision = priceRevision! + 1;
+    if (putBackDeaf) throw http.ClientException('no answer came back', request.url);
+    return json({'put_back': id, 'prices': all.length, 'saves': listed, 'revision': priceRevision});
+  }
+
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
   static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
   static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/(now|start)$');
@@ -7381,6 +7499,9 @@ class Hub {
     final path = request.url.path;
     if (path == '/orders') return json({'orders': orders});
     if (path.startsWith('/admin/menu/prices-ahead')) return _pricesAhead(request);
+    if (_priceBack.firstMatch(path) case final back? when request.method == 'POST') {
+      return _putPricesBack(request, int.parse(back.group(1)!));
+    }
     if (path.startsWith('/texts')) return _texts(request);
     if (path == '/customers/lookup') {
       final known = customers[phoneDigits(request.url.queryParameters['phone'])];
@@ -8451,9 +8572,11 @@ class Hub {
         if (priceChangesDown) throw const SocketException('down');
         if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
         priceChangeAsks.add(request.url.queryParameters['saves'] ?? '');
+        // (an answer that is held back says the list as it was when it was asked for, as a hub's does)
+        final listed = json({'saves': priceChanges, 'revision': ?priceRevision});
         if (priceChangesHeld != null) await priceChangesHeld!.future;
         if (_noManager(request.headers['authorization']) case final refused?) return refused;
-        return json({'saves': priceChanges});
+        return listed;
       case '/admin/menu/price-changes/print':
         if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
         if (pricePrintHeld != null) await pricePrintHeld!.future;

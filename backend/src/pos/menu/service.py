@@ -14,7 +14,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import ahead, kitchen_names, price_changes
+from . import ahead, kitchen_names, price_changes, put_back
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .kitchen_names import ALONE, WAYS, alone
@@ -152,7 +152,8 @@ def local_now() -> datetime:
 
 KEPT_MOST = 8
 """How many answers to "the menus open now" are kept, one for each channel and language asked for: the
-screens ask for two or three between them, and a caller that makes up more gets no memory for it."""
+screens ask for two or three between them, and a caller that makes up more gets no memory for it. As many
+of what `MenuService.once` makes."""
 
 
 def _of_one_menu[**P, R](
@@ -194,6 +195,10 @@ class MenuService:
         self._kept: OrderedDict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]]
         self._kept = OrderedDict()  # the last asked for last; no more than KEPT_MOST
         self._keeping = threading.Lock()
+        # What `once` made of the menu, by what was asked for: the menu it is of, the second its making
+        # began in, and the answer. A lock of its own, since what is made may ask for the menus.
+        self._made: OrderedDict[Hashable, tuple[MenuEngine, int, datetime, Any]] = OrderedDict()
+        self._making = threading.Lock()
         # The numbers left: read, checked and taken down by one at a time. Held too while the board is read
         # from the database and put in force, so no dish is rung in between and counted on a board that is
         # about to be thrown away.
@@ -352,14 +357,63 @@ class MenuService:
         if self.store is None:
             return []
         self.refresh(force=True)
+        return self._price_saves(saves, self.defs)
+
+    def _price_saves(self, saves: int, defs: Definitions) -> list[dict[str, Any]]:
+        assert self.store is not None
         return price_changes.saves(
             self.store.price_rows(saves),
-            self.defs,
+            defs,
             ahead=self.store.ahead_starts(),
             changed=self.store.ahead_changed(),
             back=self.store.ahead_backs(),
             named=self.store.ahead_names(),
+            ends=self.store.ahead_ends(),
+            stands=lambda row: put_back.line(row, defs),
         )
+
+    def price_changes_read(self, saves: int = 20) -> dict[str, Any]:
+        """What the page of the prices that changed reads in one go: the saves (`price_changes`) and the
+        revision of the menu their lines were reckoned against (`revision`). Whoever puts a save's old
+        prices back sends that revision with what the page showed, so that prices shown against a menu
+        that moved since are refused as stale and not put on it."""
+        if self.store is None:
+            return {"saves": [], "revision": self.revision}
+        self.refresh(force=True)
+        with self._counting:
+            defs, revision = self.engine.defs, self.revision
+        return {"saves": self._price_saves(saves, defs), "revision": revision}
+
+    def put_back(self, save: int, *, shown: object, expect: int, actor: str, among: int = 100) -> dict[str, Any] | None:
+        """Puts the old prices of one save back (docs/price-changes.md, "Put the old prices back";
+        the rules are `pos.menu.put_back`): each price that save changed goes back to what it was before
+        it, where the menu still has what the save left, as one save in the name of whoever asked
+        (`actor`). It changes the menu's prices at a press, so nothing is put on the menu that the one who
+        pressed did not see: `shown` is what their page showed would go back (a list of `{kind, id,
+        price}`) and `expect` the revision of the menu it showed them against.
+
+        What the page reads afterwards (`price_changes_read`), with the save (`put_back`) and how many
+        prices went back (`prices`). None for a save that is not among the last `among` that changed a
+        price, and on a hub that keeps its menu in no database (nothing logs its saves). `StaleMenu`
+        where the menu was saved since `expect`, `ahead.NotAsShown` where what would go back is another
+        than was shown; refused (`ahead.Refused`) as `put_back.held` refuses. Nothing is changed in any of
+        these. `ReadOnlyError` on a standby."""
+        if self.store is None:
+            return None
+        self.refresh(force=True)
+        rows = put_back.of_save(self.store.price_rows(among), save)
+        if not rows:
+            return None
+        ends = self.store.ahead_ends().get(save)
+        today = ahead.service_day(self._now())
+        went: list[dict[str, Any]] = []
+
+        def prices(defs: Definitions) -> list[dict[str, Any]]:
+            went.extend(put_back.held(rows, defs, shown, ends, today))
+            return went
+
+        self.store.reprice(actor, self.defs.localizer, prices, expect)
+        return {"put_back": save, "prices": len(went), **self.price_changes_read()}
 
     # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -------------------
 
@@ -676,6 +730,34 @@ class MenuService:
             self._kept.move_to_end((channel, locale))
             while len(self._kept) > KEPT_MOST:
                 self._kept.popitem(last=False)  # the one nobody asked for the longest
+            return answer
+
+    def once[T](self, asked_for: Hashable, make: Callable[[MenuService], T]) -> T:
+        """What `make` makes of the menu as it stands now, made once for everybody who asks for it while it
+        stands so. `make` is handed this service holding on to that menu (`_picture`), and its answer is kept
+        like the one of `menus`: until the menu changes (a save, an 86, a number left going down), and for
+        the rest of the clock's second. For an answer that costs much: every dish at once (`details`) is
+        half a second's work for this restaurant's menu, and every screen asks for it in the instant it
+        hears of a save.
+
+        The callers that come while it is being made wait for it, and take it though the clock's second
+        moved on meanwhile: they asked in the second its making began in. Half a second's work mostly ends
+        in another second than it began in, and each of twenty screens would make its own after all.
+        Shared: read it, never change it."""
+        asked = self._now().replace(microsecond=0)  # before the wait
+        with self._making:
+            still = self._picture()  # the menu as it stands now: the answer is of this one, and kept as its
+            engine, changes = still.engine, still._changes
+            kept = self._made.get(asked_for)
+            if kept is not None and kept[0] is engine and kept[1] == changes and kept[2] >= asked:
+                self._made.move_to_end(asked_for)
+                return kept[3]  # type: ignore[no-any-return]
+            begun = self._now().replace(microsecond=0)
+            answer = make(still)
+            self._made[asked_for] = (engine, changes, begun, answer)
+            self._made.move_to_end(asked_for)
+            while len(self._made) > KEPT_MOST:
+                self._made.popitem(last=False)  # the one nobody asked for the longest
             return answer
 
     @_of_one_menu

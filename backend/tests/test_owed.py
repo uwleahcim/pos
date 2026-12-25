@@ -325,6 +325,46 @@ def test_a_ready_text_is_made_up_while_it_is_news(clock: Hands):
     assert catch_up(c.app) == 0 and len(messenger.sent) == 1
 
 
+# --- two calls that stored their steps in the same instant ------------------------------------------------
+
+
+def test_two_screens_that_mark_an_order_ready_at_once_tell_its_customer_once(clock: Hands):
+    """Two screens pressed Ready in the same instant, and the log took both steps before either call went on
+    to what follows its own. Read as the log stands by then, each call found the order made ready already
+    by the other's step, and the customer was told by neither (the shift test of 2026-12-25: one order in
+    ten). Each call reads the order as it stood when its own step was stored: the first tells, the second
+    finds it told."""
+    store = OpStore(physical=clock)
+    c = hub(store, messenger=LogMessenger())
+    opened = payload(
+        "open", "create", 1, order_type="takeout", channel="phone", phone="+16175551234", customer_name="Li"
+    )
+    assert c.post("/orders/o1/ops", json=[opened]).status_code == 202
+    one = store.append([make_op("set_field", "o1", at=20, node="t1", stage="ready")], owes=FOLLOWS)
+    two = store.append([make_op("set_field", "o1", at=21, node="t2", stage="ready")], owes=FOLLOWS)
+    told = [owed.follow(c.app, batch, FOLLOWS).texts for batch in (one, two)]
+    assert [len(texts) for texts in told] == [1, 0]
+    assert [(text.kind, text.to) for text in c.app.state.messenger.sent] == [("ready", "+16175551234")]
+    assert store.owed() == []
+
+
+def test_two_screens_that_send_an_order_at_once_print_its_ticket_once(clock: Hands):
+    """The same for the kitchen: two screens pressed Send on one check in the same instant. Each fire, read
+    as the log stands by then, seemed to send nothing the other had not sent, both screens showed the dishes
+    as sent, and no ticket was made at all (one order in 170). The call whose fire the log took first prints
+    them."""
+    store = OpStore(physical=clock)
+    c = hub(store)
+    rung(c, ("L1", 1), ("L2", 3))
+    one = store.append([fire(50, "fire-1")], owes=FOLLOWS)
+    two = store.append([make_op("fire", "o1", at=51, node="t2", course="*")], owes=FOLLOWS)
+    made = [owed.follow(c.app, batch, FOLLOWS).jobs for batch in (one, two)]
+    assert [len(jobs) for jobs in made] == [1, 0]
+    (ticket,) = papers(c)
+    assert "1 x Tsingtao" in ticket and "3 x Tsingtao" in ticket
+    assert sent(c) == ["L1", "L2"] and store.owed() == []
+
+
 def test_nobody_is_told_an_order_is_ready_long_after_it_was(clock: Hands, caplog):
     store = OpStore(physical=clock)
     c = hub(store, messenger=LogMessenger())

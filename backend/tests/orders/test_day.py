@@ -200,6 +200,10 @@ def test_the_report_is_for_managers():
     assert h.c.post("/reports/day/print").status_code == 401
     assert h.c.get("/reports/day", params={"day": "yesterday"}, headers=h.manager()).status_code == 422
     assert h.c.get("/reports/day", params={"day": "2026-02-30"}, headers=h.manager()).status_code == 422
+    # a day no restaurant has: the last one of the calendar has no morning after it, and the hub fell over there
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):
+        assert h.c.get("/reports/day", params={"day": day}, headers=h.manager()).status_code == 422, day
+    assert h.c.post("/reports/day/print", json={"day": "9999-12-31"}, headers=h.manager()).status_code == 422
 
 
 def test_a_day_nothing_happened_on_reads_all_zeroes_and_reading_changes_nothing():

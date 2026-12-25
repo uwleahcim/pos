@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Protocol
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..menu.defs import ReadOnlyError as MenuReadOnly
@@ -25,7 +25,7 @@ from .answers import gives
 from .answers.menu import AllergensListed, Dish, DishesOnMenu, EightySixBoard, MenuHits, MenuRevision, Menus
 from .answers.order import Priced
 from .auth import Signing, acting_name, somebody
-from .conditional import polled
+from .conditional import answered, polled, written
 from .ops import COUNTED_OUT
 
 
@@ -86,12 +86,20 @@ def add_menu(app: FastAPI) -> None:
         return {"allergens": [{"code": a.code, "name": menu.defs.localizer.text(a.names, locale)} for a in listed]}
 
     @app.get("/menu/items", responses=gives(DishesOnMenu))
-    def read_items(channel: str = "pos", locale: str = "en") -> dict[str, Any]:
+    def read_items(request: Request, channel: str = "pos", locale: str = "en") -> Response:
         """Every dish on the menus open now with its sizes and choices, in one read. A terminal saves them
-        with the menu, so it can still take orders when no backend answers (ADR 6, capture-only mode)."""
+        with the menu, so it can still take orders when no backend answers (ADR 6, capture-only mode).
+
+        Every screen asks for this in the instant it hears that the menu was saved, and for this
+        restaurant's menu it is half a second's work and over nine megabytes: worked out and written once
+        for all of them (`MenuService.once`), with the revision of the menu the dishes are of."""
         menu: MenuService = hub.menu
         menu.refresh()
-        return {"revision": menu.revision, "items": menu.details(channel, locale)}
+        dishes = menu.once(
+            ("items", channel, locale),
+            lambda still: written({"revision": still.revision, "items": still.details(channel, locale)}),
+        )
+        return answered(request, dishes)
 
     @app.get("/menu/items/{item_id}", responses=gives(Dish))
     def read_item(item_id: str, entry: str | None = None, locale: str = "en") -> dict[str, Any]:

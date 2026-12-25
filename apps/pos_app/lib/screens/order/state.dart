@@ -109,7 +109,8 @@ abstract class _OrderCore extends State<OrderScreen> {
     DriveNow? drive,
   }) {
     final quotes = _quotes ?? const Quotes();
-    final now = DateTime.now();
+    // by the hub's clock: the kitchen's screens count to the promised time by it, and it ends the rush
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs());
     final promised = forLater && promisedAt != null ? DateTime.fromMillisecondsSinceEpoch(promisedAt) : null;
     final minutes = quotes.minutesFor(
       channel,
@@ -147,8 +148,6 @@ abstract class _OrderCore extends State<OrderScreen> {
     return seats;
   }
 }
-
-int _deviceNow() => DateTime.now().millisecondsSinceEpoch;
 
 /// Tells whoever listens that this screen read something new.
 class _Changes extends ChangeNotifier {

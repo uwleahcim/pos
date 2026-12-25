@@ -289,7 +289,7 @@ def test_only_whoever_may_see_the_reports_reads_it_and_no_screen_is_told():
         assert h.c.get("/reports/sales", headers=headers).status_code in (401, 403)
     assert h.c.get("/reports/sales", headers=h.manager()).status_code == 200
     # an ordering screen's own reads say nothing of anybody's sales
-    for path in ("/orders", "/orders/a1", "/orders/a1/check", "/floor"):
+    for path in ("/orders?hours=24", "/orders/a1", "/orders/a1/check", "/floor"):
         answer = h.c.get(path)
         assert answer.status_code == 200, path
         assert "per_guest" not in answer.text and '"servers"' not in answer.text and '"rang"' not in answer.text, path

@@ -603,16 +603,26 @@ def clean_element(
     return {"id": eid, "kind": "spacer", "enabled": enabled, "lines": n_lines}
 
 
+def _listed(raw: Mapping[str, Any], name: str) -> list[Any] | tuple[Any, ...]:
+    """What a match lists under `name`: nothing when it is left out. ValueError for what is no list. `true`
+    or a number cannot be walked (the call that saved the layouts was answered 500, the audit of 2026-12-24),
+    and a text would be walked letter by letter: "wok1" is not the four stations w, o, k and 1."""
+    listed = raw.get(name) or ()
+    if not isinstance(listed, list | tuple):
+        raise ValueError(f"match: {name} must be a list")
+    return listed
+
+
 def _clean_match(raw: Any, *, is_default: bool) -> dict[str, Any]:
     if is_default or not isinstance(raw, Mapping):
         return empty_match()
-    otypes = [str(x) for x in (raw.get("order_types") or ()) if str(x) in ORDER_TYPES]
+    otypes = [str(x) for x in _listed(raw, "order_types") if str(x) in ORDER_TYPES]
     stations = []
-    for st in raw.get("stations") or ():
+    for st in _listed(raw, "stations"):
         code = str(st).strip()
         if code and len(code) <= 32 and code not in stations:
             stations.append(code)
-    tkinds = [str(x) for x in (raw.get("ticket_kinds") or ()) if str(x) in TICKET_KINDS]
+    tkinds = [str(x) for x in _listed(raw, "ticket_kinds") if str(x) in TICKET_KINDS]
     bag_copy = raw.get("bag_copy")
     if not isinstance(bag_copy, bool):
         bag_copy = None

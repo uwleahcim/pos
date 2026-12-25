@@ -530,12 +530,13 @@ def test_a_text_s_files_go_in_it_while_they_fit_together_and_the_rest_go_as_link
     rig = Rig(tmp_path)
     rig.ready()
     part = heavy(pdf(1), CARRIED_BYTES // 2 + 10_000)  # two of them are more than a text's files may weigh
+    book = workbook()  # made once: a workbook holds the second it was made in, so another one may weigh a byte more
     sent = rig.say(
         "",
         pictures=[b64(JPEG)],
         files=[
             named("One.pdf", part),
-            named("Prices.xlsx", workbook()),
+            named("Prices.xlsx", book),
             named("Two.pdf", part),
             named("Lee.vcf", CONTACT),
         ],
@@ -554,7 +555,7 @@ def test_a_text_s_files_go_in_it_while_they_fit_together_and_the_rest_go_as_link
     rig.work()
     urls = rig.twilio.forms[0]["MediaUrl"]
     assert [url.removeprefix(f"https://{ADDRESS}").split("/")[5] for url in urls] == ["0", "1", "2"]
-    for n, data in enumerate((JPEG, part, CONTACT, workbook(), part)):
+    for n, data in enumerate((JPEG, part, CONTACT, book, part)):
         shown = rig.api.get(f"/texts/picture/{text['id']}/{n}", params=AMY)
         assert shown.status_code == 200 and len(shown.content) == len(data), n
 
@@ -703,7 +704,7 @@ def test_a_name_made_to_break_a_link_or_a_header_breaks_neither(tmp_path):
 def test_a_sent_file_its_name_and_its_link_are_kept_in_postgresql_with_its_text():
     import psycopg
 
-    from pos.texts import PgTextStore
+    from pos.texts_pg import PgTextStore
 
     tables = ("text_message", "text_thread", "text_picture")
     with psycopg.connect(DSN, autocommit=True) as conn:

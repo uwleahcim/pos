@@ -3,6 +3,10 @@ part of '../location_settings_screen.dart';
 /// Face sign-in and the hands-free switching between people: the location's switches (they wait for the
 /// screen's Save), how the hub stands with faces, and each staff member's enrollment and tag, which are
 /// kept the moment they are made.
+/// How wide the hands-free card is, at the least, for the list of times to stand beside its words: a phone
+/// of 390 across has it, a smaller one or one with large type has not.
+const _awayBeside = 340.0;
+
 mixin _LocationFaces on _LocationSettingsCore {
   FaceStatus? _faceStatus; // how the hub stands with face sign-in; null until it answers
   bool _faceKnown = false; // the hub answered about faces at all (an older hub does not)
@@ -247,24 +251,45 @@ mixin _LocationFaces on _LocationSettingsCore {
                           'signs people in.',
               ),
             ),
-            ListTile(
-              key: const ValueKey('hands-free-away-row'),
-              leading: const Icon(Icons.timer_outlined),
-              title: const Text('Sign out when the camera has not seen the person for'),
-              subtitle: const Text(
-                'Once the camera has recognised the person at the screen; someone it does not know (not enrolled, '
-                'or the switch off) stays until they sign out.',
-              ),
-              trailing: DropdownButton<int>(
-                key: const ValueKey('hands-free-away'),
-                value: away,
-                onChanged: setting == null || _saving
-                    ? null
-                    : (seconds) {
-                        if (seconds != null) set(setting.copyWith(awaySeconds: seconds));
-                      },
-                items: [for (final (seconds, label) in choices) DropdownMenuItem(value: seconds, child: Text(label))],
-              ),
+            // The list stands beside its words where they keep room to be read, and under them where they
+            // would not (a small phone, large type): beside them there it left the words a few letters
+            // across. Under them it is as wide as they are (docs/how-much-fits.md, "A list that is picked
+            // from").
+            LayoutBuilder(
+              builder: (context, box) {
+                final beside = box.maxWidth >= MediaQuery.textScalerOf(context).scale(_awayBeside);
+                final list = DropdownButton<int>(
+                  key: const ValueKey('hands-free-away'),
+                  value: away,
+                  isExpanded: !beside,
+                  onChanged: setting == null || _saving
+                      ? null
+                      : (seconds) {
+                          if (seconds != null) set(setting.copyWith(awaySeconds: seconds));
+                        },
+                  items: [
+                    for (final (seconds, label) in choices)
+                      DropdownMenuItem(
+                        value: seconds,
+                        child: Text(label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                );
+                const words = Text('Sign out when the camera has not seen the person for');
+                const more = Text(
+                  'Once the camera has recognised the person at the screen; someone it does not know (not enrolled, '
+                  'or the switch off) stays until they sign out.',
+                );
+                return ListTile(
+                  key: const ValueKey('hands-free-away-row'),
+                  leading: const Icon(Icons.timer_outlined),
+                  title: words,
+                  subtitle: beside
+                      ? more
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [more, list]),
+                  trailing: beside ? list : null,
+                );
+              },
             ),
           ],
         ),

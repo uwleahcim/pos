@@ -111,6 +111,8 @@ opens is away, turned up while that is out. What it opens comes out from under t
 - No `Icons.expand_less` in `lib/` but on the tile of an open category of the menu: the test fails on
   another. The print layout editor had its own until 2026-12-04; its rows now have this arrow
   (`docs/print-layouts-look.md`).
+- The slim line of a to-go order on a phone drew an arrow of its own until 2026-12-25, while the same
+  details had this arrow beside their boxes. Both are `FoldArrow` now (`to_go_details_look_test.dart`).
 
 ## A row of a list is one card
 
@@ -351,6 +353,41 @@ The line under the camera's picture is the camera's and the time clock's: "Look 
 PIN", a tag nobody enrolled, "Tap your PIN for the time clock". With nothing of theirs to say it is empty.
 Its room of two lines is kept all the same, so what the camera says later moves nothing under it.
 
+## Words on a colour can be read
+
+Words of the usual size stand at least 4.5 to 1 from the colour behind them, in the light look and the dark
+one, in each of the five colours of Display & theme and with high contrast. (4.5 to 1 is the measure the
+accessibility rules use: black on white is 21 to 1, and two colours that are the same are 1 to 1.)
+
+Two things follow from it that are easy to get wrong:
+
+- **A table's ring is not a ground for words.** The colour of a table's ring on the floor map (blue for
+  seated, amber for a course held, green for all fired) is half way between light and dark, so neither
+  light words nor dark ones can be read on it (about 2.9 to 1 in the light look). The server's name on a
+  table stands on the colour the table's own words are written in, with the table's fill as its ink
+  (`lib/screens/floor/table_words.dart`).
+- **A wash under words goes away from the words.** The pill a kitchen ticket's minutes stand in is a
+  darker wash of the ticket's head. Where the words are white (a late ticket in the light look) the wash
+  is still dark: a white wash under white words left them 4.1 to 1 (`lib/screens/kitchen_screen.dart`).
+
+A control that cannot be pressed yet is drawn faint on purpose and is not held to this.
+
+## Every screen is drawn in every look and size
+
+`apps/pos_app/test/every_look.dart` lists every screen and box the stand-in hub can fill (the floor, the
+list of checks, a check, the menu in English and in Chinese, pay, the waitlist, the book, deliveries,
+texts, a kitchen screen, the boards, the settings and the reports), filled as on a busy evening: a check
+at every second table, to-go orders and deliveries, a long menu with long names in both languages, and a
+guest whose name is forty letters long. `every_look_test.dart` opens each of them on a phone (390 by 844),
+a small phone with large type (320 by 568 at 1.3), a tablet upright and on its side, and a Mac window wide
+and narrow, in the light look and in dark with high contrast, and the screens of the floor in every colour;
+it fails on anything Flutter reports while drawing. **A new screen or box goes on that list**, with what
+fills it.
+
+What it reports that is known and left is named in the test (`known`), with the reason. A test draws every
+letter as a square, wider than a device's letters, so a spill it reports is a lead: draw the picture with
+real fonts before calling it a fault.
+
 ## What is tested
 
 `apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
@@ -376,4 +413,6 @@ warning and what waits for it, and the scans for a message shown any other way. 
 one piece for a place the hub could not fill (its sign, its words, its button, an older hub, a dialog),
 thirty screens opened with no hub answering, each saying so with that piece and showing the reading mark at
 a press on Try again, the floor editor and the waste log on a hub too old for them, and the scans for a
-screen that draws the sign or writes a Try again of its own.
+screen that draws the sign or writes a Try again of its own. `every_look_test.dart` holds every screen
+and box drawn at six sizes with nothing reported, the screens of the floor in every colour, and the server's
+name on a table and a ticket's minutes at 4.5 to 1 in all twenty looks.

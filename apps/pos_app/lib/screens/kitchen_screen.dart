@@ -951,7 +951,11 @@ class _TicketCard extends StatelessWidget {
                     margin: const EdgeInsets.only(top: 2),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: isNew ? scheme.primary : ink.withValues(alpha: 0.14),
+                      // the wash under the minutes is dark, also where they are written in white (a late
+                      // ticket in the light look): a white wash under white words left them 4.1 to 1
+                      color: isNew
+                          ? scheme.primary
+                          : (ink.computeLuminance() > 0.5 ? Colors.black : ink).withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(99),
                     ),
                     child: Stack(

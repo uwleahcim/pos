@@ -47,6 +47,9 @@ abstract final class Refusal {
   /// A text: the hub has no account to send it with.
   static const noService = 'no_service';
 
+  /// The prices that changed: the save is not among the ones the hub lists any more.
+  static const noSuchSave = 'no_such_save';
+
   /// Prices kept for a day: the set was taken back, or never was.
   static const noSuchSet = 'no_such_set';
 

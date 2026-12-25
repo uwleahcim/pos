@@ -86,7 +86,7 @@ def test_api_on_postgres(pg):
     assert (posted["accepted"], posted["cursor"]) == (["a"], 1)
     # what the screen said, and the rule the hub opened the order under (docs/rounding.md)
     assert client.get("/orders/o1").json()["fields"] == {"table": 9, "cent_rule": "half_away_from_zero"}
-    assert client.get("/orders").json()["orders"][0]["order_id"] == "o1"
+    assert client.get("/orders", params={"hours": 24}).json()["orders"][0]["order_id"] == "o1"
     assert client.get("/ops", params={"since": 0}, headers=office(client)).json()["cursor"] == 1
     health = client.get("/health").json()
     assert health["cursor"] == 1 and health["role"] == "primary"

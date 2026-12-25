@@ -103,7 +103,7 @@ mixin _OrderView
       ofTable: _ofTable,
       seats: _bySeat,
       lastAdded: _lastAdded,
-      now: widget.now ?? _deviceNow,
+      now: widget.now ?? widget.api.nowMs, // the hub's clock: "sent 18:42, 23 min ago" counts from the hub's stamp
       zhNameOf: (line) => line.zhName ?? _local[line.lineId]?.zhName,
       onEdit: _edit,
       onQty: _setQty,

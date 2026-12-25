@@ -111,7 +111,8 @@ from ..sync.oplog import OpStore
 from ..tax import TaxProfile, load_profile
 from ..text_links import TILES, Outside, Previews
 from ..text_media import Tools, Turns
-from ..texts import Listener, Texts, default_text_store
+from ..texts import Listener, Texts
+from ..texts_pg import default_text_store
 from ..timeclock import TimeClock, default_clock_store
 from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store
@@ -127,6 +128,7 @@ from .conditional import ConditionalGet
 from .contests import add_contests
 from .customers import add_customers
 from .dashboard import add_dashboard
+from .database import NoDatabase
 from .day import add_day_report
 from .delivery import add_delivery
 from .faces import add_face_signin
@@ -484,10 +486,14 @@ def create_app(
     app.state.pricing = pricing if pricing is not None else load_rules()
     app.state.spending = threading.Lock()  # held while a guest's points are read and spent (pos.orders.spend)
     app.state.moving = threading.Lock()  # held while a dish is taken from another check (pos.orders.moves)
+    # held while a discount or a charge is judged against its check, and stored (pos.api.ops.adjusting)
+    app.state.adjusting = threading.Lock()
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
     # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
     app.state.seating = threading.Lock()
+    # held while tonight's turn is read, a host's word put in, and the whole written back (pos.api.floor)
+    app.state.turning = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
     app.state.floor_drawn = None  # the plan a manager drew, as last read from the settings (pos.floor.plan_of)
     app.state.store = store if store is not None else default_store()
@@ -793,6 +799,9 @@ def create_app(
     # Which screen is calling, by its own key; a screen without one is turned away once the location says so
     # (pos.api.screens). Outside the two above: a call that is turned away is neither answered 304 nor read.
     app.add_middleware(ScreenGate)
+    # A call the database did not answer for is answered 503 `no_database`, not 500. Outside the gate and
+    # the reading of who is at the screen, which ask the database themselves (pos.api.database).
+    app.add_middleware(NoDatabase)
     # Every dish's choices at once (`/menu/items`) is over ten megabytes of JSON for this menu and a couple of
     # hundred kilobytes compressed (the same rolls over and over); the menu itself a couple of hundred kilobytes.
     # A client that accepts gzip (the app does) gets it compressed; one that does not gets it as before. Level

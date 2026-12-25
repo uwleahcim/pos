@@ -121,6 +121,12 @@ A void says its reason in words or none, and who approved it by id and name or n
   `needs_approval`), like a refused discount. The line that would have replaced the dish is left out with
   it, so the check stays as it was.
 - A void of a line the hub does not know yet is stored as it comes: a void always wins in the log.
+- Whether the kitchen has the dish is asked and the batch is stored as one step, under the lock every
+  `fire` takes (`holding` in `pos/orders/on_hold.py`). Two screens on one check in the same moment, one
+  sending and one taking a dish off or voiding the check, are judged one after the other: the dish comes off
+  before it is sent, or the void is asked for its reason and its PIN. Before 2026-12-25 both were taken, and
+  a dish came off with nothing asked while its ticket printed. A payment or a dish that is not sent,
+  arriving in the same moment as the void of its whole check, is not held by this lock.
 
 An app that has not been rebuilt since this change still sends voids without a reason. The hub refuses
 them and the dish stays on the check, with the refusal in the status bar: rebuild the app.

@@ -9,6 +9,7 @@ import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
+import 'price_changes_back.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show ReportLine;
@@ -26,12 +27,24 @@ import 'span_report.dart' show ReportLine;
 /// Another terminal may save prices while the list is up. Nothing in it moves for that: the button that
 /// reads it again gets a mark, and the list is the new one once somebody presses it (docs/nothing-shifts.md).
 ///
+/// "Put prices back" under an open save puts what each of its prices was back on the menu, as one save by
+/// whoever pressed (price_changes_back.dart): the one thing here that changes the menu. A box lists every
+/// price first, and the hub is told what it listed.
+///
 /// Opened from the menu editor's page of every price, with the manager's session the editor has.
 class PriceChangesScreen extends StatefulWidget {
-  const PriceChangesScreen({super.key, required this.api, required this.token, this.now});
+  const PriceChangesScreen({super.key, required this.api, required this.token, this.unsaved, this.onPutBack, this.now});
 
   final PosApi api;
   final String token;
+
+  /// Whether the menu editor behind holds changes nobody saved, asked at each press of "Put prices back":
+  /// it saves the menu at the hub, after which those could not be saved, so nothing is put back while it
+  /// says so.
+  final bool Function()? unsaved;
+
+  /// Old prices were put back at a press here, so the menu has others: the editor behind reads it again.
+  final VoidCallback? onPutBack;
 
   /// What time it is, for "Today" and "Yesterday"; the device's clock when left out.
   final DateTime Function()? now;
@@ -64,6 +77,7 @@ class _Head extends _Line {
   final bool underPrices;
 }
 
+/// The buttons of an open save: Print, and Put prices back.
 class _Print extends _Line {
   const _Print(super.save);
 }
@@ -90,6 +104,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
   bool _news = false; // the hub lists something else since: a mark on the button that reads it again
   final _open = <int>{}; // the saves opened to their prices, by the hub's number for each
   final _printing = <int>{}; // the saves a print is being asked for
+  int? _putting; // the save whose old prices the hub is being asked to put back
   late final _told = Paced(const Duration(seconds: 1), _hear);
   StreamSubscription<LiveChange>? _live;
 
@@ -97,7 +112,8 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
   void initState() {
     super.initState();
     _live = widget.api.live.changes.listen((change) {
-      if (change.menu || change.everything) _told();
+      // (the prices that wait are heard too: the day a stretch ends is theirs, and whether one still does)
+      if (change.menu || change.pricesAhead || change.everything) _told();
     });
     unawaited(_read());
   }
@@ -114,10 +130,25 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     for (final save in list.saves) ...[
       '${save.save}',
       save.by,
-      for (final size in save.sizes) '${size.category}/${size.what}/${size.prices}',
-      for (final option in save.options) '${option.group}/${option.option}/${option.prices}',
+      '${save.ends}',
+      for (final size in save.sizes) '${size.category}/${size.what}/${size.prices}/${size.has}/${size.back}',
+      for (final option in save.options)
+        '${option.group}/${option.option}/${option.prices}/${option.has}/${option.back}',
     ],
   ].join('|');
+
+  DateTime get _now => (widget.now ?? DateTime.now)();
+
+  /// The list is [list] from now on: what a read brought, or the hub's answer to a press.
+  void _show(PriceChanges list) {
+    // The newest save is open as the list comes up; one saved since stands open too, as it is asked for.
+    final newest = list.saves.firstOrNull?.save;
+    if (newest != null && newest != _list?.saves.firstOrNull?.save) _open.add(newest);
+    _list = list;
+    _old = false;
+    _news = false;
+    _reading = false;
+  }
 
   /// Reads the list: as the screen opens, and when somebody asks for it again.
   Future<void> _read() async {
@@ -129,15 +160,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     try {
       final list = await widget.api.priceChanges(widget.token);
       if (!mounted || ask != _asked) return;
-      setState(() {
-        // The newest save is open as the list comes up; one saved since stands open too, as it is asked for.
-        final newest = list.saves.firstOrNull?.save;
-        if (newest != null && newest != _list?.saves.firstOrNull?.save) _open.add(newest);
-        _list = list;
-        _old = false;
-        _news = false;
-        _reading = false;
-      });
+      setState(() => _show(list));
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
       setState(() {
@@ -191,11 +214,61 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     messenger.say(SnackBar(key: const ValueKey('prices-printed'), content: Text(said)));
   }
 
+  /// What could not be done, in a box to read and close: the hub's own words where it has some.
+  Future<void> _refused(String title, String words) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const ValueKey('price-changes-refused'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      title: Text(title),
+      // (as wide as the app's boxes are, on a desk too: left to themselves the words take the window's width)
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(child: Text(words, key: const ValueKey('price-changes-refused-words'))),
+      ),
+      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
+    ),
+  );
+
+  /// Puts the old prices of [save] back (price_changes_back.dart). Asked in a box that lists every price
+  /// that would go back, and the hub is told the menu's revision and the prices as that box listed them,
+  /// so it puts exactly those on the menu or nothing. Its answer is the list from then on, the new save
+  /// first. Nothing is asked of the hub while the editor behind holds changes nobody saved, of a hub that
+  /// says no revision (it is from before this), of the start of a stretch of days whose end still waits,
+  /// nor where no price would go back: each says why in a box.
+  Future<void> _putBack(PriceSave save) async {
+    final revision = _list?.revision, prices = save.backs;
+    if (widget.unsaved?.call() ?? false) return _refused(pricesBackUnsavedTitle, pricesBackUnsaved);
+    if (revision == null) return _refused(pricesBackRefused, pricesBackOldHub);
+    if (save.ends case final ends?) return _refused(pricesBackRefused, endsByItselfWords(ends, _now));
+    if (prices.isEmpty) return _refused(pricesBackRefused, pricesBackNothing);
+    if (!await askPutBack(context, save: save) || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _putting = save.save);
+    try {
+      final done = await widget.api.putPricesBack(widget.token, save.save, revision: revision, prices: prices);
+      if (!mounted) return;
+      _asked++; // (a read that was out says what was true before this)
+      setState(() {
+        _putting = null;
+        _show(done.list);
+      });
+      messenger.say(SnackBar(key: const ValueKey('prices-put-back'), content: Text(putBackSaid(done.prices))));
+      widget.onPutBack?.call();
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      setState(() => _putting = null);
+      // (a menu saved meanwhile, a save that is gone from the list: the hub's list says it)
+      if (backReadsAgain(err)) unawaited(_read());
+      await _refused(pricesBackRefused, notPutBack(err, hourOver: priceChangesHourOver));
+    }
+  }
+
   /// "Today at 9:05 AM", "Tue Dec 8 at 9:05 AM": when a save was made.
   String _when(PriceSave save) {
     final at = save.at;
     if (at == null) return 'Save ${save.save}';
-    final day = saveDayWords(at, (widget.now ?? DateTime.now)());
+    final day = saveDayWords(at, _now);
     return '$day at ${TimeOfDay.fromDateTime(at).format(context)}';
   }
 
@@ -262,7 +335,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
                           children: [
                             Text(_when(save), key: ValueKey('price-save-when:$id'), style: theme.textTheme.titleMedium),
                             Text(
-                              '${savedByWords(save, (widget.now ?? DateTime.now)())} · ${wentWords(save.up, save.down)}',
+                              '${savedByWords(save, _now)} · ${wentWords(save.up, save.down)}',
                               key: ValueKey('price-save-says:$id'),
                               style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                             ),
@@ -277,20 +350,34 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
           ],
         );
       case _Print():
-        final sending = _printing.contains(id);
+        final sending = _printing.contains(id), putting = _putting == id;
+        const wheel = SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2));
         return Padding(
           key: ValueKey('price-save-print-line:$id'),
           padding: const EdgeInsets.fromLTRB(_in, 0, 16, 4),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            // (while it is asked for, the wheel turns where the printer's sign was: the button is as wide)
-            child: FilledButton.tonalIcon(
-              key: ValueKey('price-save-print:$id'),
-              onPressed: sending ? null : () => _print(save),
-              icon: sending
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.print_outlined, size: 18),
-              label: const Text('Print'),
+            // (side by side, and one under the other where a small phone has no room for both)
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                // (while it is asked for, the wheel turns where the button's sign was: the button is as wide)
+                FilledButton.tonalIcon(
+                  key: ValueKey('price-save-print:$id'),
+                  onPressed: sending ? null : () => _print(save),
+                  icon: sending ? wheel : const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('Print'),
+                ),
+                // (it is there under every save, and says in a box why where it puts nothing back: a
+                // button that came and went with what the menu has would move the lines under it)
+                FilledButton.tonalIcon(
+                  key: ValueKey('price-save-back:$id'),
+                  onPressed: _putting != null || _reading ? null : () => _putBack(save),
+                  icon: putting ? wheel : const Icon(Icons.undo, size: 18),
+                  label: const Text(pricesBackButton),
+                ),
+              ],
             ),
           ),
         );

@@ -389,6 +389,8 @@ void main() {
       'POST /orders/o1/bag-labels': (api) => api.printBagLabels('o1', 2),
       'POST /reports/day/print': (api) => api.printDay('t'),
       'POST /admin/menu/price-changes/print': (api) => api.printPriceChanges('t', 17),
+      'POST /admin/menu/price-changes/17/back': (api) =>
+          api.putPricesBack('t', 17, revision: 7, prices: const [PriceToKeep.size('WINGS:6pc', '9.95')]),
       'POST /admin/menu/prices-ahead': (api) => api.keepPricesAhead(
         't',
         day: '2027-01-01',

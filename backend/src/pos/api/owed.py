@@ -22,10 +22,11 @@ What can be owed (`owes`):
 - `MERGES`: a party seated on a check that was merged into another sits on the one that was kept
   (`follow_merges`). Done again it ends at the same check.
 
-What is done late is done as the call would have done it: on the order as it stood when the batch was
-stored (`as_it_stood`), so a dish sent since is not taken for one this batch sent. A dish voided since is
-left off, and a check voided whole since asks for nothing. A ticket made more than ten minutes late says
-so by itself, with the time the step was taken, as one from a screen that had no hub does.
+What follows a batch is done on the order as it stood when the batch was stored (`as_it_stood`), by the
+call that stored it and by whoever does it late: a dish sent since is not taken for one this batch sent, and
+two calls that stored a step of one order in the same instant do not each take the other's for done. A dish
+voided since is left off, and a check voided whole since asks for nothing. A ticket made more than ten
+minutes late says so by itself, with the time the step was taken, as one from a screen that had no hub does.
 
 A batch is left to the call that stored it for `GRACE_MS`. A batch that fails when it is taken up waits
 twice as long before each new try (`wait_ms`), is said in the log each time, and keeps nothing else waiting.
@@ -105,11 +106,23 @@ def follow(app: FastAPI, accepted: Sequence[Op], owes: Collection[str]) -> Follo
     before its tickets print. Then what was written down is struck out. Nothing for a batch the log had
     already.
 
+    Each order is read as it stood when this batch was stored (`as_it_stood`), not as the log stands by now.
+    Two calls can store a step of one order in the same instant, each before the other goes on to what
+    follows its own: two screens that press Ready, or Send, at once. Read as the log stands by then, each
+    finds that the other's step already made the order ready, or sent its dishes, and neither texts the
+    customer or prints the ticket. Read as it stood, the call whose step the log took first does it, and the
+    other finds it done.
+
     A part that fails raises, as it always did, and the batch stays written down: `catch_up` does it."""
     hub: Needs = app.state
     if not accepted:
         return Followed()
-    done = _do(hub, hub.store.for_order, list(accepted), owes)
+    batch = frozenset(op.op_id for op in accepted)
+
+    def stood(order_id: str) -> list[Op]:
+        return as_it_stood(hub.store.for_order(order_id), batch)
+
+    done = _do(hub, stood, list(accepted), owes)
     if owes:
         hub.store.settled(accepted[0].op_id)
     return done

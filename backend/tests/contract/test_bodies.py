@@ -71,7 +71,7 @@ def test_a_note_cut_through_an_emoji_is_kept_by_both_logs_without_the_half(hub: 
     assert held["note"] == "a" * 79
     order = hub.get("/orders/o1")
     assert order.status_code == 200 and [told["note"] for told in order.json()["allergies"]] == ["a" * 79]
-    assert hub.get("/orders").status_code == 200
+    assert hub.get("/orders", params={"hours": 24}).status_code == 200
 
 
 def test_what_is_taken_out_is_out_before_a_rule_reads_the_step(hub: TestClient):  # noqa: F811
@@ -167,11 +167,11 @@ def test_a_number_json_does_not_have_is_refused_with_its_call(hub: TestClient, u
         (problem,) = went.json()["detail"]
         assert problem["type"] == "json_invalid" and len(went.content) < 300, went.text
     assert [op.op_id for op in hub.app.state.store.for_order("o1")] == before, "nothing of the call was stored"
-    assert hub.get("/orders").status_code == 200
+    assert hub.get("/orders", params={"hours": 24}).status_code == 200
     # the step's id is not used up: sent as a screen writes it, the step is taken
     plain = hub.post("/orders/o1/ops", content=with_number(step, key, "7.5"), headers=JSON)
     assert plain.status_code == 202 and plain.json()["accepted"] == ["o1-x"], plain.text
-    assert hub.get("/orders/o1").status_code == 200 and hub.get("/orders").status_code == 200
+    assert hub.get("/orders/o1").status_code == 200 and hub.get("/orders", params={"hours": 24}).status_code == 200
 
 
 @pytest.mark.any_operation
@@ -186,7 +186,7 @@ def test_a_number_json_has_and_a_text_that_spells_none_are_read_as_they_were(hub
         assert isinstance(kept_as, int | float) and float(kept_as) == float(sent_as)
     else:
         assert kept_as == sent_as
-    assert hub.get("/orders/o1").status_code == 200 and hub.get("/orders").status_code == 200
+    assert hub.get("/orders/o1").status_code == 200 and hub.get("/orders", params={"hours": 24}).status_code == 200
 
 
 def test_the_refusal_says_which_word_and_never_the_digits(hub: TestClient):  # noqa: F811
@@ -222,7 +222,7 @@ def test_an_order_from_the_website_is_cleaned_as_it_is_parsed(odd: str):
     there = Hub(push=True)
     order = {**lunch(301), "instructions": "ring the bell " + odd, "client_first_name": "Pat" + odd}
     assert there.push(body=json.dumps({"count": 1, "orders": [order]})).json() == {"received": 1}
-    opened = there.client.get("/orders")
+    opened = there.client.get("/orders", params={"hours": 24})
     assert opened.status_code == 200 and odd not in opened.text
     assert "ring the bell" in json.dumps(there.client.get("/orders/gf-301").json())
 

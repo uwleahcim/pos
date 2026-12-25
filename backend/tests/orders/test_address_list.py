@@ -303,9 +303,9 @@ def test_the_restaurants_own_address_is_offered_no_delivery():
 
 def test_asking_for_a_list_writes_nothing_and_opens_no_order():
     h = delivered()
-    before = h.c.get("/orders").json()
+    before = h.c.get("/orders", params={"hours": 24}).json()
     listed(h, "12 el", phone=LINDA)
-    assert h.c.get("/orders").json() == before
+    assert h.c.get("/orders", params={"hours": 24}).json() == before
     assert h.c.get("/customers/lookup", params={"phone": LINDA}, headers=server(h.c)).json()["orders"] == 2
 
 
