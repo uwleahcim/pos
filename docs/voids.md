@@ -174,6 +174,16 @@ stamps, and a screen whose clock runs slow can stamp its void before the fire, o
 with the hub's word the line is a void on every later reading all the same, with its dish, its reason and
 who approved it (`backend/tests/test_skewed_void.py`).
 
+Since 2026-12-25 the hub says it the other way round too: `sent: false` in the take-off of a dish that is
+on the check and that the kitchen does not have. A Send for the check, tapped on a tablet whose clock runs
+slow, can reach the hub after the take-off with a stamp before it. Nothing prints for the dish and nothing
+was asked, which is right. But by the stamps alone the dish read as sent and then voided: struck through
+with no reason and no manager, and listed in the Voids report against whoever took it off. With the hub's
+word it reads as it happened, a dish taken off before sending: on the check, in the report ("Taken off
+before sending") and in the check's history, where the Send names only the dishes that went. A take-off
+stored before that day carries no word and reads as it always did, by the stamps; so does the take-off of
+a dish the hub does not know yet.
+
 Several dishes voided together are one batch of `void_line` operations with the same `reason` and the same
 `approval` token. Nothing in the hub is special for it: a token is good for every void on its order until
 it runs out, and the print service makes one void ticket for each station out of a batch

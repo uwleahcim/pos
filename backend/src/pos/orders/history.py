@@ -186,6 +186,11 @@ def history(
             unique.setdefault(op.op_id, op)
     state = OrderState(order_id=order_id)
     steps: list[dict[str, Any]] = []
+    # the dishes taken off that the hub said the kitchen did not have (`sent: false`, `pos.orders.voids`): a
+    # fire stamped before the take-off and stored after it did not send them, and no step says it did
+    never_sent = {
+        op.data.get("line_id") for op in unique.values() if op.kind == "void_line" and op.data.get("sent") is False
+    }
 
     def other_table(other: str | None) -> Any:
         return table_of(other) if table_of is not None and other else None
@@ -233,7 +238,6 @@ def history(
         first = state.first is None
         was_line = _line_said(line) if line is not None else None
         was_active = line is not None and line.active
-        was_sent = line is not None and line.fired_at is not None
         unsent = {each.line_id for each in state.lines.values() if each.active and each.fired_at is None}
         on_hold = {each.line_id for each in state.lines.values() if each.active and each.on_hold}
         discount = state.discounts.get(str(data.get("discount_id"))) if kind == "remove_discount" else None
@@ -372,9 +376,10 @@ def history(
         elif kind == "void_line":
             if line is None or not was_active:
                 continue  # never on the check, or already off it
-            if was_sent or line.status == "void":
+            if line.status == "void":
                 # sent, or a void on the hub's word: a slow clock's void of a sent dish, or a dish that
-                # stood in a sent one's place (`pos.orders.voids`)
+                # stood in a sent one's place (`pos.orders.voids`). And no void on the hub's word that the
+                # kitchen did not have it, whatever fire a slow clock stamped before it
                 voided = line.voided or {}
                 reason = str(voided.get("reason_name") or voided.get("reason") or "")
                 step("voided", line_id=line.line_id, dish=dish_name(line), qty=line.qty, reason=reason)
@@ -395,7 +400,11 @@ def history(
             )
 
         elif kind == "fire":
-            went = [each for each in state.ordered_lines() if each.line_id in unsent and each.fired_at is not None]
+            went = [
+                each
+                for each in state.ordered_lines()
+                if each.line_id in unsent and each.fired_at is not None and each.line_id not in never_sent
+            ]
             if went:
                 course = data.get("course", "*")
                 # the dishes on hold that this fire was for and left on the check (docs/hold.md)

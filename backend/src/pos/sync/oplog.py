@@ -756,6 +756,10 @@ def apply(state: OrderState, op: Op) -> None:
             # the hub's word that the dish, not sent itself, stood in the place of one the kitchen made:
             # taking it off is that dish leaving the check, so it is a void too, with its reason and who
             # approved it, though the kitchen hears nothing and no fire is waited for.
+            if data.get("sent") is False:
+                # The hub's word the other way: the kitchen did not have the dish when it came off. A fire
+                # stamped before this by a slow clock reached the hub after it, and sent the dish nowhere.
+                line.fired_at = None
             had = line.fired_at is not None or data.get("sent") is True
             line.stood_in = not had and data.get("stood_in") is True
             had = had or line.stood_in

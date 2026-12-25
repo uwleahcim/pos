@@ -1,7 +1,9 @@
 """Voids of dishes the kitchen already has: checked by the hub before they are stored, and reported.
 
 A dish the kitchen has not seen simply comes off the check (the log keeps it as `removed`); nothing here
-touches that. Once a dish has been sent, taking it off is money leaving the register after the food was
+asks anything for that. The hub only writes into the take-off that the kitchen did not have the dish
+(`sent: false`), so that a fire a slow clock stamped before it makes no void of it on a later reading.
+Once a dish has been sent, taking it off is money leaving the register after the food was
 made, so the location's void rules (`settings.voids`) apply, like the pricing rules apply to a comp:
 
 - the void names a reason from the location's list;
@@ -171,6 +173,10 @@ def void_ops(
                 # A dish that stands in a sent one's place and was never sent itself is said to be that:
                 # a void for the register and the reports, and nothing the kitchen ever had
                 data["sent" if line.fired_at is not None else "stood_in"] = True
+            elif line is not None and line.active:
+                # and it does not have this one: said too, so a fire that a slow clock stamped before this
+                # and that is stored after it does not make of a dish taken off the void of a sent one
+                data["sent"] = False
             op = replace(op, data=data)
         elif op.kind == "set_line" and "qty" in op.data:
             line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None

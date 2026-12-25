@@ -198,7 +198,7 @@ class VoidLine(Said, Approved, total=False):
     line_id: Required[str]
     reason: str  # a reason from the location's list, by its code
     reason_name: str
-    sent: bool  # the kitchen had the dish: the hub's word
+    sent: bool  # whether the kitchen had the dish: the hub's word, either way
     stood_in: bool  # it had not, and the dish had waited on hold: the hub's word
 
 
