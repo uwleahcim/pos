@@ -87,6 +87,9 @@ discount's `value`) is taken by its rule as it always was, and is now stored as 
   the log. A detail that goes missing on a check is found there.
 - **A manager's token is never stored.** The rule it was for swaps `approval` for who approved. One sent
   with an operation no rule asked it of (a note changed, a token beside it) is dropped before the log.
+- **An order's number of the day is never a screen's.** `order_no` on a `create` or a `set_field` is dropped
+  before the log, and the hub writes its own on a to-go order's `create`: the day's count goes on from the
+  numbers the orders carry ([counter-mode.md](counter-mode.md), "A screen never says the number").
 - **A log that holds such an operation already still reads.** The hub that keeps its log in memory used to
   store first and fail after. The replay (`pos.sync.oplog.apply`) now passes over an operation that says no
   dish, discount, charge or payment in text (`NAMED`), and the operations after it count. A `fire` with

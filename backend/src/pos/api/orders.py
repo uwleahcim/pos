@@ -1,6 +1,8 @@
 """Orders as the screens read them. They are written through the order log (`pos.api.ops`); these are the reads.
 
-- `GET /orders?status=&hours=&day=&brief=`: the orders, newest activity first; what the screens list.
+- `GET /orders?status=&hours=&day=&brief=`: the orders, newest activity first; what the screens list. It is
+  asked for the open ones (`status=open`), the last hours (`hours`) or one day (`day`): 422 `bad_window`
+  for a list of every order the hub ever took.
 - `GET /orders/ahead`: the orders still to come, by the day each is for (`pos.orders.ahead`).
 - `GET /orders/last?phone=`: the order a number opened last today, for the screen that picks up its call.
 - `GET /orders/{order_id}`: one order as the log replays it, with the kitchen's word on each dish.
@@ -56,6 +58,12 @@ NO_LATER = 10**14  # wall-clock ms some three thousand years on: later than any 
 
 
 _LIST_LEAVES_OUT = ("request", "priced")
+
+WHICH_ORDERS = (
+    "Say which checks: the open ones (status=open), the last hours' (hours=24) or one day's (day=2026-12-24). "
+    "The hub does not list every check it ever took in one answer."
+)
+"""What a list of orders that names none of the three is refused with (`bad_window`)."""
 
 
 def listed(state: OrderState) -> dict[str, Any]:
@@ -126,11 +134,16 @@ def add_orders(app: FastAPI) -> None:
         day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="only that day's service"),
         brief: bool = Query(False, description="lines without `request` and `priced`, with `opened_ms`"),
     ) -> Response:
-        """Every order the store knows, newest activity first; `status` filters. With `hours`, the orders
-        that changed within that many hours and, whatever their age, the ones still open: what a screen
-        lists, the same size on the hub's thousandth day as on its first. With `day` (which `hours` then
-        adds nothing to), the orders opened during that day's service, four in the morning to four the next,
-        the location's time: what a manager looks through to find an older check. With `brief`, each line
+        """The orders, newest activity first; `status` filters. With `hours`, the orders that changed
+        within that many hours and, whatever their age, the ones still open: what a screen lists, the same
+        size on the hub's thousandth day as on its first. With `day` (which `hours` then adds nothing to),
+        the orders opened during that day's service, four in the morning to four the next, the location's
+        time: what a manager looks through to find an older check. With `status=open` alone, the open ones.
+
+        One of the three is said, or the list is refused (422 `bad_window`) before an order is looked for:
+        with none it was every order the hub ever took, each replayed, and the checks that are open now
+        pushed out of what the hub remembers (`pos.sync.oplog.Views`). No screen asks for that
+        (docs/finding-checks.md, "Which checks a list is of"). With `brief`, each line
         comes without what it was configured as and priced at: a list shows neither, and they are most of
         the answer. A `brief` check the host seated a party on, from its reservation or the waitlist, says
         whose it is: `seated`, the names of its parties, the first to sit first
@@ -145,13 +158,16 @@ def add_orders(app: FastAPI) -> None:
                 raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
             # that day's and no other's: not every order opened since, to throw the later days away
             entries = store.index(status=status, opened_since=start, opened_until=end)
-        elif hours is None:
-            entries = store.index(status=status)
-        else:
+        elif hours is not None:
             entries = store.index(status=status, active_since=store.now_ms() - int(hours * 3_600_000))
             if status in (None, "open"):
                 recent = {entry.order_id for entry in entries}
                 entries += [entry for entry in store.index(status="open") if entry.order_id not in recent]
+        elif status == "open":
+            entries = store.index(status="open")
+        else:
+            # every order there ever was, or every closed or voided one: nothing here is read for that
+            raise HTTPException(422, {"error": "bad_window", "message": WHICH_ORDERS})
         states = sorted(store.views(entries), key=lambda state: state.last or _NEVER, reverse=True)
         if not brief:
             return polled({"orders": [order_answer(state) for state in states], "cursor": store.cursor})

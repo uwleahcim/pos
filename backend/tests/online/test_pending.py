@@ -81,7 +81,7 @@ def test_it_goes_on_the_pos_when_gloriafood_hands_it_over_again_accepted():
     # handed over a third time it is the same order: one check, one set of tickets
     hub.clock += MINUTE
     assert hub.accept(lunch()) == {**NONE, "came": 1, "known": 1}
-    assert len(hub.client.get("/orders").json()["orders"]) == 1 and tickets(hub) == TICKETS
+    assert len(hub.client.get("/orders", params={"hours": 24}).json()["orders"]) == 1 and tickets(hub) == TICKETS
 
 
 def test_an_order_placed_and_accepted_between_two_askings_goes_on_once():
@@ -91,7 +91,7 @@ def test_an_order_placed_and_accepted_between_two_askings_goes_on_once():
     # and the other way round in one answer: the accepted one stands, the one still waiting says nothing new
     assert hub.accept(lunch(302), unanswered(lunch(302))) == {**NONE, "came": 2, "known": 1, "placed": 1}
     assert on_the_pos(hub, 302)
-    assert len(hub.client.get("/orders").json()["orders"]) == 2
+    assert len(hub.client.get("/orders", params={"hours": 24}).json()["orders"]) == 2
 
 
 def test_an_order_handed_over_twice_before_it_is_accepted_is_one_order_waiting():

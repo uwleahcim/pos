@@ -373,7 +373,8 @@ def test_every_key_of_every_kind_with_something_odd_under_it(hub, kind):
         else:
             assert plainly(became, o) == plain.get(key, plain[None]), case
             assert became[0] != "stored" or became[1].get(key) is None or became[1][key] != odd, case
-    for url in ("/orders", "/floor"):  # and the lists every screen asks for are answered, with all of that in them
+    # and the lists every screen asks for are answered, with all of that in them
+    for url in ("/orders?hours=24", "/floor"):
         assert hub.get(url).status_code == 200, (kind, url)
 
 

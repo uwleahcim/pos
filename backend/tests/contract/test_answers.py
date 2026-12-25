@@ -349,10 +349,10 @@ def an_order() -> None:
 
 def the_orders() -> None:
     c, _ = table()
-    (whole,) = c.get("/orders").json()["orders"]
+    (whole,) = c.get("/orders", params={"hours": 24}).json()["orders"]
     assert whole == c.get("/orders/o1").json()  # the same order, when the kitchen has said nothing of it
     # brief: no dish says what it was configured as or priced at, and the order says when it was opened
-    answer = c.get("/orders", params={"brief": True}).json()
+    answer = c.get("/orders", params={"brief": True, "hours": 24}).json()
     (brief,) = answer["orders"]
     assert answer["cursor"] == 8 and brief["opened_ms"] == T0
     assert {"request", "priced"} & set(brief["lines"]["L1"]) == set()

@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.menu.service import MenuService, load_definitions
 from pos.sync.hlc import HLC
@@ -51,7 +52,7 @@ def test_append_read_and_pull():
 
     client.post("/orders/o2/ops", json=[{**payload("c", "create", 5, table=7), "order_id": "o2"}])
     client.post("/orders/o2/ops", json=[{**payload("d", "close", 6), "order_id": "o2"}])
-    listed = client.get("/orders").json()
+    listed = client.get("/orders", params={"hours": 24}).json()
     assert [o["order_id"] for o in listed["orders"]] == ["o2", "o1"] and listed["cursor"] == 4
     assert [o["order_id"] for o in client.get("/orders", params={"status": "open"}).json()["orders"]] == ["o1"]
     assert client.get("/orders", params={"status": "weird"}).status_code == 422
@@ -102,7 +103,7 @@ def test_a_read_that_has_not_changed_is_answered_with_no_body():
 
 def test_a_screen_lists_the_open_orders_and_the_recent_ones():
     """`hours` keeps the list the size of a day: the orders still open, however old, and the ones that changed
-    within those hours. Without it every order the store knows is listed, as before."""
+    within those hours. A list that says no hours, no day and not `status=open` is refused (the test below)."""
     hour = 3_600_000
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100 * hour)))
 
@@ -120,13 +121,61 @@ def test_a_screen_lists_the_open_orders_and_the_recent_ones():
     def listed(**params) -> list[str]:
         return [o["order_id"] for o in client.get("/orders", params=params).json()["orders"]]
 
-    assert listed() == ["dinner", "voided", "lunch", "forgotten", "last-week"]
+    assert listed(hours=24 * 366) == ["dinner", "voided", "lunch", "forgotten", "last-week"]
     assert listed(hours=24) == ["dinner", "voided", "lunch", "forgotten"]
     assert listed(hours=2) == ["dinner", "forgotten"]
     assert listed(hours=24, status="closed") == ["lunch"]
     assert listed(hours=24, status="open") == listed(status="open") == ["dinner", "forgotten"]
     assert listed(hours=0.5, status="void") == []
     assert client.get("/orders", params={"hours": 0}).status_code == 422
+
+
+def test_a_list_of_orders_says_which_orders_it_is_of():
+    """Audit of 2026-12-24, the hub's request paths, 7. Asked for its orders and nothing more, the hub read
+    every order it ever took (half a second of looking alone after two years, and every order replayed,
+    which pushed the open checks out of what it remembers). No screen asks that: a list is of the open
+    checks, of the last hours or of one day. Anything else is refused, before one order is looked for."""
+    hour = 3_600_000
+    looked: list[dict] = []
+
+    class Told(OpStore):
+        def index(self, **how):  # type: ignore[no-untyped-def]
+            looked.append(how)
+            return super().index(**how)
+
+        def views(self, entries):  # type: ignore[no-untyped-def]
+            looked.append({"replayed": len(entries)})
+            return super().views(entries)
+
+    client = TestClient(create_app(Told(physical=lambda: T0 + 100 * hour)))
+    for order_id, at, more in (("old", 0, "close"), ("lunch", 95 * hour, "close"), ("dinner", 99 * hour, None)):
+        ops = [payload(f"{order_id}-create", "create", at, table=1)]
+        ops += [payload(f"{order_id}-{more}", more, at + 1)] if more else []
+        assert (
+            client.post(f"/orders/{order_id}/ops", json=[{**op, "order_id": order_id} for op in ops]).status_code == 202
+        )
+
+    every_order = ({}, {"brief": True}, {"status": "closed"}, {"status": "void"}, {"status": "closed", "brief": True})
+    for asked in every_order:
+        looked.clear()
+        refused = client.get("/orders", params=asked)
+        assert refused.status_code == 422, asked
+        detail = refused.json()["detail"]
+        assert detail["error"] == "bad_window"
+        assert all(way in detail["message"] for way in ("status=open", "hours=", "day="))
+        assert looked == [], asked  # no order was looked for, and none replayed
+
+    def listed(**params) -> list[str]:
+        answer = client.get("/orders", params=params)
+        assert answer.status_code == 200, params
+        return [o["order_id"] for o in answer.json()["orders"]]
+
+    day = localtime.day_of(T0 + 99 * hour).isoformat()
+    assert listed(status="open") == listed(status="open", brief=True) == ["dinner"]
+    assert listed(hours=24) == ["dinner", "lunch"]
+    assert listed(hours=24, status="closed") == ["lunch"]
+    assert listed(hours=24 * 366) == ["dinner", "lunch", "old"]  # a year at the most, and it was asked for
+    assert "dinner" in listed(day=day) and listed(day=day, status="void") == []
 
 
 def test_a_day_s_checks_are_the_ones_opened_during_its_service(monkeypatch):

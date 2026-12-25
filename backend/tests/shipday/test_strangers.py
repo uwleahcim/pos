@@ -105,7 +105,7 @@ def test_a_driver_whose_name_ends_in_half_an_emoji_takes_the_check_out_and_the_n
     # it came, and none of the answers below could be written again
     assert stands(h) == ("open", "out", "Tom Reyes")
     assert stands(h, "o-8") == ("open", "out", "Wei Zhang")
-    answers(h, "/shipday", "/orders/o-7", "/orders", "/deliveries/runs")
+    answers(h, "/shipday", "/orders/o-7", "/orders?hours=24", "/deliveries/runs")
     assert check_of(h)["fields"]["shipday"]["number"] == "S-77"
 
 

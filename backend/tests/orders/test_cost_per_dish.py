@@ -259,8 +259,8 @@ def test_no_screen_is_told_what_a_dish_costs_and_the_hub_keeps_it():
     screens = [
         price,
         h.c.get("/menu"),
-        h.c.get("/orders"),
-        h.c.get("/orders", params={"brief": "true"}),
+        h.c.get("/orders", params={"hours": 24}),
+        h.c.get("/orders", params={"brief": "true", "hours": 24}),
         h.c.get("/orders/c1"),
         h.c.get("/orders/c1/check"),
         h.c.get("/kitchen/pass"),

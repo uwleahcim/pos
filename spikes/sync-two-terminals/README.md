@@ -12,8 +12,8 @@ simulation from the command line.
 settings; operations go through an on-disk outbox that resends on reconnect), hub 1 running the backend.
 Setup: `flutter run` on each device, name them `ipad1` and `mac1`, backend address
 `http://172.19.1.179:8000`. Script: open three orders, pull the Wi-Fi on tablet A, edit on both, void a
-line on B that A is changing, fire a course, reconnect, compare the three (`curl http://172.19.1.179:8000/orders`
-is the hub's view).
+line on B that A is changing, fire a course, reconnect, compare the three
+(`curl 'http://172.19.1.179:8000/orders?status=open'` is the hub's view).
 
 **Pass.** Both tablets and the hub show identical orders after reconnecting; the simulation converges on
 every seed with 40% drops and 20% duplicates; a change after firing shows as a modify ticket.

@@ -64,7 +64,7 @@ def test_nothing_of_such_a_call_is_read_or_done(hub: TestClient):  # noqa: F811
     assert refused(hub.post("/orders/u1%00/ops", json=[step]))
     assert refused(hub.post("/orders/u1/ops?x=%00", json=[step]))
     assert hub.get("/orders/u1").status_code == 404
-    assert hub.get("/orders").json()["orders"] == []
+    assert hub.get("/orders", params={"hours": 24}).json()["orders"] == []
     # and the same step to the address it is for is taken
     assert hub.post("/orders/u1/ops", json=[step]).status_code == 202
     assert hub.get("/orders/u1").status_code == 200
@@ -79,7 +79,7 @@ def test_what_only_looks_like_a_nul_is_let_through_to_its_route(hub: TestClient,
 
 def test_a_query_that_only_looks_like_one_is_let_through(hub: TestClient):  # noqa: F811
     """`%2500` is the three letters `%00`, and they are let through as letters."""
-    assert hub.get("/orders?x=%2500&y=0&z=%30%30").status_code == 200
+    assert hub.get("/orders?status=open&x=%2500&y=0&z=%30%30").status_code == 200
 
 
 @pytest.mark.parametrize("half", ["%ED%A0%BD", "%ED%B8%80"], ids=["the first half", "the second half"])
@@ -88,7 +88,7 @@ def test_half_of_a_surrogate_pair_does_not_come_in_an_address(hub: TestClient, h
     hub sees the address. So the store is asked for an id it can look up, and answers that there is none."""
     answer = hub.get(f"/orders/x{half}y")
     assert (answer.status_code, answer.json()) == (404, {"detail": "no such order"})
-    assert hub.get(f"/orders?x={half}").status_code == 200
+    assert hub.get(f"/orders?status=open&x={half}").status_code == 200
 
 
 def passed_on(scope: dict[str, Any]) -> bool:

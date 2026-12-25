@@ -89,7 +89,7 @@ def test_takeout_orders_are_numbered_by_the_hub_through_the_day():
     takeout(c, "o1", 0, order_no=99)  # a terminal's own number is dropped
     c.post("/orders/o2/ops", json=[payload("o2-a", "create", 2, "o2", table="5", guests=2, order_type="dine_in")])
     takeout(c, "o3", 4, channel="phone", phone="+16175551234")
-    orders = {o["order_id"]: o["fields"] for o in c.get("/orders").json()["orders"]}
+    orders = {o["order_id"]: o["fields"] for o in c.get("/orders", params={"hours": 24}).json()["orders"]}
     assert (orders["o1"]["order_no"], orders["o1"]["stage"]) == (1, "new")
     assert "order_no" not in orders["o2"]  # a table order is known by its table
     assert orders["o3"]["order_no"] == 2

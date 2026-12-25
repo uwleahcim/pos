@@ -581,7 +581,7 @@ def test_a_reservation_is_no_check_and_no_sale():
     # that seats the party does, as for a party walking in
     assert c.get("/floor").json()["status"] == {}
     c.post(f"/reservations/{chen['id']}/seat", json={**WHO, "table": "A7", "order_id": "o-none"})
-    assert c.get("/orders").json()["orders"] == []
+    assert c.get("/orders", params={"hours": 24}).json()["orders"] == []
     assert c.get("/floor").json()["status"] == {}
 
 

@@ -251,8 +251,8 @@ def test_every_route_that_answers_an_order_answers_an_old_one_as_declared():
     order = c.get("/orders/o1").json()
     assert order["fields"] == {"order_type": "takeout", "phone": "781 555 1234"}
     assert order["lines"]["L1"]["note"] == "" and order["lines"]["L1"]["voided"]["approved_by"] is None
-    assert [o["order_id"] for o in c.get("/orders").json()["orders"]] == ["o1"]
-    (brief,) = c.get("/orders", params={"brief": 1}).json()["orders"]
+    assert [o["order_id"] for o in c.get("/orders", params={"hours": 24}).json()["orders"]] == ["o1"]
+    (brief,) = c.get("/orders", params={"brief": 1, "hours": 24}).json()["orders"]
     assert brief["fields"] == order["fields"] and brief["due"] == c.get("/orders/o1/check").json()["due"]
     assert c.get("/orders/last", params={"phone": "781-555-1234"}).json()["order"]["fields"] == order["fields"]
     check = c.get("/orders/o1/check").json()

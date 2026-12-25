@@ -190,7 +190,14 @@ def test_only_a_manager_sets_the_aim_and_only_the_back_office_reads_it():
 
 def test_no_ordering_screen_is_told_the_aim():
     h = aiming(night(type_costs(hub(), APPS), eggroll=2, spring=2), 30)
-    for path in ("/menu", "/orders", "/orders/a1", "/orders/a1/check", "/settings/quotes", "/settings/pin_entry"):
+    for path in (
+        "/menu",
+        "/orders?hours=24",
+        "/orders/a1",
+        "/orders/a1/check",
+        "/settings/quotes",
+        "/settings/pin_entry",
+    ):
         answer = h.c.get(path)
         assert answer.status_code == 200, path
         assert "aim" not in answer.text and "food_cost" not in answer.text, path
@@ -583,7 +590,14 @@ def test_a_category_s_own_changes_no_figure_only_what_is_marked():
 
 def test_no_ordering_screen_is_told_a_category_s_own():
     h = aiming(night(type_costs(hub(), APPS), eggroll=2, spring=2), 30, {"sides": 20})
-    for path in ("/menu", "/orders", "/orders/a1", "/orders/a1/check", "/settings/quotes", "/settings/pin_entry"):
+    for path in (
+        "/menu",
+        "/orders?hours=24",
+        "/orders/a1",
+        "/orders/a1/check",
+        "/settings/quotes",
+        "/settings/pin_entry",
+    ):
         answer = h.c.get(path)
         assert answer.status_code == 200, path
         assert "aim" not in answer.text and "food_cost" not in answer.text, path
@@ -835,7 +849,14 @@ def test_a_dish_s_own_number_changes_no_figure_only_what_is_marked():
 
 def test_no_ordering_screen_is_told_a_dish_s_own():
     h = aiming(night(type_costs(hub(), APPS), eggroll=2, spring=2), 30, {}, {"SPRINGROLL": 85})
-    for path in ("/menu", "/orders", "/orders/a1", "/orders/a1/check", "/settings/quotes", "/settings/pin_entry"):
+    for path in (
+        "/menu",
+        "/orders?hours=24",
+        "/orders/a1",
+        "/orders/a1/check",
+        "/settings/quotes",
+        "/settings/pin_entry",
+    ):
         answer = h.c.get(path)
         assert answer.status_code == 200, path
         assert "aim" not in answer.text and "food_cost" not in answer.text, path
@@ -1401,7 +1422,7 @@ def test_one_dish_s_number_changes_no_price_no_sale_and_no_other_figure():
         assert sheet(aimed, first, last) == sheet(plain, first, last)
     assert aimed.c.get("/menu").json() == plain.c.get("/menu").json()
     # no ordering screen is told
-    for path in ("/menu", "/orders", "/settings/quotes", "/settings/pin_entry"):
+    for path in ("/menu", "/orders?hours=24", "/settings/quotes", "/settings/pin_entry"):
         answer = aimed.c.get(path)
         assert answer.status_code == 200, path
         assert "aim" not in answer.text and "food_cost" not in answer.text, path
@@ -1618,7 +1639,7 @@ def test_one_category_s_number_changes_no_price_no_sale_and_no_other_figure():
         assert sheet(aimed, first, last) == sheet(plain, first, last)
     assert aimed.c.get("/menu").json() == plain.c.get("/menu").json()
     # no ordering screen is told
-    for path in ("/menu", "/orders", "/settings/quotes", "/settings/pin_entry"):
+    for path in ("/menu", "/orders?hours=24", "/settings/quotes", "/settings/pin_entry"):
         answer = aimed.c.get(path)
         assert answer.status_code == 200, path
         assert "aim" not in answer.text and "food_cost" not in answer.text, path
