@@ -4,8 +4,9 @@
 ApiException: class ApiException
 ApiException.cause: final Object? cause
 ApiException.detail: final Map<String, dynamic>? detail
+ApiException.faulted: final bool faulted
 ApiException.message: final String message
-ApiException.new: ApiException(message, {status, detail, said, unsure, cause})
+ApiException.new: ApiException(message, {status, detail, said, unsure, faulted, cause})
 ApiException.said: final Object? said
 ApiException.status: final int? status
 ApiException.toString: String toString()
@@ -441,6 +442,7 @@ PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked
 PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device, String? id})
 PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id})
 PosTransport: abstract class PosTransport
+PosTransport.awayAfter: static const awayAfter
 PosTransport.bigAnswer: static const bigAnswer
 PosTransport.cache: final ReadCache? cache
 PosTransport.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
@@ -461,6 +463,7 @@ PosTransport.probeEvery: static const probeEvery
 PosTransport.random: final Random? random
 PosTransport.settings: final Settings settings
 PosTransport.signedInToken: String? signedInToken
+PosTransport.stepsTimeout: static const stepsTimeout
 PosTransport.timeout: final Duration timeout
 PosTransport.told: void told(Object? tls)
 Refusal: abstract final class Refusal

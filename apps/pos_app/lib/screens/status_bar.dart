@@ -82,7 +82,8 @@ class _StatusIconState extends State<StatusIcon> {
   void _onOutbox() {
     if (!mounted) return;
     final outbox = widget.outbox;
-    if (outbox.pending > 0) return;
+    // (what is held back with a check that was set aside is not on its way: the line does not wait for it)
+    if (outbox.pending > outbox.heldBack) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     final news = outbox.takeNews();
@@ -127,7 +128,11 @@ class _StatusIconState extends State<StatusIcon> {
         // steps it can never take and that are kept aside (both for as long as they are kept, after a
         // restart too), or a disk that keeps nothing.
         final refused =
-            widget.outbox.notAdded.isNotEmpty || widget.outbox.setAside.isNotEmpty || widget.outbox.diskTrouble != null;
+            widget.outbox.notAdded.isNotEmpty ||
+            widget.outbox.setAside.isNotEmpty ||
+            widget.outbox.diskTrouble != null ||
+            widget.outbox.unreadable.isNotEmpty ||
+            widget.outbox.held.isNotEmpty;
         final (icon, color) = switch (level) {
           ConnectionLevel.capturing || ConnectionLevel.lost => (Icons.cloud_off, scheme.error),
           ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),
@@ -234,6 +239,10 @@ Future<void> showStatusDetails(
       final level = conn.levelWith(endpoints);
       final notAdded = notAddedByCheck(outbox.notAdded);
       final held = outbox.setAside;
+      final notSent = outbox.held;
+      final unread = outbox.unreadable;
+      // What waits and is on its way: the steps of a check that was set aside have a row of their own.
+      final going = outbox.pending - notSent.fold(0, (count, check) => count + check.steps.length);
       final cache = api.cache;
       final now = DateTime.now();
       final (icon, color) = switch (level) {
@@ -299,8 +308,14 @@ Future<void> showStatusDetails(
                     ListTile(
                       key: const ValueKey('waiting'),
                       leading: const Icon(Icons.outbox_outlined),
-                      title: Text(outbox.pending == 0 ? 'Everything is sent' : '${outbox.pending} waiting to send'),
-                      subtitle: outbox.pending == 0
+                      title: Text(
+                        going > 0
+                            ? '$going waiting to send'
+                            : notSent.isEmpty
+                            ? 'Everything is sent'
+                            : 'Everything else is sent',
+                      ),
+                      subtitle: going <= 0
                           ? null
                           : Text(switch (outbox.holdup) {
                               // a backend answers and has not taken them: why, and that nothing is lost
@@ -324,6 +339,20 @@ Future<void> showStatusDetails(
                         ),
                       ),
                     ],
+                    if (unread.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: const ValueKey('unreadable'),
+                        leading: Icon(Icons.inventory_2_outlined, color: scheme.error),
+                        title: Text('${unread.length} could not be read back, kept here'),
+                        subtitle: Text(unreadWords(unread, checkOf: outbox.checkOf)),
+                        trailing: TextButton(
+                          key: const ValueKey('unreadable-dismiss'),
+                          onPressed: outbox.dismissUnreadable,
+                          child: const Text('Dismiss'),
+                        ),
+                      ),
+                    ],
                     if (outbox.diskTrouble case final trouble?) ...[
                       const Divider(height: 1),
                       ListTile(
@@ -344,6 +373,28 @@ Future<void> showStatusDetails(
                           cache.has('taxes')
                               ? 'Tax rates from ${ago(cache.readAt('taxes')!, now)}'
                               : 'Tax rates not saved yet: estimates show no tax',
+                        ),
+                      ),
+                    ],
+                    // A check a hub keeps failing on, and one that waits for it: a row a check, like what
+                    // was not added, until the hub takes it. It is sent again by itself, and at a tap.
+                    for (final check in notSent) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        key: ValueKey('not-sent:${check.orderId}'),
+                        leading: Icon(Icons.cloud_upload_outlined, color: scheme.error),
+                        title: Text(notSentTitle(check.check)),
+                        subtitle: Text(
+                          notSentWords(
+                            check.steps,
+                            waits: check.behind != null,
+                            behind: check.behind == null ? null : outbox.checkOf(check.behind!),
+                          ),
+                        ),
+                        trailing: TextButton(
+                          key: ValueKey('not-sent-again:${check.orderId}'),
+                          onPressed: () => outbox.tryAgain(check.behind ?? check.orderId),
+                          child: const Text('Try again'),
                         ),
                       ),
                     ],

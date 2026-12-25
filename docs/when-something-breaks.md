@@ -62,6 +62,14 @@ every start, because the system refuses to read it.
   top bar says what it says in any outage: what it shows may be behind.
 - **A page answers at the hub's address** (a router's sign-in page, a hotel's network): it is not taken
   for the hub. The next address is asked, and the screen says the hub is not answering.
+- **One call is lost on the way** (patchy Wi-Fi): the screen that made it shows its saved copy, and the
+  top bar says nothing yet. It says "The hub is not answering" when the next call gets no answer either
+  (`outbox.md`, "A lost call, a slow road").
+- **The hub fails on one check** (it answers 500 for that order and answers everything else): the other
+  checks are sent, and the status card lists that one as "Not sent yet", with **Try again**
+  (`outbox.md`, "A check the hub fails on").
+- **The screen's disk damaged what was waiting to be sent:** it is kept, the rest is sent, and the status
+  card says what could not be read back (`outbox.md`, "What could not be read back").
 - **An answer of another shape than this app knows** (a hub and an app of different versions): the call
   fails with **The hub's answer could not be read**, like any other failed call. The copy saved from the
   last good answer is kept, not overwritten, so a screen can still be drawn from it. The queue of taps
