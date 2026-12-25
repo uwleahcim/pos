@@ -267,6 +267,20 @@ def test_the_page_says_by_itself_when_the_hour_of_a_pin_is_over():
     assert re.search(r"\bsignedOut: over\b", app), "the hub's 401 and the page's own clock say it differently"
 
 
+def test_a_row_of_boxes_gives_way_on_a_phone():
+    """`.pair` is the row of number boxes beside a setting's words; Quote times has five in one row. A row
+    that never shrinks (`flex: 0 0 auto`) is as wide as its boxes whatever the screen: 418 px in the 340 px
+    a phone leaves it. The page was then wider than the phone, a phone lays such a page out larger than its
+    screen, and the Save bar and the bottom bar, which hold to the foot of the page, were under the edge:
+    a quote time changed on a phone could not be saved without a pinch. Held: the row may shrink, and its
+    boxes wrap."""
+    css = text("dashboard.css")
+    declared = ";".join(re.findall(r"^\.pair \{([^}]*)\}", css, flags=re.MULTILINE))
+    assert "flex-wrap: wrap" in declared
+    assert "min-width: 0" in declared, "the row is never narrower than its boxes"
+    assert not re.search(r"\bflex: \d+ 0 ", declared), "the row does not shrink"
+
+
 def test_every_file_the_page_and_its_scripts_name_is_served():
     page = text(PAGE)
     named = set(re.findall(r"""(?:src|href)=["']/dashboard/([^"']+)["']""", page))

@@ -424,7 +424,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .part { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 700; }
 .part + .field { border-top: 0; padding-top: 6px; }
 .page-head + .field { border-top: 0; }
-.pair { display: flex; align-items: flex-end; gap: 12px; flex: 0 0 auto; }
+.pair { display: flex; align-items: flex-end; gap: 12px; flex: 0 1 auto; min-width: 0; }
 .pair label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 2px; }
 .field.wrap { flex-wrap: wrap; }
 .field.wrap .field-words { flex: 1 1 220px; }
