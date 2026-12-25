@@ -132,10 +132,19 @@ one read; the practice hub on a shared machine, load average 13 to 17, 2026-12-2
 | twenty screens asking in the same moment after one dish | 1,975 ms | 140 ms |
 | the open checks only (400 of them) | 62.8 ms | 3.5 ms |
 
-While twenty screens each asked for the day's list once a second and four terminals rang checks in, a
-batch of dishes was answered in a median of 52 to 61 ms (95 in 100 within 0.36 s), where it was up to
-3.4 s (95 in 100 within 8.6 s) and nine in ten batches did not get through in the half minute. With no
-screen reading it is 25 to 33 ms on that machine.
+While twenty screens each asked for the day's list once a second and four terminals rang checks in, each
+with a pause of 0.1 to 0.3 s between two batches of dishes, for half a minute, twice over:
+
+| | before | now |
+| --- | --- | --- |
+| batches of dishes the hub took in the half minute | 36 and 38 | 424 and 400 |
+| 95 in 100 of them were answered within | 8.6 s and 8.3 s | 0.28 s and 0.36 s |
+| the slowest | 10.2 s | 0.86 s |
+| a screen had its list after (median) | 5.4 s and 5.0 s | 0.11 s and 0.20 s |
+
+With no screen reading, the same terminals got 506 to 550 batches through in the half minute, 95 in 100
+within 0.06 s, before and now alike. So twenty reading screens still cost the terminals a fifth to a
+quarter of the batches they get through, where they cost more than nine tenths.
 
 What a list is made of, and so what makes the hub write again (`Stands`): which checks the index picks
 and how far the history of each goes (its `version` and `tip`), so also a closed check that leaves the
