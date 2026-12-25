@@ -217,7 +217,7 @@ class PricesPage extends SizesPage {
 
 class _PricesPageState extends SizesPageState<PricesPage> {
   /// The prices a raise by a percent put in the boxes, by size, while they stand there: the next raise
-  /// replaces them and no others, and they are what "Take the raise back" takes back.
+  /// replaces them and no others, and they are what "Take the new prices back" takes back.
   final _raised = <String, String>{};
 
   /// The same of what the options add, by option: the amounts a raise put in their boxes where somebody

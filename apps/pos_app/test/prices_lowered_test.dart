@@ -106,6 +106,12 @@ void main() {
       // with its cents kept, a price under a dollar has only the price it has to go to
       expect(changedPrice(95, off('0.50'), RaiseRound.same), 95);
       expect(changedPrice(195, off('1.80'), RaiseRound.same), 95);
+      // the whole price taken off, or more, is nothing whatever the rounding: its cents are not left over
+      for (final round in RaiseRound.values) {
+        expect(changedPrice(495, off('4.95'), round), isNull, reason: '$round');
+        expect(changedPrice(495, off('5'), round), isNull, reason: '$round');
+        expect(changedPrice(495, lower('100'), round), isNull, reason: '$round');
+      }
     });
 
     test('by an amount: the amount is added or taken off, and that is rounded', () {
@@ -422,9 +428,9 @@ void main() {
     test('how each rounding is said of prices that are lowered', () {
       expect(lowerRoundSays.keys, RaiseRound.values);
       for (final round in RaiseRound.values) {
+        // (each says of a lowered price what it says of a raised one, and nothing else)
         expect(lowerRoundSays[round], isNot(raiseRoundSays[round]));
-        expect(lowerRoundSays[round], contains('lowered'));
-        expect(lowerRoundSays[round], isNot(contains('raised')));
+        expect(lowerRoundSays[round], raiseRoundSays[round]!.replaceAll('raised', 'lowered'));
       }
     });
 
@@ -442,6 +448,22 @@ void main() {
         r"00 of 00 prices go up, like General Tso's Chicken, Lunch: $00.00 becomes $0000.00. "
         '00 stay as they are after rounding. 00 you typed yourself stay as typed.',
       );
+    });
+
+    test('the longest it can say of the options, lowered and with an amount on top', () {
+      final catalog = optionsMenu();
+      final longest = longestRaiseOptionsSays(catalog, priceGroups(catalog));
+      expect(longest.sublist(3), [
+        r'What options add: 0 of 0 goes down, like Add-ons, Add scallops: $0.00 becomes $0.00. '
+            '0 stay as they are after rounding. 0 would go to nothing and stay as they are. '
+            '0 you typed yourself stays as typed.',
+        // (an amount of 99.99 on top can make what an option adds two figures longer)
+        r'What options add: 0 of 0 goes up, like Add-ons, Add scallops: $0.00 becomes $000.00. '
+            '0 stay as they are after rounding. 0 you typed yourself stays as typed.',
+        'What options add stays as it is, 0 of them as the change before left them.',
+        'What options add does not go down: rounded, each adds what it adds now.',
+      ]);
+      expect(raiseOptionsRoom(catalog, priceGroups(catalog)), [for (final words in longest) '$words\n']);
     });
 
     test('whatever is asked, what it says takes no more lines than the room the box keeps', () {
@@ -931,6 +953,41 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('each sentence has the room of everything it can say, lowered or by an amount too', (tester) async {
+      await pumpPrices(tester, AddsHub());
+      await openRaise(tester);
+      List<String?> kept(String room) => [
+        for (final words in tester.widgetList<Text>(find.descendant(of: key(room), matching: find.byType(Text))))
+          words.data,
+      ];
+      final catalog = optionsMenu();
+      final categories = costCategories(catalog);
+      // (in each room, everything it can say, and last what it says now)
+      expect(kept('raise-round-room'), [
+        ...raiseRoundSays.values,
+        ...lowerRoundSays.values,
+        raiseRoundSays[RaiseRound.cent],
+      ]);
+      expect(kept('raise-options-about-room'), [
+        'Each amount an option adds goes up by the same percent, rounded the same way.',
+        'Each amount an option adds goes down by the same percent, rounded the same way.',
+        'Each amount an option adds goes up by the same amount, rounded the same way.',
+        'Each amount an option adds goes down by the same amount, rounded the same way.',
+        raiseOptionsOneCategory,
+        raiseOptionsNone,
+        raiseOptionsCan,
+      ]);
+      expect(kept('raise-says-room'), [
+        longestRaiseSays(categories),
+        longestRaiseSays(categories, down: true),
+        longestRaiseSays(categories, amount: true),
+        raiseAsks,
+        amountAsks,
+        raiseAsks,
+      ]);
+      expect(kept('raise-options-says-room'), [...raiseOptionsRoom(catalog, priceGroups(catalog)), '']);
+    });
 
     testWidgets('the room under the box that is typed in is that of the taller of its two lines', (tester) async {
       // (a small phone with large type: where a line under the box is likeliest to break in two)
