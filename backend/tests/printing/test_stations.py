@@ -332,6 +332,33 @@ def test_a_to_go_order_prints_whole_at_the_takeout_printer_and_a_dine_in_order_d
         takeout.close()
 
 
+def test_a_table_s_ticket_says_dine_in_as_words():
+    """The app writes a table's check as `order_type: "dine_in"`, the log's word for it. The head of the
+    ticket says it the way the test print and the docs do, "dine in": until the shift test of 2026-12-25
+    every table's ticket read "#1  dine_in"."""
+    wok = FakePrinter("epson")
+    try:
+        c = app_with(PrintService([Printer("wok", wok.address, id="p1")]))
+        c.put("/settings/printers", headers=manager(c), json={"printers": [], "takeout_station": "takeout"})
+        rice = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": []}
+        c.post(
+            "/orders/o1/ops",
+            json=[
+                payload("a", "create", 0, table="12", order_type="dine_in"),
+                payload("b", "add_line", 1, line_id="L1", item="?", request=rice),
+                payload("c", "fire", 2, course="*"),
+            ],
+        )
+        wait_for(lambda: len(wok.jobs) == 1)
+        head = decode(wok.jobs[0]).text[1]
+        assert head.startswith("#1  dine in ") and "_" not in head
+        # what the print log keeps of the paper says the same
+        paper = c.get("/print/log/paper", headers=manager(c), params={"job": "c:p1"}).json()["pages"][0]
+        assert [step["left"] for step in paper if step["k"] == "cols"] == ["#1  dine in"]
+    finally:
+        wok.close()
+
+
 def test_a_take_out_choice_sends_the_dish_to_the_takeout_station_as_well():
     wok, takeout = FakePrinter("epson"), FakePrinter("epson")
     try:

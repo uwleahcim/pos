@@ -129,9 +129,11 @@ class Money:
 def kind_in_words(fields: Mapping[str, Any]) -> str:
     """How an order with these fields leaves, as the head of its ticket says it (`Ticket.order_type`): the
     word a screen wrote for it, "dine in" for an order nothing was said of, and nothing where what the log
-    holds is no word (`pos.sync.oplog.in_words` says why)."""
+    holds is no word (`pos.sync.oplog.in_words` says why). The log's words are codes (`dine_in`): a paper
+    says them as words, "dine in", as the test print does. Which layout a ticket prints in goes by the code
+    again (`pos.printing.layouts.matching`)."""
     kind = fields.get("order_type", "dine in")
-    return kind if isinstance(kind, str) else ""
+    return kind.replace("_", " ") if isinstance(kind, str) else ""
 
 
 @dataclass(frozen=True)
