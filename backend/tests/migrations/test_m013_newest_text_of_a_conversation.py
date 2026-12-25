@@ -214,7 +214,8 @@ def test_a_database_promoted_before_the_step_came_gets_it_with_the_first_text_wr
         kept = store.add(Text("p2", PAT, True, "One General Tso", T0 + 1000, RECEIVED))
         assert kept is not None and kept.seq > 0
         assert named(scratch) == {PAT: ("p2", T0 + 1000, "p2")}
-        assert scratch.written()[-1][0] == 13
+        # (the step is written again, among the later ones that were never taken away)
+        assert (13, "newest text of a conversation") in scratch.written()
         store.drop("p2")
         assert named(scratch) == {PAT: ("p1", T0, "p1")}
     finally:
