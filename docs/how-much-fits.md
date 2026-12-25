@@ -134,16 +134,83 @@ on the strip just under the line as well, 44 across and as far down as makes 44 
 a phone) gives up that corner, 44 by 13, and no more. The rule under the line, one point high, takes no
 tap, as before.
 
-Three buttons are still smaller than that, each for the room it stands in: the pencil on a bag's banner,
-the arrow that folds a strip, and the cross on a picture picked for a text (the picture is 64 across and
-opens when tapped).
+Two more had less until 2026-12-25, each for the room it stood in, and each now has that room:
+
+- **The pencil on a bag's heading** (`_CourseHeader` in `lib/screens/order/ticket_lines.dart`) took a finger
+  on 40 by 32, as tall as the heading. A bag's heading is now 44 high between its two lines, 12 more than
+  it was, and the pencil is 44 by 44 in it. Every bag's heading is that tall, the one with no pencil too
+  ("Any bag", a closed order, a dish in hand): the check does not jump when the pencil goes (`finger:
+  true`). A course's heading on a table's check is as it was.
+- **The cross on what was picked for a text** (`_Off` in `lib/screens/texts/attached.dart`) took a finger on
+  28 by 28. A picked picture is 64 across and opens when tapped, so a cross of 44 by 44 inside it would
+  have taken the picture's middle. The cross is drawn where it was, and what takes the finger is a square
+  of 44 that stands over the picture's corner, over the 8 the strip keeps above it and over 20 kept after
+  it: a picture stands 20 from the next thing (it was 8), the strip is as tall as it was (72), and the
+  picture's middle is 8 clear of the cross's room. A file's cross has the file's own corner to stand on,
+  and the file's name has the width it had. **A thing in that strip keeps the room over it and after it
+  itself** (the list has no padding above and no gap between): room that belongs to nobody takes no finger.
+
+One is still smaller: the arrow that folds a strip.
 
 A button that is only a sign has a name (`tooltip:`, or `semanticLabel:` on the sign where the screen has no
 room for a tooltip to show: the phone strip, the sign-in pad, a kitchen screen). A screen reader says it and
 a long press shows it. A minus is "One fewer" and a plus "One more" ("One guest fewer", "One guest more"
 where guests are counted).
 
+## A list that is picked from
+
+A list that is picked from (a dropdown) is as wide as its longest name unless it is told otherwise, and
+then a long name runs out of the box the list stands in. Three in the settings did until 2026-12-25, and
+each is told the same way as the one in a discount ("Above a phone's keyboard"): `isExpanded: true`, and
+every name in it one line cut with dots (`overflow: TextOverflow.ellipsis`).
+
+- **Print whole at** (Printers, To-go orders): as wide as its box, with its arrow at the box's end, as the
+  list of printers on the same page. A station of a long name was drawn over the box's edge.
+- **Add a station** (a printer's card): it stands in a row of chips that wraps, where "as wide as the box"
+  would put it on a line of its own. It is as wide as its longest name where that fits and no wider than
+  the card (`IntrinsicWidth` around a list that says `isExpanded: true`). It was as wide as its longest
+  name whatever the card, and a station that prints nothing yet has 25 letters after its name.
+- **Sign out when the camera has not seen the person for** (Location settings, hands-free): the list
+  stood at the row's end, and on a small phone with large type it left the words beside it a few letters
+  across, broken in the middle of a word. Where the card is narrower than 340 (times the type's scale)
+  the list goes under the words, as wide as they are; on a phone of 390 across it stands beside them as
+  before. Reflow, not zoom.
+
+## A top bar on a phone
+
+A phone's top bar keeps signs, not words (`compact` in `lib/screens/compact.dart`): a word costs the title
+the line under it that says the hub is away (`BarTitle`). **Runs** on the Deliveries screen kept its word,
+and on a small phone with large type "The hub is not answering" was cut short beside it. Under 600 across
+it is a sign with that name (a long press shows it, a screen reader says it); from 600 it is the word.
+
+## What holds as it is
+
+The audit of 2026-12-24 named four boxes of a fixed height around words. On a phone of 320 by 568 with type
+at 1.3 each holds, in a test and in a picture drawn with a device's letters, so none was changed:
+
+- the strip of days over the reservation book (48 high): a chip is 35 high in the 36 the strip leaves it;
+- the bar of rooms over the floor (54 high): a chip is 37 high in the 38 the bar leaves it;
+- the square around how many a party is, on the waitlist and in the book (40 by 40): "12" is 24 across
+  in it and "100" is 36, each on one line 31 high.
+
+Measured with a device's letters at 1.5 as well: both chips keep their words whole (the frame stops at 36
+and 37 and gives up its own padding), and "12" still fits its square; a party of 100 does not (its figure
+is 40 across and goes to a second line). A square that grows with its figure belongs with the next change
+to those rows.
+
 ## What is tested
+
+`apps/pos_app/test/small_phone_test.dart`: on a phone of 320 by 568 with type at 1.3 and on one of 390 by
+844, in the app's own look. The pencil on a bag's heading is 44 by 44 and takes a finger in each corner, a
+finger beside it picks the bag, and every bag's heading is as tall, with a pencil or without, on a closed
+order too. The cross on a picked picture and on a picked file is 44 by 44 and takes a finger in each
+corner; the picture is as large as it was and where it was, its middle opens it and takes nothing off, the
+cross's room ends before the next picture, and a file's name has the width it had. The three lists keep
+inside their boxes with stations of long names, a name in them is one line, the list of stations is no
+wider than its names where they fit, and the hands-free list is under its words on a small phone and
+beside them on a phone. Runs is a sign with its name under 600 across and a word from there. And the four
+boxes that hold: the chips of the days and of the rooms are whole in their strips, and a party's size is
+one line in its square.
 
 `apps/pos_app/test/under_the_keyboard_test.dart`: on a phone of 320 by 568 with type at 1.3, in the app's
 own look, a line is tapped and the keyboard rises frame by frame as a device's does. In five boxes nothing

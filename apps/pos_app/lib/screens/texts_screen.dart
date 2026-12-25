@@ -938,11 +938,11 @@ class _TextsScreenState extends State<TextsScreen> {
                   SizedBox(
                     key: const ValueKey('text-picked'),
                     height: 72,
-                    child: ListView.separated(
+                    // (each thing keeps the room over it and after it itself: its cross takes a finger there)
+                    child: ListView.builder(
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      padding: const EdgeInsets.only(left: 12),
                       itemCount: _picked.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, i) {
                         final one = _picked[i];
                         final off = _sending

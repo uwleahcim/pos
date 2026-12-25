@@ -328,6 +328,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                     pickTip: bag == widget.bag ? 'Dishes go in this bag' : 'Ring the next dishes into bag $bag',
                     onName: bag == 0 || drag != null || widget.onNameBag == null ? null : () => widget.onNameBag!(bag),
                     named: widget.bagNames.containsKey(bag),
+                    finger: true,
                   ),
                   // a course's heading: tapped, the next dish goes to that course (one the location serves
                   // now: a course no longer on its list, and the dishes with none, have no chip either)

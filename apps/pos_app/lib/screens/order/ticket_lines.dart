@@ -133,6 +133,7 @@ class _CourseHeader extends StatelessWidget {
     this.pickTip,
     this.onName,
     this.named = false,
+    this.finger = false,
   });
   final String id;
   final String name;
@@ -154,6 +155,14 @@ class _CourseHeader extends StatelessWidget {
   /// called; [named] is whether it has a name already. The rest of the heading picks the bag.
   final VoidCallback? onName;
   final bool named;
+
+  /// A bag's heading is as tall as a finger needs ([fingerSize]), with its pencil or without it (the dishes
+  /// in no bag, a closed order, a dish in hand), so the pencil is a whole thing to touch and no heading is
+  /// shorter than another (docs/how-much-fits.md, "What a finger needs").
+  final bool finger;
+
+  /// What a finger needs of a button, each way.
+  static const fingerSize = 44.0;
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +230,8 @@ class _CourseHeader extends StatelessWidget {
                     ),
                   ),
                   // a bag's heading takes a name: the pencil asks for it, a button of its own as tall as the
-                  // heading, at its end, out of the way of a finger that picks the bag by its name
+                  // heading and as large as a finger needs, at its end, out of the way of a finger that picks
+                  // the bag by its name
                   if (onName != null)
                     Semantics(
                       container: true,
@@ -232,10 +242,10 @@ class _CourseHeader extends StatelessWidget {
                         child: InkResponse(
                           key: ValueKey('name-$id'),
                           onTap: onName,
-                          radius: 20,
+                          radius: fingerSize / 2,
                           child: SizedBox(
-                            width: 40,
-                            height: 32,
+                            width: fingerSize,
+                            height: fingerSize,
                             child: Icon(
                               Icons.edit_outlined,
                               size: 16,
@@ -246,7 +256,8 @@ class _CourseHeader extends StatelessWidget {
                         ),
                       ),
                     ),
-                  const SizedBox(width: 8),
+                  // (a bag's heading is as tall without its pencil)
+                  SizedBox(width: 8, height: finger ? fingerSize : 0),
                   if (empty)
                     const SizedBox(height: 20) // the row keeps the height of the state it will show
                   else

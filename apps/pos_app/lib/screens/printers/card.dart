@@ -197,39 +197,52 @@ mixin _PrintersCard
                   }),
                 ),
               if (!typed)
-                DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    key: ValueKey('printer-station-add:${row.id}'),
-                    isDense: true,
-                    hint: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.add, size: 18),
-                        const SizedBox(width: 4),
-                        Text(row.stations.isEmpty ? 'Pick the station' : 'Add a station'),
-                      ],
-                    ),
-                    items: [
-                      for (final s in free)
-                        DropdownMenuItem(
-                          value: s.code,
-                          child: Text(
-                            s.known && s.dishes == 0 && s.choices == 0 && !s.takeout
-                                ? '${s.name} (nothing prints here yet)'
-                                : s.name,
-                            overflow: TextOverflow.ellipsis,
+                // As wide as its longest name where that fits, and no wider than the card: a station of a
+                // long name is cut with dots (docs/how-much-fits.md, "A list that is picked from").
+                IntrinsicWidth(
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: ValueKey('printer-station-add:${row.id}'),
+                      isDense: true,
+                      isExpanded: true,
+                      hint: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.add, size: 18),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              row.stations.isEmpty ? 'Pick the station' : 'Add a station',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
+                        ],
+                      ),
+                      items: [
+                        for (final s in free)
+                          DropdownMenuItem(
+                            value: s.code,
+                            child: Text(
+                              s.known && s.dishes == 0 && s.choices == 0 && !s.takeout
+                                  ? '${s.name} (nothing prints here yet)'
+                                  : s.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        const DropdownMenuItem(
+                          value: _other,
+                          child: Text('A new station…', overflow: TextOverflow.ellipsis),
                         ),
-                      const DropdownMenuItem(value: _other, child: Text('A new station…')),
-                    ],
-                    onChanged: (v) => setState(() {
-                      if (v == _other) {
-                        row.stationCode.clear();
-                        row.stationTyped = true;
-                      } else if (v != null) {
-                        row.stations.add(v);
-                      }
-                    }),
+                      ],
+                      onChanged: (v) => setState(() {
+                        if (v == _other) {
+                          row.stationCode.clear();
+                          row.stationTyped = true;
+                        } else if (v != null) {
+                          row.stations.add(v);
+                        }
+                      }),
+                    ),
                   ),
                 ),
             ],

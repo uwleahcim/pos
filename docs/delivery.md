@@ -1209,7 +1209,9 @@ it.
 
 ### Runs
 
-**Runs**, in the bar of the Deliveries screen, says what each driver took out over the day.
+**Runs**, in the bar of the Deliveries screen, says what each driver took out over the day. On a phone the
+button is a sign (a winding road) with that name, as every button of a phone's bar; on a tablet it is the
+word.
 
 - At the top, the day and what it came to: "6 runs · 5 delivered · 1 came back · 2 out".
 - Under each driver's name, their runs in the order they left: "Run 1 · left 17:35 · 2 bags · 30 min".

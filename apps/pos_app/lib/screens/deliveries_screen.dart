@@ -15,6 +15,7 @@ import '../shipday.dart';
 import '../takeout.dart';
 import '../to_go_stages.dart';
 import 'bar_note.dart';
+import 'compact.dart';
 import 'driver_picker.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
@@ -821,6 +822,11 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         ),
       ],
     ];
+    void openRuns() => Navigator.of(context).push(
+      PosPageRoute<void>(
+        builder: (_) => RunsScreen(api: widget.api, session: widget.session),
+      ),
+    );
     return Scaffold(
       // While the hub is not answering the bar says so, in its colour and under its title: the lists under
       // it stay where they are (bar_note.dart).
@@ -845,16 +851,18 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                     onPressed: _askNow,
                     icon: const Icon(Icons.refresh),
                   ),
-          // what each driver took out over the day, bag by bag
-          TextButton(
-            key: const ValueKey('deliveries-runs'),
-            onPressed: () => Navigator.of(context).push(
-              PosPageRoute<void>(
-                builder: (_) => RunsScreen(api: widget.api, session: widget.session),
-              ),
-            ),
-            child: const Text('Runs'),
-          ),
+          // what each driver took out over the day, bag by bag: its word where the bar has room, and on a
+          // phone a sign with that name, as every bar there (the word cost the title the line under it
+          // that says the hub is away)
+          if (compact(context))
+            IconButton(
+              key: const ValueKey('deliveries-runs'),
+              tooltip: 'Runs',
+              onPressed: openRuns,
+              icon: const Icon(Icons.route_outlined),
+            )
+          else
+            TextButton(key: const ValueKey('deliveries-runs'), onPressed: openRuns, child: const Text('Runs')),
           const SizedBox(width: 4),
         ],
       ),
