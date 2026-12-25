@@ -112,7 +112,8 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
   void initState() {
     super.initState();
     _live = widget.api.live.changes.listen((change) {
-      if (change.menu || change.everything) _told();
+      // (the prices that wait are heard too: the day a stretch ends is theirs, and whether one still does)
+      if (change.menu || change.pricesAhead || change.everything) _told();
     });
     unawaited(_read());
   }

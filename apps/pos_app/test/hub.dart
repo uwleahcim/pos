@@ -759,7 +759,7 @@ class Hub {
   /// the saves the hub lists, newest first, and null is a hub older than the list (404). They are read by
   /// whoever may edit the menu alone ([_noManager]). [priceChangeAsks] is how many saves each read asked
   /// for, [priceChangesDown] fails a read as if no hub answered, and while [priceChangesHeld] is set no
-  /// answer to one goes out until a test completes it. `POST /admin/menu/price-changes/print` keeps its
+  /// answer to one goes out until a test completes it (it then says the list as it was when asked for). `POST /admin/menu/price-changes/print` keeps its
   /// body in [pricePrints] and answers the printer [pricePrinter], 409 `no_printer` when that is null, and
   /// 404 `no_such_save` for a save that is not among [priceChanges]; [pricePrintHeld] holds its answer
   /// back.
@@ -8552,9 +8552,11 @@ class Hub {
         if (priceChangesDown) throw const SocketException('down');
         if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
         priceChangeAsks.add(request.url.queryParameters['saves'] ?? '');
+        // (an answer that is held back says the list as it was when it was asked for, as a hub's does)
+        final listed = json({'saves': priceChanges, 'revision': ?priceRevision});
         if (priceChangesHeld != null) await priceChangesHeld!.future;
         if (_noManager(request.headers['authorization']) case final refused?) return refused;
-        return json({'saves': priceChanges, 'revision': ?priceRevision});
+        return listed;
       case '/admin/menu/price-changes/print':
         if (priceChanges == null) return json({'detail': 'Not Found'}, 404);
         if (pricePrintHeld != null) await pricePrintHeld!.future;

@@ -254,6 +254,30 @@ void main() {
       );
     });
 
+    test('a line that goes back starts from the price the hub says the menu has', () {
+      // (the hub puts back only where the menu has what the save left, so the two are one price: a line
+      // that says otherwise is said by what the menu has, which is what the press changes)
+      final save = PriceSave.fromJson(
+        saved(
+          3,
+          '2026-12-08T09:05:00',
+          sizes: [
+            {...sized('WINGS:6pc', 'Appetizers', 'Chicken Wings', '6 pieces', '9.95', '10.95'), 'has': '10.99'},
+          ],
+          options: [
+            {...optioned('addons:shrimp', 'Add ons', 'Extra shrimp', '3.00', '3.50'), 'has': '3.75'},
+          ],
+        ),
+      );
+      expect(
+        [
+          for (final (_, under) in backLines(save).goes)
+            for (final line in under) (line.what, line.amount),
+        ],
+        [('Chicken Wings, 6 pieces', r'$10.99 to $9.95'), ('Extra shrimp', r'$3.75 to $3.00')],
+      );
+    });
+
     test('why a price stays: it has its old price already, or is priced another way, or cannot be typed', () {
       final save = PriceSave.fromJson(
         saved(
@@ -726,6 +750,20 @@ void main() {
     }
   });
 
+  testWidgets('while the list is read again the button waits, and the list stays up', (tester) async {
+    final t = await pumpList(tester, saves: [raised(), weekBefore()]);
+    final held = Completer<void>();
+    t.hub.priceChangesHeld = held;
+    await tester.tap(key('price-changes-refresh'));
+    await tester.pump();
+    expect(key('price-save-back:17'), findsOneWidget);
+    expect(enabled(tester, 'price-save-back:17'), isFalse, reason: 'no box is opened on a list that is being read');
+    t.hub.priceChangesHeld = null;
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(enabled(tester, 'price-save-back:17'), isTrue);
+  });
+
   group('a menu saved at another terminal, and this terminal\'s own press', () {
     Future<(LiveHub, Terminal)> liveList(WidgetTester tester, List<Map<String, dynamic>> saves) async {
       SharedPreferences.setMockInitialValues({});
@@ -804,6 +842,34 @@ void main() {
       await press(tester);
       expect(boxed(tester), hasLength(7));
       expect(boxed(tester)[3], ('Chicken Wings, 6 pieces', r'$11.95', 'Changed again since'));
+      await finish(tester, live, t);
+    });
+
+    testWidgets('a stretch whose end is taken back at another terminal marks Read again', (tester) async {
+      final (live, t) = await liveList(tester, [
+        {...raised(), 'ends': '2026-12-12'},
+        weekBefore(),
+      ]);
+      expect(marked(tester), isFalse);
+      // "Prices come back" is taken back elsewhere: no price of the menu changes, so the hub says only that
+      // the prices that wait did, and that save ends by itself no longer
+      t.hub.priceChanges = [raised(), weekBefore()];
+      live.changed(topics: ['prices_ahead']);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(marked(tester), isTrue);
+      // the list is the one read before, and a press says what that list says
+      await press(tester);
+      expect((await refused(tester)).$1, pricesBackRefused);
+      expect(t.hub.putBacks, isEmpty);
+      await tester.tap(key('price-changes-refresh'));
+      await tester.pumpAndSettle();
+      expect(marked(tester), isFalse);
+      await press(tester);
+      expect(boxed(tester), isNotEmpty, reason: 'read again, it is put back like any save');
+      await tester.tap(key('prices-back-no'));
+      await tester.pumpAndSettle();
       await finish(tester, live, t);
     });
 

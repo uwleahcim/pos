@@ -184,8 +184,9 @@ under an open save, puts every price of that save back to what it was before it.
   print is sent once, like every print). The page is `lib/screens/price_changes_screen.dart`: one lazy
   list of lines (a save's heading, and under an open one its Print, the names and the prices), because a
   raise by a percent makes a save of every price of the menu. It listens to the hub's change feed for the
-  menu and reads behind the list; where the hub lists something else it marks Read again and moves
-  nothing (`nothing-shifts.md`).
+  menu and for the prices that wait (the day a stretch ends is theirs) and reads behind the list; where
+  the hub lists something else, also of what would go back, it marks Read again and moves nothing
+  (`nothing-shifts.md`).
 - **`PricesPage.onList`** (`lib/screens/menu_prices.dart`) is the button; the editor gives it
   (`menu_editor/view.dart`) with the session it has. The page of every price has no session of its own.
 - `PrintEntry.what` (`lib/print_log.dart`) names the sort `prices`.
@@ -219,6 +220,7 @@ stays; the words; the button beside Print; that the box comes before anything is
 hub is told and that its answer is the list; each case where nothing is asked (unsaved changes, an older
 hub, a stretch that ends by itself, nothing to put back); each refusal and whether the list is read again;
 an answer that never comes; that nothing moves while it is asked; a raise of six hundred prices in the
-box; a small phone with large type, where the box keeps the phone's width; a menu saved at another
-terminal as a mark on Read again, and this terminal's own press marking nothing; and the editor behind
-reading its menu again.
+box; a small phone with large type, where both boxes keep the phone's width, and a desk, where neither
+runs the window's width; a menu saved at another terminal and the end of a stretch taken back there, each
+as a mark on Read again, and this terminal's own press marking nothing; the button waiting while the list
+is read; and the editor behind reading its menu again.
