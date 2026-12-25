@@ -333,6 +333,42 @@ The device is still a POS screen.
   name). The rest of the screen is in English.
 - Not tried on the real devices from here.
 
+## What a look costs the hub
+
+A screen asks the hub for its tickets whenever any order changes, at most once a second, and a kitchen has
+several screens. Until 2026-12-25 the hub worked every answer out from nothing: it read through every check
+that was open or had changed in the last four hours, for every screen, at every look, mostly to say that
+nothing on that screen had changed.
+
+Now the hub keeps what each check comes to on each screen, and reads through a check again only when
+something that can change its tickets did:
+
+| What happened | What the hub reads through again |
+| --- | --- |
+| Nothing | Nothing: the screen is answered what was written the last time |
+| A check changed (a dish sent, voided, moved or marked, the order closed or marked Ready) | That check |
+| A ticket of an order sent ahead printed, or was put on hold | That order |
+| The time of an order sent ahead came, or a ticket became four hours old | That order |
+| A sending screen was told to print elsewhere (`ticket-skips.md`) | The checks with a dish sent from it |
+| The takeout station changed, or the name of a station, a course or an allergen | Every check, once |
+
+- **What a screen is answered is the same to the letter**, and at the same moment: a cook's tap is in the
+  very next look, and a ticket leaves in the millisecond it is four hours old.
+- **Screens that ask in the same moment** for the same stations wait for the one that works the answer
+  out, and are handed its answer.
+- **What every look still does** is ask the database which checks are open, changed in the last four hours
+  or promised for about now, and which tickets wait for their time. That is most of what a look costs now.
+- **What is kept**: the tickets of up to 24 screens, a screen being its set of stations, and the pass one
+  more. The one nobody asked for the longest goes first. Nothing is kept across a restart of the hub: the
+  first look after it works everything out once.
+- Measured on 2026-12-25 on a made-up evening (300 checks over four hours at three stations, a takeout
+  counter and a pass; 308 checks for a look to read through), in the hub's own processor time:
+  a look while nothing changed went from 17 to 28 ms to about 4 ms (the hub's lightest answer, `GET /health`,
+  costs 1 ms measured the same way); a look after a cook's tap from 20 to 32 ms to 6 to 9 ms; five screens
+  asking in the same moment from about 100 ms to 20 to 34 ms. Five at once still cost about four times one:
+  each asks the database for itself, and what they share is the working out. The seven screens of that
+  evening kept half a megabyte of tickets.
+
 ## Not built
 
 - **A screen in place of the paper**: turning a station's printer off because it has a screen.
@@ -385,6 +421,29 @@ The device is still a POS screen.
 - **A screen's list** is worked out on the hub by `pos.printing.screen.kitchen_screen`, with the paper's
   own routing (`Takes`, `ticket_lines`, the ticket skips, the takeout station) and
   `PrintService.not_yet()` for the orders sent ahead whose tickets still wait.
+- **A look reads through the checks that changed, and no other** (`pos.api.kitchen.Looks`; "What a look
+  costs the hub" above). For each screen (its set of stations, and whether it is the pass) the hub keeps
+  each order's tickets as they are written, with where each stands (`pos.printing.screen.place`), under all
+  that they were worked out of (`OfOrder`): the order's `version` and `tip` in the index, its dishes that
+  wait for their time (`PrintService.not_yet()`), the moments between which the clock leaves it so, and the
+  ticket skips of the screens that sent its dishes; and for the whole screen (`OfScreen.under`) the takeout
+  station and the names of the stations, the courses and the allergens. A look reads all of that for
+  itself and holds every kept part to it, so nothing is taken as good for a while. The answer is the parts
+  put in order and joined, byte for byte what `kitchen_screen` gives written whole; when every part and
+  the head are the ones of the last look it is the last answer itself, with its `ETag`, packed once.
+  - **The clock** is asked through a `pos.printing.screen.Look`, and only whether a moment has come
+    (`reached`). It notes the latest moment that had and the earliest that had not, and what was worked out
+    stands between the two. `order_tickets` asks it at the two places where the clock moves a ticket (the
+    time of an order sent ahead, `tickets_due`, and `KEEP_MS`). Code that compared `now_ms` by itself there
+    would give an answer that is kept past the moment it turns.
+  - **Something new that a ticket hangs on** (another setting, another clock) has to be among what a part
+    is kept under, or the kept answer goes stale where the whole one would not.
+    `tests/printing/test_kitchen_look.py` plays a made-up evening (`tests/printing/evening.py`: tables,
+    to-go orders, tabs, courses, voids, moves, marks, orders sent ahead, the day after) and holds every
+    answer of seven screens to `kitchen_screen` worked out whole and to what the hub answered before.
+  - **Asked by several at once**: each screen has a lock, held to work out and to write and never while the
+    orders are read from the database; every look reads the orders for itself first, so one that asks after
+    a change was saved never gets an answer from before it.
 - `GET /kitchen/screen?stations=wok,fryer` (one to eight station codes; nobody need be signed in, like the
   list of orders): `stations` (`code`, `name`), `warn` and `late` (minutes), `tickets` (the longest in the
   kitchen first) and `recent` (the last ten finished, the latest first). A ticket: `id` (the order and the
@@ -395,9 +454,10 @@ The device is still a POS screen.
   (the ones of them that said so), `qty`, `label`, `modifiers`, `depths`, `note`, `seat`, `header`,
   `allergy`, `void`, `changed`, `done`, `done_ms`. A to-go order's line and a bar tab's have no seat; a
   to-go order's line rung into a bag (`bags.md`) says `bag`, and its ticket says what the bags are called,
-  `bag_names`. Nothing in the
-  answer moves with the clock, so a screen
-  that asks again is answered `304` until an order or a setting changes; the terminal counts the minutes.
+  `bag_names`. No number in the
+  answer counts the time (the terminal counts the minutes), so a screen
+  that asks again is answered `304` until an order or a setting changes, the time of an order sent ahead
+  comes, or a ticket is four hours old.
 - Both answers are written down as types (`pos.api.answers.kitchen`: `KitchenScreen`, `KitchenPass`), and
   every test that reads one holds it to them (`answers.md`). A key added to a ticket or a line is named
   there, or the first test that reads it fails.
@@ -452,7 +512,8 @@ The device is still a POS screen.
   `lib/asset_chime.dart` (`AssetChime`) plays `assets/sounds/ticket.wav`, made by `tool/make_chime.py`, with
   the system alert sound when the player refuses. `Settings.kitchenSound` is the preference `kitchen_sound`,
   kept only when it is off.
-- Tests: `backend/tests/printing/test_screen.py`, `backend/tests/printing/test_made.py`,
+- Tests: `backend/tests/printing/test_screen.py`, `backend/tests/printing/test_kitchen_look.py` (what is
+  kept and when it is let go), `backend/tests/printing/test_made.py`,
   `apps/pos_app/test/kitchen_screen_test.dart`, `apps/pos_app/test/kitchen_pass_test.dart`,
   `apps/pos_app/test/kitchen_word_test.dart`, `apps/pos_app/test/kitchen_bell_test.dart`,
   `apps/pos_app/test/kitchen_stations_test.dart` (the name as a button and its window, over the lock
