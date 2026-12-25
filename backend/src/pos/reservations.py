@@ -37,7 +37,17 @@ from . import db, localtime
 from .sync.oplog import phone_digits
 
 # What somebody types about a party is tidied the way the waitlist tidies it, and refused in its words.
-from .waitlist import MOST_GUESTS, NAME_MAX, PHONE_SHORTEST, ReadOnlyError, Refused, party_size, typed_line, typed_phone
+from .waitlist import (
+    MOST_GUESTS,
+    NAME_MAX,
+    PHONE_SHORTEST,
+    ReadOnlyError,
+    Refused,
+    as_one_step,
+    party_size,
+    typed_line,
+    typed_phone,
+)
 
 __all__ = ["Booking", "BookStore", "PgBookStore", "ReadOnlyError", "Refused", "Reservations"]
 
@@ -349,6 +359,9 @@ class Reservations:
     def __init__(self, store: BookStore | None = None, *, now_ms: Callable[[], int] | None = None) -> None:
         self.store = store if store is not None else BookStore()
         self._now_ms = now_ms if now_ms is not None else lambda: int(time.time() * 1000)
+        # held while a reservation is read, judged and written, so two hosts are not both told yes
+        # (`pos.waitlist.as_one_step`)
+        self.one_at_a_time = threading.Lock()
 
     def now_ms(self) -> int:
         return self._now_ms()
@@ -393,6 +406,7 @@ class Reservations:
         if standing >= MOST_A_DAY:
             raise Refused("too_many", f"{day_words(day)} has {MOST_A_DAY} reservations already.")
 
+    @as_one_step
     def add(
         self,
         name: object,
@@ -437,6 +451,7 @@ class Reservations:
         self.store.put(booking)
         return booking
 
+    @as_one_step
     def take(
         self,
         booking_id: str,
@@ -478,6 +493,7 @@ class Reservations:
         self.store.put(booking)
         return booking, True
 
+    @as_one_step
     def change(
         self,
         booking_id: str,
@@ -516,6 +532,7 @@ class Reservations:
         if booking.day != self.today():
             raise Refused("not_today", f"This reservation is for {day_words(booking.day)}. {what}")
 
+    @as_one_step
     def arrive(self, booking_id: str, on: bool = True) -> Booking:
         """The party of a reservation of today came in and waits for its table (or did not after all). The
         first time counts."""
@@ -527,6 +544,7 @@ class Reservations:
         self.store.put(here)
         return here
 
+    @as_one_step
     def seat(self, booking_id: str, table: str, *, table_label: str = "", order_id: str = "", by: str = "") -> Booking:
         """The party of a reservation of today sits down at `table`; `order_id` is the check opened for it.
         One already sat is left as it is: the first table counts."""
@@ -549,6 +567,7 @@ class Reservations:
         self.store.put(seated)
         return seated
 
+    @as_one_step
     def cancel(self, booking_id: str, why: object = "cancelled", *, by: str = "") -> Booking:
         """A reservation ends without a table: it was called off, or (today) nobody came."""
         if why not in WHY_NAMES:
@@ -564,6 +583,7 @@ class Reservations:
         self.store.put(ended)
         return ended
 
+    @as_one_step
     def back(self, booking_id: str) -> Booking:
         """A reservation that was seated, cancelled or marked a no-show stands in the book again, for the
         time it had. A check opened for it is not touched."""
@@ -590,6 +610,7 @@ class Reservations:
         still open after the night is found too; one put back in the book is on no check."""
         return [booking for booking in self.seated() if booking.order_id == order_id] if order_id else []
 
+    @as_one_step
     def follow(self, emptied: str, kept: str) -> list[Booking]:
         """The check a party was seated on was merged into another, and is closed with nothing on it
         (docs/moves.md): every reservation whose party sat on `emptied` sits on `kept` from now on, so the

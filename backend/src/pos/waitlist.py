@@ -23,6 +23,7 @@ a suggestion for the screen to mark: the wait a party is told is still what the 
 
 from __future__ import annotations
 
+import functools
 import os
 import threading
 import time
@@ -30,7 +31,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import Any
+from typing import Any, Concatenate, Protocol
 
 from . import db, localtime
 from .words import one_line
@@ -385,12 +386,37 @@ def _quote(value: object) -> int | None:
     return value
 
 
+class _Kept(Protocol):
+    """What keeps a list that hosts change from several screens: its lock (`one_at_a_time`)."""
+
+    one_at_a_time: threading.Lock
+
+
+def as_one_step[K: _Kept, **P, R](change: Callable[Concatenate[K, P], R]) -> Callable[Concatenate[K, P], R]:
+    """A change to a party is read, decided and written back as one step, one host at a time.
+
+    Every change reads the party, looks at where it stands (a party that waits is seated, one that is
+    seated is left as it is) and writes the whole party back. Two hosts at two screens in the same moment
+    both read a party that waits: both were told it sits at their table and the list kept whichever wrote
+    last, and a party seated while another screen called it went back to waiting. So the lock of the list
+    is held from the read to the write, and the second host reads what the first one wrote. It is one
+    hub's lock: the standby writes nothing (`ReadOnlyError`)."""
+
+    @functools.wraps(change)
+    def held(self: K, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        with self.one_at_a_time:
+            return change(self, *args, **kwargs)
+
+    return held
+
+
 class Waitlist:
     """The rules of the waitlist, over a store."""
 
     def __init__(self, store: WaitStore | None = None, *, now_ms: Callable[[], int] | None = None) -> None:
         self.store = store if store is not None else WaitStore()
         self._now_ms = now_ms if now_ms is not None else lambda: int(time.time() * 1000)
+        self.one_at_a_time = threading.Lock()  # held while a party is read, judged and written (`as_one_step`)
 
     def now_ms(self) -> int:
         return self._now_ms()
@@ -414,6 +440,7 @@ class Waitlist:
             raise Refused("not_waiting", f"{party.name} is off the list. Put them back first.")
         return party
 
+    @as_one_step
     def add(
         self,
         name: object,
@@ -454,6 +481,7 @@ class Waitlist:
         self.store.put(party)
         return party
 
+    @as_one_step
     def change(
         self,
         party_id: str,
@@ -479,6 +507,7 @@ class Waitlist:
             self.store.put(changed)
         return changed
 
+    @as_one_step
     def call(self, party_id: str, on: bool = True) -> Party:
         """A waiting party was told its table is ready (or was not after all). The first time counts: calling
         again leaves when it was first called."""
@@ -490,6 +519,7 @@ class Waitlist:
         self.store.put(called)
         return called
 
+    @as_one_step
     def seat(self, party_id: str, table: str, *, table_label: str = "", order_id: str = "", by: str = "") -> Party:
         """A waiting party sits down at `table`; `order_id` is the check opened for it. One already sat is
         left as it is: the first table counts."""
@@ -512,6 +542,7 @@ class Waitlist:
         self.store.put(seated)
         return seated
 
+    @as_one_step
     def leave(self, party_id: str, why: object = "left", *, by: str = "") -> Party:
         """A waiting party goes off the list without a table: it left, or nobody answered when it was called."""
         now = self.now_ms()
@@ -526,6 +557,7 @@ class Waitlist:
         self.store.put(left)
         return left
 
+    @as_one_step
     def back(self, party_id: str) -> Party:
         """A party that went off the list tonight is put back where it stood: its wait still counts from
         when it came. A check opened for it is not touched."""
@@ -547,6 +579,7 @@ class Waitlist:
         open after the night is found too; one put back on the list is on no check."""
         return [party for party in self.seated() if party.order_id == order_id] if order_id else []
 
+    @as_one_step
     def follow(self, emptied: str, kept: str) -> list[Party]:
         """The check a party was seated on was merged into another, and is closed with nothing on it
         (docs/moves.md): every party that sat on `emptied` sits on `kept` from now on, so the check that
