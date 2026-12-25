@@ -96,6 +96,67 @@ The rule for later work: a new call that lists orders names what bounds it, and 
 before it knows. `hours` goes up to a year (8,784): whoever asks for a year gets a year, and pays for it.
 Test: `test_a_list_of_orders_says_which_orders_it_is_of` in `backend/tests/test_api.py`.
 
+## Late on a busy day
+
+A home screen asks for its list whenever the hub says an order changed, at most once a second: the open
+checks, and with **Show closed** on or the search box open, every check of the last 24 hours. Late on a busy
+day that second list is 600 checks and a megabyte and a half (2,627 bytes a check; 122 kB compressed).
+
+Until the shift test of 2026-12-25 the hub wrote the whole list for every one of those reads, every check
+with every dish, and only then found that the screen had it already: an answer of "nothing changed" cost
+what a full one did, 80 ms of the hub's one processor at 600 checks, more with every check of the day.
+Twenty screens reading took all of it, and a dish rung in was answered after seconds where it had been
+20 ms.
+
+Now the hub keeps the last answer to each list, with what it was made of:
+
+- **Nothing changed: nothing is written.** The hub looks how things stand (a few small questions to the
+  database, no check is read) and, where that is how they stood for the answer it kept, gives that answer:
+  `304` to a screen that has it, the kept bytes to one that has not.
+- **Twenty screens at once: one works.** Screens that ask for the same list in the same moment (the hub
+  tells them all of a change together) wait for the one that is writing it and take its answer.
+- **One check changed: one check is written.** The answer is put together from its checks as they were
+  written before; a dish rung in writes one check of the 600. The list is then hashed and compressed anew
+  as a whole, which is what a change still costs.
+- **The same answer, to the byte.** The bytes and the `ETag` are the ones the hub sent before, so no app
+  has to be rebuilt, and a screen keeps the list it holds across the update.
+
+Measured on a made-up day of 600 checks, 400 of them open and 200 closed (the hub's own processor time for
+one read; the practice hub on a shared machine, load average 13 to 17, 2026-12-25):
+
+| | before | now |
+| --- | --- | --- |
+| a read when nothing changed (`304`) | 83.8 ms | 4.0 ms |
+| a full read | 88.2 ms | 4.5 ms |
+| a read after one dish was rung in | 102.3 ms | 33.5 ms |
+| twenty screens asking in the same moment after one dish | 1,975 ms | 140 ms |
+| the open checks only (400 of them) | 62.8 ms | 3.5 ms |
+
+While twenty screens each asked for the day's list once a second and four terminals rang checks in, a
+batch of dishes was answered in a median of 52 to 61 ms (95 in 100 within 0.36 s), where it was up to
+3.4 s (95 in 100 within 8.6 s) and nine in ten batches did not get through in the half minute. With no
+screen reading it is 25 to 33 ms on that machine.
+
+What a list is made of, and so what makes the hub write again (`Stands`): which checks the index picks
+and how far the history of each goes (its `version` and `tip`), so also a closed check that leaves the
+last 24 hours by the clock alone; the names of the parties seated on them, which are on no check; the
+log's cursor, which the answer carries; and the taxes and the rules that what is still to pay on a to-go
+order is reckoned by.
+
+What stays in the hub's memory: the answers to the eight lists asked for last (`KEPT_LISTS`), each with
+its checks as written; the day's list above is about 2 MB. A list of more than 2,000 checks
+(`KEPT_CHECKS`; a year of checks, for whoever asks) is written for each caller as before and nothing of it
+is kept. A hub that restarts has kept nothing and writes each list once. A list that is not `brief` is
+written whole each time; no screen asks for one.
+
+Not done: the screens still take the whole list at every change, a megabyte and a half to unpack and
+read on each screen that shows closed checks. A smaller answer (closed checks without their dishes) would
+end that, and needs the apps rebuilt.
+
+For developers: `Lists`, `Stands` and `Part` in `backend/src/pos/api/orders.py`; `answered`, `written_from`
+and `as_json` in `backend/src/pos/api/conditional.py`; `OneWorking` in `backend/src/pos/api/sales.py`.
+Tests: `backend/tests/test_day_list.py`.
+
 ## On the wire
 
 - `GET /orders?day=2026-11-14&brief=true`: the orders opened from 04:00 on the 14th to 04:00 on the 15th
