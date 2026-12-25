@@ -10,6 +10,7 @@ import 'grow_in.dart';
 import 'not_read.dart';
 import 'report_cards.dart';
 import 'say.dart';
+import 'span_report.dart' show movedInk;
 import 'theme.dart';
 import 'time_clock_screen.dart';
 
@@ -172,7 +173,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
         Row(
           key: const ValueKey('day-all-closed'),
           children: [
-            Icon(Icons.check_circle, size: 20, color: PosColors.of(context).firedBorder),
+            Icon(Icons.check_circle, size: 20, color: movedInk(context, up: true)),
             const SizedBox(width: 8),
             Expanded(
               child: Text(

@@ -159,6 +159,10 @@ class Outbox extends ChangeNotifier {
   static const soon = Duration(seconds: 3);
   static const asideRetry = Duration(seconds: 30);
 
+  /// Why nothing goes although the hub answers what is read: its order log takes no write just now
+  /// ([Refusal.notWritten]). Said in the status card ([holdup]).
+  static const notWriting = 'The hub cannot write anything down just now.';
+
   /// Why something is in [unreadable], as the status card says it.
   static const unreadReason = "It was damaged on this screen's disk and could not be read back.";
 
@@ -478,7 +482,9 @@ class Outbox extends ChangeNotifier {
         }
         final status = err.status;
         if (status == null || status >= 500) {
-          // No backend read it: asked again shortly, as long as it takes.
+          // No backend read it, or the one that is there takes nothing down just now, whatever check it is
+          // of (and then the status card says that): asked again shortly, as long as it takes.
+          _waitsFor(err.word == Refusal.notWritten ? notWriting : null);
           _again(soon);
           return;
         }
@@ -647,6 +653,13 @@ class Outbox extends ChangeNotifier {
       if (orderId == null || key == orderId) value.wait?.cancel();
     }
     await flush();
+  }
+
+  /// Says [why] what waits has not gone ([holdup]), and tells the screens where that is news.
+  void _waitsFor(String? why) {
+    if (holdup == why) return;
+    holdup = why;
+    notifyListeners();
   }
 
   void _again(Duration wait) {

@@ -378,9 +378,9 @@ A control that cannot be pressed yet is drawn faint on purpose and is not held t
 
 **A sign is seen at 3 to 1.** A sign with no words in it (a tick, an arrow) needs less than words do, and
 3 to 1 is the measure for it. The green of a fired dish's edge is 2.9 to 1 on a card in the light look, so
-it is no colour for a sign on a card: the tick beside "Nothing wasted" in the waste log is drawn in the
-green of good news, the one "up" has in a report (`movedInk`), which is dark in the light look and light
-in the dark one.
+it is no colour for a sign on a card: the tick beside "Nothing wasted" in the waste log, and the one beside
+"every check is closed and paid" in the day's report, are drawn in the green of good news, the one "up" has
+in a report (`movedInk`), which is dark in the light look and light in the dark one.
 
 **What is measured is what stands on the colour.** A row of a list that lies under a round button is not
 on the button: the first sweep read the arrow of such a row against the **To go** button's colour (3.0 to

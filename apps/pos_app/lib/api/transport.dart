@@ -204,6 +204,8 @@ class _SignedIn extends http.BaseClient {
 ///   either, that is said at once, as before.
 /// - A hub that read a call and failed on it (500) while it answers its health is there: the call fails
 ///   ([ApiException.faulted]) and the terminal stays where it is.
+/// - A hub that takes nothing down just now while it answers what is read (503 `not_written`) is there too: the
+///   call is refused with that word, and the terminal stays where it is, unless a backup takes the call.
 /// - An answer that took longer than [timeout] ends no outage: a hub that slow is not back for the
 ///   screens, whose reads would all run out. What is sent to it is taken all the same.
 /// - On a backup, the addresses ahead of it in the list are asked for their health aside from the calls,
@@ -760,6 +762,7 @@ abstract class PosTransport {
     Object? lastError;
     var dated = false; // a backend's certificate was turned away for its dates: this device's clock, most likely
     var faulty = false; // a backend read the call and failed on it (500)
+    http.Response? stuck; // what a backend said that takes nothing down just now, and answers what is read
     // Each backend that said in so many words that no hub serves at its address now: it turned the call
     // away outright, something else answered there, or its door answered for it (502, 503, 504).
     final gone = <String>{};
@@ -818,11 +821,16 @@ abstract class PosTransport {
           // nothing back, in time or at all. The hub may be doing it all the same.
           throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
         }
-        if (_readsOnly(response)) standby.add(base);
+        final word = status == 503 ? _wordOf(response) : null;
+        if (word == Refusal.readOnly) standby.add(base);
         // 500 is a hub's own word that it failed on this call; its door says 502, 503 or 504 for a hub
-        // that is not there, and the hub itself 503 for a database that is not.
+        // that is not there, and the hub itself 503 for a database that is not. One that only takes nothing
+        // down just now says so in a word of its own: it is there, and its answer is no lost call.
         if (status == 500) {
           faulty = true;
+        } else if (word == Refusal.notWritten) {
+          stuck = response;
+          _lost = 0;
         } else {
           gone.add(base);
         }
@@ -851,6 +859,9 @@ abstract class PosTransport {
         : dated
         ? clockLooksWrong
         : hubAway;
+    // A hub that takes nothing down just now answered, and no other took the call: it is refused, with the
+    // hub's word for it, and the terminal is cut off from nothing. Whoever sent it sends it again.
+    if (stuck != null) throw _refused(stuck);
     // A backend that failed the call by a fault of its own is there, if it answered another call meanwhile
     // or answers its health now: the call failed, and the terminal is cut off from nothing.
     if (faulty && asking) {
@@ -930,16 +941,17 @@ abstract class PosTransport {
   /// The answers that send a call to another address. (304 is not one: it is the hub's "nothing new".)
   static const _sentElsewhere = {301, 302, 303, 307, 308};
 
-  /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
-  /// that was made the standby.
-  static bool _readsOnly(http.Response response) {
-    if (response.statusCode != 503) return false;
+  /// The word a backend's own answer refused with (`detail.error`), or null where it says none: `read_only`
+  /// of a hub that is the standby, `not_written` of one whose order log takes no write just now. A door
+  /// that answers 503 for a hub that is not there says a page, and no word.
+  static String? _wordOf(http.Response response) {
     try {
       final said = jsonDecode(response.body);
       final detail = said is Map ? said['detail'] : null;
-      return detail is Map && detail['error'] == Refusal.readOnly;
+      final word = detail is Map ? detail['error'] : null;
+      return word is String ? word : null;
     } on FormatException {
-      return false; // a page that is not the hub's
+      return null; // a page that is not the hub's
     }
   }
 

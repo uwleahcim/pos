@@ -65,6 +65,9 @@ every start, because the system refuses to read it.
 - **One call is lost on the way** (patchy Wi-Fi): the screen that made it shows its saved copy, and the
   top bar says nothing yet. It says "The hub is not answering" when the next call gets no answer either
   (`outbox.md`, "A lost call, a slow road").
+- **The hub writes nothing down for a while** (its order log is held up, while it answers what is read): the
+  screens go on, what is rung in waits and is sent again every 3 seconds, and the status card says that the
+  hub cannot write anything down just now (`hub-reliability.md`, "A write that is held up").
 - **The hub fails on one check** (it answers 500 for that order and answers everything else): the other
   checks are sent, and the status card lists that one as "Not sent yet", with **Try again**
   (`outbox.md`, "A check the hub fails on").

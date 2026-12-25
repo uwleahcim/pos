@@ -28,7 +28,8 @@ class Road {
   /// What becomes of the next calls to an address, one each, and of every call after those (`ok` when not
   /// said): `ok` is answered; `cut` is lost on the way, at once; `silent` is taken and never answered;
   /// `refused` is turned away, nothing listens there; `500` is read by the hub, which fails on it; `502` is
-  /// answered by the door in front of a hub that is not there, and `page` by something that is not the hub.
+  /// answered by the door in front of a hub that is not there, `stuck` by a hub whose order log takes no write
+  /// just now (503 `not_written`), and `page` by something that is not the hub.
   final next = <String, List<String>>{};
   final rest = <String, String>{};
 
@@ -65,6 +66,17 @@ class Road {
         return Completer<http.Response>().future;
       case '502':
         return http.Response('<html>Bad Gateway</html>', 502);
+      case 'stuck':
+        return http.Response(
+          jsonEncode({
+            'detail': {
+              'error': 'not_written',
+              'message': 'The hub cannot write this down just now. Try again in a moment.',
+            },
+          }),
+          503,
+          headers: json,
+        );
       case 'page':
         return http.Response('<html>Sign in to the guest network</html>', 200, headers: {'content-type': 'text/html'});
     }
@@ -333,6 +345,85 @@ void main() {
       expect(screen.away, isFalse, reason: 'one call, counted once though two were sent for it');
       await lost(screen.api.listOrders());
       expect(screen.away, isTrue);
+      screen.api.dispose();
+    });
+  });
+
+  group('a hub that takes nothing down just now', () {
+    const ops = 'POST /orders/a1/ops';
+
+    test('is there: the bar stays, nothing is written down as offline, and what waits says why', () async {
+      final folder = await Directory.systemTemp.createTemp('pos_stuck_log');
+      addTearDown(() => folder.delete(recursive: true));
+      final cache = await ReadCache.open(folder);
+      await cache.put('menu:pos:en', {'categories': <Object>[]});
+      final road = Road();
+      final screen = Screen(road, cache: cache);
+      final outbox = screen.outbox();
+      await screen.api.health();
+      road.of[ops] = 'stuck';
+      await outbox.add('a1', 'add_line', {'item': 'Hot tea'});
+      await outbox.flush();
+      expect(screen.turns, 0, reason: 'what is read is answered: before, every try turned the bar');
+      expect(outbox.holdup, 'The hub cannot write anything down just now.');
+      expect(outbox.held, isEmpty, reason: 'it is no check\'s own trouble: none is set aside for it');
+      await outbox.add('a1', 'add_line', {'item': 'Egg roll'});
+      expect((outbox.pendingOps.last['data'] as Map)['offline'], isNull);
+      // the hub takes steps again: all of it goes, each once, and nothing is said any more
+      road.of.remove(ops);
+      await outbox.flush();
+      expect(outbox.pending, 0);
+      expect(outbox.holdup, isNull);
+      expect([for (final op in road.steps) (op['data'] as Map)['item']], ['Hot tea', 'Egg roll']);
+      expect(screen.turns, 0);
+      outbox.dispose();
+      screen.api.dispose();
+    });
+
+    test('is asked again every 3 seconds by itself, for as long as it takes', () {
+      fakeAsync((async) {
+        final road = Road()..of[ops] = 'stuck';
+        final screen = timed(async, road);
+        final outbox = screen.outbox();
+        screen.api.health();
+        async.flushMicrotasks();
+        outbox.add('a1', 'add_line', {'item': 'Hot tea'});
+        async.elapse(const Duration(seconds: 31));
+        expect(road.calls(ops), 11, reason: 'at once and every 3 seconds: a wait of a minute would keep a dish back');
+        expect(screen.turns, 0);
+        road.of.remove(ops);
+        async.elapse(const Duration(seconds: 3));
+        expect(outbox.pending, 0);
+        outbox.dispose();
+        screen.api.dispose();
+      });
+    });
+
+    test('is no lost call: it answered, so the count of lost calls starts over', () async {
+      final road = Road();
+      final screen = Screen(road);
+      await screen.api.health();
+      road.next[hub] = ['cut'];
+      await lost(screen.api.health());
+      road.of[ops] = 'stuck';
+      await expectLater(screen.api.appendOps('a1', const []), throwsA(isA<ApiException>()));
+      road.next[hub] = ['cut'];
+      await lost(screen.api.health());
+      expect(screen.away, isFalse, reason: 'two calls lost, and an answer between them');
+      screen.api.dispose();
+    });
+
+    test('with a backup that takes steps: they go there, as before', () async {
+      final road = Road()..next[hub] = ['ok', 'stuck'];
+      final screen = Screen(road, endpoints: const [hub, hub2]);
+      final outbox = screen.outbox();
+      await screen.api.health();
+      await outbox.add('a1', 'add_line', {'item': 'Hot tea'});
+      await outbox.flush();
+      expect(outbox.pending, 0);
+      expect(road.taken[hub2], hasLength(1));
+      expect(screen.away, isFalse);
+      outbox.dispose();
       screen.api.dispose();
     });
   });

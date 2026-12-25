@@ -545,6 +545,28 @@ void main() {
       expect(row.right, lessThanOrEqualTo(320));
       expect(button.right, lessThanOrEqualTo(row.right));
       expect(button.height, greaterThanOrEqualTo(40));
+      // the words have the row to themselves: beside the button they had 70 across, a word to a line
+      final words = tester.getRect(find.textContaining('The hub could not take them'));
+      expect(words.width, greaterThan(150));
+      expect(button.top, greaterThanOrEqualTo(words.bottom), reason: 'the button stands under them');
+      outbox.dispose();
+    });
+
+    testWidgets('on a phone of the usual size the button stays beside the words', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final b = await bench();
+      b.hub.failsOn.add('a1');
+      final outbox = b.outbox();
+      await ringThree(outbox);
+      await outbox.tryAgain();
+      await outbox.tryAgain();
+      await tester.pumpWidget(screen(b, outbox));
+      await openCard(tester);
+      final words = tester.getRect(find.textContaining('The hub could not take them'));
+      final button = tester.getRect(find.byKey(const ValueKey('not-sent-again:a1')));
+      expect(button.left, greaterThanOrEqualTo(words.right));
       outbox.dispose();
     });
 

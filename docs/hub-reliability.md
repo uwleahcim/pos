@@ -113,9 +113,14 @@ seconds all 16 connections were waiting and nothing could be read.
   one it refuses for a reason of its own (a standby).
 - **Two lines in the log for the whole of it**, where there was a line a call: one when the first write
   is given up, one when writes go through again, with how long it was.
-- **The screens need nothing new.** A step that was answered 5xx stays in the outbox and is sent again
+- **Nothing is lost on a screen.** A step that was answered 5xx stays in the outbox and is sent again
   every 3 seconds until a hub takes it (`outbox.md`), and the hub knows a step by its id, so one that is
   sent twice is there once.
+- **The screens say what it is.** The hub is there and answers what is read, so the top bar stays as it is,
+  nothing rung in is written down as taken offline, and the status card says beside what waits: "The hub
+  cannot write anything down just now. It is asked again by itself." An app from before this one takes it
+  for a hub that is away: "The hub is not answering" comes and goes with every try. With a backup hub that
+  takes steps, they go there.
 
 Measured on a practice hub with 18 screens ringing, while another session held a lock on the log's table
 for 30 seconds. Each was run twice, on a machine that was busy with other work (load average 5 to 18 on 4
@@ -140,9 +145,6 @@ What this does not cure:
   alone. Only the lock was tried here; no disk was stalled.
 - **A lock that keeps readers out as well** (`ACCESS EXCLUSIVE` on the log's table, which nothing in the
   hub takes while it serves) holds up what is read inside PostgreSQL, as before.
-- **The app takes it for a hub that is away**: a step answered 503 sets "The hub is not answering", as
-  any 5xx does, until the screen's next read is answered. While the log takes nothing, that comes and
-  goes with every try of the outbox. The app has no word of its own for `not_written` yet.
 - **The write that tries** has taken its number of the day when it is given up, like any step the
   database then refuses, so a to-go order can skip a number (the shift test's finding 3). The ones told
   at once take none.
@@ -247,7 +249,8 @@ loses power in the middle has the old file or the new one, never half of one.
   answered with 409 and never with a 5xx. To the app a 5xx is a hub that failed: the screen leaves for the
   next address, or says that nothing answers. Only three words are meant to send it on, all 503:
   `read_only` (this hub is the standby), `no_database` (this hub's database does not answer) and
-  `not_written` (this hub's order log takes no write just now).
+  `not_written` (this hub's order log takes no write just now: with no other address the app stays, and
+  does not say that the hub is away).
 - A write to the order log waits `db.WAIT` and no longer, for its turn in the hub and for a lock in the
   database, and what waits for its turn holds no connection ("A write that is held up"). A call that
   holds something for its step (a lock of the hub's own, a number of the day) before it writes to the log

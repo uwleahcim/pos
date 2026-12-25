@@ -19,6 +19,7 @@ Nothing else. In particular, these leave everything waiting, and the hub is aske
 | The answer | What the screen does |
 | --- | --- |
 | No answer, or a door's 502, 503 or 504 | Asks again every 3 seconds, as long as it takes |
+| 503 `not_written`: the hub is there and answers what is read, but writes nothing down just now | Keeps everything; asks again every 3 seconds; the top bar stays, the status card says why |
 | 500 from a hub that is there (it answers its health) | Only that check waits and the others go; asked again after 3 seconds, twice, then every 30 (see "A check the hub fails on") |
 | 401, 403, 404, 408, 409, 429, a page that is not the hub's | Keeps everything; asks again after 5, 10, 20, 40, then every 60 seconds; the status card says why |
 | 422 `clock_drift` (stamped ahead of the hub's clock) | Stamps them again by the hub's clock, in the same order, and sends at once |
@@ -285,13 +286,14 @@ hub, and the next save is tried as if nothing had happened.
   Tests: `test/sync_mark_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
 - A hub whose order log takes no write just now answers a step 503 `not_written` within a few thousandths
-  of a second (`docs/hub-reliability.md`, "A write that is held up"). To the outbox that is a 5xx like any
-  other: everything stays, and it asks again every 3 seconds. The transport takes it for a hub that is
-  away until the next read is answered (`PosTransport._send`); it has no word of its own for it.
+  of a second (`docs/hub-reliability.md`, "A write that is held up"): `Refusal.notWritten`. The transport
+  hands it on as a refusal and leaves the bar alone (`PosTransport._send`, `stuck`); `Outbox._turn` keeps
+  everything, says `Outbox.notWriting` as the `holdup`, and asks again after `soon`.
 - What a rule refused: `Outbox.notAdded`, `dismiss`, `takeNews` and `_checkOf` (which names the check from
   the answers the transport holds, then from the steps of this device); the words are
   `lib/not_added.dart`, which trusts no shape, since it reads a file; the rows and the line are
-  `lib/screens/status_bar.dart`. A refusal is written to its file before the step leaves the queue's, and
+  `lib/screens/status_bar.dart` (`_KeptRow`: the button goes under the words where the row is too narrow for
+  both). A refusal is written to its file before the step leaves the queue's, and
   a step found in both at a start is waiting, and only that.
 - A check the hub fails on: the transport says so with `ApiException.faulted` (a 500, and the hub answers
   another call or its health, `PosTransport._there`), which is the only way a check is passed over.

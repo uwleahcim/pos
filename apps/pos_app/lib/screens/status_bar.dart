@@ -5,6 +5,7 @@ import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import 'row_card.dart';
 import 'say.dart';
 import 'theme.dart';
 
@@ -325,14 +326,12 @@ Future<void> showStatusDetails(
                     ),
                     if (held.isNotEmpty) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: const ValueKey('set-aside'),
-                        leading: Icon(Icons.inventory_2_outlined, color: scheme.error),
-                        title: Text('${held.length} the hub did not take, kept here'),
-                        subtitle: Text(
-                          '${_whyNot(held.last)}. Nothing is thrown away: try again after the hub is updated.',
-                        ),
-                        trailing: TextButton(
+                      _KeptRow(
+                        of: 'set-aside',
+                        icon: Icons.inventory_2_outlined,
+                        title: '${held.length} the hub did not take, kept here',
+                        words: '${_whyNot(held.last)}. Nothing is thrown away: try again after the hub is updated.',
+                        button: TextButton(
                           key: const ValueKey('set-aside-again'),
                           onPressed: outbox.sendAgain,
                           child: const Text('Try again'),
@@ -341,12 +340,12 @@ Future<void> showStatusDetails(
                     ],
                     if (unread.isNotEmpty) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: const ValueKey('unreadable'),
-                        leading: Icon(Icons.inventory_2_outlined, color: scheme.error),
-                        title: Text('${unread.length} could not be read back, kept here'),
-                        subtitle: Text(unreadWords(unread, checkOf: outbox.checkOf)),
-                        trailing: TextButton(
+                      _KeptRow(
+                        of: 'unreadable',
+                        icon: Icons.inventory_2_outlined,
+                        title: '${unread.length} could not be read back, kept here',
+                        words: unreadWords(unread, checkOf: outbox.checkOf),
+                        button: TextButton(
                           key: const ValueKey('unreadable-dismiss'),
                           onPressed: outbox.dismissUnreadable,
                           child: const Text('Dismiss'),
@@ -380,18 +379,16 @@ Future<void> showStatusDetails(
                     // was not added, until the hub takes it. It is sent again by itself, and at a tap.
                     for (final check in notSent) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: ValueKey('not-sent:${check.orderId}'),
-                        leading: Icon(Icons.cloud_upload_outlined, color: scheme.error),
-                        title: Text(notSentTitle(check.check)),
-                        subtitle: Text(
-                          notSentWords(
-                            check.steps,
-                            waits: check.behind != null,
-                            behind: check.behind == null ? null : outbox.checkOf(check.behind!),
-                          ),
+                      _KeptRow(
+                        of: 'not-sent:${check.orderId}',
+                        icon: Icons.cloud_upload_outlined,
+                        title: notSentTitle(check.check),
+                        words: notSentWords(
+                          check.steps,
+                          waits: check.behind != null,
+                          behind: check.behind == null ? null : outbox.checkOf(check.behind!),
                         ),
-                        trailing: TextButton(
+                        button: TextButton(
                           key: ValueKey('not-sent-again:${check.orderId}'),
                           onPressed: () => outbox.tryAgain(check.behind ?? check.orderId),
                           child: const Text('Try again'),
@@ -401,12 +398,12 @@ Future<void> showStatusDetails(
                     // What a hub refused by one of its rules, a row a check, until somebody dismisses it.
                     for (final check in notAdded) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: ValueKey('not-added:${check.orderId}'),
-                        leading: Icon(Icons.block, color: scheme.error),
-                        title: Text(check.title),
-                        subtitle: Text(check.lines.join('\n')),
-                        trailing: TextButton(
+                      _KeptRow(
+                        of: 'not-added:${check.orderId}',
+                        icon: Icons.block,
+                        title: check.title,
+                        words: check.lines.join('\n'),
+                        button: TextButton(
                           key: ValueKey('not-added-dismiss:${check.orderId}'),
                           onPressed: () => outbox.dismiss(check.ids),
                           child: const Text('Dismiss'),
@@ -593,4 +590,55 @@ String _whyNot(Map<String, dynamic> op) {
   final refused = op['refused'];
   final reason = refused is Map ? refused['reason'] : null;
   return reason is String && reason.isNotEmpty ? reason : 'refused';
+}
+
+/// A row of the status card for something that is kept on this screen: what it is, why, and its one button
+/// (Try again, Dismiss). Where the words would have less than the words of any row of a list
+/// ([RowCard.leastWords]) beside the button (a small phone, more so with large type), the button stands
+/// under them, at the row's end: beside it they had a word to a line.
+class _KeptRow extends StatelessWidget {
+  const _KeptRow({
+    required this.of,
+    required this.icon,
+    required this.title,
+    required this.words,
+    required this.button,
+  });
+
+  /// The key of the row's tile.
+  final String of;
+  final IconData icon;
+  final String title;
+  final String words;
+  final Widget button;
+
+  /// What a row of the card keeps for its margins, its sign and the room beside the sign, whatever the type.
+  static const _aside = 16.0 + 24 + 16 + 24;
+
+  /// What the button takes beside the words, with the room before it, in type of the usual size.
+  static const _button = 16.0 + 96;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final needs = MediaQuery.textScalerOf(context).scale(RowCard.leastWords + _button);
+      final beside = box.maxWidth - _aside >= needs;
+      final said = Text(words);
+      return ListTile(
+        key: ValueKey(of),
+        leading: Icon(icon, color: Theme.of(context).colorScheme.error),
+        title: Text(title),
+        subtitle: beside
+            ? said
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  said,
+                  Align(alignment: AlignmentDirectional.centerEnd, child: button),
+                ],
+              ),
+        trailing: beside ? button : null,
+      );
+    },
+  );
 }

@@ -484,6 +484,7 @@ Refusal.noWay: static const noWay
 Refusal.notEnrolled: static const notEnrolled
 Refusal.notIn: static const notIn
 Refusal.notOnBreak: static const notOnBreak
+Refusal.notWritten: static const notWritten
 Refusal.off: static const off
 Refusal.onBreak: static const onBreak
 Refusal.readOnly: static const readOnly
