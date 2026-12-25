@@ -197,6 +197,13 @@ abstract final class Fields {
 /// list of checks and the floor map mark such a check "DOS".
 bool fromOldPos(Map<String, dynamic> fields) => fields['old_pos'] is Map;
 
+/// The number a check has on the old DOS POS and the business day it was rung there (`2026-12-13`); null for a
+/// check that did not come from it.
+({String number, String day})? oldPosOrigin(Map<String, dynamic> fields) => switch (fields['old_pos']) {
+  final Map<dynamic, dynamic> from => (number: '${from['number'] ?? ''}'.trim(), day: '${from['day'] ?? ''}'),
+  _ => null,
+};
+
 /// The server of a check that came from the old POS (`old_pos` among its fields, which only the hub writes),
 /// as the old POS names them (`MGR`); null for any other check, and for one the old POS named no server on.
 /// Nobody signed in here opened such a check, so its row in the list and its own screen say whose it is.
