@@ -46,12 +46,12 @@ from .oplog import (
     OrderEntry,
     OrderState,
     Owed,
-    Views,
     ahead,
     numbers_of,
     owed_for,
     replay,
 )
+from .views import Views
 
 log = logging.getLogger(__name__)
 
@@ -535,7 +535,10 @@ class PgOpStore:
         sql = f"SELECT {_ENTRY} FROM orders" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY order_id"
         try:
             with self._pool.connection() as conn:
-                return [OrderEntry(*row) for row in conn.execute(sql, params)]
+                found = [OrderEntry(*row) for row in conn.execute(sql, params)]
+            if status == "open" and len(where) == 1:
+                self._views.still_open({entry.order_id for entry in found})  # every open order: no other is
+            return found
         except (errors.UndefinedTable, errors.UndefinedColumn):
             if self._ensure_index():
                 return self.index(

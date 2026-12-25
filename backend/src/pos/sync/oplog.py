@@ -11,7 +11,6 @@ import math
 import re
 import threading
 import time
-from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -19,6 +18,7 @@ from typing import Any
 from ..money import number
 from ..money import text as amount_text
 from .hlc import HLC
+from .views import Views
 
 MAX_DRIFT_MS = 5 * 60 * 1000
 """An operation stamped further than this ahead of the store's clock is refused (`ClockDriftError`), and the
@@ -1244,33 +1244,6 @@ def numbers_of(entries: Iterable[OrderEntry]) -> list[Carries]:
     return [Carries(phone, *said[phone]) for phone in sorted(said)]
 
 
-class Views:
-    """Replayed orders, kept until they change: the screens ask for the open orders every two seconds, and
-    an order nobody touched replays to the same thing every time. Each is kept under the (version, tip) it
-    was replayed at, the least recently read go first, and what comes out is shared: read it, never change it
-    (`state` on a store replays a fresh one for that)."""
-
-    def __init__(self, keep: int = 2048) -> None:
-        self._keep = keep
-        self._kept: OrderedDict[str, tuple[int, str, OrderState]] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def get(self, entry: OrderEntry) -> OrderState | None:
-        with self._lock:
-            kept = self._kept.get(entry.order_id)
-            if kept is None or (kept[0], kept[1]) != (entry.version, entry.tip):
-                return None
-            self._kept.move_to_end(entry.order_id)
-            return kept[2]
-
-    def put(self, order_id: str, version: int, tip: str, state: OrderState) -> None:
-        with self._lock:
-            self._kept[order_id] = (version, tip, state)
-            self._kept.move_to_end(order_id)
-            while len(self._kept) > self._keep:
-                self._kept.popitem(last=False)
-
-
 @dataclass(frozen=True)
 class Owed:
     """A batch the log took, and what the hub still owes for it (docs/after-a-step.md).
@@ -1456,11 +1429,14 @@ class OpStore:
         with self._lock:
             order_ids = sorted(self._by_order)
         entries = (self.entry(order_id) for order_id in order_ids)
-        return [
+        found = [
             e
             for e in entries
             if e is not None and e.picked(status, opened_since, active_since, phone, promised, opened_until)
         ]
+        if status == "open" and {opened_since, active_since, phone, promised, opened_until} == {None}:
+            self._views.still_open({entry.order_id for entry in found})  # every open order: no other is
+        return found
 
     def with_phone(self, since_ms: int | None = None) -> list[OrderEntry]:
         """Every order that carries a customer's number, however old, by order id: what a list of the

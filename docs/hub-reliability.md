@@ -158,6 +158,22 @@ What this does not cure:
   started a thread of its own: a service that hangs holds that many and no more.
 - **The day's count of what the map services were asked is kept in the database** (`map_asked`), so a hub
   that is started again goes on counting where it stopped.
+- **Every open check is remembered, however many there are** (`pos.sync.views`). The hub keeps each order
+  as its log replays it until the order changes, so that the list of checks, the floor and the kitchen's
+  screens, which read every open check at every change, read nothing from the log while nothing changed. It
+  kept 2,048 orders, open or not, and let the least recently read go. Checks that nobody closes stay open
+  for good (a tab, a test, a to-go order never handed over; and nothing closes a check by card until
+  payments are built), and with more of them than that every such read replayed the ones that did not fit,
+  for every screen, at every change: 952 checks a read with 3,000 open and 3,952 with 6,000, which made a
+  read cost the hub twice and three times what it costs without (shift test of 2026-12-25). The open
+  checks are now kept apart and are not counted. What is not open is kept as before, 2,048 orders.
+- **What the open checks may take has a ceiling by memory**, not by number: 512 MB as the hub reckons it
+  (6 kB a check and 10 kB a dish, a little over what was measured: 46 kB for a check of five dishes, 85 kB
+  for a dinner's check of eight with choices and payments), which is some 9,000 checks of five dishes and a
+  quarter of what the API may take (`POS_API_MEMORY`). Past it the least recently read are let go and
+  replayed when asked for, as all of them were past 2,048: slower, and no more memory. A check that is
+  closed or voided leaves the open ones when it is next read, and at the latest when the open checks are
+  next listed.
 
 ## The services the hub asks
 

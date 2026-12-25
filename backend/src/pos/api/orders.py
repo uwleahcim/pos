@@ -282,8 +282,8 @@ def add_orders(app: FastAPI) -> None:
         time: what a manager looks through to find an older check. With `status=open` alone, the open ones.
 
         One of the three is said, or the list is refused (422 `bad_window`) before an order is looked for:
-        with none it was every order the hub ever took, each replayed, and the checks that are open now
-        pushed out of what the hub remembers (`pos.sync.oplog.Views`). No screen asks for that
+        with none it was every order the hub ever took, each replayed, far more than the hub remembers of
+        the orders that are not open (`pos.sync.views.Views`). No screen asks for that
         (docs/finding-checks.md, "Which checks a list is of"). With `brief`, each line
         comes without what it was configured as and priced at: a list shows neither, and they are most of
         the answer. A `brief` check the host seated a party on, from its reservation or the waitlist, says
