@@ -138,8 +138,9 @@ class OnlineAccountAsked(TypedDict):
 
 
 class OnlineAsked(TypedDict):
-    """`POST /online/fetch`: a round out of turn. `soon`: the service was asked a moment ago, so it was
-    left alone and nothing was done. `accounts` is there where the hub asks several."""
+    """`POST /online/fetch`: a round out of turn. `soon`: the service was asked a moment ago, or is being
+    asked right now, so it was left alone and nothing was done. `accounts` is there where the hub asks
+    several."""
 
     asked: bool
     came: int

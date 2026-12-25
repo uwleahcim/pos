@@ -638,6 +638,13 @@ has no new order.", or why GloriaFood did not answer, in red. The figures under 
 - GloriaFood asks a POS not to ask too often, so the hub passes on **one asking in fifteen seconds** at
   most, whoever presses and on whichever screen: a press sooner than that asks nobody and says "GloriaFood
   was asked a few seconds ago. Wait a moment and ask again." The hub's own minute is never held back by it.
+  The fifteen seconds run from when GloriaFood last answered, or the hub gave up waiting for it.
+- **A press while the hub is asking GloriaFood this very moment** (its own minute came round, or somebody
+  pressed on another screen) is answered the same way and at once: it does not wait for that asking, and
+  does not ask a second time. Until December 2026 it waited and then asked again. When GloriaFood did not
+  answer, that was twenty seconds of waiting and twenty more of asking; the screen gives the hub thirty, so
+  it said the hub was not answering when it was GloriaFood that was not. Now the button says its sentence
+  at once, or, when it does ask, what GloriaFood said within the twenty seconds the hub waits for it.
 - The button is there on a hub that has the key for asking. A hub that only takes what GloriaFood sends
   has nothing to ask with.
 - It is on this screen only, so for managers and owners. `sudo hubctl online fetch` does the same from the
@@ -1021,7 +1028,9 @@ anything.
 - **Calls.** `POST /online/push`, `GET /online/status` (with `push`: `configured`, `pushed_ms`, `refused`;
   `today.by_push`, `today.by_poll`, `today.unread`), `POST /online/fetch` (409 `no_key`; `known` counts the
   orders that were here already; `answered` and `reason` say whether GloriaFood answered; `soon` is a
-  press within `ASK_GAP_MS` of the last asking, which asks nobody: `OnlineOrders.ask_now`; the app's
+  press within `ASK_GAP_MS` of when the last asking ended, or while a round is under way (`_asking` is
+  taken only when it is free, so the call never waits for GloriaFood on another's behalf), which asks
+  nobody: `OnlineOrders.ask_now`; the app's
   `PosApi.onlineFetch` and `OnlineAsked`), `GET /online/orders/{id}` (404 `unknown_order`, 410 `forgotten`).
 - **Printing.** `Ticket.note` and `PackSheet.said` carry the customer's note; a `notice` ticket is the
   slip (`PrintService.notice`). The kitchen screen's tickets carry `note` too.

@@ -45,7 +45,8 @@
   `answered`, `reason` and how many orders `came`) and the `reason` it did not, and the `status` after it.
   It is the button **Ask now** on the
   Online orders screen and `hubctl online fetch`. GloriaFood is not asked again within fifteen seconds of
-  the last asking (`pos.online.service.ASK_GAP_MS`): then nothing is done and `soon` is true. Like the
+  the last asking (`pos.online.service.ASK_GAP_MS`, from when that one ended), nor while it is being asked
+  this moment: then nothing is done, nothing is waited for, and `soon` is true. Like the
   screens' other calls here it takes no token: it does what the hub's own minute does, no oftener than
   that. 409 `no_key` when the hub has no key for asking.
 - `GET /online/orders/{id}`: one order as GloriaFood sent it, by GloriaFood's number, with everything of

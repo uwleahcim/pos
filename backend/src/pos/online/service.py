@@ -106,7 +106,9 @@ five are left to spare. tests/test_hub_stops.py holds the sum."""
 ASK_GAP_MS = 15_000
 """A person who asks out of turn (`OnlineOrders.ask_now`: the button on a screen, `hubctl online fetch`) is
 not passed on to GloriaFood sooner than this after it was last asked, whoever asked then: its pages want one
-request a minute from a POS, and a button is easy to lean on. The minute's own round is never held back."""
+request a minute from a POS, and a button is easy to lean on. The minute's own round is never held back.
+It is counted from when GloriaFood was last done answering, or the hub gave up waiting for it: counted from
+when the asking began, a press a moment after twenty seconds of waiting asked again, for twenty more."""
 DAY_MS = 24 * 60 * 60_000
 FORGET_EVERY_MS = 60 * 60_000
 UNREAD_SLIP_MS = 15 * 60_000
@@ -180,6 +182,12 @@ class _Asked:
     failing_ms: int | None = None  # since when asking has failed every time; None while it works
 
 
+_NOTHING: dict[str, Any] = {"asked": False, "came": 0, "known": 0, "placed": 0, "booked": 0, "kept": 0, "failed": 0}
+"""What a round says it did before it has done anything."""
+_ABOUT: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
+"""What `ask_now` says beside it of a round in which GloriaFood was not asked."""
+
+
 def _account(source: Source) -> str:
     return str(getattr(source, "account", "") or MAIN)
 
@@ -227,7 +235,10 @@ class OnlineOrders:
         self.mark: Mark | None = None
         self._looked_back = False  # whether this hub has looked at what the one before it left (`_look_back`)
         self._now = now
-        self._asking = threading.Lock()  # one round at a time: the minute's own and one a person asked for
+        # One round at a time: the minute's own and one a person asked for. The minute's own waits its
+        # turn; a person's takes the turn only when it is free (`ask_now`), and the round then takes it
+        # again inside, which is why this lock can be taken twice by the thread that holds it.
+        self._asking = threading.RLock()
         self._lock = threading.Lock()  # one order at a time is written down and placed, however it came
         # What a push on the server's thread and the minute's round share beside the orders: the hub's own
         # tries (`_knocks`), what was turned away (`_refused`, `_refusals`) and which restaurant is which
@@ -237,7 +248,8 @@ class OnlineOrders:
         self._minding = threading.Lock()
         self._unwritten: list[Arrival] = []  # given by GloriaFood and not written down yet
         self._asked: dict[str, _Asked] = {}  # how the asking of each account goes
-        self._asked_ms: int | None = None  # when any of them was last asked: what `ASK_GAP_MS` is held against
+        # when any of them was last asked, from when it was done answering: what `ASK_GAP_MS` is held against
+        self._asked_ms: int | None = None
         self._restaurants: dict[str, str] = {}  # GloriaFood's number for a restaurant, and the account it is
         self._forgot_ms = 0
         self._unread_slip_ms: int | None = None
@@ -397,16 +409,26 @@ class OnlineOrders:
         """A round out of turn, because a person asked for one. Gives what `round` gives and, beside it,
         whether GloriaFood `answered` this asking, the `reason` it did not (a few words; None otherwise) and
         `soon`: GloriaFood was asked less than `ASK_GAP_MS` ago, so it was left alone and nothing was done
-        (every figure is nothing then, and `asked` is False). Whoever asks again a moment later is served."""
-        done, about = self._round(gap_ms=ASK_GAP_MS)
+        (every figure is nothing then, and `asked` is False). Whoever asks again a moment later is served.
+
+        It never waits for a round that is under way, the minute's own or another person's: GloriaFood is
+        being asked this very moment, which is `soon` too, and said at once. (It waited, for as long as
+        GloriaFood let that round wait, and then asked again: forty seconds when GloriaFood did not answer,
+        and the screen that asked gives a call thirty.)"""
+        if not self._asking.acquire(blocking=False):
+            return {**_NOTHING, **_ABOUT, "soon": True}
+        try:
+            done, about = self._round(gap_ms=ASK_GAP_MS)
+        finally:
+            self._asking.release()
         return {**done, **about}
 
     def _round(self, gap_ms: int = 0) -> tuple[dict[str, Any], dict[str, Any]]:
         """One round, and what `ask_now` says beside it. With `gap_ms`, a round that would ask GloriaFood
         less than that after it was last asked does nothing at all."""
         with self._asking:
-            done = {"asked": False, "came": 0, "known": 0, "placed": 0, "booked": 0, "kept": 0, "failed": 0}
-            about: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
+            done = dict(_NOTHING)
+            about = dict(_ABOUT)
             if not self.inbox.writable():
                 return done, about
             said: list[dict[str, Any]] = []
@@ -429,6 +451,7 @@ class OnlineOrders:
                         answer = source.pop()
                     except FetchFailed as err:
                         answer = err
+                    self._asked_ms = self._now()  # done answering, or given up on: the gap runs from here
                     # GloriaFood hands an order over once: what this account gave is written down before the
                     # next account is asked, so that a hub that stops in between has lost none of it
                     with self._lock:
