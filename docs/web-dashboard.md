@@ -40,7 +40,9 @@ gets "Only a manager or an owner opens the dashboard".
 
 The rail on the left (the bar at the bottom of a phone) holds four parts. The top bar names the part, says
 who is signed in, and is where trouble is said: it turns red and names the worst thing ("5 papers have not
-come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
+come out at Sushi, and 2 more"). While the hub does not answer it says so, and of when the figures on the
+page are ("The hub is not answering: figures of 7:41 PM"); over a part that was opened since and has no
+figures yet it says only "The hub is not answering". Nothing drops into the page while you read it.
 
 **Now** is the night as it stands, read again every 20 seconds while the tab is in front:
 
@@ -53,6 +55,11 @@ come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
   (papers that did not come out of a printer, online orders not coming in or waiting to be put on the POS,
   dishes never sent to the kitchen, checks still open from an earlier day, the desk phones not connected, a
   screen that went quiet, what is sold out). None of it is the page's own opinion of the restaurant.
+  The papers are counted from the newest fifty the hub hands over. Where the hub's log holds more than
+  those, the line says "50 or more papers have not come out" and names one of them, since the oldest may
+  not be among them; System's Printers card says how many wait at each printer ("200 or more papers wait"
+  from two hundred on). Why a printer does not print is said as the app says it ("The printer refused the
+  connection"), here and under System.
 - **Today hour by hour**, beside last week's same day, as a chart or as a table.
 - **Open checks**, oldest first.
 - **Kitchen is busy**: the minutes added to every quote. One tap, and it acts at once (it is the rush button
@@ -135,6 +142,16 @@ dark look) were checked with a validator for color-blind readers on both backgro
 - **It adds no call that answers JSON.** The page uses the screens' calls under `POST /admin/session` with
   `power: settings`. A new card reads an existing call; if it needs a new one, that call goes into its own
   part's module like any other.
+- **One language with the app.** What the hub keeps of a printer's trouble is what the network said
+  ("[Errno 111] Connection refused"). The page says it through `printerTrouble` (`words.js`), which has the
+  app's words for each trouble the app has words for (`printerTrouble`, `apps/pos_app/lib/print_log.dart`);
+  a test holds the two lists together. A trouble neither knows is shown as the hub kept it, as in the app.
+  A count is said as a count only when the hub handed over all there is: `GET /print/log` says with `next`
+  that its log holds more, and `GET /print/jobs` lists two hundred jobs at most (`LISTED`, `system.js`); the
+  line then says "or more" (`needsOf` in `now.js`, `printerStates` in `system.js`). System asks for the jobs
+  that wait (`status=queued`, `status=leased`) and not for the jobs of any kind: of those the hub lists the
+  newest, which on a busy night are papers that printed, and a printer whose papers have waited since
+  before them would read "Ready".
 - **The policy sent with every file** allows scripts, styles and pictures from the hub alone and calls to the
   hub alone. So: no script or style written into the page, no `style` attribute, no `innerHTML`, no address
   of another server. Elements are made with `h()` (`dom.js`), which only ever sets text.
