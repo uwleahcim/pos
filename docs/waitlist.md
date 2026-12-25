@@ -50,6 +50,10 @@ wait's button gets an **outline**, and a line under the buttons says why:
 
 > **Suggested: 30 min.** 3 parties of 3 to 4 are ahead, at about 6 min a party tonight.
 
+The line has its room before it comes: the hub answers a moment after the question opens, and the phone
+box, the note and the buttons stay where they are when it does (`nothing-shifts.md`, "Under a box"). Only
+the first suggestion a device shows after the app was started makes that room.
+
 **It marks; it does not pick.** No wait is told until it is tapped. Left alone, the party is added with no
 time told, as before. The host knows what the screen cannot: a big table about to pay, a party that will
 take the bar.

@@ -11,8 +11,8 @@ import 'theme.dart';
 /// on the usual backend, amber on a backup, red when nothing answers. A tap opens the details and the card
 /// for what still works in that state. What a backend refused is said once as a message, whichever screens
 /// are up, and keeps a red mark here until somebody has read it in the card and dismissed it
-/// (docs/outbox.md, "What a hub did not add"). With a [phone], a red phone mark appears beside the icon
-/// only while the phone is on but cannot register; the details list the phone whenever it is on.
+/// (docs/outbox.md, "What a hub did not add"). With a [phone], a red phone mark stands on the icon's
+/// corner only while the phone is on but cannot register; the details list the phone whenever it is on.
 class StatusIcon extends StatefulWidget {
   const StatusIcon({super.key, required this.api, required this.outbox, this.phone});
 
@@ -131,32 +131,60 @@ class _StatusIconState extends State<StatusIcon> {
           ConnectionLevel.usual when pending > 0 => (Icons.cloud_upload_outlined, scheme.onSurfaceVariant),
           ConnectionLevel.usual => (Icons.cloud_done_outlined, scheme.primary),
         };
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Only while the phone is on and cannot register: in every other state it takes no space here.
-            if (phone != null && phone.inTrouble)
-              IconButton(
-                key: const ValueKey('phone-status'),
-                tooltip: phoneStatusLine(phone),
-                onPressed: _details,
-                icon: Icon(Icons.phone_disabled, color: scheme.error),
-              ),
-            IconButton(
-              key: const ValueKey('status'),
-              tooltip: statusTitle(level),
-              onPressed: _details,
-              icon: Badge(
-                isLabelVisible: refused || pending > 0,
-                backgroundColor: refused ? scheme.error : scheme.secondary,
-                label: Text(refused ? '!' : '$pending'),
-                child: AnimatedSwitcher(
+        // The phone is on and cannot register: a red mark on the cloud's corner, for as long as it is so.
+        // A mark on the button that is always there, and no button of its own: nothing comes into the bar
+        // of the home screen or of a check when a phone drops (docs/nothing-shifts.md). It stands at the
+        // other corner from the count, so an outage that takes the hub and the PBX together shows both.
+        final noPhone = phone != null && phone.inTrouble;
+        return IconButton(
+          key: const ValueKey('status'),
+          tooltip: noPhone ? '${statusTitle(level)}. Phone: ${phoneStatusLine(phone)}' : statusTitle(level),
+          onPressed: _details,
+          icon: Badge(
+            isLabelVisible: refused || pending > 0,
+            backgroundColor: refused ? scheme.error : scheme.secondary,
+            label: Text(refused ? '!' : '$pending'),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
                   child: Icon(icon, key: ValueKey(icon), color: color),
                 ),
-              ),
+                if (noPhone)
+                  PositionedDirectional(
+                    start: -8,
+                    top: -6,
+                    // A filled badge, as tall as the count's on the other corner: what the app puts on a
+                    // button for news. A crossed phone drawn bare ran into the stroke of a cloud that is
+                    // crossed out itself, and the two read as one scribble. The ring around it is the
+                    // bar's own colour, whatever that is just now: it parts the badge from a cloud of the
+                    // same red.
+                    child: DecoratedBox(
+                      key: const ValueKey('phone-status-disc'),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: scheme.error,
+                        border: Border.all(
+                          color: Material.maybeOf(context)?.color ?? scheme.surface,
+                          width: 1.5,
+                          strokeAlign: BorderSide.strokeAlignOutside,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2.5),
+                        child: Icon(
+                          Icons.phone_disabled,
+                          key: const ValueKey('phone-status'),
+                          size: 11,
+                          color: scheme.onError,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );

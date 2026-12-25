@@ -130,6 +130,24 @@ class BarTitle extends StatelessWidget {
   }
 }
 
+/// The title of a list's top bar, with what its last read said when it failed and the list still shows what
+/// was read before: [failed] is that (`reportError`'s words, or the hub's own), null while nothing failed.
+/// The bar is the place for it ([awayBarColor] with it): a line of its own over the list, or at its foot,
+/// came and went with the hub's answers and moved the list each time.
+///
+/// That no hub answers is said as every list says it ([awayWords]). What a hub refused is said in its own
+/// words, and where the bar is narrow as far as their first colon or full stop: what comes after is what
+/// to do about it.
+BarTitle failedTitle(String title, String? failed, {Key? noteKey}) => BarTitle(
+  title: Text(title),
+  note: failed == null ? null : (failed == hubAway ? awayWords : failed),
+  briefer: failed == null ? const [] : (failed == hubAway ? awayBriefer : [firstOf(failed)]),
+  noteKey: noteKey,
+);
+
+/// The first thing [words] say: as far as their first colon or full stop.
+String firstOf(String words) => words.split(RegExp(r'[:.](\s|$)')).first;
+
 /// How wide [words] are on one line in [style], at the size of type the device is set to.
 double wordsWide(BuildContext context, String words, TextStyle? style) {
   final painter = TextPainter(

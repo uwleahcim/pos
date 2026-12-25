@@ -6,6 +6,7 @@ import '../phone_list.dart';
 import '../waitlist.dart';
 import 'guests_picker.dart';
 import 'phone_box.dart';
+import 'under_a_box.dart';
 
 /// A party for the waitlist (docs/waitlist.md): asked when one is put on the list, and again to put right
 /// what it told the host. A name and how many they are; the wait they were told, a phone number and a note
@@ -200,22 +201,31 @@ class _PartyDialogState extends State<PartyDialog> {
                     ),
                 ],
               ),
-              if (suggested != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Suggested: ${suggested.words}. ',
-                          style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
+              // What the hub suggests comes a moment after the question opened, while a name is typed, and
+              // goes with a tap on a size it suggests nothing for: its room is kept once it was needed, so
+              // the boxes under it and the buttons stay where they are (docs/nothing-shifts.md, "Under a
+              // box"). A party that is put right is suggested nothing, and keeps no room for it.
+              if (party == null)
+                KeptRoom(
+                  name: 'party-suggested',
+                  child: suggested == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: 'Suggested: ${suggested.words}. ',
+                                  style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
+                                ),
+                                TextSpan(text: suggested.why(most: list.mostGuests)),
+                              ],
+                            ),
+                            key: ValueKey('party-suggested:${suggested.minutes}'),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
                         ),
-                        TextSpan(text: suggested.why(most: list.mostGuests)),
-                      ],
-                    ),
-                    key: ValueKey('party-suggested:${suggested.minutes}'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
                 ),
               if (waited != null)
                 Padding(

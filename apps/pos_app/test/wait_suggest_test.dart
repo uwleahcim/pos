@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/screens/party_dialog.dart';
+import 'package:pos_app/screens/under_a_box.dart';
 import 'package:pos_app/waitlist.dart';
 
 import 'hub.dart';
+import 'reading_nothing_failed_test.dart' show Slow, slowTerminal;
 import 'waitlist_test.dart' show carried, key, pumpList, tapKey, three, seven;
 
 /// The suggested wait (docs/waitlist.md, "A suggested wait"): when a party is added to the waitlist the hub
@@ -17,6 +20,57 @@ String? line(WidgetTester tester) {
   if (found.evaluate().isEmpty) return null;
   return tester.widget<Text>(found).textSpan!.toPlainText();
 }
+
+/// The question by itself, on a hub that keeps what it suggests from [Slow.hold] until [Slow.answer]: 'ask'
+/// opens it, for a new party or to put [party] right.
+Future<(Terminal, Slow)> pumpQuestion(WidgetTester tester, {Size size = const Size(390, 844), WaitParty? party}) async {
+  final (t, slow) = await slowTerminal(tester, (url) => url.path == '/waitlist/suggest');
+  tester.view.physicalSize = size;
+  t.hub.parties = [];
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: TextButton(
+              onPressed: () => showDialog<Object?>(
+                context: context,
+                builder: (_) => PartyDialog(api: t.api, staffId: 's4', party: party, nowMs: () => seven),
+              ),
+              child: const Text('ask'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  return (t, slow);
+}
+
+Future<void> ask(WidgetTester tester) async {
+  await tester.tap(find.text('ask'), warnIfMissed: false);
+  await tester.pumpAndSettle();
+}
+
+Future<void> cancel(WidgetTester tester) async {
+  await tester.tap(find.text('Cancel'));
+  await tester.pumpAndSettle();
+}
+
+/// Where everything of the question stands, top to bottom: its title, the boxes, the waits and the buttons.
+Map<String, Rect> places(WidgetTester tester) => {
+  'title': tester.getRect(find.textContaining(RegExp('^(Add to the waitlist|Change )'))),
+  'name': tester.getRect(key('party-name')),
+  'no time': tester.getRect(key('party-quote:none')),
+  'phone': tester.getRect(key('party-phone')),
+  'note': tester.getRect(key('party-note')),
+  'save': tester.getRect(key('party-save')),
+};
+
+/// How far under the waits the phone box stands.
+double underTheWaits(WidgetTester tester) =>
+    tester.getTopLeft(key('party-phone')).dy - tester.getBottomLeft(find.byType(Wrap)).dy;
 
 /// The waits whose buttons are outlined as suggested.
 List<String> outlined(WidgetTester tester) => [
@@ -219,6 +273,105 @@ void main() {
       expect(line(tester), 'Suggested: 45 min. A party of 7 or more ahead has waited 41 min already.');
       expect(tester.takeException(), isNull);
       await stop(tester);
+    });
+  });
+
+  // docs/nothing-shifts.md, "Under a box": what the hub suggests comes a moment after the question opened,
+  // while a name is being typed and a finger is on its way to the phone box. It came as a line of its own
+  // under the waits and pushed the phone box, the note and both buttons down (and the title up: the
+  // question stands in the middle of the screen).
+  group('Nothing under the waits moves', () {
+    setUp(KeptRoom.forget);
+
+    testWidgets('the line comes into room that is there from the start', (tester) async {
+      final (t, slow) = await pumpQuestion(tester);
+      t.hub.waitSuggest = [Hub.suggested(1, 2, 15, about: 12, ahead: 1, each: 6)];
+      // the first party of the day: the line makes its room, once
+      await ask(tester);
+      expect(line(tester), startsWith('Suggested: 15 min.'));
+      final withIt = places(tester);
+      await cancel(tester);
+
+      // the next one: the hub has not answered yet, and everything stands where it will stay
+      slow.hold();
+      await ask(tester);
+      expect(t.hub.suggestAsks, 1, reason: 'the hub was asked and has not answered');
+      expect(line(tester), isNull);
+      final before = places(tester);
+      expect(before, withIt);
+      slow.answer();
+      await tester.pumpAndSettle();
+      expect(t.hub.suggestAsks, 2);
+      expect(line(tester), startsWith('Suggested: 15 min.'));
+      expect(places(tester), before);
+    });
+
+    testWidgets('a size with nothing suggested keeps the room: a tap on a size moves nothing', (tester) async {
+      final (t, _) = await pumpQuestion(tester);
+      t.hub.waitSuggest = [
+        Hub.suggested(1, 2, 15, about: 12, ahead: 1, each: 6),
+        Hub.suggested(7, 60, 90, about: 110, ahead: 17, each: 6, like: false),
+      ];
+      await ask(tester);
+      expect(line(tester), startsWith('Suggested: 15 min.'));
+      final two = places(tester);
+      await tester.tap(key('party-size:6'));
+      await tester.pump();
+      expect(line(tester), isNull);
+      expect(places(tester), two);
+      await tester.tap(key('party-size:2'));
+      await tester.pump();
+      expect(places(tester), two);
+    });
+
+    testWidgets('a longer line than any before makes its room once and keeps it', (tester) async {
+      final (t, _) = await pumpQuestion(tester, size: const Size(320, 568));
+      t.hub.waitSuggest = [
+        Hub.suggested(1, 2, 15, about: 12, by: 'longest', ahead: 1, longest: 12),
+        Hub.suggested(7, 60, 90, about: 110, ahead: 17, each: 6),
+      ];
+      await ask(tester);
+      final short = underTheWaits(tester);
+      await tester.tap(key('party-size:8'));
+      await tester.pump();
+      final long = underTheWaits(tester);
+      expect(long, greaterThan(short), reason: 'the longer line takes a line more on a small phone');
+      await tester.tap(key('party-size:2'));
+      await tester.pump();
+      expect(underTheWaits(tester), long);
+      // and the next party's question opens with it
+      await cancel(tester);
+      await ask(tester);
+      expect(underTheWaits(tester), long);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('where the hub never suggested anything no room is kept', (tester) async {
+      final (t, _) = await pumpQuestion(tester);
+      t.hub.waitSuggest = [];
+      await ask(tester);
+      expect(line(tester), isNull);
+      expect(underTheWaits(tester), 12);
+    });
+
+    testWidgets('a party that is being put right keeps no room for a suggestion', (tester) async {
+      final chen = WaitParty.fromJson(Hub.waitParty('p2', 'Chen', 2, atMs: seven, quoted: 20));
+      final (t, _) = await pumpQuestion(tester, party: chen);
+      await ask(tester);
+      final bare = places(tester);
+      await cancel(tester);
+      // a suggestion was shown on this device since: the room it took is for a new party only
+      t.hub.waitSuggest = [Hub.suggested(1, 2, 15, about: 12, ahead: 1, each: 6)];
+      await tester.pumpWidget(const SizedBox());
+      final (t2, _) = await pumpQuestion(tester);
+      t2.hub.waitSuggest = t.hub.waitSuggest;
+      await ask(tester);
+      expect(line(tester), startsWith('Suggested: 15 min.'));
+      await tester.pumpWidget(const SizedBox());
+      await pumpQuestion(tester, party: chen);
+      await ask(tester);
+      expect(find.text('Change Chen'), findsOneWidget);
+      expect(places(tester), bare);
     });
   });
 

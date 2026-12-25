@@ -875,16 +875,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('print:t1')), findsOneWidget);
 
-    // away again with the log on the screen: the log stays, and says it is old
+    // away again with the log on the screen: the log stays, and its bar says so (trouble_in_the_bar_test.dart
+    // measures that nothing moves for it)
     t.hub.down = true;
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('print:t1')), findsOneWidget);
-    expect(find.text('The hub is not answering. This is the log as it was last read.'), findsOneWidget);
+    expect(said(tester, 'log-behind'), 'The hub is not answering');
     t.hub.down = false;
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
-    expect(find.text('The hub is not answering. This is the log as it was last read.'), findsNothing);
+    expect(find.byKey(const ValueKey('log-behind')), findsNothing);
     await stop(tester);
   });
 
