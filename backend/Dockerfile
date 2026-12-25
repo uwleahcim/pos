@@ -12,7 +12,7 @@
 # "The way in"). Taken from Cloudflare's own image. Cloudflare keeps a version working for a year, so this pin
 # is moved at least that often. POS_TUNNEL_IMAGE in /opt/pos/.env names another (a version to stay on, or a
 # newer one before the pin here has moved), which `hubctl update` builds with.
-ARG CLOUDFLARED_IMAGE=cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+ARG CLOUDFLARED_IMAGE=cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
 FROM ${CLOUDFLARED_IMAGE} AS cloudflared
 
 # The packages the backend runs on, each at the one version and with the checksums requirements.lock names
