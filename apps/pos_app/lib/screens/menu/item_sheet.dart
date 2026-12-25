@@ -371,6 +371,7 @@ class _ItemSheetState extends State<ItemSheet> {
                       child: Row(
                         children: [
                           IconButton(
+                            tooltip: 'One fewer',
                             onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
                             icon: const Icon(Icons.remove),
                           ),
@@ -381,7 +382,11 @@ class _ItemSheetState extends State<ItemSheet> {
                               style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
                             ),
                           ),
-                          IconButton(onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add)),
+                          IconButton(
+                            tooltip: 'One more',
+                            onPressed: () => setState(() => _qty++),
+                            icon: const Icon(Icons.add),
+                          ),
                           // the total takes what the row has left: a long one (a typed price can run to
                           // thousands) is drawn smaller on a narrow phone, never off the sheet's edge
                           Expanded(

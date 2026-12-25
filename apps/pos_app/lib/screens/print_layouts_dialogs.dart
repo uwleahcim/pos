@@ -615,6 +615,7 @@ class _RenameLayoutProfileDialogState extends State<RenameLayoutProfileDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: const Text('Rename profile'),
       content: TextField(
         key: const ValueKey('rename-profile-input'),

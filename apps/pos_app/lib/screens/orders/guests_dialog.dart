@@ -85,6 +85,7 @@ class _GuestsDialogState extends State<_GuestsDialog> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
+                      tooltip: 'One guest fewer',
                       onPressed: _guests > 1 ? () => setState(() => _guests--) : null,
                       icon: const Icon(Icons.remove),
                     ),
@@ -100,7 +101,11 @@ class _GuestsDialogState extends State<_GuestsDialog> {
                         ),
                       ),
                     ),
-                    IconButton(onPressed: () => setState(() => _guests++), icon: const Icon(Icons.add)),
+                    IconButton(
+                      tooltip: 'One guest more',
+                      onPressed: () => setState(() => _guests++),
+                      icon: const Icon(Icons.add),
+                    ),
                   ],
                 ),
               ),

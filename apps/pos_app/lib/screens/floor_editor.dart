@@ -1444,6 +1444,7 @@ class _RoomNameDialogState extends State<_RoomNameDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
     title: Text(widget.room == null ? 'New room' : 'Name of the room'),
     content: TextField(
       key: const ValueKey('room-name-field'),

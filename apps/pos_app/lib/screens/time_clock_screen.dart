@@ -621,6 +621,7 @@ class _TakeOffDialogState extends State<_TakeOffDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
     title: Text("Take off ${widget.shift.name}'s shift"),
     content: SizedBox(
       width: 320,

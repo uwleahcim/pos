@@ -34,6 +34,7 @@ class _QtyDialogState extends State<_QtyDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: Text('How many ${widget.name}?'),
       content: TextField(
         key: const ValueKey('qty-field'),
@@ -79,6 +80,7 @@ class _BagNameDialogState extends State<_BagNameDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: Text('Name bag ${widget.bag}'),
       content: TextField(
         key: const ValueKey('bag-name-field'),

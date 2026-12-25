@@ -102,6 +102,7 @@ class _NewDishDialogState extends State<_NewDishDialog> {
   Widget build(BuildContext context) {
     final catalog = widget.catalog;
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: const Text('New dish'),
       content: SizedBox(
         width: 420,
