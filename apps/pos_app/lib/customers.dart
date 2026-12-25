@@ -256,6 +256,7 @@ class AgainLine {
     this.note = '',
     this.unitPrice,
     this.was,
+    this.course,
   });
 
   factory AgainLine.fromJson(Map<String, dynamic> json) => AgainLine(
@@ -265,6 +266,7 @@ class AgainLine {
     note: json['note'] as String? ?? '',
     unitPrice: json['unit_price'] as String?,
     was: json['was'] as String?,
+    course: json['course'] is String && (json['course'] as String).isNotEmpty ? json['course'] as String : null,
   );
 
   final String item;
@@ -277,6 +279,10 @@ class AgainLine {
   /// What one costs today, and what one cost on the past order.
   final String? unitPrice;
   final String? was;
+
+  /// The course the menu serves the dish in today (docs/own-course.md), where it names one: what a table's
+  /// check with no course picked sends it to. Never the course it was in on the past order.
+  final String? course;
 
   bool get priceMoved {
     final now = double.tryParse(unitPrice ?? ''), then = double.tryParse(was ?? '');

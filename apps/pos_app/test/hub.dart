@@ -140,6 +140,25 @@ class Hub {
   /// what was [sent], which is all the tests of the list of checks look at.
   bool keepsStages = false;
   String? coursingAuth;
+
+  /// While set, no answer about the coursing goes out until a test completes it.
+  Completer<void>? coursingHeld;
+
+  /// Whether the menu serves a dish in a course of its own, as the hub works it out for each answer
+  /// (docs/own-course.md): coursing is on, and a tile of the menu names one of the courses listed.
+  bool get coursesDishes {
+    if (coursing['enabled'] != true) return false;
+    final listed = {for (final c in (coursing['courses'] as List).cast<Map<String, dynamic>>()) c['id']};
+    bool serves(List<dynamic> sections) => sections.cast<Map<String, dynamic>>().any(
+      (s) =>
+          (s['entries'] as List? ?? const []).cast<Map<String, dynamic>>().any((e) => listed.contains(e['course'])) ||
+          serves(s['sections'] as List? ?? const []),
+    );
+    return ((menu ?? fixture('menu'))['menus'] as List).cast<Map<String, dynamic>>().any(
+      (m) => serves(m['sections'] as List? ?? const []),
+    );
+  }
+
   String? refuse; // a reason the hub refuses the next coursing save with
 
   /// Whether a table has seats (`GET/PUT /settings/seats`); null is a hub older than the setting, which
@@ -8213,6 +8232,7 @@ class Hub {
     }
     switch (path) {
       case '/settings/coursing':
+        if (coursingHeld != null) await coursingHeld!.future;
         if (request.method == 'PUT') {
           coursingAuth = request.headers['authorization'];
           if (refuse != null) {
@@ -8222,7 +8242,7 @@ class Hub {
           }
           coursing = jsonDecode(request.body) as Map<String, dynamic>;
         }
-        return json(coursing);
+        return json({...coursing, 'by_dish': coursesDishes});
       case '/settings/seats':
         if (seats == null) return json({'detail': 'Not Found'}, 404);
         if (request.method == 'PUT') {

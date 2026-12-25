@@ -14,7 +14,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -799,6 +799,8 @@ class MenuService:
                     **self._asks(e.item),
                     # the dishes a screen suggests once this one is rung; said only for a dish that has any
                     **self._goes_with(e.item),
+                    # the course it is served in, its own or its category's; said only for a dish that has one
+                    **self._course(e.item),
                 }
                 for e in section.entries
             ],
@@ -828,6 +830,30 @@ class MenuService:
         items = self.defs.items
         codes = [c for c in items[item_code].goes_with if c in items and items[c].active]
         return {"goes_with": codes} if codes else {}
+
+    def _course(self, item_code: str) -> dict[str, str]:
+        """The course a dish is served in (docs/own-course.md), as a screen is told it: the dish's own, else
+        its category's, else that of the nearest category above (`Definitions.inherited`). It is the id of
+        one of the location's courses as the menu editor set it; whether the location still serves that
+        course is the screen's to see, which holds the courses. Empty for a dish nobody said one for, so the
+        menu reads as it always did."""
+        course = self.course_of(item_code)
+        return {"course": course} if course else {}
+
+    def course_of(self, item_code: str | None) -> str | None:
+        """The course the menu serves this dish in, or None: nobody said, or there is no such dish."""
+        defs = self.defs  # one menu for both looks, whatever a save exchanges meanwhile
+        item = defs.items.get(item_code or "")
+        named = defs.inherited(item, "course") if item is not None else None
+        return named if isinstance(named, str) and named else None
+
+    @_of_one_menu
+    def courses_dishes(self, courses: Collection[str]) -> bool:
+        """Whether the menu sends a dish that is on sale to one of these courses (`courses`: the ids of the
+        courses the location serves). The location's coursing says it to the screens (`by_dish`), which
+        then let each dish go to its own course."""
+        held = set(courses)
+        return bool(held) and any(self.course_of(item.code) in held for item in self.defs.items.values() if item.active)
 
     def _needs_choice(self, entry: ResolvedEntry) -> bool:
         """Whether a tap on this dish has to ask something before it can go on the check: a size, a
@@ -875,6 +901,7 @@ class MenuService:
         out: dict[str, Any] = _plain(asdict(detail))
         out["second_name"] = self._second_name(item_id, locale)
         out.update(self._asks(item_id))
+        out.update(self._course(item_id))
         return out
 
     @_of_one_menu

@@ -155,6 +155,7 @@ mixin _OrderView
                   seat: _seat,
                   course: _course,
                   courses: _coursing.active,
+                  auto: _coursing.byDish,
                   onSeat: (seat) => setState(() => _seat = seat),
                   onAddSeat: () => _setSeats(order, seats + 1),
                   onRemoveSeat: () => _setSeats(order, seats - 1),

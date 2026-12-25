@@ -24,6 +24,8 @@ mixin _MenuEditorDetail on _MenuEditorCore {
     } else {
       // what waits for a day, by size and by option: a price among them says so on its own page
       final waits = waitingByName(_ahead);
+      // a course is named only where the hub keeps one: a hub from before refuses a field it does not know
+      final courses = catalog.keepsCourses ? _coursing : null;
       final Widget editor = switch (s.kind) {
         'item' => ItemEditor(
           catalog: catalog,
@@ -38,8 +40,9 @@ mixin _MenuEditorDetail on _MenuEditorCore {
             catalog.categoryChain(catalog.get('item', s.key)?['category'] as String? ?? ''),
           ),
           waits: waits.sizes,
+          courses: courses,
         ),
-        'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed),
+        'category' => CategoryEditor(catalog: catalog, categoryKey: s.key, onChanged: _changed, courses: courses),
         _ => GroupEditor(
           catalog: catalog,
           groupKey: s.key,

@@ -232,15 +232,16 @@ def add_orders(app: FastAPI) -> None:
     @app.get("/orders/{order_id}/again", responses=gives(SameAgain))
     def read_same_again(order_id: str) -> dict[str, Any]:
         """A past order's dishes for a new order to start from ("same again"): `lines`, each with its
-        choices as they were (`request`), what one costs today (`unit_price`) and what it cost then
-        (`was`); and `missing`, the dishes the menu no longer sells that way, each with `why`. Nothing is
-        added here: the terminal appends an `add_line` for each line, and the hub prices them again."""
+        choices as they were (`request`), what one costs today (`unit_price`), what it cost then (`was`)
+        and the course the menu serves it in today, where it names one (`course`); and `missing`, the dishes
+        the menu no longer sells that way, each with `why`. Nothing is added here: the terminal appends an
+        `add_line` for each line, and the hub prices them again."""
         store: OpStore | PgOpStore = hub.store
         state = store.view(order_id)
         if state is None:
             raise HTTPException(404, "no such order")
         hub.menu.refresh()
-        return same_again(state, lambda request: sellable(hub.menu, request))
+        return same_again(state, lambda request: sellable(hub.menu, request), hub.menu.course_of)
 
     @app.get("/orders/{order_id}/check", responses=gives(Check))
     def read_check(order_id: str) -> Response:

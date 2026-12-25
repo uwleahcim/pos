@@ -16,6 +16,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Protocol
 
+from ..cleaning import COURSE_ID
 from ..money import money, number
 from . import defs as d
 from . import kitchen_names, linked
@@ -322,12 +323,21 @@ def _references(defs: Definitions) -> list[Problem]:
         if ref is not None and ref not in held:
             out.append(Problem("unknown_reference", f"{where}: {what} {ref!r} does not exist"))
 
+    def course(where: str, named: Any) -> None:
+        # The course is one of the location's, which is a setting and no part of the menu: whether there is
+        # such a course is not asked here, and a dish sent to one that was taken off the list since goes where
+        # a dish with none goes (docs/own-course.md). What is held to is what a course's id may be at all.
+        if named is not None and not (isinstance(named, str) and COURSE_ID.match(named)):
+            out.append(Problem("bad_course", f"{where}: its course must be one of the location's courses"))
+
     for c in defs.categories.values():
         need(f"category {c.code}", "parent category", c.parent, defs.categories)
         need(f"category {c.code}", "station", c.station, defs.stations)
+        course(f"category {c.code}", c.course)
     for i in defs.items.values():
         need(f"item {i.code}", "category", i.category, defs.categories)
         need(f"item {i.code}", "station", i.station, defs.stations)
+        course(f"item {i.code}", i.course)
         named = i.attrs.get("goes_with")
         if named is None:
             continue

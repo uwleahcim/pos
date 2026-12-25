@@ -26,12 +26,11 @@ Two things keep the rule, and both are needed:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from ..cleaning import new_id
+from ..cleaning import COURSE_ID, new_id
 from ..sync.oplog import Op, OpStore, OrderState, apply, is_tab, is_to_go
 
 if TYPE_CHECKING:
@@ -103,8 +102,6 @@ STANDARD_COURSES = [
     {"id": "2", "name": "Entrees"},
     {"id": "3", "name": "Dessert"},
 ]
-COURSE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
-"""A course's id: short, no spaces, never `*` (which a `fire` uses for every course)."""
 COURSE_NAME_MAX = 40
 DEFAULT_COURSING: dict[str, Any] = {"enabled": True, "default": "1", "courses": STANDARD_COURSES}
 """The `coursing` setting to start with."""

@@ -94,6 +94,7 @@ class AgainLine(TypedDict):
     request: DishRequest
     unit_price: Number
     was: Number | None  # what one cost then
+    course: NotRequired[str]  # only for a dish the menu serves in a course today: that course's id
 
 
 class AgainMissing(TypedDict):

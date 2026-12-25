@@ -1,7 +1,7 @@
 part of '../menu_editor.dart';
 
 /// What the menu editor holds that more than one of its parts reads: the session's token, the menu as it
-/// is being edited, the stations, the food cost aimed for and the prices that wait for a day, whether the hub
+/// is being edited, the stations, the food cost aimed for, the prices that wait for a day and the location's courses, whether the hub
 /// is being asked, which list is up and what is picked in it, whether the page of every cost or the page of
 /// every price stands in their place, and [_changed], which every editor calls after it changed the menu.
 abstract class _MenuEditorCore extends State<MenuEditorScreen> {
@@ -13,6 +13,9 @@ abstract class _MenuEditorCore extends State<MenuEditorScreen> {
   // the sets of prices that wait for their day (docs/prices-ahead.md), as the hub listed them when the menu
   // was read and since on "Start on a day"; null where the hub said nothing
   PricesAhead? _ahead;
+  // the location's courses, for the course a category or a dish names (docs/own-course.md); null where it
+  // serves in no courses, or the hub said nothing
+  Coursing? _coursing;
   bool _busy = false;
   _Pane _pane = _Pane.dishes;
   _Selection? _selected;

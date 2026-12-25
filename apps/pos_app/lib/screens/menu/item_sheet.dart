@@ -197,6 +197,7 @@ class _ItemSheetState extends State<ItemSheet> {
         modifiers: _picked,
         itemId: widget.entry.item,
         taxClass: priced.taxClass ?? _detail?.taxClass ?? widget.entry.taxClass,
+        course: widget.entry.course ?? _detail?.course,
       ),
     );
   }
