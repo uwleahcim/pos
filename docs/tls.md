@@ -107,6 +107,42 @@ is enough by itself: an updated hub cures screens that are not updated yet.
 and opening a table after a long pause waits for no connection to be made. The calls are a help and no more:
 a hub that does not answer one is not said to be away for it.
 
+## A damaged certificate or key
+
+The hub keeps two small files for https: its certificate (`hub.pem`) and the key that goes with it
+(`hub.key`). A hub that loses its power in the seconds it writes them (the first start with https, an address
+that changed, the yearly renewal) could come back with one of them empty or cut short, or with the new key
+beside the old certificate. Until 2026-12-25 it then stopped at every start, plain http with it: the whole
+restaurant down until somebody took the files away by hand.
+
+**What the hub does now.** At every start, and once a day as it runs, it opens the two files the very way
+its server will. When they do not open together it makes both again and goes on, and its log says so
+("made the hub's certificate (it does not open with the key on file)"). Each file is written whole: on the
+disk first, then in its place, so a power cut leaves the old file or the new one and never a part.
+
+**What a screen sees: nothing.** A screen trusts the location's authority, not the hub's own certificate
+(above), and the authority is made from the hub's secret, which this does not touch. The new certificate is
+signed by the same authority, so every screen goes on as it was: nothing to tap, nothing to trust again, the
+fingerprint in Settings and in `sudo hubctl tls` stays the same. It is what already happens each year when
+the certificate is renewed.
+
+**If even that fails** (the certificate cannot be made or opened for a reason nobody thought of), the hub
+starts all the same and answers plain http only, and its log has a line that begins "tls: the hub's
+certificate could not be" and ends "plain http only", with the reason. `hubctl` and the health check reach
+it then. A screen that already holds the authority does not fall back to plain http (above: nothing does),
+so it says no hub answers until https is back: read the hub's log. The look the running hub takes once a
+day is held the same way: a day it goes wrong leaves the certificate in force, and the next day looks again.
+
+Three rules for whoever changes this later:
+
+- **Nothing about https may keep the plain port from opening.** Whatever `pos.serve` does for https before
+  the plain server starts stands inside `_certificate`, which gives back nothing instead of raising. The
+  one place that catches everything is `_looked`, for the start and for the daily look alike.
+- **What `hub_tls` gives back, a server can open.** A pair on file is kept only when `HubTls.context()`
+  builds with it; looking whether a file is there is not enough.
+- **Whatever is written into `/keys/tls` goes through `pos.files.write_whole`,** the key before its
+  certificate: a cut between the two leaves a pair that does not open, which the next start makes again.
+
 ## From the hub's terminal
 
 ```

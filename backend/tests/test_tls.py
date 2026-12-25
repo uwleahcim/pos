@@ -5,6 +5,7 @@ by; made again when it is due, and otherwise kept."""
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import socket
 import ssl
 import threading
@@ -12,7 +13,10 @@ from pathlib import Path
 
 import pytest
 from cryptography import x509
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
+from pos import tls as tls_module
 from pos.tls import (
     LEAF_DAYS,
     clean_names,
@@ -103,6 +107,79 @@ def test_a_damaged_certificate_on_file_is_made_again(tmp_path: Path):
     (tmp_path / "hub.pem").write_text("not a certificate")
     assert hub_tls(ENV, folder=tmp_path) is not None
     x509.load_pem_x509_certificate((tmp_path / "hub.pem").read_bytes())
+
+
+def _another_key(folder: Path) -> None:
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    (folder / "hub.key").write_bytes(pem)
+
+
+def _cut(name: str, keep: int | None = None):
+    """Cuts a file short: to `keep` bytes, or (None) in the middle of the last certificate in it."""
+
+    def cut(folder: Path) -> None:
+        data = (folder / name).read_bytes()
+        (folder / name).write_bytes(data[: len(data) - 200 if keep is None else keep])
+
+    return cut
+
+
+SPOILED = {
+    "an empty key": _cut("hub.key", 0),
+    "a key cut short": _cut("hub.key", 100),
+    "the key of another certificate": _another_key,
+    "a certificate cut short in the authority's part": _cut("hub.pem"),
+    "a certificate cut short in the hub's own part": _cut("hub.pem", 200),
+    "an empty certificate": _cut("hub.pem", 0),
+}
+
+
+@pytest.mark.parametrize("found", SPOILED)
+def test_a_certificate_and_key_that_do_not_open_together_are_both_made_again(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, found: str
+):
+    """A power cut as the two files are written can leave one of them empty, cut short, or the new key
+    beside the old certificate. Whatever is found, the hub has a pair again that a server can open, under the
+    same authority: no screen has anything to do (docs/tls.md, "A damaged certificate or key")."""
+    first = hub_tls(ENV, folder=tmp_path)
+    assert first is not None
+    first.context()
+    SPOILED[found](tmp_path)
+    with caplog.at_level(logging.INFO, logger="pos.tls"):
+        again = hub_tls(ENV, folder=tmp_path)
+    # the log says which it was: a certificate that could not be read at all is as good as none
+    why = (
+        "there is none yet"
+        if found in ("a certificate cut short in the hub's own part", "an empty certificate")
+        else ("it does not open with the key on file")
+    )
+    assert f"tls: made the hub's certificate ({why})" in caplog.text
+    assert again is not None and again.certificate != first.certificate
+    again.context()  # the server opens them: this is what it starts https with
+    key = serialization.load_pem_private_key((tmp_path / "hub.key").read_bytes(), password=None)
+    assert key.public_key() == again.certificate.public_key(), "the key on file is this certificate's"
+    assert x509.load_pem_x509_certificate((tmp_path / "hub.pem").read_bytes()) == again.certificate
+    assert again.ca.pem == first.ca.pem and again.certificate.issuer == first.ca.certificate.subject
+    kept = hub_tls(ENV, folder=tmp_path)
+    assert kept is not None and kept.certificate == again.certificate  # and it is kept from then on
+
+
+def test_the_certificate_and_its_key_are_each_written_whole_the_key_first(tmp_path: Path, monkeypatch):
+    """Through the house's one way of writing a small file (`pos.files.write_whole`): on the disk before it
+    takes the file's place, so a power cut leaves the old file or the new one. The key first: a cut between
+    the two leaves a pair that does not open, which the next start makes again."""
+    real, written = tls_module.write_whole, []
+
+    def noted(path: Path, data: str | bytes) -> None:
+        written.append(path.name)
+        real(path, data)
+
+    monkeypatch.setattr(tls_module, "write_whole", noted)
+    assert hub_tls(ENV, folder=tmp_path) is not None
+    assert written == ["hub.key", "hub.pem"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["hub.key", "hub.pem"], "nothing is left beside them"
+    assert (tmp_path / "hub.key").stat().st_mode & 0o077 == 0, "the hub's key is its user's alone"
 
 
 def test_a_hub_that_cannot_write_its_certificate_serves_plain_http(tmp_path: Path):
