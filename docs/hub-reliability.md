@@ -37,6 +37,30 @@ updated (`sudo hubctl update`) and that is all.
   pools, one for each store, and none was closed when the hub stopped.
 - **The hub closes what it opened** as the last thing it does (`app.state.close_stores`). A store that
   was handed to `create_app` is its owner's to close.
+- **A restart of PostgreSQL is not seen by a call.** PostgreSQL hangs up on every connection when it
+  restarts, and the pool did not know until it handed one out: with eleven connections open, eleven of
+  the next twenty calls were answered 500. A connection is now asked whether it is still there as it is
+  handed out (one empty statement, about a tenth of a millisecond, three to six times in a call that
+  reads the database). One that is gone takes the others at rest with it. The pool by itself takes one
+  dead connection away at a time and sleeps a second, then two, before it hands the same caller the next,
+  so the asking alone made the first call after a restart wait out its three seconds and fail.
+- **A call waits three seconds for a connection** (`db.WAIT`), where it waited the pool's thirty; a
+  store that says its own wait (`db.pool(dsn, timeout=)`) keeps it. A restart that is over within those
+  seconds costs the calls that met it a wait and nothing else.
+- **A database that is away is said so**: 503 `no_database` in JSON, and one line in the log for the
+  call (`pos.api.database`). It was 500 in plain text after thirty seconds, with a page in the log for
+  every call. The answer is given by a layer around the whole hub and not by the routes, because the
+  gate every call passes and the reading of who is at the screen ask the database before a route is
+  reached. It answers any `psycopg.OperationalError` so, and leaves an answer that has begun alone.
+- **The hub answers again within about a second of the database being back**, however long it was
+  away. The pool gives a try for a new connection up after two seconds (`db.AGAIN`): at once, a second
+  later, and at two seconds, all while the call that set it off still waits. Whoever asks next starts a
+  new try at once. Before, a try went on for five minutes with a wait that doubled, and nothing started
+  a new one while it slept: after forty seconds away the hub answered nineteen to twenty-two seconds
+  after its database did.
+- **Only the start is patient**: the first hold on a database waits thirty seconds for one that is not
+  there yet (`db.FIRST`), asking again every three, and says once in the log that it waits. A hub and
+  its database that come up together after a power cut are the case.
 - **The image starts the hub from its factory** (`uvicorn --factory pos.api.app:create_app`), with one
   worker: the printers' lines, the change feed and the PIN lockouts live in the process. (The print jobs
   themselves, the event photos and the day's order numbers did too until migration 3; they are in the
@@ -160,7 +184,14 @@ loses power in the middle has the old file or the new one, never half of one.
   tells it to end and waits for it a moment.
 - What the hub cannot do as it stands, while the hub itself is fine (a photos folder it cannot write), is
   answered with 409 and never with a 5xx. To the app a 5xx is a hub that failed: the screen leaves for the
-  next address, or says that nothing answers. Only `read_only` (503) is meant to send it on.
+  next address, or says that nothing answers. Only two words are meant to send it on, both 503:
+  `read_only` (this hub is the standby) and `no_database` (this hub's database does not answer).
+- Whatever asks the database for every call before a route is reached (a gate, the reading of who is at
+  the screen) is added to the hub before `NoDatabase` in `create_app`, so that it sits inside it. A
+  failure of the database that comes up outside it is a 500 in plain text again.
+- Nothing waits longer than `db.WAIT` for a connection without saying why (`db.pool(dsn, timeout=)`), and
+  a loop that asks the database catches what it raises and comes round again: no part of the hub keeps a
+  connection of its own that would have to be opened again by hand.
 - A hub that stops waits a moment for what would otherwise be done twice after the start (a paper a
   printer is taking: `Lines.stop`), and the container is given the time for it (`stop_grace_period`).
 - An `INSERT ... ON CONFLICT (one column) DO NOTHING` is safe against the same row arriving twice in one

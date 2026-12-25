@@ -127,6 +127,7 @@ from .conditional import ConditionalGet
 from .contests import add_contests
 from .customers import add_customers
 from .dashboard import add_dashboard
+from .database import NoDatabase
 from .day import add_day_report
 from .delivery import add_delivery
 from .faces import add_face_signin
@@ -793,6 +794,9 @@ def create_app(
     # Which screen is calling, by its own key; a screen without one is turned away once the location says so
     # (pos.api.screens). Outside the two above: a call that is turned away is neither answered 304 nor read.
     app.add_middleware(ScreenGate)
+    # A call the database did not answer for is answered 503 `no_database`, not 500. Outside the gate and
+    # the reading of who is at the screen, which ask the database themselves (pos.api.database).
+    app.add_middleware(NoDatabase)
     # Every dish's choices at once (`/menu/items`) is over ten megabytes of JSON for this menu and a couple of
     # hundred kilobytes compressed (the same rolls over and over); the menu itself a couple of hundred kilobytes.
     # A client that accepts gzip (the app does) gets it compressed; one that does not gets it as before. Level

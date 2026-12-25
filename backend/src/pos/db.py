@@ -17,6 +17,18 @@ its turn.
 Taking a hold is also where the database gets its tables: `pool(dsn)` brings the database up to the newest
 migration this build knows before it hands the hold out (`pos.migrations`). On a database that is already
 there that is one question; on a standby nothing is changed. No store makes or alters a table itself.
+
+A database that restarts, or is away for a while (docs/hub-reliability.md, "The database"; audit of
+2026-12-24, part 2, finding 1). PostgreSQL hangs up on every connection when it restarts, and the pool does
+not know until it hands one out. So each connection is asked whether it is still there as it is handed out
+(`there` in `_open`): one empty question, a tenth of a millisecond. One that is gone takes the others at
+rest with it, for the pool by itself takes one dead connection away at a time and waits a second, then two,
+before it hands the same caller the next. A call waits `WAIT` seconds for a connection, not the pool's thirty, and is
+told then (`psycopg_pool.PoolTimeout`, which `pos.api.database` answers 503 `no_database`). The pool gives a
+try for a new connection up after `AGAIN` seconds, where it went on for five minutes with a wait that
+doubled between its tries: whoever asks next starts a new try at once, so the hub answers again within
+about a second of the database being back, however long it was away. Only the start is patient: the first
+hold on a database waits `FIRST` seconds for one that is not there yet.
 """
 
 from __future__ import annotations
@@ -24,14 +36,15 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-from psycopg import Connection
+from psycopg import Connection, Error
 from psycopg.rows import tuple_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from . import migrations
 
@@ -40,6 +53,23 @@ log = logging.getLogger(__name__)
 LEAST = 2
 MOST = 16
 """How many connections the hub keeps open at rest, and how many it opens at the most."""
+
+WAIT = 3.0
+"""How many seconds a call waits for a connection when there is none to be had (the database is away, or
+every connection is taken), unless the store that asks says its own. Then it is told. The app gives a call
+fifteen seconds; a restart of PostgreSQL that is over within this long is not seen by anybody."""
+
+AGAIN = 2.0
+"""For how many seconds the pool goes on trying to open one connection that failed: at once, about a second
+later, and at the end of this. Less than `WAIT`, so that the last try comes while the call that set it off
+still waits; and short, because nothing starts a new try while an old one sleeps."""
+
+FIRST = 30.0
+"""How many seconds the first hold on a database waits for one that is not there yet: a hub that starts
+with its database, or just before it."""
+
+_ticks = time.monotonic  # a clock that only counts, for the wait at the start (a test hands in its own)
+_asked = ConnectionPool.check_connection  # the pool's own question of a connection: one empty statement
 
 
 class Closed(RuntimeError):
@@ -50,6 +80,50 @@ _lock = threading.Lock()
 _pools: dict[str, tuple[Any, int]] = {}  # database -> its pool, and how many stores hold it
 _made: dict[str, set[str]] = {}  # database -> the tables this process's migrations made in it, not yet claimed
 _collecting: ContextVar[list[Pool] | None] = ContextVar("pos_db_collecting", default=None)
+
+
+def _open(source: str) -> Any:
+    """The pool of the database at `source`, open."""
+
+    def there(conn: Connection[Any]) -> None:
+        """Asks a connection, as it is handed out, whether PostgreSQL is still at its other end. When it is
+        not, the others at rest are asked too, each replaced that does not answer, before the pool is told
+        about this one (by raising on): the caller's next try is then a connection opened just now."""
+        try:
+            _asked(conn)
+        except Error:
+            shared.check()
+            raise
+
+    shared = ConnectionPool(
+        source,
+        min_size=LEAST,
+        max_size=most(),
+        open=True,
+        name="pos",
+        kwargs={"row_factory": tuple_row},
+        check=there,
+        timeout=WAIT,
+        reconnect_timeout=AGAIN,
+    )
+    return shared
+
+
+def _up_to_date(shared: Any, *, first: bool) -> migrations.Outcome:
+    """`pos.migrations.migrate`, which is also the first question a hub asks of its database. The hold that
+    opens the pool waits `FIRST` seconds in all for a database that is not there yet, asking again each
+    time no connection came within `WAIT`; a store that comes later is told at once, like any call."""
+    until = _ticks() + FIRST
+    waited = False
+    while True:
+        try:
+            return migrations.migrate(shared)
+        except PoolTimeout:
+            if not first or _ticks() >= until:
+                raise
+            if not waited:
+                log.warning("database: it does not answer yet; the hub waits up to %d seconds for it", FIRST)
+                waited = True
 
 
 def most() -> int:
@@ -142,14 +216,7 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
                 # what a pool before this one made (one that was closed from outside, not by its stores
                 # letting go) is not this one's to tell a store about: `began`
                 _made.pop(source, None)
-                shared = ConnectionPool(
-                    source,
-                    min_size=LEAST,
-                    max_size=most(),
-                    open=True,
-                    name="pos",
-                    kwargs={"row_factory": tuple_row},
-                )
+                shared = _open(source)
                 _pools[source] = (shared, 1)
             else:
                 shared = open_one[0]
@@ -157,7 +224,7 @@ def pool(source: str | Any, *, row_factory: Any = None, timeout: float | None = 
         held = Pool(shared, dsn=source, row_factory=row_factory, timeout=timeout)
         try:
             # outside the lock: it may wait for another program that is at the same thing
-            outcome = migrations.migrate(shared)
+            outcome = _up_to_date(shared, first=first)
         except BaseException:
             held.close()
             raise
