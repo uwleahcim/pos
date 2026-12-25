@@ -248,6 +248,25 @@ def test_a_script_puts_what_the_hub_answers_on_the_page_as_text(name: str):
     assert "setAttribute('style'" not in body and "cssText" not in body
 
 
+def test_the_page_says_by_itself_when_the_hour_of_a_pin_is_over():
+    """The page's session and the hub's run out in the same second, and a page whose session ran out asks
+    the hub nothing more (`refresh` in app.js). So the hub's 401 never comes, and the page has to say it:
+    it used to end the reading without a word, and the figures of an hour ago stood there as live, under
+    a button that still said Sign out. What is held: a session that ran out leads `refresh` to the state
+    the hub's 401 leads to (`over`), which the top bar's line and the button read."""
+    app = text("app.js")
+    refresh = re.search(r"\nasync function refresh\(\) \{\n(.*?)\n\}\n", app, flags=re.DOTALL)
+    assert refresh, "app.js has no refresh() to read"
+    body = refresh.group(1)
+    silent = re.search(r"if \([^\n]*!session\.read\(\)[^\n]*\) return;", body)
+    assert not silent, "a session that ran out ends the reading without a word"
+    ran_out = re.search(r"if \(!session\.read\(\)\) \{\n(.*?)\n  \}", body, flags=re.DOTALL)
+    assert ran_out and "over();" in ran_out.group(1), "refresh() does not say that the hour is over"
+    over = re.search(r"\nfunction over\(\) \{\n(.*?)\n\}\n", app, flags=re.DOTALL)
+    assert over and "state.over = true;" in over.group(1) and "line();" in over.group(1)
+    assert re.search(r"\bsignedOut: over\b", app), "the hub's 401 and the page's own clock say it differently"
+
+
 def test_every_file_the_page_and_its_scripts_name_is_served():
     page = text(PAGE)
     named = set(re.findall(r"""(?:src|href)=["']/dashboard/([^"']+)["']""", page))

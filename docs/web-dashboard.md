@@ -23,7 +23,8 @@ gets "Only a manager or an owner opens the dashboard".
 
 - **A PIN is good for an hour.** When the hour is over the page keeps the figures it has, says so in the top
   bar ("The hour of this PIN is over. Type a PIN to read on.") and offers **Type a PIN**: nothing is thrown
-  away, and a change that waited for Save still waits.
+  away, and a change that waited for Save still waits. The page says it by its own clock, at its next
+  reading (within 20 seconds): once the hour is over it asks the hub nothing more, so the hub cannot.
 - **Closing the tab signs you out.** The sign-in lives in that one tab. **Sign out**, at the top right, does
   the same and asks first when a change is not saved.
 - **Where "Enrolled screens only" is on** (`docs/screens.md`), a browser is a screen like any other: after the
@@ -136,10 +137,11 @@ dark look) were checked with a validator for color-blind readers on both backgro
   of another server. Elements are made with `h()` (`dom.js`), which only ever sets text.
 - **What the tests hold** (`backend/tests/test_dashboard.py`): the headers; that an unknown name is not
   found; that the page comes under "Enrolled screens only" and in plain http under "Encrypted calls only"
-  while the data stays refused; that the files name no other server and run nothing inline; that every file
-  named is served and no script is left over; that **every call a script makes is a call of the hub**, and
-  every settings page a setting the hub reads and saves; that no script reads any part of a key; that the
-  push door passes nothing of it on. CI's image job asks the built image for the page.
+  while the data stays refused; that the files name no other server and run nothing inline; that the page
+  says by itself when the hour of a PIN is over; that every file named is served and no script is left
+  over; that **every call a script makes is a call of the hub**, and every settings page a setting the hub
+  reads and saves; that no script reads any part of a key; that the push door passes nothing of it on. CI's
+  image job asks the built image for the page.
 - **Trying it.** `POS_DEMO=1` on a development hub, then `http://localhost:8000/dashboard` and PIN 9999. The
   browser checks (signing in, the Save bar, the two rules) were run by hand with Playwright against such a
   hub; they are not part of CI.
