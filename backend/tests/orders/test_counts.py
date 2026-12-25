@@ -439,6 +439,34 @@ def test_with_no_dish_counted_a_batch_is_not_looked_at():
     assert (kept, refused, taken) == (ops, [], {ROLL_ID: 1})
 
 
+@pytest.mark.any_operation  # dishes that are codes and nothing else: all that is read here
+def test_a_check_is_copied_only_for_a_step_that_can_take_a_counted_dish(monkeypatch):
+    """Weighing a step is trying it on a copy of the check, so that a step left out leaves the check as it
+    was. The copy costs the whole check. Made for every dish of a batch, one call cost the square of what it
+    carried: with a number left on any dish of the menu, a check of 400 other dishes sent in one call (a
+    screen back from an outage) took ten seconds of the hub, with every other screen's steps waiting behind
+    it (`MenuService.counting`), and the screen that sent it gave up after two and sent it again."""
+    from pos.orders import counts
+
+    copies = []
+    real = counts.deepcopy
+    monkeypatch.setattr(counts, "deepcopy", lambda state: copies.append(1) or real(state))
+    menu = MenuService(load_definitions("restaurant"), now=Clock())
+    menu.set_availability(ROLL_ID, "available", remaining=2)
+    ops = [op(f"a{i}", "add_line", i, line_id=f"L{i}", item="?", priced={"variant_id": "Y:1"}) for i in range(30)]
+    ops += [
+        op("more", "set_line", 40, line_id="L3", qty=5),  # more of a dish nobody counts
+        op("roll", "add_line", 41, line_id="R1", item="?", qty=2, priced={"variant_id": ROLL_ID}),  # the last two
+        op("over", "add_line", 42, line_id="R2", item="?", priced={"variant_id": ROLL_ID}),  # one too many
+        op("rolls", "set_line", 43, line_id="R1", qty=3),  # and so is a third on the line that has two
+        op("last", "add_line", 44, line_id="L99", item="?", priced={"variant_id": "Y:1"}),
+    ]
+    kept, refused, taken = count_ops(menu, OpStore(), ops)
+    assert [o.op_id for o in kept] == [o.op_id for o in ops if o.op_id not in ("over", "rolls")]
+    assert [r["op_id"] for r in refused] == ["over", "rolls"] and taken == {ROLL_ID: 2}
+    assert len(copies) == 3, "one for each step that could take a roll, and none for any other"
+
+
 @pytest.mark.any_operation  # a dish that is a code and nothing else: all that is read here
 def test_a_voided_order_holds_nothing():
     store = OpStore(physical=lambda: T0 + 100_000)
