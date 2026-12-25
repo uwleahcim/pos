@@ -9,6 +9,7 @@ import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'middle_words.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'shift_notes_dialog.dart' show NoteWords;
 import 'span_report.dart' show reportError;
 
@@ -102,8 +103,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   /// A manager's PIN, once: the screen then shows who has seen each note and offers the changes.

@@ -110,7 +110,7 @@ mixin _LocationSaving
       _problems = refused;
     });
     if (kept.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${_named(kept)} saved')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('${_named(kept)} saved')));
     }
   }
 }

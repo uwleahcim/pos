@@ -47,7 +47,7 @@ mixin _LocationFaces on _LocationSettingsCore {
     if (!mounted) return;
     await _loadFaces();
     if (!mounted || ends == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${staff.name}: tag …$ends kept')));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text('${staff.name}: tag …$ends kept')));
   }
 
   Future<void> _forgetTag(StaffEntry staff) async {
@@ -57,7 +57,7 @@ mixin _LocationFaces on _LocationSettingsCore {
       if (!mounted) return;
       await _loadFaces();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${staff.name}\'s tag forgotten')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('${staff.name}\'s tag forgotten')));
     } on ApiException catch (err) {
       if (mounted) setState(() => _faceMessage = err.detail?['message'] as String? ?? err.message);
     }
@@ -80,7 +80,7 @@ mixin _LocationFaces on _LocationSettingsCore {
     if (!mounted) return;
     await _loadFaces();
     if (!mounted || views == null) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).say(
       SnackBar(
         content: Text(views > 0 ? '${staff.name}: $views views enrolled' : 'Nothing enrolled for ${staff.name}'),
       ),
@@ -94,7 +94,7 @@ mixin _LocationFaces on _LocationSettingsCore {
       if (!mounted) return;
       await _loadFaces();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${staff.name} signs in by PIN now')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('${staff.name} signs in by PIN now')));
     } on ApiException catch (err) {
       if (mounted) setState(() => _faceMessage = err.detail?['message'] as String? ?? err.message);
     }

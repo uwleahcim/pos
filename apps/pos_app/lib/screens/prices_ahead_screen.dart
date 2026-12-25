@@ -17,6 +17,7 @@ import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
 import 'prices_ahead_name.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show ReportLine;
 
 /// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page
@@ -371,9 +372,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   }
 
   void _say(String words) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('prices-ahead-said'), content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('prices-ahead-said'), content: Text(words)));
   }
 
   /// What could not be done, in a box to read and close: the hub's own words where it has some.

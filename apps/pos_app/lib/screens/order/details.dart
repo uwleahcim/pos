@@ -146,14 +146,12 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     }
     unawaited(_append(fieldsOp(changed, by: _staffName, byId: _staffId)));
     if (said != null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            key: const ValueKey('leaving-said'),
-            content: Text(said, key: const ValueKey('leaving-said-words')),
-          ),
-        );
+      ScaffoldMessenger.of(context).say(
+        SnackBar(
+          key: const ValueKey('leaving-said'),
+          content: Text(said, key: const ValueKey('leaving-said-words')),
+        ),
+      );
     }
   }
 
@@ -193,7 +191,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     }
     if (!mounted) return;
     if (lines.isNotEmpty) await _appendAll(lines);
-    messenger.showSnackBar(
+    messenger.say(
       SnackBar(
         key: const ValueKey('again-said'),
         duration: Duration(seconds: long ? 10 : 4),

@@ -66,6 +66,7 @@ import 'online_strip.dart';
 import 'order_details.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
+import 'say.dart';
 import 'spend_points_dialog.dart';
 import 'split_screen.dart';
 import 'status_bar.dart';

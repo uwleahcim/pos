@@ -20,6 +20,7 @@ import 'expressive.dart';
 import 'fold_away.dart';
 import 'hand_over.dart';
 import 'runs_screen.dart';
+import 'say.dart';
 import 'shipday_pickers.dart';
 import 'theme.dart';
 
@@ -267,7 +268,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     });
     if (!mounted) return;
     final bags = going.length == 1 ? '#${going.single.orderNo ?? '…'}' : '${going.length} orders';
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).say(
       SnackBar(
         key: const ValueKey('deliveries-said'),
         content: Text('$bags out with ${driver.name}.', key: const ValueKey('deliveries-said-words')),
@@ -432,20 +433,18 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   /// colour of trouble, where it went wrong.
   void _say(String words, {required bool bad}) {
     final scheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('shipday-said'),
-          backgroundColor: bad ? scheme.errorContainer : null,
-          duration: Duration(seconds: bad ? 8 : 4),
-          content: Text(
-            words,
-            key: const ValueKey('shipday-said-words'),
-            style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
-          ),
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        key: const ValueKey('shipday-said'),
+        backgroundColor: bad ? scheme.errorContainer : null,
+        duration: Duration(seconds: bad ? 8 : 4),
+        content: Text(
+          words,
+          key: const ValueKey('shipday-said-words'),
+          style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
         ),
-      );
+      ),
+    );
   }
 
   /// Who takes it: one of Shipday's drivers is picked, and the delivery is given to them in Shipday.

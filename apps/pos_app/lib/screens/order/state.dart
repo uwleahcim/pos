@@ -129,7 +129,7 @@ abstract class _OrderCore extends State<OrderScreen> {
     drive: drive,
   );
 
-  void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) => ScaffoldMessenger.of(context).say(SnackBar(content: Text(message)));
 
   /// The party size, or more when a dish is on a higher seat.
   int _seats(Order? order) {

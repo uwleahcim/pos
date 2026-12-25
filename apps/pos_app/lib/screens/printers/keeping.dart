@@ -117,7 +117,7 @@ mixin _PrintersKeeping on _PrintersCore, _PrintersNames, _PrintersRows, _Printer
         }
         _kept = _edited;
       });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Printers saved')));
+      ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Printers saved')));
       await _loadStations();
     } on ApiException catch (err) {
       if (!mounted) return;

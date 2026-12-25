@@ -15,6 +15,7 @@ import 'fold_away.dart';
 import 'middle_words.dart';
 import 'paper_feed.dart';
 import 'paper_view.dart';
+import 'say.dart';
 import 'under_a_box.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
@@ -301,9 +302,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       final made = await widget.api.reprint(widget.token, entry.jobId, printer: at?.id);
       if (!mounted) return;
       final where = made.name.isNotEmpty ? made.name : (at?.name ?? 'the printer');
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Reprint sent to $where')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('Reprint sent to $where')));
       unawaited(_reader.now());
     } on ApiException catch (err) {
       if (!mounted) return;

@@ -5,6 +5,7 @@ import '../roster.dart';
 import '../timeclock.dart';
 import 'expressive.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// Asks for a day, or a time of day, starting from the one given: the pickers of the device, or a test's.
@@ -180,7 +181,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     if (!mounted) return;
     if (roster.staff.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('The hub did not answer with the staff list. Try again.')));
+          .say(const SnackBar(content: Text('The hub did not answer with the staff list. Try again.')));
       return;
     }
     final saved = await showDialog<ClockShift>(

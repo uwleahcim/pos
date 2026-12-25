@@ -77,12 +77,12 @@ mixin _SettingsSecurity on _SettingsCore {
       api.enrollment.value = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Enrolled: the hub knows this screen by its own key now')));
+          .say(const SnackBar(content: Text('Enrolled: the hub knows this screen by its own key now')));
       unawaited(_askStanding());
     } on ApiException catch (err) {
       if (!mounted) return;
       final words = err.detail?['message'] as String?;
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).say(
         SnackBar(
           content: Text(switch (err.status) {
             403 => 'Only a manager or an owner enrolls a screen.',

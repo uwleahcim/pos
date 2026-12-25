@@ -8,6 +8,7 @@ import '../setting_search.dart';
 import '../settings.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'say.dart';
 import 'spotlight.dart';
 import 'theme.dart';
 
@@ -41,9 +42,9 @@ class DisplayDialog extends StatelessWidget {
         Future<void> save(DisplayPrefs next) async {
           final problem = await session.savePrefs(next);
           if (problem != null && context.mounted) {
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-              SnackBar(content: Text('Applied on this screen, but not saved for your other devices: $problem')),
-            );
+            ScaffoldMessenger.maybeOf(
+              context,
+            )?.say(SnackBar(content: Text('Applied on this screen, but not saved for your other devices: $problem')));
           }
         }
 

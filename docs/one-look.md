@@ -254,6 +254,33 @@ The waitlist, the reservation book and the board of what is sold out are such pl
 - **A hub older than the screen** is said as every screen says it: the sign of an update over "This hub is
   older than the waitlist. Update the hub for it."
 
+## A message at the foot takes the place of the one before
+
+A passing message at the foot of the screen ("Sent to the kitchen", "Garcia is seated", "Printers saved")
+is said one way: `messenger.say(SnackBar(...))` (`lib/screens/say.dart`). It takes the place of the message
+that is showing, so the newest is read at once, and none waits its turn (since 2026-12-24).
+
+- **Before**, about fifty places showed a message that waited behind every message said before it, four
+  seconds each: three quick taps, and the third answer came eight seconds late.
+- **A message with a button** (Undo, Put back, The book) was worse. Flutter keeps such a message up until
+  it is tapped (since 3.50), so it never left, and everything said after it from one of those fifty places
+  never showed. Each of them says now whether it stays (`persist:`): the four that were written to go after
+  their time go again, and the next message takes the place of any of them.
+- **The line that says what the hub did not add** (`outbox.md`) is the one that stays until it is tapped.
+  The next message takes its place all the same: the cloud's red mark and its card keep the news.
+- **A warning is read to its end** (`warning: true`). Nothing cuts it short: what is said while it shows
+  waits for it, the newest only, and is said when it has gone. A warning itself waits for nothing. There are
+  two, and a test counts them, since each makes the others wait: the allergy warning on a check, and the
+  line that a party is at a table while the list or the book could not be told (or had them at another
+  table). That one comes from the tap that also says "A8 is Amy's", in either order: said as a plain
+  message, one of the two would cover the other.
+- **A new warning is a choice.** A message is one when the screen keeps what it says nowhere else and a
+  routine line of the same tap could cover it. Where one tap says two plain lines, the second is the one
+  that is read.
+- **When somebody else signs in**, what shows and what waits is taken away (`hush`), and "Hi Ben" is said.
+
+No file but `say.dart` calls `showSnackBar` or `clearSnackBars`; a test reads `lib/` for it.
+
 ## A list to read keeps to a column
 
 A list of words to read and work in (the notes for the shift, the manager's log, the contests) is not
@@ -310,4 +337,5 @@ print log's paper coming out of its slot. `reading_nothing_failed_test.dart` hol
 floor map, the menu of a check and a dish's sheet while they read, with nothing in them, and when no hub
 gave them or one would not. `list_book_board_test.dart` holds the same for the waitlist, each day of the
 reservation book and the board of what is sold out, with what their bars say and a dish that could not be
-brought back.
+brought back. `say_test.dart` holds a message at the foot: one after another, a burst, one with a button, a
+warning and what waits for it, and the scans for a message shown any other way.

@@ -9,6 +9,7 @@ import '../takeout.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// The prep list of one day (docs/catering.md): what the day's orders ahead need made, added up dish by
@@ -96,9 +97,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
     }
     if (!mounted) return;
     setState(() => _printing = false);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said, key: const ValueKey('prep-printed'))));
+    messenger.say(SnackBar(content: Text(said, key: const ValueKey('prep-printed'))));
   }
 
   @override

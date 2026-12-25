@@ -59,9 +59,7 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
     final missing = details.unfinished;
     if (missing == null) return true;
     details.showMissing();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('details-needed'), content: Text(missing)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('details-needed'), content: Text(missing)));
     return false;
   }
 

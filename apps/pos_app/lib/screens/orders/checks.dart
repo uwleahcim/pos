@@ -143,7 +143,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     if (!given) return _open(orderId);
     unawaited(_floorKey.currentState?.refresh());
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
+        .say(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
   }
 
   /// The location's coursing as the hub has it now, or as last read; with nothing read yet, the standard

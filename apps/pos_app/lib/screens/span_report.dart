@@ -5,6 +5,7 @@ import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// What the reports over a span of days share (Sales, Dishes sold): the buttons that pick the days, the
@@ -52,14 +53,12 @@ Future<DateTimeRange?> askOtherDays(
   if (picked == null) return null;
   final days = calendarDays(picked.start, picked.end);
   if (days > maxDays) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: ValueKey('$prefix-too-long'),
-          content: Text('At most $maxDays days at a time: that was $days. Pick fewer days.'),
-        ),
-      );
+    messenger.say(
+      SnackBar(
+        key: ValueKey('$prefix-too-long'),
+        content: Text('At most $maxDays days at a time: that was $days. Pick fewer days.'),
+      ),
+    );
     return null;
   }
   return picked;

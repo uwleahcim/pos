@@ -18,6 +18,7 @@ import 'middle_words.dart';
 import 'not_read.dart';
 import 'party_dialog.dart';
 import 'row_card.dart';
+import 'say.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
 
@@ -188,9 +189,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
   }
 
   void _say(String words, {Key? key}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: key, content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
   /// Makes one change at the hub and shows the list as it stands afterwards. What the hub refuses, and a hub
@@ -296,22 +295,21 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
     final kept = await tagGuestHere(context, api: widget.api, device: device, name: party.name, phone: party.phone);
     if (kept == null || !mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(party.name, kept))));
+        .say(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(party.name, kept))));
     await _read();
   }
 
   /// Says a party went off the list, with the way back beside it.
   void _undo(WaitParty party, String words) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('party-off'),
-          content: Text(words),
-          action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(party, quiet: true))),
-        ),
-      );
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
+        persist: false,
+        key: const ValueKey('party-off'),
+        content: Text(words),
+        action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(party, quiet: true))),
+      ),
+    );
   }
 
   Future<void> _back(WaitParty party, {bool quiet = false}) async {

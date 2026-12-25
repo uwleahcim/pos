@@ -5,6 +5,7 @@ import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// Which backend answers and how many taps still wait to be sent, as one small icon for the app bar: green
@@ -87,8 +88,10 @@ class _StatusIconState extends State<StatusIcon> {
     final news = outbox.takeNews();
     if (news.isEmpty) return;
     final single = news.length == 1 && outbox.notAdded.contains(news.single);
-    messenger.showSnackBar(
+    messenger.say(
       SnackBar(
+        // It stays until it is tapped or the next message comes: the cloud's mark keeps the news after it.
+        persist: true,
         content: _Line(newsWords(news)),
         action: single
             ? SnackBarAction(label: 'Dismiss', onPressed: () => outbox.dismiss([news.single[Outbox.idField]]))

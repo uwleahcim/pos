@@ -11,6 +11,7 @@ import '../floor.dart';
 import '../floor_edit.dart';
 import 'expressive.dart';
 import 'save_bar.dart';
+import 'say.dart';
 import 'theme.dart';
 import 'wheel.dart';
 
@@ -189,15 +190,13 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
   /// the list are there, and the manager goes on drawing.
   void _say(String text) {
     final few = text.length <= 32;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(text, textAlign: few ? TextAlign.center : null),
-          duration: Duration(seconds: few ? 2 : 4),
-          width: few && MediaQuery.sizeOf(context).width >= 600 ? 280 : null,
-        ),
-      );
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        content: Text(text, textAlign: few ? TextAlign.center : null),
+        duration: Duration(seconds: few ? 2 : 4),
+        width: few && MediaQuery.sizeOf(context).width >= 600 ? 280 : null,
+      ),
+    );
   }
 
   static String _said(ApiException err) => switch (err.detail?['message']) {

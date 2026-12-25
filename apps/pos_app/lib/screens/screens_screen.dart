@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../enrolled_screens.dart';
 import 'fold_away.dart';
+import 'say.dart';
 
 /// What the hub's refusal of a change to the screens means, in words for whoever asked.
 String _refusal(ApiException err) {
@@ -64,9 +65,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
       // the change was made; the list stays as it was until the next look
     }
     if (said != null && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(said)));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text(said)));
     }
   }
 
@@ -96,7 +95,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
       await widget.api.revokeScreen(widget.token, screen.screenId);
       await _reload(said: '${screen.name} is turned away from its next call on');
     } on ApiException catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_refusal(err))));
+      if (mounted) ScaffoldMessenger.of(context).say(SnackBar(content: Text(_refusal(err))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +109,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
         said: on ? 'The hub takes calls from enrolled screens only now' : 'The hub takes calls from every screen again',
       );
     } on ApiException catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_refusal(err))));
+      if (mounted) ScaffoldMessenger.of(context).say(SnackBar(content: Text(_refusal(err))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -124,7 +123,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
         said: on ? 'The hub takes calls over https only now' : 'The hub takes plain http from the screens again',
       );
     } on ApiException catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_refusal(err))));
+      if (mounted) ScaffoldMessenger.of(context).say(SnackBar(content: Text(_refusal(err))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

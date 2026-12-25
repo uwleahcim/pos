@@ -8,6 +8,7 @@ import 'check_history_screen.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'theme.dart';
 import 'time_clock_screen.dart';
 
@@ -129,9 +130,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     }
     if (!mounted) return;
     setState(() => _printing = false);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
+    messenger.say(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
   }
 
   String _time(int? atMs) =>

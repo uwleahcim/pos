@@ -17,7 +17,7 @@ mixin _PrintersPapers on _PrintersCore, _PrintersNames {
       // a printer that prints a ticket for each station prints the demo once for each, headed as they will be
       final count = (queued['tickets'] as num?)?.toInt() ?? 1;
       final what = count > 1 ? '$count demo tickets' : 'Demo ticket';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$what queued for the ${_title(row)}')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('$what queued for the ${_title(row)}')));
     } on ApiException catch (err) {
       if (!mounted) return;
       final unknown = err.status == 404;

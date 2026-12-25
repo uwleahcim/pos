@@ -70,6 +70,7 @@ import 'printers_screen.dart';
 import 'quotes_dialog.dart';
 import 'restaurant_details_screen.dart';
 import 'sales_screen.dart';
+import 'say.dart';
 import 'screens_screen.dart';
 import 'save_bar.dart';
 import 'settings_pane.dart';

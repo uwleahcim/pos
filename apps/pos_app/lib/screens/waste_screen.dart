@@ -6,6 +6,7 @@ import '../sales_report.dart';
 import '../waste.dart';
 import 'expressive.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'waste_dialog.dart';
@@ -148,9 +149,7 @@ class _WasteScreenState extends State<WasteScreen> {
       builder: (_) => WasteDialog(api: widget.api, staffId: widget.staffId, day: day, device: widget.device),
     );
     if (written == null || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
     await _load();
     if (widget.token != null) await _loadReport();
   }
@@ -184,18 +183,16 @@ class _WasteScreenState extends State<WasteScreen> {
     try {
       await widget.api.strikeWaste(entry.id, staffId: widget.staffId, token: widget.token);
     } on ApiException catch (err) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            key: const ValueKey('waste-strike-problem'),
-            content: Text(
-              err.status == null
-                  ? 'The hub is not answering, so it was not struck out.'
-                  : err.detail?['message'] as String? ?? err.message,
-            ),
+      messenger.say(
+        SnackBar(
+          key: const ValueKey('waste-strike-problem'),
+          content: Text(
+            err.status == null
+                ? 'The hub is not answering, so it was not struck out.'
+                : err.detail?['message'] as String? ?? err.message,
           ),
-        );
+        ),
+      );
     }
     if (!mounted) return;
     await _load();

@@ -10,6 +10,7 @@ import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show reportError;
 
 /// What a manager typed for the log: what it is about, and the words.
@@ -110,8 +111,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   void _pick(String? subject) {

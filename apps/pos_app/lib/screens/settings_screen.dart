@@ -29,6 +29,7 @@ import 'location_search.dart';
 import 'mishaps_card.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'save_bar.dart';
+import 'say.dart';
 import 'settings_pane.dart';
 import 'setup_defaults.dart';
 import 'smoothness_card.dart';

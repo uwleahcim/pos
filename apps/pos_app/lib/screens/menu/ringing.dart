@@ -59,7 +59,7 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
           // the operator would only find out when the line vanished from the check. Say so now instead.
           if (!mounted) return;
           ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text(notRead(err, 'The choices for ${entry.name}'))));
+              ?.say(SnackBar(content: Text(notRead(err, 'The choices for ${entry.name}'))));
           return;
         }
       }

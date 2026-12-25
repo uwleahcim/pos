@@ -17,6 +17,7 @@ import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'middle_words.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show reportError;
 
 /// Contests for the staff (docs/contests.md).
@@ -177,8 +178,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   /// A manager's PIN, once: the screen then lists every contest with its whole board and offers the changes.

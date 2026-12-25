@@ -17,6 +17,7 @@ import 'guests_picker.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'row_card.dart';
+import 'say.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
 
@@ -264,9 +265,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   }
 
   void _say(String words, {Key? key}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: key, content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
   /// Makes one change at the hub and shows the book as it stands afterwards. What the hub refuses, and a hub
@@ -357,22 +356,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final kept = await tagGuestHere(context, api: widget.api, device: device, name: booking.name, phone: booking.phone);
     if (kept == null || !mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(booking.name, kept))));
+        .say(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(booking.name, kept))));
     await _read();
   }
 
   /// Says a reservation went out of the book, with the way back beside it.
   void _undo(Booking booking, String words) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('booking-off'),
-          content: Text(words),
-          action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(booking, quiet: true))),
-        ),
-      );
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
+        persist: false,
+        key: const ValueKey('booking-off'),
+        content: Text(words),
+        action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(booking, quiet: true))),
+      ),
+    );
   }
 
   Future<void> _back(Booking booking, {bool quiet = false}) async {

@@ -6,6 +6,7 @@ import 'package:pos_app/reservations.dart';
 import 'package:pos_app/screens/booking_dialog.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
+import 'package:pos_app/screens/say.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/waitlist_screen.dart';
 import 'package:pos_app/session.dart';
@@ -13,6 +14,7 @@ import 'package:pos_app/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
+import 'say_test.dart' show seconds;
 import 'table_moves_test.dart' show byHolly, byMike, checkAt, floorThatMoves, sentTo;
 import 'table_servers_test.dart' show amy, holly, mike, sentOne;
 
@@ -1093,16 +1095,22 @@ void main() {
       await tester.pump();
       await tapKey(tester, 'seat');
       expect(sentOne(t.hub, 'create').$2['table'], 'A8'); // the guests are at the table whatever the book says
-      await tester.pump(const Duration(seconds: 5)); // the first line goes, the second comes
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
+      const notTold =
           'Garcia is at A8, but the reservation book could not be told. '
-          'Take the reservation out of the book when the hub is back.',
-        ),
-        findsOneWidget,
-      );
+          'Take the reservation out of the book when the hub is back.';
+      // said at once: it does not wait behind "A8 is Amy's", which the same tap says (docs/one-look.md)
+      expect(find.text(notTold), findsOneWidget);
+      expect(find.text("A8 is Amy's"), findsNothing);
       expect(t.hub.bookings!.firstWhere((b) => b['id'] == 'b3')['status'], 'booked');
+      // and read to its end: whose table it is, had the hub been the quicker of the two, waits for it
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+          .say(const SnackBar(content: Text("A8 is Amy's")));
+      await seconds(tester, 2);
+      expect(find.text(notTold), findsOneWidget);
+      expect(find.text("A8 is Amy's"), findsNothing);
+      await seconds(tester, 3);
+      expect(find.text(notTold), findsNothing);
+      expect(find.text("A8 is Amy's"), findsOneWidget);
       await stop(tester);
     });
 
@@ -1122,6 +1130,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Chen was already seated at B5. The book keeps that table.'), findsOneWidget);
       expect(t.hub.bookings!.firstWhere((b) => b['id'] == 'b2')['seated_table'], 'B5');
+      // read to its end, like the line of a book that could not be told
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).say(const SnackBar(content: Text('Sent')));
+      await seconds(tester, 2);
+      expect(find.text('Chen was already seated at B5. The book keeps that table.'), findsOneWidget);
+      expect(find.text('Sent'), findsNothing);
       await stop(tester);
     });
 

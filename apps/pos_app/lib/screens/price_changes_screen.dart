@@ -9,6 +9,7 @@ import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show ReportLine;
 
 /// The prices that changed (docs/price-changes.md): each time new prices were saved, newest first, with
@@ -186,9 +187,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     }
     if (!mounted) return;
     setState(() => _printing.remove(save.save));
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('prices-printed'), content: Text(said)));
+    messenger.say(SnackBar(key: const ValueKey('prices-printed'), content: Text(said)));
   }
 
   /// "Today at 9:05 AM", "Tue Dec 8 at 9:05 AM": when a save was made.
