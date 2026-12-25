@@ -288,7 +288,9 @@ def sale_of(
             spender = intern(put_on.guest)
             spent_ms = put_on.stamp.wall_ms if put_on.stamp is not None else spent_ms
     stood = None
-    at_table = kind == "dine_in" and not is_tab(state.fields)  # a tab emptied onto a table's check sat nowhere
+    # a tab emptied onto a table's check sat nowhere, and neither did a table's check emptied onto another's:
+    # that party's time is the joined check's
+    at_table = kind == "dine_in" and not is_tab(state.fields) and not state.fields.get("merged_into")
     if at_table and state.status == "closed" and state.closed_at is not None and state.first is not None:
         stood = state.closed_at.wall_ms - state.first.wall_ms
     return Sale(

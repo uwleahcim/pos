@@ -50,10 +50,10 @@ columns on a tablet (`reports-look.md`).
 | --- | --- |
 | Net sales | every dish sold at the price it was sold at, less comps and discounts |
 | Checks | how many checks, not counting a check voided whole |
-| Guests | the guests the checks say they had |
+| Guests | the guests the checks say they had. Two tables put together are counted once, on the check that was kept (`moves.md`) |
 | Average check | net sales over the checks |
 | Average per guest | the net sales of the checks that say their guests, over those guests; a to-go order says none and is left out |
-| A table, opened to closed | how long a table's check stood, for the tables closed: the middle one of them, so that half stood longer and half not as long. One table forgotten open overnight does not move it |
+| A table, opened to closed | how long a table's check stood, for the tables closed: the middle one of them, so that half stood longer and half not as long. One table forgotten open overnight does not move it. A check emptied onto another table's is no table that turned |
 | Hours worked | where the time clock is used: the hours of the shifts that began in those days |
 | Net sales per hour worked | net sales over those hours |
 
