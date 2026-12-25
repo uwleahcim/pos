@@ -81,7 +81,9 @@ with both switches on and its station picked.
   does not ask. The price becomes the line's unit price with `price_source: "typed"`; the name replaces
   every name of the dish on that line, the kitchen label included. `POST /menu/price` previews it.
 - `priced.typed` on a line is `{price, menu_name, name?}`. `pos/orders/typed.py` lists such lines for
-  `GET /reports/adjustments`: `typed`, `typed_total`, `typed_count`, `typed_by_staff`.
+  `GET /reports/adjustments`: `typed`, `typed_total`, `typed_count`, `typed_by_staff`. A typed dish on a
+  check voided whole is listed (`status: void`) and is in none of the three totals, as the day's report
+  counts it: no sale.
 - The four open dishes are rows of `menu/data/legacy_pos.json` with `"asks": "name"`; a running hub takes
   them with `hubctl menu import --apply`.
 - App: `MenuEntry.asksPrice` / `asksName`, `LineRequest.price` / `name`, `typedPrice()` in `lib/menu.dart`;

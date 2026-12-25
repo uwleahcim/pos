@@ -25,7 +25,8 @@ from pos.tax import TaxProfile, massachusetts
 
 from ..conftest import managers_pin
 from .test_adjustments import DUCK, client, payload
-from .test_day import EGGROLL, Hub, at
+from .test_day import EGGROLL, WINGS, Hub, at
+from .test_typed import LOBSTER, typed_menu
 from .test_voids import send
 
 TEN = {"unit_price": "10.00", "tax_class": "prepared_food", "name": "Tea"}
@@ -149,6 +150,41 @@ def test_an_earlier_day_s_report_keeps_the_tax_it_had():
     assert h.check("o1")["tax"] == "0.49"
     report = h.report("2026-11-16")
     assert (report["sales"]["net"], report["sales"]["tax"]) == ("7.00", "0.49")
+
+
+# --- the two reports of what came off give one figure ---------------------------------------------------------
+
+
+def test_a_check_voided_whole_gives_nothing_away_in_either_report():
+    """Two parties of six, each with a reward on the check and a lobster at the price typed for it; the
+    second check is then voided whole. It is no sale (docs/day-report.md), so the day's report has neither
+    its discount nor its gratuity nor its typed price in any total. The Voids and comps report added all
+    three into its own, and the two reports of one day gave two figures for "discounts"."""
+    h = Hub(now=at(17), defs=typed_menu())
+    for order_id, who in (("kept", "Amy"), ("gone", "Ben")):
+        h.table(order_id, at(18), guests=6)
+        h.ring(order_id, "L1", WINGS, at(18, 1), qty=4, by=who)
+        h.ring(order_id, "L2", {**LOBSTER, "price": "42.00"}, at(18, 2), by=who)
+        h.op(order_id, "fire", at(18, 3))
+        reward = {"discount_id": f"D-{order_id}", "reason": "loyalty", "kind": "percent", "value": "20"}
+        h.op(order_id, "discount", at(18, 5), applied_by=who, **reward)
+    h.op("gone", "void_order", at(18, 30), reason="rung-in-wrong")
+    day = h.report("2026-11-16")
+    off = h.c.get("/reports/adjustments", params={"since": day["since_ms"]}, headers=h.manager()).json()
+    # nothing is hidden: every row is still listed, and says where its check stands
+    for rows in (off["discounts"], off["charges"], off["typed"]):
+        assert [(row["order_id"], row["status"]) for row in rows] == [("gone", "void"), ("kept", "open")]
+    # and every total is the day's own
+    sales = day["sales"]
+    assert off["discount_total"] == sales["discounts"] == "15.56"  # a fifth of four wings and a lobster
+    assert off["by_reason"] == [{"key": "loyalty", "amount": "15.56"}]
+    assert off["by_staff"] == [{"key": "Amy", "amount": "15.56"}]
+    assert off["by_approver"] == [{"key": "", "amount": "15.56"}]
+    assert Decimal(off["charge_total"]) == Decimal(sales["charges"]) + Decimal(sales["gratuity"]) == Decimal("11.20")
+    assert (off["typed_count"], off["typed_total"]) == (day["typed"]["count"], day["typed"]["amount"]) == (1, "42.00")
+    assert off["typed_by_staff"] == [{"key": "Amy", "amount": "42.00", "count": 1}]
+    # the check voided whole is said once, as what it is
+    assert day["voided_checks"] == {"count": 1, "amount": "77.80"}
 
 
 # --- a closed check keeps the charges it was closed with ----------------------------------------------------

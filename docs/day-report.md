@@ -75,7 +75,8 @@ Then the dishes sold, split four ways. Each list adds up to the "Dishes sold" fi
 
 **Came off the checks**: each comp and discount by its reason, the dishes voided after the kitchen had them,
 the dishes taken off before sending, and checks voided whole. "Each one, with who and why" opens the Voids
-and comps report.
+and comps report, whose totals for the day are these same figures: a discount on a check that was voided
+whole is in neither (`voids.md`, "The report").
 
 **Tax exempt** (only when there were any): what the checks a manager marked exempt from sales tax came to,
 the tax that was not charged, and each check with the organisation, its certificate number and who approved

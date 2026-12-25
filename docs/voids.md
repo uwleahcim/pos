@@ -76,6 +76,10 @@ Orders screen › **Location** › **Voids and comps report**, for today, the la
   They are sales, not something taken off: the list is there because the menu could not check the price.
 - **Comps and discounts**: the same three totals for what is on the checks (see `discounts.md`).
 
+A check voided whole is no sale, here as in the day's report: its comps, discounts and gratuity and its
+typed prices are in none of these totals, so for one day this report and the day's report give the same
+figure for what was taken off. The hub still lists each such row (`status: void`).
+
 A tap on a void, or on a dish taken off, opens the whole history of its check: what else happened to it,
 before and after (see `check-history.md`).
 

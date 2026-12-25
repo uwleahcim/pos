@@ -147,5 +147,12 @@ totals by reason, by who applied them and by who approved them, and how many dis
 again. The audit photo for each one is in `/events/photos` under the operation's id. Points a guest spent
 are among them, under the reason `points` and the name Points.
 
+A check voided whole is no sale, so nothing was given away on it. Its discounts and charges stay in the
+lists, each row saying `status: void`, and are in none of the totals (`discount_total`, `by_reason`,
+`by_staff`, `by_approver`, `charge_total`). The day's report always left them out of its "Comps and
+discounts" and its gratuity (`day-report.md`); until 2026-12-25 this report added them in, so a day with a
+discounted check that was voided whole read two different figures for its discounts on the two screens.
+The check itself is said once, as what it is: under "Checks voided whole" in the day's report.
+
 The same call lists the dishes voided after the kitchen had them, and the app shows both to a manager under
 Location › **Voids and comps report**: see `voids.md`.
