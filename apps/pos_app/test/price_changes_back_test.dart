@@ -228,9 +228,9 @@ void main() {
           for (final (_, under) in lines.goes) [for (final line in under) (line.what, line.amount, line.why)],
         ],
         [
-          [('Egg Roll (2)', r'$5.25 back to $4.95', ''), ('Chicken Wings, 6 pieces', r'$10.95 back to $9.95', '')],
-          [('Wonton Soup, Pint', r'$4.25 back to $4.50', '')],
-          [('Extra shrimp', r'$3.50 back to $3.00', '')],
+          [('Egg Roll (2)', r'$5.25 to $4.95', ''), ('Chicken Wings, 6 pieces', r'$10.95 to $9.95', '')],
+          [('Wonton Soup, Pint', r'$4.25 to $4.50', '')],
+          [('Extra shrimp', r'$3.50 to $3.00', '')],
         ],
       );
       expect(
@@ -351,10 +351,10 @@ void main() {
       expect(find.descendant(of: key('prices-back-box'), matching: find.text(pricesBackTitle)), findsOneWidget);
       expect(said(tester, 'prices-back-says'), putBackWords(back: 4, stay: 3));
       expect(boxed(tester), [
-        ('Egg Roll (2)', r'$5.25 back to $4.95', ''),
-        ('Chicken Wings, 6 pieces', r'$10.95 back to $9.95', ''),
-        ('Wonton Soup, Pint', r'$4.25 back to $4.50', ''),
-        ('Extra shrimp', r'$3.50 back to $3.00', ''),
+        ('Egg Roll (2)', r'$5.25 to $4.95', ''),
+        ('Chicken Wings, 6 pieces', r'$10.95 to $9.95', ''),
+        ('Wonton Soup, Pint', r'$4.25 to $4.50', ''),
+        ('Extra shrimp', r'$3.50 to $3.00', ''),
         ('Chicken Wings, 12 pieces', r'$19.95', 'Changed again since'),
         ('Large', '', 'No longer on the menu'),
         ('Brown rice', '', 'No longer on the menu'),
@@ -404,7 +404,7 @@ void main() {
 
       // what went back can itself be put back, against the revision the answer gave
       await press(tester, 18);
-      expect(boxed(tester).first, ('Egg Roll (2)', r'$4.95 back to $5.25', ''));
+      expect(boxed(tester).first, ('Egg Roll (2)', r'$4.95 to $5.25', ''));
       await yes(tester);
       expect(t.hub.putBacks.last.$2['revision'], 8);
       expect(told, 2);
@@ -615,7 +615,7 @@ void main() {
           .evaluate()
           .length;
       expect(built, inInclusiveRange(boxed(tester).length, 80), reason: 'six hundred prices are not laid out at once');
-      expect(boxed(tester).first, ('Dish 0', r'$10.50 back to $10.00', ''));
+      expect(boxed(tester).first, ('Dish 0', r'$10.50 to $10.00', ''));
       final screen = tester.getRect(find.byType(Scaffold).first);
       expect(tester.getRect(key('prices-back-yes')).bottom, lessThan(screen.bottom));
       // the last of them is reached by scrolling, and the buttons are where they were

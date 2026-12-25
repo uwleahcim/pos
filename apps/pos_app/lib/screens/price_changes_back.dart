@@ -82,9 +82,10 @@ String putBackWords({required int back, required int stay}) {
 class BackLine {
   const BackLine(this.what, this.amount, {this.why = ''});
 
-  /// A size or an option whose price goes back: "$10.95 back to $9.95".
+  /// A size or an option whose price goes back, from the price the menu has to the price it had, as
+  /// every list of prices says a change: "$10.95 to $9.95".
   factory BackLine.goes(String what, {required String from, required String back}) =>
-      BackLine(what, '${dollars(from)} back to ${dollars(back)}');
+      BackLine(what, wasToNow(from, back));
 
   /// One whose price stays as it is, with why: the menu has it no longer, or prices it another way than
   /// that save did ([has] is none); it has the old price already; a later save priced it again; or what it
@@ -205,6 +206,7 @@ class _BackBox extends StatelessWidget {
     ];
     return AlertDialog(
       key: const ValueKey('prices-back-box'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       title: const Text(pricesBackTitle),
       content: SizedBox(
         width: 360,

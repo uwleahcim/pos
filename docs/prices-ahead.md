@@ -55,7 +55,8 @@ $10.50". The options follow the dishes, by their group.
 
 - **Take back** takes the whole set back after asking once: it never starts, and the menu keeps the prices
   it has. A set that has started cannot be taken back; a price it brought is changed like any price, in
-  its box, with Save.
+  its box, with Save, and all of them go back at one press from "Prices that changed"
+  (`price-changes.md`, "Put the old prices back").
 - **A price in it, or its day, can be changed** while it waits: "Changing what waits", below.
 - **Print** prints the set where the bills print (or at the printer this screen keeps for its bills),
   headed **PRICES TO START** with the day: to read from while the website's menu and the printed one are
@@ -469,13 +470,14 @@ the same day: the POS offers to put it with the others, in place of a second lot
   prices are kept, from the page of every price ("Add to prices that wait"). **Putting two sets for one
   day together** afterwards: take one back and keep its prices again, then add. **Adding to prices that
   come back.**
-- **Undoing a change** with one press. Change it back by hand; the hub keeps what it was.
+- **Undoing a change to what waits** with one press. Change it back by hand; the hub keeps what it was.
 - **The list of every change to a set** on a screen. The set says the last one; the hub's table has all.
 - **Starting or ending prices at an hour you set**, and **from a dish's own page**: they are started and
   ended on "Start on a day", when you press. **Undoing an early end with one press**: keep the stretch
-  again, it is listed under what ended at once. **Undoing an early start with one press**: of prices with
-  a last day, "End now" brings the prices from before back; of prices that stay, type the old prices and
-  Save ("Prices that changed" says what they were).
+  again, it is listed under what ended at once. An early start is undone with one press since 25 December
+  2026: of prices with a last day, "End now" brings the prices from before back; of prices that stay,
+  "Put prices back" under their save on "Prices that changed" does (`price-changes.md`, "Put the old
+  prices back").
 - **Prices that come back every year** by themselves, and **two stretches for one dish at once** (a second
   is kept once the first has ended).
 - **Changing a price in the box** before keeping a stretch again: keep it, then change it in the list of
