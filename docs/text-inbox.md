@@ -538,6 +538,44 @@ They are kept until somebody decides otherwise: there is no button that deletes 
 nothing is removed by itself except the pictures. The database is copied to the second hub like everything
 else in it. Twilio keeps its own record of every text and picture, under its own terms.
 
+## The newest text of a conversation
+
+The list of conversations shows each one's newest text, is sorted by it, and says how many conversations
+hold something unread. Every screen that shows conversations reads both again whenever a text comes or
+changes. Until December 2026 the hub's database worked both out from every text there ever was, each time:
+a conversation is made for every text an order sends and is never taken away, so the list got slower with
+every order (on 12,000 conversations and 48,000 texts, about a tenth of a second for each screen, each
+time).
+
+Each conversation now says three things of its texts itself (`text_thread`, migration 13):
+
+- `last_at_ms` and `last_seq`: its newest text. The one sent last; of two of the same millisecond, the one
+  the hub wrote down later (Twilio's moments are whole seconds, so that happens);
+- `last_in_seq`: the last of the customer's own texts the hub wrote down. The conversation holds something
+  unread when that is past the text it was read up to.
+
+The list reads the newest hundred conversations off an index and fetches only their texts; the count reads
+the conversations and no text. Both answer exactly what they answered before.
+
+**The rule that later work must keep: the three columns say what the messages say, always.**
+
+- A text is written, moved in time and taken out in `PgTextStore` (`backend/src/pos/texts_pg.py`: `add`,
+  `change` with `at_ms`, `drop`)
+  and nowhere else, and each of the three works the conversation's columns out again from its messages, in
+  the same transaction (`_newest`). Anything new that writes to `text_message` does the same, and is added
+  to the list in `tests/test_texts_list.py` (which fails for a write it does not know).
+- The store in memory keeps no such sum: it works everything out from the texts, and is what the list
+  means. `tests/test_texts_list.py` gives both stores the same weeks of texts and holds them to the same
+  answers, and holds the list and the count to the questions of before, which are still in the store
+  (`threads_before`, `unread_before`).
+- **After `hubctl rollback`** the version before writes texts and knows nothing of the columns. The hub
+  that starts next looks every conversation over once and puts right the ones that are behind
+  (`_true_up`; its log says how many). On a hub that was never taken back that is one question at the
+  start, about a quarter of a second on 12,000 conversations.
+- **A standby whose primary does not have the step yet** has no such columns: the list and the count are
+  read by the questions of before. A standby promoted in that state gets the step with the first text
+  that is written.
+
 ## What leaves the building
 
 Only to Twilio, and only what a text is: the customer's number, the words somebody typed, the pictures
@@ -560,6 +598,10 @@ hub itself.
 - **A text that was not sent** stays in the conversation in red with the reason ("Not sent: the customer
   answered STOP"). The reasons are the ones in `texts.md`, "When a text does not go". It is not sent again
   by itself: type it again once the reason is gone.
+- **"Not sent: the hub restarted before it went"**: the text still waited in the hub's line when the hub
+  stopped. Send it again if it still matters ([below](#a-hub-that-stops-with-texts-in-its-line)).
+  **"Not sent: the Twilio account was changed before it went"** is the same for a text that waited while
+  a manager typed another account.
 - **The hub cannot be reached** as Send is tapped: the words stay in the box, and so do the pictures.
 - **A picture that cannot go** says why and stays by the box: more than five, too big together, not a
   picture a text carries, or a hub Twilio cannot fetch it from yet.
@@ -587,6 +629,36 @@ hub itself.
   person may say "Yes" twice.
 - A hub with no Twilio account shows the Texts tile to a manager alone, and says there where the account
   is typed.
+
+### A hub that stops with texts in its line
+
+A text is written down as "Sending" the moment it is put in the line, and goes out a moment later. The line
+is in the hub's memory. Until December 2026 a hub that stopped dropped what waited there without a word:
+the conversation said "Sending" for ever, the order's line said "Ready text is going out", and nobody knew
+to do anything.
+
+- **A hub that is stopped** (`hubctl update`, `hubctl restart`, the machine shut down in order) tells every
+  text it drops that it did not go: "Not sent: the hub restarted before it went", in red in the
+  conversation, at the front of the conversation's line in the list, and on the order's line ("Ready text
+  failed 6:05 PM: the hub restarted before it went"). The text the hub is in the middle of sending is
+  waited for (two seconds) and says what became of it.
+- **A hub that died** (the power went, it was killed) could tell nothing. The hub that starts next asks
+  Twilio what it has, as it does every few seconds. A text Twilio did take in the hub's last moment is
+  found there and says "Sent" or "Delivered". Every other text that still says "Sending" from before is
+  then marked "Not sent: the hub restarted before it went". While Twilio cannot be reached they keep
+  saying "Sending": nothing can be known, and nothing can go either.
+- **The hub never sends such a text itself afterwards.** "Your order is ready" an hour late, or a table
+  called after the guests left, is worse than no text. A person sees "Not sent" and decides: send it
+  again, call, or let it be.
+- **A manager types another Twilio account** while texts wait: the same, with "the Twilio account was
+  changed before it went".
+
+For whoever changes this (`pos.twilio.TwilioMessenger`, `pos.texts.Texts.left_waiting`): a try of a text
+that has not gone is put in the line with the text's outcome beside it, so `close` knows whom to tell, and
+a try handed to a closed line is told at once. The look back at a start is made once in a hub's life, only
+after an asking Twilio answered in full, and only for texts written down before this hub's own first: one
+that waits in this hub's line goes. A hub with no Twilio account asks nobody and marks nothing.
+`tests/test_texts_at_a_stop.py` holds each of these.
 
 ## What it costs
 
@@ -719,7 +791,9 @@ The change feed says `texts` when a text came, one went, one was delivered or wa
 was read (`GET /live`).
 
 The code: `backend/src/pos/texts.py` keeps the conversations and makes the rules (`Texts`), and asks Twilio
-(`Listener`; `hear` for one text Twilio called about); `backend/src/pos/twilio.py` reads Twilio's list and
+(`Listener`; `hear` for one text Twilio called about); `backend/src/pos/texts_pg.py` is the conversations
+in PostgreSQL (`PgTextStore`) and the choice between the two stores (`default_text_store`);
+`backend/src/pos/twilio.py` reads Twilio's list and
 its pictures (`heard`, `one`, `pictures_of`, `picture`) and sends a typed text (`deliver`);
 `backend/src/pos/api/texts.py` is the calls; `backend/src/pos/text_media.py` sorts a text's files, runs
 the programs and reads cards, invitations and words; `backend/src/pos/text_docs.py` reads Office files;

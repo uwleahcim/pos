@@ -407,7 +407,7 @@ def test_what_gloriafood_says_of_an_order_it_never_gave_to_be_made_is_in_plain_w
         "302": "it was missed: nobody answered it in GloriaFood's app in time",
         "303": "it was missed: GloriaFood could not reach its app at the restaurant",
     }
-    assert hub.status()["news"] == 3 and hub.client.get("/orders").json()["orders"] == []
+    assert hub.status()["news"] == 3 and hub.client.get("/orders", params={"hours": 24}).json()["orders"] == []
 
 
 def test_a_word_of_gloriafoods_the_pos_does_not_know_changes_nothing_on_an_order_that_is_on_it(caplog):

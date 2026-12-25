@@ -155,6 +155,14 @@ class _CourseHeader extends StatelessWidget {
   final VoidCallback? onName;
   final bool named;
 
+  /// How far across the pencil of a bag's heading takes a finger: what a finger needs. It is as tall as the
+  /// heading and no taller, so a check shows as many dishes as it did (docs/how-much-fits.md, "What a finger
+  /// needs").
+  static const pencilAcross = 44.0;
+
+  /// How tall a heading's pencil is: the heading's own height between its two lines.
+  static const pencilTall = 32.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -221,7 +229,8 @@ class _CourseHeader extends StatelessWidget {
                     ),
                   ),
                   // a bag's heading takes a name: the pencil asks for it, a button of its own as tall as the
-                  // heading, at its end, out of the way of a finger that picks the bag by its name
+                  // heading and as far across as a finger needs, at its end, out of the way of a finger that
+                  // picks the bag by its name
                   if (onName != null)
                     Semantics(
                       container: true,
@@ -232,10 +241,10 @@ class _CourseHeader extends StatelessWidget {
                         child: InkResponse(
                           key: ValueKey('name-$id'),
                           onTap: onName,
-                          radius: 20,
+                          radius: pencilAcross / 2,
                           child: SizedBox(
-                            width: 40,
-                            height: 32,
+                            width: pencilAcross,
+                            height: pencilTall,
                             child: Icon(
                               Icons.edit_outlined,
                               size: 16,

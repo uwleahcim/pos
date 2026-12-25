@@ -110,7 +110,26 @@ class _Named extends StatelessWidget {
   }
 }
 
-/// The cross on something that goes with the text in the box: it takes that off again.
+/// The cross on something that goes with the text in the box, as it is drawn: in the thing's corner.
+class _Cross extends StatelessWidget {
+  const _Cross();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: scheme.inverseSurface, shape: BoxShape.circle),
+      child: Icon(Icons.close, size: 14, color: scheme.onInverseSurface),
+    );
+  }
+}
+
+/// What a finger gets of that cross: it takes the thing off again. As large as a finger needs
+/// (docs/how-much-fits.md, "What a finger needs"), which is more than the cross: it stands over the thing's
+/// corner and over the room kept [over] and [beside] it, so that the middle of a picture 64 across still
+/// opens the picture.
 class _Off extends StatelessWidget {
   const _Off({required this.n, required this.what, required this.onRemove});
 
@@ -118,25 +137,26 @@ class _Off extends StatelessWidget {
   final String what;
   final VoidCallback? onRemove;
 
+  static const size = 44.0;
+
+  /// The room over a picked thing, which the strip had there already.
+  static const over = 8.0;
+
+  /// The room after a picture, and after a file (whose cross has the file's own corner to stand on).
+  static const beside = 20.0;
+  static const besideFile = 8.0;
+
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      label: 'Take $what ${n + 1} off',
-      child: InkWell(
-        key: ValueKey('text-picked-off:$n'),
-        onTap: onRemove,
-        customBorder: const CircleBorder(),
-        child: Container(
-          margin: const EdgeInsets.all(3),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: scheme.inverseSurface, shape: BoxShape.circle),
-          child: Icon(Icons.close, size: 14, color: scheme.onInverseSurface),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: 'Take $what ${n + 1} off',
+    child: InkWell(
+      key: ValueKey('text-picked-off:$n'),
+      onTap: onRemove,
+      customBorder: const CircleBorder(),
+      child: const SizedBox(width: size, height: size),
+    ),
+  );
 }
 
 /// A file that goes with the text in the box: as tall as a picture beside it, with its name, how much it
@@ -153,34 +173,55 @@ class _PickedFile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Container(
-      // wider where the device's type is large, so the way it goes is still read whole
-      width: MediaQuery.textScalerOf(context).scale(188).clamp(188.0, 260.0),
-      height: 64,
-      decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
-      child: Row(
+    // wider where the device's type is large, so the way it goes is still read whole
+    final width = MediaQuery.textScalerOf(context).scale(188).clamp(188.0, 260.0);
+    return SizedBox(
+      width: width + _Off.besideFile,
+      height: 64 + _Off.over,
+      child: Stack(
         children: [
-          const SizedBox(width: 10),
-          Icon(link ? Icons.link : Icons.attach_file, size: 20, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge),
-                Text(
-                  '${sizeWords(file.bytes.length)} · ${link ? 'as a link' : 'in the text'}',
-                  key: ValueKey('text-picked-way:$n'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
+          Positioned(
+            left: 0,
+            top: _Off.over,
+            width: width,
+            height: 64,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
+              child: Row(
+                children: [
+                  const SizedBox(width: 10),
+                  Icon(link ? Icons.link : Icons.attach_file, size: 20, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          file.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge,
+                        ),
+                        Text(
+                          '${sizeWords(file.bytes.length)} · ${link ? 'as a link' : 'in the text'}',
+                          key: ValueKey('text-picked-way:$n'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Align(alignment: Alignment.topRight, child: _Cross()),
+                ],
+              ),
             ),
           ),
-          Align(
-            alignment: Alignment.topRight,
+          // around the cross, with the room over the file and after it
+          Positioned(
+            right: 0,
+            top: 0,
             child: _Off(n: n, what: 'file', onRemove: onRemove),
           ),
         ],
@@ -202,29 +243,45 @@ class _PickedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return SizedBox(
-      width: 64,
-      height: 64,
+      width: 64 + _Off.beside,
+      height: 64 + _Off.over,
       child: Stack(
-        fit: StackFit.expand,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              onTap: onOpen,
-              child: Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                cacheWidth: 192,
-                errorBuilder: (_, _, _) => ColoredBox(
-                  color: scheme.surfaceContainerHighest,
-                  child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
+          Positioned(
+            left: 0,
+            top: _Off.over,
+            width: 64,
+            height: 64,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    onTap: onOpen,
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      cacheWidth: 192,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: scheme.surfaceContainerHighest,
+                        child: Icon(Icons.image_outlined, color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const Align(
+                  alignment: Alignment.topRight,
+                  child: IgnorePointer(child: _Cross()),
+                ),
+              ],
             ),
           ),
-          Align(
-            alignment: Alignment.topRight,
+          // over the picture's corner and the room over and after it: the picture's middle is clear of it
+          Positioned(
+            right: 0,
+            top: 0,
             child: _Off(n: n, what: 'picture', onRemove: onRemove),
           ),
         ],

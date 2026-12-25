@@ -57,7 +57,13 @@ def test_the_sales_are_for_managers_and_a_span_has_to_make_sense():
     h = Hub()
     assert h.c.get("/reports/sales").status_code == 401
     assert h.c.get("/reports/sales", headers={"authorization": "Bearer nobody"}).status_code == 401
-    for params in ({"from": "yesterday"}, {"to": "2026-02-30"}, {"from": "2026-11-16", "to": "2026-11-15"}):
+    for params in (
+        {"from": "yesterday"},
+        {"to": "2026-02-30"},
+        {"from": "2026-11-16", "to": "2026-11-15"},
+        # the calendar's ends: no day of service
+        *({"from": end} for end in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01")),
+    ):
         assert h.c.get("/reports/sales", params=params, headers=h.manager()).status_code == 422, params
     long = h.c.get("/reports/sales", params={"from": "2026-08-16", "to": "2026-11-16"}, headers=h.manager())
     assert long.status_code == 422 and long.json()["detail"]["error"] == "too_long"
@@ -393,7 +399,13 @@ def test_the_sheet_is_for_managers_and_its_days_are_asked_like_the_sales():
     h = Hub()
     assert h.c.get("/reports/sales/sheet").status_code == 401
     assert h.c.get("/reports/sales/sheet", headers={"authorization": "Bearer nobody"}).status_code == 401
-    for params in ({"from": "yesterday"}, {"to": "2026-02-30"}, {"from": "2026-11-16", "to": "2026-11-15"}):
+    for params in (
+        {"from": "yesterday"},
+        {"to": "2026-02-30"},
+        {"from": "2026-11-16", "to": "2026-11-15"},
+        # the calendar's ends: no day of service
+        *({"from": end} for end in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01")),
+    ):
         assert h.c.get("/reports/sales/sheet", params=params, headers=h.manager()).status_code == 422, params
     long = h.c.get("/reports/sales/sheet", params={"from": "2026-08-16", "to": "2026-11-16"}, headers=h.manager())
     assert long.status_code == 422 and long.json()["detail"]["error"] == "too_long"

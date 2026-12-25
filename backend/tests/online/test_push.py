@@ -33,7 +33,7 @@ def on_the_pos(hub: Hub, number: int) -> bool:
 
 
 def orders_on_the_pos(hub: Hub) -> int:
-    return len(hub.client.get("/orders").json()["orders"])
+    return len(hub.client.get("/orders", params={"hours": 24}).json()["orders"])
 
 
 def tickets(hub: Hub) -> list[str]:

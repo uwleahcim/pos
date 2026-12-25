@@ -374,10 +374,14 @@ def _tip_money(value: Any, what: str, *, least: Decimal) -> str:
         amount = Decimal(str(value).strip().replace(",", "").removeprefix("$") or "0")
     except InvalidOperation as err:
         raise ValueError(f"{what} is an amount of money") from err
-    if not amount.is_finite() or amount != amount.quantize(Decimal("0.01")):
+    if not amount.is_finite():
         raise ValueError(f"{what} is dollars and cents")
+    # weighed before it is rounded: an amount with more digits than the hub counts with (thirty of them, or
+    # "1e400") cannot be rounded at all, and the call that set it was answered 500 (audit of 2026-12-24)
     if not least <= amount <= TIP_AMOUNT_MOST:
         raise ValueError(f"{what} is {least:,.2f} to {TIP_AMOUNT_MOST:,.2f}")
+    if amount != amount.quantize(Decimal("0.01")):
+        raise ValueError(f"{what} is dollars and cents")
     return f"{amount:.2f}"
 
 

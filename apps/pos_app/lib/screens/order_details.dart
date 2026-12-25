@@ -17,9 +17,11 @@ import 'event_fields.dart';
 import 'fee_lookup.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
+import 'order_details_parts.dart';
 import 'phone_box.dart';
 import 'say.dart';
 import 'theme.dart';
+import 'under_a_box.dart';
 
 /// "Book a table" on a to-go order by phone (docs/reservations.md): what the order screen closes with when
 /// the caller wants a table and not food, the name and the number the order had, for the reservation form.
@@ -958,14 +960,17 @@ class OrderDetailsState extends State<OrderDetails> {
               ),
             ),
           ),
+          // The app's one arrow for what opens under its line (docs/one-look.md). It is 44 across here, and
+          // the line is slimmer than a finger: the rest of its 44 down is the strip under it ([_reach]).
           Tooltip(
             message: 'Channel, delivery, the customer',
             child: InkWell(
               key: const ValueKey('details-more'),
               onTap: _toggle,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                child: Icon(Icons.expand_more, size: 20),
+              child: Padding(
+                // as high as the line, also where large type makes the line taller than the arrow
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: (slimLineTall(context, theme) - 20) / 2),
+                child: FoldArrow(out: _open, size: 20),
               ),
             ),
           ),
@@ -1147,6 +1152,23 @@ class OrderDetailsState extends State<OrderDetails> {
   /// The check and the menu, which the sheet lies over: a touch that lands in them is a touch elsewhere.
   final _under = GlobalKey();
 
+  /// What a finger needs, across and down (docs/how-much-fits.md, "What a finger needs").
+  static const _finger = 44.0;
+
+  /// The room over and under a box of the line.
+  static const _boxRoom = EdgeInsets.symmetric(vertical: 5);
+
+  /// How far under a phone's slim line its arrow still takes a finger. The line is one row of small type,
+  /// some 30 high, so that the menu keeps the room; the arrow at its end is 44 across and gets the rest of
+  /// its 44 down from the strip just under the line, where nothing is drawn for it. 0 where the line is the
+  /// boxes, whose arrow is 44 by 44 itself, on a bar tab, which has no arrow, and with type so large that
+  /// the line is 44 high.
+  double _reach(ThemeData theme) {
+    if (_tab || !compact(context) || _open || _editing) return 0;
+    final line = slimLineTall(context, theme) + 1; // with the rule under it
+    return line >= _finger ? 0 : _finger - line;
+  }
+
   /// Whether the buttons of when it is for are out: always where there is the room, on a phone while
   /// somebody is at them or at the rest of the details.
   bool get _whenOut => !_tab && (!compact(context) || _timing || _open);
@@ -1188,7 +1210,9 @@ class OrderDetailsState extends State<OrderDetails> {
                   _slim(theme)
                 else
                   Padding(
-                    padding: EdgeInsets.fromLTRB(12, 5, tab ? 12 : 4, 5),
+                    // (the boxes keep 5 over and under them, and the arrow has the row's whole height: it
+                    // takes a finger on 44 by 44 and the row is no taller for it)
+                    padding: EdgeInsets.only(left: 12, right: tab ? 12 : 4),
                     // what is typed is kept when the boxes are left for something else on the screen
                     child: Focus(
                       skipTraversal: true,
@@ -1202,7 +1226,8 @@ class OrderDetailsState extends State<OrderDetails> {
                         children: [
                           Flexible(
                             flex: 5,
-                            child: ConstrainedBox(
+                            child: Container(
+                              padding: _boxRoom,
                               constraints: BoxConstraints(maxWidth: beside ? 260 : 320),
                               child: _box(
                                 key: tab ? 'tab-name' : 'takeout-name',
@@ -1223,7 +1248,8 @@ class OrderDetailsState extends State<OrderDetails> {
                             const SizedBox(width: 8),
                             Flexible(
                               flex: 4,
-                              child: ConstrainedBox(
+                              child: Container(
+                                padding: _boxRoom,
                                 constraints: BoxConstraints(maxWidth: beside ? 200 : 240),
                                 // the numbers the restaurant knows drop down under it as it is typed
                                 child: PhoneBox(
@@ -1240,11 +1266,23 @@ class OrderDetailsState extends State<OrderDetails> {
                                 ),
                               ),
                             ),
-                            if (beside) ...[const SizedBox(width: 12), Expanded(flex: 10, child: _when(theme))],
+                            if (beside) ...[
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 10,
+                                child: Padding(padding: _boxRoom, child: _when(theme)),
+                              ),
+                            ],
                             IconButton(
                               key: const ValueKey('details-more'),
                               tooltip: _open ? 'Close the details' : 'Channel, delivery, the customer',
-                              visualDensity: VisualDensity.compact,
+                              // 44 by 44 for a finger, whatever is drawn in it (docs/how-much-fits.md)
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(_finger),
+                                fixedSize: const Size.square(_finger),
+                                padding: EdgeInsets.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                               isSelected: _open,
                               icon: FoldArrow(out: _open),
                               onPressed: _toggle,
@@ -1320,21 +1358,27 @@ class OrderDetailsState extends State<OrderDetails> {
             controller: _note,
             maxLength: customerNoteMax,
             textCapitalization: TextCapitalization.sentences,
+            // A note the hub did not keep is said on the box's own edge, in place of what the box is for,
+            // and stays there until the note is kept (the tick in the box tries again) or is put back as
+            // the hub has it. A line under the box came with the failure and went with the next letter,
+            // and moved the orders and the buttons under it both times (docs/nothing-shifts.md, "Under a
+            // box").
             decoration: InputDecoration(
               labelText: 'Note about this customer',
               prefixIcon: const Icon(Icons.sticky_note_2_outlined),
               counterText: '',
-              errorText: _noteProblem,
               suffixIcon: _noteChanged
                   ? IconButton(
                       key: const ValueKey('customer-note-save'),
-                      tooltip: 'Save the note now',
+                      tooltip: _noteProblem == null ? 'Save the note now' : 'Try again',
                       icon: const Icon(Icons.check),
                       onPressed: _keeping ? null : _keepNote,
                     )
                   : null,
-            ),
-            onChanged: (_) => setState(() => _noteProblem = null),
+            ).saying(_noteProblem),
+            onChanged: (_) => setState(() {
+              if (!_noteChanged) _noteProblem = null; // as the hub has it: nothing is left to keep
+            }),
             onSubmitted: (_) {
               if (_noteChanged) unawaited(_keepNote());
             },
@@ -1384,71 +1428,6 @@ class OrderDetailsState extends State<OrderDetails> {
                 ],
               ),
             ),
-      ],
-    );
-  }
-
-  /// The tables the number has booked, each a way to it in the book: the call may be about one. When it is
-  /// for, over what it is; whose it is too, when that is not the name in the box above.
-  Widget _tablesCard(ThemeData theme, CallerTables tables) {
-    final scheme = theme.colorScheme;
-    final ink = scheme.onSecondaryContainer;
-    final onBooking = widget.onBooking;
-    return Column(
-      key: const ValueKey('caller-tables'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final booking in tables.booked)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Material(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(10),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                key: ValueKey('caller-table-open:${booking.id}'),
-                onTap: onBooking == null ? null : () => onBooking(booking),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-                  child: Row(
-                    children: [
-                      Icon(Icons.event_rounded, size: 20, color: ink),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              callerTableWhen(booking, tables.today),
-                              key: ValueKey('caller-table:${booking.id}'),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: ink,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: PosTheme.tabular,
-                              ),
-                            ),
-                            // whose it is follows the name as it is typed
-                            ListenableBuilder(
-                              listenable: _name,
-                              builder: (context, _) => Text(
-                                callerTableWhat(booking, asName: _name.text),
-                                key: ValueKey('caller-table-what:${booking.id}'),
-                                style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Tooltip(
-                        message: 'Open in the reservation book',
-                        child: Icon(Icons.chevron_right, color: ink),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -1554,7 +1533,8 @@ class OrderDetailsState extends State<OrderDetails> {
           ),
           const SizedBox(height: 10),
         ],
-        if (tables != null && tables.booked.isNotEmpty) _tablesCard(theme, tables),
+        if (tables != null && tables.booked.isNotEmpty)
+          CallerTablesCard(tables: tables, name: _name, onBooking: widget.onBooking),
         if (customer != null) ...[_customerCard(theme, customer), const SizedBox(height: 10)],
         // Three things are asked here, each by its own buttons: how the order came in, the language of its
         // papers, and (by phone) a table and no food. Each stays whole: a row too narrow for two of them
@@ -1655,6 +1635,7 @@ class OrderDetailsState extends State<OrderDetails> {
     // a phone's buttons of when it is for: over the screen like the rest, and above it when both are out
     final over = compact(context) && _whenOut;
     final more = _open && !_tab;
+    final reach = _reach(theme);
     return Column(
       children: [
         _line(theme),
@@ -1665,6 +1646,24 @@ class OrderDetailsState extends State<OrderDetails> {
                 Positioned.fill(
                   child: KeyedSubtree(key: _under, child: widget.child),
                 ),
+                // the rest of the 44 down that the arrow of a phone's slim line takes a finger on
+                if (reach > 0)
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    width: _finger,
+                    height: reach,
+                    child: TapRegion(
+                      groupId: OrderDetails.taps,
+                      child: ExcludeSemantics(
+                        child: GestureDetector(
+                          key: const ValueKey('details-more-reach'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _toggle,
+                        ),
+                      ),
+                    ),
+                  ),
                 // The rest of the details lies over the top of the check and the menu, as high as it needs
                 // and never past the screen; they stay as they are underneath, and in reach beside it on a
                 // screen wide enough. It comes out from under the line and folds back into it ([FoldAway]).

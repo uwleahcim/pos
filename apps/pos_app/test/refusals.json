@@ -198,6 +198,9 @@
   "no_credential": [
    422
   ],
+  "no_database": [
+   503
+  ],
   "no_guest": [
    404
   ],

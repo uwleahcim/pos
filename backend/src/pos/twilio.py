@@ -63,7 +63,7 @@ import httpx
 
 from .messaging import Message
 from .sync.oplog import e164
-from .texts import PICTURE_MAX, Picture, number_of
+from .texts import PICTURE_MAX, RESTARTED, Picture, number_of
 from .words import kept
 
 log = logging.getLogger("pos.messaging")
@@ -115,6 +115,9 @@ SAME_AGAIN = "the same text went to this number a few minutes ago: it was not se
 NO_MOBILE = "that is not a phone number a text can go to"
 NOT_DELIVERED = "the phone company did not deliver it"
 TOO_MANY = f"more than {MOST_AN_HOUR} texts in an hour: this one was held back"
+EXCHANGED = "the Twilio account was changed before it went"
+"""Why a text did not go that still waited in the line when a manager typed another account. (When the hub
+stops, it is `pos.texts.RESTARTED`.)"""
 SAID = {
     20003: "Twilio does not know the key: type it again under Keys and connections",
     20404: "Twilio does not know the account or the number to send from",
@@ -289,10 +292,13 @@ class TwilioMessenger:
         self._sleep = sleep
         self._background = background
         self._lock = threading.Condition()
-        self._due: list[tuple[float, int, Callable[[], None]]] = []
+        # what is due: when (ticks), in which order it was put there, the work, and for a try of a text
+        # that has not gone yet that text's outcome, which is told should the line be closed first
+        self._due: list[tuple[float, int, Callable[[], None], Outcome | None]] = []
         self._n = 0
         self._thread: threading.Thread | None = None
         self._closed = False
+        self._closed_for = RESTARTED  # why, as a text that never went is told
         self._outcomes: deque[Outcome] = deque(maxlen=KEPT)
         self._went: deque[tuple[float, str, str]] = deque(maxlen=MOST_AN_HOUR * 2)  # when (ticks), to, the words
 
@@ -322,7 +328,7 @@ class TwilioMessenger:
                 )
             except Exception as err:  # noqa: BLE001 - an order's text goes whether or not it could be written down
                 log.warning("texts: one could not be written down (%s)", type(err).__name__)
-        self._later(0.0, lambda: self._try(outcome, to, message.body, 1))
+        self._later(0.0, lambda: self._try(outcome, to, message.body, 1), outcome)
 
     def deliver(self, text_id: str, to: str, body: str, media: tuple[str, ...] = ()) -> None:
         """Puts a text a person typed in the line. It is in its conversation already (`pos.texts`), under
@@ -340,7 +346,7 @@ class TwilioMessenger:
         if held:
             self._settle(outcome, FAILED, said=held)
             return
-        self._later(0.0, lambda: self._try(outcome, number, body, 1, media))
+        self._later(0.0, lambda: self._try(outcome, number, body, 1, media), outcome)
 
     def _held_back(self, to: str, body: str, *, twice: bool = False) -> str:
         """Why this text is not sent at all: the same went to the same number just now (unless it may go
@@ -365,16 +371,22 @@ class TwilioMessenger:
             self._went.clear()
             self._went.extend(kept)
 
-    def _later(self, after: float, work: Callable[[], None]) -> None:
+    def _later(self, after: float, work: Callable[[], None], unsent: Outcome | None = None) -> None:
+        """Puts work in the line. `unsent`: the work is a try of this text, which has not gone yet. Should
+        the line be closed before the try is made, the text is told that it did not go, and why; so is one
+        handed to a line that is closed already (the account was exchanged under it). It never just
+        vanishes."""
         with self._lock:
-            if self._closed:
-                return
-            self._n += 1
-            heapq.heappush(self._due, (self._ticks() + after, self._n, work))
-            if self._background and self._thread is None:
-                self._thread = threading.Thread(target=self._run, name="texts", daemon=True)
-                self._thread.start()
-            self._lock.notify()
+            closed = self._closed
+            if not closed:
+                self._n += 1
+                heapq.heappush(self._due, (self._ticks() + after, self._n, work, unsent))
+                if self._background and self._thread is None:
+                    self._thread = threading.Thread(target=self._run, name="texts", daemon=True)
+                    self._thread.start()
+                self._lock.notify()
+        if closed and unsent is not None:
+            self._settle(unsent, FAILED, said=self._closed_for)
 
     def _run(self) -> None:
         while True:
@@ -384,7 +396,7 @@ class TwilioMessenger:
                     self._lock.wait(wait)
                 if self._closed:
                     return
-                _, _, work = heapq.heappop(self._due)
+                _, _, work, _ = heapq.heappop(self._due)
             self._do(work)
 
     def run_due(self) -> int:
@@ -395,7 +407,7 @@ class TwilioMessenger:
             with self._lock:
                 if not self._due or self._due[0][0] > self._ticks():
                     return done
-                _, _, work = heapq.heappop(self._due)
+                _, _, work, _ = heapq.heappop(self._due)
             self._do(work)
             done += 1
 
@@ -411,18 +423,29 @@ class TwilioMessenger:
         with self._lock:
             return len(self._due)
 
-    def close(self, timeout: float = 2.0) -> None:
-        """No more texts are taken, and the ones still in the line are dropped: the account was exchanged, or
-        the hub stops. The thread that works the line is waited for, `timeout` seconds at most: the text it
-        is in the middle of is told what became of it before whoever closes goes on (and lets go of the
-        database, when it is the hub that stops)."""
+    def close(self, timeout: float = 2.0, *, said: str = RESTARTED) -> None:
+        """No more texts are taken: the hub stops, or (`said`: `EXCHANGED`) the account was exchanged. The
+        thread that works the line is waited for, `timeout` seconds at most: the text it is in the middle of
+        is told what became of it before whoever closes goes on (and lets go of the database, when it is the
+        hub that stops).
+
+        The texts still in the line are not sent, and each is told so, with `said` for the reason: its
+        conversation says "Not sent" and why, and a person sends it again if it still matters. (They were
+        dropped without a word once, and their conversations said "Sending" for ever.) A text Twilio has
+        taken, which only waited to be asked after, stays as it stands. Nothing is sent after a restart
+        either (`pos.texts.Texts.left_waiting`)."""
         with self._lock:
+            if not self._closed:
+                self._closed_for = said
             self._closed = True
+            dropped = [unsent for _, _, _, unsent in sorted(self._due, key=lambda due: due[:2]) if unsent is not None]
             self._due.clear()
             self._lock.notify_all()
             worker = self._thread
         if worker is not None and worker is not threading.current_thread():
             worker.join(timeout)
+        for unsent in dropped:
+            self._settle(unsent, FAILED, said=self._closed_for)
         self._client.close()
 
     # --- one text ----------------------------------------------------------------------------------------
@@ -474,7 +497,7 @@ class TwilioMessenger:
             self._later(LOOKS[0], lambda: self._look(outcome, 0))
             return
         if again and n < TRIES:
-            self._later(WAITS[min(n, len(WAITS)) - 1], lambda: self._try(outcome, to, body, n + 1, media))
+            self._later(WAITS[min(n, len(WAITS)) - 1], lambda: self._try(outcome, to, body, n + 1, media), outcome)
             return
         if code != -1:
             self._forget(to, body)  # it did not go: the same text may be tried again by hand at once

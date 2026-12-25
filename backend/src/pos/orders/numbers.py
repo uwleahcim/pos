@@ -22,6 +22,12 @@ that starts again and the hub that takes over all count on from the same number.
 **Numbers that are somebody else's** (`after`). A hub that takes the old DOS POS's orders keeps their own
 numbers on them (docs/old-pos-orders.md), and the old POS gives 1 to 900. So such a hub is told to give no
 number at or under 900: its own orders of the day start at 901, and no number is out twice.
+
+**Numbers that are nobody's.** The look through the day's orders believes only what a hub could have
+written: a whole number up to `MOST`. A screen's word for an order's number is dropped at the door
+(`pos.api.ops.number_orders`), but a log may hold a step from before that, and holds it for good: with a
+number on it past what the database counts to, no to-go order of that day was taken after the hub's next
+start (the audit of 2026-12-24; docs/counter-mode.md, "A screen never says the number").
 """
 
 from __future__ import annotations
@@ -35,6 +41,11 @@ from typing import Any, Protocol
 from .. import db, localtime, migrations
 from ..sync.oplog import OrderEntry, OrderState
 from ..sync.pgstore import ReadOnlyError
+
+MOST = 99_999
+"""The highest number on an order that counts when a day's orders are looked through (`_highest`): no day
+of a restaurant comes to it, the old POS stops at 900, and it is far under what the column of the day's
+last number holds (an INTEGER). A number past it is nobody's count: a hub never gave it."""
 
 
 class _Store(Protocol):
@@ -80,7 +91,11 @@ class OrderNumbers:
         last = 0
         for state in self._store.views(self._store.index(opened_since=start, opened_until=end)):
             number = state.fields.get("order_no")
-            if not isinstance(number, int) or state.first is None:
+            # Only a number a hub could have given counts: a whole number (`True` is none, though Python
+            # adds it up as 1) and no more than `MOST`. Anything else is passed over, as if the order
+            # said nothing: the step that carries it stays in the log for good, and the day is numbered
+            # all the same.
+            if type(number) is not int or number > MOST or state.first is None:
                 continue
             if start <= state.first.wall_ms < end:
                 last = max(last, number)

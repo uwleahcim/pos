@@ -177,14 +177,30 @@ def op_out(op: Op) -> dict[str, Any]:
 PAYMENT_METHODS = frozenset({"cash", "elsewhere", "card"})
 
 
+NUMBER = "order_no"
+"""The order field that holds an order's number of the day. Only a hub writes it."""
+
+
 def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     """A takeout, counter or delivery order gets its number of the day when its `create` arrives (a table
     order is known by its table). The hub gives the number, never the terminal, so two counters cannot pick
-    the same one; a terminal's own guess is dropped."""
+    the same one.
+
+    Whatever a step says of the number on its way in is dropped first: on the `create` of any order, a
+    table's too, and on every change of an order's fields (`set_field`), which the hub never numbers. The
+    rest of the step is kept. The day's count goes on from the numbers the day's orders carry
+    (`pos.orders.numbers`), so a number that was anybody's to write would be everybody's next number.
+
+    Only what comes in through here is cleared: a screen's steps (`POST /orders/{id}/ops`) and an online
+    order, which the hub wrote itself and which says no number. An order of the old POS keeps the old
+    POS's number and is not passed through (`pos.oldpos.place`); what a standby holds of its primary's
+    orders came with the database."""
     out = []
     for op in ops:
+        if op.kind in ("create", "set_field") and NUMBER in op.data:
+            op = replace(op, data={name: value for name, value in op.data.items() if name != NUMBER})
         if op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in":
-            op = replace(op, data={**op.data, "order_no": numbers.next(), "stage": op.data.get("stage") or "new"})
+            op = replace(op, data={**op.data, NUMBER: numbers.next(), "stage": op.data.get("stage") or "new"})
         out.append(op)
     return out
 

@@ -13,7 +13,8 @@ from PIL import Image
 
 from pos.text_links import tiles_for
 from pos.text_media import Tools
-from pos.texts import PgTextStore, TextStore
+from pos.texts import TextStore
+from pos.texts_pg import PgTextStore
 
 from . import both
 from .test_text_inbox import AMY, TABLES, FakeTwilio, row, sid, wired

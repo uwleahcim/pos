@@ -1196,6 +1196,30 @@ class OrderEntry:
         return active_since is None or (self.last_ms is not None and self.last_ms >= active_since)
 
 
+@dataclass(frozen=True)
+class Carries:
+    """What the orders say of one customer's number, for a list of the numbers (`pos.phone_list`): how many
+    `orders` carry it, and when the newest of them was opened (`last_ms`, wall-clock ms). A voided order
+    says nothing of its number, and neither does one nothing was ever written on: a number that only such
+    orders carry is not said at all. `phone` is the number as digits, as the index keeps it."""
+
+    phone: str
+    orders: int
+    last_ms: int
+
+
+def numbers_of(entries: Iterable[OrderEntry]) -> list[Carries]:
+    """What these orders say of each number they carry, by number. The rule itself, written once: the store
+    in memory reads it off its index, and PostgreSQL counts by it in the database (`PgOpStore.numbers`)."""
+    said: dict[str, tuple[int, int]] = {}
+    for entry in entries:
+        if not entry.phone or entry.status == "void" or entry.first_ms is None:
+            continue
+        orders, last = said.get(entry.phone, (0, entry.first_ms))
+        said[entry.phone] = (orders + 1, max(last, entry.first_ms))
+    return [Carries(phone, *said[phone]) for phone in sorted(said)]
+
+
 class Views:
     """Replayed orders, kept until they change: the screens ask for the open orders every two seconds, and
     an order nobody touched replays to the same thing every time. Each is kept under the (version, tip) it
@@ -1402,10 +1426,16 @@ class OpStore:
             if e is not None and e.picked(status, opened_since, active_since, phone, promised, opened_until)
         ]
 
-    def with_phone(self) -> list[OrderEntry]:
+    def with_phone(self, since_ms: int | None = None) -> list[OrderEntry]:
         """Every order that carries a customer's number, however old, by order id: what a list of the
-        customers is read from."""
-        return [entry for entry in self.index() if entry.phone]
+        customers is read from. With `since_ms`, only the ones opened at or after that moment (wall-clock
+        ms): what a list of the year's addresses is read from, which has no use for the years before."""
+        return [entry for entry in self.index(opened_since=since_ms) if entry.phone]
+
+    def numbers(self) -> list[Carries]:
+        """What the orders say of each customer's number, however old, by number (`Carries`): what a list
+        of numbers is read from, which wants a count and a day of each and no order."""
+        return numbers_of(self.with_phone())
 
     def entries(self, order_ids: Iterable[str]) -> list[OrderEntry]:
         """The index's rows for these orders, by order id; one the log has never heard of is left out."""

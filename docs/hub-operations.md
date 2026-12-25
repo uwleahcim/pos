@@ -499,6 +499,19 @@ or the workflow changes. Its three jobs are red for different reasons.
 - **`packages`** asks the Python advisory database about both locks. Red: a package the hub runs on has a
   known flaw at the version locked. Its log names the package and the version that mends it.
   `backend/lock.sh --upgrade`, the tests, a pull request, and `hubctl update` on the hubs once it is merged.
+
+  **Where no version mends it yet**, no pin can be moved, and the job stays red until somebody has read the
+  flaw: what it is in, and whether the hub does that. If the hub runs safely with it, it goes in
+  `.github/pip-audit.toml` with the package, the reason and the day
+  (`backend/tests/hub/test_workflows.py` refuses one without). The job says it again at every run, and is
+  red on the day a version mends it: then the lock moves and the finding comes out. If the hub does not
+  run safely with it, what changes is the part of the hub that leans on the package. The first was a flaw
+  of Pillow on 25 December 2026 (CVE-2026-137940, a crash in `ImageMath`): the hub never calls `ImageMath`,
+  and a test fails on the day it does.
+
+  pip-audit's own ending is not gone by, since it ends the same way for a flaw it found and for an answer
+  it could not get. `.github/pip_audit.py` reads the answer pip-audit wrote down, and is red unless every
+  package of the lock was answered for.
 - **`image`** builds the image as a hub would build it today, with no layer kept from an earlier day, and
   reads it package by package (Anchore's grype): Debian's own in the base image, the ones the image adds,
   Cloudflare's tunnel program, the Python packages again. Red: one of them has a flaw rated high or critical

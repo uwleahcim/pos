@@ -190,7 +190,7 @@ def test_a_door_that_started_again_counts_from_nothing_and_the_hub_goes_on_count
         ("POST", "/online/fetch"),
         ("GET", "/online/status"),
         ("GET", "/online/orders/301"),
-        ("GET", "/orders"),
+        ("GET", "/orders?status=open"),
         ("POST", "/admin/session"),
         ("GET", "/health"),
         ("GET", "/docs"),
@@ -229,7 +229,7 @@ def test_what_the_hub_answers_is_handed_back_and_nothing_more():
     assert (unreadable.status_code, unreadable.json()) == (422, {"error": "unreadable"})
     assert outside.push(lunch()).json() == {"received": 1}
     assert outside.push(lunch()).json() == {"received": 1}  # the same order again: taken, and one order
-    assert len(outside.hub.client.get("/orders").json()["orders"]) == 1
+    assert len(outside.hub.client.get("/orders", params={"hours": 24}).json()["orders"]) == 1
 
 
 def test_an_api_that_is_down_or_slow_is_an_error_gloriafood_can_see():

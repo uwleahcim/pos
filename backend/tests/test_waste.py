@@ -255,6 +255,8 @@ def test_a_day_of_service_runs_past_midnight():
     assert (today["day"], [e["name"] for e in today["entries"]]) == ("2026-11-17", ["General Tso's Chicken (Quart)"])
     assert h.day("2026-11-16")["today"] is False
     assert h.c.get("/waste", params={"day": "2026-13-40"}).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert h.c.get("/waste", params={"day": day}).status_code == 422, day
 
 
 # Striking out ----------------------------------------------------------------------------------------------
@@ -369,6 +371,8 @@ def test_the_report_is_a_managers_and_a_span_has_to_make_sense():
     long = h.c.get("/reports/waste", params={"from": "2026-08-16", "to": "2026-11-16"}, headers=h.manager())
     assert refused(long) == (422, "too_long") and long.json()["detail"]["max_days"] == MAX_DAYS
     assert h.c.get("/reports/waste", params={"from": "yesterday"}, headers=h.manager()).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert h.c.get("/reports/waste", params={"from": day}, headers=h.manager()).status_code == 422, day
 
 
 # Beside the sales, never part of them ----------------------------------------------------------------------

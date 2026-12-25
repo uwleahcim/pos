@@ -49,7 +49,8 @@ Optional. A bag without a name is its number.
 
 - Tap the **pencil** at the end of a bag's heading on the check, or tap the bag's **chip a second time**
   once it is picked. Type the name, **Save**. **No name** takes it off again. (The rest of the heading
-  picks the bag, so the pencil is a button of its own, as tall as the heading, clear of the bag's name.)
+  picks the bag, so the pencil is a button of its own, as tall as the heading and 44 across, clear of the
+  bag's name: `docs/how-much-fits.md`, "What a finger needs".)
 - One line of at most 20 letters.
 - The chip then says `2 · Office`, the heading `Bag 2 · Office`, and the papers `BAG 2  OFFICE`.
 

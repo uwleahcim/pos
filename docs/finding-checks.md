@@ -72,6 +72,30 @@ then every check **opened during that day's service**, four in the morning to fo
 restaurant's own time, so a check opened at half past midnight is under the evening it belongs to. The
 day shows beside the box; its cross comes back to now. The words narrow that day's checks the same way.
 
+## Which checks a list is of
+
+A list of checks is of one of three things, and the call says which:
+
+| The call says | The list is |
+| --- | --- |
+| `status=open` | the open checks, however old |
+| `hours=24` | the checks that changed in the last 24 hours, and the open ones (with a `status`, only those of it) |
+| `day=2026-11-14` | the checks opened during that day's service |
+
+A call that says none of the three (`GET /orders`, or `status=closed` or `status=void` by itself) is
+refused: 422 `bad_window`, with a sentence that names the three. Before the audit of 2026-12-24 it was
+answered with every check the hub ever took. The audit made up two years of checks (182,500) and
+measured it: 597 ms to look them up, then each one replayed from its steps, and the hub remembers only the
+2,048 checks it replayed last, so the open checks every screen asks for were pushed out and replayed
+again. No screen asks for that. The app has sent one of the three since 12 November 2026 (`listOrders` in
+`apps/pos_app/lib/api/orders.dart`); a build older than that is older than the sign-in's token as well
+(30 November) and was to be rebuilt then (`security.md`, "Who is acting"). With "Show closed" on, such a
+build's list of closed checks stops changing.
+
+The rule for later work: a new call that lists orders names what bounds it, and the hub reads nothing
+before it knows. `hours` goes up to a year (8,784): whoever asks for a year gets a year, and pays for it.
+Test: `test_a_list_of_orders_says_which_orders_it_is_of` in `backend/tests/test_api.py`.
+
 ## On the wire
 
 - `GET /orders?day=2026-11-14&brief=true`: the orders opened from 04:00 on the 14th to 04:00 on the 15th

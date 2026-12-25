@@ -20,7 +20,8 @@ mixin _OrdersView
     final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);
     final small = compact(context);
-    final now = DateTime.now();
+    // by the hub's clock: it prints an order sent ahead, and ends the rush, by its own
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs());
     // Every check, and above them the to-go orders by stage: a chip narrows the list to its orders, the
     // one due first at the top. The row shows once there is a to-go order to sort.
     // While a check is being looked for, the row is the search box and the list is what the words find.

@@ -187,6 +187,16 @@ def test_the_images_the_backend_is_built_from_are_versions_by_their_digests():
     assert re.fullmatch(r"cloudflare/cloudflared:\d{4}\.\d+\.\d+@sha256:[0-9a-f]{64}", tunnel)
 
 
+def test_the_example_file_names_the_tunnel_program_at_the_version_the_image_is_built_with():
+    # The example shows whoever keeps a hub how to write another version in /opt/pos/.env. One that is older
+    # than the pin would put a hub back on the version the pin was moved away from.
+    dockerfile = (REPO / "backend" / "Dockerfile").read_text()
+    (pinned,) = re.findall(r"^ARG CLOUDFLARED_IMAGE=cloudflare/cloudflared:([0-9.]+)@", dockerfile, re.M)
+    example = (REPO / "infra" / "hub" / "env.example").read_text()
+    (shown,) = re.findall(r"^#POS_TUNNEL_IMAGE=cloudflare/cloudflared:([0-9.]+)$", example, re.M)
+    assert shown == pinned
+
+
 # What the guides tell whoever keeps a hub to write in /opt/pos/.env (docs/hub-reliability.md, "One pool of
 # connections"; docs/delivery.md, "The most each is asked in a day" and "A list of addresses while typing").
 # Docker Compose hands a container only the names its service lists, so one that is missing here is a

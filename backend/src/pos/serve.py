@@ -8,7 +8,8 @@ how the hub tells the two apart (`pos.api.plain`).
 
 The plain server runs the hub's lifespan and holds the signals; the https server is started once the hub
 is up, is told to stop by the same signal, and is waited for before the hub lets go of the database. A
-hub without a certificate (no secret, nowhere to write it) serves plain http alone, and says so.
+hub without a certificate (no secret, nowhere to write it, or one that cannot be made ready whatever the
+reason) serves plain http alone, and says so: nothing about https may keep the plain port from opening.
 
 The certificate is looked at again once a day, and made again in its last month (`pos.tls.RENEW_DAYS`): the
 new one is loaded into the server as it runs, for the connections that come after.
@@ -106,29 +107,57 @@ def _config(app: Any, host: str, port: int, **more: Any) -> uvicorn.Config:
     )
 
 
+def _looked(or_else: str) -> HubTls | None:
+    """The hub's certificate as it stands on file, made (again) where it is due (`hub_tls`); None where the
+    hub has none. And None whatever goes wrong with it, said in the log with what the hub does instead
+    (`or_else`): https is one of the hub's two doors, and a certificate or key that cannot be read may not
+    shut the other one. The hub stopped at every start on such a file, plain http with it (docs/tls.md, "A
+    damaged certificate or key")."""
+    try:
+        return hub_tls()
+    except Exception:
+        log.exception("tls: the hub's certificate could not be made ready; %s", or_else)
+        return None
+
+
+def _certificate() -> tuple[HubTls, ssl.SSLContext] | None:
+    """The hub's certificate and what https is served with, or None: then the hub serves plain http alone."""
+    tls = _looked("plain http only")
+    if tls is None:
+        return None
+    try:
+        return tls, tls.context()
+    except (OSError, ValueError) as err:  # `ssl.SSLError` is an OSError: the two files do not open together
+        log.warning("tls: the hub's certificate could not be opened (%s); plain http only", type(err).__name__)
+        return None
+
+
 async def _recheck(tls: HubTls, context: ssl.SSLContext, every: float = RECHECK) -> None:
-    """Once a day: the certificate made again where it is due, and loaded into the running server."""
+    """Once a day: the certificate made again where it is due, and loaded into the running server. A day it
+    cannot be looked at or loaded leaves the one in force, and the next day looks again."""
     current = tls.certificate
     while True:
         await asyncio.sleep(every)
+        fresh = await asyncio.to_thread(_looked, "the one in force stays")
+        if fresh is None or fresh.certificate == current:
+            continue
         try:
-            fresh = await asyncio.to_thread(hub_tls)
-            if fresh is not None and fresh.certificate != current:
-                context.load_cert_chain(fresh.cert_file, fresh.key_file)
-                current = fresh.certificate
-                log.info("tls: the new certificate is in force")
-        except Exception:
-            log.exception("tls: the certificate could not be looked at again")
+            context.load_cert_chain(fresh.cert_file, fresh.key_file)
+        except (OSError, ValueError) as err:
+            log.warning("tls: the new certificate could not be loaded (%s)", type(err).__name__)
+            continue
+        current = fresh.certificate
+        log.info("tls: the new certificate is in force")
 
 
 async def serve(app: Any, *, host: str = "0.0.0.0", port: int = 8000, tls_port: int = PORT) -> None:
     """Serves `app` on `port`, and on `tls_port` over https where the hub has a certificate."""
-    tls = await asyncio.to_thread(hub_tls)
+    ready = await asyncio.to_thread(_certificate)
     plain = _Plain(_config(app, host, port))
-    if tls is None:
+    if ready is None:
         await plain.serve()
         return
-    context = tls.context()
+    tls, context = ready
     beside = _Beside(_config(app, host, tls_port, lifespan="off", ssl_context_factory=lambda _config, _made: context))
     plain.beside = beside
     first = asyncio.create_task(plain.serve())

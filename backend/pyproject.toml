@@ -170,7 +170,7 @@ forbidden_modules = [
   "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.sync", "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
 ]
@@ -187,7 +187,8 @@ source_modules = ["pos.addresses", "pos.maps", "pos.roads"]
 forbidden_modules = [
   "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
   "pos.phone_list", "pos.point_changes",
-  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.twilio",
+  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
   "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.phones",
   "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tls",
@@ -212,7 +213,8 @@ source_modules = [
 forbidden_modules = [
   "pos.orders",
   "pos.addresses", "pos.roads",
-  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.twilio",
+  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
   "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.phones",
   "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
@@ -223,6 +225,7 @@ name = "Texting: Twilio over the texts and their wording over what a text carrie
 type = "layers"
 layers = [
   "pos.twilio",
+  "pos.texts_pg",  # the texts kept in PostgreSQL, and which store a hub takes: made of `texts`
   "pos.texts | pos.messaging",
   "pos.text_out",  # which way a file the staff send goes: it asks the two below what the file is
   "pos.text_links | pos.text_media",
@@ -233,7 +236,8 @@ layers = [
 name = "Texting knows of no order, guest, place, book of the house, printer, person or call"
 type = "forbidden"
 source_modules = [
-  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.twilio",
+  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.twilio",
 ]
 forbidden_modules = [
   "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
@@ -252,7 +256,8 @@ forbidden_modules = [
   "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
   "pos.phone_list", "pos.point_changes",
   "pos.addresses", "pos.maps", "pos.roads",
-  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.twilio",
+  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.twilio",
   "pos.floor", "pos.guest_display", "pos.identity", "pos.keys", "pos.menu", "pos.oldpos", "pos.online", "pos.orders",
   "pos.phones", "pos.printing", "pos.push", "pos.settings", "pos.shipday", "pos.tax", "pos.tls",
 ]
@@ -272,7 +277,8 @@ forbidden_modules = [
   "pos.check_guests", "pos.customers", "pos.customers_before", "pos.guest_details", "pos.guest_tags",
   "pos.phone_list", "pos.point_changes",
   "pos.addresses", "pos.maps", "pos.roads",
-  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.twilio",
+  "pos.messaging", "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.twilio",
   "pos.notes", "pos.reservations", "pos.timeclock", "pos.waitlist", "pos.waste",
   "pos.floor", "pos.identity", "pos.keys", "pos.oldpos", "pos.online", "pos.phones", "pos.push", "pos.settings", "pos.shipday",
   "pos.tls",
@@ -288,7 +294,7 @@ forbidden_modules = [
   "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve",
   "pos.settings", "pos.shipday", "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.tls",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg", "pos.tls",
   "pos.twilio", "pos.waitlist", "pos.waste",
 ]
 
@@ -303,7 +309,7 @@ forbidden_modules = [
   "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
 ]
@@ -320,7 +326,7 @@ forbidden_modules = [
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.messaging",
   "pos.notes", "pos.oldpos", "pos.phone_list", "pos.phones", "pos.point_changes", "pos.printing", "pos.push", "pos.roads",
   "pos.serve", "pos.settings", "pos.shipday",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio", "pos.waste",
 ]
 
@@ -333,7 +339,8 @@ forbidden_modules = [
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
   "pos.messaging", "pos.notes", "pos.online", "pos.orders", "pos.phone_list", "pos.phones", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
-  "pos.text_links", "pos.text_media", "pos.texts", "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
+  "pos.text_links", "pos.text_media", "pos.texts", "pos.texts_pg",
+  "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste",
 ]
 
@@ -347,7 +354,7 @@ forbidden_modules = [
   "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
   "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday",
   "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio",
   "pos.waitlist", "pos.waste",
 ]
@@ -361,7 +368,7 @@ forbidden_modules = [
   "pos.guest_details", "pos.guest_display", "pos.guest_tags", "pos.identity", "pos.keys", "pos.maps",
   "pos.menu", "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.point_changes",
   "pos.printing", "pos.reservations", "pos.roads", "pos.serve", "pos.settings", "pos.shipday", "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste",
 ]
@@ -376,7 +383,8 @@ forbidden_modules = [
   "pos.messaging", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push", "pos.reservations", "pos.roads", "pos.serve",
   "pos.settings", "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.timeclock", "pos.tls",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
+  "pos.timeclock", "pos.tls",
   "pos.twilio", "pos.waitlist", "pos.waste",
 ]
 
@@ -390,7 +398,7 @@ source_modules = [
   "pos.money", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push",
   "pos.reservations", "pos.restaurant", "pos.roads", "pos.settings", "pos.shipday", "pos.sync", "pos.tax",
-  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts",
+  "pos.text_docs", "pos.text_links", "pos.text_media", "pos.text_out", "pos.texts", "pos.texts_pg",
   "pos.timeclock", "pos.tls", "pos.twilio", "pos.waitlist",
   "pos.waste", "pos.words",
 ]

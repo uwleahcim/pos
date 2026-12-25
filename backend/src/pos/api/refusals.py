@@ -87,6 +87,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "no_change": (409,),
     "no_check": (404,),
     "no_credential": (422,),
+    "no_database": (503,),
     "no_guest": (404,),
     "no_key": (409,),
     "no_lookup": (409,),

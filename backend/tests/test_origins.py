@@ -32,7 +32,7 @@ def test_no_website_may_call_a_hub_that_names_none(monkeypatch):
     asked = asks(c, PAGE)
     assert "access-control-allow-origin" not in asked.headers
     assert asked.status_code >= 400  # the browser stops there
-    read = c.get("/orders", headers={"origin": PAGE})
+    read = c.get("/orders?status=open", headers={"origin": PAGE})
     assert read.status_code == 200  # the call itself is anybody's, as from an app
     assert "access-control-allow-origin" not in read.headers  # and the browser keeps the answer from the page
 
@@ -43,10 +43,11 @@ def test_the_websites_the_hub_names_may_and_no_other(monkeypatch):
     for origin in (TOOL, "https://tools.example"):
         asked = asks(c, origin)
         assert (asked.status_code, asked.headers["access-control-allow-origin"]) == (200, origin)
-        assert c.get("/orders", headers={"origin": origin}).headers["access-control-allow-origin"] == origin
+        assert c.get("/orders?status=open", headers={"origin": origin}).headers["access-control-allow-origin"] == origin
     for origin in (PAGE, "http://localhost:5174", "https://tools.example.evil.example", "null"):
         assert "access-control-allow-origin" not in asks(c, origin).headers, origin
-        assert "access-control-allow-origin" not in c.get("/orders", headers={"origin": origin}).headers, origin
+        listed = c.get("/orders?status=open", headers={"origin": origin})
+        assert "access-control-allow-origin" not in listed.headers, origin
 
 
 @pytest.mark.parametrize(

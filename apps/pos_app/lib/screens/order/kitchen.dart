@@ -7,7 +7,7 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
   /// pointed at ([readyShownMs]): what the top bar names as ready.
   List<Line> _readyLines(Order? order) {
     if (order == null || !order.isOpen) return const [];
-    final now = (widget.now ?? _deviceNow)();
+    final now = (widget.now ?? widget.api.nowMs)(); // the hub's clock: it stamped when the dish was made
     return [
       for (final line in order.activeLines)
         if (line.kitchen?.waitsAt(now) ?? false) line,

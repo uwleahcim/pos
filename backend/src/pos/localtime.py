@@ -25,6 +25,24 @@ def day_of(wall_ms: int) -> date:
     return datetime.fromtimestamp(wall_ms / 1000, zone()).date()
 
 
+FIRST_DAY, LAST_DAY = date(1900, 1, 1), date(2999, 12, 31)
+"""The first and the last day a call may name. The calendar goes on to the year 9999 and back to the year 1,
+and stops: its last day has no morning after it (`service_day`), and its first has no week before it to hold
+beside it (`pos.orders.sales.comparison`). A report asked for one of them failed inside the hub (500). No
+restaurant has a day near either, so the days the hub reckons with end long before the calendar does, with
+room on both sides for whatever is added to a day or taken from it."""
+
+
+def a_day(named: str) -> date:
+    """The day a call names ("2026-11-21"), read where it comes in. ValueError for what is no day, as
+    `date.fromisoformat` says it, and for a day outside `FIRST_DAY`..`LAST_DAY`: whoever reads a day from a
+    call reads it here, and refuses in its own words what this does not take."""
+    day = date.fromisoformat(named)
+    if not FIRST_DAY <= day <= LAST_DAY:
+        raise ValueError(f"a day is from {FIRST_DAY.year} to {LAST_DAY.year}")
+    return day
+
+
 def minute_of(wall_ms: int) -> int:
     """How many minutes after local midnight a wall-clock stamp (milliseconds since the epoch) falls: what
     the clock on the wall reads then."""

@@ -291,6 +291,8 @@ def test_the_days_asked_for_are_the_days_counted():
     assert (sunday["taken"], sunday["running"]) == (1, False)
     assert both["running"] is True
     assert h.c.get("/reports/suggestions", params={"from": "Monday"}, headers=h.manager()).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert h.c.get("/reports/suggestions", params={"from": day}, headers=h.manager()).status_code == 422, day
 
 
 def test_reading_writes_nothing():

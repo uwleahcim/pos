@@ -51,7 +51,7 @@ mixin _OrderQuote on _OrderCore {
     if (order.forLater) return true;
     final promised = order.promisedAt;
     if (promised == null || order.fields.containsKey('for_later')) return false;
-    final ahead = promised - DateTime.now().millisecondsSinceEpoch;
+    final ahead = promised - widget.api.nowMs(); // by the hub's clock, as a new order's time is worked out
     return ahead > (order.quotedMinutes + 1) * 60000;
   }
 

@@ -247,14 +247,21 @@ mixin _PrintersView
             DropdownButtonFormField<String?>(
               key: const ValueKey('takeout-station'),
               initialValue: value,
+              // as wide as its box, and a station of a long name cut with dots: it ran out of the box
+              // (docs/how-much-fits.md, "A list that is picked from")
+              isExpanded: true,
               decoration: const InputDecoration(
                 labelText: 'Print whole at',
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
               items: [
-                const DropdownMenuItem(value: null, child: Text('Nowhere else')),
-                for (final s in choices) DropdownMenuItem(value: s.code, child: Text(s.name)),
+                const DropdownMenuItem(value: null, child: Text('Nowhere else', overflow: TextOverflow.ellipsis)),
+                for (final s in choices)
+                  DropdownMenuItem(
+                    value: s.code,
+                    child: Text(s.name, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) => setState(() => _takeout = v),
             ),

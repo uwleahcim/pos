@@ -93,7 +93,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
       ),
     );
     if (token == null || !mounted) return;
-    final current = _quotes?.rushAt(DateTime.now()) ?? 0;
+    final current = _quotes?.rushAt(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs())) ?? 0;
     final minutes = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,

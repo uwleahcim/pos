@@ -31,7 +31,7 @@ class ScreensScreen extends StatefulWidget {
     required this.token,
     required this.screens,
     this.onChanged,
-    this.now = DateTime.now,
+    this.now,
   });
 
   final PosApi api;
@@ -43,8 +43,12 @@ class ScreensScreen extends StatefulWidget {
   /// Told the list after every change, so the row that led here says how it stands.
   final ValueChanged<EnrolledScreens>? onChanged;
 
-  /// The time, for "today" and "4 minutes ago" on a screen's line.
-  final DateTime Function() now;
+  /// The time, for a test.
+  final DateTime Function()? now;
+
+  /// The time, for "today" and "4 minutes ago" on a screen's line. By the hub's clock
+  /// ([PosTransport.nowMs]): the hub stamped when it last heard from each screen.
+  DateTime get _now => now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs());
 
   @override
   State<ScreensScreen> createState() => _ScreensScreenState();
@@ -134,7 +138,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final quiet = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
-    final now = widget.now();
+    final now = widget._now;
     final live = _screens.live;
     final revoked = _screens.revoked;
     final canTurnOn = _screens.thisEnrolled;

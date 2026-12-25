@@ -122,6 +122,40 @@ known by its table. Offline (ADR 6) the check shows `#…` until the create reac
 On a hub that takes the old DOS POS's orders (`old-pos-orders.md`, "The numbers"), an order from the old POS
 keeps the old POS's own number, 1 to 900, and the hub's own orders are numbered from 901 each day.
 
+### A screen never says the number
+
+The hub starts the day's count again after a restart by looking through the day's orders for the highest
+number on one of them. So a number that anybody could write onto an order would be everybody's next number.
+Until the audit of 2026-12-24 a screen could: the hub put its own number on a to-go order as it was opened,
+and kept whatever `order_no` came with a table's check or with a change of an order's fields. A number past
+what the database counts to (its column holds up to 2,147,483,647) then stopped every takeout and delivery
+order with a fault (500) from the hub's next start until four in the morning, and a restart did not help,
+since the step was in the log. A big number that did fit moved the day's count up to it. Our app never
+sends `order_no`; it took another program, or a mistake in a later build, and now it takes neither.
+
+Two rules, and later work keeps both:
+
+1. **At the door, what a step says of `order_no` is dropped** (`number_orders` in
+   `backend/src/pos/api/ops.py`): on the `create` of any order, a table's too, and on every `set_field`.
+   The rest of the step is stored. A to-go order's `create` then gets the hub's number, as before. Whoever
+   adds another way for a screen's steps to reach the log passes them through `number_orders` too.
+2. **The look through the day's orders believes only a number a hub could have given**: a whole number,
+   99,999 at the most (`MOST` in `backend/src/pos/orders/numbers.py`). Anything else on an order is passed
+   over as if the order said nothing. A step that was stored with such a number before this stays in the
+   log for good; the day is numbered all the same.
+
+Who writes `order_no`, all of them:
+
+| Who | How | Passed through `number_orders` |
+| --- | --- | --- |
+| A screen (`POST /orders/{id}/ops`) | never; what it says is dropped, and the hub numbers a to-go order | yes |
+| An online order (`pos/api/online.py`) | the hub wrote the steps itself and says no number; it is numbered as a to-go order | yes |
+| The old POS's orders (`pos/oldpos/place.py`) | the old POS's own number, which is the order's place in its file (1 to 900) | no: it keeps its number |
+| A standby hub | writes nothing: its primary's steps, numbers and all, come with the database (PostgreSQL's own copying), and so does the day's last number | no |
+
+Tests: `backend/tests/orders/test_number_door.py` (both versions of the count) and
+`backend/tests/failover/test_number_from_a_screen.py` (the hub whole, on PostgreSQL, started again).
+
 ## Quote times
 
 A manager sets the minutes per channel, and which channels may pay at pickup, under **Location** ›

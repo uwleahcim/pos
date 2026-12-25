@@ -20,7 +20,7 @@ from pos.customers_before import Before, CustomersBefore
 from pos.guest_details import NAME, GuestDetails
 from pos.guest_tags import GuestTags
 from pos.phone_list import LIST_MOST, LONGEST, TYPED_FROM, Known, PhoneBook, digits_typed, gather, matching
-from pos.sync.oplog import OrderEntry
+from pos.sync.oplog import Carries, OrderEntry, numbers_of
 
 from ..conftest import server
 from .test_day import DSN, EGGROLL, Hub, at
@@ -156,9 +156,9 @@ class Orders:
         self.entries = list(entries)
         self.read = 0
 
-    def with_phone(self) -> list[OrderEntry]:
+    def numbers(self) -> list[Carries]:
         self.read += 1
-        return [entry for entry in self.entries if entry.phone]
+        return numbers_of(self.entries)
 
 
 def entry(order_id: str, phone: str, first_ms: int | None = 1000, status: str = "open") -> OrderEntry:
@@ -230,10 +230,10 @@ def test_while_the_book_is_being_read_another_asking_is_handed_it_as_it_was():
     seen: list[list[str]] = []
 
     class Slow(Orders):
-        def with_phone(self) -> list[OrderEntry]:
+        def numbers(self) -> list[Carries]:
             # somebody else asks while this reading is under way
             seen.append([one.phone for one in book.listed(Orders(entry("x", OMAR)))])
-            return super().with_phone()
+            return super().numbers()
 
     assert [one.phone for one in book.listed(Slow(entry("o1", LINDA)))] == [LINDA]
     assert seen == [[]]  # the book as it was: nothing yet, and no second reading under the first

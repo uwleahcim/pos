@@ -1209,7 +1209,9 @@ it.
 
 ### Runs
 
-**Runs**, in the bar of the Deliveries screen, says what each driver took out over the day.
+**Runs**, in the bar of the Deliveries screen, says what each driver took out over the day. On a phone the
+button is a sign (a winding road) with that name, as every button of a phone's bar; on a tablet it is the
+word.
 
 - At the top, the day and what it came to: "6 runs · 5 delivered · 1 came back · 2 out".
 - Under each driver's name, their runs in the order they left: "Run 1 · left 17:35 · 2 bags · 30 min".
@@ -1387,10 +1389,11 @@ saved distances are further down):
 - `pos.addresses`: `fits(typed, address)` (each word typed whole is a word of the address, the word being
   typed begins one, and the address is more than what was typed; a trailing space or comma ends a word);
   `own_addresses(store, phone)` (that customer's newest 40 orders); `AddressBook.listed(store, now_ms=)`
-  (deliveries of the last 400 days off `store.with_phone()`, the newest first, read in parts of 200
-  through an `OrderMemo`, 5,000 addresses at most, rebuilt once a minute, in memory only); `known(typed,
-  own, others, most=)` orders them. `Suggestion.as_json()` is `{address, main, rest, from}` with `from`
-  one of `customer`, `orders`, `google`.
+  (deliveries of the last 400 days off `store.with_phone(since_ms=)`, which hands over the orders of
+  those days and no older one: `customers.md`, "What the two lists read of the orders"; the newest
+  first, read in parts of 200 through an `OrderMemo`, 5,000 addresses at most, rebuilt once a minute, in
+  memory only); `known(typed, own, others, most=)` orders them. `Suggestion.as_json()` is `{address,
+  main, rest, from}` with `from` one of `customer`, `orders`, `google`.
 - `pos.addresses.Places`: Places API (New). `suggest` is `POST /v1/places:autocomplete` with `input`,
   `includedRegionCodes: ["us"]`, `languageCode: en`, `includedPrimaryTypes` (`street_address`, `premise`,
   `subpremise`, `route`; `POS_MAPS_SUGGEST_TYPES` changes them, `all` asks with none) and a `locationBias`

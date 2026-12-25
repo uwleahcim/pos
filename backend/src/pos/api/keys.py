@@ -155,7 +155,7 @@ from ..roads import roads_from_env
 from ..settings import SettingStore
 from ..shipday.board import ShipdayBoard
 from ..sync.pgstore import ReadOnlyError
-from ..twilio import TwilioMessenger, config_of
+from ..twilio import EXCHANGED, TwilioMessenger, config_of
 from .answers import gives
 from .answers.keys import HubKeysNow, OnlineAccountAdded, ShipdayTried, TextsWayTried, TextTried, WayInTried
 from .auth import a_manager
@@ -479,7 +479,7 @@ def use_texts(app: FastAPI) -> None:
     hub.messenger = fresh
     hub.notifier.messenger = fresh
     if isinstance(old, TwilioMessenger):
-        old.close()
+        old.close(said=EXCHANGED)  # what still waited in its line says why it did not go
     if isinstance(fresh, TwilioMessenger) and hub.listens_texts:
         hub.text_listener.start()  # and Twilio is asked for the texts that come; nothing where it already is
     hub.feed.changed("texts")  # the screens say whether the hub can text
