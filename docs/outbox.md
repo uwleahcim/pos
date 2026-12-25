@@ -148,6 +148,10 @@ hub, and the next save is tried as if nothing had happened.
   a payment `pending` only for the rest. A screen that shows a mark for "not sent yet" passes it.
   Tests: `test/sync_mark_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
+- A hub whose order log takes no write just now answers a step 503 `not_written` within a few thousandths
+  of a second (`docs/hub-reliability.md`, "A write that is held up"). To the outbox that is a 5xx like any
+  other: everything stays, and it asks again every 3 seconds. The transport takes it for a hub that is
+  away until the next read is answered (`PosTransport._send`); it has no word of its own for it.
 - What a rule refused: `Outbox.notAdded`, `dismiss`, `takeNews` and `_checkOf` (which names the check from
   the answers the transport holds, then from the steps of this device); the words are
   `lib/not_added.dart`, which trusts no shape, since it reads a file; the rows and the line are

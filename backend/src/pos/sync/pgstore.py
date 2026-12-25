@@ -11,16 +11,26 @@ for the open orders every two seconds: with the index that is one small query an
 changed, where reading the log itself meant replaying every order ever taken (0.2 s after one day of
 service, 8 s after a month, measured 2026-11-12). A database written before the index existed is indexed
 when the hub starts.
+
+A write that is held up (docs/hub-reliability.md, "A write that is held up"; shift test of 2026-12-25,
+faults, finding 1). Something holds up one write for a while: a second program at the database, a session
+somebody left open, a disk that stalls. The write waited for as long as it took, with a connection of the
+pool in its hand, and every write the screens sent meanwhile waited behind it with another, until none was
+left for a read: the hub answered nothing, `/health` included, while its database answered reads the whole
+time. So the log is written by one write of this hub at a time (`Turn`), a write waits `db.WAIT` seconds
+and no longer, and one that is given up is told so (`StuckError`), with nothing of it in the log.
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from typing import Any
 
-from psycopg import errors
+from psycopg import OperationalError, errors
 from psycopg.types.json import Jsonb
 
 from .. import db, migrations
@@ -97,6 +107,120 @@ class ReadOnlyError(RuntimeError):
     """This database is a standby: it serves reads, and writes go to the primary (or wait for a promotion)."""
 
 
+class StuckError(OperationalError):
+    """The log did not take a write in time, and nothing of the write is in it: whoever sent it sends it
+    again (the API answers 503 `not_written`, and a screen asks again every three seconds). One of
+    psycopg's `OperationalError`s, like a database that is away: what a loop or a route already does about
+    a database that did not answer, it does about this."""
+
+
+class Turn:
+    """Whose turn it is to write the log, of the writes of this hub, and whether the log takes writes at all.
+
+    The writers' lock in the database lets one write in at a time, whichever program it is from. The
+    writes of one hub used to wait for it there, each with a connection of the pool in its hand: on a busy
+    evening half the pool stood waiting, and behind a write that was held up, all of it, with nothing left
+    for a read. They wait here now, for their turn (`taken`), and ask for a connection when they have it.
+    Nothing is slower for it: the database took one at a time anyway.
+
+    - **A write waits `db.WAIT` seconds**, for its turn here and in the database for a lock somebody else
+      holds (`lock_timeout`, which the store sets for the write's own transaction). Then it is given up:
+      `StuckError`. Whoever waited behind it is given up with it.
+    - **While the log is stuck, one write at a time tries** and every other is told at once, without a wait:
+      one connection and one thread are at the lock, however many screens send. The one that tries is one
+      that comes and finds nobody at it.
+    - **`admit` is the same question asked first**, by a call that holds something for its step while it
+      is stored (a counted dish, a fire, a table: `pos.api.ops`). Behind a write that is stuck, or that has
+      been at it for longer than `db.WAIT` (held up where no `lock_timeout` reaches, a disk that stalls
+      under its commit), the call is told before it holds anything, and before it takes a number of the
+      day. A wait for one of those holds never runs out, so the calls behind a write that does not come
+      back would otherwise pile up there until the hub had no thread left to answer a read with.
+    - **The first write the database answers ends it**: one that goes through, and also one the database
+      refused for a reason of its own (a standby): it answered. A write the database did not answer (no
+      connection in time, a connection that broke: psycopg's other `OperationalError`s) says nothing
+      about the log either way. It goes on to its caller as it came, and the next write tries.
+
+    It is said in the log once when it begins and once when it is over, with how long the log took nothing.
+    What is read here without a lock (`stuck`, `_since`) is one value written in one step: a write that
+    reads it a moment late waits once more, or tries once more, and is told the same."""
+
+    def __init__(self, ticks: Callable[[], float] = time.monotonic) -> None:
+        self._ticks = ticks
+        self._lock = threading.Lock()  # held by the write that is at the log
+        self._since: float | None = None  # when that write got its turn; None while nobody has it
+        self._noting = threading.Lock()  # for `_stuck` alone: it is said once that the log is stuck
+        self._stuck: float | None = None  # since when the log has taken nothing, while that is so
+
+    @property
+    def stuck(self) -> bool:
+        """Whether the last write that tried was given up for the wait, or the one at it is over its time."""
+        return self._stuck is not None
+
+    def admit(self) -> None:
+        """Raises `StuckError` where a write that came now would only wait behind one that is held up."""
+        if not self._lock.locked():
+            return  # nobody is at the log: this one tries
+        since = self._since  # (None for the instant between a write getting its turn and noting when)
+        if self._stuck is not None or (since is not None and self._ticks() - since >= db.WAIT):
+            raise self._found(since, "the write before it has not come back")
+
+    @contextmanager
+    def taken(self) -> Iterator[None]:
+        """This write's turn at the log, for as long as the block runs. `StuckError` where it does not get
+        one in time, and for a block the database gave up for the wait (`LockNotAvailable`)."""
+        if not self._lock.acquire(blocking=False):
+            self.admit()  # behind a write that is stuck there is nothing to wait for
+            # somebody is at it, and not for long yet: wait for the turn, as long as a write waits
+            since = self._since
+            if not self._lock.acquire(timeout=db.WAIT):
+                raise self._found(since, "its turn did not come")
+            if self._stuck is not None:
+                # the write it waited behind was given up meanwhile: so is this one, and whoever comes
+                # next and finds nobody at the log tries
+                self._lock.release()
+                raise self._found(since, "the write before it was given up")
+        self._since = since = self._ticks()
+        answered = True  # the database took this write, or refused it for a reason of its own
+        try:
+            yield
+        except errors.LockNotAvailable as err:
+            answered = False
+            raise self._found(since, "the database gave it no lock") from err
+        except OperationalError:
+            answered = False  # no connection in time, a connection that broke: not a word about the log
+            raise
+        finally:
+            self._since = None
+            over = self._over() if answered else None
+            self._lock.release()
+            if over is not None:
+                log.warning("order log: writes go through again, %.0f seconds after the first was held up", over)
+
+    def _found(self, since: float | None, why: str) -> StuckError:
+        """The log takes no write just now. Said in the log the first time, with how long the write that
+        is held up has been at it (it began at `since`)."""
+        now = self._ticks()
+        with self._noting:
+            first = self._stuck is None
+            if first:
+                self._stuck = now if since is None else since
+        if first:
+            log.warning(
+                "order log: a write was given up after %.0f seconds (%s). Writes are answered 503 "
+                "not_written until one goes through, and the screens send them again; this holds up no read.",
+                0.0 if since is None else now - since,
+                why,
+            )
+        return StuckError(f"the order log takes no write just now: {why}")
+
+    def _over(self) -> float | None:
+        """The database answered a write: whatever held the log up has let go. For how many seconds the
+        log took nothing, when it was stuck; None when it was not."""
+        with self._noting:
+            since, self._stuck = self._stuck, None
+        return None if since is None else self._ticks() - since
+
+
 class PgOpStore:
     """Same calls as `OpStore`; the API does not know which one it holds."""
 
@@ -109,6 +233,7 @@ class PgOpStore:
         self._looked = float("-inf")  # when it was last looked for, by the monotonic clock
         self._owing = False  # the database has the table `ops_owed` (migration 8)
         self._looked_owed = float("-inf")  # when that was last looked for
+        self._turn = Turn()  # one write of this hub at the log at a time, and none behind one that is stuck
         if self.role == "primary":
             self._ensure_index()
 
@@ -178,10 +303,18 @@ class PgOpStore:
     def __len__(self) -> int:
         return self.cursor
 
+    def admit(self) -> None:
+        """Raises `StuckError` where a write that came now would only wait behind one that is held up
+        (`Turn.admit`): asked first by a call that holds something for its step while it is stored."""
+        self._turn.admit()
+
     def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
         """Store new operations; duplicates are ignored. Returns the ones that were new. What the caller
         `owes` for them is written down in the same transaction (`Owed`): there is no moment at which the
-        log has the batch and nothing says what is still to follow it."""
+        log has the batch and nothing says what is still to follow it.
+
+        The write has its turn before it asks for a connection, and waits `db.WAIT` seconds for a lock in
+        the database (`Turn`): `StuckError` for one that is given up, with nothing of it stored."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
@@ -197,7 +330,9 @@ class PgOpStore:
         try:
             if not self._indexed:
                 self._ensure_index()  # a standby promoted since this hub started: the index is its to keep now
-            with self._pool.connection() as conn, conn.transaction():
+            with self._turn.taken(), self._pool.connection() as conn, conn.transaction():
+                # for this transaction alone: the connection goes back to the pool without it
+                conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{max(1, int(db.WAIT * 1000))}ms",))
                 self._insert(conn, batch, accepted)
                 if accepted and owes and self._has_owed(conn):
                     owed = owed_for(accepted, owes, now)
