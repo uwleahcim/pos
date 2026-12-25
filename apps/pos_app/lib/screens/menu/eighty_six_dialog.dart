@@ -43,7 +43,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(() => _error = err.detail?['message'] as String? ?? err.message);
     }
   }
 
@@ -65,7 +65,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.toString());
+      setState(() => _error = err.detail?['message'] as String? ?? err.message);
     }
   }
 

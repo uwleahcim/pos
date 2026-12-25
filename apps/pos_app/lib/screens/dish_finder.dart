@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../menu.dart';
 import '../menu_search.dart';
+import 'expressive.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 
 /// Finds one dish of the menu by what is typed, away from the order screen: its name in any word order, its
 /// number, or what the kitchen calls it, the best match first ([MenuSearch]). Pops the dish tapped. A dish
@@ -25,7 +28,10 @@ class DishFinderDialog extends StatefulWidget {
 class _DishFinderDialogState extends State<DishFinderDialog> {
   final _typed = TextEditingController();
   MenuSearch<MenuEntry>? _menu;
-  String? _message;
+
+  /// That the menu could not be read, in the words a place says it in ([notRead]); null while it is read
+  /// and once it is here.
+  String? _notRead;
 
   @override
   void initState() {
@@ -40,6 +46,7 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
   }
 
   Future<void> _readMenu() async {
+    if (_notRead != null) setState(() => _notRead = null); // asked again: the mark of reading shows at once
     try {
       final (_, menus) = await widget.api.menus();
       if (!mounted) return;
@@ -58,9 +65,13 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
         );
       });
     } on ApiException catch (err) {
-      if (mounted) setState(() => _message = 'The menu could not be read: ${err.message}');
+      if (mounted) setState(() => _notRead = notRead(err, 'The menu'));
     }
   }
+
+  /// The room one dish offered is given: a row of one line. A row that also says what is left is taller,
+  /// and with six of those the list scrolls.
+  static const _rowHeight = 48.0;
 
   /// What tells two entries of one dish apart from two dishes: the sizes it is sold in.
   static String _sizes(MenuEntry entry) => entry.variants.map((v) => v.variantId).join('|');
@@ -86,63 +97,81 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
     return '${left.first} left';
   }
 
+  /// Words in the room of the dishes: in its middle, and where a narrow phone with large type makes them
+  /// taller than the room, the room scrolls instead of spilling.
+  static Widget _said(Widget words) =>
+      CustomScrollView(slivers: [SliverFillRemaining(hasScrollBody: false, child: words)]);
+
+  /// What stands under the box: the dishes found, or why there are none (docs/one-look.md).
+  Widget _under(List<MenuEntry> found) {
+    if (_notRead != null) {
+      return _said(NotRead(words: _notRead!, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu));
+    }
+    if (_menu == null) return const Center(child: ExpressiveLoadingIndicator());
+    if (found.isEmpty) {
+      return _said(
+        _typed.text.trim().isEmpty
+            ? const MiddleWords(
+                icon: Icons.restaurant_menu,
+                words: 'The dishes that match show here.',
+                wordsKey: ValueKey('dish-finder-hint'),
+              )
+            : const MiddleWords(
+                icon: Icons.search_off,
+                words: 'No dish on the menu is called that.',
+                wordsKey: ValueKey('dish-finder-none'),
+              ),
+      );
+    }
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        for (final entry in found)
+          ListTile(
+            key: ValueKey('dish-found:${entry.variants.first.variantId}'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(entry.number == null ? entry.name : '${entry.number} · ${entry.name}'),
+            subtitle: _state(entry).isEmpty ? null : Text(_state(entry)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).pop(entry),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final found = _found;
-    final typed = _typed.text.trim().isNotEmpty;
     return AlertDialog(
       title: Text(widget.title),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(
         width: 420,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextField(
-                key: const ValueKey('dish-finder-typed'),
-                controller: _typed,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  labelText: 'Dish',
-                  hintText: 'A name or a number',
-                  prefixIcon: Icon(Icons.search),
-                  isDense: true,
-                ),
-                onChanged: (_) => setState(() {}),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('dish-finder-typed'),
+              controller: _typed,
+              autofocus: true,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                labelText: 'Dish',
+                hintText: 'A name or a number',
+                prefixIcon: Icon(Icons.search),
+                isDense: true,
               ),
-              if (_message != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_message!, style: TextStyle(color: scheme.error)),
-                )
-              else if (_menu == null)
-                const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator())
-              else if (typed && found.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    'No dish on the menu is called that.',
-                    key: const ValueKey('dish-finder-none'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              for (final entry in found)
-                ListTile(
-                  key: ValueKey('dish-found:${entry.variants.first.variantId}'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text(entry.number == null ? entry.name : '${entry.number} · ${entry.name}'),
-                  subtitle: _state(entry).isEmpty ? null : Text(_state(entry)),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).pop(entry),
-                ),
-            ],
-          ),
+              onChanged: (_) => setState(() {}),
+            ),
+            // The room of the dishes offered is there from the start: the box that is typed in stays
+            // where it is, whatever the typing finds and however the reading ends (docs/nothing-shifts.md).
+            // Where the keyboard leaves a short phone less than that, the room is as tall as what is left,
+            // and what is in it scrolls there: the box that is typed in stays in sight.
+            Flexible(
+              child: SizedBox(height: widget.offered * _rowHeight, child: _under(_found)),
+            ),
+          ],
         ),
       ),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel'))],

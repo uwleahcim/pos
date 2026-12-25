@@ -234,6 +234,17 @@ name the hub has for the number is there from the start.
 bird…") stays from the tap that opened the box until the name is taken off or the rules are closed. It used
 to go with the first letter typed, and pulled every row under it up.
 
+**The box a dish is found in** (`DishFinderDialog`: 86 a dish on Today, the dish of a contest, a dish for
+points) had the dishes it found under the box that is typed in, and the whole question stands in the middle
+of what the keyboard leaves. So every letter that found more or fewer dishes moved the typed-in box itself:
+by 88 points on a phone between nothing typed and six dishes found. The room of the dishes offered (six
+rows) is there from the start (since 2026-12-25), whatever is in it: the dishes, the reading mark, "The
+dishes that match show here." before anything is typed, that no dish is called that, or that the menu could
+not be read. What is taller than the room scrolls in it: six rows of which one also says what is left, or
+words on a narrow phone with large type. Where the keyboard leaves a short phone less than six rows, the
+room is as tall as what is left, the dishes scroll in it and the box stays in sight; before, the box
+scrolled away with the dishes.
+
 A new box: if words can come under it while somebody types, give them one of these three, and measure it
 in a test as `under_a_box_test.dart` does.
 

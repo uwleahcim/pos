@@ -7,6 +7,8 @@ import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 import 'paper_view.dart';
 
 /// Dialog for creating a new paper profile, optionally starting from an existing profile's layout.
@@ -649,6 +651,10 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
   final _search = TextEditingController();
   late List<ExistingTicketSummary> _tickets = widget.initialTickets;
   bool _refreshing = false;
+
+  /// That the hub could not be asked for the tickets, in the words a place says it in ([notRead]). Said
+  /// only while there are none to show: with none, "no tickets" would be said of a hub that was not asked.
+  String? _notRead;
   String _query = '';
 
   @override
@@ -664,13 +670,17 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _refreshing = true);
+    setState(() {
+      _refreshing = true;
+      _notRead = null;
+    });
     try {
       final fresh = await widget.api.printLayouts();
       if (!mounted || fresh == null) return;
       setState(() => _tickets = fresh.existingTickets);
-    } on ApiException {
-      // Keep initial list if offline.
+    } on ApiException catch (err) {
+      // the tickets the box was opened with stay
+      if (mounted) setState(() => _notRead = notRead(err, 'The tickets'));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -734,22 +744,24 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
             const SizedBox(height: 8),
             Expanded(
               child: _tickets.isEmpty
-                  ? Center(
-                      child: _refreshing
-                          ? const ExpressiveLoadingIndicator()
-                          : Text(
-                              'No open or recent tickets with dishes are on the hub yet.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                    )
+                  ? _refreshing
+                        ? const Center(child: ExpressiveLoadingIndicator())
+                        : _notRead != null
+                        ? NotRead(
+                            words: _notRead!,
+                            wordsKey: const ValueKey('existing-ticket-not-read'),
+                            onAgain: _refresh,
+                          )
+                        : const MiddleWords(
+                            icon: Icons.receipt_long_outlined,
+                            words: 'No open or recent tickets with dishes are on the hub yet.',
+                            wordsKey: ValueKey('existing-ticket-none'),
+                          )
                   : items.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No tickets match "$_query".',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
+                  ? MiddleWords(
+                      icon: Icons.search_off,
+                      words: 'No tickets match "$_query".',
+                      wordsKey: const ValueKey('existing-ticket-no-match'),
                     )
                   : ListView.separated(
                       itemCount: items.length,

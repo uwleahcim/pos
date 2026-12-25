@@ -277,6 +277,13 @@ editor.
   in: a guest's visits, one paper of the print log, what the hub did not take (in the cloud's card), and one
   check of who paid. A test counts them; a fifth goes into that list with its reason.
 
+- **A box that asks the hub says it the same way** (since 2026-12-25). The box that finds a dish said it
+  in red under the typed-in box, with no way to ask again but to close the box and open it. The box that
+  picks a ticket to try a print layout on said "No open or recent tickets" when the hub had not answered
+  at all. Both have the sign, the words and Try again in the middle of the room their list has. And a press
+  the hub would not take in the 86 box of a dish is said in the hub's words alone: it showed the status
+  number after them ("This hub is a standby: it takes no changes. (409)").
+
 Not done yet: the words themselves still differ from screen to screen ("The hub is not answering", "Could
 not read the report: ...", "... could not be read: no hub answered."), and a report on a hub too old for it
 shows the cloud, since a report keeps only its words.
