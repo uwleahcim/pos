@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import itertools
 import random
+import threading
 
 from pos.floor import check_timer
+from pos.orders.on_hold import holding
 from pos.sync.oplog import replay
 
 from ..conftest import T0, make_op
@@ -353,3 +355,23 @@ def test_the_history_says_who_put_a_dish_on_hold_and_which_dishes_a_fire_left_be
     assert [d["dish"] for d in told[3]["dishes"]] == ["Chicken wings", "Tsingtao"]
     assert told[3]["held_back"] == [{"dish": "Egg roll", "qty": 2}]
     assert [d["dish"] for d in told[4]["dishes"]] == ["Egg roll"] and told[4]["held_back"] == []
+
+
+def test_what_asks_whether_the_kitchen_has_a_dish_waits_for_the_fire_under_way():
+    """A fire and a hold are judged and stored as one step, under one lock, so a fire cannot send the dish
+    between the question and the answer. A void asks the same question (is the dish sent: then it takes a
+    reason and a manager), and so does fewer of a dish, and the void of a whole check. Without the lock, one
+    screen's fire and another screen's void in the same moment were both taken: the dish went to the
+    kitchen and came off the check with nothing asked (the shift test of 2026-12-25)."""
+    lock = threading.Lock()
+    asks = [
+        fire(MIN),
+        hold(MIN, "a"),
+        make_op("void_line", at=MIN, line_id="a"),
+        make_op("void_order", at=MIN),
+        make_op("set_line", at=MIN, line_id="a", qty=1),
+    ]
+    for op in asks:
+        assert holding(lock, [add(0, "b"), op]) is lock, op.kind
+    for op in (add(0, "a"), hold(MIN, "a", on=False), make_op("set_line", at=MIN, line_id="a", seat=2)):
+        assert holding(lock, [op]) is not lock, op.kind

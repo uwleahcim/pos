@@ -575,7 +575,9 @@ def add_order_log(app: FastAPI) -> None:
         # it begins with and never changed after (pos.orders.cent_rule), before any rule below reckons a check
         fresh = rule_ops(lambda: hub.settings.get("cent_rounding"), store.state, fresh)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
-        # screens cannot both take it (pos.orders.moves)
+        # screens cannot both take it (pos.orders.moves); and whether the kitchen has a dish is asked and
+        # the batch stored as one step too, so one screen's fire cannot send what another screen's hold
+        # or void is being judged without (pos.orders.on_hold, `holding`)
         with moving(hub.moving, fresh), holding(hub.holding, fresh), seating(hub.seating, fresh):
             # a table one screen saw free and another has opened since gets no second check: the screen is
             # told which check the table has, and opens that one (pos.orders.free_table)
