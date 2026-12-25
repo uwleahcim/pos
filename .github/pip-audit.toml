@@ -1,0 +1,17 @@
+# What the weekly scan of the hub's Python packages passes over (.github/workflows/audit.yml, the job
+# `packages`; read by .github/pip_audit.py).
+#
+# A finding goes here only when no version of the package mends it yet, so that no pin can be moved for it,
+# and only once somebody has read what it is and can say why the hub runs safely with it. Each one with the
+# package, the reason and the day it was written. The job says it again every time it runs, and is red the
+# day a version mends it: then `backend/lock.sh --upgrade`, and the finding comes out of here.
+#
+#   [[ignore]]
+#   vulnerability = "CVE-2026-00000"
+#   package = "example"
+#   reason = "2026-12-09: no version mends it yet. It is in a reader of a file the hub never opens."
+
+[[ignore]]
+vulnerability = "CVE-2026-137940"
+package = "pillow"
+reason = "2026-12-25: no Pillow mends it yet (13.0.0 is the newest). It is a crash in ImageMath's divide and modulo. The hub never calls ImageMath (backend/tests/hub/test_workflows.py holds that), and on this day no package it is built from did."

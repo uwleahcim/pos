@@ -3,7 +3,10 @@ actions they run, which are other people's code with that token in hand."""
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import tomllib
+from typing import Any
 
 import pytest
 import yaml
@@ -149,9 +152,189 @@ def test_the_app_s_packages_are_asked_about_by_a_scanner_that_is_tried_first():
 
 
 def test_the_scan_passes_over_nothing_without_a_reason():
-    """.github/grype.yaml: each finding passed over names itself and says why, with the day it was written."""
+    """.github/grype.yaml and .github/pip-audit.toml: each finding passed over names itself and says why, with
+    the day it was written. One of a Python package names the package too: a flaw is passed over for what
+    this hub does with that package, and for no other."""
     told = yaml.safe_load((REPO / ".github" / "grype.yaml").read_text())
     assert set(told) == {"ignore"}
     for rule in told["ignore"]:
         assert rule.get("vulnerability"), f"{rule} passes over more than one finding"
         assert re.match(r"20\d\d-\d\d-\d\d: \S", rule.get("reason", "")), f"{rule} does not say why, or when"
+    told = tomllib.loads((REPO / ".github" / "pip-audit.toml").read_text())
+    assert set(told) <= {"ignore"}
+    for rule in told.get("ignore", []):
+        assert set(rule) == {"vulnerability", "package", "reason"}, rule
+        assert re.fullmatch(r"(CVE|GHSA|PYSEC)-[\w-]+", rule["vulnerability"]) and rule["package"], rule
+        assert re.match(r"20\d\d-\d\d-\d\d: \S", rule["reason"]), f"{rule} does not say why, or when"
+
+
+READER = REPO / ".github" / "pip_audit.py"
+"""What reads pip-audit's answer about one lock, and says what turns the `packages` job red."""
+
+
+def reader() -> Any:
+    spec = importlib.util.spec_from_file_location("pip_audit_reader", READER)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LOCK = "pillow==13.0.0 \\\n    --hash=sha256:ab\nPyYAML==6.0.3 \\\n    --hash=sha256:cd\n"
+"""A lock of two packages, written as `backend/lock.sh` writes one."""
+PASSED = {"vulnerability": "CVE-2026-0001", "package": "Pillow", "reason": "2026-12-25: the hub never calls it."}
+
+
+def answer(*flaws: dict[str, Any], of: str = "pillow") -> dict[str, Any]:
+    """pip-audit's answer (`-f json`) about LOCK, with these flaws of one of its packages."""
+    packages = [
+        {"name": "pillow", "version": "13.0.0", "vulns": []},
+        {"name": "pyyaml", "version": "6.0.3", "vulns": []},
+    ]
+    next(package for package in packages if package["name"] == of)["vulns"] = list(flaws)
+    return {"dependencies": packages, "fixes": []}
+
+
+def flaw(named: str = "CVE-2026-0001", *, mended_in: tuple[str, ...] = (), also: tuple[str, ...] = ()) -> Any:
+    return {"id": named, "fix_versions": list(mended_in), "aliases": list(also), "description": "..."}
+
+
+def test_the_python_packages_are_asked_about_and_the_answer_is_read():
+    """The `packages` job of the audit: both locks are asked of the Python advisory database as they are
+    written (every line with its checksums, nothing resolved again), by pip-audit at one version. Its own
+    ending is not gone by, since it ends the same way for a flaw found and for an answer it could not get:
+    the answer is written down and read by .github/pip_audit.py, in the same step. A change to a lock, to
+    what is passed over or to the reader asks again."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "audit.yml").read_text())
+    job = told["jobs"]["packages"]
+    assert job["defaults"] == {"run": {"working-directory": "backend"}}
+    asked = [step["run"] for step in job["steps"] if "run" in step]
+    locks = []
+    for script in asked:
+        audit, read = script.strip().splitlines()
+        found = re.fullmatch(
+            r"uvx pip-audit@\d+\.\d+\.\d+ --require-hashes --disable-pip -r (\S+) -f json -o (\S+) \|\| true", audit
+        )
+        assert found, audit
+        lock, written = found.groups()
+        assert read == f"python3 ../.github/pip_audit.py {lock} {written}", "the answer is read, and by the reader"
+        assert (REPO / "backend" / lock).is_file()
+        locks.append(lock)
+    assert locks == ["requirements.lock", "requirements-dev.lock"]
+    assert job["steps"][-1]["if"] == "${{ !cancelled() }}", "the second lock is asked about whatever the first said"
+    assert READER.is_file()
+    on = told[True]
+    for event in ("push", "pull_request"):
+        assert {
+            *(f"backend/{lock}" for lock in locks),
+            ".github/pip-audit.toml",
+            ".github/pip_audit.py",
+            ".github/workflows/audit.yml",
+        } <= set(on[event]["paths"])
+
+
+def test_a_flaw_of_a_python_package_is_red_until_somebody_has_read_it():
+    """With a mending version or without: nothing is passed over because nobody has mended it. An unmended
+    flaw of a package the hub runs on is read by somebody, who writes down why the hub can run with it."""
+    judged = reader().judged
+    assert judged(LOCK, answer(), []) == ([], [])
+    red, said = judged(LOCK, answer(flaw(mended_in=("13.0.1", "14.0.0"))), [])
+    assert len(red) == 1 and not said
+    assert "pillow 13.0.0: CVE-2026-0001" in red[0] and "13.0.1" in red[0] and "lock.sh --upgrade" in red[0]
+    red, said = judged(LOCK, answer(flaw()), [])
+    assert len(red) == 1 and not said
+    assert "pillow 13.0.0" in red[0] and "CVE-2026-0001" in red[0] and ".github/pip-audit.toml" in red[0]
+    # one passed over for another package, or another flaw of the same package, is not passed over here
+    assert judged(LOCK, answer(flaw()), [{**PASSED, "package": "pyyaml"}])[0]
+    assert judged(LOCK, answer(flaw("CVE-2026-0002")), [PASSED])[0]
+    assert len(judged(LOCK, answer(flaw(), flaw("CVE-2026-0002")), [PASSED])[0]) == 1
+
+
+def test_a_flaw_no_version_mends_yet_is_passed_over_once_it_is_written_down_why():
+    """And said in the log each time, with the reason, so that it is not forgotten. The flaw is known by any
+    of its names: the advisory databases give one flaw several (CVE-, GHSA-, PYSEC-)."""
+    judged = reader().judged
+    red, said = judged(LOCK, answer(flaw()), [PASSED])
+    assert not red and len(said) == 1
+    assert "pillow 13.0.0" in said[0] and "CVE-2026-0001" in said[0] and "the hub never calls it" in said[0]
+    red, said = judged(LOCK, answer(flaw("PYSEC-2026-9", also=("GHSA-aaaa-bbbb-cccc", "CVE-2026-0001"))), [PASSED])
+    assert not red and len(said) == 1
+
+
+def test_a_flaw_passed_over_is_red_again_the_day_a_version_mends_it():
+    """Nothing else would say that the pin can move now: what is passed over is not looked at by hand every
+    week. The line says what to do: the lock, and the finding out of the list."""
+    red, said = reader().judged(LOCK, answer(flaw(mended_in=("13.0.1",))), [PASSED])
+    assert len(red) == 1 and not said
+    assert "13.0.1" in red[0] and "lock.sh --upgrade" in red[0] and ".github/pip-audit.toml" in red[0]
+
+
+def test_an_answer_that_is_not_about_every_package_of_the_lock_is_red():
+    """pip-audit ends the same way when it could not reach the advisory database, so the reader goes by what
+    was answered: every package of the lock, at the version locked (a name is one name however it is
+    written), or the job is red.
+
+    A package the lock holds for some machines only (`; sys_platform == 'win32'`) is left out of the answer
+    where it does not apply, and that is no gap. One pip-audit says it could not ask about is, whichever."""
+    judged = reader().judged
+    whole = answer()
+    assert judged(LOCK, whole, []) == ([], [])
+    for part in (
+        {"dependencies": whole["dependencies"][:1], "fixes": []},
+        {"dependencies": [], "fixes": []},
+        {"dependencies": [whole["dependencies"][0], {"name": "pyyaml", "skip_reason": "could not be read"}]},
+        {"dependencies": [whole["dependencies"][0], {"name": "pyyaml", "version": "6.0.2", "vulns": []}]},
+    ):
+        red, _ = judged(LOCK, part, [])
+        assert red and all("no answer" in line for line in red) and "pyyaml 6.0.3" in red[-1], part
+    elsewhere = LOCK + "colorama==0.4.6 ; sys_platform == 'win32' \\\n    --hash=sha256:ef\n"
+    assert judged(elsewhere, whole, []) == ([], []), "not asked about here, and not missed"
+    here = {"dependencies": [*whole["dependencies"], {"name": "colorama", "version": "0.4.6", "vulns": [flaw()]}]}
+    assert len(judged(elsewhere, here, [])[0]) == 1, "asked about where it applies, and its flaw is red"
+    for part in (
+        {"dependencies": [*whole["dependencies"], {"name": "colorama", "skip_reason": "could not be read"}]},
+        {"dependencies": [*whole["dependencies"], {"name": "colorama", "version": "0.4.5", "vulns": []}]},
+    ):
+        red, _ = judged(elsewhere, part, [])
+        assert len(red) == 1 and "colorama" in red[0] and "no answer" in red[0], part
+
+
+def test_the_reader_is_red_when_it_is_run_and_says_what_it_found(tmp_path):
+    """As the job runs it: the lock, the answer written down, the list beside the reader. Red is an ending
+    other than 0; no answer at all (pip-audit never wrote one) is red too."""
+    import json
+    import subprocess
+    import sys
+
+    (tmp_path / "requirements.lock").write_text(LOCK)
+
+    def run(found: dict[str, Any] | None, passed_over: str = "") -> subprocess.CompletedProcess[str]:
+        folder = tmp_path / "github"
+        folder.mkdir(exist_ok=True)
+        (folder / "pip_audit.py").write_text(READER.read_text())
+        (folder / "pip-audit.toml").write_text(passed_over)
+        written = tmp_path / "answer.json"
+        written.unlink(missing_ok=True)
+        if found is not None:
+            written.write_text(json.dumps(found))
+        asked = [sys.executable, str(folder / "pip_audit.py"), str(tmp_path / "requirements.lock"), str(written)]
+        return subprocess.run(asked, capture_output=True, text=True)
+
+    assert run(answer()).returncode == 0
+    red = run(answer(flaw()))
+    assert red.returncode == 1 and "CVE-2026-0001" in red.stdout
+    rule = '[[ignore]]\nvulnerability = "CVE-2026-0001"\npackage = "pillow"\nreason = "2026-12-25: never called."\n'
+    passed = run(answer(flaw()), rule)
+    assert passed.returncode == 0 and "never called" in passed.stdout
+    assert run(answer(flaw(mended_in=("13.0.1",))), rule).returncode == 1
+    assert run(None).returncode != 0
+
+
+def test_what_a_flaw_is_passed_over_for_is_still_so():
+    """Each reason in .github/pip-audit.toml leans on what the hub does not do. CVE-2026-137940 (Pillow, no
+    version mends it): a crash in `ImageMath`'s divide and modulo, which the hub never calls. The day a
+    module of the hub does, this fails and the finding is read again."""
+    told = tomllib.loads((REPO / ".github" / "pip-audit.toml").read_text())
+    if any(rule["vulnerability"] == "CVE-2026-137940" for rule in told.get("ignore", [])):
+        calls = [path.name for path in (REPO / "backend" / "src").rglob("*.py") if "ImageMath" in path.read_text()]
+        assert not calls, f"{calls} use ImageMath: read .github/pip-audit.toml again"
