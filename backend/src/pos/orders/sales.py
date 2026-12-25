@@ -136,6 +136,32 @@ def as_it_is(thing: Any) -> Any:
     return thing
 
 
+def _written(amount: Decimal, one: Callable[[Any], Any]) -> Decimal:
+    """The one copy to keep of an amount written exactly this way. Two amounts that are equal are not for
+    that written the same (12.50 and 12.500), and a report writes an amount as its checks do: so the copy
+    is kept under the amount's own words, and never stands for one written otherwise."""
+    if one is as_it_is:
+        return amount
+    kept: Decimal = one((str(amount), amount))[1]
+    return kept
+
+
+def _sold(key: tuple[Any, ...], sold: Sequence[Any], one: Callable[[Any], Any]) -> Sold:
+    """One line of a sale, from how the dish was sold (`key`) and what that came to (`sold`); and the one
+    copy to keep of it. The same dish sold the same way in the same hour by the same person is on hundreds
+    of checks, and each kept its own: half of what a remembered check took. The line's amounts are the one
+    copy of each as it is written (`_written`), so a copy found is this very line when its amounts are
+    those very ones; a line that is only equal to the copy stays its own."""
+    amount, qty, cost, costed, costed_amount = sold
+    # every field of the record, in its order: the dish, what it came to, how it was sold, what it cost
+    line = Sold._make(
+        (*key[:3], _written(amount, one), qty, *key[3:], _written(cost, one), costed, _written(costed_amount, one))
+    )
+    kept: Sold = one(line)
+    same = kept.amount is line.amount and kept.cost is line.cost and kept.costed_amount is line.costed_amount
+    return kept if same else line
+
+
 def _text(names: Any, fallback: Any = "") -> str:
     said = names.get("en") if isinstance(names, Mapping) else None
     return intern(str(said or fallback or ""))
@@ -298,7 +324,7 @@ def sale_of(
         False,
         payments,
         gross=Decimal(check["subtotal"]),
-        off=Decimal(check["discount_total"]),
+        off=_written(Decimal(check["discount_total"]), one),  # nothing, on nine checks in ten
         tax=Decimal(check["tax"]),
         total=Decimal(check["total"]),
         charges=charges,
@@ -308,8 +334,7 @@ def sale_of(
         kind=intern(str(kind)),
         exempt=Decimal(check["tax_exempt"]["tax"]) if check.get("tax_exempt") else None,
         stood_ms=stood,
-        # every field of the record, in its order: the dish, what it came to, how it was sold, what it cost
-        lines=tuple(Sold._make((*key[:3], sold[0], sold[1], *key[3:], *sold[2:])) for key, sold in lines.items()),
+        lines=tuple(_sold(key, sold, one) for key, sold in lines.items()),
         voids=voids,
         alcohol=class_net(check, ALCOHOL_CLASS),
         spent=spent,
@@ -436,12 +461,23 @@ def after_cost(cost: Decimal, units: int, sales: Decimal) -> dict[str, Any]:
     }
 
 
-class SaleMemo(OrderMemo):
-    """Each order's `Sale`, remembered (`OrderMemo`): 40,000 orders, a quarter beside the quarter before
-    at 200 checks a day, under 3 KB each with every dish and how it was sold, so some 110 MB at the very
-    most."""
+KEEP = 80_000
+"""How many orders `SaleMemo` remembers at the most. The longest reading is a quarter beside the quarter
+before: every check from the first day it is held beside to its own last day, 190 days (`comparison`), so
+this is 421 checks a day, every day. At 40,000 it was 210 a day: a restaurant with 300 lost 17,000 checks
+of every such reading, and replayed them each time it was asked (docs/sales-report.md, "A year of
+history")."""
 
-    def __init__(self, keep: int = 40_000, at_once: int = 500) -> None:
+
+class SaleMemo(OrderMemo):
+    """Each order's `Sale`, remembered (`OrderMemo`): 80,000 orders at the most (`KEEP`), and past that
+    the ones read longest ago are let go. A check of five dishes takes under 1,500 bytes where it took
+    about 3,000, because a dish sold the same way in the same hour by the same person is kept once for all
+    the checks it is on (`_sold`): 120 MB at the most when full of such checks, about what the 40,000
+    before took. Were every dish on every check like no other, a check would take 2,400 bytes and the
+    memory 210 MB at the most (tests/orders/test_a_year_of_history.py holds the number and both sizes)."""
+
+    def __init__(self, keep: int = KEEP, at_once: int = 500) -> None:
         super().__init__(sale_of, keep, at_once)
 
     def sales(

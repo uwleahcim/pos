@@ -10,18 +10,26 @@ why. The rules are `pos.orders.adjustments`; the hub holds every discount and ch
 What the report answers is written down in `pos.api.answers.adjustments`, and every test that reads it holds
 it to that (docs/answers.md). It is built by `adjustments_of`, from the orders alone, and says of a check
 only what an order's own answer would (`pos.api.old_logs`).
+
+What one check says to the report (`adjusted_of`) is remembered in the hub's memory while its log stays as
+it was (`AdjustedMemo`, an `OrderMemo` as the sales have theirs), so "30 days" replays thirty days of
+checks the first time it is asked after a start, a few hundred at a time, and only the checks that changed
+after that. It replayed all of them on every tap, in one statement (docs/sales-report.md, "A year of
+history"). Nothing remembered can make an answer differ from one reckoned afresh, and none of it outlives
+the hub's process.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 
 from fastapi import Depends, FastAPI, Query
 
 from ..orders.adjustments import PricingRules
 from ..orders.check import check_for
+from ..orders.memo import OrderMemo
 from ..orders.taken_off import by_check, taken_off_rows
 from ..orders.typed import typed_rows
 from ..orders.voids import void_rows
@@ -70,12 +78,61 @@ def _row(state: OrderState, row: dict[str, Any]) -> dict[str, Any]:
     return fitted
 
 
+class Adjusted(NamedTuple):
+    """What one order says to the report, worked out from its log and good for as long as the log, the
+    taxes and the location's rules stay as they were: its discounts and charges as the report lists them,
+    how many discounts were taken off it again, and every void of a sent dish, every dish taken off before
+    it was sent and every dish at a typed price, whenever each happened. The report picks the ones since
+    the moment it is asked for (`at_ms`) when it is read."""
+
+    order_id: str
+    discounts: tuple[dict[str, Any], ...]
+    charges: tuple[dict[str, Any], ...]
+    removed: int
+    voids: tuple[dict[str, Any], ...]
+    taken_off: tuple[dict[str, Any], ...]
+    typed: tuple[dict[str, Any], ...]
+
+
+def adjusted_of(
+    state: OrderState, taxes: TaxProfile, pricing: PricingRules | None, one: object = None
+) -> Adjusted | None:
+    """What this order says to the report, or None for one that says nothing: no discount ever, no charge,
+    nothing voided, taken off or typed. Most checks are such, and all that is remembered of one is that."""
+    # fitted, as the check is answered: who approved a discount is somebody by name or nobody,
+    # whatever a log from before the door holds there (`pos.api.old_logs`)
+    check = check_answer(check_for(state, taxes, pricing))
+    about = {"order_id": state.order_id, "table": field(state, "table"), "status": state.status}
+    said = Adjusted(
+        state.order_id,
+        tuple({**about, **row} for row in check["discounts"]),
+        tuple({**about, **row} for row in check["charges"]),
+        sum(1 for d in state.discounts.values() if not d.active),
+        tuple(_row(state, row) for row in void_rows(state)),
+        tuple(_row(state, row) for row in taken_off_rows(state)),
+        tuple(_row(state, row) for row in typed_rows(state)),
+    )
+    return said if any(said[1:]) else None
+
+
+def _own(row: dict[str, Any]) -> dict[str, Any]:
+    """A row of a remembered order for one answer: the reader's own, and so is who approved it."""
+    return {name: dict(value) if isinstance(value, dict) else value for name, value in row.items()}
+
+
 def adjustments_of(
     states: Iterable[OrderState], taxes: TaxProfile, pricing: PricingRules, since: int = 0
 ) -> dict[str, Any]:
     """What came off the register on `states` and why (`GET /reports/adjustments` without its `cursor`):
     every discount and charge on them, and the voids, the dishes taken off and the dishes sold at a typed
-    price since `since`, each list with its totals."""
+    price since `since`, each list with its totals. Reckoned afresh from every one of them."""
+    each = (adjusted_of(state, taxes, pricing) for state in states)
+    return added_up((said for said in each if said is not None), since)
+
+
+def added_up(orders: Iterable[Adjusted], since: int = 0) -> dict[str, Any]:
+    """The report of what these orders say, in the order they come in: the lists of discounts and charges
+    follow it, and so does which reason or person comes first among equals."""
     discounts: list[dict[str, Any]] = []
     charges: list[dict[str, Any]] = []
     voids: list[dict[str, Any]] = []
@@ -85,22 +142,20 @@ def adjustments_of(
     by_staff: dict[str, Decimal] = {}
     by_approver: dict[str, Decimal] = {}
     removed = 0
-    for state in states:
-        # fitted, as the check is answered: who approved a discount is somebody by name or nobody,
-        # whatever a log from before the door holds there (`pos.api.old_logs`)
-        check = check_answer(check_for(state, taxes, pricing))
-        about = {"order_id": state.order_id, "table": field(state, "table"), "status": state.status}
-        for row in check["discounts"]:
-            discounts.append({**about, **row})
+    for said in orders:
+        for row in said.discounts:
+            discounts.append(_own(row))
             amount = Decimal(row["amount"])
             _tally(by_reason, row["reason"], amount)
             _tally(by_staff, row["applied_by"] or "", amount)
             _tally(by_approver, (row["approved_by"] or {}).get("name", ""), amount)
-        charges.extend({**about, **row} for row in check["charges"])
-        removed += sum(1 for d in state.discounts.values() if not d.active)
-        voids.extend(_row(state, row) for row in void_rows(state, since))
-        taken_off.extend(_row(state, row) for row in taken_off_rows(state, since))
-        typed.extend(_row(state, row) for row in typed_rows(state, since))
+        charges.extend(_own(row) for row in said.charges)
+        removed += said.removed
+        # each by when it happened: a void and a dish taken off by when it came off, a typed dish by when
+        # it was rung in (`void_rows`, `taken_off_rows` and `typed_rows` make the same cut when asked to)
+        voids.extend(_own(row) for row in said.voids if row["at_ms"] >= since)
+        taken_off.extend(_own(row) for row in said.taken_off if row["at_ms"] >= since)
+        typed.extend(_own(row) for row in said.typed if row["at_ms"] >= since)
     voids.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
     taken_off.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
     typed.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
@@ -132,9 +187,39 @@ def adjustments_of(
     }
 
 
+KEEP = 30_000
+"""How many orders `AdjustedMemo` remembers at the most: thirty days, the longest the app asks for, at a
+thousand checks a day."""
+
+
+class AdjustedMemo(OrderMemo):
+    """What each order says to the report of voids and discounts (`Adjusted`), remembered (`OrderMemo`):
+    30,000 orders at the most, and past that the ones read longest ago are let go. A check with nothing off
+    it is remembered as that, which is its name and where its log stood, some 320 bytes; each discount,
+    charge, void, dish taken off or typed price on a check adds about 600. Full, that is some 18 MB at a
+    restaurant's usual share of them (one check in four, as the made-up year of the shift test has it) and
+    under 80 MB if every check carried three (tests/orders/test_a_year_of_history.py measures both)."""
+
+    def __init__(self, keep: int = KEEP, at_once: int = 500) -> None:
+        super().__init__(adjusted_of, keep, at_once)
+
+
+def adjustments_remembered(
+    memo: OrderMemo, store: OpStore | PgOpStore, taxes: TaxProfile, pricing: PricingRules, since: int = 0
+) -> dict[str, Any]:
+    """`adjustments_of` for the orders changed since `since`, with what each says taken from `memo` where
+    its log stands as it did and worked out a few hundred orders at a time where not. The memo hands back
+    the remembered ones first, so they are put back in the order the store lists them: the answer is the
+    one `adjustments_of` gives for the same orders, to the letter."""
+    entries = store.index(active_since=since)  # by order id; only the ones that recent
+    said = {one.order_id: one for one in memo.each(entries, store.views, taxes=taxes, rules=pricing)}
+    return added_up((said[entry.order_id] for entry in entries if entry.order_id in said), since)
+
+
 class Needs(Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
+    adjusted_memo: OrderMemo
     store: OpStore | PgOpStore
     taxes: TaxProfile
     pricing: PricingRules
@@ -143,6 +228,7 @@ class Needs(Protocol):
 def add_adjustments(app: FastAPI) -> None:
     """`GET /pricing/rules` and `GET /reports/adjustments`."""
     hub: Needs = app.state
+    hub.adjusted_memo = AdjustedMemo()
 
     # Discounts and charges: the rules are data, a manager approves on the spot, reports say who and why ----
     @app.get("/pricing/rules", responses=gives(PricingRulesNow))
@@ -168,6 +254,5 @@ def add_adjustments(app: FastAPI) -> None:
         it was called, for how much, who rang it in, on which check; added up by who rang it in. One voided
         since is marked and counts for nothing here."""
         store = hub.store
-        # by order id; only the ones that recent
-        report = adjustments_of(store.views(store.index(active_since=since)), hub.taxes, hub.pricing, since)
+        report = adjustments_remembered(hub.adjusted_memo, store, hub.taxes, hub.pricing, since)
         return {**report, "cursor": store.cursor}

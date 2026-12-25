@@ -125,10 +125,15 @@ def clock_part(app: FastAPI, since: int, until: int, net: str) -> dict[str, Any]
 def orders_between(app: FastAPI, since: int, until: int) -> list[OrderEntry]:
     """Every order that can count on a day of service between two moments, or was paid in one: changed
     since `since` (the days' own, an older tab paid in them) or promised for a time in between (one rung
-    long before counts on its day), as long as it was opened before `until`."""
+    long before counts on its day), as long as it was opened before `until`.
+
+    The store is asked for the ones opened before `until` and makes that cut itself. Asked only for what
+    changed since `since`, it handed over every order rung after the span too, to be thrown away here: a
+    day eleven months back was read with eleven months of orders (docs/sales-report.md, "A year of
+    history")."""
     hub: Needs = app.state
     store = hub.store
-    entries = {e.order_id: e for e in store.index(active_since=since)}
+    entries = {e.order_id: e for e in store.index(active_since=since, opened_until=until)}
     for entry in store.index(promised=(since, until)):
         entries.setdefault(entry.order_id, entry)
     return [e for e in entries.values() if e.first_ms is not None and e.first_ms < until]
