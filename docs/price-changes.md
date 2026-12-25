@@ -212,10 +212,13 @@ back and which stay, to the cent; what is shown against what would go back; the 
 to put back), the call on a made-up log (who may press, each refusal and that it changes nothing, the
 answer, a standby), and against PostgreSQL a raise put back as one save with every screen told, a price
 changed again since, a menu saved since, a dish deleted since, an early start, the start of a stretch
-before and after its end, and that the revision is held under the menu's lock.
+before and after its end (ended early, and ended by itself on its day), a database that takes no writes,
+and that the revision is held under the menu's lock.
 `apps/pos_app/test/price_changes_back_test.dart`: the answer read; what the box lists and why a price
 stays; the words; the button beside Print; that the box comes before anything is asked of the hub; what the
 hub is told and that its answer is the list; each case where nothing is asked (unsaved changes, an older
 hub, a stretch that ends by itself, nothing to put back); each refusal and whether the list is read again;
 an answer that never comes; that nothing moves while it is asked; a raise of six hundred prices in the
-box; a small phone with large type; and the editor behind reading its menu again.
+box; a small phone with large type, where the box keeps the phone's width; a menu saved at another
+terminal as a mark on Read again, and this terminal's own press marking nothing; and the editor behind
+reading its menu again.
