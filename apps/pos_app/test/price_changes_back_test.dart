@@ -8,6 +8,8 @@ import 'package:pos_app/screens/menu_editor.dart';
 import 'package:pos_app/screens/price_changes_back.dart';
 import 'package:pos_app/screens/price_changes_screen.dart';
 import 'package:pos_app/screens/span_report.dart' show ReportLine;
+import 'package:pos_app/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'costs_page_test.dart' show costsCatalog;
 import 'hub.dart';
@@ -676,7 +678,9 @@ void main() {
 
         await press(tester, 3);
         expect(tester.takeException(), isNull);
-        final box = tester.getRect(key('prices-back-box'));
+        final box = tester.getRect(find.descendant(of: key('prices-back-box'), matching: find.byType(Material)).first);
+        // (a phone keeps its width: the box stands 16 in from each edge, and is no wider than it reads well)
+        expect(box.width, size.width < 500 ? size.width - 32 : lessThanOrEqualTo(560));
         expect(box.left, greaterThanOrEqualTo(screen.left));
         expect(box.right, lessThanOrEqualTo(screen.right));
         expect(box.bottom, lessThanOrEqualTo(screen.bottom));
@@ -690,6 +694,113 @@ void main() {
         }
       });
     }
+  });
+
+  group('a menu saved at another terminal, and this terminal\'s own press', () {
+    Future<(LiveHub, Terminal)> liveList(WidgetTester tester, List<Map<String, dynamic>> saves) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = Settings(
+        device: 't1',
+        endpoints: ['http://hub:8000'],
+        prefs: await SharedPreferences.getInstance(),
+      );
+      final hub = Hub()..priceChanges = saves;
+      final live = LiveHub(hub);
+      final api = PosApi(settings, client: live.client);
+      final t = await terminal(tester);
+      tester.view.physicalSize = const Size(800, 1000);
+      api.live.start(); // as the app does when it starts
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: PriceChangesScreen(api: api, token: 'tok-admin', now: now),
+        ),
+      );
+      await tester.pumpAndSettle();
+      live.hello();
+      live.beats();
+      await tester.pumpAndSettle();
+      // (connected, the page reads once behind what it shows: nothing changed, so nothing is marked)
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      return (live, Terminal(hub, api, t.outbox, t.photos, t.session, settings));
+    }
+
+    Future<void> finish(WidgetTester tester, LiveHub live, Terminal t) async {
+      await stop(tester);
+      live.close();
+      t.api.dispose();
+      await tester.pump();
+    }
+
+    /// The hub says the menu changed, and the page has read behind its list.
+    Future<void> menuChanged(WidgetTester tester, LiveHub live) async {
+      live.changed(topics: ['menu']);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+    }
+
+    bool marked(WidgetTester tester) => tester.widget<Badge>(key('price-changes-news')).isLabelVisible;
+
+    testWidgets('a price changed again elsewhere marks Read again, and a press on the old list puts nothing back', (
+      tester,
+    ) async {
+      final (live, t) = await liveList(tester, [raised(), weekBefore()]);
+      expect(marked(tester), isFalse);
+      // the wings are priced again at another terminal: the same saves, and one line goes back no longer
+      final since = raised();
+      (since['sizes'] as List)[1] = sized(
+        'WINGS:6pc',
+        'Appetizers',
+        'Chicken Wings',
+        '6 pieces',
+        '9.95',
+        '10.95',
+        has: '11.95',
+      );
+      t.hub
+        ..priceChanges = [since, weekBefore()]
+        ..priceRevision = 8;
+      await menuChanged(tester, live);
+      expect(marked(tester), isTrue, reason: 'what would go back is another than the page says');
+
+      // the list is the one read before, and so is the box: the hub holds the press against the menu
+      await press(tester);
+      expect(boxed(tester)[1], ('Chicken Wings, 6 pieces', r'$10.95 to $9.95', ''));
+      await yes(tester);
+      expect(await refused(tester), (pricesBackRefused, pricesBackStale));
+      expect(marked(tester), isFalse, reason: 'the list was read again');
+      await press(tester);
+      expect(boxed(tester), hasLength(7));
+      expect(boxed(tester)[3], ('Chicken Wings, 6 pieces', r'$11.95', 'Changed again since'));
+      await finish(tester, live, t);
+    });
+
+    testWidgets('this terminal\'s own press marks nothing, nor does a read that was out when its answer came', (
+      tester,
+    ) async {
+      final (live, t) = await liveList(tester, [raised(), weekBefore()]);
+      // the page is reading behind its list, and the hub is slow with that answer
+      final held = Completer<void>();
+      t.hub.priceChangesHeld = held;
+      await menuChanged(tester, live);
+      final asks = t.hub.priceChangeAsks.length;
+      await press(tester);
+      await yes(tester);
+      expect(key('price-save:18'), findsOneWidget);
+      // the slow answer comes now: it is of before the press, and is held against nothing
+      t.hub.priceChangesHeld = null;
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(marked(tester), isFalse);
+      // the hub tells every screen that the menu changed, this one too: its list says that already
+      await menuChanged(tester, live);
+      expect(t.hub.priceChangeAsks.length, greaterThan(asks));
+      expect(marked(tester), isFalse);
+      expect(key('price-save:18'), findsOneWidget);
+      await finish(tester, live, t);
+    });
   });
 
   group('from the menu editor', () {
