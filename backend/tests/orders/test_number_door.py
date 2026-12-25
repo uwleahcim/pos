@@ -181,7 +181,7 @@ def test_the_hubs_own_numbering_drops_a_number_that_came_with_a_step():
 
     log = OpStore(physical=lambda: NOON)
     numbers = both.store(lambda: OrderNumbers(log), lambda dsn: PgOrderNumbers(dsn, log))
-    numbered = number_orders(
+    cleared, number = number_orders(
         numbers,
         [
             step(1, "create", table="5", order_no=44),
@@ -191,6 +191,18 @@ def test_the_hubs_own_numbering_drops_a_number_that_came_with_a_step():
             step(5, "create", order_type="delivery"),
         ],
     )
+    # the number is dropped here, at the door, whatever the log does next
+    assert [op.data for op in cleared] == [
+        {"table": "5"},
+        {"order_type": "takeout", "stage": "ready"},
+        {"stage": "ready"},
+        {"line_id": "L1", "order_no": 44},
+        {"order_type": "delivery"},
+    ]
+    # and the hub's own is taken as the log stores each step that is new, which asks as here
+    # (tests/orders/test_number_stored.py)
+    assert number is not None
+    numbered = [number(op, None) for op in cleared]
     assert [op.data for op in numbered] == [
         {"table": "5"},
         {"order_type": "takeout", "order_no": 1, "stage": "ready"},

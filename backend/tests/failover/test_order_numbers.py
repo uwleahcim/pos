@@ -13,6 +13,7 @@ from datetime import date, timedelta
 import pytest
 
 from pos import db, localtime
+from pos.api.ops import number_orders
 from pos.orders.numbers import OrderNumbers, PgOrderNumbers, default_numbers
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
@@ -329,3 +330,97 @@ def test_an_order_sent_to_a_standby_hub_is_refused_as_before_and_takes_no_number
         assert takeout(client, "t3", now + 2).json()["refused"] == []
         assert app.state.store.view("t3").fields["order_no"] == 2
     assert list(kept(scratch).values()) == [2]
+
+
+# A number is taken by an order that is stored -----------------------------------------------------------------
+
+
+class PowerCut(RuntimeError):
+    """The hub stopped in the middle of storing an order."""
+
+
+def test_a_number_whose_order_was_not_stored_after_all_is_the_next_orders(scratch: Scratch, monkeypatch):
+    """The number and the order are one transaction: a step that is cut short after the number was taken
+    (the power, a fault) leaves the day's row where it was. Taken in a statement of its own, the number
+    was gone, and the day read 1, 3."""
+    with a_hub_on(scratch, monkeypatch) as client:
+        now = client.app.state.store.now_ms()
+        assert takeout(client, "t1", now).json()["refused"] == []
+        whole = PgOpStore._index_orders
+
+        def cut(self, conn, order_ids):  # type: ignore[no-untyped-def]
+            raise PowerCut("after the order and its number, before the step was done")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(PgOpStore, "_index_orders", cut)
+            with pytest.raises(PowerCut):
+                takeout(client, "t2", now + 1)
+        assert PgOpStore._index_orders is whole
+        assert list(kept(scratch).values()) == [1] and "t2-a" not in client.app.state.store
+        assert takeout(client, "t2", now + 1).json()["accepted"] == ["t2-a"]  # the screen sends it again
+        assert takeout(client, "t3", now + 2).json()["refused"] == []
+        assert [client.app.state.store.view(order).fields["order_no"] for order in ("t1", "t2", "t3")] == [1, 2, 3]
+    assert list(kept(scratch).values()) == [3]
+
+
+def test_an_order_refused_for_its_clock_leaves_the_days_row_alone(scratch: Scratch, monkeypatch):
+    with a_hub_on(scratch, monkeypatch) as client:
+        now = client.app.state.store.now_ms()
+        assert takeout(client, "t1", now).json()["refused"] == []
+        for _ in range(3):
+            refused = takeout(client, "t2", now + HOUR)  # a screen whose clock is an hour ahead, asking again
+            assert (refused.status_code, refused.json()["detail"]["error"]) == (422, "clock_drift")
+        assert list(kept(scratch).values()) == [1]
+        assert takeout(client, "t2", now + 1).json()["refused"] == []
+        assert client.app.state.store.view("t2").fields["order_no"] == 2
+
+
+def test_one_order_stored_by_six_programs_at_the_same_moment_takes_one_number(scratch: Scratch):
+    """The same `create` reaches six programs on one database at once (a screen that sent it again, to the
+    same hub and to the other one): one of them stores it, and one number is taken. Then each stores an
+    order of its own, all at once: six numbers, none twice, none left out."""
+
+    class Program:
+        def __init__(self) -> None:
+            self.orders = PgOpStore(scratch.url, physical=lambda: NOON)
+            self.numbers = PgOrderNumbers(scratch.url, self.orders, now_ms=lambda: NOON)
+
+        def store(self, create: Op) -> list[Op]:
+            ops, number = number_orders(self.numbers, [create])
+            return self.orders.append(ops, number=number)
+
+        def close(self) -> None:
+            self.numbers.close()
+            self.orders.close()
+
+    def to_go(order_id: str) -> Op:
+        data = {"order_type": "takeout", "channel": "counter"}
+        return Op(f"{order_id}-a", order_id, HLC(NOON, 0, "mac1"), "mac1", "create", data)
+
+    def at_once(creates: list[Op]) -> list[list[Op]]:
+        stored: list[list[Op]] = [[] for _ in programs]
+        go = threading.Barrier(len(programs))
+
+        def run(nth: int) -> None:
+            go.wait(timeout=30)
+            stored[nth] = programs[nth].store(creates[nth])
+
+        workers = [threading.Thread(target=run, args=(nth,)) for nth in range(len(programs))]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(timeout=120)
+        assert not any(worker.is_alive() for worker in workers)
+        return stored
+
+    programs = [Program() for _ in range(6)]
+    try:
+        same = at_once([to_go("t1")] * 6)
+        assert sorted(len(mine) for mine in same) == [0, 0, 0, 0, 0, 1]
+        assert kept(scratch) == {DAY: 1} and programs[0].orders.view("t1").fields["order_no"] == 1
+        own = at_once([to_go(f"u{nth}") for nth in range(6)])
+        assert sorted(mine[0].data["order_no"] for mine in own) == [2, 3, 4, 5, 6, 7]
+        assert kept(scratch) == {DAY: 7}
+    finally:
+        for program in programs:
+            program.close()

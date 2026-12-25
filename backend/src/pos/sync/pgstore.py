@@ -308,13 +308,20 @@ class PgOpStore:
         (`Turn.admit`): asked first by a call that holds something for its step while it is stored."""
         self._turn.admit()
 
-    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
+    def append(
+        self, ops: Iterable[Op], owes: Sequence[str] = (), number: Callable[[Op, Any], Op] | None = None
+    ) -> list[Op]:
         """Store new operations; duplicates are ignored. Returns the ones that were new. What the caller
         `owes` for them is written down in the same transaction (`Owed`): there is no moment at which the
         log has the batch and nothing says what is still to follow it.
 
         The write has its turn before it asks for a connection, and waits `db.WAIT` seconds for a lock in
-        the database (`Turn`): `StuckError` for one that is given up, with nothing of it stored."""
+        the database (`Turn`): `StuckError` for one that is given up, with nothing of it stored.
+
+        `number` gives an operation what only a stored one may take (a to-go order's number of the day,
+        `pos.api.ops.number_orders`): asked about each operation that is new, in the same transaction and
+        on its connection, so what it takes there is taken if the operation is stored and not otherwise.
+        What it hands back is what is stored and returned."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
@@ -333,7 +340,7 @@ class PgOpStore:
             with self._turn.taken(), self._pool.connection() as conn, conn.transaction():
                 # for this transaction alone: the connection goes back to the pool without it
                 conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{max(1, int(db.WAIT * 1000))}ms",))
-                self._insert(conn, batch, accepted)
+                self._insert(conn, batch, accepted, number)
                 if accepted and owes and self._has_owed(conn):
                     owed = owed_for(accepted, owes, now)
                     conn.execute(
@@ -384,8 +391,22 @@ class PgOpStore:
             return None
         return None if row is None else _row_to_owed(row)
 
-    def _insert(self, conn: Any, batch: list[Op], accepted: list[Op]) -> None:
+    def _insert(
+        self, conn: Any, batch: list[Op], accepted: list[Op], number: Callable[[Op, Any], Op] | None = None
+    ) -> None:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
+        if number is not None:
+            # Asked with the lock held, so nobody stores one of these in between: an operation the log
+            # holds already (the same call arriving twice) is not asked about, and takes nothing.
+            ids = [op.op_id for op in batch]
+            held = {row[0] for row in conn.execute("SELECT op_id FROM ops WHERE op_id = ANY(%s)", (ids,))}
+            asked: list[Op] = []
+            for op in batch:
+                if op.op_id not in held:
+                    held.add(op.op_id)
+                    op = number(op, conn)
+                asked.append(op)
+            batch = asked
         row = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM ops").fetchone()
         seq = int(row[0]) if row else 0
         # a log without the column `v` (a database promoted before its migration reached it) holds

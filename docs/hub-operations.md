@@ -263,8 +263,9 @@ update), and on a location's second hub when it takes over.
 - **The day's order numbers.** The last number given on each day of service is written down as it is given
   (the table `order_number`), and the first number a hub gives on a day is also held against that day's
   orders. An update, a restart, a backup put back and a hub that takes over all count on from there, and
-  two orders taken in the same moment are given two numbers. A number may be left out (the order it was
-  meant for was refused); none is given twice.
+  two orders taken in the same moment are given two numbers. A number is taken in the same step of the
+  database that stores its order, so none is left out for an order that was refused, sent twice or cut
+  short by the power (`counter-mode.md`, "Order numbers"); none is given twice.
 - **The event photos**: the next section.
 - **A ticket that was still to be made** (since 7 December 2026, migration 8). The log had a fire and the
   hub stopped before the fire's ticket was made, or the call failed there: what is owed for a stored step

@@ -223,7 +223,8 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         owes = (TICKETS, TEXTS) if told else (TICKETS,)
         with menu.counting():
             try:
-                accepted = store.append(number_orders(hub.numbers, list(placed.ops)), owes=owes)
+                ops, number = number_orders(hub.numbers, placed.ops)
+                accepted = store.append(ops, owes=owes, number=number)
             except ReadOnlyError:
                 hub.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
                 raise

@@ -1314,13 +1314,21 @@ class OpStore:
     def __len__(self) -> int:
         return len(self._ops)
 
-    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
+    def append(
+        self, ops: Iterable[Op], owes: Sequence[str] = (), number: Callable[[Op, Any], Op] | None = None
+    ) -> list[Op]:
         """Store new operations; duplicates are ignored. Returns the ones that were new. All of a batch or
         none of it, as in PostgreSQL: every operation is looked at before the first is stored, so a batch
         that is refused for its last operation leaves nothing behind for the screen's next try to trip on.
 
         `owes` is what the caller will do for the ones that were new (`Owed.parts`): it is written down with
-        them, and stays so until the caller says it is done (`settled`)."""
+        them, and stays so until the caller says it is done (`settled`).
+
+        `number` gives an operation what only a stored one may take: a to-go order's number of the day
+        (`pos.api.ops.number_orders`). It is asked about each operation that is new, as part of storing it,
+        and what it hands back is what is stored and returned. An operation the log holds already, and a
+        batch that is refused, are not asked about: nothing is taken for them. Its second argument is the
+        connection the step runs on, which this store has none of."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
@@ -1337,6 +1345,8 @@ class OpStore:
             for op in batch:
                 if op.op_id in self._ids:
                     continue
+                if number is not None:
+                    op = number(op, None)
                 self._ids.add(op.op_id)
                 self._ops.append(op)
                 self._by_order.setdefault(op.order_id, []).append(op)

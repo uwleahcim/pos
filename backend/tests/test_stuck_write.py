@@ -418,7 +418,7 @@ def memory_hub():
 def test_a_write_the_log_did_not_take_is_answered_503_not_written_in_json(memory_hub, monkeypatch, caplog):
     app, client = memory_hub
 
-    def held_up(ops: Any, owes: Any = ()) -> list[Any]:
+    def held_up(ops: Any, owes: Any = (), number: Any = None) -> list[Any]:
         raise StuckError("the order log takes no write just now")
 
     monkeypatch.setattr(app.state.store, "append", held_up)
@@ -443,7 +443,7 @@ def test_a_call_is_told_before_it_holds_anything_or_takes_a_number(memory_hub, m
 
     real = store.append
     monkeypatch.setattr(store, "admit", refuses, raising=False)
-    monkeypatch.setattr(store, "append", lambda ops, owes=(): stored.append(ops) or real(ops, owes))
+    monkeypatch.setattr(store, "append", lambda ops, **more: stored.append(ops) or real(ops, **more))
     for _ in range(5):
         says_not_written(client.post("/orders/o1/ops", json=[to_go()]))
     assert stored == []

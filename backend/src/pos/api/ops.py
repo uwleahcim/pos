@@ -184,8 +184,8 @@ NUMBER = "order_no"
 """The order field that holds an order's number of the day. Only a hub writes it."""
 
 
-def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
-    """A takeout, counter or delivery order gets its number of the day when its `create` arrives (a table
+def number_orders(numbers: OrderNumbers, ops: Sequence[Op]) -> tuple[list[Op], Callable[[Op, Any], Op] | None]:
+    """A takeout, counter or delivery order gets its number of the day when its `create` is stored (a table
     order is known by its table). The hub gives the number, never the terminal, so two counters cannot pick
     the same one.
 
@@ -197,15 +197,35 @@ def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     Only what comes in through here is cleared: a screen's steps (`POST /orders/{id}/ops`) and an online
     order, which the hub wrote itself and which says no number. An order of the old POS keeps the old
     POS's number and is not passed through (`pos.oldpos.place`); what a standby holds of its primary's
-    orders came with the database."""
+    orders came with the database.
+
+    The number is taken by the order that is stored, and by nothing else. So two things come back: the
+    steps without what they said of the number, and what the log is handed with them
+    (`store.append(ops, number=...)`). The log asks that about each operation that is new, inside the step
+    that stores it. Taken beforehand, a number went to a `create` the log then did not store: the same call
+    arriving twice at once, and one refused for its clock, each left the day a number short
+    (docs/counter-mode.md, "Order numbers"). It is None when the batch opens no such order: the log is asked
+    for nothing then. What the count has to read first, it reads now (`OrderNumbers.taking`)."""
     out = []
     for op in ops:
         if op.kind in ("create", "set_field") and NUMBER in op.data:
             op = replace(op, data={name: value for name, value in op.data.items() if name != NUMBER})
-        if op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in":
-            op = replace(op, data={**op.data, NUMBER: numbers.next(), "stage": op.data.get("stage") or "new"})
         out.append(op)
-    return out
+    if not any(_numbered(op) for op in out):
+        return out, None
+    take = numbers.taking()
+
+    def number(op: Op, conn: Any) -> Op:
+        if _numbered(op):
+            op = replace(op, data={**op.data, NUMBER: take(conn), "stage": op.data.get("stage") or "new"})
+        return op
+
+    return out, number
+
+
+def _numbered(op: Op) -> bool:
+    """Whether an operation opens an order that goes by a number of the day."""
+    return op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in"
 
 
 def settle_ops(rules: PricingRules, store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
@@ -709,9 +729,12 @@ def add_order_log(app: FastAPI) -> None:
                 with closing(hub.closing, fresh):
                     fresh, reopened = reopen_ops(store, fresh)
                     try:
-                        # (the number is taken in the database, so a standby refuses that already)
-                        fresh = number_orders(hub.numbers, fresh)
-                        accepted = store.append(screens_words_off(fresh), owes=FOLLOWS)
+                        # A to-go order's number is the log's to take, in the step that stores the order:
+                        # after every rule above and the hub's own `reopen`, and not at all for a batch the
+                        # log refuses. (What the count has to read first it reads here; in the database, so
+                        # a standby refuses the asking already.)
+                        fresh, number = number_orders(hub.numbers, fresh)
+                        accepted = store.append(screens_words_off(fresh), owes=FOLLOWS, number=number)
                     except ClockDriftError as err:
                         raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                     except ReadOnlyError as err:

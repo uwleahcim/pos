@@ -79,8 +79,9 @@ updated (`sudo hubctl update`) and that is all.
   change puts a new board where the old one was, so whoever reads it reads one that holds still.
 - **Order numbers on a hub that was a standby**: the day's last number is a row of the database
   (`order_number`, migration 3), which a standby has as its primary wrote it, and each number is taken
-  from that row in one statement. A hub that takes over goes on from it; no hub counts in its own memory
-  any more. (Before, it counted the day again from the orders when it was in charge.)
+  from that row in one statement, inside the transaction that stores its order. A hub that takes over
+  goes on from it; no hub counts in its own memory any more. (Before, it counted the day again from the
+  orders when it was in charge.)
 - **An older day's orders are read by that day alone** (`index(opened_until=)`).
 - **A change to a shift on the time clock is written over the shift as it was read, or not at all**
   (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
@@ -140,14 +141,11 @@ steps taken before and 2,242 and 2,155 now, half of them within about 0.19 s bef
 
 What this does not cure:
 
-- **A disk that really stalls** holds up every write of the hub that has to be put on the disk (a number
-  of the day, the print log, when a screen was last heard), each on a connection, and not the order log
+- **A disk that really stalls** holds up every write of the hub that has to be put on the disk (the
+  print log, when a screen was last heard), each on a connection, and not the order log
   alone. Only the lock was tried here; no disk was stalled.
 - **A lock that keeps readers out as well** (`ACCESS EXCLUSIVE` on the log's table, which nothing in the
   hub takes while it serves) holds up what is read inside PostgreSQL, as before.
-- **The write that tries** has taken its number of the day when it is given up, like any step the
-  database then refuses, so a to-go order can skip a number (the shift test's finding 3). The ones told
-  at once take none.
 
 ## Memory
 
