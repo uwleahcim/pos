@@ -309,7 +309,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
   /// order for later nearing or reaching its time to start.
   void _armClock() {
     _clock?.cancel();
-    final now = DateTime.now();
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()); // the hub's clock, as the list is drawn by
     DateTime? next;
     void consider(DateTime? at) {
       if (at != null && at.isAfter(now) && (next == null || at.isBefore(next!))) next = at;

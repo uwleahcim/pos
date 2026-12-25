@@ -108,7 +108,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     if (driver == null || !mounted) return;
     await widget.outbox.addAll(order.orderId, [
       fieldsOp(
-        outFields(driver, DateTime.now().millisecondsSinceEpoch),
+        outFields(driver, widget.api.nowMs()), // by the hub's clock: every screen reads when it left
         by: widget.session.staff?.name,
         byId: widget.session.staff?.staffId,
       ),

@@ -61,7 +61,7 @@ class DeliveriesScreen extends StatefulWidget {
     required this.roster,
     required this.onOpen,
     this.shipday,
-    this.now = DateTime.now,
+    this.now,
   });
 
   final PosApi api;
@@ -76,7 +76,13 @@ class DeliveriesScreen extends StatefulWidget {
 
   /// Shipday's picture as the list of checks last read it, to start from.
   final ShipdayBoard? shipday;
-  final DateTime Function() now;
+
+  /// The time now, for a test.
+  final DateTime Function()? now;
+
+  /// The time now. By the hub's clock ([PosTransport.nowMs]): an order sent ahead is with the kitchen when the
+  /// hub prints its ticket, by its own clock, and when a bag left is read on every screen.
+  DateTime get _now => now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs());
 
   @override
   State<DeliveriesScreen> createState() => _DeliveriesScreenState();
@@ -184,7 +190,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   /// Works out the deliveries, with what was tapped on this device and is not on the hub yet, and draws
   /// them again only when they read differently: a table's check changing is nothing to this screen.
   void _draw() {
-    final now = widget.now();
+    final now = widget._now;
     final deliveries = deliveriesOf([
       for (final order in _orders) withLocalOps(order, widget.outbox.localOps(order.orderId)),
     ], now);
@@ -260,7 +266,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       bags: going.length,
     );
     if (driver == null || !mounted) return;
-    final at = widget.now().millisecondsSinceEpoch;
+    final at = widget._now.millisecondsSinceEpoch;
     await _write(() async {
       for (final order in going) {
         await widget.outbox.addAll(order.orderId, [fieldsOp(outFields(driver, at), by: _by, byId: _staffId)]);
@@ -654,7 +660,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final now = widget.now();
+    final now = widget._now;
     final board = _board;
     final shipday = board.shipday; // Shipday's picture, once it has answered
     final hub = _shipday; // what the hub says of Shipday at all: no key, not answered yet, or the picture

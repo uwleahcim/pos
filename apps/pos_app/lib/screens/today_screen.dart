@@ -212,7 +212,7 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Future<void> _rush() async {
-    final current = _quotes?.rushAt(DateTime.now()) ?? 0;
+    final current = _quotes?.rushAt(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs())) ?? 0;
     final minutes = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -718,7 +718,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final quotes = _quotes;
-    final now = DateTime.now();
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()); // the hub's clock: it ends the rush
     final rush = quotes?.rush;
     final on = rush != null && rush.runsAt(now);
     return _card('kitchen', [
