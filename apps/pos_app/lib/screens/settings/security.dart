@@ -99,9 +99,16 @@ mixin _SettingsSecurity on _SettingsCore {
 
   /// The line under "Encrypted" (docs/tls.md): whether this screen reaches the hub over https, under which
   /// authority, and what is wrong when it cannot.
-  String _tlsLine(String? notTrusted) {
+  String _tlsLine(String? notTrusted, DateTime? doubted) {
     final authority = widget.settings.hubAuthority;
     final standing = _standing;
+    if (authority != null && notTrusted != null && doubted != null) {
+      // The certificate is not good by this device's clock, and is the hub's nearly every time: forgetting
+      // the authority would cure nothing (docs/tls.md, "A device with a wrong date").
+      return 'The certificate at $notTrusted is not good at the date and time this device has, '
+          '${deviceClockWords(doubted)}, so nothing is sent there. If that is wrong, set the date and time on '
+          'this device: it reaches the hub again by itself. If it is right, the hub\'s own date is off.';
+    }
     if (authority != null && notTrusted != null) {
       return 'The certificate at $notTrusted is not the hub\'s as this screen knows the location, so nothing is '
           'sent there. If the hub was set up afresh (a new secret), forget the authority here: the screen takes '
@@ -244,9 +251,10 @@ mixin _SettingsSecurity on _SettingsCore {
 
   /// How this screen reaches the hub: over https under the location's authority (docs/tls.md).
   Widget _encryptedRow(ColorScheme scheme) {
-    return ValueListenableBuilder<String?>(
-      valueListenable: widget.api!.notTrusted,
-      builder: (context, notTrusted, _) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([widget.api!.notTrusted, widget.api!.clockDoubted]),
+      builder: (context, _) {
+        final notTrusted = widget.api!.notTrusted.value;
         final held = widget.settings.hubAuthority != null;
         return ListTile(
           key: const ValueKey('terminal:encrypted'),
@@ -259,7 +267,7 @@ mixin _SettingsSecurity on _SettingsCore {
                 : null,
           ),
           title: Text(held && notTrusted == null ? 'Encrypted' : 'Not encrypted'),
-          subtitle: Text(_tlsLine(notTrusted), key: const ValueKey('tls-line')),
+          subtitle: Text(_tlsLine(notTrusted, widget.api!.clockDoubted.value), key: const ValueKey('tls-line')),
           isThreeLine: true,
           trailing: held
               ? TextButton(

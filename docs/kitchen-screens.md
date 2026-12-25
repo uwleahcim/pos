@@ -315,8 +315,10 @@ The device is still a POS screen.
   hub is not answering" beside the station's name (a crossed-out cloud on a narrow screen). No ticket
   moves for it (`nothing-shifts.md`). A dish tapped meanwhile is shown as made at once and reaches the hub when it is back;
   no tap is lost. New tickets do not arrive until then: the paper is what the kitchen cooks from.
-- **The minutes** are counted on the device's own clock from the moment the dish was sent. A device whose
-  clock is a minute off shows the tickets a minute older or younger.
+- **The minutes** are counted by the hub's clock from the moment the dish was sent, as near as the hub's
+  answers tell the device what time the hub has (to the second; `PosTransport.nowMs`, the clock the floor
+  map's rings go by). Two screens whose own clocks disagree say the same minutes. Until 2026-12-24 each
+  counted on its own clock, and a tablet five minutes behind showed every ticket five minutes younger.
 - **A location with no printer at all** can use the screens: an order sent ahead then comes onto them by
   the clock, when its ticket would have printed.
 - **The camera signs nobody in while the tickets show**, whoever stands in front of it: a cook reading the

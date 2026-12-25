@@ -39,6 +39,11 @@ class Connection {
 /// why ("SocketException: Connection refused…"): those are the call's [ApiException.cause].
 const hubAway = 'The hub is not answering';
 
+/// What a call says when a backend's certificate was turned away for its dates alone: it is good, and not at
+/// the date and time this device has ([datedOut]). The hub is there, and it is this device's clock that
+/// somebody can set right; "the hub is not answering" would send them to the hub.
+const clockLooksWrong = 'This device\'s date or time looks wrong';
+
 /// What a call says on a device that keeps no address to ask.
 const noHubAddress = 'No hub address is set in Settings';
 
@@ -134,9 +139,14 @@ class _SignedIn extends http.BaseClient {
       try {
         response = await _transport._encrypted(authority!).send(request);
       } on HandshakeException catch (err) {
+        // (the doubt first: whoever hears of the host reads it)
+        final at = _transport._clock();
+        final deviceSays = datedOut(err, url: request.url, now: at) ? at : null;
+        _transport.clockDoubted.value = deviceSays;
         _transport.notTrusted.value = request.url.host;
-        throw NotTrustedException(request.url, err.message);
+        throw NotTrustedException(request.url, handshakeWords(err), deviceSays: deviceSays);
       }
+      if (_transport.clockDoubted.value != null) _transport.clockDoubted.value = null;
       if (_transport.notTrusted.value != null) _transport.notTrusted.value = null;
     }
     if (authority == null && response.statusCode < 500) _transport._learnAuthority();
@@ -247,6 +257,11 @@ abstract class PosTransport {
   /// The host whose certificate this screen did not trust at the last call over https to it (not the
   /// location's authority's, or not for that address), or null while the calls go through. Settings says so.
   final ValueNotifier<String?> notTrusted = ValueNotifier(null);
+
+  /// The date and time this device had at the last call over https that was turned away for the
+  /// certificate's dates alone ([datedOut]): the hub's certificate is good, and not at that moment. Null
+  /// while the calls go through, and when one was turned away for anything else. Settings says so.
+  final ValueNotifier<DateTime?> clockDoubted = ValueNotifier(null);
 
   final DateTime Function() _clock;
 
@@ -689,6 +704,7 @@ abstract class PosTransport {
     bool once = false,
   }) async {
     Object? lastError;
+    var dated = false; // a backend's certificate was turned away for its dates: this device's clock, most likely
     final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
     final standby = <String>{}; // each backend that said it only reads now
     for (final base in _candidates()) {
@@ -704,6 +720,7 @@ abstract class PosTransport {
           throw ApiException('no answer from $base: it may still have gone through', unsure: true);
         }
         lastError = err;
+        if (err is NotTrustedException ? err.byDate : err is HandshakeException && datedOut(err)) dated = true;
         failed[base] = had;
         _back.remove(base);
         continue;
@@ -748,7 +765,13 @@ abstract class PosTransport {
     }
     // In words for the staff. What the system said of the last address asked goes along as the cause, and
     // is never the message: "SocketException: Connection refused (OS Error…)" on the PIN pad helps nobody.
-    final message = settings.endpoints.isEmpty ? noHubAddress : hubAway;
+    // A backend that is there and whose certificate this device's clock turned away is said as the clock:
+    // that is what somebody at the device can cure, whatever else did not answer.
+    final message = settings.endpoints.isEmpty
+        ? noHubAddress
+        : dated
+        ? clockLooksWrong
+        : hubAway;
     // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
     final current = _on;
     if (current == null || !_aliveSince(current, failed)) {

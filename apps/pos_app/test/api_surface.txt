@@ -164,6 +164,7 @@ PosApi.check: Future<Check> check(String orderId)
 PosApi.checkHeld: Check? checkHeld(String orderId)
 PosApi.checkHistory: Future<CheckHistory> checkHistory(String token, String orderId)
 PosApi.claimPrintJob: Future<Map<String, dynamic>?> claimPrintJob({required String relay, required List<String> printers})
+PosApi.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
 PosApi.clockPunch: Future<ClockStand> clockPunch({required String device, required String pin, String action = 'state', String? punchId})
 PosApi.clockReport: Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs})
 PosApi.clockSetting: Future<ClockSetting?> clockSetting()
@@ -440,6 +441,7 @@ PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String tex
 PosTransport: abstract class PosTransport
 PosTransport.bigAnswer: static const bigAnswer
 PosTransport.cache: final ReadCache? cache
+PosTransport.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
 PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
@@ -491,6 +493,7 @@ Refusal.unknownId: static const unknownId
 Refusal.unknownOrder: static const unknownOrder
 Refusal.unknownStaff: static const unknownStaff
 checkNumbers: List<int>? checkNumbers(Object? said)
+clockLooksWrong: const clockLooksWrong
 enrollHeader: const enrollHeader
 enrollmentWords: String? enrollmentWords(ApiException err)
 guidePinWords: String? guidePinWords(ApiException err)

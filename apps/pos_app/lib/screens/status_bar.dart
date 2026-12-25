@@ -211,10 +211,14 @@ Future<void> showStatusDetails(
         _ => (Icons.cloud_off, scheme.error),
       };
       final since = conn.since == null ? '' : _forHowLong(now.difference(conn.since!));
+      // The hub is there and this device's own clock keeps it out (docs/tls.md, "A device with a wrong
+      // date"): said as that, with what to do, and not as hubs and an internet that are down.
+      final clock = conn.error == clockLooksWrong;
       final subtitle = switch (level) {
         ConnectionLevel.usual => null,
         ConnectionLevel.backup => 'The usual backend (${endpoints.firstOrNull}) is not answering$since',
-        ConnectionLevel.capturing => 'No backend answers$since; orders are kept on this screen',
+        ConnectionLevel.capturing =>
+          '${clock ? clockLooksWrong : 'No backend answers'}$since; orders are kept on this screen',
         ConnectionLevel.lost => conn.error ?? 'connecting',
       };
       return SafeArea(
@@ -350,7 +354,7 @@ Future<void> showStatusDetails(
                   ],
                 ),
               ),
-              RunbookCard(level: level, endpoint: conn.endpoint),
+              RunbookCard(level: level, endpoint: conn.endpoint, clock: clock),
             ],
           ),
         ),
@@ -363,10 +367,14 @@ Future<void> showStatusDetails(
 /// to do, and who to call (architecture section 15; the capture-only card from ADR 6). The printed card at
 /// every station says the same.
 class RunbookCard extends StatelessWidget {
-  const RunbookCard({super.key, required this.level, this.endpoint});
+  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false});
 
   final ConnectionLevel level;
   final String? endpoint;
+
+  /// Nothing answers because this device's own date or time is wrong ([clockLooksWrong]): the card says
+  /// that and how to cure it ([clockCards]) where it would say that hubs and internet are down.
+  final bool clock;
 
   /// The cards, by state: a title and its lines. Plain data so the printed version can be made from it.
   static const cards = <ConnectionLevel, (String, List<String>)>{
@@ -405,11 +413,37 @@ class RunbookCard extends StatelessWidget {
     ),
   };
 
+  /// The cards of a device whose own date or time is wrong, by state. The hub is there and the other
+  /// screens work: what still works on this one is the same as in any outage, the cure is not to wait.
+  static const clockCards = <ConnectionLevel, (String, List<String>)>{
+    ConnectionLevel.capturing: (
+      '$clockLooksWrong: taking orders only',
+      [
+        'Set the date and time in this device\'s own settings: it reaches the hub again by itself. The hub '
+            'and the other screens are working.',
+        'Take the order as usual: it is kept on this screen and sent the moment a backend answers.',
+        'Prices and tax are estimates from the saved menu; the real check comes when the backend is back.',
+        'Nothing prints: tell the kitchen by hand. Their tickets print, headed LATE, when the backend returns.',
+        'Cash only: write the amount on the check. No cards, no receipts.',
+        'Nothing is shared between screens: keep each table on the screen that took it.',
+        'If you cannot set the date and time, call the manager on duty.',
+      ],
+    ),
+    ConnectionLevel.lost: (
+      clockLooksWrong,
+      [
+        'Set the date and time in this device\'s own settings: it reaches the hub again by itself. The hub '
+            'and the other screens are working.',
+        'This screen has never read the menu, so it cannot take orders until then. Use another screen.',
+      ],
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (title, lines) = cards[level]!;
+    final (title, lines) = (clock ? clockCards[level] : null) ?? cards[level]!;
     final red = level == ConnectionLevel.capturing || level == ConnectionLevel.lost;
     return Card(
       key: ValueKey('runbook:${level.name}'),

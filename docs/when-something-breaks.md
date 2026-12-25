@@ -52,6 +52,14 @@ every start, because the system refuses to read it.
 - **No hub answers:** the top bar and every message say **The hub is not answering**, or **No hub address
   is set in Settings** when there is none. What the system said of each address (refused, timed out) is one
   tap away, under **What the system said** in the status details. Before, the raw text was the message.
+- **The device's own date or time is wrong:** the hub is there, but its certificate is not good at the
+  date the device believes it is, so the device sends nothing and is cut off. Every message, the sign-in
+  pad and the cloud's card say **This device's date or time looks wrong**; the card says first to set the
+  date and time in the device's own settings (waiting cures nothing, so it does not say to wait ten
+  minutes), and **What the system said** names the date and time the device has ("Jan 1, 2001 09:05").
+  Before, this was "The hub is not answering" and "Hubs and internet down", and Settings advised
+  forgetting the hub's authority, which cures nothing (`tls.md`, "A device with a wrong date"). A list's
+  top bar says what it says in any outage: what it shows may be behind.
 - **A page answers at the hub's address** (a router's sign-in page, a hotel's network): it is not taken
   for the hub. The next address is asked, and the screen says the hub is not answering.
 - **An answer of another shape than this app knows** (a hub and an app of different versions): the call
