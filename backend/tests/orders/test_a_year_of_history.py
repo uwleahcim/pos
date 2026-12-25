@@ -35,6 +35,8 @@ from pos.menu.service import MenuService, load_definitions
 from pos.orders.adjustments import load_rules
 from pos.orders.day import day_report
 from pos.orders.sales import MAX_DAYS, SaleMemo, comparison, sale_of, sales_reports
+from pos.orders.taken_off import taken_off_rows
+from pos.orders.voids import void_rows
 from pos.sync.hlc import HLC
 from pos.sync.oplog import COST, Op, OpStore
 from pos.tax import massachusetts
@@ -270,6 +272,7 @@ def test_what_is_remembered_of_voids_and_discounts_has_a_limit(h: Hub):
     from pos.api.adjustments import KEEP, AdjustedMemo
 
     assert AdjustedMemo()._keep == KEEP == 30_000  # thirty days at a thousand checks a day
+    assert AdjustedMemo()._at_once == 500  # and never more than so many replayed at once
     memo = h.c.app.state.adjusted_memo = AdjustedMemo(keep=5, at_once=4)
     plain = adjustments_the_plain_way(h)
     asked = replayed(h)
@@ -295,9 +298,46 @@ def test_the_report_reads_the_same_whatever_happens_to_be_remembered(h: Hub):
     assert adjustments(h, at(4, day=18))["discounts"] == []  # nothing has changed since the day after tomorrow
 
 
+def test_a_span_begins_at_the_very_moment_asked_for(h: Hub):
+    """A void and a dish taken off are in the report from the moment each came off and not a millisecond
+    before, as each order's own log says it (`void_rows`, `taken_off_rows`), with every check remembered."""
+    states = h.store.views(h.store.index())
+    whole = adjustments(h)
+    for name, rows_of in (("voids", void_rows), ("taken_off", taken_off_rows)):
+        moment = whole[name][3]["at_ms"]
+        counts = []
+        for since in (moment - 1, moment, moment + 1):
+            rows = [row for state in states for row in rows_of(state, since)]
+            by_log = sorted((row["at_ms"], row["order_id"], row["line_id"]) for row in rows)
+            said = [(row["at_ms"], row["order_id"], row["line_id"]) for row in adjustments(h, since)[name]]
+            assert said == by_log
+            counts.append(len(said))
+        assert counts[0] == counts[1] == counts[2] + 1
+
+
+def test_each_list_is_cut_at_the_moment_asked_for_and_the_discounts_are_not_cut():
+    """What is remembered of a check is everything it says, whenever: the report picks by the moment. The
+    discounts and the charges of a check that changed since are listed whole, as they always were."""
+    from pos.api.adjustments import Adjusted, added_up
+
+    def row(at_ms: int) -> dict[str, Any]:
+        check = {"order_id": "o1", "table": "5", "order_no": None, "customer_name": None, "status": "closed"}
+        said = {"line_id": f"L{at_ms}", "at_ms": at_ms, "qty": 1, "amount": "5.00", "by": "Amy", "voided": False}
+        return {**check, **said, "reason": "kitchen-error", "reason_name": "Kitchen error", "approved_by": None}
+
+    off = {"order_id": "o1", "amount": "2.00", "reason": "loyalty", "applied_by": "Amy", "approved_by": None}
+    rows = (row(100), row(200))
+    said = Adjusted("o1", (off,), (off,), 1, rows, rows, rows)
+    for since, left in ((0, 2), (100, 2), (101, 1), (200, 1), (201, 0)):
+        report = added_up([said], since)
+        assert [len(report[name]) for name in ("voids", "taken_off", "typed")] == [left] * 3, since
+        assert (report["void_count"], report["taken_off_count"], report["typed_count"]) == (left, left, left)
+        assert len(report["discounts"]) == len(report["charges"]) == report["removed"] == 1
+
+
 def test_an_answer_is_the_readers_own():
     """What is remembered is handed out as copies: nothing a reader does to its answer is in the next one."""
-    from pos.api.adjustments import AdjustedMemo, adjustments_remembered
+    from pos.api.adjustments import Adjusted, AdjustedMemo, added_up, adjustments_remembered
 
     h = fortnight(Hub(now=at(16, day=2)))
     state = h.c.app.state
@@ -314,6 +354,13 @@ def test_an_answer_is_the_readers_own():
                 row["approved_by"]["name"] = "Somebody else"
             row.clear()
     assert read() == plain
+    # and so is who approved a row: nobody did in that fortnight, so a comp Mike approved, said by hand
+    mike = {"id": "s3", "name": "Mike"}
+    comp = {"order_id": "o1", "amount": "8.95", "reason": "comp", "applied_by": "Amy", "approved_by": mike}
+    said = Adjusted("o1", (comp,), (comp,), 0, (), (), ())
+    once = added_up([said])
+    once["discounts"][0]["approved_by"]["name"] = once["charges"][0]["approved_by"]["name"] = "Somebody else"
+    assert added_up([said])["discounts"][0]["approved_by"] == {"id": "s3", "name": "Mike"} == mike
 
 
 def remembered_bytes(store: OpStore, checks: int) -> tuple[float, dict[str, Any]]:
@@ -342,8 +389,10 @@ def test_what_is_remembered_of_voids_and_discounts_is_small_and_the_whole_memory
     One with a discount, a void and a dish taken off, all three, takes some 2,100. Full of checks like the
     second, which no restaurant has, the memory is under 80 MB; at one check in four with something off it
     (the made-up year) it is some 18 MB."""
-    from pos.api.adjustments import KEEP
+    from pos.api.adjustments import KEEP, adjusted_of
 
+    few = made_up_checks(3)
+    assert [adjusted_of(state, massachusetts(), load_rules()) for state in few.views(few.index())] == [None] * 3
     nothing, counts = remembered_bytes(made_up_checks(600), 600)
     assert counts == {"discounts": 0, "voids": 0, "taken_off": 0}
     assert nothing < 400, nothing
