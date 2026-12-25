@@ -1,5 +1,5 @@
 import 'day_report.dart' show dollars;
-import 'prices_ahead.dart' show dayOf;
+import 'prices_ahead.dart' show PriceToKeep, dayOf;
 
 /// The prices that saves of the menu changed, as the hub lists them (`GET /admin/menu/price-changes`,
 /// docs/price-changes.md): each save that changed what a size sells for or what an option adds, newest
@@ -24,7 +24,16 @@ String wasToNow(String was, String now) => '${dollars(was)} to ${dollars(now)}';
 
 /// What a size of a dish sold for before a save, and what it sells for since.
 class PriceOfSize {
-  const PriceOfSize({this.id = '', this.category, this.dish, this.size, required this.was, required this.now});
+  const PriceOfSize({
+    this.id = '',
+    this.category,
+    this.dish,
+    this.size,
+    required this.was,
+    required this.now,
+    this.has,
+    this.back,
+  });
 
   factory PriceOfSize.fromJson(Map<String, dynamic> json) => PriceOfSize(
     id: _s(json['id']),
@@ -33,11 +42,14 @@ class PriceOfSize {
     size: _named(json['size']),
     was: _s(json['was']),
     now: _s(json['now']),
+    has: _named(json['has']),
+    back: _named(json['back']),
   );
 
   /// What the hub is asked for the size by where its price is to be changed while it waits for a day
-  /// (docs/prices-ahead.md): the size as the menu engine names it, "WINGS:6pc". Empty in a save's list, where
-  /// nothing is asked for by it, and from a hub older than changing what waits.
+  /// (docs/prices-ahead.md), and where a save's old price of it is put back (docs/price-changes.md): the
+  /// size as the menu engine names it, "WINGS:6pc". Empty for a size that is gone from the menu, and from
+  /// a hub older than changing what waits (in a save's list: older than putting prices back).
   final String id;
 
   /// The dish's category as the menu names it now; none for a dish that is gone from the menu since.
@@ -53,6 +65,16 @@ class PriceOfSize {
   final String was;
   final String now;
 
+  /// In a save's list, the price the menu has for the size as the list was read ("10.95"). None for a size
+  /// that is gone from the menu, in a set that waits, and from a hub older than putting prices back.
+  final String? has;
+
+  /// In a save's list, the price the size would have if the save's old prices were put back
+  /// (docs/price-changes.md, "Put the old prices back"): [was], where the menu still has what the save left
+  /// ([now]). None where it would stay as it is: a later save priced it again, it is back already, or it
+  /// is gone from the menu. The hub decides it; nothing here does.
+  final String? back;
+
   /// What the price is the price of: "Chicken Wings, 6 pieces", "Egg Roll" for a dish with one size, and
   /// of a dish that is gone from the menu what the log has of its size ("Large"), as the paper says it.
   String get what => switch ((dish, size)) {
@@ -67,7 +89,15 @@ class PriceOfSize {
 
 /// What an option added before a save, and what it adds since.
 class PriceOfOption {
-  const PriceOfOption({this.id = '', this.group, required this.option, required this.was, required this.now});
+  const PriceOfOption({
+    this.id = '',
+    this.group,
+    required this.option,
+    required this.was,
+    required this.now,
+    this.has,
+    this.back,
+  });
 
   factory PriceOfOption.fromJson(Map<String, dynamic> json) => PriceOfOption(
     id: _s(json['id']),
@@ -75,6 +105,8 @@ class PriceOfOption {
     option: _s(json['option']),
     was: _s(json['was']),
     now: _s(json['now']),
+    has: _named(json['has']),
+    back: _named(json['back']),
   );
 
   /// What the hub is asked for the option by where its price is to be changed while it waits for a day:
@@ -86,6 +118,12 @@ class PriceOfOption {
   final String option;
   final String was;
   final String now;
+
+  /// What the menu has for the option as the list was read, and what it would go back to, as
+  /// [PriceOfSize.has] and [PriceOfSize.back] are. None as well for an option nobody is charged for any
+  /// more, and for one that is priced another way than in that save.
+  final String? has;
+  final String? back;
 
   String get prices => wasToNow(was, now);
 }
@@ -101,6 +139,7 @@ class PriceSave {
     this.aheadBackFrom,
     this.aheadEarly = false,
     this.aheadName = '',
+    this.ends,
     this.by = '',
     this.up = 0,
     this.down = 0,
@@ -117,6 +156,7 @@ class PriceSave {
     aheadBackFrom: dayOf(json['ahead_back_from']),
     aheadEarly: json['ahead_early'] == true,
     aheadName: _s(json['ahead_name']),
+    ends: dayOf(json['ends']),
     by: _s(json['by']),
     up: _i(json['up']),
     down: _i(json['down']),
@@ -155,6 +195,12 @@ class PriceSave {
   /// ended it. Empty for every other save, and from an older hub.
   final String aheadName;
 
+  /// Where the save began a stretch of days whose end still waits (docs/prices-ahead.md, "Prices that end
+  /// by themselves"): the day the prices from before come back by themselves. Such a save's old prices
+  /// are not put back from this list; the stretch is ended where it is listed. None for every other save,
+  /// once the stretch is over, and from an older hub.
+  final DateTime? ends;
+
   /// Who saved: a name, or the hub's words for a save that was nobody's ("an import of the menu"). Of
   /// prices kept for a day, whoever kept them; of prices started or ended at a press ([aheadEarly]),
   /// whoever pressed.
@@ -172,6 +218,16 @@ class PriceSave {
 
   /// How many prices it changed.
   int get count => sizes.length + options.length;
+
+  /// What putting its old prices back would put on the menu, as the hub is told it: every size and every
+  /// option of the save that the hub says would go back ([PriceOfSize.back]), at that price. The hub puts
+  /// exactly these on the menu, or nothing.
+  List<PriceToKeep> get backs => [
+    for (final size in sizes)
+      if (size.back case final back? when size.id.isNotEmpty) PriceToKeep.size(size.id, back),
+    for (final option in options)
+      if (option.back case final back? when option.id.isNotEmpty) PriceToKeep.option(option.id, back),
+  ];
 
   /// The sizes by category, in the hub's order: a category, then its sizes. The dishes that are gone from
   /// the menu since stand under no category (null).
@@ -194,12 +250,31 @@ List<(String?, List<T>)> gathered<T>(List<T> lines, String? Function(T line) of)
 
 /// The hub's list of the saves that changed a price, newest first.
 class PriceChanges {
-  const PriceChanges([this.saves = const []]);
+  const PriceChanges([this.saves = const [], this.revision]);
 
-  factory PriceChanges.fromJson(Map<String, dynamic> json) =>
-      PriceChanges([for (final row in _rows(json['saves'])) PriceSave.fromJson(row)]);
+  factory PriceChanges.fromJson(Map<String, dynamic> json) => PriceChanges([
+    for (final row in _rows(json['saves'])) PriceSave.fromJson(row),
+  ], json['revision'] is int ? json['revision'] as int : null);
 
   final List<PriceSave> saves;
+
+  /// The menu's revision as the list was read: what the hub is told with a press that puts old prices
+  /// back, so that it puts back nothing where the menu was saved since. None from a hub older than putting
+  /// prices back, which is how this app knows one.
+  final int? revision;
+}
+
+/// What the hub answers once it put the old prices of a save back
+/// (`POST /admin/menu/price-changes/{save}/back`): the list as it reads from then on, the new save first,
+/// and how many prices went back.
+class PutBack {
+  const PutBack(this.list, {this.prices = 0});
+
+  factory PutBack.fromJson(Map<String, dynamic> json) =>
+      PutBack(PriceChanges.fromJson(json), prices: _i(json['prices']));
+
+  final PriceChanges list;
+  final int prices;
 }
 
 /// How many prices a save took up and how many down, as its paper says it: "12 prices went up, 1 went

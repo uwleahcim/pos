@@ -296,6 +296,7 @@ PosApi.probeEvery: static const probeEvery
 PosApi.pushStatus: Future<Map<String, dynamic>> pushStatus()
 PosApi.putPhoto: Future<Map<String, dynamic>> putPhoto(Map<String, dynamic> photo)
 PosApi.putPreferences: Future<Map<String, dynamic>> putPreferences(String staffId, Map<String, dynamic> prefs)
+PosApi.putPricesBack: Future<PutBack> putPricesBack(String token, int save, {required int revision, required List<PriceToKeep> prices})
 PosApi.quotes: Future<Quotes> quotes()
 PosApi.quotesHeld: Quotes? get quotesHeld
 PosApi.random: final Random? random
@@ -474,6 +475,7 @@ Refusal.noChange: static const noChange
 Refusal.noGuest: static const noGuest
 Refusal.noNumber: static const noNumber
 Refusal.noService: static const noService
+Refusal.noSuchSave: static const noSuchSave
 Refusal.noSuchSet: static const noSuchSet
 Refusal.noWay: static const noWay
 Refusal.notEnrolled: static const notEnrolled

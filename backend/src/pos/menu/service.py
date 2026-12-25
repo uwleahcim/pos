@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Concatenate
 
 from .. import localtime
 from ..sync.oplog import COST, OPTION_COSTS
-from . import ahead, kitchen_names, price_changes
+from . import ahead, kitchen_names, price_changes, put_back
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .kitchen_names import ALONE, WAYS, alone
@@ -357,14 +357,63 @@ class MenuService:
         if self.store is None:
             return []
         self.refresh(force=True)
+        return self._price_saves(saves, self.defs)
+
+    def _price_saves(self, saves: int, defs: Definitions) -> list[dict[str, Any]]:
+        assert self.store is not None
         return price_changes.saves(
             self.store.price_rows(saves),
-            self.defs,
+            defs,
             ahead=self.store.ahead_starts(),
             changed=self.store.ahead_changed(),
             back=self.store.ahead_backs(),
             named=self.store.ahead_names(),
+            ends=self.store.ahead_ends(),
+            stands=lambda row: put_back.line(row, defs),
         )
+
+    def price_changes_read(self, saves: int = 20) -> dict[str, Any]:
+        """What the page of the prices that changed reads in one go: the saves (`price_changes`) and the
+        revision of the menu their lines were reckoned against (`revision`). Whoever puts a save's old
+        prices back sends that revision with what the page showed, so that prices shown against a menu
+        that moved since are refused as stale and not put on it."""
+        if self.store is None:
+            return {"saves": [], "revision": self.revision}
+        self.refresh(force=True)
+        with self._counting:
+            defs, revision = self.engine.defs, self.revision
+        return {"saves": self._price_saves(saves, defs), "revision": revision}
+
+    def put_back(self, save: int, *, shown: object, expect: int, actor: str, among: int = 100) -> dict[str, Any] | None:
+        """Puts the old prices of one save back (docs/price-changes.md, "Put the old prices back";
+        the rules are `pos.menu.put_back`): each price that save changed goes back to what it was before
+        it, where the menu still has what the save left, as one save in the name of whoever asked
+        (`actor`). It changes the menu's prices at a press, so nothing is put on the menu that the one who
+        pressed did not see: `shown` is what their page showed would go back (a list of `{kind, id,
+        price}`) and `expect` the revision of the menu it showed them against.
+
+        What the page reads afterwards (`price_changes_read`), with the save (`put_back`) and how many
+        prices went back (`prices`). None for a save that is not among the last `among` that changed a
+        price, and on a hub that keeps its menu in no database (nothing logs its saves). `StaleMenu`
+        where the menu was saved since `expect`, `ahead.NotAsShown` where what would go back is another
+        than was shown; refused (`ahead.Refused`) as `put_back.held` refuses. Nothing is changed in any of
+        these. `ReadOnlyError` on a standby."""
+        if self.store is None:
+            return None
+        self.refresh(force=True)
+        rows = put_back.of_save(self.store.price_rows(among), save)
+        if not rows:
+            return None
+        ends = self.store.ahead_ends().get(save)
+        today = ahead.service_day(self._now())
+        went: list[dict[str, Any]] = []
+
+        def prices(defs: Definitions) -> list[dict[str, Any]]:
+            went.extend(put_back.held(rows, defs, shown, ends, today))
+            return went
+
+        self.store.reprice(actor, self.defs.localizer, prices, expect)
+        return {"put_back": save, "prices": len(went), **self.price_changes_read()}
 
     # --- new prices that start on a day (pos.menu.ahead, docs/prices-ahead.md) -------------------
 

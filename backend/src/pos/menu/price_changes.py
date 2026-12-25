@@ -11,7 +11,7 @@ paper say. Nothing is kept here and nothing is changed: it is the log, read.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -49,6 +49,8 @@ def saves(
     changed: Mapping[int, Mapping[str, Any]] | None = None,
     back: Mapping[int, date] | None = None,
     named: Mapping[int, str] | None = None,
+    ends: Mapping[int, date] | None = None,
+    stands: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """The saves the `rows` are of, newest first. A save says when and by whom, how many prices it took up
     and how many down, the sizes whose price it changed in the order of the menu (category, dish, size)
@@ -66,6 +68,11 @@ def saves(
     prices that started were given a name (`named` has those saves, each with it), it says the name
     (`ahead_name`): "New Year's Eve", on the start of that stretch and on the save that ended it.
 
+    For whoever puts a save's old prices back (`pos.menu.put_back`): where the save began a stretch of days
+    whose end still waits (`ends` has those saves, each with the day the prices from before come back), it
+    says that day (`ends`): such a save is ended, not put back. And `stands` says of each row how the menu
+    stands to it now, which its line says with the rest: `id`, `has` and `back` (`put_back.line`).
+
     A dish, a size, a group or an option is named as the menu names it now. A dish that has one size has
     no size to name (`size` is None): its price is the dish's. One that is gone from the menu since is still
     listed, after those that are on it, by what the log has of it: the name the size or the option had, with
@@ -76,8 +83,9 @@ def saves(
     def asked_by(row: Mapping[str, Any]) -> dict[str, Any]:
         # A row that says what the menu engine calls its size or its option (`key`) says so on its line
         # (`id`): the prices that wait for a day are asked for by it where one is changed. The log's rows
-        # have none, and their lines none.
-        return {"id": row["key"]} if "key" in row else {}
+        # have none, and their lines none but what `stands` says of them.
+        said = {"id": row["key"]} if "key" in row else {}
+        return {**said, **stands(row)} if stands is not None else said
 
     grouped: dict[Any, list[Mapping[str, Any]]] = {}
     for row in rows:
@@ -139,6 +147,8 @@ def saves(
         last = (changed or {}).get(number) if kept is not None else None
         ended = (back or {}).get(number) if kept is not None else None
         called = (named or {}).get(number) if kept is not None else None
+        # (said only to whoever asked for it: the lists of the prices that wait are made here too)
+        end = {} if ends is None else {"ends": ends[number].isoformat() if number in ends else None}
         out.append(
             {
                 "save": number,
@@ -154,6 +164,7 @@ def saves(
                 "down": sum(1 for row in of_save if row["now"] < row["was"]),
                 "sizes": [line for _, line in sizes],
                 "options": [line for _, line in options],
+                **end,
             }
         )
     return out

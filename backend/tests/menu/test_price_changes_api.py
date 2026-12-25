@@ -19,6 +19,8 @@ from fastapi.testclient import TestClient
 from pos.api.app import create_app
 from pos.identity.staff import Directory, Staff
 from pos.identity.tokens import Tokens
+from pos.menu.ahead import applied
+from pos.menu.defs import StaleMenu
 from pos.menu.service import MenuService, load_definitions
 from pos.printing.log import called
 from pos.printing.prices import price_paper, went
@@ -42,9 +44,38 @@ class Log:
         self.rows = rows
         self.asked: list[int] = []
         self.starts: dict[int, datetime] = {}  # the saves that were the start of prices kept for a day
+        self.ends: dict[int, Any] = {}  # the ones that began a stretch of days whose end still waits
+        self.menu: MenuService | None = None  # the hub's menu, for a save that puts prices on it (`reprice`)
+        self.revision = 0
+        self.put: Any = None  # the menu after such a save
 
     def marks(self) -> tuple[int, str]:
-        return 0, ""  # the menu has not moved: nothing is read again
+        return self.revision, ""  # the menu has not moved until prices are put on it: nothing is read again
+
+    def load(self, localizer: Any = None) -> Any:
+        return self.put
+
+    def availability(self) -> dict[str, Any]:
+        return {}
+
+    def reprice(self, by: str | None, localizer: Any, prices: Any, expect: int) -> None:
+        """What a database does of prices put on the menu as one save (`MenuStore.reprice`), made up: held
+        to the revision, the rows such a save writes are in the log from then on, and the hub reads the
+        menu again."""
+        assert self.menu is not None
+        if expect != self.revision:
+            raise StaleMenu(expect, self.revision)
+        defs = self.menu.defs
+        went = prices(defs)
+        at, number = datetime.now(UTC), max(row["id"] for row in self.rows)
+        for price in went:
+            number += 1
+            owner, code = price["id"].split(":")
+            sizes = price["kind"] == "size"
+            was = defs.variants[price["id"]].base_price if sizes else defs.options[price["id"]].price
+            row = (size if sizes else option)(number, at, owner, code, code, str(was), price["price"], actor=by or "")
+            self.rows.append(row)
+        self.put, self.revision = applied(defs, went), self.revision + 1
 
     def price_rows(self, saves: int = 20) -> list[dict[str, Any]]:
         self.asked.append(saves)
@@ -65,6 +96,9 @@ class Log:
 
     def ahead_names(self) -> dict[int, str]:
         return {}  # and none of them was given a name: tests/menu/test_prices_ahead_name.py
+
+    def ahead_ends(self) -> dict[int, Any]:
+        return self.ends  # none, unless a test says one: tests/menu/test_put_back.py
 
 
 RAISE = [
@@ -88,6 +122,7 @@ class Hub:
         self.menu = MenuService(menu())
         self.log = Log(rows if rows is not None else [*RAISE, *LATER])
         self.menu.store = self.log  # type: ignore[assignment]
+        self.log.menu = self.menu
         self.printing = PrintService([Printer("takeout", "10.0.0.9", id="front")] if printers else [], direct=False)
         self.c = TestClient(create_app(OpStore(), menu=self.menu, printing=self.printing, settings=SettingStore()))
         self.manager = office(self.c)
@@ -114,7 +149,18 @@ def test_the_list_is_the_saves_newest_first_each_with_its_prices():
     assert (later["save"], later["by"], later["up"], later["down"]) == (21, "Holly", 1, 0)
     assert later["at"] == "2026-12-08T23:00:00+00:00"
     assert later["sizes"] == [
-        {"category": "Appetizers", "dish": "Egg Roll (2)", "size": None, "was": "5.45", "now": "5.50"}
+        {
+            "category": "Appetizers",
+            "dish": "Egg Roll (2)",
+            "size": None,
+            "was": "5.45",
+            "now": "5.50",
+            # how the menu stands to it now, for whoever puts the save back (tests/menu/test_put_back.py):
+            # this hub's log is made up, and its menu has not the price the log says the save left
+            "id": "EGGROLL:regular",
+            "has": "5.45",
+            "back": None,
+        }
     ]
     assert (morning["save"], morning["by"], morning["up"], morning["down"]) == (17, "Mike", 6, 1)
     assert [(line["dish"], line["size"], line["was"], line["now"]) for line in morning["sizes"]] == [
@@ -124,9 +170,12 @@ def test_the_list_is_the_saves_newest_first_each_with_its_prices():
         ("General Tso's Chicken", "Quart", "24.95", "27.45"),
         ("Tsingtao", None, "7.50", "7.15"),
     ]
+    # (the menu still has what the morning's save left: each line says what it would go back to)
+    shrimp = {"id": "addons:shrimp", "has": "3.50", "back": "3.00"}
+    fried = {"id": "rice:fried", "has": "2.50", "back": "2.00"}
     assert morning["options"] == [
-        {"group": "Add-ons", "option": "Extra shrimp", "was": "3.00", "now": "3.50"},
-        {"group": "Rice", "option": "Fried rice", "was": "2.00", "now": "2.50"},
+        {"group": "Add-ons", "option": "Extra shrimp", "was": "3.00", "now": "3.50", **shrimp},
+        {"group": "Rice", "option": "Fried rice", "was": "2.00", "now": "2.50", **fried},
     ]
     assert h.log.asked == [20]  # the last twenty saves, unless asked for another number
 
@@ -143,7 +192,7 @@ def test_a_hub_with_no_log_of_its_saves_has_no_saves_to_list():
     """A hub that keeps its menu in no database: a save there is not logged, and the list says nothing
     rather than fail."""
     c = TestClient(create_app(OpStore(), menu=MenuService(menu()), settings=SettingStore()))
-    assert c.get("/admin/menu/price-changes", headers=office(c)).json() == {"saves": []}
+    assert c.get("/admin/menu/price-changes", headers=office(c)).json() == {"saves": [], "revision": 0}
 
 
 def test_only_whoever_may_change_the_menu_reads_the_list_or_prints_it():
@@ -321,9 +370,9 @@ def test_the_calls_answer_what_real_saves_changed(stored: MenuService):  # noqa:
         )
     )
     auth = office(c)
-    assert c.get("/admin/menu/price-changes", headers=auth).json() == {"saves": []}
-    # a save through the editor's own call, by whoever is signed in
     read = c.get("/admin/menu", headers=auth).json()
+    assert c.get("/admin/menu/price-changes", headers=auth).json() == {"saves": [], "revision": read["revision"]}
+    # a save through the editor's own call, by whoever is signed in
     quart = next(v for v in read["catalog"]["variant"] if v["key"] == "GTC:quart")
     roll = next(v for v in read["catalog"]["variant"] if v["key"] == "EGGROLL:regular")
     changes = [
@@ -339,7 +388,18 @@ def test_the_calls_answer_what_real_saves_changed(stored: MenuService):  # noqa:
     reprice(stored, "import", ("option", "addons:shrimp", {"price": "3.25"}))
     by_import, by_mike = c.get("/admin/menu/price-changes", headers=auth).json()["saves"]
     assert (by_import["by"], by_import["up"], by_import["sizes"]) == ("an import of the menu", 1, [])
-    assert by_import["options"] == [{"group": "Add-ons", "option": "Add shrimp", "was": "3.00", "now": "3.25"}]
+    assert by_import["options"] == [
+        {
+            "group": "Add-ons",
+            "option": "Add shrimp",
+            "was": "3.00",
+            "now": "3.25",
+            # (the menu still has what that save left, so putting it back would make it 3.00 again)
+            "id": "addons:shrimp",
+            "has": "3.25",
+            "back": "3.00",
+        }
+    ]
     assert (by_mike["by"], by_mike["up"] + by_mike["down"]) == ("Mike", 2)
     assert {(line["dish"], line["size"], line["now"]) for line in by_mike["sizes"]} == {
         ("General Tso's Chicken", "Quart", "27.45"),

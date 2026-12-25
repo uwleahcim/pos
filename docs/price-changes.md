@@ -11,6 +11,10 @@ always kept of every save of the menu, so the saves made before this are listed 
 **Nothing is sent anywhere.** The POS does not change the menu on your website or a printed menu, and it
 tells no other company a price. The list is for you to read or print.
 
+Since 25 December 2026 a save's old prices can be **put back** from the list, at one press after a box
+showed every one of them: "Put the old prices back", below. It is the one thing on this page that changes
+the menu of the POS. That part needs the hub and the app of that day; no migration.
+
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the last of the
@@ -63,6 +67,38 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 - With no printer set up the page says so and nothing is printed. If the hub does not answer, the page
   says whether the paper may have printed all the same, so that it is not printed twice blindly.
 
+## Put the old prices back
+
+A raise was saved by mistake, or prices were started a day too early: **Put prices back**, beside Print
+under an open save, puts every price of that save back to what it was before it.
+
+- **A box lists every price first.** Each line says the price the menu has and the price it goes back to:
+  "Chicken Wings, 6 pieces" and "$10.95 to $9.95", under the same names as the list. Nothing is
+  changed until you press **Put back** in that box. **Cancel**, or a tap beside the box, changes nothing.
+- **A price goes back only where the menu still has what that save left.** A price somebody changed again
+  since stays as it is, so nobody's later work is undone by the way. The box lists what stays under the
+  prices that go back, each with why: "Changed again since", "Has its old price already", "No longer on the
+  menu".
+- **What goes back is one save of yours.** It is listed at the top of the page like any save, "Saved by"
+  whoever pressed, with each price from what it was to what it is again. It prints like any save. And it
+  can be put back in its turn, which brings the raise back.
+- **Exactly what the box showed goes back, or nothing.** If the menu was saved between the moment the list
+  was read and your press, here or at another terminal, nothing is put back: the page says so and reads
+  the list again, for you to look and press again.
+- **What is rung already keeps its price.** An open check is not repriced, as with any save.
+- **Holiday prices that are running are ended, not put back.** The save that started a stretch of days
+  whose last day has not come says: "These prices end by themselves: the prices from before come back on
+  Saturday, January 2." To have them back today, press **End now** under "Prices come back" on "Start on a
+  day" (`prices-ahead.md`, "End holiday prices early"); that also writes down that the stretch is over.
+  Once a stretch is over, its start can be put back like any save.
+- **Save your changes first.** While the menu editor behind the page holds changes that are not saved,
+  nothing is put back: the page says so. Putting prices back saves the menu at the hub, and what you had
+  typed could not be saved after it.
+- **The button is under every open save.** Where it has nothing to put back (every price was changed again
+  since, or is back already) it says so when pressed. It does not come and go with what the menu has.
+- **Your website's menu and your printed menu are not changed**, as with any save here. Print the new save
+  to read from while you change them.
+
 ## Good to know
 
 - **It lists what a size sells for and what an option adds.** A price a menu has of its own for a size
@@ -75,10 +111,17 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 - A price saved twice in two saves is in both, each with what it was before that save.
 - A save may be printed as long as it is among the last 100 that changed a price.
 - The times are the hub's, said in the time of the screen you read them on.
-- Reading the list and printing it change nothing in the menu.
+- Reading the list and printing it change nothing in the menu. Only "Put prices back" does, after its box.
 
 ## Not built
 
+- **One price of a save put back alone**, or all but one: the whole save goes back, where the menu still has
+  its prices. One price is typed in its box on the page of every price, and saved.
+- **Several saves put back at one press**, and **prices put back on a day you pick**: put them back one save
+  at a time, newest first, or keep the old prices for a day on "Start on a day".
+- **A save older than the last 100** that changed a price put back.
+- **Anything but prices put back**: a dish that was deleted, a name, a station. The menu's History in the
+  editor says what those were.
 - **Sending the list**: by e-mail, to the website, or to a printer's file. It is read on the screen or
   printed on the receipt printer.
 - **A menu's own prices** (what Lunch rings a size at) and **what a word costs** (Extra, Light) in the list.
@@ -108,6 +151,30 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 - **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
   (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202
   `PricePaperPrinted`, 409 `no_printer`, 404 `no_such_save`. Money is written as the hub writes money.
+- **Putting prices back, on the hub.** The read answers `revision` (the menu's) beside `saves`, each save
+  says `ends` (the day the prices from before come back, for the start of a stretch whose end still waits:
+  `MenuStore.ahead_ends`, else null), and each line says `id` (what the menu engine calls the size or the
+  option now, "WINGS:6pc"), `has` (the price the menu has) and `back` (the price it would go back to, its
+  `was`, where `has` is its `now`; else null). All three are null for what is gone from the menu, for an
+  option nobody is charged for any more, and for one priced another way than in that save: the rows say
+  the option's `price_mode` after the save for that (`pos/menu/price_rows.py` holds the two queries).
+  The rules are `pos.menu.put_back` and read no database: `stands`, `line`, `would` and `held`, which holds
+  a press against what the screen showed. `POST /admin/menu/price-changes/{save}/back {revision, prices}`
+  answers `PricesPutBack` (`put_back`, `prices`, and the read's `saves` and `revision` afterwards).
+  `MenuService.put_back` finds the save among the last 100 and runs the rules inside
+  `MenuStore.reprice`: one transaction that takes the menu's lock (7032), refuses another revision than
+  the one sent (`StaleMenu`), reads the menu, asks the rules what to put on it, and writes it as a save of
+  whoever asked. So what goes back is decided against the menu as it stands under the lock, never against
+  what a screen read a minute before. Refused, with nothing written: 409 `stale` (another revision, or
+  other prices than `prices`), 409 `ends_by_itself`, 422 `nothing_new`, 422 `bad_price`, 404
+  `no_such_save`, 503 `read_only` on a standby. No migration: nothing new is kept.
+- **Putting prices back, in the app.** `PriceSave.backs` is what the hub is told (every line with `back`),
+  `PriceChanges.revision` is null from a hub older than this, `PosApi.putPricesBack` is sent once and
+  answers `PutBack`. The box, its words and what each refusal is said as are
+  `lib/screens/price_changes_back.dart`; the list in the box is built as it scrolls. The button stands
+  beside Print in a `Wrap`, so on a small phone with large type one goes under the other.
+  `PriceChangesScreen.unsaved` and `.onPutBack` are given by the editor (`menu_editor/view.dart`): nothing
+  is put back over changes nobody saved, and the editor reads the menu again afterwards.
 - **The paper** is `pos.printing.prices.price_paper`: a `DayPaper` (`pos/printing/day.py`) with a title and
   a sort of its own. `DayPaper` gained `title` (default "THE DAY") and `sort` (default `day`), and the
   print log's sorts gained `prices` ("Price list").
@@ -117,8 +184,9 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   print is sent once, like every print). The page is `lib/screens/price_changes_screen.dart`: one lazy
   list of lines (a save's heading, and under an open one its Print, the names and the prices), because a
   raise by a percent makes a save of every price of the menu. It listens to the hub's change feed for the
-  menu and reads behind the list; where the hub lists something else it marks Read again and moves
-  nothing (`nothing-shifts.md`).
+  menu and for the prices that wait (the day a stretch ends is theirs) and reads behind the list; where
+  the hub lists something else, also of what would go back, it marks Read again and moves nothing
+  (`nothing-shifts.md`).
 - **`PricesPage.onList`** (`lib/screens/menu_prices.dart`) is the button; the editor gives it
   (`menu_editor/view.dart`) with the session it has. The page of every price has no session of its own.
 - `PrintEntry.what` (`lib/print_log.dart`) names the sort `prices`.
@@ -139,3 +207,20 @@ whose hour is over; Print, its printer, what the hub refuses and an answer that 
 moves while a print is asked for; a save of six hundred prices built a screenful at a time; a small phone
 with large type and a wide screen; a save made at another terminal as a mark on Read again; and the button
 on the page of every price, beside the raise and under it on a phone.
+
+Putting prices back: `backend/tests/menu/test_put_back.py` holds the rules on made-up rows (which lines go
+back and which stay, to the cent; what is shown against what would go back; the start of a stretch; nothing
+to put back), the call on a made-up log (who may press, each refusal and that it changes nothing, the
+answer, a standby), and against PostgreSQL a raise put back as one save with every screen told, a price
+changed again since, a menu saved since, a dish deleted since, an early start, the start of a stretch
+before and after its end (ended early, and ended by itself on its day), a database that takes no writes,
+and that the revision is held under the menu's lock.
+`apps/pos_app/test/price_changes_back_test.dart`: the answer read; what the box lists and why a price
+stays; the words; the button beside Print; that the box comes before anything is asked of the hub; what the
+hub is told and that its answer is the list; each case where nothing is asked (unsaved changes, an older
+hub, a stretch that ends by itself, nothing to put back); each refusal and whether the list is read again;
+an answer that never comes; that nothing moves while it is asked; a raise of six hundred prices in the
+box; a small phone with large type, where both boxes keep the phone's width, and a desk, where neither
+runs the window's width; a menu saved at another terminal and the end of a stretch taken back there, each
+as a mark on Read again, and this terminal's own press marking nothing; the button waiting while the list
+is read; and the editor behind reading its menu again.

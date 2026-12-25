@@ -1290,7 +1290,8 @@ def test_on_a_database_the_table_has_not_reached_nothing_waits_and_nothing_fails
         assert h.waiting() == [] and h.rings() == "25.95"
         assert h.menu.store.ahead_starts() == {} and not h.menu.store.ahead_due(date(2027, 1, 1))
         assert refusal(h.back(1))[:2] == (404, "no_such_set")
-        assert h.c.get("/admin/menu/price-changes", headers=h.manager).json() == {"saves": []}
+        listed = h.c.get("/admin/menu/price-changes", headers=h.manager).json()
+        assert listed == {"saves": [], "revision": h.menu.revision}
     finally:
         from pos.migrations import m009_prices_ahead
 

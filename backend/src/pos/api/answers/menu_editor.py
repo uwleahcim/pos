@@ -339,6 +339,25 @@ class PriceOfOption(TypedDict):
     now: Money
 
 
+class PriceOfSizeSaved(PriceOfSize):
+    """The same of a save in the list, with how the menu stands to it now (`pos.menu.put_back`)."""
+
+    id: str | None  # the size as the menu engine names it now, "WINGS:6pc"; None: it is gone from the menu
+    has: Money | None  # what the menu has for it now; None with `id`
+    # What putting the save back would make it: `was`, where the menu still has `now`. None where the price
+    # stays as it is: a later save priced it again, or it is gone.
+    back: Money | None
+
+
+class PriceOfOptionSaved(PriceOfOption):
+    """The same of an option. `id` and `has` are None too for one that is free now, or priced another way
+    than in that save."""
+
+    id: str | None  # "addons:shrimp"
+    has: Money | None
+    back: Money | None
+
+
 class PriceSave(TypedDict):
     """One save of the menu that changed a price, and every price it changed (`pos.menu.price_changes`)."""
 
@@ -359,17 +378,29 @@ class PriceSave(TypedDict):
     # What the prices that started were called, where whoever kept them gave them a name ("New Year's
     # Eve"): on the start of a stretch and on the save that ended it. None for every other save.
     ahead_name: str | None
+    # For the save that began a stretch of days whose end still waits: the day the prices from before come
+    # back ("2027-01-02"). Such a save is ended, not put back. None for every other save.
+    ends: str | None
     by: str  # "Mike", "an import of the menu", "nobody named"
     up: int  # how many prices it took up,
     down: int  # and how many down
-    sizes: list[PriceOfSize]  # in menu order: category, dish, size
-    options: list[PriceOfOption]  # by group, in the group's order
+    sizes: list[PriceOfSizeSaved]  # in menu order: category, dish, size
+    options: list[PriceOfOptionSaved]  # by group, in the group's order
 
 
 class PriceChanges(TypedDict):
     """`GET /admin/menu/price-changes`: the last saves that changed a price, newest first."""
 
     saves: list[PriceSave]
+    revision: int  # the menu's, as the lines were reckoned against it: sent along where a save is put back
+
+
+class PricesPutBack(PriceChanges):
+    """`POST /admin/menu/price-changes/{save}/back`: the old prices of a save are on the menu again, and
+    the read as it answers afterwards (the save that put them back is the newest of `saves`)."""
+
+    put_back: int  # the save whose prices went back
+    prices: int  # how many went back
 
 
 class PricePaperPrinted(TypedDict):
