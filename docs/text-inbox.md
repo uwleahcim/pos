@@ -538,6 +538,43 @@ They are kept until somebody decides otherwise: there is no button that deletes 
 nothing is removed by itself except the pictures. The database is copied to the second hub like everything
 else in it. Twilio keeps its own record of every text and picture, under its own terms.
 
+## The newest text of a conversation
+
+The list of conversations shows each one's newest text, is sorted by it, and says how many conversations
+hold something unread. Every screen that shows conversations reads both again whenever a text comes or
+changes. Until December 2026 the hub's database worked both out from every text there ever was, each time:
+a conversation is made for every text an order sends and is never taken away, so the list got slower with
+every order (on 12,000 conversations and 48,000 texts, about a tenth of a second for each screen, each
+time).
+
+Each conversation now says three things of its texts itself (`text_thread`, migration 13):
+
+- `last_at_ms` and `last_seq`: its newest text. The one sent last; of two of the same millisecond, the one
+  the hub wrote down later (Twilio's moments are whole seconds, so that happens);
+- `last_in_seq`: the last of the customer's own texts the hub wrote down. The conversation holds something
+  unread when that is past the text it was read up to.
+
+The list reads the newest hundred conversations off an index and fetches only their texts; the count reads
+the conversations and no text. Both answer exactly what they answered before.
+
+**The rule that later work must keep: the three columns say what the messages say, always.**
+
+- A text is written, moved in time and taken out in `PgTextStore` (`add`, `change` with `at_ms`, `drop`)
+  and nowhere else, and each of the three works the conversation's columns out again from its messages, in
+  the same transaction (`_newest`). Anything new that writes to `text_message` does the same, and is added
+  to the list in `tests/test_texts_list.py` (which fails for a write it does not know).
+- The store in memory keeps no such sum: it works everything out from the texts, and is what the list
+  means. `tests/test_texts_list.py` gives both stores the same weeks of texts and holds them to the same
+  answers, and holds the list and the count to the questions of before, which are still in the store
+  (`threads_before`, `unread_before`).
+- **After `hubctl rollback`** the version before writes texts and knows nothing of the columns. The hub
+  that starts next looks every conversation over once and puts right the ones that are behind
+  (`_true_up`; its log says how many). On a hub that was never taken back that is one question at the
+  start, about a quarter of a second on 12,000 conversations.
+- **A standby whose primary does not have the step yet** has no such columns: the list and the count are
+  read by the questions of before. A standby promoted in that state gets the step with the first text
+  that is written.
+
 ## What leaves the building
 
 Only to Twilio, and only what a text is: the customer's number, the words somebody typed, the pictures
