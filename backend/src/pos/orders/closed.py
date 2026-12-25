@@ -51,19 +51,16 @@ the batch is stored, like the other locks of `pos.api.ops` (`pos.orders.on_hold.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING, Any
 
 from ..sync.hlc import HLC
-from ..sync.oplog import MAX_DRIFT_MS, Op, OpStore, OrderState, apply
+from ..sync.oplog import Op, OpStore, OrderState, apply
 from .history import dish_name
 
 if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
-
-log = logging.getLogger(__name__)
 
 DEVICE = "hub"
 """The screen a `reopen` of the hub's own comes from, in the log and in a check's history."""
@@ -157,18 +154,11 @@ def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tu
 
     now = store.now_ms()
     seen = max([last_close, *(op.hlc for op in [*held, *batch] if op.hlc.wall_ms <= now)])
+    # A check closed at a time this hub's clock no longer reaches (its clock was put back) is opened all the
+    # same. The stamp is then that close's millisecond, counted up, and the log takes a stamp no later than
+    # one it holds (`pos.sync.oplog.ahead`): a close it holds vouches for this one, and a close of this very
+    # batch is judged by the log before it, so the hub's step is never what a batch is refused for.
     stamp = HLC(now, 0, DEVICE) if now > seen.wall_ms else HLC(seen.wall_ms, seen.counter + 1, DEVICE)
-    if stamp.wall_ms > now + MAX_DRIFT_MS:
-        # the check was closed at a time this hub's clock no longer reaches (its clock was put back): a
-        # stamp after that close is one the log takes from nobody, the hub neither
-        log.warning(
-            "check %s took %s %s while closed and stays closed: it was closed %d s ahead of this hub's clock",
-            order_id[:60],
-            trigger.kind,
-            trigger.op_id[:60],
-            (last_close.wall_ms - now) // 1000,
-        )
-        return None
     after = {"op_id": trigger.op_id, "device": trigger.device, **_who(trigger), **landed}
     op_id = f"{order_id}:hub-reopen-{len(have) + len(new)}"
     return Op(op_id, order_id, stamp, DEVICE, "reopen", {"by": BY, "after": after}), trigger.op_id, words

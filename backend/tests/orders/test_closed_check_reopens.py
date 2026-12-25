@@ -707,24 +707,25 @@ def test_a_check_whose_table_was_seated_again_comes_back_beside_the_new_party(hu
 # --- below the door ---------------------------------------------------------------------------------------
 
 
-def test_a_check_closed_at_a_time_the_hubs_clock_no_longer_reaches_takes_the_dish_and_stays_closed(clock: Hands):
-    """The hub's clock was put back by more than the log lets any stamp run ahead, and the check was closed
-    before that: no stamp the log takes comes after that close, so the hub writes no opening that would
-    open nothing. The dish is stored all the same."""
-    store = OpStore(physical=clock)
-    far = T0 + 2 * MAX_DRIFT_MS
-    clock.now = far
-    store.append(
-        [
-            Op("open", "o1", HLC(far - 2, 0, "amy"), "amy", "create", {"table": "A4"}),
-            Op("close", "o1", HLC(far, 0, "amy"), "amy", "close", {}),
-        ]
-    )
-    clock.now = T0
-    roll = Op("roll", "o1", HLC(T0, 0, "ben"), "ben", "add_line", {"line_id": "L2", "item": "Roll", "by": "Ben"})
-    assert reopen_ops(store, [roll]) == ([roll], [])
-    clock.now = far - MAX_DRIFT_MS  # as far back as a stamp after the close is still one the log takes
-    batch, reopened = reopen_ops(store, [roll])
-    assert [op.kind for op in batch] == ["add_line", "reopen"] and [each["after"] for each in reopened] == ["roll"]
-    assert batch[1].hlc == HLC(far, 1, DEVICE)
-    assert store.append(batch) == batch and store.state("o1").status == "open"
+def test_a_check_closed_before_the_hubs_clock_was_put_back_opens_again_all_the_same(hub: Hub):
+    """The hub's clock was put back by more than a stamp may run ahead of it, and the check was closed before
+    that. No screen's stamps go back with the hub's clock, and the log takes a stamp no later than one it
+    holds (docs/order-log-integrity.md, "A stamp ahead of the hub's time"): so Ben's roll is stored at once,
+    and the hub's opening, stamped right after the close, is a stamp the log takes too. Until the log took
+    such stamps the hub wrote no opening here, and the check stayed closed with the roll on it."""
+    a4(hub)
+    paid_and_closed(hub)
+    # the next party sits down at A4: the newest stamp the log holds, 40
+    hub.send(40, step("open-2", "create", 40, "Amy", "o2", table="A4", guests=3, order_type="dine_in"))
+    put_back = 40 - 2 * MAX_DRIFT_MS  # where the hub's clock stands now: ten minutes before all of it
+    answer = hub.send(put_back, *dessert(5))  # rung in on a handheld before the close
+    assert answer["accepted"] == ["roll", "roll-send"] and [each["after"] for each in answer["reopened"]] == ["roll"]
+    (opened,) = hub.reopenings()
+    assert opened.hlc == HLC(T0 + 11, 1, DEVICE)  # after the close, and no later than the log has taken already
+    assert hub.order()["status"] == "open" and "o1" in hub.on_the_floor() and "o1" in hub.open_checks()
+    # closed again, and a roll rung in after that close: both stamped after the hub's clock, as every screen's are
+    assert hub.send(put_back + 1, step("close-2", "close", 30))["accepted"] == ["close-2"]
+    assert hub.order()["status"] == "closed"
+    answer = hub.send(put_back + 2, *dessert(31, "more"))
+    assert [each["after"] for each in answer["reopened"]] == ["more"] and hub.order()["status"] == "open"
+    assert hub.reopenings()[-1].hlc == HLC(T0 + 30, 1, DEVICE)

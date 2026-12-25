@@ -21,7 +21,27 @@ from ..money import text as amount_text
 from .hlc import HLC
 
 MAX_DRIFT_MS = 5 * 60 * 1000
-"""An operation stamped further than this into the future is refused; the device must resync its clock."""
+"""An operation stamped further than this ahead of the store's clock is refused (`ClockDriftError`), and the
+device stamps by the hub's clock; unless the log already holds a stamp as late (`ahead`)."""
+
+
+def ahead(wall_ms: int, now_ms: int, newest_ms: int) -> bool:
+    """Whether a stamp is too far ahead to be stored: more than `MAX_DRIFT_MS` past the store's clock
+    (`now_ms`) and later than the newest stamp the log holds (`newest_ms`).
+
+    The clock alone was the measure once. But a clock goes back: a hub that started before it had the time
+    and was put right, a virtual machine that resumes, a backup hub whose clock is behind the usual one's.
+    A screen's stamps do not go back with it (a hybrid logical clock never does: the next stamp is the last
+    one, counted up), so every screen was refused until the clock had caught up with what it had stamped
+    before, less the five minutes. A stamp no later than one the log holds claims no time the hub has not
+    already taken, so it is stored.
+
+    The log's newest stamp gives nothing after it any room. What is later than all of it is held against
+    the clock alone, as before: a screen whose clock is far ahead is still refused, and the newest stamp is
+    never more than `MAX_DRIFT_MS` ahead of where the store's own clock stood when it was stored, however
+    many stamps are tried."""
+    return wall_ms > now_ms + MAX_DRIFT_MS and wall_ms > newest_ms
+
 
 # What each kind carries is declared kind by kind in `pos.api.operations`, and every operation a test stores
 # is read against that (docs/operations.md). The words here say what the keys mean.
@@ -1299,6 +1319,7 @@ class OpStore:
         self._lock = threading.RLock()  # one writer at a time, and no reader of the index in between
         self._owed: dict[str, Owed] = {}  # what is still owed, by batch, in the order the batches were stored
         self._tried: dict[str, int] = {}  # batch -> when it was last taken up
+        self._newest = 0  # the wall-clock part of the newest stamp stored: no stamp up to it is `ahead`
 
     @property
     def cursor(self) -> int:
@@ -1332,7 +1353,7 @@ class OpStore:
         now = self._physical()
         batch = list(ops)
         for op in batch:
-            if op.hlc.wall_ms > now + MAX_DRIFT_MS:
+            if ahead(op.hlc.wall_ms, now, self._newest):
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
@@ -1351,6 +1372,7 @@ class OpStore:
                 self._ops.append(op)
                 self._by_order.setdefault(op.order_id, []).append(op)
                 self._versions[op.order_id] = (len(self._ops), op.op_id)
+                self._newest = max(self._newest, op.hlc.wall_ms)
                 accepted.append(op)
             if accepted and owes:
                 self._owed[accepted[0].op_id] = owed_for(accepted, owes, now)

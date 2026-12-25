@@ -219,6 +219,9 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
   the one out of reach, and a dish was rung in meanwhile at another screen, which showed the check open.
   When the close arrives, the check holds a dish its closer could not have seen, and it opens again.
 - **A bar tab and a to-go order** open again the same way, and are among the open checks again.
+- **A check closed before the hub's clock was put back** opens again too. The hub's step is then stamped
+  right after that close and not by its clock, and the log takes it, as it takes a screen's stamp that is
+  no later than one it holds (`order-log-integrity.md`, "A stamp ahead of the hub's time").
 - **A table that was seated again meanwhile** then has two checks: the new party's, and the one that came
   back. The floor map shows both (`one-tap-one-check.md`), and nothing of the new party's check changes.
 - **The day's report** is added up from the checks each time it is read (`day-report.md`). A check opened
@@ -243,8 +246,6 @@ Not covered:
 - A detail that changes what a closed check comes to without putting a dish or a charge on it: a
   delivery fee picked, a tax exemption taken off. The check stays closed.
 - What the hub closes by itself (a delivery Shipday says was delivered).
-- A check closed at a time the hub's clock no longer reaches (its clock was put back by more than five
-  minutes after the close): the dish is stored, the check stays closed, and the hub's log says so.
 
 For developers: `backend/src/pos/orders/closed.py`. `reopen_ops` asks, for a batch that could put
 something on a check, whether the hub holds that check closed, and adds a `reopen` of the hub's own to the

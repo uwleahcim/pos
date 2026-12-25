@@ -22,6 +22,7 @@ Merge rules proven by the tests:
 - Order fields are last-writer-wins by clock; a void always wins over a concurrent edit; a voided order stays void.
 - A line changed after its course was fired is flagged, so the kitchen gets a modify ticket.
 - An operation stamped more than five minutes in the future is rejected: the device must resync its clock.
+  One stamped no later than the newest the log holds is not in the future, wherever the hub's clock stands.
 
 The screens do not ask whether something changed; the hub tells them (ADR 7, `pos/api/feed.py`). A screen
 holds `GET /live` open, a stream of server-sent events, and gets a line naming the orders that changed, or

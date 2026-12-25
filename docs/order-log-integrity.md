@@ -78,6 +78,52 @@ later reading of the log sees. A screen of ours stamps as it lists, so nothing c
 listed in another order gains nothing by it (`voids.md`, "What counts as a void";
 `backend/tests/orders/test_void_ways_round.py` tries every order of one such batch).
 
+## A stamp ahead of the hub's time
+
+A stamp more than five minutes ahead of the hub's clock is refused (422 `clock_drift`), and the screen
+stamps by the hub's clock ([outbox.md](outbox.md), "The clock"). A tablet set a day ahead would otherwise
+write a day of stamps that win over everything rung in after them.
+
+One kind of stamp that far ahead is taken: **one no later than the newest stamp the log already holds.**
+The hub's clock can go back. A hub box starts before it has the time and is put right, a virtual machine
+resumes, or the screens move to the backup hub, whose clock is behind the usual one's. No screen's stamps
+go back with it: the next stamp is the last one, counted up, so that the log keeps the order things were
+rung in. Until 2026-12-25 the hub held those stamps against its clock alone and refused every one until
+the clock had caught up, less the five minutes: after a step of ten minutes nothing rung in reached the
+kitchen for 315 seconds, after an hour for 55 minutes (measured on a practice hub). The hub's own steps
+were refused too, since it stamps them after everything on the check: a guest's tip tapped on the display
+was answered 500. Now the same drill sends the dish 0.3 seconds after the tap, whatever the step.
+
+The hub's own steps go by the same rule. A guest's tip goes on the check. A closed check that takes a dish
+in that time is opened again like any other ([voids.md](voids.md), "A closed check that takes a dish"): the
+hub's opening is stamped right after the close, and a close the log holds vouches for it.
+
+What it does not open:
+
+- **A screen whose own clock is far ahead is refused as before.** Its stamp is later than anything in the
+  log and past the clock's five minutes.
+- **A stamp taken for the log's sake gives nothing after it any room.** It is no later than the newest
+  one, so the newest does not move. Only a stamp within five minutes of the hub's clock can move it. So
+  the newest stamp in the log is never more than five minutes ahead of where the hub's own clock stood
+  when it was stored, however many stamps are tried, one after another or all at once.
+- **Where the hub's own clock was wrong, the log vouches for that time.** A hub that ran a day ahead
+  takes stamps up to that day until its clock has caught up. It is the hub's own word, and refusing the
+  screens for it is what stopped the kitchen.
+
+The log is asked only about a stamp the clock alone would refuse (`pos.sync.oplog.ahead`). In PostgreSQL
+the whole log is read for it once after a start, and after that only what arrived since
+(`PgOpStore._newest_stored`); the other hub on the same database writes stamps too, and they count.
+
+Not done: the time the hub tells the screens still goes back with its clock. While it catches up, what
+was stamped before is ahead of the time the screens count by (the kitchen's minutes, the rings on the
+floor map), and how those read then was not looked at. A screen that is closed and opened stamps by the
+hub's clock again, before the stamps it gave earlier: a dish it adds to a check that was sent already
+counts as rung in before that send, so its ticket prints as it is rung in, not at Send (seen on a practice
+hub, and the same before this change). And the app's status card still says "This device's clock is
+ahead of the hub's" for every `clock_drift`.
+
+`backend/tests/test_clock_steps_back.py`.
+
 ## A day keeps what it said
 
 - A check is taxed by the rates of its own day of service (`pos.orders.check.day_of`: the day it was

@@ -52,6 +52,11 @@ was set a day ahead used to lose every order it took.
   A hub that already took a step under its first stamp keeps that one (it knows a step by its id).
 - If the hub still finds them ahead (its answers carry no time), they wait and are asked again. A wrong
   clock never sets an order aside.
+- When it is the hub's clock that went back (it was put right, or the screen moved to a backup hub whose
+  clock is behind), the screen's stamps are ahead of it and stay so: a stamp never goes back. The hub
+  takes them all the same, since its log already holds a stamp as late
+  ([order-log-integrity.md](order-log-integrity.md), "A stamp ahead of the hub's time"). What was rung in
+  before the screen heard the new time is refused once, stamped again and sent at once.
 - After a restart, what is rung in next is stamped after everything still waiting from before, whatever the
   clock says by then.
 

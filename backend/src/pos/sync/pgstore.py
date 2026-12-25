@@ -47,6 +47,7 @@ from .oplog import (
     OrderState,
     Owed,
     Views,
+    ahead,
     numbers_of,
     owed_for,
     replay,
@@ -234,6 +235,9 @@ class PgOpStore:
         self._owing = False  # the database has the table `ops_owed` (migration 8)
         self._looked_owed = float("-inf")  # when that was last looked for
         self._turn = Turn()  # one write of this hub at the log at a time, and none behind one that is stuck
+        self._newest = 0  # the wall-clock part of the newest stamp the log was seen to hold (`_newest_stored`)
+        self._newest_to = 0  # how far into the log that was read: the cursor then
+        self._newest_lock = threading.Lock()  # the two move together
         if self.role == "primary":
             self._ensure_index()
 
@@ -325,7 +329,9 @@ class PgOpStore:
         now = self._physical()
         batch = list(ops)
         for op in batch:
-            if op.hlc.wall_ms > now + MAX_DRIFT_MS:
+            wall = op.hlc.wall_ms
+            # the log is asked only about a stamp the clock alone would refuse
+            if wall > now + MAX_DRIFT_MS and ahead(wall, now, self._newest_stored(wall)):
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
@@ -350,6 +356,24 @@ class PgOpStore:
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("standby database") from err
         return accepted
+
+    def _newest_stored(self, wall_ms: int) -> int:
+        """The wall-clock part of the newest stamp the log holds, as far as it takes to say whether it holds
+        one as late as `wall_ms` (`ahead`): what was seen before says yes without asking. Before it says
+        no, what arrived since is read, since another hub on this database stores stamps too: the whole
+        log once after a start (0.3 s for a year of orders, measured 2026-12-25), and from then on only
+        its new end, by the cursor. Nothing is read for a stamp within the clock's five minutes: `append`
+        does not ask."""
+        if wall_ms <= self._newest:
+            return self._newest
+        read_to = self._newest_to
+        with self._pool.connection() as conn:
+            row = conn.execute("SELECT MAX(hlc_wall), MAX(seq) FROM ops WHERE seq > %s", (read_to,)).fetchone()
+        with self._newest_lock:
+            # two calls may read at once: the one that read further is kept, and it began no later
+            if row is not None and row[1] is not None and int(row[1]) > self._newest_to:
+                self._newest, self._newest_to = max(self._newest, int(row[0])), int(row[1])
+            return self._newest
 
     def settled(self, batch: str) -> None:
         """What was owed for a batch is done: it is struck out. Nothing for one that is not written down.
