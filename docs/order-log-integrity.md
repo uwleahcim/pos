@@ -34,7 +34,9 @@ more than a million, and not below zero unless the place it is read for takes on
 fraction of a cent and `true` are no amount. It is what reads:
 
 - a payment and what was tendered (`invalid_payment` / `bad_value`);
-- a discount's amount or percentage (`invalid_adjustment` / `bad_value`);
+- a discount's amount or percentage (`invalid_adjustment` / `bad_value`). The refusal says all a value
+  has to be: "a percentage above 0 and up to 100, with at most two decimals, is needed", "an amount above
+  zero, in dollars and cents, is needed". Before 2026-12-25 it said "between 0 and 100" of 33.3333%;
 - the caps and charges of the location's list (`POS_PRICING`): a bad one stops the list loading;
 - the menu's prices in the menu editor. The menu's measures (a factor, a weight, a yield) may have more
   places, but are finite all the same;
