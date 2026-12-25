@@ -111,6 +111,8 @@ opens is away, turned up while that is out. What it opens comes out from under t
 - No `Icons.expand_less` in `lib/` but on the tile of an open category of the menu: the test fails on
   another. The print layout editor had its own until 2026-12-04; its rows now have this arrow
   (`docs/print-layouts-look.md`).
+- The slim line of a to-go order on a phone drew an arrow of its own until 2026-12-25, while the same
+  details had this arrow beside their boxes. Both are `FoldArrow` now (`to_go_details_look_test.dart`).
 
 ## A row of a list is one card
 

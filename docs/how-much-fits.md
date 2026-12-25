@@ -125,6 +125,15 @@ too, so a finger that landed between the sign and the edge added one where it me
 button now stands in the tile's corner, 44 by 44 with the sign in its middle (7 nearer the corner than it
 was), and the name beside it has 12 more to stand in.
 
+The arrow that opens the details of a to-go order took a finger on 44 by 30 on a phone and on 40 by 40
+beside the name and the number (since 2026-12-25 it is 44 by 44 in both places). Beside the boxes the
+button is 44 by 44 and the row is as high as it was. On a phone the line is one slim row of small type,
+some 30 high, so that the menu keeps the room, and it stays that slim: the arrow at its end takes a finger
+on the strip just under the line as well, 44 across and as far down as makes 44 with the line (`_reach` in
+`order_details.dart`). Nothing is drawn there. What is under the line (the top edge of the **Menu** tab, on
+a phone) gives up that corner, 44 by 13, and no more. The rule under the line, one point high, takes no
+tap, as before.
+
 Three buttons are still smaller than that, each for the room it stands in: the pencil on a bag's banner,
 the arrow that folds a strip, and the cross on a picture picked for a text (the picture is 64 across and
 opens when tapped).
@@ -147,6 +156,11 @@ words wrap sooner there than on a phone, so the tests are the harder case.) Two 
 holds a line to type in scrolls one of the two ways (the dish finder is the one named exception), and every
 `IconButton` has a name.
 
+
+`apps/pos_app/test/to_go_details_look_test.dart` taps the arrow of a to-go order's details at the middle
+and at each corner of the 44 by 44 a finger gets, on a phone, on a small phone with large type (where the
+slim line is taller and the strip under it shorter) and on a tablet; taps just outside it, which is a tap
+on what is under the line; and holds the slim line at its height.
 
 `apps/pos_app/test/how_much_fits_test.dart`: a row's height and the gap to the next; what stands at its end
 is 48 high and in the middle of the row; a row whose words wrap grows and cuts nothing; the step under the

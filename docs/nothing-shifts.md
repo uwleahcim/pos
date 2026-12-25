@@ -207,7 +207,12 @@ one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is wher
   The words stay on the edge when the box is left, also where it is empty (a price box that was emptied):
   inside the box, at the size of what is typed, "Not a price" does not fit a box made for a price.
   An email address that does not look like one is said the same way in an order's details, without the
-  colour of a mistake: it is kept as typed all the same. This leans on the app's look: its boxes are
+  colour of a mistake: it is kept as typed all the same. A note about the customer that the hub did not
+  keep is said so too, in the same details (since 2026-12-25): "Not saved. Try again." stands on the edge
+  of the note's box, in place of what the box is for, until the note is kept (the tick in the box tries
+  again) or is put back as the hub has it. It was a line under the box that came with the failure and went
+  with the next letter typed, and the customer's latest orders and every button under them moved down and
+  up by it. This leans on the app's look: its boxes are
   outlined (`PosTheme`), and words on the edge of an outlined box take no room. A test that measures such
   a box pumps it in `PosTheme.light()`; under Flutter's own look the words would stand inside the box and
   make it taller.
@@ -328,6 +333,14 @@ bar through a change typed and a save), `order_details_test.dart` (an email addr
 `guest_display_test.dart`, `points_by_hand_test.dart`, `spend_points_test.dart`, `slow_names_test.dart` and
 `date_names_test.dart`. Each was seen to fail with its fix taken out.
 
+`to_go_details_look_test.dart` measures the note's box, the orders and the buttons under it in a to-go
+order's details, on a phone and on a small phone with large type, through a note the hub does not keep,
+typed on, and kept. `pin_no_hub_test.dart` measures the two
+boxes that ask for a manager's PIN (an approval on a check, the back office) with no hub answering: "The
+hub is not answering" stands in the line where "Wrong PIN" does, and the box, its keys and Cancel are where
+they were. It measures in the letters a device draws, since a test's square letters give those words a
+second line that no phone gives them.
+
 ## Not done yet
 
 These still take room when they come, and give it back when they go. Each needs a new home that was not
@@ -354,7 +367,17 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
 - **The waitlist**: the row of booked tables still to come stands over the first party. It is there from
   the first frame when a table is booked, but the first table somebody else books for today, and the last
   one that sits down, bring it and take it away while the list is up.
-- **The to-go details**: the customer's card and the booked-tables card that appear once a number is typed.
+- **The to-go details**: the customer's card and the booked-tables card. The details of an order taken
+  earlier ask the hub when their arrow is tapped, so the cards come a moment after the details are out and
+  push the buttons under them (Counter, Phone, the language, Pickup, Delivery) down; they go, and the
+  buttons come up, when the number is typed over. Kept room (`KeptRoom`) was tried for them on 2026-12-25
+  and not kept: a card is as tall as the customer's latest orders make it (up to five, each with **Same
+  again**), so the room would be that of the tallest card of the day, and every caller the hub knows less
+  of, and every order with no number, would have that much empty room over its buttons, which on a small
+  phone puts them under the screen's edge. Two other homes are the owner's to pick from: the cards at the
+  foot of the details, where they push nothing, or the hub asked as the check opens, so that the cards are
+  in the details from their first frame (a lookup also fills an empty name and address, which must then
+  wait for the details to be opened).
 - **Dialogs**: the line that says a save failed, in some thirty of them. It answers the person's own tap on
   Save, which is why it was left; reserving a line in each is mechanical work.
 - **A refusal longer than one line** in a PIN box on a small phone set to large type: it wraps, and the box
