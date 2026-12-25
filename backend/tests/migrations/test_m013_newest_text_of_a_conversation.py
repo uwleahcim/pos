@@ -15,7 +15,8 @@ import pytest
 
 from pos import migrations
 from pos.migrations import MIGRATIONS, m013_newest_text_of_a_conversation
-from pos.texts import RECEIVED, PgTextStore, ReadOnlyError, Text
+from pos.texts import RECEIVED, ReadOnlyError, Text
+from pos.texts_pg import PgTextStore
 
 from .conftest import Scratch, needs_database
 from .test_baseline import T0 as BEFORE_T0

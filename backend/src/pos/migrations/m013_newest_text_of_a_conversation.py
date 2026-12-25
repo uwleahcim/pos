@@ -18,7 +18,7 @@ Three columns on `text_thread`, empty on a conversation with no such text in it:
 
 The step fills them in for every conversation there is, from the texts themselves, and writes no row that
 is right already: run again over its own work it changes nothing. From then on the store that writes a text
-keeps them, in the transaction that writes the text (`pos.texts.PgTextStore`).
+keeps them, in the transaction that writes the text (`pos.texts_pg.PgTextStore`).
 
 Two indexes:
 

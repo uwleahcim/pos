@@ -1,14 +1,16 @@
 """The conversations by text, kept in PostgreSQL (`PgTextStore`): the same calls as `pos.texts.TextStore`, so
-the conversations are there after a restart and on the hub that takes over (docs/text-inbox.md).
+the conversations are there after a restart and on the hub that takes over (docs/text-inbox.md). And the
+choice between the two (`default_text_store`), which a hub makes once, as it starts.
 
-It was part of `pos.texts` until that file was as long as a file may be, and `pos.texts.PgTextStore` still
-names it: whoever asks that module for the store is handed this one. Every statement of the hub's that
-writes a text or a conversation stands here and nowhere else (tests/test_texts_list.py holds that).
+It was part of `pos.texts` until that file was as long as a file may be. It is made of that module, which
+knows nothing of this one (docs/module-map.md). Every statement of the hub's that writes a text or a
+conversation stands here and nowhere else (tests/test_texts_list.py holds that).
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -27,7 +29,7 @@ from .texts import (
     Text,
     TextStore,
     Thread,
-    _search_words,
+    search_words,
 )
 
 log = logging.getLogger("pos.texts")  # one voice for the texts, whichever file speaks
@@ -427,7 +429,7 @@ class PgTextStore(TextStore):
     def _list(self, q: str, limit: int, *, before: bool) -> list[Thread]:
         where: list[str] = []
         args: list[Any] = []
-        for word in _search_words(q):
+        for word in search_words(q):
             number = re.sub(r"\D", "", word)
             parts = [
                 "t.name ILIKE %s",
@@ -500,4 +502,10 @@ class PgTextStore(TextStore):
         self._write("DELETE FROM text_picture WHERE at_ms < %s", (before_ms,))
 
 
-__all__ = ["PgTextStore"]
+def default_text_store() -> TextStore:
+    """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise (tests, a laptop)."""
+    dsn = os.environ.get("DATABASE_URL")
+    return PgTextStore(dsn) if dsn else TextStore()
+
+
+__all__ = ["PgTextStore", "default_text_store"]

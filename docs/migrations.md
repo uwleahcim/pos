@@ -160,7 +160,7 @@ Where each table came from:
 | Devices that take pushes | `pos.push.devices` | `push_device` |
 | Call recordings | `pos.phones.recordings` | `call_recording`, `call_recording_cursor` |
 | Online orders as they arrived | `pos.online.inbox` | `online_order` |
-| Texts | `pos.texts` | `text_message`, `text_thread`, `text_picture` |
+| Texts | `pos.texts_pg` | `text_message`, `text_thread`, `text_picture` |
 | How often each map service was asked | `pos.addresses` | `map_asked` |
 
 Fifty tables, twenty-four stores. `backend/tests/migrations/before/hub_2026_12_01.sql` is the database as

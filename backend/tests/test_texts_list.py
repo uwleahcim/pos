@@ -24,7 +24,8 @@ from typing import Any
 
 import psycopg
 
-from pos.texts import DELIVERED, RECEIVED, SENT, PgTextStore, Text, TextStore
+from pos.texts import DELIVERED, RECEIVED, SENT, Text, TextStore
+from pos.texts_pg import PgTextStore
 
 from . import both
 

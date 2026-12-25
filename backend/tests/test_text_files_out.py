@@ -703,7 +703,7 @@ def test_a_name_made_to_break_a_link_or_a_header_breaks_neither(tmp_path):
 def test_a_sent_file_its_name_and_its_link_are_kept_in_postgresql_with_its_text():
     import psycopg
 
-    from pos.texts import PgTextStore
+    from pos.texts_pg import PgTextStore
 
     tables = ("text_message", "text_thread", "text_picture")
     with psycopg.connect(DSN, autocommit=True) as conn:

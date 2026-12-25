@@ -16,7 +16,8 @@ numbers are made up."""
 from __future__ import annotations
 
 from pos.messaging import Message
-from pos.texts import FAILED, RECEIVED, RESTARTED, WAITING, PgTextStore, ReadOnlyError, Text, TextStore
+from pos.texts import FAILED, RECEIVED, RESTARTED, WAITING, ReadOnlyError, Text, TextStore
+from pos.texts_pg import PgTextStore
 from pos.twilio import EXCHANGED
 
 from . import both

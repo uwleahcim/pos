@@ -37,13 +37,13 @@ from pos.texts import (
     HISTORY_MS,
     WINDOW_MS,
     Listener,
-    PgTextStore,
     Refused,
     Texts,
     TextStore,
     channel_of,
     number_of,
 )
+from pos.texts_pg import PgTextStore
 from pos.twilio import TwilioConfig, TwilioMessenger
 
 from . import both

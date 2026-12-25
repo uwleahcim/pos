@@ -39,7 +39,6 @@ Kept in memory or in PostgreSQL, like the notes: a second hub has the conversati
 from __future__ import annotations
 
 import logging
-import os
 import re
 import threading
 import time
@@ -49,7 +48,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import psycopg
 
@@ -58,9 +57,6 @@ from .sync.oplog import phone_digits
 from .text_links import links_in
 from .text_media import kind_of
 from .words import one_line
-
-if TYPE_CHECKING:
-    from .texts_pg import PgTextStore
 
 log = logging.getLogger(__name__)
 
@@ -353,7 +349,7 @@ def _matches(thread: Thread, texts: Sequence[Text], words: Sequence[str]) -> boo
     return True
 
 
-def _search_words(q: str) -> list[str]:
+def search_words(q: str) -> list[str]:
     return [word for word in q.lower().split() if word][:6]
 
 
@@ -491,7 +487,7 @@ class TextStore:
     def threads(self, *, q: str = "", limit: int = THREADS) -> list[Thread]:
         """The conversations, the one with the newest text first; with `q`, those that hold every word of it
         in the name, the number or a text."""
-        words = _search_words(q)
+        words = search_words(q)
         with self._lock:
             found = [self._thread(thread) for thread in self._threads.values()]
             if words:
@@ -535,26 +531,6 @@ class TextStore:
         with self._lock:
             for key in [key for key, kept in self._pictures.items() if kept[2] < before_ms]:
                 del self._pictures[key]
-
-
-def __getattr__(name: str) -> Any:
-    """`pos.texts.PgTextStore` is `pos.texts_pg.PgTextStore`, fetched when it is asked for: that module is
-    made of this one, so it cannot be brought in at the top of it."""
-    if name == "PgTextStore":
-        from .texts_pg import PgTextStore
-
-        return PgTextStore
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def default_text_store() -> TextStore:
-    """PostgreSQL when DATABASE_URL is set (every hub and the cloud), memory otherwise (tests, a laptop)."""
-    dsn = os.environ.get("DATABASE_URL")
-    if not dsn:
-        return TextStore()
-    from .texts_pg import PgTextStore  # here and not above: that module is made of this one
-
-    return PgTextStore(dsn)
 
 
 def _when(told: Mapping[str, Any], now_ms: int) -> int:
@@ -1264,7 +1240,6 @@ __all__ = [
     "WAITING",
     "Hears",
     "Listener",
-    "PgTextStore",
     "Picture",
     "ReadOnlyError",
     "Refused",
@@ -1273,7 +1248,7 @@ __all__ = [
     "Texts",
     "Thread",
     "channel_of",
-    "default_text_store",
     "number_of",
     "picture_kind",
+    "search_words",
 ]

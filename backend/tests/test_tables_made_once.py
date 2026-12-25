@@ -17,7 +17,7 @@ import pytest
 
 from pos import migrations
 from pos.online.inbox import PgInbox
-from pos.texts import PgTextStore
+from pos.texts_pg import PgTextStore
 
 
 class Answer:

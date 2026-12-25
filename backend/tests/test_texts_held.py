@@ -15,7 +15,8 @@ import httpx
 import pytest
 
 from pos.messaging import Message
-from pos.texts import HEARD_A_MINUTE, QUICK_SECONDS, RECEIVED, Listener, PgTextStore, Text, Texts, TextStore
+from pos.texts import HEARD_A_MINUTE, QUICK_SECONDS, RECEIVED, Listener, Text, Texts, TextStore
+from pos.texts_pg import PgTextStore
 from pos.twilio import MOST_AN_HOUR, NUMBERS_FOR, TwilioConfig, TwilioMessenger
 
 from .test_text_inbox import SERVICE

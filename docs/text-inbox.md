@@ -792,7 +792,8 @@ was read (`GET /live`).
 
 The code: `backend/src/pos/texts.py` keeps the conversations and makes the rules (`Texts`), and asks Twilio
 (`Listener`; `hear` for one text Twilio called about); `backend/src/pos/texts_pg.py` is the conversations
-in PostgreSQL (`PgTextStore`, which `pos.texts` still names); `backend/src/pos/twilio.py` reads Twilio's list and
+in PostgreSQL (`PgTextStore`) and the choice between the two stores (`default_text_store`);
+`backend/src/pos/twilio.py` reads Twilio's list and
 its pictures (`heard`, `one`, `pictures_of`, `picture`) and sends a typed text (`deliver`);
 `backend/src/pos/api/texts.py` is the calls; `backend/src/pos/text_media.py` sorts a text's files, runs
 the programs and reads cards, invitations and words; `backend/src/pos/text_docs.py` reads Office files;

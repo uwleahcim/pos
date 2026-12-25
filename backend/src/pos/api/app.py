@@ -111,7 +111,8 @@ from ..sync.oplog import OpStore
 from ..tax import TaxProfile, load_profile
 from ..text_links import TILES, Outside, Previews
 from ..text_media import Tools, Turns
-from ..texts import Listener, Texts, default_text_store
+from ..texts import Listener, Texts
+from ..texts_pg import default_text_store
 from ..timeclock import TimeClock, default_clock_store
 from ..twilio import TwilioMessenger
 from ..waitlist import Waitlist, default_wait_store

@@ -913,7 +913,7 @@ def test_how_a_knock_s_answer_is_read():
 def test_a_sent_picture_is_kept_in_postgresql_with_its_text():
     import psycopg
 
-    from pos.texts import PgTextStore
+    from pos.texts_pg import PgTextStore
 
     tables = ("text_message", "text_thread", "text_picture")
     with psycopg.connect(DSN, autocommit=True) as conn:
