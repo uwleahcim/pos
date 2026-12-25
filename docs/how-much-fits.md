@@ -134,13 +134,15 @@ on the strip just under the line as well, 44 across and as far down as makes 44 
 a phone) gives up that corner, 44 by 13, and no more. The rule under the line, one point high, takes no
 tap, as before.
 
-Two more had less until 2026-12-25, each for the room it stood in, and each now has that room:
+Two more had less until 2026-12-25, each for the room it stood in:
 
 - **The pencil on a bag's heading** (`_CourseHeader` in `lib/screens/order/ticket_lines.dart`) took a finger
-  on 40 by 32, as tall as the heading. A bag's heading is now 44 high between its two lines, 12 more than
-  it was, and the pencil is 44 by 44 in it. Every bag's heading is that tall, the one with no pencil too
-  ("Any bag", a closed order, a dish in hand): the check does not jump when the pencil goes (`finger:
-  true`). A course's heading on a table's check is as it was.
+  on 40 by 32, as tall as the heading. It is 44 across now and still as tall as the heading, 32 between its
+  two lines: **the heading stays slim**. A pencil of 44 by 44 was built and taken back the same day: it
+  made every bag's heading on a to-go check 12 taller, on the screen where a phone has the least room to
+  give, for a button that is pressed once for a bag. Space on a phone is dear (the owner's rule), so this
+  one button keeps less than a finger's height on purpose. Every bag's heading is as tall as another, with
+  its pencil or without ("Any bag", a closed order, a dish in hand).
 - **The cross on what was picked for a text** (`_Off` in `lib/screens/texts/attached.dart`) took a finger on
   28 by 28. A picked picture is 64 across and opens when tapped, so a cross of 44 by 44 inside it would
   have taken the picture's middle. The cross is drawn where it was, and what takes the finger is a square
@@ -150,7 +152,7 @@ Two more had less until 2026-12-25, each for the room it stood in, and each now 
   and the file's name has the width it had. **A thing in that strip keeps the room over it and after it
   itself** (the list has no padding above and no gap between): room that belongs to nobody takes no finger.
 
-One is still smaller: the arrow that folds a strip.
+Two are still smaller: the arrow that folds a strip, and the pencil above in its height.
 
 A button that is only a sign has a name (`tooltip:`, or `semanticLabel:` on the sign where the screen has no
 room for a tooltip to show: the phone strip, the sign-in pad, a kitchen screen). A screen reader says it and
@@ -201,9 +203,9 @@ to those rows.
 ## What is tested
 
 `apps/pos_app/test/small_phone_test.dart`: on a phone of 320 by 568 with type at 1.3 and on one of 390 by
-844, in the app's own look. The pencil on a bag's heading is 44 by 44 and takes a finger in each corner, a
-finger beside it picks the bag, and every bag's heading is as tall, with a pencil or without, on a closed
-order too. The cross on a picked picture and on a picked file is 44 by 44 and takes a finger in each
+844, in the app's own look. The pencil on a bag's heading is 44 across and as tall as its heading (32 with type
+of the usual size), takes a finger in each corner, a finger beside it picks the bag, and every bag's heading
+is as tall, with a pencil or without, on a closed order too. The cross on a picked picture and on a picked file is 44 by 44 and takes a finger in each
 corner; the picture is as large as it was and where it was, its middle opens it and takes nothing off, the
 cross's room ends before the next picture, and a file's name has the width it had. The three lists keep
 inside their boxes with stations of long names, a name in them is one line, the list of stations is no

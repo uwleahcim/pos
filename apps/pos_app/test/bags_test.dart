@@ -608,7 +608,7 @@ void main() {
       // the pencil is a button of its own, whole on the screen and clear of the bag's name
       final name = find.descendant(of: heading(2), matching: find.text('Bag 2 · Office'));
       expect(tester.getTopLeft(pencil(2)).dx, greaterThan(tester.getTopRight(name).dx));
-      expect(tester.getSize(pencil(2)).width, 44); // what a finger needs (small_phone_test.dart)
+      expect(tester.getSize(pencil(2)), const Size(44, 32)); // 44 across (small_phone_test.dart)
       expect(tester.getTopRight(pencil(2)).dx, lessThan(390));
       await tester.tap(find.text('Menu'));
       await tester.pumpAndSettle();

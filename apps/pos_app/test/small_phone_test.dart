@@ -29,11 +29,14 @@ import 'waitlist_test.dart' show seven, three;
 
 /// What the audit of 2026-12-24 still listed for a small phone with large type (docs/how-much-fits.md, "What
 /// a finger needs", "A list that is picked from" and "A top bar on a phone"): two buttons a finger got on
-/// less than 44 by 44, three lists in the settings whose names ran out of their box, and a word in a phone's
+/// less than 44 across (the pencil of a bag, which keeps its heading slim) or 44 by 44, three lists in the settings whose names ran out of their box, and a word in a phone's
 /// top bar. Four boxes of a fixed height the audit named hold at this size, and are kept so here.
 
 const usual = Size(390, 844);
 const finger = 44.0;
+
+/// How tall a bag's heading is between its two lines, and so its pencil: as it always was.
+const slim = 32.0;
 
 /// The line drawn over and under a heading of the check.
 const line = 0.7;
@@ -227,20 +230,25 @@ void wholeWords(WidgetTester tester, Finder found) {
 void main() {
   group('The pencil that names a bag', () {
     for (final (name, size, type) in [('a small phone with large type', small, large), ('a phone', usual, 1.0)]) {
-      testWidgets('is as large as a finger needs on $name, and no heading is shorter than another', (tester) async {
+      testWidgets('is as far across as a finger needs on $name, and no heading is taller for it', (tester) async {
         await bags(tester, size, type: type);
         final at = tester.getRect(pencil(2));
         expect(at.width, finger);
-        expect(at.height, moreOrLessEquals(finger, epsilon: 0.001));
+        // as tall as its heading between the lines over and under it, and no taller: a check shows as many
+        // dishes as it did (space on a phone is dear)
+        expect(at.height, moreOrLessEquals(slim, epsilon: 0.001));
         wholeToTouch(tester, pencil(2), at);
-        // inside its heading, between the lines over and under it; and a heading is as tall with a pencil
-        // as the one over the dishes in no bag, which has none
+        // inside its heading, between the lines over and under it, in its middle
         final bar = tester.getRect(heading(2));
-        expect(at.top, moreOrLessEquals(bar.top + line, epsilon: 0.001));
-        expect(at.bottom, moreOrLessEquals(bar.bottom - line, epsilon: 0.001));
+        expect(at.top, greaterThanOrEqualTo(bar.top + line - 0.001));
+        expect(at.bottom, lessThanOrEqualTo(bar.bottom - line + 0.001));
+        expect(at.center.dy, moreOrLessEquals(bar.center.dy, epsilon: 0.001));
         expect(at.right, lessThan(size.width));
-        expect(tester.getSize(heading(1)).height, moreOrLessEquals(finger + 2 * line, epsilon: 0.001));
-        expect(tester.getSize(heading(0)).height, moreOrLessEquals(finger + 2 * line, epsilon: 0.001));
+        // a heading is as tall with a pencil as the one over the dishes in no bag, which has none; and with
+        // type of the usual size that is the slim heading it always was (large type makes its words taller)
+        expect(tester.getSize(heading(1)).height, moreOrLessEquals(bar.height, epsilon: 0.001));
+        expect(tester.getSize(heading(0)).height, moreOrLessEquals(bar.height, epsilon: 0.001));
+        if (type == 1.0) expect(bar.height, moreOrLessEquals(slim + 2 * line, epsilon: 0.001));
         expect(pencil(0), findsNothing);
         // a finger in the pencil's corner names the bag; one beside it picks the bag
         await tester.tapAt(at.bottomLeft + const Offset(1, -1));
@@ -261,7 +269,7 @@ void main() {
     testWidgets('leaves a heading as tall when it goes: on an order that is closed', (tester) async {
       await bags(tester, usual, status: 'closed');
       expect(pencil(1), findsNothing);
-      expect(tester.getSize(heading(1)).height, moreOrLessEquals(finger + 2 * line, epsilon: 0.001));
+      expect(tester.getSize(heading(1)).height, moreOrLessEquals(slim + 2 * line, epsilon: 0.001));
       await stop(tester);
     });
   });
