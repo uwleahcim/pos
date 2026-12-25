@@ -164,7 +164,9 @@ What this does not cure:
 ## The services the hub asks
 
 - **GloriaFood** hands an order over once: each account's orders are written down before the next account
-  is asked (`online-orders.md`).
+  is asked, and the hub writes down that it is asking before it asks, so that a hub cut off before it wrote
+  the answer down is found out by the one that starts next, which tells a person (`online-orders.md`, "A
+  hub that is cut off while it asks").
 - **The PBX** is asked whether it is still there after 30 seconds without a word, and taken for gone when
   it does not answer within 5; the hub then connects again (`desk-phones.md`).
 - **Apple** (`push-relay.md`): a push refused for the hub's own expired token goes once more with a fresh
@@ -188,7 +190,9 @@ What this does not cure:
 Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute,
 Shipday's round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`:
 it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
-started again. As the hub stops (`lifespan` in `pos.api.app`):
+started again. GloriaFood's minute alone waits longer, eight seconds (`pos.online.service.STOP_SECONDS`):
+what GloriaFood is answering in that moment it will not give again, so the answer is waited for, written
+down and put on the POS. As the hub stops (`lifespan` in `pos.api.app`):
 
 1. the screens' streams end; the watchers of keys and staff, and the look for what is still owed for a
    stored step (`after-a-step.md`), are cancelled and waited for, so none is still on its way to the PBX
@@ -197,7 +201,9 @@ started again. As the hub stops (`lifespan` in `pos.api.app`):
    look at the database is on a thread, and is over before the database is given up). With the printers'
    second chance the printers' lines are told too (`Lines.stop`): none is started any more, each ends after
    the paper its printer is taking, and that paper is waited for, four seconds at the most, so that it is
-   written down as printed before the database is given up (it would come out again after the start);
+   written down as printed before the database is given up (it would come out again after the start).
+   The lines are waited for once more when GloriaFood's minute is over: an order it put on the POS in its
+   last moment was sent to the kitchen after the lines were told;
 3. the push relay, the way in and the texts' line are closed; the texts' line waits two seconds at the
    most for a text that is on its way to Twilio;
 4. the connections the hub opened to GloriaFood, Shipday and the map services are closed;
@@ -205,13 +211,21 @@ started again. As the hub stops (`lifespan` in `pos.api.app`):
    a look for what is too old end, if one is under way (`PgPhotoStore.close`, three seconds at the most).
 
 All of it together can take longer than the ten seconds Docker gives a container to stop, so the API's
-service has `stop_grace_period: 25s` in `infra/hub/docker-compose.yml`.
+service has `stop_grace_period: 25s` in `infra/hub/docker-compose.yml`. The eight seconds for GloriaFood
+are what those 25 leave: three are the server's own before step 1; four are the papers of the orders that
+round put on the POS, two the text and three the photos' look after it (steps 2, 3 and 5); and five are
+kept to spare. `tests/test_hub_stops.py` holds that sum, so whoever changes one of the figures is shown
+the others.
 
 Every part is stopped by itself (`_end`, `_ended` in `pos.api.app`): one that raises is written to the
 log and keeps none of the others from being stopped. A loop that will not stop keeps none of the others
 running. A key typed after the hub stopped starts nothing. A paper that is being handed to a printer
-still is; one that waits prints after the next start if its order asks for it again. At the worst the
-hub needs about four seconds after the server's own three, inside the ten Docker gives a container.
+still is; one that waits prints after the next start if its order asks for it again. As a rule the hub
+is gone a second or two after it was told. At the worst (GloriaFood slow to answer in that very moment, a
+slow printer taking that order's ticket, a text on its way and the photos' look under way) it needs
+about twenty seconds, the server's own three among them, inside the 25 its container is given. A round of
+GloriaFood's that is still not over after its eight seconds is cut off, and the hub that starts next says
+so.
 
 ## Small files
 
@@ -263,7 +277,8 @@ loses power in the middle has the old file or the new one, never half of one.
   a loop that asks the database catches what it raises and comes round again: no part of the hub keeps a
   connection of its own that would have to be opened again by hand.
 - A hub that stops waits a moment for what would otherwise be done twice after the start (a paper a
-  printer is taking: `Lines.stop`), and the container is given the time for it (`stop_grace_period`).
+  printer is taking: `Lines.stop`) or be lost (an answer GloriaFood is giving: `OnlineOrders.stop`), and
+  the container is given the time for it (`stop_grace_period`).
 - An `INSERT ... ON CONFLICT (one column) DO NOTHING` is safe against the same row arriving twice in one
   instant only where that column's index is the table's one unique index. PostgreSQL waits out a row
   that is arriving on the index the statement names, and raises `UniqueViolation` from any other. A

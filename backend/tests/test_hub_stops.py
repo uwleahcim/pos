@@ -9,6 +9,8 @@ middle of its wait, and the hub tells them all as it stops."""
 from __future__ import annotations
 
 import asyncio
+import inspect
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -20,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
 from pos.api.feed import ChangeFeed
+from pos.identity.photos import TIDY_END
 from pos.maps import Lookups
 from pos.menu.service import MenuService, load_definitions
 from pos.messaging import Message
@@ -27,7 +30,9 @@ from pos.online.inbox import Inbox
 from pos.online.service import OnlineOrders
 from pos.online.wayin import WayIn
 from pos.phones.recordings import Recordings, RecordingStore
+from pos.printing.jobs import LINES_END
 from pos.printing.service import PrintService
+from pos.serve import _config
 from pos.settings import SettingStore
 from pos.shipday.board import ShipdayBoard
 from pos.sync.oplog import OpStore
@@ -35,6 +40,7 @@ from pos.tax import massachusetts
 from pos.texts import Listener, Texts, TextStore
 from pos.twilio import TwilioConfig, TwilioMessenger
 
+from .hub.rig import HUB
 from .online.hub import FakeFood
 from .phones.test_recordings import FakePbx
 from .shipday.fake import FakeShipday
@@ -145,6 +151,24 @@ def test_gloriafood_s_minute_ends_in_the_middle_of_its_wait_and_can_begin_again(
         assert food.rounds.once(), "started again, it asks again"
     online.stop()
     assert [thread.is_alive() for thread in second] == [False]
+
+
+def test_gloriafood_s_minute_is_waited_for_as_long_as_the_hub_is_given_to_stop_with_room_to_spare():
+    """What GloriaFood is answering as the hub is told to stop is in no other place once it has answered
+    (it hands an order over once), so the hub waits for the round it is in as long as it may: the time the
+    container is given to stop, less the server's own wait for its connections before, what is waited
+    for after it (the papers of the orders that round put on the POS, a text on its way to Twilio, the
+    photos' look for what is too old), and five seconds to spare. It waited two. Whoever changes one of
+    these is shown the sum."""
+    compose = (HUB / "docker-compose.yml").read_text(encoding="utf-8")
+    api = compose.split("\n  api:\n", 1)[1].split("\n  pbx:\n", 1)[0]
+    (given,) = re.findall(r"^    stop_grace_period: (\d+)s$", api, re.MULTILINE)
+    server = _config(None, "127.0.0.1", 0).timeout_graceful_shutdown
+    asking = inspect.signature(OnlineOrders.stop).parameters["timeout"].default
+    text = inspect.signature(TwilioMessenger.close).parameters["timeout"].default
+    spare = 5
+    assert (server, LINES_END, text, TIDY_END) == (3, 4, 2, 3)
+    assert server + asking + LINES_END + text + TIDY_END + spare == int(given), "the asking gets what is left"
 
 
 def test_shipday_s_round_ends_in_the_middle_of_its_wait_and_can_begin_again():
@@ -416,6 +440,34 @@ def test_a_hub_that_stops_ends_its_feed_before_it_lets_go_of_the_database_and_te
     with TestClient(hub.app) as again:
         assert again.get("/health").status_code == 200
         assert feed.closing is False, "a hub that serves again tells its screens again"
+
+
+def test_the_papers_of_the_orders_the_last_round_put_on_the_pos_are_waited_for_after_that_round(tmp_path):
+    """The loops are told to stop together, and the online orders' round is waited for the longest: what
+    GloriaFood answers meanwhile goes on the POS and to the kitchen after the printers' lines were told.
+    Its paper was then still coming out as the hub let go of the database, was not written down as
+    printed, and came out once more after the start."""
+    hub = Serving(tmp_path)
+    state = hub.app.state
+    order: list[str] = []
+    lines_told = threading.Event()
+    round_stop, lines_stop, close = state.online.stop, state.printing.lines.stop, state.close_stores
+
+    def the_round(*args, **kwargs) -> None:
+        round_stop(*args, **kwargs)
+        lines_told.wait(PATIENCE)  # told together: the lines were told while the round was waited for
+        order.append("the round is over")
+
+    def the_lines(*args, **kwargs) -> bool:
+        order.append("the printers' lines")
+        lines_told.set()
+        return lines_stop(*args, **kwargs)
+
+    state.online.stop, state.printing.lines.stop = the_round, the_lines
+    state.close_stores = lambda: (order.append("the database"), close())[1]
+    hub.serve()
+    assert order[:3] == ["the printers' lines", "the round is over", "the printers' lines"]
+    assert order[-1] == "the database", "and the database is let go of after them all"
 
 
 class Broken:

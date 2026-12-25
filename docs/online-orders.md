@@ -265,7 +265,8 @@ order while the asking is on.
 A restaurant can have more than one account with GloriaFood: a second website (the sushi bar's own, say),
 and an account it only tests with. The hub asks **every** account, each with its own key, and every order
 goes on the same POS. GloriaFood hands an order over once, so what one account gave is written down
-before the next account is asked: a hub that stops in the middle of a round has lost none.
+before the next account is asked: a hub that stops between two of them has lost none. (One that is cut off
+while an account is answering says so when it starts: [When something is off](#when-something-is-off).)
 
 **Adding one.** In the app: Location › **Keys and connections**. Under the GloriaFood card is **Add another
 GloriaFood account**. It asks for:
@@ -583,7 +584,8 @@ the home screen is marked (below) when:
 
 - there is something about an online order **to look at**: it could not be put on the POS; it went on
   late and was not sent to the kitchen; it went on with a dish as written, or with a total that differs
-  from the website's; or something the website sent could not be read. "Online orders: 1 to look at". An
+  from the website's; something the website sent could not be read; or the hub was stopped in the second
+  it was asking GloriaFood. "Online orders: 1 to look at". An
   order the hub is still trying to put on does not alert until the hub gives up on it, which is when its
   slip prints;
 - **no online order is reaching the POS**: the hub has asked GloriaFood for five minutes and got no answer,
@@ -661,6 +663,7 @@ where the to-go orders print, alerts a manager's screen, and is listed on the sc
 | **It is cancelled in GloriaFood, and it was already paid at the POS, picked up, out with a driver, or closed** | Nothing of it is voided. The slip and the list say that it was cancelled and why it is still on the POS: a manager decides |
 | **GloriaFood's answer cannot be read at all** | It is kept as it came, and a slip says to look at GloriaFood's app (at most one slip a quarter of an hour) |
 | **GloriaFood does not answer** when asked | Nothing is lost: it keeps the orders until the hub asks again. `hubctl online status` says since when and why ("refused the key", "did not answer in time") |
+| **The hub is stopped, or loses its power, in the second it is asking GloriaFood** | GloriaFood hands an order over once, so an order in an answer the hub never wrote down is in GloriaFood's app and nowhere on the POS. The hub cannot get it back, so it says so when it starts: a slip, ONLINE ORDERS: LOOK, "The hub stopped while it was asking GloriaFood at 18:42. An order accepted just before may be only in GloriaFood's app.", an alert for a manager, and a line under To look at. Hold GloriaFood's app against the list of checks for the minutes before that time and ring in by hand what is missing; most times nothing is. See [A hub that is cut off while it asks](#a-hub-that-is-cut-off-while-it-asks) |
 | **Pushes are turned away** (the key in GloriaFood's admin is not the one on the hub) | Nothing of them is read or kept. The orders arrive by the asking, a minute later than they could. `hubctl online status` counts the pushes turned away, and says so in plain words when orders come only by asking while pushes are turned away. Replace the key on the card GloriaFood push key (or `sudo hubctl online push key`) with the one in GloriaFood's admin, or make a new one and put it into both |
 | **The door or the tunnel is down**, or the internet is | The same: the asking brings the orders once the hub can call out again. The tunnel's card under Keys and connections says whether it is connected and why not, as does `sudo hubctl online tunnel status`, and **Try it** says where the way in stops |
 | **The test works, but GloriaFood's pushes never arrive**: nothing "sent by GloriaFood" and nothing "turned away" | The orders arrive by the asking. Something before the door is stopping the pushes. Look at the address in GloriaFood's admin first. With Cloudflare, look at its security log for that hostname: a setting that stops robots can stop GloriaFood's server too |
@@ -668,6 +671,41 @@ where the to-go orders print, alerts a manager's screen, and is listed on the sc
 | **A push arrives and the hub cannot write it down** | GloriaFood is answered with an error, the order is held, and it is written down and put on the POS within the minute |
 
 If the same order comes twice, by either way or both, it is one order on the POS.
+
+### A hub that is cut off while it asks
+
+Since December 2026. The hub asks GloriaFood once a minute, and GloriaFood hands an accepted order over
+**once**. For the moment between GloriaFood's answer and the hub writing it down, the order is in that
+answer and nowhere else on the POS. A hub that goes down in that moment has lost it, and until this was
+built nobody was told.
+
+- **The hub writes down that it is asking** before it asks, and since when, and takes that away as soon as
+  what GloriaFood answered is written down. A hub that starts and still finds it there knows the hub
+  before it never got that far, and says so, once: the slip above where the to-go orders print, the alert
+  on a manager's screen ("Online orders: 1 to look at"), and a line in the list on the screen Online orders
+  and in `sudo hubctl online status` ("the hub stopped while it was asking GloriaFood at 18:42: an order
+  accepted just before may be only in GloriaFood's app"). On a pair of hubs, the one that takes over says
+  it.
+- **It says "may".** The hub cannot know whether that answer held an order. Most askings bring none, so
+  most times GloriaFood's app shows nothing the list of checks does not have. An order from a minute
+  earlier or later is not touched by it: it was written down, or GloriaFood still has it for the next
+  asking.
+- **A stop that is no accident waits.** `sudo hubctl update`, a restart, a key typed in the terminal: the
+  hub waits up to **eight seconds** for the asking it is in the middle of, writes the answer down and puts
+  its orders on the POS before it goes. It waited two, and an answer that took longer was lost. Eight is
+  what the 25 seconds the hub's container is given to stop leave over (`hub-reliability.md`, "Stopping").
+  A kitchen ticket of such an order that a printer is taking as the hub goes is waited for too, so it does
+  not come out a second time after the start; the tickets behind it print once the hub is back. Only when
+  GloriaFood takes longer than the eight seconds does the slip print after such a stop. A power cut waits
+  for nothing: the slip prints whenever it landed in an asking, which is for as long as GloriaFood takes
+  to answer, once a minute.
+- **Where GloriaFood also sends orders by itself** ([Push](#push)), nothing of this changes, and there is
+  less to it: an order has as a rule reached the POS by the push before the asking would bring it, so the
+  answer that was cut off was most likely empty. The slip still prints, since the hub cannot know. A hub
+  that only takes pushes and has no key for asking never asks, and never prints it.
+- **It also holds for an order the hub was given and could not write down** (its database did not answer in
+  that second): the hub keeps such an order in memory and writes it down within the minute, and if it goes
+  down first, the hub that starts says the same.
 
 ## The first days
 
@@ -927,6 +965,22 @@ anything.
   `{"received": n}` once every order in it is written down and tried; 401 `refused`, 404 without a key on
   the hub, 413 `too_big`, 422 `unreadable`, 503 `standby` or `not_written`. `OnlineOrders.admit` lets it
   in, `OnlineOrders.push` takes it.
+- **An asking that is cut short.** `OnlineOrders.mark` (a `pos.online.service.Mark`, which `pos.api.online`
+  sets: `Asking`, over the location's setting `online_asking`, `{"since_ms": <ms>}` or `{"since_ms": null}`;
+  no migration, and no call reads or writes it). `_round` writes it before the first account is asked
+  (`_marked(now)`; a hub that cannot write it does not ask, as a hub that cannot write orders down does
+  not) and sets it back after the last account's answer is written down, unless something GloriaFood gave
+  is still held in memory (`_unwritten`), or an account failed while the hub was being stopped (the answer
+  may have come on the connection that was closed under it: `GloriaFood.pop` then raises `FetchFailed`
+  with `ReadError`). `_look_back`, in the first round a hub can write in: a time found there is written
+  down as an arrival of kind `unreadable` with the number `cut-<that time>` (`service.CUT_SHORT`,
+  `cut_short`), state `failed`, so today's screens and `hubctl` list it as they list an answer that could
+  not be read; the screens are told (`news`), `notice` prints the slip, and only then is the setting set
+  back, so a hub cut off in the middle of that says it the next time, and once (the number is the same).
+  `OnlineOrders.stop` waits `STOP_SECONDS` (8) for the round's thread, and `lifespan` then waits once more
+  for the printers' lines (`Lines.stop`), which were told while that round was still waited for. Tests:
+  `backend/tests/online/test_cut_short.py`, and `backend/tests/test_hub_stops.py` holds the eight seconds
+  against `stop_grace_period` and the papers after the round.
 - **One path.** A push and a round both end in `_take` (write down, `Inbox.add` is False for one already
   here) and `_settle` (place what waits), under one lock. Asking GloriaFood happens outside that lock, so a
   push never waits for GloriaFood's answer. The order's fixed operation ids are the last line of defence.

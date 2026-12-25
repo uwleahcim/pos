@@ -359,7 +359,9 @@ def create_app(
         end and waited for; the
         five loops (the asking for texts, the online orders' round, Shipday's round, the look at the call
         recordings, the printers' second chance) and the screens' feed are told to stop together and each
-        is waited for a moment, so that none runs into a database the hub has let go of; then the
+        is waited for a moment, so that none runs into a database the hub has let go of (the online
+        orders' round the longest, for what GloriaFood is answering just then, and after it the papers of
+        the orders it put on the POS); then the
         connections the hub opened to the services it asks are closed, and last its hold on the database.
         One part that will not end is written to the log, and the rest is stopped all the same. What the
         hub was handed (a test's, another program's) is stopped with it and left open for whoever handed
@@ -446,6 +448,11 @@ def create_app(
                     _ended("the screens' feed", app.state.feed.stop),
                     *(run_in_threadpool(_end, what, loop) for what, loop in loops),
                 )
+                # The online orders' round is waited for longer than the printers' lines were: an order it
+                # put on the POS in its last moment was sent to the kitchen after they were told. The paper
+                # a printer is taking of it is waited for like any other, so that it is written down as
+                # printed and does not come out once more after the start.
+                await run_in_threadpool(_end, "the papers of the last online orders", app.state.printing.lines)
                 await _ended("the push relay", app.state.relay.close)
                 await _ended("the way in", app.state.wayin.close)
                 _end("the links' connections", app.state.text_previews, "close")
