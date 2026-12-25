@@ -80,6 +80,8 @@ def test_the_running_day_when_no_day_is_asked_and_what_nobody_sent():
     assert (today["dishes"], today["unsent"]) == (1, 1)
     assert rows(h, "fryer", "2026-11-16") == [(1, "鸡翅", "")]
     assert h.c.get("/orders/ahead/prep", params={"day": "Saturday"}).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert h.c.get("/orders/ahead/prep", params={"day": day}).status_code == 422, day
 
 
 def test_only_the_orders_ahead_count():

@@ -145,6 +145,8 @@ def test_another_days_book_and_the_days_ahead():
     assert saturday["ahead"] == today["ahead"]
     assert read(c, "2026-11-19")["booked"] == []
     assert refused(c.get("/reservations", params={"day": "Saturday"})) == (422, "bad_day")
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert refused(c.get("/reservations", params={"day": day})) == (422, "bad_day"), day
 
 
 def test_a_day_is_a_day_of_service():

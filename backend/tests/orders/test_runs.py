@@ -234,6 +234,8 @@ def test_a_run_counts_on_the_day_of_service_it_left_in():
     assert (empty["drivers"], empty["runs"], empty["no_driver"]) == ([], 0, 0)
     assert h.c.get("/deliveries/runs", params={"day": "2026-13-45"}).status_code == 422
     assert h.c.get("/deliveries/runs", params={"day": "yesterday"}).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert h.c.get("/deliveries/runs", params={"day": day}).status_code == 422, day
 
 
 def test_a_driver_is_told_apart_by_who_they_are_not_by_how_they_were_spelled():

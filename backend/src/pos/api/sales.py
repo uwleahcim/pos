@@ -136,7 +136,7 @@ def orders_between(app: FastAPI, since: int, until: int) -> list[OrderEntry]:
 
 def a_day(asked: str) -> date:
     try:
-        return date.fromisoformat(asked)
+        return localtime.a_day(asked)
     except ValueError as err:
         raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
 

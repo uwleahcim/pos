@@ -16,7 +16,6 @@ order's id.
 from __future__ import annotations
 
 import threading
-from datetime import date
 from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import FastAPI, HTTPException, Query, Response
@@ -153,7 +152,7 @@ def add_orders(app: FastAPI) -> None:
         store: OpStore | PgOpStore = hub.store
         if day is not None:
             try:
-                start, end = localtime.service_day(date.fromisoformat(day))
+                start, end = localtime.service_day(localtime.a_day(day))
             except ValueError as err:
                 raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
             # that day's and no other's: not every order opened since, to throw the later days away

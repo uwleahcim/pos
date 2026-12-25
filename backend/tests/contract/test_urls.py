@@ -11,6 +11,14 @@ PostgreSQL then answered 500 from inside its store: 29 of the 58 calls that take
 - Half of a surrogate pair, the other text no store keeps, does not come in an address at all.
 - On a hub that keeps everything in PostgreSQL, every call is sent a NUL in each part of its path and in
   each part of its query, and each is refused in those words.
+
+And a day at either end of the calendar, in a query, is no day of the restaurant's (`pos.localtime.a_day`):
+the last day there is has no morning after it, and the first has no week before it. Twelve calls that read
+a day or a span of days were answered 500 for one, and the print of the day's report with it (the audit of
+2026-12-24, odd input at every hub call).
+
+- Every call that reads is sent such a day under each thing its query declares, and none fails inside the hub.
+- The calls that read a day refuse one in the words they have for what is no day.
 """
 
 from __future__ import annotations
@@ -21,6 +29,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from pos import localtime
+from pos.api.app import create_app
 from pos.api.urls import WORDS, NoNul
 
 from ..conftest import office
@@ -177,3 +187,78 @@ def path_with(path: str, parts: list[dict[str, Any]], odd: str) -> str:
             usual = "1" if part["schema"].get("type") == "integer" else "x1"
             path = path.replace("{" + part["name"] + "}", "x%00y" if part["name"] == odd else usual)
     return path
+
+
+# A day at either end of the calendar ----------------------------------------------------------------------
+
+ENDS = ("9999-12-31", "9999-12-30", "0001-01-01", "0001-03-01", "1899-12-31", "3000-01-01")
+"""Days the calendar has and no restaurant does: its last (nothing comes after it), its first (nothing comes
+before it), and the days just outside the ones the hub reckons with (`localtime.FIRST_DAY`, `LAST_DAY`)."""
+
+READ_A_DAY = {
+    "/deliveries/runs": ("day",),
+    "/orders": ("day",),
+    "/orders/ahead/prep": ("day",),
+    "/reports/day": ("day",),
+    "/reports/dishes": ("from", "to"),
+    "/reports/kitchen": ("from", "to"),
+    "/reports/sales": ("from", "to"),
+    "/reports/sales/sheet": ("from", "to"),
+    "/reports/suggestions": ("from", "to"),
+    "/reports/waste": ("from", "to"),
+    "/reservations": ("day",),
+    "/waste": ("day",),
+}
+"""The calls that read a day or a span of days from their query, and under which names."""
+
+
+def test_a_day_a_call_names_is_one_the_hub_can_reckon_with():
+    assert localtime.a_day("2026-11-21").isoformat() == "2026-11-21"
+    assert localtime.a_day(localtime.FIRST_DAY.isoformat()) == localtime.FIRST_DAY
+    assert localtime.a_day(localtime.LAST_DAY.isoformat()) == localtime.LAST_DAY
+    for no_day in (*ENDS, "yesterday", "2026-02-30", ""):
+        with pytest.raises(ValueError):
+            localtime.a_day(no_day)
+    # the days it lets through have a service, and a week before and after them
+    for day in (localtime.FIRST_DAY, localtime.LAST_DAY):
+        since, until = localtime.service_day(day)
+        assert until - since in (23 * 3_600_000, 24 * 3_600_000, 25 * 3_600_000)
+
+
+def test_no_call_that_reads_falls_over_a_day_at_the_end_of_the_calendar():
+    """Every call that only reads (`/openapi.json`) is sent each such day under each thing its query
+    declares, in a manager's name. The hub may answer in any words it has. It may not fall over."""
+    c = TestClient(create_app())
+    described = c.app.openapi()
+    who = office(c)
+    fell: list[str] = []
+    not_refused: list[str] = []
+    tried = 0
+    for path, calls in sorted(described["paths"].items()):
+        call = calls.get("get")
+        if call is None or path.startswith(OUTSIDE) or path in STREAMS:
+            continue
+        parts = call.get("parameters", [])
+        plain = path
+        for part in parts:
+            if part["in"] == "path":
+                usual = "1" if part["schema"].get("type") == "integer" else "x1"
+                plain = plain.replace("{" + part["name"] + "}", usual)
+        for name in [part["name"] for part in parts if part["in"] == "query"]:
+            # all of them where a day is read; elsewhere the calendar's two ends (the whole menu is ten
+            # megabytes each time it is answered)
+            for day in ENDS if name in READ_A_DAY.get(path, ()) else (ENDS[0], ENDS[2]):
+                tried += 1
+                try:
+                    status = c.get(plain, params={name: day}, headers=who).status_code
+                except Exception as err:  # noqa: BLE001 - whatever a route raised is what this test is about
+                    fell.append(f"GET {path}?{name}={day}: {type(err).__name__}: {err}")
+                    continue
+                if status >= 500:
+                    fell.append(f"GET {path}?{name}={day}: {status}")
+                elif name in READ_A_DAY.get(path, ()) and status != 422:
+                    not_refused.append(f"GET {path}?{name}={day}: {status}")
+    assert fell == []
+    assert not_refused == []
+    assert tried > 200
+    assert set(READ_A_DAY) <= set(described["paths"])

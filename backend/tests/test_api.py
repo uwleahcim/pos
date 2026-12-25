@@ -215,6 +215,8 @@ def test_a_day_s_checks_are_the_ones_opened_during_its_service(monkeypatch):
     assert listed(day="2026-11-01") == []
     assert client.get("/orders", params={"day": "yesterday"}).status_code == 422
     assert client.get("/orders", params={"day": "2026-02-30"}).status_code == 422
+    for day in ("9999-12-31", "0001-01-01", "1899-12-31", "3000-01-01"):  # the calendar's ends: no day of service
+        assert client.get("/orders", params={"day": day}).status_code == 422, day
     rows = client.get("/orders", params={"day": "2026-11-14", "brief": True}).json()["orders"]
     assert {row["order_id"]: row["opened_ms"] for row in rows}["nightcap"] == at(15, 0, 30)
 

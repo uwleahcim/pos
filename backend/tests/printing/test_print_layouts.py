@@ -510,6 +510,27 @@ def test_profiles_route_different_bills_receipts_and_station_tickets_via_api():
     assert any(e["job_id"] == b2["job_id"] for e in searched)
 
 
+@pytest.mark.parametrize("name", ["order_types", "stations", "ticket_kinds"])
+@pytest.mark.parametrize("no_list", [True, 7, 2.5, {"dine_in": 1}, "dine_in"])
+def test_what_a_profile_is_for_is_said_in_lists_and_anything_else_is_refused(name: str, no_list: Any):
+    """`match` names the order types, stations and kinds of ticket a profile is for, each as a list. `true` or
+    a number in place of one could not be walked, and the call that saved the layouts was answered 500 (the
+    audit of 2026-12-24). A text was walked letter by letter and matched nothing. Both are refused in words."""
+    from .test_other_stations import kitchen
+
+    profile = copy.deepcopy(next(p for p in default_profiles() if not p["is_default"]))
+    profile["match"] = {**profile["match"], name: no_list}
+    with pytest.raises(ValueError, match=f"{name} must be a list"):
+        clean_profile(profile, set())
+    c = kitchen("wok1")
+    profiles = c.get("/settings/print_layouts").json()["profiles"]
+    mine = next(p for p in profiles if not p["is_default"])
+    mine["match"] = {**mine["match"], name: no_list}
+    refused = c.put("/settings/print_layouts", json={"profiles": profiles}, headers=office(c))
+    assert refused.status_code == 422 and f"{name} must be a list" in refused.json()["detail"]["message"]
+    assert c.get("/settings/print_layouts").json()["profiles"] != profiles  # nothing of it was kept
+
+
 def test_delivery_address_qr_code_renders_maps_url_and_skips_non_delivery():
     """A QR code configured with `{maps_url}` and `{address}` encodes a Maps URL on delivery tickets,
     bills, pack sheets and bag labels, and is cleanly omitted when an order has no delivery address."""

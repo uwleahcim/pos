@@ -315,7 +315,7 @@ def day_of(value: object) -> date:
     """A day as the screens name it: "2026-11-21"."""
     if isinstance(value, str):
         try:
-            return date.fromisoformat(value.strip())
+            return localtime.a_day(value.strip())
         except ValueError:
             pass
     raise Refused("bad_day", "The day is written like 2026-11-21.")

@@ -572,6 +572,15 @@ def test_the_setting_is_checked():
         {"small_under": "-1"},
         {"small_under": "1000.01"},
         {"small_under": True},
+        # more digits than the hub counts with: weighed before it is rounded, which fell over (the call: 500)
+        {"small_under": 10**30},
+        {"small_under": 1e308},
+        {"small_under": "1e400"},
+        {"small_under": "9" * 40 + ".99"},
+        {"small_under": -(10**30)},
+        {"small_amounts": [10**30]},
+        {"small_amounts": ["1", "9" * 40]},
+        {"devices": {"ipad1": {"small_under": 10**30}}},
         {"small_amounts": []},
         {"small_amounts": ["1", "1.00"]},
         {"small_amounts": ["0"]},
@@ -619,6 +628,10 @@ def test_a_manager_turns_tip_suggestions_on_and_every_display_follows():
     assert [row["percent"] for row in shown(c)["order"]["tips"]["rows"]] == [15, 20]
     refused = c.put("/settings/guest_display", json={"tip_base": "the moon"}, headers=boss)
     assert refused.status_code == 422 and "tip_base" in refused.json()["detail"]["message"]
+    # an amount with more digits than the hub counts with is told what a small check may be, like any other
+    for many in (10**30, "9" * 40 + ".99"):
+        refused = c.put("/settings/guest_display", json={"small_under": many}, headers=boss)
+        assert refused.status_code == 422 and "1,000.00" in refused.json()["detail"]["message"], many
     assert c.put("/settings/guest_display", json={"tips": False}, headers=boss).json()["tips"] is False
     assert shown(c)["order"]["tips"] is None
 

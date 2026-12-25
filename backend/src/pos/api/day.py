@@ -55,7 +55,7 @@ def the_day(asked: str | None, now_ms: int) -> date:
     if asked is None:
         return localtime.service_day_of(now_ms)
     try:
-        return date.fromisoformat(asked)
+        return localtime.a_day(asked)
     except ValueError as err:
         raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
 
