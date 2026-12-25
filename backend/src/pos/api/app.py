@@ -498,6 +498,8 @@ def create_app(
     app.state.holding = threading.Lock()
     # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
     app.state.seating = threading.Lock()
+    # held while a check is closed, or asked whether it is closed for what lands on it, and stored (pos.orders.closed)
+    app.state.closing = threading.Lock()
     # held while tonight's turn is read, a host's word put in, and the whole written back (pos.api.floor)
     app.state.turning = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()

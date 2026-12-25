@@ -7,8 +7,8 @@ person rang in is thrown away without a hub saying so.**
 ## What leaves the list
 
 - **What a hub took.** It is on the check from then on.
-- **What a hub refused by one of its own rules**, with a 202 that names the line and the reason ("the
-  check is closed"). The screen says "Not added to Table A1: ..." at once, and it stays on a list in the
+- **What a hub refused by one of its own rules**, with a 202 that names the line and the reason ("This
+  check was voided"). The screen says "Not added to Table A1: ..." at once, and it stays on a list in the
   status card until somebody has read it (see "What a hub did not add").
 - **What a hub says it can never take, of the step itself**: a kind of step it does not know (a hub older
   than the app), a body it cannot read, one step too big for any call. That is **set aside**, on the
@@ -75,7 +75,7 @@ turn, like any send: a tap rung in at the same moment waits for it, and goes wit
 A step a hub refused by one of its rules never joins the check. Until 2026-12-24 the screen said so in one
 line, "Not added: " and a reason: of the first step of the answer only, of no check, and nowhere once the
 line was gone or the app had been closed. After an outage that was an evening's taps on a check somebody
-voided or closed at another screen meanwhile (audit of 2026-12-24, part 3). Now:
+voided at another screen meanwhile (audit of 2026-12-24, part 3). Now:
 
 - **Every refused step is kept**, each with the hub's own reason and what this device knew of the check
   then (its table, its number, whose it is): on the screen's disk, the newest 500, across restarts.
@@ -98,6 +98,12 @@ voided or closed at another screen meanwhile (audit of 2026-12-24, part 3). Now:
   of it. A line that is about something else is left alone.
 - **A table that turned out to have a check** (`docs/one-tap-one-check.md`) is not listed where its screen
   shows that check instead: nothing was lost there.
+
+A check that was **closed** at another screen meanwhile refuses nothing. What was rung in lands on it,
+the kitchen gets its ticket, and the hub opens the check again by itself, so it is back on the floor map
+with what is owed (`voids.md`, "A closed check that takes a dish"). The hub's answer says so (`reopened`),
+and the screen reads the check again after its steps went, as always, so it shows the check open. The app
+does not yet say it in words of its own.
 
 Nothing is sent again from this list. A rule that said no says no again; what the server does about it
 (ring the dishes on another check, tell the table) is theirs. On the device it is the file

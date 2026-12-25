@@ -31,7 +31,9 @@ The same rules judge every other road to a sent dish leaving a check for nothing
   nothing paid, is voided with nothing asked. The hub's own (a cancelled online order, `pos.online.after`)
   never comes this way.
 - **A closed check opened again.** A `reopen` of a closed check is approved the same way (a manager's PIN,
-  purpose `void`, unless the location lets servers void); it names no reason.
+  purpose `void`, unless the location lets servers void); it names no reason. The hub opens a closed check
+  again by itself, and asks nobody, when a dish lands on it (`pos.orders.closed`): that `reopen` is the
+  hub's own and comes through no screen.
 
 And a check that was voided whole takes no dish, change to a dish, payment, discount or charge after that
 (`SHUT`): those are refused (`voided`), so no ticket prints and no money is recorded against a check that is
@@ -57,9 +59,9 @@ if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 ZERO = Decimal(0)
-HUB_ONLY = ("approval", "approved_by", "reason_name", "sent", "stood_in")
+HUB_ONLY = ("approval", "approved_by", "reason_name", "sent", "stood_in", "after")
 """What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
-what the hub writes."""
+what the hub writes (`after` is in the `reopen` the hub writes by itself, `pos.orders.closed`)."""
 JUDGED = frozenset({"void_line", "void_order", "reopen"})
 """The kinds the void rules judge; a `set_line` that says how many is judged too."""
 SHUT = frozenset({"add_line", "set_line", "pay", "discount", "charge"})

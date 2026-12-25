@@ -38,7 +38,11 @@ Each step is a dict:
 - `sent`: `course` (by its name; None for the whole check) and `dishes`, each `{dish, qty}`; and
   `held_back`, the same for the dishes it would have sent and left on the check because they were on hold
   (none on most). Their hold, and every other on the check, was over with it;
-- `closed`, `reopened`, `voided_check` (`reason`);
+- `closed`, `voided_check` (`reason`);
+- `reopened`: a manager opened a closed check again (`approved_by`), or the hub did by itself because
+  something landed on it (pos.orders.closed): then `by` is "Hub" and `after` says what landed: `op_id`,
+  `what` (added, moved_in, changed, sent, charge or discount_removed, as the steps here), `by`, `by_id`,
+  `device`, and the `dish` and its `qty` where it is one dish;
 - `discount`: `name`, `kind`, `value`, `dish` (None for the whole check), `note`, and `carried` when it
   came over with its dish from another check; `discount_removed`: `name`, `dish`;
 - `charge`: `name`, `kind`, `value`; `charge_removed`: `name`;
@@ -413,7 +417,9 @@ def history(
 
         elif kind == "reopen":
             if before_status == "closed" and state.status == "open":
-                step("reopened")
+                # the hub's own says what landed on the closed check (pos.orders.closed)
+                after = _after(data.get("after"))
+                step("reopened", **({"after": after} if after is not None else {}))
 
         elif kind == "void_order":
             if before_status != "void":
@@ -487,6 +493,23 @@ def history(
                 step("allergy", **where, allergens=names, note=now_allergy["note"])
 
     return steps
+
+
+def _after(said: Any) -> dict[str, Any] | None:
+    """What a `reopen` of the hub's own says it came after, as a step says it: None for a manager's, which
+    says none."""
+    if not isinstance(said, Mapping) or not isinstance(said.get("op_id"), str):
+        return None
+    by_id, dish, qty = said.get("by_id"), said.get("dish"), said.get("qty")
+    return {
+        "op_id": said["op_id"],
+        "what": str(said.get("what") or ""),
+        "by": str(said.get("by") or ""),
+        "by_id": by_id if isinstance(by_id, str) and by_id else None,
+        "device": str(said.get("device") or ""),
+        **({"dish": dish} if isinstance(dish, str) else {}),
+        **({"qty": qty} if isinstance(qty, int) and not isinstance(qty, bool) else {}),
+    }
 
 
 def _discount_name(rules: PricingRules | None, reason: str) -> str:

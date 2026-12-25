@@ -42,6 +42,7 @@ from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.cent_rule import rule_ops
 from ..orders.check import POINTS, charge_snapshot, closing_charges
+from ..orders.closed import closing, reopen_ops
 from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
 from ..orders.delivery_fee import fee_ops
@@ -542,6 +543,7 @@ class Needs(Signing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     adjusting: Lock
+    closing: Lock
     holding: Lock
     menu: MenuService
     moving: Lock
@@ -659,28 +661,39 @@ def add_order_log(app: FastAPI) -> None:
                 # a check closes with the automatic charges of this day, written down: the hub's word
                 fresh = settle_ops(hub.pricing, store, fresh)
                 refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
-                try:
-                    # (the number is taken in the database, so a standby refuses that already)
-                    fresh = number_orders(hub.numbers, fresh)
-                    accepted = store.append(screens_words_off(fresh), owes=FOLLOWS)
-                except ClockDriftError as err:
-                    raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
-                except ReadOnlyError as err:
-                    # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
-                    hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
-                    raise HTTPException(503, {"error": "read_only"}) from err
+                # A closed check that takes a dish opens again by itself (the owner, 2026-12-25): whether the
+                # hub holds the check closed is asked and the batch stored as one step, with the hub's own
+                # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
+                with closing(hub.closing, fresh):
+                    fresh, reopened = reopen_ops(store, fresh)
+                    try:
+                        # (the number is taken in the database, so a standby refuses that already)
+                        fresh = number_orders(hub.numbers, fresh)
+                        accepted = store.append(screens_words_off(fresh), owes=FOLLOWS)
+                    except ClockDriftError as err:
+                        raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                    except ReadOnlyError as err:
+                        # A standby hub: the terminal moves to the next address and comes back when this one
+                        # is promoted.
+                        hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
+                        raise HTTPException(503, {"error": "read_only"}) from err
                 hub.menu.take(taken)
         # What follows the step (pos.api.owed): two tables put together, and the party seated on the emptied
         # check sits on the one that was kept; the other screens hear of it, before the tickets print; the
         # kitchen's tickets; the text to a customer whose order is ready.
         followed = follow(app, accepted, FOLLOWS)
         mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
+        # the hub's own step is not one the screen sent: it is said by itself, and only where there is one
+        stored = {op.op_id for op in accepted}
+        reopened = [each for each in reopened if each["op_id"] in stored]
+        own = {each["op_id"] for each in reopened}
         return {
-            "accepted": [op.op_id for op in accepted],
+            "accepted": [op.op_id for op in accepted if op.op_id not in own],
             "cursor": store.cursor,
             "print_jobs": [j.job_id for j in followed.jobs],
             "texts": [m.as_json() for m in followed.texts],
             "refused": refused,
+            **({"reopened": reopened} if reopened else {}),
         }
 
     @app.get("/ops", dependencies=[Depends(a_manager)], responses=gives(OpsSince))
