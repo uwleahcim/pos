@@ -702,6 +702,27 @@ void main() {
           expect(tester.getRect(key(name)).bottom, lessThanOrEqualTo(box.bottom), reason: name);
         }
       });
+
+      testWidgets('the box that says why nothing is put back fits a screen of ${size.width.toInt()} at type $scale', (
+        tester,
+      ) async {
+        await pumpList(tester, size: size, scale: scale, saves: [raised()], unsaved: () => true);
+        await press(tester);
+        expect(tester.takeException(), isNull);
+        final screen = tester.getRect(find.byType(Scaffold));
+        final refusal = find.descendant(of: key('price-changes-refused'), matching: find.byType(Material)).first;
+        final box = tester.getRect(refusal);
+        // (as wide as the app's boxes: a phone keeps its width, and on a desk the words do not run its length)
+        expect(box.width, size.width < 500 ? size.width - 32 : lessThanOrEqualTo(560));
+        expect(box.top, greaterThanOrEqualTo(screen.top));
+        expect(box.bottom, lessThanOrEqualTo(screen.bottom));
+        final words = tester.getRect(key('price-changes-refused-words'));
+        expect(words.left, greaterThanOrEqualTo(box.left));
+        expect(words.right, lessThanOrEqualTo(box.right));
+        final ok = tester.getRect(find.descendant(of: key('price-changes-refused'), matching: find.text('OK')));
+        expect(ok.bottom, lessThanOrEqualTo(box.bottom));
+        expect(ok.right, lessThanOrEqualTo(box.right));
+      });
     }
   });
 

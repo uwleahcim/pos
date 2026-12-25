@@ -218,8 +218,13 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('price-changes-refused'),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
       title: Text(title),
-      content: Text(words, key: const ValueKey('price-changes-refused-words')),
+      // (as wide as the app's boxes are, on a desk too: left to themselves the words take the window's width)
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(child: Text(words, key: const ValueKey('price-changes-refused-words'))),
+      ),
       actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('OK'))],
     ),
   );
