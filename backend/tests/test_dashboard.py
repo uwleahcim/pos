@@ -10,6 +10,7 @@ Every call here goes out as written (`as_sent`): what matters is which headers a
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -17,6 +18,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.api.dashboard import HOME, KINDS, PAGE, POLICY, files
 from pos.api.screens import ENROLL, SCREEN, TLS
@@ -265,6 +267,47 @@ def test_the_page_says_by_itself_when_the_hour_of_a_pin_is_over():
     over = re.search(r"\nfunction over\(\) \{\n(.*?)\n\}\n", app, flags=re.DOTALL)
     assert over and "state.over = true;" in over.group(1) and "line();" in over.group(1)
     assert re.search(r"\bsignedOut: over\b", app), "the hub's 401 and the page's own clock say it differently"
+
+
+def test_sales_takes_the_day_that_is_running_from_the_hub():
+    """The restaurant's day runs from four in the morning to four the next (`pos.localtime`), so at one in
+    the morning the day that is running is still last evening's, while a browser's calendar says the next
+    day. Sales used to reckon Today, Yesterday and A week ago from the browser's date: between midnight and
+    four "Yesterday" showed tonight again under that name and "A week ago" the wrong weekday, which is when
+    an owner looks at last night on a phone; and a browser in another time zone was a day out at any hour.
+    Held: sales.js makes no day out of a clock (the one date it builds steps a day the hub named), asks for
+    the running day without naming one, so that the hub names it, and keeps the day the hub answers as
+    `today` with the moment the hub says it ends."""
+    sales = re.sub(r"^\s*(//|\*|/\*).*$", "", text("sales.js"), flags=re.MULTILINE)
+    built = re.findall(r"new Date\((.*?)\)[;,)]", sales)
+    assert built == ["y, m - 1, d + by"], f"sales.js makes a day out of this device's clock: {built}"
+    assert "Date.now" not in sales and "getDate" not in sales
+    asked = re.search(r"get\((\w+) === null \? '/reports/day' : `/reports/day\?day=\$\{\1\}`\)", sales)
+    assert asked, "the running day is no longer asked for without a name"
+    kept = re.search(r"if \((\w+)\.today\) running = \{ day: \1\.day, until: \1\.until_ms \};", sales)
+    assert kept, "the day the hub calls today is not kept as the running day"
+    # Yesterday and A week ago count back from that day, and an arrow steps from the day that is shown
+    assert re.search(r"shifted\(running\.day, -days\)", sales)
+    assert "chip('Yesterday', () => back(1))" in sales and "chip('A week ago', () => back(7))" in sales
+    # and the day the page knows stops being today when the hub's own clock passes the end the hub gave it
+    assert re.search(r"hubClock\.now\(\) < running\.until\b", sales)
+
+
+def test_the_hub_names_the_day_that_is_running_as_sales_reads_it():
+    """What Sales goes by (above), at twenty past one in the morning of December 25: asked for no day, the
+    hub answers the evening before as the running day, with when that day ends; asked for that day by its
+    name it says the same; the day before it is not today, and neither is the calendar's own date."""
+    at = datetime(2026, 12, 25, 1, 20, tzinfo=localtime.zone())
+    c = TestClient(create_app(OpStore(physical=lambda: int(at.timestamp() * 1000)), settings=SettingStore()))
+    manager = office(c)
+    running = c.get("/reports/day", headers=manager).json()
+    assert running["day"] == "2026-12-24" and running["today"] is True
+    assert running["now_ms"] < running["until_ms"] == int(at.replace(hour=4, minute=0).timestamp() * 1000)
+    named = c.get("/reports/day?day=2026-12-24", headers=manager).json()
+    assert named["today"] is True and named["until_ms"] == running["until_ms"]
+    for other in ("2026-12-23", "2026-12-17", "2026-12-25"):
+        told = c.get(f"/reports/day?day={other}", headers=manager).json()
+        assert told["day"] == other and told["today"] is False, other
 
 
 def test_a_row_of_boxes_gives_way_on_a_phone():

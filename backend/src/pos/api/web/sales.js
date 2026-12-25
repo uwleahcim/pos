@@ -13,25 +13,38 @@ import { count, dayName, dollars, hourName, hubClock, isoDay, kindName, methodNa
 // A kind of order keeps its color wherever it shows, whatever else sold that day.
 const SLOTS = { dine_in: 's1', takeout: 's2', delivery: 's3', tab: 's4' };
 
+/** The day `by` days after a day the hub named ("2026-12-24"). It is the calendar's arithmetic on that
+ * name, and says nothing of what day it is now. */
 function shifted(day, by) {
   const [y, m, d] = day.split('-').map(Number);
   return isoDay(new Date(y, m - 1, d + by));
 }
 
 export function open(main, frame) {
-  const today = () => isoDay(new Date(hubClock.now()));
-  let day = today();
+  // Which day is running is the hub's to say. The restaurant's day runs from four in the morning to four
+  // the next (docs/day-report.md), so at one in the morning it is still last evening's, whatever the
+  // calendar of this device says, and a browser in another time zone has another date at any hour.
+  // `running` is the day the hub last answered as today, with the moment the hub said that day ends. `day`
+  // is the day shown: null is the running one, asked for without a name so that the hub names it.
+  let running = null;
+  let day = null;
   let report = null;
+
+  /** The running day by its name, while the page knows it: null until the hub has said, and again once the
+   * hub's own clock is past the end the hub gave that day. */
+  const today = () => (running && hubClock.now() < running.until ? running.day : null);
+  const shown = () => day ?? (running ? running.day : null);
 
   const says = h('span', { class: 'small', role: 'status' });
   const picker = h('input', { class: 'box', type: 'date', 'aria-label': 'The day to show' });
   picker.style.width = 'auto';
-  const chip = (label, pick) => h('button', { class: 'chip', type: 'button', onclick: () => show(pick()) }, label);
-  const todayChip = chip('Today', today);
-  const yesterdayChip = chip('Yesterday', () => shifted(today(), -1));
-  const weekChip = chip('A week ago', () => shifted(today(), -7));
-  const earlier = h('button', { class: 'tool', type: 'button', 'aria-label': 'The day before', title: 'The day before', onclick: () => show(shifted(day, -1)) }, icon('left', 20));
-  const later = h('button', { class: 'tool', type: 'button', 'aria-label': 'The day after', title: 'The day after', onclick: () => show(shifted(day, 1)) }, icon('right', 20));
+  const chip = (label, pick) => h('button', { class: 'chip', type: 'button', onclick: pick }, label);
+  const todayChip = chip('Today', () => show(null));
+  const yesterdayChip = chip('Yesterday', () => back(1));
+  const weekChip = chip('A week ago', () => back(7));
+  const step = (by) => shown() && show(shifted(shown(), by));
+  const earlier = h('button', { class: 'tool', type: 'button', 'aria-label': 'The day before', title: 'The day before', onclick: () => step(-1) }, icon('left', 20));
+  const later = h('button', { class: 'tool', type: 'button', 'aria-label': 'The day after', title: 'The day after', onclick: () => step(1) }, icon('right', 20));
   picker.addEventListener('change', () => picker.value && show(picker.value));
   const filters = h('div', { class: 'filters' }, h('div', { class: 'chips' }, todayChip, yesterdayChip, weekChip), h('div', { class: 'day-step' }, earlier, picker, later), says);
 
@@ -59,12 +72,13 @@ export function open(main, frame) {
 
   function marks() {
     const now = today();
-    picker.max = now;
-    picker.value = day;
-    later.disabled = day >= now;
-    todayChip.setAttribute('aria-pressed', String(day === now));
-    yesterdayChip.setAttribute('aria-pressed', String(day === shifted(now, -1)));
-    weekChip.setAttribute('aria-pressed', String(day === shifted(now, -7)));
+    const isToday = day === null || day === now;
+    picker.max = now || '';
+    picker.value = shown() || '';
+    later.disabled = isToday;
+    todayChip.setAttribute('aria-pressed', String(isToday));
+    yesterdayChip.setAttribute('aria-pressed', String(now !== null && day === shifted(now, -1)));
+    weekChip.setAttribute('aria-pressed', String(now !== null && day === shifted(now, -7)));
   }
 
   function draw() {
@@ -130,16 +144,29 @@ export function open(main, frame) {
     );
   }
 
+  /** One day's report: `of` null is the running day. Whichever day the hub answers as today is kept as the
+   * running day, so the page learns it from every such answer and never from this device's calendar. */
+  async function ask(of) {
+    const answer = await get(of === null ? '/reports/day' : `/reports/day?day=${of}`);
+    if (answer.today) running = { day: answer.day, until: answer.until_ms };
+    return answer;
+  }
+
+  function refused(err) {
+    if (err instanceof Refused && err.status !== 401) say(says, err.status === 403 ? 'This PIN may not see the reports.' : err.message || 'The hub would not show that day.');
+  }
+
   async function read() {
     marks();
     grid.classList.add('stale');
     try {
-      report = await get(day === today() ? '/reports/day' : `/reports/day?day=${day}`);
+      report = await ask(day);
       say(says, `${dayName(report.day)}${report.today ? ', so far' : ''}`);
       draw();
+      marks(); // (the answer may have named the running day)
       frame.read();
     } catch (err) {
-      if (err instanceof Refused && err.status !== 401) say(says, err.status === 403 ? 'This PIN may not see the reports.' : err.message || 'The hub would not show that day.');
+      refused(err);
       throw err;
     } finally {
       grid.classList.remove('stale');
@@ -147,8 +174,22 @@ export function open(main, frame) {
   }
 
   function show(next) {
-    day = next > today() ? today() : next;
+    const now = today();
+    // (no day after the running one has a report, and the running one is asked for without its name)
+    day = next !== null && now !== null && next >= now ? null : next;
     read().catch(() => {});
+  }
+
+  /** Yesterday and A week ago count back from the running day. Where the page does not hold it (the hub
+   * has not answered yet, or the day it named has ended since), the hub is asked which day it is first. */
+  async function back(days) {
+    try {
+      if (!today()) await ask(null);
+    } catch (err) {
+      refused(err); // (a hub that does not answer is said in the top bar)
+      return;
+    }
+    if (running) show(shifted(running.day, -days));
   }
 
   return { refresh: read, move: async () => true, leave: async () => true, close() {} };

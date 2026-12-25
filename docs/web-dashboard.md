@@ -63,7 +63,10 @@ come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
 **Sales** is one day in full, any day: the six figures of the day's report, the day hour by hour, where the
 orders came from, sales by category, what each person rang in, how it was paid, and what came off. The
 arrows step a day; Today, Yesterday and A week ago are one tap each. The figures are the hub's
-own (`docs/day-report.md`): the dashboard adds nothing up by itself.
+own (`docs/day-report.md`): the dashboard adds nothing up by itself. A day is the restaurant's day, from 4 AM
+to 4 AM, and which day is running is the hub's to say: at one in the morning Today is still the evening that
+is ending, Yesterday is the evening before it and A week ago the same weekday a week earlier, whatever date
+the phone shows and whatever time zone it is in. The day box shows the date of the day on the page.
 
 **System** is whether everything the restaurant runs on is working: the hub (that it answers, whether it is
 the main hub or the standby, how many screens follow it, its encryption and the two rules for screens),
@@ -138,10 +141,15 @@ dark look) were checked with a validator for color-blind readers on both backgro
 - **What the tests hold** (`backend/tests/test_dashboard.py`): the headers; that an unknown name is not
   found; that the page comes under "Enrolled screens only" and in plain http under "Encrypted calls only"
   while the data stays refused; that the files name no other server and run nothing inline; that the page
-  says by itself when the hour of a PIN is over; that every file named is served and no script is left
-  over; that **every call a script makes is a call of the hub**, and every settings page a setting the hub
-  reads and saves; that no script reads any part of a key; that the push door passes nothing of it on. CI's
+  says by itself when the hour of a PIN is over; that Sales takes the day that is running from the hub and
+  makes none out of the browser's clock; that every file named is served and no script is left over; that
+  **every call a script makes is a call of the hub**, and every settings page a setting the hub reads and
+  saves; that no script reads any part of a key; that the push door passes nothing of it on. CI's
   image job asks the built image for the page.
+- **Which day it is.** `sales.js` asks `GET /reports/day` without a day for the running day and keeps what
+  the hub answers as today (`day`, with `until_ms`, the moment that day ends). Yesterday and A week ago are
+  counted back from that day's name. Once the hub's clock (`hubClock`, `words.js`) is past `until_ms` the
+  page no longer knows the day, and asks the hub before it counts back again.
 - **Trying it.** `POS_DEMO=1` on a development hub, then `http://localhost:8000/dashboard` and PIN 9999. The
   browser checks (signing in, the Save bar, the two rules) were run by hand with Playwright against such a
   hub; they are not part of CI.
