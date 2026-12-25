@@ -1479,29 +1479,44 @@ class _ArrivesState extends State<_Arrives> with SingleTickerProviderStateMixin 
 /// On a to-go order: the way to the conversation with its customer, and whether they wrote something
 /// nobody has read. Plain, like the customer's line.
 class TextStrip extends StatelessWidget {
-  const TextStrip({super.key, required this.name, required this.thread, required this.onTap});
+  const TextStrip({super.key, required this.name, required this.thread, this.ready, required this.onTap});
 
   /// The customer's name as the order has it.
   final String name;
-  final TextThread thread;
+
+  /// The conversation; null on an order from the old DOS POS with no number a text can go to, whose line says
+  /// so ([ready]) and opens nothing.
+  final TextThread? thread;
+
+  /// What became of the ready text of an order from the old DOS POS. It stands in place of the newest text,
+  /// until the customer writes something nobody has read.
+  final ReadyText? ready;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final unread = thread.unread > 0;
-    final last = thread.last;
+    final thread = this.thread, ready = this.ready;
+    final unread = (thread?.unread ?? 0) > 0;
+    final last = thread?.last;
+    final failed = !unread && (ready?.failed ?? false);
     final who = name.trim().isEmpty ? 'the customer' : name.trim();
     final words = unread && last != null
-        ? '${thread.unread == 1 ? 'New text' : '${thread.unread} new texts'}: ${lastWords(last)}'
-        : thread.stopped
+        ? '${thread!.unread == 1 ? 'New text' : '${thread.unread} new texts'}: ${lastWords(last)}'
+        : ready != null
+        ? ready.words
+        : thread?.stopped ?? false
         ? '${who[0].toUpperCase()}${who.substring(1)} answered STOP'
         : last == null
         ? 'Text $who'
         : lastWords(last);
     final style = theme.textTheme.bodySmall?.copyWith(
-      color: unread ? scheme.onPrimaryContainer : scheme.onSurface,
+      color: unread
+          ? scheme.onPrimaryContainer
+          : failed
+          ? scheme.error
+          : scheme.onSurface,
       fontWeight: FontWeight.w600,
     );
     final accent = unread ? scheme.onPrimaryContainer : scheme.primary;
@@ -1509,18 +1524,28 @@ class TextStrip extends StatelessWidget {
       key: const ValueKey('text-strip'),
       color: unread ? scheme.primaryContainer : scheme.surfaceContainerHighest,
       child: InkWell(
-        onTap: onTap,
+        onTap: thread == null ? null : onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(
             children: [
-              Icon(unread ? Icons.mark_chat_unread_outlined : Icons.sms_outlined, size: 16, color: accent),
+              Icon(
+                unread
+                    ? Icons.mark_chat_unread_outlined
+                    : failed
+                    ? Icons.sms_failed_outlined
+                    : Icons.sms_outlined,
+                size: 16,
+                color: failed ? scheme.error : accent,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
               ),
-              Text(unread ? 'Read' : 'Text', style: style?.copyWith(color: accent)),
-              Icon(Icons.chevron_right, size: 16, color: accent),
+              if (thread != null) ...[
+                Text(unread ? 'Read' : 'Text', style: style?.copyWith(color: accent)),
+                Icon(Icons.chevron_right, size: 16, color: accent),
+              ],
             ],
           ),
         ),

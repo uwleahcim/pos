@@ -386,10 +386,12 @@ mixin _OrderView
             // (docs/text-inbox.md); the phone calls recorded with the order's number can be listened to
             // (docs/call-recordings.md). One line for both, there with the check: a call recorded or a text
             // sent while the order is open fills its half of it (docs/nothing-shifts.md)
-            if (order != null && ContactStrip.shows(thread: _texting, calls: _calls, listens: _listens(order)))
+            if (order != null &&
+                ContactStrip.shows(thread: _texting, ready: _readyText, calls: _calls, listens: _listens(order)))
               ContactStrip(
                 name: order.customerName,
                 thread: _texting,
+                ready: _readyText,
                 calls: _calls,
                 listens: _listens(order),
                 onText: () => unawaited(_showTexts(order)),
