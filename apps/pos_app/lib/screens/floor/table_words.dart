@@ -212,7 +212,9 @@ class _TableWords extends StatelessWidget {
           Container(
             key: ValueKey('table-server:${table.id}'),
             padding: EdgeInsets.symmetric(horizontal: word * 0.45, vertical: word * 0.04),
-            decoration: BoxDecoration(color: border, borderRadius: BorderRadius.circular(word * 0.5)),
+            // on the colour the table's words are written in, not on its ring's: the ring's colour is
+            // half way between light and dark, and no word on it can be read (2.9 to 1 in the light look)
+            decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(word * 0.5)),
             child: Text(
               server,
               style: words(FontWeight.w800, color: fill, size: word * 0.95).copyWith(letterSpacing: 0.1),
