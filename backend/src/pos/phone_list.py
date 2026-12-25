@@ -32,7 +32,7 @@ from typing import Any, Protocol
 from . import localtime
 from .customers import SHORTEST
 from .guest_details import Typed, says
-from .sync.oplog import OrderEntry
+from .sync.oplog import Carries
 
 TYPED_FROM = 3
 """Digits typed before there is a list: fewer fit nearly every number there is."""
@@ -65,7 +65,7 @@ class Known:
 
 
 class _Store(Protocol):
-    def with_phone(self) -> list[OrderEntry]: ...
+    def numbers(self) -> list[Carries]: ...
 
 
 class _Before(Protocol):
@@ -99,12 +99,14 @@ def gather(
     seen: dict[str, int] = {}
     orders: dict[str, int] = {}
     here: set[str] = set()
-    for entry in store.with_phone():
-        if entry.status == "void" or entry.first_ms is None or not _is_number(entry.phone):
+    # the store says each number once, with its count and its newest order: the orders themselves are not
+    # read here, however many there are (docs/customers.md, "What the two lists read of the orders")
+    for said in store.numbers():
+        if not _is_number(said.phone):
             continue
-        here.add(entry.phone)
-        orders[entry.phone] = orders.get(entry.phone, 0) + 1
-        seen[entry.phone] = max(seen.get(entry.phone, 0), entry.first_ms)
+        here.add(said.phone)
+        orders[said.phone] = said.orders
+        seen[said.phone] = max(0, said.last_ms)
     older: dict[str, str] = {}
     noons: dict[date, int] = {}  # a sheet's customers share their days: each day's noon is worked out once
     for phone, listed in (before.everybody() if before is not None else {}).items():

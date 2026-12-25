@@ -1387,10 +1387,11 @@ saved distances are further down):
 - `pos.addresses`: `fits(typed, address)` (each word typed whole is a word of the address, the word being
   typed begins one, and the address is more than what was typed; a trailing space or comma ends a word);
   `own_addresses(store, phone)` (that customer's newest 40 orders); `AddressBook.listed(store, now_ms=)`
-  (deliveries of the last 400 days off `store.with_phone()`, the newest first, read in parts of 200
-  through an `OrderMemo`, 5,000 addresses at most, rebuilt once a minute, in memory only); `known(typed,
-  own, others, most=)` orders them. `Suggestion.as_json()` is `{address, main, rest, from}` with `from`
-  one of `customer`, `orders`, `google`.
+  (deliveries of the last 400 days off `store.with_phone(since_ms=)`, which hands over the orders of
+  those days and no older one: `customers.md`, "What the two lists read of the orders"; the newest
+  first, read in parts of 200 through an `OrderMemo`, 5,000 addresses at most, rebuilt once a minute, in
+  memory only); `known(typed, own, others, most=)` orders them. `Suggestion.as_json()` is `{address,
+  main, rest, from}` with `from` one of `customer`, `orders`, `google`.
 - `pos.addresses.Places`: Places API (New). `suggest` is `POST /v1/places:autocomplete` with `input`,
   `includedRegionCodes: ["us"]`, `languageCode: en`, `includedPrimaryTypes` (`street_address`, `premise`,
   `subpremise`, `route`; `POS_MAPS_SUGGEST_TYPES` changes them, `all` asks with none) and a `locationBias`

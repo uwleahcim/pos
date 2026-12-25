@@ -347,7 +347,7 @@ def _went_to(state: OrderState, _taxes: Any = None, _rules: Any = None, _one: An
 
 class _Store(Protocol):
     def index(self, *, phone: str | None = None) -> list[OrderEntry]: ...
-    def with_phone(self) -> list[OrderEntry]: ...
+    def with_phone(self, since_ms: int | None = None) -> list[OrderEntry]: ...
     def views(self, entries: Sequence[OrderEntry]) -> list[OrderState]: ...
 
 
@@ -399,9 +399,8 @@ class AddressBook:
             self._reading = True
         try:
             since = now_ms - self._days * 86_400_000
-            entries = [
-                e for e in store.with_phone() if e.status != "void" and e.first_ms is not None and e.first_ms >= since
-            ]
+            # the store hands over the orders of these days only: the years before are not read to be dropped
+            entries = [e for e in store.with_phone(since_ms=since) if e.status != "void"]
             entries.sort(key=lambda e: (e.first_ms, e.order_id), reverse=True)
             newest: dict[str, tuple[int, str]] = {}
             whole = True

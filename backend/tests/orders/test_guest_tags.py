@@ -645,7 +645,7 @@ def test_handing_out_the_tag_box_reads_no_order_and_changes_nothing(monkeypatch)
 
     with monkeypatch.context() as patched:
         store = h.c.app.state.store
-        for reading in ("with_phone", "index", "views"):
+        for reading in ("with_phone", "numbers", "index", "views"):
             patched.setattr(store, reading, no_orders)
         for phone in (None, LINDA, NOBODY):
             assert tag_box(h, phone).status_code == 200
@@ -755,7 +755,7 @@ def test_the_tags_at_the_table_go_on_no_order_and_no_bill_and_change_nothing(mon
 
     with monkeypatch.context() as patched:
         store = h.c.app.state.store
-        for reading in ("with_phone", "index", "views", "view"):
+        for reading in ("with_phone", "numbers", "index", "views", "view"):
             patched.setattr(store, reading, no_orders)
         assert at_table(h, "t-1")["tags"] == ["VIP"]
     after = (h.c.get("/orders/t-1").json(), h.check("t-1"), guests(h)["totals"], h.report()["sales"], the_book(h))
@@ -875,7 +875,7 @@ def test_saying_who_sits_at_a_table_reads_no_order_and_goes_on_no_order_and_no_b
 
     with monkeypatch.context() as patched:
         store = h.c.app.state.store
-        for reading in ("with_phone", "index", "views", "view"):
+        for reading in ("with_phone", "numbers", "index", "views", "view"):
             patched.setattr(store, reading, no_orders)
         assert seated_at(h, "t-1")["parties"][0]["name"] == "Linda P."
     after = (h.c.get("/orders/t-1").json(), h.check("t-1"), guests(h)["totals"], h.report()["sales"], the_book(h))
