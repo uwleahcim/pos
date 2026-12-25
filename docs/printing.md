@@ -280,13 +280,42 @@ until the printer has taken it, and hands it the next:
 - **A long paper takes as long as it takes.** The four seconds a printer is given are for standing still
   (to answer, or to take some more of the job), not for the whole job: a catering order's pack sheet goes
   in at the speed of the paper.
+- **Printed means the printer took all of it.** The hub writes a paper down as printed when the printer's
+  end of the wire has acknowledged every byte of it (`send_raw` and `unacknowledged` in
+  `pos.printing.jobs`). A printer whose cable is pulled part way through a ticket, one that takes the
+  connection and then nothing (it has hung, or a network box still answers for it), one that cuts the
+  connection with part of the ticket still to come: each has failed the paper as a printer that is
+  switched off has. The print log lists it under Problems ("Not printed yet … Still trying"), it goes to
+  the fallback after two tries or waits and is tried every three seconds, and it comes out whole when the
+  printer is back.
 
 While the hub is writing a job, the job is the hub's (`leased`, to `hub`, in `GET /print/jobs`): nothing
 else sends it, neither the hub's second look every three seconds nor a terminal printing in relay mode. A
 job with more than one of `attempts` says in `last_error` what kept the earlier ones from going out; it was
-tried again, which is no second copy. One case is left where a paper can come out twice, and it is on
-purpose: a printer that fails halfway through a job (the cable, the power). The hub cannot know how much of
-it came out, so it sends the whole job again; a ticket too many is the safe side of a ticket missing.
+tried again, which is no second copy. A healthy printer gets every paper once. What a printer that failed
+part way through a job (the cable, the power) has on paper is the top of the ticket at the most: the hub
+ends that connection at once, so that the rest does not trickle in later, and sends the whole job again.
+One case is left where a paper can come out whole twice, and it is on purpose: the printer had every
+byte, and its word that it had them was lost on the way back (a cable pulled in that instant). The hub
+cannot tell that from a ticket that stopped short, so it sends the job again; a ticket too many is the
+safe side of a ticket missing.
+
+**What the hub cannot know.** Once the printer's end has every byte, the paper counts as printed whatever
+happens next, as it always did. A printer that hangs with a whole ticket in its own buffer, or loses power
+while that ticket is coming out, looks the same from the hub as one that printed; a short ticket (drinks,
+no Chinese) fits in a printer's buffer whole. Only the printer itself could say, and the hub does not ask
+it yet. A printer that is out of paper, or has its cover open, takes what fits in its buffer and no more.
+A ticket that fits is printed when the roll is in, as before. One that does not fit has failed after the
+four seconds like any other: it is in the print log's Problems, goes to the fallback, or is sent again
+whole when the printer takes it, and what the printer already had of it (the top) may come out before it.
+Where the hub is tried out on something other than Linux, the system cannot say what the other end has
+taken, and a paper counts as printed when it was written, as below.
+
+(Until the shift test of 2026-12-25 a paper counted as printed once its bytes were in the hub's own end of
+the wire, which takes a whole ticket whether or not a printer reads it. A printer that lost its connection
+half way through a ticket, or took the connection and read nothing, got the top of the ticket or none of
+it; the hub wrote "Printed", tried nothing again and no screen said so. The tests are in
+`tests/printing/test_taken_whole.py`.)
 
 (Until 2026-11-27 the hub wrote every job the moment it was queued, on a connection each, and a job being
 written still counted as not gone out. A printer with a ticket for each station got all of an order's at

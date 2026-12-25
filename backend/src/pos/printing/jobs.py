@@ -34,6 +34,8 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import struct
+import sys
 import threading
 import time
 import uuid
@@ -99,6 +101,80 @@ paper comes out of a printer. One that is still taking the job then is not print
 seconds never stands still for long enough to time out), and holds up every paper behind it."""
 
 
+TAKEN_LOOKS = (0.001, 0.05)
+"""How long the hub waits between two looks at how much of a job its printer has taken (`_taken`): a
+millisecond after the first look, since a printer on the LAN has a ticket in a few, then twice as long each
+time, up to a twentieth of a second."""
+
+
+def unacknowledged(sock: socket.socket) -> int | None:
+    """How many of the bytes written to the connection the other end has not acknowledged yet: what this
+    machine still holds of them, to send or to send again. Nothing left means the printer's end of the
+    wire has every byte. None where the system cannot say.
+
+    Linux says (`SIOCOUTQ`, which is `TIOCOUTQ` asked of a socket), and every hub runs on it. Anywhere else
+    (a laptop that tries the hub out) nothing is asked, and a job counts as handed over when this machine's
+    own end has taken it, as it did everywhere until the shift test of 2026-12-25."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import fcntl
+        import termios
+
+        return int(struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, bytes(4)))[0])
+    except (ImportError, AttributeError, OSError, ValueError):
+        return None  # no such question here after all, or no connection left to ask about
+
+
+def _taken(sock: socket.socket, size: int, *, timeout: float, give_up: float) -> None:
+    """Returns when the printer's end has acknowledged every byte of the job, or the system cannot say
+    (`unacknowledged`). Raises OSError when it will not: the printer took no more of the job for `timeout`
+    seconds, the job's time is over (`give_up`, by `time.monotonic`), or the connection ended with bytes
+    the printer never took.
+
+    Between two looks the hub listens: what the printer says meanwhile (its status) is read and dropped
+    as it is after the job, and a connection that ends is heard at once. A connection that ends when
+    nothing was left is no failure here: the printer had the whole job, and the hub knows no more."""
+    left = unacknowledged(sock)
+    if left is None:
+        return
+    least, since, look = left, time.monotonic(), TAKEN_LOOKS[0]
+    while left:
+        now = time.monotonic()
+        if left < least:
+            least, since = left, now  # it took some more: the time it may stand still starts again
+        if now >= give_up:
+            raise TimeoutError("the printer took too long over the job")
+        if now - since >= timeout:
+            raise TimeoutError(f"timed out: the printer stopped taking the job, {left} of its {size} bytes short")
+        sock.settimeout(min(look, since + timeout - now, give_up - now))  # no wait runs past either end
+        try:
+            heard = sock.recv(4096)
+        except TimeoutError:
+            look = min(look * 2, TAKEN_LOOKS[1])
+        except OSError:
+            if unacknowledged(sock):
+                raise  # cut off part way
+            return
+        else:
+            if not heard and (short := unacknowledged(sock)):
+                raise ConnectionResetError(
+                    f"connection reset: the printer hung up {short} of the job's {size} bytes short"
+                )
+        left = unacknowledged(sock) or 0
+
+
+def _cut(sock: socket.socket) -> None:
+    """The connection ends at once when it is closed, and what this machine still holds of the job is
+    thrown away. Without this a closed connection goes on handing the printer the rest for a minute or
+    two: a job the hub gave up could still come out whole behind its back, and once more when it is sent
+    again. Where the system will not have it, the connection is closed as it was."""
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    except OSError:
+        pass
+
+
 def send_raw(
     printer: str,
     data: bytes,
@@ -119,12 +195,22 @@ def send_raw(
     whole job (`WRITE_LONGEST` and its size, unless given). And a printer whose end of the wire takes
     nothing at all has failed the job at once.
 
+    **Handed over means the printer has it.** This machine's own end of the wire takes a whole ticket
+    whether or not anybody reads it, so that the bytes are written says nothing. The job is handed over
+    when the printer's end has acknowledged every byte (`_taken`): a printer that takes the connection and
+    then nothing, one whose cable is pulled part way, one that cuts the connection with bytes still to
+    come have all failed the job, as one that does not answer has. A job that failed is cut off (`_cut`),
+    so the copy that is sent again is the only whole one. What the hub cannot know stays as it was: once
+    the printer's end has every byte, whatever becomes of the connection, the job counts as printed. A
+    printer that hung with the whole ticket in its own buffer, or lost power while the paper was coming
+    out, looks no different from here; only the printer could say.
+
     Printers answer on this port with status bytes (Star sends them unasked). Closing a socket that still
     holds unread input makes the kernel send a reset instead of an orderly close, and a printer that sees
-    the reset may drop what it has not printed yet, stuck mid-command. So: send, say we are done writing,
-    then read and discard whatever comes back until the printer hangs up or goes quiet for `linger`
-    seconds; and for `longest` seconds at most, so a printer that never stops talking does not keep the
-    ones behind this job waiting for good.
+    the reset may drop what it has not printed yet, stuck mid-command. So: send, wait until the printer has
+    it, say we are done writing, then read and discard whatever comes back until the printer hangs up or
+    goes quiet for `linger` seconds; and for `longest` seconds at most, so a printer that never stops
+    talking does not keep the ones behind this job waiting for good.
     """
     host, _, port = printer.partition(":")
     with socket.create_connection((host, int(port or PRINTER_PORT)), timeout=timeout) as sock:
@@ -132,19 +218,24 @@ def send_raw(
         if write_longest is None:
             write_longest = WRITE_LONGEST + len(data) / WRITE_SLOWEST
         give_up = time.monotonic() + write_longest
-        while left:
-            wait = min(timeout, give_up - time.monotonic())
-            if wait <= 0:
-                raise TimeoutError("the printer took too long over the job")
-            sock.settimeout(wait)  # never past the end of the job's time: the last wait is what is left of it
-            sent = sock.send(left)  # waits that long for room, then hands over what fits
-            if sent <= 0:
-                raise OSError("the printer took none of the job")
-            left = left[sent:]
+        try:
+            while left:
+                wait = min(timeout, give_up - time.monotonic())
+                if wait <= 0:
+                    raise TimeoutError("the printer took too long over the job")
+                sock.settimeout(wait)  # never past the end of the job's time: the last wait is what is left of it
+                sent = sock.send(left)  # waits that long for room, then hands over what fits
+                if sent <= 0:
+                    raise OSError("the printer took none of the job")
+                left = left[sent:]
+            _taken(sock, len(data), timeout=timeout, give_up=give_up)
+        except OSError:
+            _cut(sock)
+            raise
         try:
             sock.shutdown(socket.SHUT_WR)
         except OSError:
-            return
+            return  # the connection ended after the printer had every byte: see above
         sock.settimeout(linger)
         until = time.monotonic() + longest
         try:
