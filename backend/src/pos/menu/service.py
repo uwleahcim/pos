@@ -14,7 +14,7 @@ import os
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -152,7 +152,8 @@ def local_now() -> datetime:
 
 KEPT_MOST = 8
 """How many answers to "the menus open now" are kept, one for each channel and language asked for: the
-screens ask for two or three between them, and a caller that makes up more gets no memory for it."""
+screens ask for two or three between them, and a caller that makes up more gets no memory for it. As many
+of what `MenuService.once` makes."""
 
 
 def _of_one_menu[**P, R](
@@ -194,6 +195,10 @@ class MenuService:
         self._kept: OrderedDict[tuple[str, str], tuple[MenuEngine, int, datetime, list[dict[str, Any]]]]
         self._kept = OrderedDict()  # the last asked for last; no more than KEPT_MOST
         self._keeping = threading.Lock()
+        # What `once` made of the menu, by what was asked for: the menu it is of, the second its making
+        # began in, and the answer. A lock of its own, since what is made may ask for the menus.
+        self._made: OrderedDict[Hashable, tuple[MenuEngine, int, datetime, Any]] = OrderedDict()
+        self._making = threading.Lock()
         # The numbers left: read, checked and taken down by one at a time. Held too while the board is read
         # from the database and put in force, so no dish is rung in between and counted on a board that is
         # about to be thrown away.
@@ -676,6 +681,34 @@ class MenuService:
             self._kept.move_to_end((channel, locale))
             while len(self._kept) > KEPT_MOST:
                 self._kept.popitem(last=False)  # the one nobody asked for the longest
+            return answer
+
+    def once[T](self, asked_for: Hashable, make: Callable[[MenuService], T]) -> T:
+        """What `make` makes of the menu as it stands now, made once for everybody who asks for it while it
+        stands so. `make` is handed this service holding on to that menu (`_picture`), and its answer is kept
+        like the one of `menus`: until the menu changes (a save, an 86, a number left going down), and for
+        the rest of the clock's second. For an answer that costs much: every dish at once (`details`) is
+        half a second's work for this restaurant's menu, and every screen asks for it in the instant it
+        hears of a save.
+
+        The callers that come while it is being made wait for it, and take it though the clock's second
+        moved on meanwhile: they asked in the second its making began in. Half a second's work mostly ends
+        in another second than it began in, and each of twenty screens would make its own after all.
+        Shared: read it, never change it."""
+        asked = self._now().replace(microsecond=0)  # before the wait
+        with self._making:
+            still = self._picture()  # the menu as it stands now: the answer is of this one, and kept as its
+            engine, changes = still.engine, still._changes
+            kept = self._made.get(asked_for)
+            if kept is not None and kept[0] is engine and kept[1] == changes and kept[2] >= asked:
+                self._made.move_to_end(asked_for)
+                return kept[3]  # type: ignore[no-any-return]
+            begun = self._now().replace(microsecond=0)
+            answer = make(still)
+            self._made[asked_for] = (engine, changes, begun, answer)
+            self._made.move_to_end(asked_for)
+            while len(self._made) > KEPT_MOST:
+                self._made.popitem(last=False)  # the one nobody asked for the longest
             return answer
 
     @_of_one_menu

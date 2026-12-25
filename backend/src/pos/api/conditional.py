@@ -10,15 +10,23 @@ The answer is still worked out to be compared, so this saves the network and the
 reads the screens poll are made cheap in the order log's own index (`pos.sync`).
 
 `polled` writes the answer to such a read: the open orders, the floor, a check, the menu, the staff.
+
+One answer is too large to be written for every caller: every dish at once, over nine megabytes for this
+restaurant's menu, which every screen asks for in the instant it hears that the menu was saved. `written`
+writes such an answer once and `answered` gives it to each caller: the same `ETag`, the same 304, and the
+bytes compressed as the gzip middleware would have sent them, which it and the class below then leave as
+they are (an answer that names its own `ETag` and `Content-Encoding` is passed on untouched).
 """
 
 from __future__ import annotations
 
+import gzip
 import json
+from dataclasses import dataclass
 from hashlib import blake2b
 from typing import Any
 
-from fastapi import Response
+from fastapi import Request, Response
 from fastapi.encoders import jsonable_encoder
 
 Scope = dict[str, Any]
@@ -77,9 +85,44 @@ class ConditionalGet:
         await self.app(scope, receive, held)
 
 
+def _json(content: Any) -> bytes:
+    body = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
+    return body.encode("utf-8")
+
+
 def polled(content: Any) -> Response:
     """The answer to a read the screens poll, written straight to JSON. Handing FastAPI the same dict has it
     walk and validate every value first, which for forty open checks took ten times as long as writing them
     (21 ms against 2 ms, measured 2026-11-12); the bytes are the same."""
-    body = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
-    return Response(body.encode("utf-8"), media_type="application/json")
+    return Response(_json(content), media_type="application/json")
+
+
+PACKED = 5
+"""The gzip level a written answer is kept at: the one the hub's middleware sends every other answer at."""
+
+
+@dataclass(frozen=True, slots=True)
+class Written:
+    """An answer as it travels, written once for every caller that is to get it: the `ETag` of its JSON, and
+    that JSON compressed. Only the compressed bytes are kept (every dish at once: under 200 kilobytes of over
+    nine megabytes); nearly every caller takes them as they are."""
+
+    etag: str
+    packed: bytes
+
+
+def written(content: Any) -> Written:
+    body = _json(content)
+    return Written(etag_of(body), gzip.compress(body, compresslevel=PACKED, mtime=0))
+
+
+def answered(request: Request, kept: Written) -> Response:
+    """`kept` as this caller gets it: 304 with no body when it says it has that answer (`If-None-Match`),
+    the compressed bytes when it accepts gzip (the app does), and otherwise the JSON unpacked again."""
+    tag = {"ETag": kept.etag}
+    if _matches(request.headers.get("if-none-match", ""), kept.etag):
+        return Response(status_code=304, headers=tag)
+    if "gzip" in request.headers.get("accept-encoding", ""):
+        packed = {**tag, "Content-Encoding": "gzip", "Vary": "Accept-Encoding"}
+        return Response(kept.packed, media_type="application/json", headers=packed)
+    return Response(gzip.decompress(kept.packed), media_type="application/json", headers=tag)
