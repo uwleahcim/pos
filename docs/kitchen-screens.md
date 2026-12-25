@@ -365,8 +365,8 @@ something that can change its tickets did:
   counter and a pass; 308 checks for a look to read through), in the hub's own processor time:
   a look while nothing changed went from 17 to 28 ms to about 4 ms (the hub's lightest answer, `GET /health`,
   costs 1 ms measured the same way); a look after a cook's tap from 20 to 32 ms to 6 to 9 ms; five screens
-  asking in the same moment from about 100 ms to 20 to 34 ms. Five at once still cost about four times one:
-  each asks the database for itself, and what they share is the working out. The seven screens of that
+  asking in the same moment from about 100 ms to 20 to 34 ms. Five at once still cost four to five times
+  one: each asks the database for itself, and what they share is the working out. The seven screens of that
   evening kept half a megabyte of tickets.
 
 ## Not built
