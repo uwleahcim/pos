@@ -4,8 +4,8 @@ The owner, 2026-12-24: "If something does break, break gracefully and fully reco
 
 A screen of the app is never left blank, frozen, or showing the program's own words as if they were an
 answer. This page says what the app shows instead in each case, and what holds it. What a screen does while
-no hub answers (orders are taken down and sent later) is in `outbox.md` and `offline-runbook.md`; this page
-is about the cases nobody wrote a screen for.
+no hub answers (orders are taken down and sent later) is in `outbox.md` and `offline-runbook.md`, and what
+a check shows meanwhile in `through-an-outage.md`; this page is about the cases nobody wrote a screen for.
 
 ## The app cannot start
 
@@ -52,6 +52,14 @@ every start, because the system refuses to read it.
 - **No hub answers:** the top bar and every message say **The hub is not answering**, or **No hub address
   is set in Settings** when there is none. What the system said of each address (refused, timed out) is one
   tap away, under **What the system said** in the status details. Before, the raw text was the message.
+- **The device's own date or time is wrong:** the hub is there, but its certificate is not good at the
+  date the device believes it is, so the device sends nothing and is cut off. Every message, the sign-in
+  pad and the cloud's card say **This device's date or time looks wrong**; the card says first to set the
+  date and time in the device's own settings (waiting cures nothing, so it does not say to wait ten
+  minutes), and **What the system said** names the date and time the device has ("Jan 1, 2001 09:05").
+  Before, this was "The hub is not answering" and "Hubs and internet down", and Settings advised
+  forgetting the hub's authority, which cures nothing (`tls.md`, "A device with a wrong date"). A list's
+  top bar says what it says in any outage: what it shows may be behind.
 - **A page answers at the hub's address** (a router's sign-in page, a hotel's network): it is not taken
   for the hub. The next address is asked, and the screen says the hub is not answering.
 - **An answer of another shape than this app knows** (a hub and an app of different versions): the call
@@ -59,6 +67,13 @@ every start, because the system refuses to read it.
   last good answer is kept, not overwritten, so a screen can still be drawn from it. The queue of taps
   keeps trying, a linked desk phone keeps being watched, and the sign-in pad takes the next PIN. Before,
   each of those three stopped until the app was restarted.
+
+## A screen the hub could not fill
+
+The list of checks, the floor map, the menu of a check and a dish's sheet say in their middle that they
+could not be read, with **Try again** under the words, and fill by themselves when the hub is back
+(`one-look.md`, "A place the hub could not fill"). None of them shows an empty list or a mark that turns for
+the length of an outage.
 
 ## A saved file is damaged
 
@@ -69,3 +84,4 @@ not stop a check from opening, and a damaged list of the saved files does not st
 
 `apps/pos_app/test/start_test.dart`, `test/broken_part_test.dart` and `test/dead_screen_test.dart`. The
 first also holds `main` to waiting for nothing before the first screen but a named step.
+`test/reading_nothing_failed_test.dart` holds the screens the hub could not fill.

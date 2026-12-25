@@ -56,7 +56,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     final what = held.all && current != null && tables > 1
         ? '${current.name}\'s $tables tables are ${picked.name}\'s now'
         : '${table.label} is ${picked.name}\'s now';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(what)));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text(what)));
   }
 
   /// The table being moved was given a place: [to]. A free table takes its checks as they are. A seated one
@@ -120,7 +120,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
     setState(() => _moving = null);
     unawaited(_floorKey.currentState?.refresh());
     final what = merged ? '${from.label} is on ${to.label}\'s check now' : '${from.label} moved to ${to.label}';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(what)));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text(what)));
   }
 
   /// A table on the map was tapped. One tap is seen to at a time ([_oneTap]): until this one's check is on

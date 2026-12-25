@@ -15,6 +15,7 @@ import 'guest_edit_dialog.dart';
 import 'guest_tag_mark.dart';
 import 'points_by_hand_dialog.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'who_paid.dart';
@@ -239,20 +240,18 @@ class _GuestsScreenState extends State<GuestsScreen> {
       _reshow();
     });
     if (!left) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('guest-left'),
-          content: Text(
-            guest.typed
-                ? 'Nothing typed about ${guest.called} stands now, they carry no tag and have '
-                      '${_noOrder(guest, report)}, so the list no longer shows them.'
-                : '${guest.called} carries no tag now and has ${_noOrder(guest, report)}, so the list no '
-                      'longer shows them.',
-          ),
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        key: const ValueKey('guest-left'),
+        content: Text(
+          guest.typed
+              ? 'Nothing typed about ${guest.called} stands now, they carry no tag and have '
+                    '${_noOrder(guest, report)}, so the list no longer shows them.'
+              : '${guest.called} carries no tag now and has ${_noOrder(guest, report)}, so the list no '
+                    'longer shows them.',
         ),
-      );
+      ),
+    );
   }
 
   /// A guest nobody ordered from yet, typed in by a manager: their number and a name, and whatever else
@@ -319,14 +318,12 @@ class _GuestsScreenState extends State<GuestsScreen> {
     );
     if (now == null || !mounted) return;
     final has = now.guest.points;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('guest-points-changed'),
-          content: Text('${guest.called} has ${has > 0 ? pointsWords(has) : 'no points'} now.'),
-        ),
-      );
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        key: const ValueKey('guest-points-changed'),
+        content: Text('${guest.called} has ${has > 0 ? pointsWords(has) : 'no points'} now.'),
+      ),
+    );
     await _load();
   }
 

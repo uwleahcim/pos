@@ -91,16 +91,24 @@ class Hlc {
 /// leaves them waiting, and they are asked again. What a hub says it can never take, of the operation
 /// itself (a kind it does not know, a body it cannot read), is set aside in [aside], on disk, with the
 /// reason: it blocks nothing, and it is not thrown away.
+///
+/// **What a rule refused is kept too** ([notAdded], in [notAddedLog]): every step of the answer, with the
+/// hub's reason and what this device knew of the check, until somebody has read it and dismissed it. A
+/// queue that drains after an outage can leave an evening's taps refused, on a check somebody voided at
+/// another screen meanwhile: one passing line said the first of them, of no check, and a restart forgot it
+/// (audit of 2026-12-24, part 3).
 class Outbox extends ChangeNotifier {
   Outbox(
     this.api,
     this.settings, {
     required this.store,
     QueueStore? aside,
+    QueueStore? notAddedLog,
     this.who,
     Random? random,
     int Function()? now,
   }) : aside = aside ?? MemoryStore(),
+       notAddedLog = notAddedLog ?? MemoryStore(),
        _random = random ?? Random(),
        _now = now ?? api.nowMs,
        _clock = Hlc.lazy(node: () => settings.device, now: now ?? api.nowMs);
@@ -123,12 +131,24 @@ class Outbox extends ChangeNotifier {
   static const asideMost = 2000;
   static const asideFile = 'outbox_refused.log';
 
+  /// How many steps a hub refused by a rule are kept for the status card ([notAdded]): the oldest go
+  /// first. And the file they are kept in on a device, beside the queue's.
+  static const notAddedMost = 500;
+  static const notAddedFile = 'outbox_not_added.log';
+
+  /// What of a check goes with a step that was refused, so the status card can name the check
+  /// (`whereWords` in lib/not_added.dart): nothing else of the check is kept there.
+  static const checkKeys = ['table', 'order_no', 'customer_name', 'order_type', 'tab'];
+
   final PosApi api;
   final Settings settings;
   final QueueStore store;
 
   /// Where what a backend can never take is kept (on a device, a file beside the queue's).
   final QueueStore aside;
+
+  /// Where what a backend refused by one of its rules is kept until somebody has read it (a third file).
+  final QueueStore notAddedLog;
 
   /// Who is signed in at this screen, or null when nobody is. Every operation says who did it (`by`,
   /// `by_id`), so a check's history can name them (docs/check-history.md); one that already names somebody
@@ -142,6 +162,8 @@ class Outbox extends ChangeNotifier {
   final Hlc _clock;
   final List<Map<String, dynamic>> _pending = [];
   final List<Map<String, dynamic>> _aside = [];
+  final List<Map<String, dynamic>> _notAdded = [];
+  final List<Map<String, dynamic>> _news = []; // refused or set aside in this run, and said by no screen yet
   // (acceptance number, when, op) until a read shows it
   final List<(int, int, Map<String, dynamic>)> _accepted = [];
   int _acceptances = 0;
@@ -163,6 +185,11 @@ class Outbox extends ChangeNotifier {
   /// What a backend said it can never take, oldest first, each as it was rung in with `refused` beside it:
   /// when (`at_ms`), the answer's status and the `reason`. Kept until [sendAgain].
   List<Map<String, dynamic>> get setAside => List.unmodifiable(_aside);
+
+  /// What a backend refused by one of its rules, oldest first: each step as it was rung in, with `refused`
+  /// beside it (when, `at_ms`, and the hub's `reason`) and `check`, what this device knew of the check then
+  /// ([checkKeys]). Kept, across restarts, until [dismiss]. In words: lib/not_added.dart.
+  List<Map<String, dynamic>> get notAdded => List.unmodifiable(_notAdded);
 
   /// Why what is waiting has not gone although a backend answers (it asked for a sign-in, it is busy), or
   /// null. Nothing was refused: it is asked again by itself.
@@ -187,6 +214,12 @@ class Outbox extends ChangeNotifier {
       (waiting.contains(op[idField]) ? both : _aside).add(op);
     }
     if (both.isNotEmpty) await _write(() => aside.remove(both, empty: _aside.isEmpty));
+    // The same of a step a rule refused: found waiting, it is sent again, and listed by what is said then.
+    final again = <Map<String, dynamic>>[];
+    for (final op in await notAddedLog.load()) {
+      (waiting.contains(op[idField]) ? again : _notAdded).add(op);
+    }
+    if (again.isNotEmpty) await _write(() => notAddedLog.remove(again, empty: _notAdded.isEmpty));
     // what is rung in from now on is stamped after everything still waiting, whatever the clock says today
     for (final op in _pending) {
       _clock.after(Hlc.read(op['hlc']));
@@ -235,10 +268,19 @@ class Outbox extends ChangeNotifier {
     final unopened = _elsewhere.remove(orderId);
     if (unopened != null) added.insert(0, _asked(unopened.$2));
     _pending.addAll(added);
+    // The check draws from this queue, so the screens are told now and not a disk write later: a dish used
+    // to show one flushed write after its tap, behind the write that took the last tap's off the file
+    // (audit of 2026-12-24, part 4). Told once this call has handed back, never inside it: a check that is
+    // closing queues what was said of it while the widgets are being taken down, and no screen is to be
+    // told to draw then.
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
+    final trouble = diskTrouble;
     // A disk that takes no write is no reason to lose the tap: it is in the queue and goes from there.
     await _write(() => store.add(added));
     if (_disposed) return ids;
-    notifyListeners();
+    if (diskTrouble != trouble) notifyListeners(); // what the status icon says of the disk changed
     unawaited(flush());
     return ids;
   }
@@ -315,9 +357,20 @@ class Outbox extends ChangeNotifier {
           if (_elsewhere.length > 50) _elsewhere.remove(_elsewhere.keys.first);
         }
       }
-      if (result.refused.isNotEmpty && !shown) lastRefusal = result.refused.values.first;
       _acceptances++;
       final at = _now();
+      // What a rule refused, every step of it with its own reason, and the check as this device knows it.
+      final refused = <Map<String, dynamic>>[
+        if (!shown)
+          for (final op in batch)
+            if (result.refused[op[idField]] case final reason?)
+              {
+                ...op,
+                'refused': {'at_ms': at, 'reason': reason},
+                'check': _checkOf(orderId, batch),
+              },
+      ];
+      if (refused.isNotEmpty) lastRefusal = result.refused.values.first;
       for (final op in batch) {
         if (result.refused.containsKey(op['op_id'])) continue;
         _accepted.add((_acceptances, at, op));
@@ -327,7 +380,14 @@ class Outbox extends ChangeNotifier {
       _holds = 0;
       holdup = null;
       _pending.removeRange(0, batch.length);
-      await _write(() => store.remove(batch, empty: _pending.isEmpty));
+      final (gone, kept) = _keep(refused);
+      // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in
+      // both, and it is taken as waiting (`restore`).
+      await _write(() async {
+        if (gone.isNotEmpty) await notAddedLog.remove(gone, empty: false);
+        if (kept.isNotEmpty) await notAddedLog.add(kept);
+        await store.remove(batch, empty: _pending.isEmpty);
+      });
       if (_disposed) return;
       notifyListeners();
     }
@@ -338,6 +398,75 @@ class Outbox extends ChangeNotifier {
     if (_disposed) return;
     _retry?.cancel();
     _retry = Timer(wait, flush);
+  }
+
+  /// What this device knows of the check [orderId], for the words that name it beside a step a rule
+  /// refused ([checkKeys]): as a backend last answered it here, or as the list of checks had it, or as it
+  /// was opened on this device (in this call, or in one a backend took a moment ago). Nothing where it
+  /// knows nothing: the step is listed all the same.
+  Map<String, dynamic> _checkOf(String orderId, List<Map<String, dynamic>> batch) {
+    var fields = api.orderHeld(orderId)?.fields;
+    if (fields == null) {
+      for (final order in api.ordersHeld(status: 'open') ?? const <Order>[]) {
+        if (order.orderId == orderId) fields = order.fields;
+      }
+    }
+    if (fields == null) {
+      for (final op in [for (final (_, _, op) in _accepted) op, ...batch]) {
+        final data = op['data'];
+        if (op['order_id'] == orderId && op['kind'] == 'create' && data is Map) fields = data.cast<String, dynamic>();
+      }
+    }
+    return {
+      for (final key in checkKeys)
+        if (fields?[key] != null) key: fields![key],
+    };
+  }
+
+  /// Puts [refused] on the list of what was not added, and among what no screen has said yet. The list
+  /// holds the newest [notAddedMost]. What left it to make room and was in its file, and what of [refused]
+  /// is on it now: the two changes its file is due.
+  (List<Map<String, dynamic>>, List<Map<String, dynamic>>) _keep(List<Map<String, dynamic>> refused) {
+    if (refused.isEmpty) return (const [], const []);
+    final over = _notAdded.length + refused.length - notAddedMost;
+    final old = over.clamp(0, _notAdded.length);
+    final gone = _notAdded.sublist(0, old);
+    _notAdded.removeRange(0, old);
+    final kept = refused.sublist((over - old).clamp(0, refused.length));
+    _notAdded.addAll(kept);
+    _tell(kept);
+    return (gone, kept);
+  }
+
+  /// [entries] were refused or set aside just now: news, until a screen says them ([takeNews]). The newest
+  /// [notAddedMost] of it: on a device where no screen ever does (a kitchen screen has no cloud) it does
+  /// not pile up.
+  void _tell(List<Map<String, dynamic>> entries) {
+    _news.addAll(entries);
+    if (_news.length > notAddedMost) _news.removeRange(0, _news.length - notAddedMost);
+  }
+
+  /// Somebody has read what was not added and dismissed it: the steps named [ids] leave the list, and its
+  /// file. Screens are told at the tap, not a disk write later.
+  Future<void> dismiss(Iterable<Object?> ids) async {
+    final named = ids.toSet();
+    final gone = _notAdded.where((op) => named.contains(op[idField])).toList();
+    if (gone.isEmpty || _disposed) return;
+    _notAdded.removeWhere(gone.contains);
+    _news.removeWhere(gone.contains);
+    notifyListeners();
+    final trouble = diskTrouble;
+    await _write(() => notAddedLog.remove(gone, empty: _notAdded.isEmpty));
+    if (!_disposed && diskTrouble != trouble) notifyListeners();
+  }
+
+  /// What was refused by a rule or set aside in this run and no screen has said yet, oldest first. It is
+  /// said from now on: one line is said of a refusal however many screens are up, and what was refused
+  /// with none up that could say it (the PIN pad) waits here for the next that can.
+  List<Map<String, dynamic>> takeNews() {
+    final news = List.of(_news);
+    _news.clear();
+    return news;
   }
 
   /// Whether an answer under 500 is the backend's own word that it cannot take these operations, ever: a
@@ -410,6 +539,7 @@ class Outbox extends ChangeNotifier {
     if (over.isNotEmpty) _aside.removeRange(0, over.length);
     _pending.removeWhere((op) => ids.contains(op[idField]));
     lastRefusal = reason;
+    _tell(kept);
     // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in both,
     // and it is taken as waiting (`restore`).
     await _write(() async {
@@ -443,6 +573,7 @@ class Outbox extends ChangeNotifier {
       for (final op in taken) {...op}..remove('refused'),
     ];
     _aside.clear();
+    _news.removeWhere(taken.contains); // on their way again: what is said of them is said then
     _pending.insertAll(0, again);
     lastRefusal = null;
     // In the queue's file before it leaves the pile's: a crash between the two leaves it in both, and it is
@@ -540,13 +671,9 @@ class Outbox extends ChangeNotifier {
     'data': {...create['data'] as Map<String, dynamic>}..remove('free'),
   };
 
-  /// Why the backend last refused an operation, until the operator dismisses it.
+  /// Why a backend last refused an operation in this run: the reason of the first step of that answer.
+  /// The whole of it is in [notAdded] and [setAside].
   String? lastRefusal;
-
-  void clearRefusal() {
-    lastRefusal = null;
-    notifyListeners();
-  }
 
   @override
   void dispose() {

@@ -184,7 +184,8 @@ table), and the hub notes whose check it is.
   number has a small arrow. Tap the name and then the one line of the menu, **Linda P. pays**. A red
   **Pays** label stands beside that name from then on, on every screen that has the check open.
   - **One guest pays a check.** Tap another name and the label moves.
-  - **Taken back the same way**: tap the name that pays, and its ticked line. The check asks again.
+  - **Taken back the same way**: tap the name that pays, and the line of its menu, which now reads
+    **Linda P. does not pay**. The check asks again.
   - Anybody signed in who has the check open can say it, as anybody can ring a dish in. The hub keeps who
     said it, and this list says it ("said by Amy").
   - It can be said at any time while the party sits on the check, before the dishes or after the bill.
@@ -238,11 +239,11 @@ afterwards. Since 24 November 2026.
 - **Tap it** for the screen **Who paid?**: every check of the year that waits, the newest first. Each has
   its day and its table, the time it was opened, its number and what it comes to before tax, and under
   that **its guests, each a button**.
-- **Tap the guest who paid.** The name is ticked, and the line under the names says
+- **Tap the guest who paid.** The name is lit, and the line under the names says
   **Linda Chen paid, said by Mike.** The check's money counts for that guest from then on. It is the
   word a tap on the check says, kept the same way.
-  - **A wrong tap is put right on the spot**: tap another name and the tick moves; tap the ticked name
-    and the word is taken back. A check you said stays on the screen until you read again (the round
+  - **A wrong tap is put right on the spot**: tap another name and that one is lit instead; tap the lit
+    name and the word is taken back. A check you said stays on the screen until you read again (the round
     arrow at the top), so that it can be.
   - Back on the list the figures are read again: that guest's money, and how many checks still wait.
 - **From a guest's visit.** Under a guest, a visit at a table of several guests has the button
@@ -252,7 +253,7 @@ afterwards. Since 24 November 2026.
   ([Who is a guest of a check](#every-guest-of-a-check)). The parties seated on it from the book or the
   waitlist that left a number, each under its name; the **number typed on the check**; and the number
   typed on a check that **was merged into it**. A guest who gave no name is a button with their number.
-- **The number typed on the check** pays for want of a word, and is ticked without one ("their number
+- **The number typed on the check** pays for want of a word, and is lit without one ("their number
   is on the check"). Tap another guest to say that they paid instead; take that back and the number on
   the check pays again.
 - **For as long as the list reads the visit**: a year. The reservation book forgets a party 30 days
@@ -1021,7 +1022,7 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
   (`reservations` or `waitlist`, which the open check re-reads on) and answers as the `seated` call. App:
   `SeatedParty.key`, `listed`, `pays`; `TableGuests.takesPayer`, `payers`, `asksPayer` (two or more
   could pay); `PosApi.sayPayer`; `_sayPayer` in `lib/screens/order/customer.dart`; `_CustomerStrip.onPays`, `asksWho`
-  and `_payer` (a `PopupMenuButton` of one ticked line) in `lib/screens/order/customer_strip.dart`;
+  and `_payer` (a `PopupMenuButton` of one line) in `lib/screens/order/customer_strip.dart`;
   `GuestVisit.paid`, `waits`, `unpaidWords`; `Guest.paid`, `paidWords`. Tests:
   `backend/tests/orders/test_who_pays.py`, `apps/pos_app/test/who_pays_test.dart`.
 - Who paid, said afterwards: three calls in `backend/src/pos/api/guests.py`, with the token of a session

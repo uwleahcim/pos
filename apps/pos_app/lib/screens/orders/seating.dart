@@ -150,7 +150,13 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
                 'Take them off the list when the hub is back.';
     }
     if (mounted) _armClock();
-    if (words != null) messenger.showSnackBar(SnackBar(key: const ValueKey('party-seated'), content: Text(words)));
+    if (words == null) return;
+    // Trouble is read to its end (say.dart): the same tap says whose table it is, before this or after it,
+    // and that line would cover what the host has to do later.
+    messenger.say(
+      SnackBar(key: const ValueKey('party-seated'), content: Text(words)),
+      warning: words != done,
+    );
   }
 
   /// The tab being seated was given a place: [to]. A free table takes it like a party walking in: whoever
@@ -246,7 +252,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     unawaited(_floorKey.currentState?.refresh());
     unawaited(_refresh());
     final what = merged ? '${tab.tabLabel} is on ${to.label}\'s check now' : '${tab.tabLabel} sat down at ${to.label}';
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(key: const ValueKey('tab-seated'), content: Text(what)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('tab-seated'), content: Text(what)));
   }
 
   /// How a party sits down at the free [table] (docs/order-details.md): nothing is asked of somebody who

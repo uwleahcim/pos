@@ -5,7 +5,9 @@ import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../waste.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'span_report.dart';
 import 'theme.dart';
 import 'waste_dialog.dart';
@@ -148,9 +150,7 @@ class _WasteScreenState extends State<WasteScreen> {
       builder: (_) => WasteDialog(api: widget.api, staffId: widget.staffId, day: day, device: widget.device),
     );
     if (written == null || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text('Written down: ${written.qty} × ${written.name}')));
     await _load();
     if (widget.token != null) await _loadReport();
   }
@@ -184,18 +184,16 @@ class _WasteScreenState extends State<WasteScreen> {
     try {
       await widget.api.strikeWaste(entry.id, staffId: widget.staffId, token: widget.token);
     } on ApiException catch (err) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            key: const ValueKey('waste-strike-problem'),
-            content: Text(
-              err.status == null
-                  ? 'The hub is not answering, so it was not struck out.'
-                  : err.detail?['message'] as String? ?? err.message,
-            ),
+      messenger.say(
+        SnackBar(
+          key: const ValueKey('waste-strike-problem'),
+          content: Text(
+            err.status == null
+                ? 'The hub is not answering, so it was not struck out.'
+                : err.detail?['message'] as String? ?? err.message,
           ),
-        );
+        ),
+      );
     }
     if (!mounted) return;
     await _load();
@@ -290,20 +288,11 @@ class _WasteScreenState extends State<WasteScreen> {
     if (day == null) {
       final error = _error;
       if (error == null) return const Center(child: ExpressiveLoadingIndicator());
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(error, key: const ValueKey('waste-error'), textAlign: TextAlign.center),
-              if (!_older) ...[
-                const SizedBox(height: 12),
-                OutlinedButton(onPressed: _load, child: const Text('Try again')),
-              ],
-            ],
-          ),
-        ),
+      return NotRead(
+        words: error,
+        wordsKey: const ValueKey('waste-error'),
+        older: _older,
+        onAgain: _older ? null : _load,
       );
     }
     return RefreshIndicator(

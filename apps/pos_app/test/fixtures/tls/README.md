@@ -5,6 +5,10 @@
 first, good for a hundred years. They were made by the hub's own code (`backend/src/pos/tls.py`: `ca_from`,
 `hub_certificate`) from two fixed test secrets. The key is a test key and opens nothing anywhere else.
 
+`test/device_date_test.dart` uses two more under the same authority and with the same key: `hub_past.pem`,
+which ran out in 2021, and `hub_ahead.pem`, which is good from 2099. To a screen they are what a hub's good
+certificate is to a device whose own date is wrong: expired, or not yet valid.
+
 To make them again, from `backend/` with its venv:
 
 ```python
@@ -22,4 +26,7 @@ pem = serialization.Encoding.PEM
 (out / "other_ca.pem").write_bytes(other.certificate.public_bytes(pem))
 (out / "hub.pem").write_bytes(cert.public_bytes(pem) + ca.certificate.public_bytes(pem))
 (out / "hub.key").write_bytes(key.private_bytes(pem, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+for name, year in (("hub_past", 2020), ("hub_ahead", 2099)):
+    _, dated = hub_certificate(ca, ["127.0.0.1"], key=key, now=dt.datetime(year, 1, 1, tzinfo=dt.UTC), days=397)
+    (out / f"{name}.pem").write_bytes(dated.public_bytes(pem) + ca.certificate.public_bytes(pem))
 ```

@@ -8,6 +8,7 @@ import 'dish_aim_dialog.dart';
 import 'dish_cost_dialog.dart';
 import 'dish_price_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'say.dart';
 
 /// What is typed from Dishes sold behind a manager's PIN: the numbers to aim for (docs/food-cost-aim.md, "A
 /// dish's number from Dishes sold", "A category's number from Dishes sold" and "The restaurant's number
@@ -71,9 +72,7 @@ class AimsFromSold {
       }
       final words = kept(closed);
       if (words == null) return false;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(key: ValueKey(saved), content: Text(words)));
+      ScaffoldMessenger.of(context).say(SnackBar(key: ValueKey(saved), content: Text(words)));
       return true;
     }
   }

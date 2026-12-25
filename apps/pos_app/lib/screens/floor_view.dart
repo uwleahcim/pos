@@ -17,6 +17,7 @@ import '../seated.dart';
 import 'booked_table_dialog.dart' show holdColors;
 import 'expressive.dart';
 import 'guest_tag_mark.dart';
+import 'not_read.dart';
 import 'ready_mark.dart';
 import 'compact.dart';
 import 'theme.dart';
@@ -138,6 +139,9 @@ class FloorViewState extends _FloorCore
       if (status == AnimationStatus.completed && _from != null && mounted) setState(() => _from = null);
     });
     widget.outbox?.addListener(_onOutbox);
+    // The map stands from the first frame as this terminal read it last (somebody signing in builds it anew):
+    // a mark used to turn in its place until the hub answered. The hub is asked at once all the same.
+    _plan = widget.api.floorHeld;
     refresh();
   }
 
@@ -168,7 +172,9 @@ class FloorViewState extends _FloorCore
     super.dispose();
   }
 
+  /// What waits to be sent changed. Under an open check nobody sees the map, and every dish rung in there
+  /// used to build it again; it is built when it comes back to the front ([didChangeDependencies]).
   void _onOutbox() {
-    if (mounted) setState(() {});
+    if (mounted && _inFront) setState(() {});
   }
 }

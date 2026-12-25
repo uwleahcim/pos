@@ -60,10 +60,12 @@ import 'landed.dart';
 import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';
+import 'not_read.dart';
 import 'online_strip.dart';
 import 'order_details.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
+import 'say.dart';
 import 'spend_points_dialog.dart';
 import 'split_screen.dart';
 import 'status_bar.dart';
@@ -251,6 +253,10 @@ class _OrderScreenState extends _OrderCore
     }
     // a guest display linked to this screen shows this order from now on (docs/guest-display.md)
     widget.api.showing.open(widget.orderId);
+    // An outage that is known already is not waited out before a check read earlier shows: this device's
+    // copy stands from the first frame, and the hub is asked behind it (docs/through-an-outage.md).
+    final link = widget.api.connection.value;
+    if (link.endpoint == null && link.error != null) _takeCopy();
     _refresh();
     unawaited(_readAllergens());
     final fresh = _order; // a to-go order opened here a moment ago: no hub has it yet

@@ -256,7 +256,12 @@ what a change to a screen must not undo:
   every dish's names into words when the menu is read; a key pressed compares what was typed with each
   different word of the menu once and then only looks numbers up, dish by dish. `test/menu_search_test.dart`
   times it.
-- Work on megabytes (every dish's choices at once) runs in a worker isolate.
+- Work on megabytes (every dish's choices at once, the guests of a year) runs in a worker isolate
+  (`PosTransport._readBig`).
+- A tap shows in the next frame: the queue tells the screens before the disk has the tap, a read hands its
+  answer over before it is saved, a dialog opens from what the screen holds while the hub is asked, the look
+  is built once, and a screen under another is not built again (`docs/taps-do-not-wait.md`,
+  `test/taps_do_not_wait_test.dart`).
 
 Settings shows, under Smoothness, how many frames this device drew late since the app started and the
 latest of them, split into building the screen and painting it. Start over, do the thing that feels slow,
@@ -264,6 +269,11 @@ and look again: that is how to find what one device struggles with.
 
 Under it, What went wrong lists what the app could not do on this device and went on from
 (`lib/mishaps.dart`, `docs/when-something-breaks.md`).
+
+A place the hub could not fill says so in its middle with Try again under the words (`MiddleWords`, the
+words from `notRead` in `lib/screens/not_read.dart`; `docs/one-look.md`, "A place the hub could not fill").
+A new screen that reads from the hub starts from the `...Held` getter where there is one, shows
+`ExpressiveLoadingIndicator` while nothing is read, and says a failed read this way.
 
 ## Android tablets and phones
 

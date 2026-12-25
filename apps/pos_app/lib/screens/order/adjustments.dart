@@ -12,10 +12,13 @@ mixin _OrderAdjustments on _OrderCore, _OrderSending, _OrderCustomer {
     }
     final PricingRules rules;
     SpendOffer? points;
+    // Asked together: the sheet used to wait for one answer, then for the other.
+    final asked = widget.api.pricingRules();
+    // whether a guest's points can be spent here, where the hub knows of spending at all
+    final spending = widget.api.spendable(widget.orderId)..ignore(); // (heard below, or not at all)
     try {
-      rules = await widget.api.pricingRules();
-      // whether a guest's points can be spent here, where the hub knows of spending at all
-      points = await widget.api.spendable(widget.orderId);
+      rules = await asked;
+      points = await spending;
     } on ApiException catch (err) {
       _say(err.message);
       return;

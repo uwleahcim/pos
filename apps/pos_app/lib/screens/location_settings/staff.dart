@@ -26,7 +26,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
     );
     if (saved == null || !mounted) return;
     setState(() => _powers = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Who may do what saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Who may do what saved')));
   }
 
   /// One line on the hub's keys: which are set and which are not.

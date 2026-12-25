@@ -92,6 +92,7 @@ class _TagEnrollDialogState extends State<TagEnrollDialog> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: Text('A tag for ${widget.staff.name}'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),

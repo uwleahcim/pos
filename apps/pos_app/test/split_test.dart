@@ -438,6 +438,48 @@ void main() {
   });
 
   group('the split screen', () {
+    // What is picked is lit, with no tick (docs/one-look.md).
+    testWidgets('the way in force is lit and keeps its own picture: no tick takes its place', (tester) async {
+      Finder picture(String way, IconData icon) => find.descendant(of: key(way), matching: find.byIcon(icon));
+      Finder lit(String way) => find.descendant(of: key(way), matching: find.byType(FilledButton));
+      await pumpSplit(tester, threeSeats());
+      expect(lit('split-one'), findsOneWidget);
+      expect(lit('split-by-seat'), findsNothing);
+      expect(picture('split-one', Icons.receipt_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsNothing);
+
+      await pumpSplit(
+        tester,
+        threeSeats(split: bySeat),
+        check: hubCheck(split: bySeat, checks: seatChecks),
+      );
+      expect(lit('split-by-seat'), findsOneWidget);
+      expect(lit('split-one'), findsNothing);
+      expect(picture('split-by-seat', Icons.event_seat_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.check), findsNothing);
+    });
+
+    testWidgets('a dish in hand is lit: no tick box stands before a dish, picked or not', (tester) async {
+      Color? ground(Finder row) =>
+          tester.widget<Container>(find.descendant(of: row, matching: find.byType(Container)).first).color;
+      await pumpSplit(tester, threeSeats(split: bySeat));
+      final dish = row(1, 'L1');
+      final size = tester.getSize(dish);
+      expect(ground(dish), isNull);
+      await tap(tester, dish);
+      expect(ground(dish), Theme.of(tester.element(dish)).colorScheme.secondaryContainer);
+      expect(ground(row(2, 'L2')), isNull);
+      expect(tester.getSize(dish), size);
+      for (final mark in [Icons.check_circle, Icons.circle_outlined, Icons.check]) {
+        expect(find.byIcon(mark), findsNothing);
+      }
+      // with the tick box gone a dish starts under the name of its check
+      expect(
+        tester.getTopLeft(find.descendant(of: dish, matching: find.byType(Text)).first).dx,
+        tester.getTopLeft(find.descendant(of: card(1), matching: find.text('Check 1'))).dx,
+      );
+    });
+
     testWidgets('a table on one check lists its dishes and says how to split them', (tester) async {
       final table = await pumpSplit(tester, threeSeats());
       expect(find.text('One check'), findsNWidgets(2)); // the way in force at the top, and the card

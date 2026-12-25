@@ -85,8 +85,8 @@ out by the host or a manager. (What a server gets is moving the table: see [move
 The dishes already on the check keep the name of whoever rang them in; only the check's server changes.
 
 **A whole section at once.** When the present server has more than one table, a chip under the names reads
-"All 3 of Amy's tables". Ticked, the name tapped next takes every check Amy has on the floor: a shift
-change in two taps.
+"All 3 of Amy's tables". With it picked (it is lit), the name tapped next takes every check Amy has on
+the floor: a shift change in two taps.
 
 The same sheet starts with **Move A7 to another table**: moving a table, and merging it with another, is in
 [moves.md](moves.md).

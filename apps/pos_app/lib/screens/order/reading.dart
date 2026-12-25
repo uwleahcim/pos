@@ -43,7 +43,8 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
       final checkRead = widget.api.check(widget.orderId)..ignore();
       final order = await widget.api.order(widget.orderId);
       final check = await checkRead;
-      final first = _read == null;
+      // (one shown from this device's copy while no hub answered has asked for none of it either)
+      final first = _read == null || _fromCopy;
       if (mounted && first) {
         // What the lines over the check say is asked for once the check is known (the customer's note and
         // tags, the calls and the texts with their number, who sits at the table). The first time, it is
@@ -63,11 +64,16 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
       final settled = widget.outbox.seen(widget.orderId, mark);
       // A backend with nothing new hands back the order and the check it gave last time: nothing to redraw
       // then, unless this read is the one that shows what this screen sent.
-      final same = identical(order, _read) && identical(check, _readCheck) && !settled;
+      // (one that stood here as it was last read, while no hub answered, is read anew whatever the hub has:
+      // what hangs on the check was not asked for then)
+      final same = identical(order, _read) && identical(check, _readCheck) && !settled && _asRead == null;
       if (mounted && !same) {
         setState(() {
           _read = order;
           _readCheck = check;
+          _asRead = null;
+          _notRead = null;
+          _fromCopy = false;
         });
         _changes.tell();
         _sayAllergic(order, quiet: first);
@@ -94,8 +100,53 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
         unawaited(_readFees(order));
         if (order.isTakeout && order.isOpen) unawaited(_bagQuestion()); // read by the time Send is tapped
       }
-    } on ApiException {
-      // 404 until the create op lands; the status bar shows outages.
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      if (err.status != null) {
+        // A hub answers, and refuses (404 until the create op lands). The bar no longer says that none
+        // does, and a copy from before the outage is taken down: the hub that answers has no such check.
+        if (_asRead != null || _fromCopy || _notRead != null) {
+          setState(() {
+            if (_fromCopy) _read = _readCheck = null;
+            _asRead = null;
+            _notRead = null;
+            _fromCopy = false;
+          });
+        }
+        return;
+      }
+      // No backend answers (the status bar shows outages). A check this device read before is shown as it
+      // was read then, and its bar says when: it stood on a mark that turned for as long as the outage
+      // lasted, with no words. What is added here meanwhile is laid over it and kept, as on any check
+      // (docs/through-an-outage.md).
+      if (_read == null) {
+        if (_takeCopy()) return setState(() {});
+        // Nothing of it here: its place says so, and once something is added to it on this device, its bar
+        // says that only that shows. Not of a check started on this device: all of it is here.
+        final started = widget.outbox.localOps(widget.orderId).any((op) => op['kind'] == 'create');
+        final words = started ? null : '${notRead(err, 'This check')} What you add is kept.';
+        if (_notRead != words) setState(() => _notRead = words);
+        return;
+      }
+      // one that stood open when the hub went: its bar says since when it has not been read
+      final at = widget.api.orderHeldAt(widget.orderId);
+      if (_asRead != at) setState(() => _asRead = at);
     }
+  }
+
+  /// With no backend answering, takes the check as this device last read it for what this screen shows
+  /// ([PosApi.orderHeld]), and when that was for its bar to say. False where this device has no copy. It
+  /// sets the fields and draws nothing: [initState] calls it before the first frame, where an outage is
+  /// known already and waiting out every address once more would only keep the mark turning.
+  bool _takeCopy() {
+    final copy = widget.api.orderHeld(widget.orderId);
+    if (copy == null) return false;
+    _read = copy;
+    _readCheck = widget.api.checkHeld(widget.orderId);
+    _asRead = widget.api.orderHeldAt(widget.orderId);
+    _notRead = null;
+    _fromCopy = true;
+    _changes.tell();
+    return true;
   }
 }

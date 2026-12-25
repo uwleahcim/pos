@@ -8,7 +8,9 @@ import 'expressive.dart';
 import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'shift_notes_dialog.dart' show NoteWords;
 import 'span_report.dart' show reportError;
 
@@ -102,8 +104,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   /// A manager's PIN, once: the screen then shows who has seen each note and offers the changes.
@@ -338,24 +339,12 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     final mine = _mine;
     final Widget body;
     if (_error != null && board == null && mine == null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, key: const ValueKey('notes-error'), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _load, child: const Text('Try again')),
-            ],
-          ),
-        ),
-      );
+      body = NotRead(words: _error!, wordsKey: const ValueKey('notes-error'), onAgain: _load);
     } else if (board == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else if (_old) {
-      body = const MiddleWords(
-        icon: Icons.system_update_alt,
+      body = const NotRead(
+        older: true,
         words: 'This hub is older than the notes for the shift. Update the hub to use them.',
         wordsKey: ValueKey('notes-old'),
       );

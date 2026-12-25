@@ -556,7 +556,7 @@ void main() {
     // Not added with its 'Serve' choice unknown (the hub would refuse the line), and the operator is told why.
     expect(chosen, isEmpty);
     expect(find.byKey(const ValueKey('required-selections')), findsNothing);
-    expect(find.textContaining("Can't load the choices for Japanese whisky"), findsOneWidget);
+    expect(find.textContaining('The choices for Japanese whisky could not be read.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
   test("a choice that is a dish carries the dish's own groups, and the choices on it travel as children", () {

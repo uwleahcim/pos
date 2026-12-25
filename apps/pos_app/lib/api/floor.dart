@@ -40,6 +40,10 @@ mixin _FloorApi on PosTransport {
   /// The floor plan with every table's open checks; the last one read when nothing answers.
   Future<FloorPlan> floor() => _repeated('/floor', FloorPlan.fromJson, remember: 'floor');
 
+  /// [floor] as last answered ([_held]): what the map shows from its first frame as somebody signs in, while
+  /// the hub is asked whether it still stands.
+  FloorPlan? get floorHeld => _held('/floor');
+
   /// A host's word on tonight's turn for a table (docs/table-servers.md): [serverId] is in it ([on]) or out
   /// of it, says [staffId]. Answers with the turn as it stands: the staff ids of the people in it, whose
   /// turn it is first. The hub keeps the turn, so with no backend answering nothing is changed.

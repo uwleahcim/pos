@@ -22,6 +22,10 @@ class ChoiceTile extends StatelessWidget {
   });
 
   /// The menu's own tile grid for a width: how many tiles across, and how wide and how tall each is.
+  /// The button that takes one off, and the sign in its middle.
+  static const _fewer = 44.0;
+  static const _fewerSign = 22.0;
+
   static ({int columns, double width, double height}) grid(double width) {
     final columns = (width / (_maxCrossAxisExtent + _gridSpacing)).ceil().clamp(1, 99);
     final tileWidth = (width - _gridSpacing * (columns - 1)) / columns;
@@ -74,88 +78,99 @@ class ChoiceTile extends StatelessWidget {
             focusNode: focusNode,
             onTap: available ? onTap : null,
             onLongPress: available ? onLongPress : null,
-            child: Padding(
-              padding: const EdgeInsets.all(9),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          groupLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: selected ? scheme.onPrimaryContainer : scheme.primary,
-                            fontWeight: FontWeight.w700,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              groupLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: selected ? scheme.onPrimaryContainer : scheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
+                          if (!available || priceLabel != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: available ? scheme.secondaryContainer : scheme.errorContainer,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                available ? priceLabel! : '86',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: available ? scheme.onSecondaryContainer : scheme.onErrorContainer,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: PosTheme.tabular,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (dish)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4, top: 1),
+                                child: Icon(
+                                  changed ? Icons.tune : Icons.restaurant_menu,
+                                  size: 14,
+                                  color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  decoration: available ? null : TextDecoration.lineThrough,
+                                  color: !available
+                                      ? scheme.onSurfaceVariant
+                                      : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
+                                  fontWeight: selected ? FontWeight.w700 : null,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ),
+                            // the room of the sign that takes one off, which stands in the tile's corner: from
+                            // the sign's left edge to the tile's, less the 9 this row is padded by, and 4 between
+                            if (onRemove != null) const SizedBox(width: (_fewer + _fewerSign) / 2 - 9 + 4),
+                          ],
                         ),
                       ),
-                      if (!available || priceLabel != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: available ? scheme.secondaryContainer : scheme.errorContainer,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            available ? priceLabel! : '86',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: available ? scheme.onSecondaryContainer : scheme.onErrorContainer,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: PosTheme.tabular,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (dish)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 4, top: 1),
-                            child: Icon(
-                              changed ? Icons.tune : Icons.restaurant_menu,
-                              size: 14,
-                              color: selected ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        Expanded(
-                          child: Text(
-                            name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              decoration: available ? null : TextDecoration.lineThrough,
-                              color: !available
-                                  ? scheme.onSurfaceVariant
-                                  : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
-                              fontWeight: selected ? FontWeight.w700 : null,
-                              height: 1.15,
-                            ),
-                          ),
-                        ),
-                        if (onRemove != null)
-                          Align(
-                            alignment: Alignment.bottomRight,
-                            child: IconButton(
-                              tooltip: 'One fewer',
-                              visualDensity: VisualDensity.compact,
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                              icon: Icon(Icons.remove_circle_outline, size: 22, color: scheme.onPrimaryContainer),
-                              onPressed: onRemove,
-                            ),
-                          ),
-                      ],
+                ),
+                // One fewer: as large as a finger needs and out to the tile's corner, so a finger that lands
+                // beside the sign does not add one more (docs/how-much-fits.md, "What a finger needs").
+                if (onRemove != null)
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: IconButton(
+                      tooltip: 'One fewer',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(width: _fewer, height: _fewer),
+                      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                      icon: Icon(Icons.remove_circle_outline, size: _fewerSign, color: scheme.onPrimaryContainer),
+                      onPressed: onRemove,
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         ),

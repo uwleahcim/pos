@@ -16,8 +16,10 @@ import 'comes_over.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'phone_box.dart';
+import 'say.dart';
 import 'text_files.dart';
 import 'theme.dart';
+import 'tile_picture.dart';
 
 part 'texts/attached.dart';
 part 'texts/new_text.dart';
@@ -181,9 +183,7 @@ class _TextsScreenState extends State<TextsScreen> {
   }
 
   void _say(String words, {Key? key}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: key, content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
   /// The words for a hub that would not answer the texts: who may not read them, a hub older than them.

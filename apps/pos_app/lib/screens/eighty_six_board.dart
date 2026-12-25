@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../menu.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 
 /// The 86 board for the manager: what is sold out, then every dish with a number left, the fewest first, so
 /// what is about to run out is at the top. A row can be brought back here (a number taken off leaves the
@@ -32,7 +36,19 @@ class EightySixBoard extends StatefulWidget {
 
 class _EightySixBoardState extends State<EightySixBoard> {
   late List<BoardRow>? _rows = widget.rows;
-  String? _error;
+
+  /// What the box says of a board that could not be read (`notRead`), while there is none to show; null
+  /// while the hub is asked.
+  String? _notRead;
+
+  /// Those words, kept while the board is asked for again: the box stays as tall as it was with them, and
+  /// nothing moves under the finger that pressed.
+  String? _saidBefore;
+
+  /// Why the dish last pressed was not changed, by dish: said on its own row, in place of the line that is
+  /// always there (a line of its own under the list made the box taller and moved every row and Done). It
+  /// goes at the next press, on any row: what it says of the hub may no longer be so.
+  final _problems = <String, String>{};
   bool _busy = false;
 
   @override
@@ -47,25 +63,37 @@ class _EightySixBoardState extends State<EightySixBoard> {
       if (mounted) {
         setState(() {
           _rows = rows;
-          _error = null;
+          _notRead = null;
         });
       }
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.message);
+      // A board that is up stays as it is; one that never came says that it could not be read.
+      if (mounted && _rows == null) setState(() => _notRead = notRead(err, 'What is sold out'));
     }
   }
 
   /// Back on sale with no number: a sold-out dish comes back, a counted one is no longer counted.
   Future<void> _back(BoardRow row) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _problems.clear();
+    });
     try {
       await widget.api.set86(row.targetId, soldOut: false, by: widget.by);
-      await _load();
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        // the hub's own words; with no hub answering the app's ("The hub is not answering")
+        _problems[row.targetId] = (err.detail?['message'] as String?) ?? err.message;
+      });
+      return;
     }
+    if (!mounted) return;
+    // The hub took the change, so the dish is off the board whatever the read that follows says.
+    setState(() => _rows = [...?_rows?.where((r) => r.targetId != row.targetId)]);
+    await _load();
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -73,21 +101,55 @@ class _EightySixBoardState extends State<EightySixBoard> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final rows = _rows;
+    // A board the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
+    // was a line of the program's words, and the only way on was Done and the button once more.
+    Widget notReadLook(String words, {Key? key}) => NotRead(
+      key: key,
+      words: words,
+      snug: true,
+      onAgain: () {
+        setState(() {
+          _saidBefore = _notRead;
+          _notRead = null; // reading again, and it shows
+        });
+        unawaited(_load());
+      },
+    );
     return AlertDialog(
       title: const Text('Sold out and running low'),
       content: SizedBox(
         width: 440,
         child: rows == null
-            ? Center(heightFactor: 2, child: _error == null ? const ExpressiveLoadingIndicator() : Text(_error!))
+            ? (_notRead != null
+                  ? notReadLook(_notRead!, key: const ValueKey('board-not-read'))
+                  : _saidBefore == null
+                  ? const Center(heightFactor: 2, child: ExpressiveLoadingIndicator())
+                  // Asked for again: the reading mark, in a box as tall as the words it stands in for. The
+                  // words keep their room and nothing else: not seen, not read out, not pressed.
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Visibility(
+                          visible: false,
+                          maintainSize: true,
+                          maintainAnimation: true,
+                          maintainState: true,
+                          child: notReadLook(_saidBefore!),
+                        ),
+                        const ExpressiveLoadingIndicator(),
+                      ],
+                    ))
             : SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (rows.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('Nothing is sold out, and no dish has a number left.'),
+                      const MiddleWords(
+                        key: ValueKey('board-empty'),
+                        icon: Icons.restaurant_menu,
+                        words: 'Nothing is sold out, and no dish has a number left.',
+                        snug: true,
                       ),
                     for (final row in rows)
                       ListTile(
@@ -96,9 +158,13 @@ class _EightySixBoardState extends State<EightySixBoard> {
                         contentPadding: EdgeInsets.zero,
                         title: Text(row.name, style: theme.textTheme.titleSmall),
                         subtitle: Text(
-                          row.by == null || row.by!.isEmpty ? row.said : '${row.said} · ${row.by}',
+                          _problems[row.targetId] ??
+                              (row.by == null || row.by!.isEmpty ? row.said : '${row.said} · ${row.by}'),
+                          key: ValueKey('board-said:${row.targetId}'),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: row.soldOut ? scheme.error : scheme.onSurfaceVariant,
+                            color: row.soldOut || _problems.containsKey(row.targetId)
+                                ? scheme.error
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
                         trailing: TextButton(
@@ -113,11 +179,6 @@ class _EightySixBoardState extends State<EightySixBoard> {
                       'Numbers clear overnight.',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(_error!, style: TextStyle(color: scheme.error)),
-                      ),
                   ],
                 ),
               ),

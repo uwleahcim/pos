@@ -73,6 +73,7 @@ class _TextDialogState extends State<_TextDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
     title: Text(widget.title),
     content: TextField(
       controller: _controller,

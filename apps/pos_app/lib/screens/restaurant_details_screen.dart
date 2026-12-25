@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../restaurant.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'save_bar.dart';
 
 /// What the restaurant says of itself on its papers (docs/restaurant-details.md): its name, address, phone
@@ -168,25 +169,13 @@ class _RestaurantDetailsScreenState extends State<RestaurantDetailsScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: kept == null
-              ? Center(
-                  child: _unread == null
-                      ? const ExpressiveLoadingIndicator()
-                      : Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'The restaurant\'s details could not be read: $_unread.',
-                                key: const ValueKey('restaurant-unread'),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              OutlinedButton(onPressed: _read, child: const Text('Try again')),
-                            ],
-                          ),
-                        ),
-                )
+              ? (_unread == null
+                    ? const Center(child: ExpressiveLoadingIndicator())
+                    : NotRead(
+                        words: 'The restaurant\'s details could not be read: $_unread.',
+                        wordsKey: const ValueKey('restaurant-unread'),
+                        onAgain: _read,
+                      ))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   children: [

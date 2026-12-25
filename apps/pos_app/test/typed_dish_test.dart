@@ -413,6 +413,22 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a price the hub will not take is said under the total, until the box is emptied', (tester) async {
+    final t = await pumpOrder(tester);
+    await extras(tester);
+    await tester.tap(find.byKey(fish));
+    await tester.pumpAndSettle();
+    t.hub.refusePrice = 'This dish left the menu.';
+    await type(tester, priceBox, '29.5');
+    final said = find.byKey(const ValueKey('price-not-read'));
+    expect(tester.widget<Text>(said).data, 'The price could not be read. The hub said: This dish left the menu.');
+    expect(button(tester, 'Add').onPressed, isNull);
+    // nothing is typed any more: there is no price to have been refused
+    await type(tester, priceBox, '');
+    expect(said, findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('with no hub answering the dish still goes on, at the price typed and marked estimated', (tester) async {
     final t = await pumpOrder(tester);
     await extras(tester);

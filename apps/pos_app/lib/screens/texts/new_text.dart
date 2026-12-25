@@ -35,6 +35,7 @@ class _NewTextDialogState extends State<_NewTextDialog> {
     final phone = textNumber(_number.text);
     final typed = _number.text.trim().isNotEmpty;
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: const Text('New text'),
       content: SizedBox(
         width: 360,

@@ -4,7 +4,9 @@ import '../api.dart';
 import '../roster.dart';
 import '../timeclock.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// Asks for a day, or a time of day, starting from the one given: the pickers of the device, or a test's.
@@ -180,7 +182,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     if (!mounted) return;
     if (roster.staff.isEmpty) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('The hub did not answer with the staff list. Try again.')));
+          .say(const SnackBar(content: Text('The hub did not answer with the staff list. Try again.')));
       return;
     }
     final saved = await showDialog<ClockShift>(
@@ -205,18 +207,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final report = _report;
     final Widget body;
     if (_error != null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Could not read the hours: $_error', textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _load, child: const Text('Try again')),
-            ],
-          ),
-        ),
+      body = NotRead(
+        words: 'Could not read the hours: $_error',
+        wordsKey: const ValueKey('hours-error'),
+        onAgain: _load,
       );
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
@@ -627,6 +621,7 @@ class _TakeOffDialogState extends State<_TakeOffDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
     title: Text("Take off ${widget.shift.name}'s shift"),
     content: SizedBox(
       width: 320,

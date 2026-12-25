@@ -28,7 +28,7 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
         await _showProblems('Menu check', const [], warnings, ok: 'Nothing stops a save.');
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).say(
         SnackBar(
           content: Text(
             'Saved ${changes.length} ${changes.length == 1 ? 'change' : 'changes'}. '

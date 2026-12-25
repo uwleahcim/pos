@@ -24,18 +24,18 @@ mixin _OrderKitchen on _OrderCore, _OrderSending {
     await _append(wentOutOp(ids, by: by, byId: byId));
     if (!mounted) return;
     final count = lines.fold(0, (n, line) => n + line.qty);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('went-out-said'),
-          content: Text(count == 1 ? '1 dish went out.' : '$count dishes went out.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => unawaited(_append(wentOutOp(ids, back: true, by: by, byId: byId))),
-          ),
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
+        persist: false,
+        key: const ValueKey('went-out-said'),
+        content: Text(count == 1 ? '1 dish went out.' : '$count dishes went out.'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => unawaited(_append(wentOutOp(ids, back: true, by: by, byId: byId))),
         ),
-      );
+      ),
+    );
   }
 
   /// Sends a held course (or everything) to the kitchen. Sending has two forms: stay on the check for the

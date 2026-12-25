@@ -21,7 +21,7 @@ import 'under_a_box.dart';
 /// "delivery fees with lots of options (over 4) change it something that fit better on the screen than a
 /// bunch of buttons"). They are one line that says the fee picked, and a tap on it opens the whole list
 /// from the bottom of the screen: each price on a line of its own, how far it reaches on the left and what
-/// it costs on the right, the one picked marked. A tap on a line picks it and puts the list away. A slider
+/// it costs on the right, the one picked lit. A tap on a line picks it and puts the list away. A slider
 /// was his first thought; a list was chosen over it because a slider has no place for "nobody picked yet",
 /// "No fee" or the custom fee, shows one price at a time, and moves under a thumb that only meant to scroll
 /// the form.
@@ -198,7 +198,7 @@ class _FeePickerState extends State<FeePicker> {
   }
 
   /// The whole list, up from the bottom of the screen: a line each, how far on the left and what it costs
-  /// on the right, the one picked marked. A tap picks and puts it away.
+  /// on the right, the one picked lit. A tap picks and puts it away.
   Future<void> _openList(List<_Choice> choices) async {
     // the keyboard leaves the address for the line that was tapped, and comes back to it afterwards: not to
     // a text box, which would bring the keys up again
@@ -391,9 +391,9 @@ class _FeePickerState extends State<FeePicker> {
 }
 
 /// One line of the list a long list of prices opens ([FeePicker]): how far it reaches on the left, what it
-/// costs on the right, and a tick before the one that is picked. The words on the left give way and go
-/// onto a second line where the two do not fit side by side (a small phone, large type); what it costs is
-/// never cut.
+/// costs on the right. The one that is picked is lit, with no tick (docs/one-look.md). The words on the
+/// left give way and go onto a second line where the two do not fit side by side (a small phone, large
+/// type); what it costs is never cut.
 class FeeListLine extends StatelessWidget {
   const FeeListLine({
     super.key,
@@ -435,8 +435,6 @@ class FeeListLine extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Icon(Icons.check, size: 20, color: selected ? ink : Colors.transparent),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

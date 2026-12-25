@@ -39,6 +39,11 @@ class Connection {
 /// why ("SocketException: Connection refused…"): those are the call's [ApiException.cause].
 const hubAway = 'The hub is not answering';
 
+/// What a call says when a backend's certificate was turned away for its dates alone: it is good, and not at
+/// the date and time this device has ([datedOut]). The hub is there, and it is this device's clock that
+/// somebody can set right; "the hub is not answering" would send them to the hub.
+const clockLooksWrong = 'This device\'s date or time looks wrong';
+
 /// What a call says on a device that keeps no address to ask.
 const noHubAddress = 'No hub address is set in Settings';
 
@@ -134,9 +139,14 @@ class _SignedIn extends http.BaseClient {
       try {
         response = await _transport._encrypted(authority!).send(request);
       } on HandshakeException catch (err) {
+        // (the doubt first: whoever hears of the host reads it)
+        final at = _transport._clock();
+        final deviceSays = datedOut(err, url: request.url, now: at) ? at : null;
+        _transport.clockDoubted.value = deviceSays;
         _transport.notTrusted.value = request.url.host;
-        throw NotTrustedException(request.url, err.message);
+        throw NotTrustedException(request.url, handshakeWords(err), deviceSays: deviceSays);
       }
+      if (_transport.clockDoubted.value != null) _transport.clockDoubted.value = null;
       if (_transport.notTrusted.value != null) _transport.notTrusted.value = null;
     }
     if (authority == null && response.statusCode < 500) _transport._learnAuthority();
@@ -248,6 +258,11 @@ abstract class PosTransport {
   /// location's authority's, or not for that address), or null while the calls go through. Settings says so.
   final ValueNotifier<String?> notTrusted = ValueNotifier(null);
 
+  /// The date and time this device had at the last call over https that was turned away for the
+  /// certificate's dates alone ([datedOut]): the hub's certificate is good, and not at that moment. Null
+  /// while the calls go through, and when one was turned away for anything else. Settings says so.
+  final ValueNotifier<DateTime?> clockDoubted = ValueNotifier(null);
+
   final DateTime Function() _clock;
 
   /// What spreads the change feed's waits; the device's own luck when not given.
@@ -356,6 +371,11 @@ abstract class PosTransport {
     _ => null,
   };
 
+  /// When a backend last gave the answer [_held] hands out for [path], or said it still stands (304): how
+  /// old a screen is that shows it while nothing answers. By [_clock], this device's own.
+  DateTime? _heldAt(String path) => _answers.containsKey(path) ? _answeredAt[path] : null;
+  final _answeredAt = <String, DateTime>{};
+
   // The `...Held` getters beside the reads (`staffHeld`, `quotesHeld`, `waitlistHeld`, `reservationsHeld`,
   // `onlineStatusHeld`, `shipdayHeld`) hand these out. They are what the home screen starts from when
   // somebody signs in: the answers the last person at this screen had, so that the buttons and marks that
@@ -372,7 +392,51 @@ abstract class PosTransport {
   /// A new answer goes to [fresh] first. With [remember], it is also saved under that name in the
   /// [ReadCache], as the text it came as, and read back from there when no backend answers (a backend that
   /// answers and refuses is not papered over: the saved answer would be wrong).
+  ///
+  /// In an outage that is already known (the last call found no backend, and the bar says so), a read with
+  /// a saved copy is answered from it at once, and the backends are asked behind the answer ([_behind]).
+  /// The copy is what the caller would be handed anyway, once every backend had been waited for in turn: on
+  /// a tap, that was the whole timeout of each, at every dish, for as long as the outage lasted (audit of
+  /// 2026-12-24, part 3). The call behind it is how the outage ends: a backend that answers it is the one
+  /// the terminal is on again, the screens that follow the connection read anew, and what it said is kept.
+  /// Before any call has said anything of the backends (a device just started), they are asked first.
   Future<T> _repeated<T extends Object>(
+    String path,
+    T Function(Map<String, dynamic> json) parse, {
+    Map<String, String>? query,
+    String? remember,
+    Future<void> Function(Map<String, dynamic> json)? fresh,
+  }) async {
+    if (remember != null && connection.value.endpoint == null && connection.value.error != null) {
+      final saved = await cache?.get(remember);
+      if (saved != null) {
+        T? value;
+        try {
+          value = parse(saved);
+        } on Object {
+          // A saved copy this app can make nothing of is no copy: the backends are asked, and waited for.
+        }
+        if (value != null) {
+          if (_behind.add(remember)) {
+            unawaited(
+              _asked(path, parse, query: query, remember: remember, fresh: fresh)
+                  .then<void>((_) {}, onError: (Object _) {}) // still away, or it refuses: the next read hears it
+                  .whenComplete(() => _behind.remove(remember)),
+            );
+          }
+          return value;
+        }
+      }
+    }
+    return _asked(path, parse, query: query, remember: remember, fresh: fresh);
+  }
+
+  /// The saved reads a backend is being asked for behind an answer from the saved copy: one call each at a
+  /// time, however often the read is repeated meanwhile.
+  final _behind = <String>{};
+
+  /// [_repeated], asking the backends.
+  Future<T> _asked<T extends Object>(
     String path,
     T Function(Map<String, dynamic> json) parse, {
     Map<String, String>? query,
@@ -403,6 +467,7 @@ abstract class PosTransport {
       _answers
         ..remove(key)
         ..[key] = had; // used last: the last to go
+      _answeredAt[key] = _clock();
       if (remember != null) await cache?.touch(remember); // still what a backend says: the saved copy is as new
       return had.$2 as T;
     }
@@ -412,12 +477,19 @@ abstract class PosTransport {
     // it could, which is what the device falls back on when nothing answers.
     final value = _read(json, parse, response.statusCode);
     await fresh?.call(json);
-    if (remember != null) await cache?.putText(remember, response.body);
+    // Kept without waiting for the disk: the screen that asked has its answer first ([ReadCache.keepText]).
+    if (remember != null) cache?.keepText(remember, response.body);
     final etag = response.headers['etag'];
     _answers.remove(key);
+    _answeredAt.remove(key);
     if (etag != null) {
       _answers[key] = (etag, value);
-      if (_answers.length > _keep) _answers.remove(_answers.keys.first);
+      _answeredAt[key] = _clock();
+      if (_answers.length > _keep) {
+        final oldest = _answers.keys.first;
+        _answers.remove(oldest);
+        _answeredAt.remove(oldest);
+      }
     }
     return value;
   }
@@ -433,14 +505,42 @@ abstract class PosTransport {
   );
 
   /// A read whose body is handed over as it came, undecoded, for an answer too big to decode on the UI
-  /// thread (every dish's choices at once).
-  Future<String> _getText(String path, {Map<String, String>? query, Duration? timeout}) async {
+  /// thread (every dish's choices at once, the guests of a year).
+  Future<String> _getText(
+    String path, {
+    Map<String, String>? query,
+    Map<String, String>? headers,
+    Duration? timeout,
+  }) async {
     final response = await _send(
-      (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query)),
+      (base) => _client.get(Uri.parse('$base$path').replace(queryParameters: query), headers: headers),
       timeout: timeout,
     );
     if (response.statusCode >= 400) throw _refused(response);
     return response.body;
+  }
+
+  /// From this many characters on, an answer is read by a worker ([_readBig]). The guests of a year are a
+  /// couple of megabytes: decoded and made into objects on the UI thread, they held the screen still for
+  /// a tenth of a second on a Mac and half a second or more on a tablet (audit of 2026-12-24, part 4).
+  static const bigAnswer = 200 * 1024;
+
+  /// What runs a function off the UI thread: Flutter's own. A test counts the calls.
+  @visibleForTesting
+  ComputeImpl offThread = compute;
+
+  /// [body] as [read] reads it, which must be a function that stands by itself (a worker is handed nothing
+  /// else): by a worker when the answer is big, at once when it is not (starting a worker costs more than
+  /// a small answer does). An answer [read] can make nothing of is a failure of the call like any other
+  /// ([hubUnreadable]).
+  Future<T> _readBig<T>(String body, T Function(String body) read) async {
+    try {
+      return body.length < bigAnswer ? read(body) : await offThread(read, body);
+    } on ApiException {
+      rethrow;
+    } on Object catch (err) {
+      throw ApiException(hubUnreadable, status: 200, cause: err);
+    }
   }
 
   /// [once]: what the call does cannot be taken back or told apart from a second time (a print, a text):
@@ -604,6 +704,7 @@ abstract class PosTransport {
     bool once = false,
   }) async {
     Object? lastError;
+    var dated = false; // a backend's certificate was turned away for its dates: this device's clock, most likely
     final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
     final standby = <String>{}; // each backend that said it only reads now
     for (final base in _candidates()) {
@@ -619,6 +720,7 @@ abstract class PosTransport {
           throw ApiException('no answer from $base: it may still have gone through', unsure: true);
         }
         lastError = err;
+        if (err is NotTrustedException ? err.byDate : err is HandshakeException && datedOut(err)) dated = true;
         failed[base] = had;
         _back.remove(base);
         continue;
@@ -663,7 +765,13 @@ abstract class PosTransport {
     }
     // In words for the staff. What the system said of the last address asked goes along as the cause, and
     // is never the message: "SocketException: Connection refused (OS Error…)" on the PIN pad helps nobody.
-    final message = settings.endpoints.isEmpty ? noHubAddress : hubAway;
+    // A backend that is there and whose certificate this device's clock turned away is said as the clock:
+    // that is what somebody at the device can cure, whatever else did not answer.
+    final message = settings.endpoints.isEmpty
+        ? noHubAddress
+        : dated
+        ? clockLooksWrong
+        : hubAway;
     // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
     final current = _on;
     if (current == null || !_aliveSince(current, failed)) {

@@ -18,12 +18,18 @@ mixin _FloorReading on _FloorCore, _FloorClock {
       if (mounted && !identical(plan, _plan)) {
         // A table that just changed counts from now, not from the last second.
         _ringsClock.value = _clock.value = _nowMs();
-        setState(() => _plan = plan);
+        setState(() {
+          _plan = plan;
+          _notRead = null;
+        });
         // Its ring starts to move once it is on the map, not at the next second.
         WidgetsBinding.instance.addPostFrameCallback((_) => _drawRings());
       }
-    } on ApiException {
-      // The status bar shows the outage; the map keeps its last picture.
+    } on ApiException catch (err) {
+      // The status bar shows the outage; the map keeps its last picture. One with no picture yet says in
+      // its middle that it could not be read: the reading mark used to keep turning there.
+      final words = notRead(err, 'The floor');
+      if (mounted && _plan == null && _notRead != words) setState(() => _notRead = words);
     }
   }
 }

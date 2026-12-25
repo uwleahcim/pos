@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/screens/order_screen.dart';
+import 'package:pos_app/screens/say.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/waitlist_screen.dart';
 import 'package:pos_app/session.dart';
@@ -11,6 +12,7 @@ import 'package:pos_app/waitlist.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
+import 'say_test.dart' show seconds;
 import 'table_moves_test.dart' show byHolly, byMike, checkAt, floorThatMoves, sentTo;
 import 'table_servers_test.dart' show amy, holly, mike, sentOne;
 
@@ -138,6 +140,8 @@ Future<void> seatFromList(WidgetTester tester, String party) async {
 }
 
 Finder seatingBar() => key('seating-party-bar');
+
+const listNotTold = 'Garcia is at A8, but the waitlist could not be told. Take them off the list when the hub is back.';
 
 void main() {
   group('the words', () {
@@ -755,6 +759,11 @@ void main() {
       expect(find.text('Garcia joined A7'), findsOneWidget);
       expect(seatingBar(), findsNothing);
       expect(find.byType(OrderScreen), findsNothing);
+      // good news gives way to the next message at once
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).say(const SnackBar(content: Text('Sent')));
+      await seconds(tester, 1);
+      expect(find.text('Sent'), findsOneWidget);
+      expect(find.text('Garcia joined A7'), findsNothing);
       await stop(tester);
     });
 
@@ -812,13 +821,34 @@ void main() {
       await tester.pump();
       await tapKey(tester, 'seat');
       expect(sentOne(t.hub, 'create').$2['table'], 'A8'); // the guests are at the table whatever the list says
-      await tester.pump(const Duration(seconds: 5)); // the first line goes, the second comes
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Garcia is at A8, but the waitlist could not be told. Take them off the list when the hub is back.'),
-        findsOneWidget,
-      );
+      // said at once: it does not wait behind "A8 is Amy's", which the same tap says (docs/one-look.md)
+      expect(find.text(listNotTold), findsOneWidget);
+      expect(find.text("A8 is Amy's"), findsNothing);
       expect(t.hub.parties!.first['status'], 'waiting');
+      await stop(tester);
+    });
+
+    testWidgets('that the list could not be told is read to its end: whose table it is, said meanwhile, waits', (
+      tester,
+    ) async {
+      final t = await pumpFloorWith(tester, holly);
+      await seatFromList(tester, 'p1');
+      t.hub.waitDown = true;
+      await tester.tap(find.text('A8'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('server:s1'));
+      await tester.pump();
+      await tapKey(tester, 'seat');
+      expect(find.text(listNotTold), findsOneWidget);
+      // the tap's other line, had the hub been the quicker of the two
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first))
+          .say(const SnackBar(content: Text("A8 is Amy's")));
+      await seconds(tester, 2);
+      expect(find.text(listNotTold), findsOneWidget, reason: 'it tells the host what to do later: not cut short');
+      expect(find.text("A8 is Amy's"), findsNothing);
+      await seconds(tester, 3);
+      expect(find.text(listNotTold), findsNothing);
+      expect(find.text("A8 is Amy's"), findsOneWidget);
       await stop(tester);
     });
 
@@ -838,6 +868,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Chen was already seated at B5. The list keeps that table.'), findsOneWidget);
       expect(t.hub.parties![1]['table'], 'B5');
+      // read to its end, like the line of a list that could not be told
+      ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).say(const SnackBar(content: Text('Sent')));
+      await seconds(tester, 2);
+      expect(find.text('Chen was already seated at B5. The list keeps that table.'), findsOneWidget);
+      expect(find.text('Sent'), findsNothing);
       await stop(tester);
     });
 

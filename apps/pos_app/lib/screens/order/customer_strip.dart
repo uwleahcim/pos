@@ -262,9 +262,10 @@ class _CustomerStripState extends State<_CustomerStrip> {
   Widget _due(Key key, int points, String what, {Widget? then}) =>
       BonusDue(key: key, points: points, what: what, then: then);
 
-  /// The name of a party that can be the one who pays: a tap opens a menu of one line, "Linda Chen pays",
-  /// ticked when they do. The one who pays carries a "Pays" label beside the name. The little arrow says
-  /// the name can be tapped; the room above and under it is for a finger.
+  /// The name of a party that can be the one who pays: a tap opens a menu of one line that says what a tap
+  /// on it does, "Linda Chen pays", or "Linda Chen does not pay" once they do. No tick stands for it
+  /// (docs/one-look.md): the one who pays carries a "Pays" label beside the name. The little arrow says the
+  /// name can be tapped; the room above and under it is for a finger.
   Widget _payer(ThemeData theme, int at, SeatedParty party) {
     final scheme = theme.colorScheme;
     final name = party.name.isEmpty ? 'This guest' : party.name;
@@ -275,11 +276,10 @@ class _CustomerStripState extends State<_CustomerStrip> {
       position: PopupMenuPosition.under,
       onSelected: (pays) => widget.onPays?.call(party, pays),
       itemBuilder: (context) => [
-        CheckedPopupMenuItem<bool>(
+        PopupMenuItem<bool>(
           key: ValueKey('seated-pays-pick:$at'),
           value: !party.pays,
-          checked: party.pays,
-          child: Text('$name pays'),
+          child: Text(party.pays ? '$name does not pay' : '$name pays'),
         ),
       ],
       child: Padding(

@@ -4,6 +4,7 @@ import '../api.dart';
 import '../voids.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
 import 'theme.dart';
 
@@ -92,15 +93,10 @@ class _AdjustmentsScreenState extends State<AdjustmentsScreen> {
     final report = _report;
     final Widget body;
     if (_error != null) {
-      body = Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Could not read the report: $_error'),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: _load, child: const Text('Try again')),
-          ],
-        ),
+      body = NotRead(
+        words: 'Could not read the report: $_error',
+        wordsKey: const ValueKey('adjustments-error'),
+        onAgain: _load,
       );
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

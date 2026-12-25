@@ -11,6 +11,8 @@ import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/orders_screen.dart';
+import 'package:pos_app/screens/server_picker.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
 
@@ -50,6 +52,24 @@ const holly = Staff(staffId: 's4', name: 'Holly', role: 'host', method: 'pin');
 }
 
 Finder serverTag(String table) => find.byKey(ValueKey('table-server:$table'));
+
+/// Whether a server's button in the box that asks who serves a table is lit: on the ground of what is
+/// picked, as the theme has it.
+bool lit(WidgetTester tester, String staffId) {
+  final button = find.byKey(ValueKey('server:$staffId'));
+  final scheme = Theme.of(tester.element(button)).colorScheme;
+  final look = tester.widget<Material>(find.descendant(of: button, matching: find.byType(Material)).first);
+  final edge = (look.shape! as RoundedRectangleBorder).side;
+  final ground = look.color == scheme.primaryContainer;
+  expect(edge.color == scheme.primary && edge.width == 2, ground, reason: 'the edge says what the ground says');
+  return ground;
+}
+
+/// Where every server's button of that box is, and how large.
+List<Rect> serverButtons(WidgetTester tester) => [
+  for (final button in find.byWidgetPredicate((w) => '${w.key}'.contains('server:s')).evaluate())
+    tester.getRect(find.byWidget(button.widget)),
+];
 
 /// One room of the floor by itself, as a tap on its name above the map shows it. Its tables are drawn large
 /// there and say whose each one is, which a small table has no room for on the map of the whole floor.
@@ -168,13 +188,15 @@ void main() {
     await tester.longPress(find.text('A8'));
     await tester.pumpAndSettle();
     expect(find.text('Seat A8'), findsOneWidget);
-    // his own name is picked: Seat alone makes the table his
-    expect(
-      find.descendant(of: find.byKey(const ValueKey('server:s3')), matching: find.byIcon(Icons.check_circle)),
-      findsOneWidget,
-    );
+    // his own name is picked: Seat alone makes the table his. Picked is lit, with no tick (docs/one-look.md)
+    expect((lit(tester, 's3'), lit(tester, 's1')), (true, false));
+    expect(find.byIcon(Icons.check_circle), findsNothing);
+    final before = serverButtons(tester);
     await tester.tap(find.byKey(const ValueKey('server:s1')));
     await tester.pump();
+    expect((lit(tester, 's3'), lit(tester, 's1')), (false, true));
+    // no button is wider or elsewhere for the pick: the tick made the picked one wider, and moved the rest
+    expect(serverButtons(tester), before);
     await tester.tap(find.byKey(const ValueKey('seat')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -182,6 +204,42 @@ void main() {
     expect((data['server'], data['server_id'], data['by'], data['by_id']), ('Amy', 's1', 'Mike', 's3'));
     expect(find.byType(OrderScreen), findsNothing);
     await stop(tester);
+  });
+
+  testWidgets('long names: the server picked has a button as wide as before the pick, and none moves', (tester) async {
+    // A name wider than the line under it is what makes a button as wide as it is. The tick that stood
+    // after the name of the one picked made that button wider, and pushed the ones beside it along.
+    const servers = [
+      StaffMember(staffId: 's1', name: 'Bartholomew', takesTables: true),
+      StaffMember(staffId: 's2', name: 'Alexandria', takesTables: true),
+      StaffMember(staffId: 's3', name: 'Maximilian', takesTables: true),
+    ];
+    final plan = FloorPlan.fromJson(floorJson());
+    StaffMember? picked = servers.first;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PosTheme.light(),
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => ServerPicker(
+              servers: servers,
+              plan: plan,
+              picked: picked,
+              onPicked: (server) => setState(() => picked = server),
+            ),
+          ),
+        ),
+      ),
+    );
+    final before = serverButtons(tester);
+    expect(before, hasLength(3));
+    expect(before.first.width, greaterThan(104), reason: 'the name sets the width here, not the least width');
+    expect(lit(tester, 's1'), isTrue);
+    await tester.tap(find.byKey(const ValueKey('server:s2')));
+    await tester.pump();
+    expect(lit(tester, 's1'), isFalse);
+    expect(lit(tester, 's2'), isTrue);
+    expect(serverButtons(tester), before);
   });
 
   testWidgets('a manager who taps a free table is asked nothing and is taken into his check', (tester) async {
@@ -202,10 +260,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Who serves A7?'), findsOneWidget);
     // Amy has it now
-    expect(
-      find.descendant(of: find.byKey(const ValueKey('server:s1')), matching: find.byIcon(Icons.check_circle)),
-      findsOneWidget,
-    );
+    expect((lit(tester, 's1'), lit(tester, 's2')), (true, false));
+    expect(find.byIcon(Icons.check_circle), findsNothing);
     await tester.tap(find.byKey(const ValueKey('server:s2')));
     await tester.pumpAndSettle();
 

@@ -6,9 +6,12 @@ import '../api.dart';
 import '../made_once.dart';
 import '../shift_notes.dart';
 import '../takeout.dart' show clockTime;
+import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show reportError;
 
 /// What a manager typed for the log: what it is about, and the words.
@@ -67,7 +70,10 @@ class _LogbookScreenState extends State<LogbookScreen> {
 
   Future<void> _load() async {
     final ask = ++_asked;
-    setState(() => _error = null);
+    // With nothing read yet the middle of the screen says what failed, and the reading mark takes its place
+    // while the hub is asked again. With the log on the screen the bar says it, and goes on saying it until
+    // a read goes through: not off and on again with every word of a search.
+    if (_log == null) setState(() => _error = null);
     try {
       final log = await widget.api.logbook(widget.token, subject: _subject, find: _find.text);
       if (!mounted || ask != _asked) return;
@@ -76,6 +82,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
         _entries = log.entries;
         _more = log.more;
         _reading = false;
+        _error = null;
       });
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
@@ -105,8 +112,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   void _pick(String? subject) {
@@ -312,19 +318,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     if (log == null) {
       body = _error == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, key: const ValueKey('log-error'), textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _load, child: const Text('Try again')),
-                  ],
-                ),
-              ),
-            );
+          : NotRead(words: _error!, wordsKey: const ValueKey('log-error'), onAgain: _load);
     } else {
       final now = _now;
       // the day of service the hub's clock is in: an entry after midnight is still last night's
@@ -332,11 +326,6 @@ class _LogbookScreenState extends State<LogbookScreen> {
       final rows = <Widget>[
         // (what narrows the log stands in line with the words on the cards under it)
         Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: _head(context, log)),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-            child: Text(_error!, key: const ValueKey('log-error'), style: theme.textTheme.bodySmall),
-          ),
       ];
       // Each day of the log is a card: its name, then what was written that day, the newest first.
       final days = <String, List<LogEntry>>{};
@@ -414,7 +403,12 @@ class _LogbookScreenState extends State<LogbookScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text("Manager's log")),
+      // A read that fails with the log on the screen (a search typed while the hub is away) is said in the
+      // bar: a line over the entries came and went with each search and moved them (docs/nothing-shifts.md).
+      appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: log != null && _error != null),
+        title: failedTitle("Manager's log", log == null ? null : _error, noteKey: const ValueKey('log-error')),
+      ),
       // a tablet keeps an entry as wide as it reads well
       body: ReadingColumn(child: body),
       bottomNavigationBar: log == null

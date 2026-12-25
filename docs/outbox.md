@@ -8,7 +8,8 @@ person rang in is thrown away without a hub saying so.**
 
 - **What a hub took.** It is on the check from then on.
 - **What a hub refused by one of its own rules**, with a 202 that names the line and the reason ("the
-  check is closed"). The screen says "Not added: ..." at once, as it always has.
+  check is closed"). The screen says "Not added to Table A1: ..." at once, and it stays on a list in the
+  status card until somebody has read it (see "What a hub did not add").
 - **What a hub says it can never take, of the step itself**: a kind of step it does not know (a hub older
   than the app), a body it cannot read, one step too big for any call. That is **set aside**, on the
   screen's disk, with the reason. It blocks nothing behind it, and it is kept.
@@ -67,6 +68,43 @@ turn, like any send: a tap rung in at the same moment waits for it, and goes wit
 - On the device it is the file `outbox_refused.log`, beside `outbox.log`, in the app's support folder. Each
   line is the step as it was rung in, with `refused`: when (`at_ms`), the answer's status and the reason.
 
+## What a hub did not add
+
+A step a hub refused by one of its rules never joins the check. Until 2026-12-24 the screen said so in one
+line, "Not added: " and a reason: of the first step of the answer only, of no check, and nowhere once the
+line was gone or the app had been closed. After an outage that was an evening's taps on a check somebody
+voided or closed at another screen meanwhile (audit of 2026-12-24, part 3). Now:
+
+- **Every refused step is kept**, each with the hub's own reason and what this device knew of the check
+  then (its table, its number, whose it is): on the screen's disk, the newest 500, across restarts.
+- **The status card lists them a row a check**: "Not added to Table A1", then what was not added and why
+  ("Hot tea, 2 × Egg roll. This check was voided: nothing more goes on it."), and **Dismiss**. A dish is
+  named, a payment is named with its amount, the rest by what it was ("the send to the kitchen", "a
+  discount"). Steps refused for different reasons are a line each. A check the device knew nothing of is
+  listed all the same, as "Not added".
+- **The cloud keeps its red mark** for as long as the list holds anything, after a restart too. Dismiss
+  takes one check's row away; the mark goes with the last.
+- **One line says it as it happens**, at the foot of the screen, and stays until its button is tapped. One
+  refused step is said whole, with **Dismiss**, which takes it off the list. More than one is a number
+  ("3 not added, on 2 checks") with **Show**, which opens the card. The line waits until nothing is
+  waiting to be sent, so a queue that drains after an outage is one line and not one a check.
+- **It is said once.** A check open over the list of checks used to say every refusal twice, one line
+  behind the other, since both screens have the cloud. Now it is news once: the first cloud that hears of
+  it says it, and the other finds none left. What was refused with no such screen up (the PIN pad, while
+  what waited went) is said by the first that comes up.
+- **A tap on the cloud takes the line away**, whichever screen's cloud it is: the card that opens says all
+  of it. A line that is about something else is left alone.
+- **A table that turned out to have a check** (`docs/one-tap-one-check.md`) is not listed where its screen
+  shows that check instead: nothing was lost there.
+
+Nothing is sent again from this list. A rule that said no says no again; what the server does about it
+(ring the dishes on another check, tell the table) is theirs. On the device it is the file
+`outbox_not_added.log`, a line a step as it was rung in, with `refused` (`at_ms`, `reason`) and `check`.
+
+Not done: no **Dismiss all** (each check is read by itself); the list does not say who rang the step in,
+though the step carries it; a kitchen screen has no cloud, so there the line is said when the device
+next shows a screen that has one (the newest 500 wait for that, no more).
+
 ## A disk that takes no write
 
 A full or read-only disk no longer stops a tap. The step is sent from memory, the status icon shows a red
@@ -83,10 +121,11 @@ hub, and the next save is tried as if nothing had happened.
 
 ## The files
 
-- `outbox.log` and `outbox_refused.log` are only ever added to: a line for what joined, a line for what
-  left. They are written out as the list alone when the app starts and after every 500 steps that left, so
-  a list that never empties does not grow its file for ever. The list written is the one at the moment it
-  was asked for: a step rung in while the disk was busy has a line of its own, and is there once.
+- `outbox.log`, `outbox_refused.log` and `outbox_not_added.log` are only ever added to: a line for what
+  joined, a line for what left. They are written out as the list alone when the app starts and after every
+  500 steps that left, so a list that never empties does not grow its file for ever. The list written is
+  the one at the moment it was asked for: a step rung in while the disk was busy has a line of its own,
+  and is there once.
 - The audit photos are a file each. A list of them is replaced by writing the new files first and removing
   the old ones after; cut short, each photo is still there once.
 - A saved read is written beside the copy it replaces, put on the disk, then moved over it: a power cut
@@ -109,6 +148,12 @@ hub, and the next save is tried as if nothing had happened.
   a payment `pending` only for the rest. A screen that shows a mark for "not sent yet" passes it.
   Tests: `test/sync_mark_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
-- Tests: `test/outbox_keeps_test.dart` (a hub that answers as the real one does), `test/outbox_test.dart`.
+- What a rule refused: `Outbox.notAdded`, `dismiss`, `takeNews` and `_checkOf` (which names the check from
+  the answers the transport holds, then from the steps of this device); the words are
+  `lib/not_added.dart`, which trusts no shape, since it reads a file; the rows and the line are
+  `lib/screens/status_bar.dart`. A refusal is written to its file before the step leaves the queue's, and
+  a step found in both at a start is waiting, and only that.
+- Tests: `test/outbox_keeps_test.dart` (a hub that answers as the real one does), `test/outbox_test.dart`,
+  `test/not_added_test.dart`.
 - The hub side is `POST /orders/{id}/ops` in `backend/src/pos/api/ops.py`. It asks for no sign-in yet
   (`docs/security.md`). The screen now keeps what a 401 leaves, so that can be decided on its own.

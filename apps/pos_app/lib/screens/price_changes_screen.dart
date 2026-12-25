@@ -8,7 +8,9 @@ import '../price_changes.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show ReportLine;
 
 /// The prices that changed (docs/price-changes.md): each time new prices were saved, newest first, with
@@ -186,9 +188,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     }
     if (!mounted) return;
     setState(() => _printing.remove(save.save));
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('prices-printed'), content: Text(said)));
+    messenger.say(SnackBar(key: const ValueKey('prices-printed'), content: Text(said)));
   }
 
   /// "Today at 9:05 AM", "Tue Dec 8 at 9:05 AM": when a save was made.
@@ -319,11 +319,11 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     final list = _list;
     final Widget body;
     if (_stopped case final words?) {
-      body = MiddleWords(
+      body = NotRead(
         key: ValueKey(_old ? 'price-changes-old' : 'price-changes-stopped'),
-        icon: _old ? Icons.system_update_alt : Icons.cloud_off_outlined,
+        older: _old,
         words: words,
-        under: OutlinedButton(onPressed: _read, child: const Text('Try again')),
+        onAgain: _read,
       );
     } else if (list == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

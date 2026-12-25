@@ -9,6 +9,8 @@ import '../takeout.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// The prep list of one day (docs/catering.md): what the day's orders ahead need made, added up dish by
@@ -96,9 +98,7 @@ class _PrepListScreenState extends State<PrepListScreen> {
     }
     if (!mounted) return;
     setState(() => _printing = false);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said, key: const ValueKey('prep-printed'))));
+    messenger.say(SnackBar(content: Text(said, key: const ValueKey('prep-printed'))));
   }
 
   @override
@@ -108,13 +108,16 @@ class _PrepListScreenState extends State<PrepListScreen> {
     final list = _list;
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
-        icon: Icons.system_update_alt,
-        words: 'This hub does not make prep lists yet. Update the hub.',
-      );
+      body = const NotRead(older: true, words: 'This hub does not make prep lists yet. Update the hub.');
     } else if (list == null) {
       body = _away
-          ? const MiddleWords(icon: Icons.cloud_off_outlined, words: 'The hub is not answering.')
+          ? NotRead(
+              words: 'The hub is not answering.',
+              onAgain: () {
+                setState(() => _away = false); // reading again, and it shows
+                unawaited(_reader.now());
+              },
+            )
           : const Center(child: ExpressiveLoadingIndicator());
     } else if (list.dishes == 0) {
       body = const MiddleWords(

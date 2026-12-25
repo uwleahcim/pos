@@ -6,6 +6,7 @@ import '../guests_report.dart';
 import '../phone.dart';
 import 'guest_edit_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'say.dart';
 
 /// Whether the guest at [phone] can be tagged from where they stand: the tags are kept by a phone number,
 /// so a reservation or a party without one (or with too few digits to be one) has nothing to hang them on.
@@ -37,9 +38,8 @@ Future<List<String>?> tagGuestHere(
         ManagerPinDialog(api: api, device: device, action: 'Tag the guest', what: 'tag a guest', power: 'guests'),
   );
   if (token == null || !context.mounted) return null;
-  void say(String words) => ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(key: const ValueKey('tag-guest-problem'), content: Text(words)));
+  void say(String words) =>
+      ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('tag-guest-problem'), content: Text(words)));
   final TagBox? box;
   try {
     box = await api.tagBox(token, phone);

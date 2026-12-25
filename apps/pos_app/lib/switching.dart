@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/say.dart';
 import 'session.dart';
 
 /// What the app does when the signed-in person changes under it. A hands-free switch (a face, a tag) keeps
@@ -52,8 +53,8 @@ class SessionWatcher {
     navigator.currentState?.popUntil((route) => route.isFirst || (hello != null && route.settings.name == orderRoute));
     if (hello != null) {
       messenger.currentState
-        ?..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text('Hi $hello'), duration: const Duration(seconds: 2)));
+        ?..hush()
+        ..say(SnackBar(content: Text('Hi $hello'), duration: const Duration(seconds: 2)));
     }
   }
 

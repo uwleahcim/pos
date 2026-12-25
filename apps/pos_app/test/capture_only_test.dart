@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -39,7 +40,24 @@ class FakeBackends {
 
   int reads(String path) => requests.where((p) => p == path).length;
 
+  /// Between [hold] and [letGo] a backend takes each call and says nothing back: a hub that is switched
+  /// off on its own network, which a call waits its whole time for. [waiting] are the calls that wait now.
+  Completer<void>? _held;
+  int waiting = 0;
+
+  void hold() => _held = Completer<void>();
+
+  void letGo() {
+    _held?.complete();
+    _held = null;
+  }
+
   http.Client client() => MockClient((request) async {
+    if (_held case final gate?) {
+      waiting++;
+      await gate.future;
+      waiting--;
+    }
     final base = '${request.url.scheme}://${request.url.host}:${request.url.port}';
     if (down.contains(base)) throw http.ClientException('connection refused', request.url);
     if (request.method == 'GET') requests.add(request.url.path);
@@ -81,6 +99,7 @@ Future<(FakeBackends, PosApi, Outbox, ReadCache)> harness({
   List<String> endpoints = const ['http://hub:8000'],
   Directory? folder,
   FakeBackends? backends,
+  Duration timeout = const Duration(milliseconds: 200),
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -92,7 +111,7 @@ Future<(FakeBackends, PosApi, Outbox, ReadCache)> harness({
     addTearDown(() => removed(made));
   }
   final cache = await ReadCache.open(folder);
-  final api = PosApi(settings, client: backends.client(), timeout: const Duration(milliseconds: 200), cache: cache);
+  final api = PosApi(settings, client: backends.client(), timeout: timeout, cache: cache);
   final outbox = Outbox(api, settings, store: MemoryStore());
   return (backends, api, outbox, cache);
 }
