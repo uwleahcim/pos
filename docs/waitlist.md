@@ -112,6 +112,15 @@ says once the party sits. None for a party added without a number, or while no b
 The minutes count on their own, by the hub's clock, so every screen shows the same wait. The top of the
 screen says how the list adds up: "4 parties · 14 guests".
 
+**While the list is read** the screen shows the mark every reading screen shows, and says nothing it does
+not know. **Nobody is waiting.** stands in the middle of the screen once the hub has said so.
+
+**With no hub answering** the screen shows the list as this device last read it, and the bar says that it
+may be behind. A device that has no list from before says **The waitlist could not be read.** with **Try
+again**, and its bar says that the list is kept on the hub; the list comes by itself when the hub is back.
+A hub that answers and will not give the list is heard in its own words, in the middle of the screen or, with
+a list up, in the bar (`one-look.md`, "A place the hub could not fill").
+
 ## A party's buttons
 
 A tap on a row opens the party: when they came, how long they have waited, who added them, the phone

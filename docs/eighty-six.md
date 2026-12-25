@@ -56,6 +56,11 @@ with the fewest left at the top (`3 of 12 left`), and who set each one. **Bring 
 on sale again; **No number** stops counting a dish and leaves it on sale. Setting one is done at the dish,
 on the order screen.
 
+With no hub answering the list says **What is sold out could not be read.** with **Try again**. A dish that
+could not be brought back says why on its own row ("The hub is not answering", or the hub's own words), and
+stays on the list; the row goes back to its line at the next press (`one-look.md`, "A place the hub could
+not fill").
+
 The same list is a card on **Today** (`today.md`), where **86 a dish** finds a dish by name and sets it
 from there: for an owner who is not at an order screen.
 

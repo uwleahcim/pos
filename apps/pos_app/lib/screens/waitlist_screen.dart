@@ -11,8 +11,11 @@ import '../waitlist.dart';
 import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booked_mark.dart';
+import 'expressive.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 import 'party_dialog.dart';
 import 'row_card.dart';
 import 'tag_guest.dart';
@@ -81,6 +84,10 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
   late Waitlist? _list = widget.list;
   late Book? _book = widget.book; // today's reservations, for the row of booked tables still to come
   bool _away = false; // no hub answers: the list is what was last read
+  String? _refused; // a hub answers and will not give the list: in its words
+  // What the middle says of a list that could not be read (`notRead`), while there is none to show. Null
+  // while the hub is asked, and for good once it gave the list.
+  String? _notRead;
   bool _older = false; // the hub that answers has no waitlist
   bool _earlier = false; // the parties that went off the list are shown
   String? _busy; // the party a change is on its way for
@@ -141,15 +148,28 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       }
       // with no hub answering, the api hands back the list as it was last read
       final away = !widget.api.connection.value.isOnline;
-      if (identical(list, _list) && away == _away && !_older) return;
+      if (identical(list, _list) && away == _away && _refused == null && !_older) return;
       setState(() {
         _list = list;
         _away = away;
+        _refused = null;
+        _notRead = null;
         _older = false;
       });
       _armClock();
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      // No hub answered, or one did and would not give the list: the bar says which. With no list to show,
+      // the middle says that it could not be read, where "Nobody is waiting" would be a guess.
+      final away = err.status == null;
+      final refused = away ? null : (err.detail?['message'] as String?) ?? err.message;
+      final words = _list == null ? notRead(err, 'The waitlist') : null;
+      if (away == _away && refused == _refused && words == _notRead) return;
+      setState(() {
+        _away = away;
+        _refused = refused;
+        _notRead = words;
+      });
     }
   }
 
@@ -315,23 +335,30 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
     final earlier = list?.earlier ?? const <WaitParty>[];
     final counts = list?.counts ?? const WaitCounts();
     final toCome = _book?.toCome ?? const [];
-    final muted = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
     final width = MediaQuery.sizeOf(context).width;
     final side = width > 744 ? (width - 720) / 2 : 12.0;
-    final behind = _away && !_older;
+    // What a hub said against giving the list is the bar's to say while the list is up; with none to show
+    // the middle has it.
+    final refused = list == null ? null : _refused;
+    final behind = (_away || refused != null) && !_older;
     return Scaffold(
-      // While the hub cannot be reached the bar says so, in its colour and in the line under its title: the
-      // list under it stays where it is (bar_note.dart).
+      // While the hub cannot be reached, or will not give the list, the bar says so, in its colour and in the
+      // line under its title: the list under it stays where it is (bar_note.dart).
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
         title: BarTitle(
           title: const Text('Waitlist'),
+          // With no list to show there is nothing that may be behind: the bar says where the list is.
           note: behind
-              ? awayWords
+              ? (refused ?? (list == null ? 'The hub is not answering: the list is kept there' : awayWords))
               : waiting.isNotEmpty
               ? '${waiting.length == 1 ? '1 party' : '${waiting.length} parties'} · ${guestWords(counts.guests)}'
               : null,
-          briefer: behind ? awayBriefer : const [],
+          briefer: !behind
+              ? const []
+              : refused == null
+              ? awayBriefer
+              : [firstOf(refused)],
           noteKey: ValueKey(behind ? 'waitlist-away' : 'waitlist-count'),
           noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
@@ -368,16 +395,35 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
         children: [
           Expanded(
             child: _older
-                ? Center(
-                    key: const ValueKey('waitlist-older'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'This hub is older than the waitlist. Update the hub for it.',
-                        style: muted,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                // a hub from before the waitlist: said as every such place says it
+                ? const MiddleWords(
+                    key: ValueKey('waitlist-older'),
+                    icon: Icons.system_update_alt,
+                    words: 'This hub is older than the waitlist. Update the hub for it.',
+                  )
+                : list == null
+                // Nothing a hub said yet: reading, or (no hub gave it) not read, with the way to ask again.
+                // Never "Nobody is waiting": that is for the hub to say (docs/one-look.md).
+                ? (_notRead != null
+                      ? MiddleWords(
+                          key: const ValueKey('waitlist-not-read'),
+                          icon: Icons.cloud_off_outlined,
+                          words: _notRead!,
+                          under: OutlinedButton(
+                            onPressed: () {
+                              setState(() => _notRead = null); // reading again, and it shows
+                              unawaited(_reader.now());
+                            },
+                            child: const Text('Try again'),
+                          ),
+                        )
+                      : const Center(child: ExpressiveLoadingIndicator()))
+                : waiting.isEmpty && toCome.isEmpty && earlier.isEmpty
+                // An empty list says so as every empty place does, in the middle of the screen.
+                ? const MiddleWords(
+                    key: ValueKey('waitlist-empty'),
+                    icon: Icons.groups_2_outlined,
+                    words: 'Nobody is waiting.',
                   )
                 : ListView(
                     key: const ValueKey('waitlist'),
@@ -394,21 +440,14 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
                             onTap: () => Navigator.of(context).pop(const OpenReservations()),
                           ),
                         ),
+                      // Nobody waits, and something else is on the screen (tables booked for today, who sat
+                      // down earlier): the same words head the part that is empty.
                       if (waiting.isEmpty)
-                        Padding(
-                          key: const ValueKey('waitlist-empty'),
-                          padding: const EdgeInsets.symmetric(vertical: 36),
-                          child: Column(
-                            children: [
-                              Icon(Icons.groups_2_outlined, size: 40, color: scheme.outline),
-                              const SizedBox(height: 10),
-                              Text(
-                                list == null ? 'Reading the list…' : 'Nobody is waiting.',
-                                style: muted,
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
+                        const MiddleWords(
+                          key: ValueKey('waitlist-empty'),
+                          icon: Icons.groups_2_outlined,
+                          words: 'Nobody is waiting.',
+                          snug: true,
                         ),
                       for (final party in waiting)
                         _PartyCard(

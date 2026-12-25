@@ -188,7 +188,8 @@ asked again, a search is let go) its one button stands under the words.
 
 Every screen says it this way: the list of texts and the room beside it, the menu editor's list and the
 room beside that, the menu's costs, Contests, the notes for the shift, the manager's log, the print log,
-the orders ahead, the prep list and the drivers' runs. No screen has a way of its own to put one line of
+the orders ahead, the prep list, the drivers' runs, the waitlist, the reservation book and the board of
+what is sold out. No screen has a way of its own to put one line of
 words in its middle. Where a screen is not empty but one part of it is (no note is up, over the notes that
 came down), the words head that part as a line, as they did.
 
@@ -229,6 +230,29 @@ copy, the check is shown as it was read and its bar says when.
 A price the hub will not give for a dish as it stands (a size that left the menu since the sheet opened) is
 said under the total in the dish's sheet, and **Add** waits for a price. Before, the sheet said nothing and
 kept the price of what was picked before.
+
+The waitlist, the reservation book and the board of what is sold out are such places too (since
+2026-12-24), each with what is its own:
+
+- **The waitlist** with no list to show: the reading mark, then "The waitlist could not be read." with Try
+  again. It said "Reading the list…" for as long as an outage lasted. A device that has the list from
+  before shows that one, and its bar says that it may be behind.
+- **The reservation book, day by day.** Today opens with the book the app last read, with no mark turning at
+  every opening. A day nobody read yet shows the reading mark, then "The reservations for tomorrow could
+  not be read." with Try again, under the days, which stay to be picked from. It said "No tables are booked
+  for tomorrow" of a day it had not read, beside a button that said "Tomorrow · 1". Only today is kept on
+  the device; the other days are on the hub.
+- **The board of what is sold out** is a box over the screen: "What is sold out could not be read." with
+  Try again, and the box stays as tall as it was while the hub is asked again. A dish that could not be
+  brought back says why on its own row, in place of the line that row always has, and the rows and Done
+  stay where they were. The line goes at the next press. It was a line under the list, which made the box
+  taller.
+- **The bar does not guess.** With nothing on the screen there is nothing that "may be behind": the bar says
+  "The hub is not answering: the list is kept there" (on the book, "the book is kept there"). And a hub that
+  answered and would not give the list is not said to be away: the bar has the hub's own words ("This screen
+  is not enrolled."), in the colour of trouble, and the list under it stays as it was.
+- **A hub older than the screen** is said as every screen says it: the sign of an update over "This hub is
+  older than the waitlist. Update the hub for it."
 
 ## A list to read keeps to a column
 
@@ -284,4 +308,6 @@ notes and log, the column on a tablet and on a phone with its button, the tint o
 band under a note, a contest's tag lit and plain and under a long name, the log's card for each day, and the
 print log's paper coming out of its slot. `reading_nothing_failed_test.dart` holds the list of checks, the
 floor map, the menu of a check and a dish's sheet while they read, with nothing in them, and when no hub
-gave them or one would not.
+gave them or one would not. `list_book_board_test.dart` holds the same for the waitlist, each day of the
+reservation book and the board of what is sold out, with what their bars say and a dish that could not be
+brought back.
