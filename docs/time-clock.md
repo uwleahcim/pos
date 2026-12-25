@@ -47,7 +47,9 @@ The card closes itself after 30 seconds untouched. **Back to sign in** leaves th
 - A punch is stamped by the hub when it arrives. No screen sends a time, so a device with a wrong clock
   cannot move a punch.
 - A punch that got no answer (a bad moment on the network) can be tapped again: it is the same punch and
-  counts once.
+  counts once. Both taps are answered as done, also when the second arrives while the hub is still at the
+  first. Before 2026-12-25 the second could then be told "Amy is already on the clock" for the punch that
+  had just put her there.
 - A punch that does not fit is refused and the card says why ("Amy is already on the clock"), then shows
   where the person stands now. One person has one shift running at a time.
 - A punch and a manager's correction of the same shift in the same second do not undo each other: the
