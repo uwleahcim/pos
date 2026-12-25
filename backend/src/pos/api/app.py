@@ -490,6 +490,8 @@ def create_app(
     app.state.holding = threading.Lock()
     # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
     app.state.seating = threading.Lock()
+    # held while tonight's turn is read, a host's word put in, and the whole written back (pos.api.floor)
+    app.state.turning = threading.Lock()
     app.state.floor = floor if floor is not None else load_floor()
     app.state.floor_drawn = None  # the plan a manager drew, as last read from the settings (pos.floor.plan_of)
     app.state.store = store if store is not None else default_store()

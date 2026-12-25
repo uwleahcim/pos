@@ -55,6 +55,8 @@ and the first of them carries a small **Next**.
     tables, each with their place ("Next", "2nd", "3rd") or "Not in it". A tap on a name puts that person
     in, at their place; a tap on somebody who is in takes them out: cut for the night, on a long break,
     gone home. A bartender or a manager working the floor tonight is put in the same way.
+    Two hosts who each put somebody in at the same moment are both heard: the hub reads the turn, puts a
+    word in and writes it back as one step (`turning`, `backend/src/pos/api/floor.py`).
   - **The time clock says so**, where the location uses it ([time-clock.md](time-clock.md)). A **server**
     who clocks in is in the turn from that moment, and whoever clocks out is out of it. A bartender or a
     manager who clocks in is not put in by that: they are in when a host says so.
