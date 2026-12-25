@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Mapping, Set
+from collections.abc import Mapping, Sequence, Set
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -396,6 +397,14 @@ def sellable(
 ADJUSTMENTS = frozenset({"discount", "remove_discount", "charge", "remove_charge"})
 
 
+def adjusting(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractContextManager[Any]:
+    """`lock` where these operations put a discount or a charge on a check or take one off, and nothing
+    otherwise: it is held from reading what the check carries until the batch is stored, so two screens
+    that give one check the same discount in the same moment are not both told it stands alone
+    (`adjust_ops` judges stacking against the check as it reads it)."""
+    return lock if any(op.kind in ADJUSTMENTS for op in ops) else nullcontext()
+
+
 def adjust_ops(
     rules: PricingRules, tokens: Tokens, store: OpStore | PgOpStore, ops: list[Op], may: May = standard
 ) -> tuple[list[Op], list[dict[str, Any]]]:
@@ -531,6 +540,7 @@ def _standing(state: OrderState, line_id: Any) -> bool:
 class Needs(Signing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
+    adjusting: Lock
     holding: Lock
     menu: MenuService
     moving: Lock
@@ -591,7 +601,9 @@ def add_order_log(app: FastAPI) -> None:
         # it begins with and never changed after (pos.orders.cent_rule), before any rule below reckons a check
         fresh = rule_ops(lambda: hub.settings.get("cent_rounding"), store.state, fresh)
         # a dish goes to one check: who holds it is asked and the batch is stored as one step, so two
-        # screens cannot both take it (pos.orders.moves)
+        # screens cannot both take it (pos.orders.moves); and whether the kitchen has a dish is asked and
+        # the batch stored as one step too, so one screen's fire cannot send what another screen's hold
+        # or void is being judged without (pos.orders.on_hold, `holding`)
         with moving(hub.moving, fresh), holding(hub.holding, fresh), seating(hub.seating, fresh):
             # a table one screen saw free and another has opened since gets no second check: the screen is
             # told which check the table has, and opens that one (pos.orders.free_table)
@@ -621,7 +633,9 @@ def add_order_log(app: FastAPI) -> None:
             # The numbers left on counted dishes: weighed, stored and taken off as one step, so two screens cannot
             # both sell the last one. While no dish has a number nothing is held and nothing is read.
             # A guest's points are read and spent as one step too, so two screens cannot both spend them.
-            with hub.menu.counting(), spending(hub.spending, fresh):
+            # And a discount is judged against the check and stored as one step, so two screens cannot both
+            # give a check the discount that goes on it once.
+            with hub.menu.counting(), spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
                 fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
                 # a guest's points on a check: the hub says what they take off, by the rules of the points
                 fresh, refused_points = spend_ops(

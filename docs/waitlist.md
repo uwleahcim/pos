@@ -189,7 +189,11 @@ The hub notes this beside the check, and nothing is written on the check (`guest
 of a check").
 
 Two screens seating the same party: the first table counts. The second screen says "Chen was already
-seated at B5. The list keeps that table."
+seated at B5. The list keeps that table." That holds when the two taps come in the same moment too, and
+for every other pair (called and seated, seated and left): the hub reads a party, decides and writes it as
+one step, one host at a time (`as_one_step` in `backend/src/pos/waitlist.py`), so the second host is
+answered by what the first one did. Before 25 December 2026 both could be told yes, and the list kept
+whichever wrote last.
 
 ## Earlier tonight
 

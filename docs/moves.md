@@ -61,6 +61,9 @@ it has several):
 - **A discount on the whole check** stays behind: it was given on that check's own total. The question says
   so before you choose; put it on the joined check again if it should count.
 - The emptied check is closed with nothing on it and keeps a note of where its dishes went.
+  The reports count its guests on the joined check, which carries the joined head count, and not a second
+  time on the emptied one; the emptied check is no table that turned (`sales-report.md`). It is still a
+  check, one that came to nothing.
 
 **A check with a payment on it is not merged.** Money taken on a check stays with that check; the question
 says why and offers only Keep apart.

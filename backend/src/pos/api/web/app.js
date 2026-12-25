@@ -101,8 +101,20 @@ function titles(part) {
   say(el('brand-name'), state.restaurant || 'Web dashboard');
 }
 
+/** The hour of the PIN is over: the page keeps the figures it has and says so, until a PIN is typed. */
+function over() {
+  state.over = true;
+  line();
+}
+
 async function refresh() {
-  if (!state.open || state.reading || state.over || !session.read()) return;
+  if (!state.open || state.reading || state.over) return;
+  if (!session.read()) {
+    // The session ran out by this device's clock, in the second the hub's does. The page asks nothing more
+    // from here, so the hub never gets to say so: it is said here, or the old figures would stand as live.
+    over();
+    return;
+  }
   state.reading = true;
   el('bar-again').classList.add('turning');
   try {
@@ -194,10 +206,7 @@ async function start() {
   el('bar-again').addEventListener('click', refresh);
   el('bar-sign').addEventListener('click', sign);
   listen({
-    signedOut() {
-      state.over = true;
-      line();
-    },
+    signedOut: over,
     silent() {
       state.silent = true;
       line();

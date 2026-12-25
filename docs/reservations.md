@@ -212,7 +212,10 @@ The hub notes this beside the check, and nothing is written on the check (`guest
 of a check").
 
 Two screens seating the same party: the first table counts. The second screen says "Chen was already
-seated at B5. The book keeps that table."
+seated at B5. The book keeps that table." That holds when the two taps come in the same moment too, and
+a reservation cancelled on one screen while another seats it is one or the other, with the second host
+told which: a reservation is read, judged and written as one step, as a party on the waitlist is
+(`waitlist.md`).
 
 ## On the floor map
 

@@ -36,10 +36,19 @@ if TYPE_CHECKING:
 
 
 def holding(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractContextManager[Any]:
-    """`lock` where these operations put a dish on hold or fire, and nothing otherwise: it is held from
-    asking whether the kitchen has the dish until the batch is stored, so a fire cannot send the dish in
-    between and leave a hold in the log that reads as if it had come first."""
-    held = any(op.kind == "fire" or (op.kind == "set_line" and op.data.get(ON_HOLD) is True) for op in ops)
+    """`lock` where these operations fire, or ask whether the kitchen has a dish, and nothing otherwise: it
+    is held from that question until the batch is stored, so a fire cannot send the dish in between.
+
+    A hold asks it: sent in between, the hold would stay in the log and read as if it had come first. And
+    so does everything the rules of a void judge by it (`pos.orders.voids`): a dish taken off, fewer of a
+    dish, the void of a whole check. Sent in between, the dish came off with no reason and no manager while
+    its ticket printed, and a check was voided whole with a dish at the wok (the shift test of 2026-12-25:
+    two screens on one check in the same moment, 10 of 60 dishes and 49 of 60 checks)."""
+    held = any(
+        op.kind in ("fire", "void_line", "void_order")
+        or (op.kind == "set_line" and (op.data.get(ON_HOLD) is True or "qty" in op.data))
+        for op in ops
+    )
     return lock if held else nullcontext()
 
 

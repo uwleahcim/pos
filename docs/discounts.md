@@ -21,7 +21,10 @@ Tap **Discount** on an open check.
 2. **How much.** A percentage (presets within the cap, or type one), an amount, or a comp, as the reason
    allows.
 3. **On.** The whole check or one item. Two comps on two different dishes are fine; a second discount on
-   the same dish, or over the whole check on top of one, is refused unless both reasons stack.
+   the same dish, or over the whole check on top of one, is refused unless both reasons stack. That holds
+   for two screens that give one check the same discount in the same moment too: the hub judges a discount
+   against the check and stores it as one step (`adjusting` in `backend/src/pos/api/ops.py`), so one is
+   stored and the other is told "cannot go on top of another discount".
 4. **Manager PIN.** For a reason that needs one, the manager types their PIN on the spot. The PIN is
    checked by the hub (five misses lock the terminal for a minute, as at sign-in); the check and the
    reports then name the manager. A server's PIN is refused, unless the location handed the servers
