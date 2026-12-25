@@ -283,7 +283,7 @@ void main() {
     testWidgets('an address that will not be used is said under the box, as it is typed', (tester) async {
       await pump(tester, ['http://172.19.1.179:8000']);
       expect(find.textContaining('Not used'), findsNothing);
-      final box = find.widgetWithText(TextField, 'Backend addresses, one per line, in failover order');
+      final box = find.widgetWithText(TextField, 'Backend addresses');
       await tester.enterText(box, 'http://172.19.1.179:8000\nhttp://orders.example.com:8000');
       await tester.pump();
       expect(find.textContaining('Not used: orders.example.com'), findsOneWidget);
@@ -295,7 +295,7 @@ void main() {
 
     testWidgets('an address out there typed with HTTP:// in capitals is said just the same', (tester) async {
       await pump(tester, ['http://172.19.1.179:8000']);
-      final box = find.widgetWithText(TextField, 'Backend addresses, one per line, in failover order');
+      final box = find.widgetWithText(TextField, 'Backend addresses');
       await tester.enterText(box, 'Http://172.19.1.179:8000\nHTTP://orders.example.com:8000');
       await tester.pump();
       expect(find.textContaining('Not used: orders.example.com'), findsOneWidget);

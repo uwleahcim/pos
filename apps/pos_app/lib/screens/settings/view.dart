@@ -39,14 +39,23 @@ mixin _SettingsView
   ];
 
   /// The device's name and the hub's addresses: what a terminal is set up with first.
+  ///
+  /// The help under each box is whole on a phone, where it takes two or three lines, and other words take
+  /// its place by themselves: why the name got a number, what is wrong with an address. Each line is as
+  /// tall as the tallest thing it can come to say ([LineUnderBox]), so nothing under it moves when they do.
   Widget _terminalRows() {
+    const nameHelp = 'Letters and digits, unique per terminal, e.g. bar1 or ipad3';
+    // (a name on the edge of a box is one line and no more: what does not fit a phone there is said here.
+    // The example goes to the next line whole: U+2060 lets no line end after its two strokes.)
+    const addressHelp =
+        'One per line, in failover order. Hub first, then the standby hub, then the cloud. '
+        'e.g. http://\u2060172.19.1.179:8000';
+    final trouble = _addressTrouble;
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // (the line under the box is one line whatever it says: its usual words, or why the
-          // name got a number)
           ValueListenableBuilder(
             valueListenable: _defaults.note,
             builder: (context, note, _) => TextField(
@@ -55,7 +64,8 @@ mixin _SettingsView
               focusNode: _deviceFocus,
               decoration: InputDecoration(
                 labelText: 'Device name',
-                helperText: note ?? 'Letters and digits, unique per terminal, e.g. bar1 or ipad3',
+                // (its usual words, or why the name got a number: in the room of both)
+                helper: LineUnderBox(note ?? nameHelp, also: [nameHelp, ?_defaults.noteToCome]),
                 prefixIcon: const Icon(Icons.devices_outlined),
               ),
             ),
@@ -74,10 +84,10 @@ mixin _SettingsView
             // in it, and moves inside itself: a hub found a moment later pushes nothing down)
             maxLines: _hubs != null && _defaults.fillsAddresses ? 3 : 6,
             decoration: InputDecoration(
-              labelText: 'Backend addresses, one per line, in failover order',
-              helperText: 'Hub first, then the standby hub, then the cloud. e.g. http://172.19.1.179:8000',
-              errorText: _addressTrouble,
-              errorMaxLines: 4,
+              labelText: 'Backend addresses',
+              helper: const LineUnderBox(addressHelp),
+              // (what is wrong with a line takes the help's place while it is typed: in the help's room)
+              error: trouble == null ? null : LineUnderBox(trouble, also: const [addressHelp], mistake: true),
               alignLabelWithHint: true,
             ),
           ),

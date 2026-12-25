@@ -42,7 +42,7 @@ over the phone cannot. Nothing of it leaves the device.
 
 A line in **Settings › Backend addresses** that is no address (two addresses on one line, a note after the
 port, a blank in it) is said under the box while it is typed, "Line 2 is not an address", and **Save**
-keeps nothing until it is put right. The words are few on purpose: they take the one line the box's hint
+keeps nothing until it is put right. The words are few on purpose: they stand in the room the box's help
 has, so nothing under the box moves as they come and go (`nothing-shifts.md`, "Under a box"). A line like
 that kept by an older build is left out when the app starts. Before, one such line left a blank window at
 every start, because the system refuses to read it.

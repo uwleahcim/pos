@@ -24,6 +24,12 @@ arrow).
 - **On a small phone with large type the step goes under the words.** Where a wide button would leave the
   words less than 96 across (more with larger type, as much as the type is larger), it stands under them,
   at the row's end, and the words have the whole width. Nothing is made smaller to fit.
+- **The board of what is sold out does the same** (since 2026-12-25), though its rows are lines of a box
+  and no cards: where a row is less than 208 across in type of the usual size (96 for the dish's name, 16,
+  and 96 for **Bring back**; as much more as the type is larger), the button stands under the name and its
+  line, at the row's end. That is every phone of 320 across, and one of 360 with large type; a phone of
+  390 keeps the button beside the name, in large type too. Before, a dish of eighty letters had 70 across
+  on the smallest phone with large type, and "Aromatic" went on as "Aromati" and "c".
 
 ## Checks stand two side by side on a wide screen
 
@@ -239,6 +245,11 @@ party that waits and for a booked table; all three lists on a small phone with l
 column; a category's tile at 72 on a phone, a tablet and a Mac, closed and open, as wide as a dish's; its
 height with larger type; a name of two lines over its count; the categories a category holds; a grid that
 holds dishes as well; and how many of twenty-seven categories show at once.
+
+`apps/pos_app/test/look_leftovers_test.dart` ("The board of what is sold out") measures a dish of eighty
+letters on the board in the letters a device draws: the button under the name at the row's end on a phone
+of 320 in both sizes of type and on one of 360 in large type, no word broken, beside the name on a phone of
+360 and of 390, and the row on a phone of 390 as tall and its name as wide as before the change.
 
 Two older tests of the menu (`compact_layout_test.dart`) fold the categories on a screen 420 high where
 they used a screen 560 high: with shorter tiles a screen of 560 has room for all of them over two rows of
