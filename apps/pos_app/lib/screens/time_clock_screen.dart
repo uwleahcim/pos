@@ -4,6 +4,7 @@ import '../api.dart';
 import '../roster.dart';
 import '../timeclock.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
 import 'say.dart';
 import 'theme.dart';
@@ -206,18 +207,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final report = _report;
     final Widget body;
     if (_error != null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Could not read the hours: $_error', textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _load, child: const Text('Try again')),
-            ],
-          ),
-        ),
+      body = NotRead(
+        words: 'Could not read the hours: $_error',
+        wordsKey: const ValueKey('hours-error'),
+        onAgain: _load,
       );
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

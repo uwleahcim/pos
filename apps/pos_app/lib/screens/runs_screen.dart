@@ -9,7 +9,7 @@ import '../session.dart';
 import '../shipday.dart';
 import 'bar_note.dart';
 import 'expressive.dart';
-import 'middle_words.dart';
+import 'not_read.dart';
 import 'theme.dart';
 
 /// The drivers' runs of a day of service (docs/delivery.md, "Runs"): for each driver who took a delivery
@@ -106,14 +106,20 @@ class _RunsScreenState extends State<RunsScreen> {
     final shown = _day ?? today;
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
+      body = const NotRead(
         key: ValueKey('runs-old'),
-        icon: Icons.system_update_alt,
+        older: true,
         words: 'This hub does not list runs yet. Update the hub.',
       );
     } else if (report == null) {
       body = _away
-          ? const MiddleWords(icon: Icons.cloud_off_outlined, words: 'The hub is not answering.')
+          ? NotRead(
+              words: 'The hub is not answering.',
+              onAgain: () {
+                setState(() => _away = false); // reading again, and it shows
+                unawaited(_reader.now());
+              },
+            )
           : const Center(child: ExpressiveLoadingIndicator());
     } else {
       final me = widget.session.staff?.staffId;

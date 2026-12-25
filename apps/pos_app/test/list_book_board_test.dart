@@ -11,7 +11,7 @@ import 'package:pos_app/screens/reservations_screen.dart';
 import 'package:pos_app/screens/waitlist_screen.dart';
 
 import 'hub.dart';
-import 'reading_nothing_failed_test.dart' show Slow, slowTerminal;
+import 'reading_nothing_failed_test.dart' show Slow, middleOf, slowTerminal;
 import 'reservations_test.dart' as booked show five, mon, sat, tue, week;
 import 'waitlist_test.dart' as waits show seven, three;
 
@@ -27,7 +27,7 @@ final reading = find.byType(ExpressiveLoadingIndicator);
 
 /// The words in the middle keyed [name], and their Try again.
 String? middle(WidgetTester tester, String name) =>
-    key(name).evaluate().isEmpty ? null : tester.widget<MiddleWords>(key(name)).words;
+    key(name).evaluate().isEmpty ? null : tester.widget<MiddleWords>(middleOf(key(name))).words;
 
 Finder again(String name) => find.descendant(of: key(name), matching: find.widgetWithText(OutlinedButton, 'Try again'));
 
@@ -222,7 +222,7 @@ void main() {
       await tester.pumpWidget(listScreen(t));
       await tester.pumpAndSettle();
       expect(middle(tester, 'waitlist-older'), 'This hub is older than the waitlist. Update the hub for it.');
-      expect(tester.widget<MiddleWords>(key('waitlist-older')).icon, Icons.system_update_alt);
+      expect(tester.widget<MiddleWords>(middleOf(key('waitlist-older'))).icon, Icons.system_update_alt);
       await stop(tester);
     });
 
@@ -508,7 +508,7 @@ void main() {
       await tester.pumpWidget(bookScreen(t));
       await tester.pumpAndSettle();
       expect(middle(tester, 'book-older'), 'This hub is older than reservations. Update the hub for them.');
-      expect(tester.widget<MiddleWords>(key('book-older')).icon, Icons.system_update_alt);
+      expect(tester.widget<MiddleWords>(middleOf(key('book-older'))).icon, Icons.system_update_alt);
       await stop(tester);
     });
 

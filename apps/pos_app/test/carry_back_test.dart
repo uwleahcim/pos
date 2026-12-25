@@ -104,7 +104,13 @@ void main() {
         'runs_screen',
         'shift_notes_screen',
       ]) {
-        expect(File('lib/screens/$screen.dart').readAsStringSync(), contains('MiddleWords('), reason: screen);
+        // an empty place with MiddleWords itself, a place that could not be read with the piece that draws it
+        // with MiddleWords (NotRead)
+        expect(
+          File('lib/screens/$screen.dart').readAsStringSync(),
+          matches('MiddleWords\\(|NotRead\\('),
+          reason: screen,
+        );
       }
     });
 

@@ -394,26 +394,22 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
           Expanded(
             child: _older
                 // a hub from before the waitlist: said as every such place says it
-                ? const MiddleWords(
+                ? const NotRead(
                     key: ValueKey('waitlist-older'),
-                    icon: Icons.system_update_alt,
+                    older: true,
                     words: 'This hub is older than the waitlist. Update the hub for it.',
                   )
                 : list == null
                 // Nothing a hub said yet: reading, or (no hub gave it) not read, with the way to ask again.
                 // Never "Nobody is waiting": that is for the hub to say (docs/one-look.md).
                 ? (_notRead != null
-                      ? MiddleWords(
+                      ? NotRead(
                           key: const ValueKey('waitlist-not-read'),
-                          icon: Icons.cloud_off_outlined,
                           words: _notRead!,
-                          under: OutlinedButton(
-                            onPressed: () {
-                              setState(() => _notRead = null); // reading again, and it shows
-                              unawaited(_reader.now());
-                            },
-                            child: const Text('Try again'),
-                          ),
+                          onAgain: () {
+                            setState(() => _notRead = null); // reading again, and it shows
+                            unawaited(_reader.now());
+                          },
                         )
                       : const Center(child: ExpressiveLoadingIndicator()))
                 : waiting.isEmpty && toCome.isEmpty && earlier.isEmpty

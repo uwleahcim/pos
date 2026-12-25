@@ -8,6 +8,7 @@ import '../price_changes.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show ReportLine;
@@ -318,11 +319,11 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     final list = _list;
     final Widget body;
     if (_stopped case final words?) {
-      body = MiddleWords(
+      body = NotRead(
         key: ValueKey(_old ? 'price-changes-old' : 'price-changes-stopped'),
-        icon: _old ? Icons.system_update_alt : Icons.cloud_off_outlined,
+        older: _old,
         words: words,
-        under: OutlinedButton(onPressed: _read, child: const Text('Try again')),
+        onAgain: _read,
       );
     } else if (list == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

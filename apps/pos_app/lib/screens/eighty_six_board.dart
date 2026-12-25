@@ -103,21 +103,17 @@ class _EightySixBoardState extends State<EightySixBoard> {
     final rows = _rows;
     // A board the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
     // was a line of the program's words, and the only way on was Done and the button once more.
-    Widget notReadLook(String words, {Key? key}) => MiddleWords(
+    Widget notReadLook(String words, {Key? key}) => NotRead(
       key: key,
-      icon: Icons.cloud_off_outlined,
       words: words,
       snug: true,
-      under: OutlinedButton(
-        onPressed: () {
-          setState(() {
-            _saidBefore = _notRead;
-            _notRead = null; // reading again, and it shows
-          });
-          unawaited(_load());
-        },
-        child: const Text('Try again'),
-      ),
+      onAgain: () {
+        setState(() {
+          _saidBefore = _notRead;
+          _notRead = null; // reading again, and it shows
+        });
+        unawaited(_load());
+      },
     );
     return AlertDialog(
       title: const Text('Sold out and running low'),

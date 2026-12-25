@@ -466,26 +466,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           Expanded(
             child: _older
                 // a hub from before reservations: said as every such place says it
-                ? const MiddleWords(
+                ? const NotRead(
                     key: ValueKey('book-older'),
-                    icon: Icons.system_update_alt,
+                    older: true,
                     words: 'This hub is older than reservations. Update the hub for them.',
                   )
                 : !_given
                 // Nothing a hub said of this day yet: reading, or (no hub gave it) not read, with the way to
                 // ask again. Never "No tables are booked": that is for the hub to say (docs/one-look.md).
                 ? (_notRead != null
-                      ? MiddleWords(
+                      ? NotRead(
                           key: const ValueKey('book-not-read'),
-                          icon: Icons.cloud_off_outlined,
                           words: _notRead!,
-                          under: OutlinedButton(
-                            onPressed: () {
-                              setState(() => _notRead = null); // reading again, and it shows
-                              unawaited(_reader.now());
-                            },
-                            child: const Text('Try again'),
-                          ),
+                          onAgain: () {
+                            setState(() => _notRead = null); // reading again, and it shows
+                            unawaited(_reader.now());
+                          },
                         )
                       : const Center(child: ExpressiveLoadingIndicator()))
                 : booked.isEmpty && earlier.isEmpty && !over

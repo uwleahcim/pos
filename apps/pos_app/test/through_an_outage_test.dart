@@ -17,7 +17,7 @@ import 'package:pos_app/screens/order_screen.dart';
 
 import 'capture_only_test.dart' show FakeBackends, harness, removed;
 import 'hub.dart';
-import 'reading_nothing_failed_test.dart' show Slow, slowTerminal;
+import 'reading_nothing_failed_test.dart' show Slow, middleOf, slowTerminal;
 import 'walk_in_number_test.dart' show lindaCard, lindasCheck;
 
 const hub = 'http://hub:8000';
@@ -472,7 +472,10 @@ void main() {
       t.hub.orders.add(table('o1', {'L1': line('Egg roll')}));
       slow.away = ofTheCheck;
       await open(tester, t);
-      expect(tester.widget<MiddleWords>(checkAway).words, 'This check could not be read. What you add is kept.');
+      expect(
+        tester.widget<MiddleWords>(middleOf(checkAway)).words,
+        'This check could not be read. What you add is kept.',
+      );
       expect(reading, findsNothing);
       expect(asRead, findsNothing);
       slow.away = (_) => false;

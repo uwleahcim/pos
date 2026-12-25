@@ -245,12 +245,7 @@ class _TicketPanelState extends State<_TicketPanel> {
     if (order == null) {
       final failed = widget.notRead;
       if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
-      return MiddleWords(
-        key: const ValueKey('check-away'),
-        icon: Icons.cloud_off_outlined,
-        words: failed,
-        under: OutlinedButton(onPressed: widget.onAgain, child: const Text('Try again')),
-      );
+      return NotRead(key: const ValueKey('check-away'), words: failed, onAgain: widget.onAgain);
     }
     if (order.shownLines.isEmpty) {
       return Material(

@@ -14,17 +14,13 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorReading, _FloorRooms, _Floor
     if (plan == null) {
       final failed = _notRead;
       if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
-      return MiddleWords(
+      return NotRead(
         key: const ValueKey('floor-away'),
-        icon: Icons.cloud_off_outlined,
         words: failed,
-        under: OutlinedButton(
-          onPressed: () {
-            setState(() => _notRead = null); // reading again, and it shows
-            unawaited(refresh());
-          },
-          child: const Text('Try again'),
-        ),
+        onAgain: () {
+          setState(() => _notRead = null); // reading again, and it shows
+          unawaited(refresh());
+        },
       );
     }
     final theme = Theme.of(context);

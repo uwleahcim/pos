@@ -5,6 +5,7 @@ import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import '../waste.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
 import 'say.dart';
 import 'span_report.dart';
@@ -287,20 +288,11 @@ class _WasteScreenState extends State<WasteScreen> {
     if (day == null) {
       final error = _error;
       if (error == null) return const Center(child: ExpressiveLoadingIndicator());
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(error, key: const ValueKey('waste-error'), textAlign: TextAlign.center),
-              if (!_older) ...[
-                const SizedBox(height: 12),
-                OutlinedButton(onPressed: _load, child: const Text('Try again')),
-              ],
-            ],
-          ),
-        ),
+      return NotRead(
+        words: error,
+        wordsKey: const ValueKey('waste-error'),
+        older: _older,
+        onAgain: _older ? null : _load,
       );
     }
     return RefreshIndicator(

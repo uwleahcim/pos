@@ -9,6 +9,7 @@ import '../shift_notes.dart' show dayWords, whenWords;
 import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'span_report.dart';
 
 /// How the online orders are doing (docs/online-orders.md, "Under Location"): what is wrong right now, how
@@ -148,18 +149,20 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
     final status = _status;
     final Widget body;
     if (_older) {
-      body = const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'This hub is older than this screen. Update the hub to see the online orders here.',
-            key: ValueKey('online-older'),
-            textAlign: TextAlign.center,
-          ),
-        ),
+      body = const NotRead(
+        older: true,
+        words: 'This hub is older than this screen. Update the hub to see the online orders here.',
+        wordsKey: ValueKey('online-older'),
       );
     } else if (status == null && _error != null) {
-      body = SpanError(prefix: 'online', message: _error!, onRetry: () => unawaited(_reader.now()));
+      body = SpanError(
+        prefix: 'online',
+        message: _error!,
+        onRetry: () {
+          setState(() => _error = null); // reading again, and it shows (docs/one-look.md)
+          unawaited(_reader.now());
+        },
+      );
     } else if (status == null) {
       body = const Center(child: ExpressiveLoadingIndicator(key: ValueKey('online-reading')));
     } else {

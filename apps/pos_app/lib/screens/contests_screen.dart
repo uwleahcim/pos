@@ -16,6 +16,7 @@ import 'expressive.dart';
 import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show reportError;
@@ -560,25 +561,13 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final failed = _old || !_shown ? null : _error; // what the bar says: the contests are still up
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
-        icon: Icons.system_update_alt,
+      body = const NotRead(
+        older: true,
         words: 'This hub is older than contests. Update the hub to use them.',
         wordsKey: ValueKey('contests-old'),
       );
     } else if (_error != null && list == null && mine == null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, key: const ValueKey('contests-error'), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: () => _reader.now(), child: const Text('Try again')),
-            ],
-          ),
-        ),
-      );
+      body = NotRead(words: _error!, wordsKey: const ValueKey('contests-error'), onAgain: () => _reader.now());
     } else if (list == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {

@@ -13,6 +13,7 @@ import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'paper_feed.dart';
 import 'paper_view.dart';
 import 'say.dart';
@@ -337,20 +338,26 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
+      body = const NotRead(
         key: ValueKey('log-old'),
-        icon: Icons.system_update_alt,
+        older: true,
         words: 'This hub does not keep a print log yet. Update the hub.',
       );
     } else if (!_read) {
       final words = _refused ?? (_away ? 'The hub is not answering.' : null);
       body = words == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : MiddleWords(
+          : NotRead(
               key: const ValueKey('log-away'),
-              icon: Icons.cloud_off_outlined,
               words: words,
-              under: OutlinedButton(onPressed: () => unawaited(_reader.now()), child: const Text('Try again')),
+              onAgain: () {
+                // reading again, and it shows (docs/one-look.md)
+                setState(() {
+                  _away = false;
+                  _refused = null;
+                });
+                unawaited(_reader.now());
+              },
             );
     } else {
       body = _list(context);

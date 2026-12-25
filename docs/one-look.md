@@ -254,6 +254,33 @@ The waitlist, the reservation book and the board of what is sold out are such pl
 - **A hub older than the screen** is said as every screen says it: the sign of an update over "This hub is
   older than the waitlist. Update the hub for it."
 
+Every such place is drawn by one piece (since 2026-12-25): `NotRead` (`lib/screens/not_read.dart`), which is
+`MiddleWords` with the sign of a hub that did not give it, the words, and **Try again** outlined under them.
+A screen hands it the words and what Try again does, and nothing else: no screen picks the sign, the colour
+of the words or the make of the button. Before, a failed read was drawn five ways: a column of a screen's own
+on a dozen screens (the words in red on Location settings and on Printers, a filled button under larger type
+on the floor editor, a text button at the top of Points by hand), the reports' own piece, the sign and the
+words with no way to ask again on Orders ahead, a prep list and the Runs, and the bare words on the menu
+editor.
+
+- **Try again is on every one**, the lists that ask the hub by themselves every few seconds included (Orders
+  ahead, a prep list, the Runs): whoever stands in front of the screen wants to ask now. The menu editor had
+  its way to read again only in its bar.
+- **A press shows at once that the hub is asked** on every screen: the words go and the reading mark stands
+  where they were. Today, Online orders and the print log kept their words up until the answer came, so the
+  press looked dead; the menu editor did the same; Points by hand showed a thin bar of its own in place of
+  the mark.
+- **A hub too old for the screen** gets the sign of an update in place of the cloud (`older: true`), and no
+  button where asking again cannot help. The floor editor keeps its button: the hub may have been updated
+  since.
+- **Four places keep a Try again of their own**, each a line of a list or of a card, with no middle to stand
+  in: a guest's visits, one paper of the print log, what the hub did not take (in the cloud's card), and one
+  check of who paid. A test counts them; a fifth goes into that list with its reason.
+
+Not done yet: the words themselves still differ from screen to screen ("The hub is not answering", "Could
+not read the report: ...", "... could not be read: no hub answered."), and a report on a hub too old for it
+shows the cloud, since a report keeps only its words.
+
 ## A message at the foot takes the place of the one before
 
 A passing message at the foot of the screen ("Sent to the kitchen", "Garcia is seated", "Printers saved")
@@ -338,4 +365,8 @@ floor map, the menu of a check and a dish's sheet while they read, with nothing 
 gave them or one would not. `list_book_board_test.dart` holds the same for the waitlist, each day of the
 reservation book and the board of what is sold out, with what their bars say and a dish that could not be
 brought back. `say_test.dart` holds a message at the foot: one after another, a burst, one with a button, a
-warning and what waits for it, and the scans for a message shown any other way.
+warning and what waits for it, and the scans for a message shown any other way. `not_read_test.dart` holds the
+one piece for a place the hub could not fill (its sign, its words, its button, an older hub, a dialog),
+thirty screens opened with no hub answering, each saying so with that piece and showing the reading mark at
+a press on Try again, the floor editor and the waste log on a hub too old for them, and the scans for a
+screen that draws the sign or writes a Try again of its own.

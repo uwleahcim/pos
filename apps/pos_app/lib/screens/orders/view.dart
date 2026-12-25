@@ -359,17 +359,13 @@ mixin _OrdersView
                   : listed.isEmpty && !_ordersRead
                   // nothing a hub said yet: reading, or (no hub answered) not read. Never "No checks are open".
                   ? (_ordersNotRead != null
-                        ? MiddleWords(
+                        ? NotRead(
                             key: const ValueKey('checks-away'),
-                            icon: Icons.cloud_off_outlined,
                             words: _ordersNotRead!,
-                            under: OutlinedButton(
-                              onPressed: () {
-                                setState(() => _ordersNotRead = null); // reading again, and it shows
-                                unawaited(_refresh());
-                              },
-                              child: const Text('Try again'),
-                            ),
+                            onAgain: () {
+                              setState(() => _ordersNotRead = null); // reading again, and it shows
+                              unawaited(_refresh());
+                            },
                           )
                         : const Center(child: ExpressiveLoadingIndicator()))
                   // Each way the list can be empty says so as every screen does (docs/one-look.md): a sign of

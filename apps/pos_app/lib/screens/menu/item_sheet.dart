@@ -277,21 +277,17 @@ class _ItemSheetState extends State<ItemSheet> {
     );
     // A dish the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
     // was a line of the program's words, and the only way on was to close the sheet and tap the dish again.
-    Widget notReadLook(String words, {Key? key}) => MiddleWords(
+    Widget notReadLook(String words, {Key? key}) => NotRead(
       key: key,
-      icon: Icons.cloud_off_outlined,
       words: words,
       snug: true,
-      under: OutlinedButton(
-        onPressed: () {
-          setState(() {
-            _saidBefore = _error;
-            _error = null; // reading again, and it shows
-          });
-          unawaited(_load());
-        },
-        child: const Text('Try again'),
-      ),
+      onAgain: () {
+        setState(() {
+          _saidBefore = _error;
+          _error = null; // reading again, and it shows
+        });
+        unawaited(_load());
+      },
     );
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),

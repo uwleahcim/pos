@@ -94,6 +94,10 @@ Widget home(Terminal t, String who) => MaterialApp(
 /// It said "No open orders. Tap + to start one." long after the + had become the two buttons under the list.
 const noOrders = 'No checks are open.';
 
+/// The words in the middle at [at], which is that piece itself (an empty place) or the piece a place that
+/// could not be read is drawn with (`NotRead`, docs/one-look.md).
+Finder middleOf(Finder at) => find.descendant(of: at, matching: find.byType(MiddleWords), matchRoot: true);
+
 void main() {
   group('what a place says that could not be read', () {
     test('no hub answered: that is all there is to say, the top bar says the rest', () {
@@ -178,7 +182,7 @@ void main() {
       final away = find.byKey(const ValueKey('checks-away'));
       expect(find.text(noOrders), findsNothing, reason: 'with no hub answering nobody knows that');
       expect(reading, findsNothing, reason: 'the read has failed: nothing is on its way');
-      expect(tester.widget<MiddleWords>(away).words, 'The checks could not be read.');
+      expect(tester.widget<MiddleWords>(middleOf(away)).words, 'The checks could not be read.');
       t.hub
         ..down = false
         ..orders.add(table('o1', {}));
@@ -235,7 +239,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        tester.widget<MiddleWords>(find.byKey(const ValueKey('checks-away'))).words,
+        tester.widget<MiddleWords>(middleOf(find.byKey(const ValueKey('checks-away')))).words,
         'The checks could not be read. The hub said: This screen is not enrolled.',
       );
       await stop(tester);
@@ -348,7 +352,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(reading, findsNothing, reason: 'the mark kept turning though the read had failed');
-      expect(tester.widget<MiddleWords>(away).words, 'The floor could not be read.');
+      expect(tester.widget<MiddleWords>(middleOf(away)).words, 'The floor could not be read.');
       t.hub.down = false;
       await tester.tap(find.descendant(of: away, matching: find.widgetWithText(OutlinedButton, 'Try again')));
       await tester.pumpAndSettle();
@@ -385,7 +389,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(
-        tester.widget<MiddleWords>(away).words,
+        tester.widget<MiddleWords>(middleOf(away)).words,
         'The floor could not be read. The hub said: This screen is not enrolled.',
       );
       await stop(tester);
@@ -430,7 +434,7 @@ void main() {
 
     testWidgets('a menu no hub could give says so in its middle, and Try again asks', (tester) async {
       final (_, slow) = await check(tester, (slow) => slow.away = (url) => url.path == '/menu');
-      expect(tester.widget<MiddleWords>(menuAway).words, 'The menu could not be read.');
+      expect(tester.widget<MiddleWords>(middleOf(menuAway)).words, 'The menu could not be read.');
       expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
       slow.away = (_) => false;
       await tester.tap(tryAgain(menuAway));
@@ -473,7 +477,7 @@ void main() {
                 url.path == '/menu' ? http.Response(jsonEncode({'detail': 'The menu is being loaded.'}), 409) : null,
       );
       expect(
-        tester.widget<MiddleWords>(menuAway).words,
+        tester.widget<MiddleWords>(middleOf(menuAway)).words,
         'The menu could not be read. The hub said: The menu is being loaded.',
       );
       expect(tryAgain(menuAway), findsOneWidget);
@@ -488,7 +492,7 @@ void main() {
       await tester.longPress(gtc); // the dish's own sheet: a tap opens the choices in the tray
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<MiddleWords>(dishAway).words, 'This dish could not be read.');
+      expect(tester.widget<MiddleWords>(middleOf(dishAway)).words, 'This dish could not be read.');
       expect(
         find.descendant(of: find.byType(AlertDialog), matching: find.byType(ExpressiveLoadingIndicator)),
         findsNothing,

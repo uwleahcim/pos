@@ -34,17 +34,13 @@ mixin _MenuView
       if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
       // Said as every place the hub could not fill says it (docs/one-look.md). It was a line of the
       // program's own words over a button called Retry.
-      return MiddleWords(
+      return NotRead(
         key: const ValueKey('menu-away'),
-        icon: Icons.cloud_off_outlined,
         words: failed,
-        under: OutlinedButton(
-          onPressed: () {
-            setState(() => _error = null); // reading again, and it shows
-            unawaited(_load());
-          },
-          child: const Text('Try again'),
-        ),
+        onAgain: () {
+          setState(() => _error = null); // reading again, and it shows
+          unawaited(_load());
+        },
       );
     }
     return LayoutBuilder(

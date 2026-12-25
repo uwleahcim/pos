@@ -11,7 +11,7 @@ import '../price_changes.dart' show shortDayWords;
 import '../prices_ahead.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
-import 'middle_words.dart';
+import 'not_read.dart';
 import 'prices_ahead_again.dart';
 import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
@@ -1218,11 +1218,11 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final list = _list;
     final Widget body;
     if (_stopped case final words?) {
-      body = MiddleWords(
+      body = NotRead(
         key: ValueKey(_old ? 'prices-ahead-old' : 'prices-ahead-stopped'),
-        icon: _old ? Icons.system_update_alt : Icons.cloud_off_outlined,
+        older: _old,
         words: words,
-        under: OutlinedButton(onPressed: _read, child: const Text('Try again')),
+        onAgain: _read,
       );
     } else if (list == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

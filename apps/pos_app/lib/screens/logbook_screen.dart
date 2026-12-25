@@ -9,6 +9,7 @@ import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
 import 'say.dart';
 import 'span_report.dart' show reportError;
@@ -317,19 +318,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     if (log == null) {
       body = _error == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, key: const ValueKey('log-error'), textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _load, child: const Text('Try again')),
-                  ],
-                ),
-              ),
-            );
+          : NotRead(words: _error!, wordsKey: const ValueKey('log-error'), onAgain: _load);
     } else {
       final now = _now;
       // the day of service the hub's clock is in: an entry after midnight is still last night's

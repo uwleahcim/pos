@@ -10,6 +10,7 @@ import '../api.dart';
 import '../floor.dart';
 import '../floor_edit.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'save_bar.dart';
 import 'say.dart';
 import 'theme.dart';
@@ -40,6 +41,7 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
   FloorEditor? editor;
   FloorPlanEdit? _saved;
   String? _unread;
+  bool _older = false; // the hub that answered has no floor editor: asking it again is no use
   bool _saving = false;
   List<SaveProblem> _refused = const [];
 
@@ -108,11 +110,12 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
       if (mounted) _open(plan);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(
-        () => _unread = err.status == 404
+      setState(() {
+        _older = err.status == 404;
+        _unread = _older
             ? 'This hub is older than the floor editor. Update it first (sudo hubctl update).'
-            : 'The floor plan could not be read: ${err.message}',
-      );
+            : 'The floor plan could not be read: ${err.message}';
+      });
     }
   }
 
@@ -474,20 +477,14 @@ class FloorEditorScreenState extends State<FloorEditorScreen> {
         ],
       ),
       child: editor == null
-          ? Center(
-              child: _unread == null
-                  ? const ExpressiveLoadingIndicator()
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Text(_unread!, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
-                        ),
-                        FilledButton(onPressed: _read, child: const Text('Try again')),
-                      ],
-                    ),
-            )
+          ? (_unread == null
+                ? const Center(child: ExpressiveLoadingIndicator())
+                : NotRead(
+                    words: _unread!,
+                    wordsKey: const ValueKey('floor-editor-unread'),
+                    older: _older,
+                    onAgain: _read,
+                  ))
           : LayoutBuilder(
               builder: (context, box) {
                 // Beside the plan where there is the width (a tablet on its side, a Mac); under it otherwise.

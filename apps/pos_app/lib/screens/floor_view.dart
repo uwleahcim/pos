@@ -17,7 +17,6 @@ import '../seated.dart';
 import 'booked_table_dialog.dart' show holdColors;
 import 'expressive.dart';
 import 'guest_tag_mark.dart';
-import 'middle_words.dart';
 import 'not_read.dart';
 import 'ready_mark.dart';
 import 'compact.dart';
