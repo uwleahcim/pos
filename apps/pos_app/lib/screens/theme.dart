@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'expressive.dart';
@@ -477,10 +478,25 @@ abstract final class PosTheme {
   /// [highContrast] is a staff member's own setting: black-on-white text, darker outlines and thicker
   /// borders, for a bright room or tired eyes. [palette] selects the Material 3 Expressive color seed.
   static ThemeData light({bool highContrast = false, String palette = 'indigo'}) =>
-      _build(Brightness.light, highContrast: highContrast, palette: palette);
+      _kept(Brightness.light, highContrast: highContrast, palette: palette);
 
   static ThemeData dark({bool highContrast = false, String palette = 'indigo'}) =>
-      _build(Brightness.dark, highContrast: highContrast, palette: palette);
+      _kept(Brightness.dark, highContrast: highContrast, palette: palette);
+
+  /// Each look, built once. The app is built again whenever somebody signs in, signs out or locks the
+  /// screen, and a look built again is never equal to the one before (it holds functions), so the whole app
+  /// spent 200 ms animating from the look it had to the same look (audit of 2026-12-24, part 4). There are
+  /// five palettes, two brightnesses and two contrasts: at most twenty, and a terminal uses two or four.
+  static final _looks = <(Brightness, bool, String, TargetPlatform), ThemeData>{};
+
+  /// Lets go of the looks kept, so the next one asked for is built by the code as it is now: for a
+  /// developer's hot reload ([State.reassemble] of the app), which keeps what a program has in memory.
+  static void forget() => _looks.clear();
+
+  static ThemeData _kept(Brightness brightness, {required bool highContrast, required String palette}) =>
+      // (a look takes the system it is built on with it, which a test changes between two looks)
+      _looks[(brightness, highContrast, _palettes.containsKey(palette) ? palette : 'indigo', defaultTargetPlatform)] ??=
+          _build(brightness, highContrast: highContrast, palette: palette);
 
   static ThemeData _build(Brightness brightness, {bool highContrast = false, String palette = 'indigo'}) {
     final isDark = brightness == Brightness.dark;
@@ -595,11 +611,6 @@ abstract final class PosTheme {
           fontWeight: FontWeight.w700,
         ),
         showCheckmark: false,
-      ),
-      switchTheme: SwitchThemeData(
-        thumbIcon: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? const Icon(Icons.check_rounded) : null,
-        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(

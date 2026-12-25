@@ -7,6 +7,8 @@ import '../api.dart';
 import '../guests_report.dart';
 import '../phone.dart' show formatPhoneNumber;
 import '../points.dart';
+import 'expressive.dart';
+import 'not_read.dart';
 import 'pin_prompt.dart';
 import 'theme.dart';
 
@@ -341,19 +343,9 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
     final error = _error;
     final Widget body;
     if (error != null) {
-      body = Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(error, key: const ValueKey('hand-list-error'), textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            TextButton(onPressed: _load, child: const Text('Try again')),
-          ],
-        ),
-      );
+      body = NotRead(words: error, wordsKey: const ValueKey('hand-list-error'), onAgain: _load);
     } else if (changes == null) {
-      body = const Padding(padding: EdgeInsets.all(24), child: LinearProgressIndicator());
+      body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       final totals = HandTotals(changes: changes.changes.length, given: changes.given, taken: changes.taken);
       body = ListView.separated(

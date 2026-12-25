@@ -604,6 +604,14 @@ void main() {
 
     await tester.tap(byKey('preview-existing-ticket'));
     await tester.pumpAndSettle();
+    // The ticket the preview shows now is lit in the list, with no tick after it (docs/one-look.md).
+    ListTile line(String order) => tester.widget<ListTile>(byKey('existing-ticket:$order'));
+    final scheme = Theme.of(tester.element(byKey('existing-ticket:tbl-15'))).colorScheme;
+    expect(line('tbl-15').selected, isTrue);
+    expect(line('tbl-15').selectedTileColor, scheme.primaryContainer);
+    expect(line('tbl-15').selectedColor, scheme.onPrimaryContainer);
+    expect(line('tbl-15').trailing, isNull);
+    expect(line('dlv-99').selected, isFalse);
     await tester.tap(byKey('existing-ticket:dlv-99'));
     await tester.pumpAndSettle();
     expect(find.text('1 x Spicy Dan Dan Noodles'), findsOneWidget);

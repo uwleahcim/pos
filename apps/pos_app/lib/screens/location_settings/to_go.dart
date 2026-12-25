@@ -21,7 +21,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _quotes = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Quote times saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Quote times saved')));
   }
 
   Future<void> _bagQuestion() async {
@@ -32,7 +32,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _bag = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('To-go question saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('To-go question saved')));
   }
 
   Future<void> _deliveryFee() async {
@@ -46,7 +46,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     unawaited(_readLookups());
     if (saved == null || !mounted) return;
     setState(() => _fees = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Delivery fee saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Delivery fee saved')));
     unawaited(_readLive()); // the restaurant's address is live traffic's too
   }
 
@@ -88,7 +88,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     unawaited(_readLookups());
     if (saved == null || !mounted) return;
     setState(() => _live = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Live traffic saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Live traffic saved')));
   }
 
   /// The list of addresses as the hub has it, with whether the hub has a map service for it.
@@ -109,7 +109,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _addressList = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Address list saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Address list saved')));
   }
 
   /// What Shipday is told of the restaurant with a delivery the POS sends it: its name and the address a
@@ -122,9 +122,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _shipdayPickup = saved.sends ? saved : _shipdayPickup);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Shipday pickup saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Shipday pickup saved')));
   }
 
   /// One line on the to-go question: what it offers, or that nothing is asked.

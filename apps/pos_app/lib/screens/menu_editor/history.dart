@@ -21,7 +21,7 @@ mixin _MenuEditorHistory on _MenuEditorCore {
         ),
       );
     } on ApiException catch (err) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err.message)));
+      if (mounted) ScaffoldMessenger.of(context).say(SnackBar(content: Text(err.message)));
     }
   }
 }

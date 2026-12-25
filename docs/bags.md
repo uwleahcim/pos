@@ -127,8 +127,8 @@ several rolls in one tray, so it is the sushi bar that must know which rolls go 
 like that prints a ticket for each bag too.
 
 **Location settings › Printers**, on the **To-go orders** card under the takeout station: **A ticket for
-each bag**, with a chip for each station. Tick the stations that pack several dishes together, **Save**.
-None is ticked to start with. The takeout station has no chip: it prints a ticket for each bag anyway.
+each bag**, with a chip for each station. Tap the stations that pack several dishes together (a picked
+one is lit), **Save**. None is picked to start with. The takeout station has no chip: it prints a ticket for each bag anyway.
 
 - **Its tickets of a to-go order in bags** list its own dishes under a bar for each bag, in place of the
   mark after a dish. Dishes of several bags come out as a ticket a bag, each with "Ticket 1 of 2, one for

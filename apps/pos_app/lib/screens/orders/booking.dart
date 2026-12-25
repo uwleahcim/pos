@@ -76,9 +76,10 @@ mixin _OrdersBooking on _OrdersCore, _OrdersReads {
     final staff = widget.session.staff;
     if (staff == null) return;
     final messenger = ScaffoldMessenger.of(context);
-    void say(String words, {SnackBarAction? action}) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('call-booking'), content: Text(words), action: action));
+    // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
+    void say(String words, {SnackBarAction? action}) => messenger.say(
+      SnackBar(key: const ValueKey('call-booking'), content: Text(words), action: action, persist: false),
+    );
     final Book? book;
     try {
       book = await widget.api.reservations();

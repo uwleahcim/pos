@@ -3,7 +3,7 @@ part of '../floor_view.dart';
 /// What the floor view draws: the bar of rooms with "Mine" and the count of tables that need a look, the
 /// map on its dotted ground (with the person's own tables beside it where there is room), and the legend
 /// under it.
-mixin _FloorBuild on _FloorCore, _FloorClock, _FloorRooms, _FloorAttention, _FloorMap {
+mixin _FloorBuild on _FloorCore, _FloorClock, _FloorReading, _FloorRooms, _FloorAttention, _FloorMap {
   @override
   Widget build(BuildContext context) {
     final outbox = widget.outbox;
@@ -11,7 +11,18 @@ mixin _FloorBuild on _FloorCore, _FloorClock, _FloorRooms, _FloorAttention, _Flo
     final plan = outbox == null
         ? _plan
         : _plan?.withChecks(queuedChecks(outbox)).withServers(queuedServers(outbox)).withTables(movedTo, merged);
-    if (plan == null) return const Center(child: ExpressiveLoadingIndicator());
+    if (plan == null) {
+      final failed = _notRead;
+      if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
+      return NotRead(
+        key: const ValueKey('floor-away'),
+        words: failed,
+        onAgain: () {
+          setState(() => _notRead = null); // reading again, and it shows
+          unawaited(refresh());
+        },
+      );
+    }
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);

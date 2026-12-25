@@ -88,7 +88,7 @@ mixin _PrintersFinding on _PrintersCore, _PrintersNames, _PrintersRows {
       if (!mounted || !_rows.contains(row)) return;
       setState(() => row.looking = false);
       if (failed != null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(failed)));
+        ScaffoldMessenger.of(context).say(SnackBar(content: Text(failed)));
         if (_found == null) return;
       }
     }
@@ -118,7 +118,7 @@ mixin _PrintersFinding on _PrintersCore, _PrintersNames, _PrintersRows {
       final was = _stationsOf(same);
       setState(() => _absorb(row, same));
       final what = was.isEmpty ? value : '$value already prints for $was';
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(context).say(
         SnackBar(
           content: Text(
             moved.isEmpty

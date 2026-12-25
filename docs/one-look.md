@@ -66,6 +66,42 @@ is tapped (`docs/nothing-shifts.md`).
 - A test of a look runs in `PosTheme.light()` or `PosTheme.dark()`: the toolkit's bare theme ticks a
   picked button, and would show another app than the devices do.
 
+**A tick says done, never picked.** Until 2026-12-24 eleven more places ticked what was picked. Each is
+now lit, and nothing else says it:
+
+- The server of a table, in **Seat** and **Change server** (`server_picker.dart`). The tick also made the
+  picked button wider than the others, so the names beside it moved at a tap.
+- Who pays a check, in the menu under a seated guest's name: one line that says what a tap does, "Omar
+  does not pay" or "Omar pays" (`guest-list.md`). The **Pays** mark beside the name says how it stands.
+- A dish in hand on the split screen: its row is lit, and no ring stands before a dish, so a dish starts
+  under its check's name. The way in force there (By seat, Evenly, One check) is lit and keeps its own
+  picture.
+- The fee picked in the list of delivery fees (`delivery.md`).
+- The guest who paid, on **Who paid?**: the filled button of the theme beside outlined ones, no mark
+  before a name.
+- The colour picked in **Display & theme**: its shape, its ring and its bold name say it.
+- The ticket picked in **Preview with existing ticket** of the print layouts.
+- A bag that is leaving, on **Deliveries**: the card is lit and edged. No ring and no clock stand before
+  a bag; "not sent yet" is said in words beside its name, as before.
+- **Pay at pickup** in **Quote times**: a switch where a tick box was.
+- The thumb of every switch: `switchTheme` has no `thumbIcon`, so on is the thumb's side and colour.
+
+What holds it:
+
+- Nothing in `lib/` builds a tick box (`Checkbox`, `CheckboxListTile`) or a ticked line of a menu
+  (`CheckedPopupMenuItem`): on or off is a switch, one of several is a lit button. The test fails on the
+  first.
+- The ticks that stay say that something is done or right: a dish a cook made, a paper that printed, a
+  key that works, a check that is paid, a shift that is closed, **Close** on a check. The test holds the
+  list of every file of `lib/` that draws a tick and how many it draws: a new one is added to that list
+  on purpose, with a look at whether it says done.
+- A fee that is picked and a bag that is leaving also say so to a screen reader (`selected`). The other
+  places do not yet, and did not with their tick either.
+
+Not done: the ring before each line of a list where one of several is chosen (filled for the one chosen,
+empty for the others) in the box for cent rounding, the stations of the menu editor and the organizer of
+the print layouts. A ring is not a tick, and whether those lists lose it is a question for the owner.
+
 ## What opens under its line has one arrow
 
 A row that opens in place has the arrow `FoldArrow` (`lib/screens/fold_away.dart`): down while what it
@@ -152,11 +188,132 @@ asked again, a search is let go) its one button stands under the words.
 
 Every screen says it this way: the list of texts and the room beside it, the menu editor's list and the
 room beside that, the menu's costs, Contests, the notes for the shift, the manager's log, the print log,
-the orders ahead, the prep list and the drivers' runs. No screen has a way of its own to put one line of
+the orders ahead, the prep list, the drivers' runs, the waitlist, the reservation book and the board of
+what is sold out. No screen has a way of its own to put one line of
 words in its middle. Where a screen is not empty but one part of it is (no note is up, over the notes that
 came down), the words head that part as a line, as they did.
 
 It is not the loading mark: that says the screen is reading, this says it has read and there is nothing.
+
+The list of checks on the home screen says each way it can be empty like this: no checks are open, no tabs
+are open, no to-go order is at the stage that was picked, a search found nothing. Three of the four were a
+bare line of grey words, and the fourth told people to "Tap + to start one" long after the + had become the
+**Tab** and **To go** buttons under the list.
+
+### A place the hub could not fill
+
+The list of checks, the floor map, the menu of a check and a dish's sheet say it in the same look, with
+**Try again** under the words (since 2026-12-24):
+
+- **No hub answered:** "The checks could not be read." (the floor, the menu, this dish). The top bar says
+  that the hub is not answering, as it always did; the middle says what that means here.
+- **A hub answered and would not give it:** the hub's own words go along, "The menu could not be read. The
+  hub said: ...". They are all anybody has to go on. `notRead` (`lib/screens/not_read.dart`) makes both
+  sentences, and a tap on a dish whose choices cannot be read, or on a line of the check, says the same.
+- **Try again shows that it is reading:** the words give way to the reading mark while the hub is asked, and
+  come back if it still does not answer. A press that showed nothing looked like a button that was broken.
+- **A sheet stays the size it was meanwhile:** a dish's sheet takes its height from what is in it, so the
+  mark stands in a sheet as tall as the words it stands in for (`MiddleWords(snug: true)` is the look for a
+  sheet). Nothing moves under the finger that pressed.
+- **The place fills by itself** when the hub is back: nobody has to press anything.
+- **Nothing is said that nobody knows:** with nothing read yet the list of checks shows the reading mark,
+  not "No checks are open". That is for the hub to say.
+
+Before, the list of checks said "No open orders" with no hub answering, the floor map's mark turned for as
+long as the outage lasted, the menu said "Menu not loaded:" with the program's own text over a button called
+Retry, and a dish's sheet showed that text with no way on but Cancel.
+
+A check is the fifth such place: **This check could not be read. What you add is kept.** with Try again,
+where no hub answers and this device has no copy of the check from before (`through-an-outage.md`). With a
+copy, the check is shown as it was read and its bar says when.
+
+A price the hub will not give for a dish as it stands (a size that left the menu since the sheet opened) is
+said under the total in the dish's sheet, and **Add** waits for a price. Before, the sheet said nothing and
+kept the price of what was picked before.
+
+The waitlist, the reservation book and the board of what is sold out are such places too (since
+2026-12-24), each with what is its own:
+
+- **The waitlist** with no list to show: the reading mark, then "The waitlist could not be read." with Try
+  again. It said "Reading the list…" for as long as an outage lasted. A device that has the list from
+  before shows that one, and its bar says that it may be behind.
+- **The reservation book, day by day.** Today opens with the book the app last read, with no mark turning at
+  every opening. A day nobody read yet shows the reading mark, then "The reservations for tomorrow could
+  not be read." with Try again, under the days, which stay to be picked from. It said "No tables are booked
+  for tomorrow" of a day it had not read, beside a button that said "Tomorrow · 1". Only today is kept on
+  the device; the other days are on the hub.
+- **The board of what is sold out** is a box over the screen: "What is sold out could not be read." with
+  Try again, and the box stays as tall as it was while the hub is asked again. A dish that could not be
+  brought back says why on its own row, in place of the line that row always has, and the rows and Done
+  stay where they were. The line goes at the next press. It was a line under the list, which made the box
+  taller.
+- **The bar does not guess.** With nothing on the screen there is nothing that "may be behind": the bar says
+  "The hub is not answering: the list is kept there" (on the book, "the book is kept there"). And a hub that
+  answered and would not give the list is not said to be away: the bar has the hub's own words ("This screen
+  is not enrolled."), in the colour of trouble, and the list under it stays as it was.
+- **A hub older than the screen** is said as every screen says it: the sign of an update over "This hub is
+  older than the waitlist. Update the hub for it."
+
+Every such place is drawn by one piece (since 2026-12-25): `NotRead` (`lib/screens/not_read.dart`), which is
+`MiddleWords` with the sign of a hub that did not give it, the words, and **Try again** outlined under them.
+A screen hands it the words and what Try again does, and nothing else: no screen picks the sign, the colour
+of the words or the make of the button. Before, a failed read was drawn five ways: a column of a screen's own
+on a dozen screens (the words in red on Location settings and on Printers, a filled button under larger type
+on the floor editor, a text button at the top of Points by hand), the reports' own piece, the sign and the
+words with no way to ask again on Orders ahead, a prep list and the Runs, and the bare words on the menu
+editor.
+
+- **Try again is on every one**, the lists that ask the hub by themselves every few seconds included (Orders
+  ahead, a prep list, the Runs): whoever stands in front of the screen wants to ask now. The menu editor had
+  its way to read again only in its bar.
+- **A press shows at once that the hub is asked** on every screen: the words go and the reading mark stands
+  where they were. Today, Online orders and the print log kept their words up until the answer came, so the
+  press looked dead; the menu editor did the same; Points by hand showed a thin bar of its own in place of
+  the mark.
+- **A hub too old for the screen** gets the sign of an update in place of the cloud (`older: true`), and no
+  button where asking again cannot help. The floor editor keeps its button: the hub may have been updated
+  since.
+- **Four places keep a Try again of their own**, each a line of a list or of a card, with no middle to stand
+  in: a guest's visits, one paper of the print log, what the hub did not take (in the cloud's card), and one
+  check of who paid. A test counts them; a fifth goes into that list with its reason.
+
+- **A box that asks the hub says it the same way** (since 2026-12-25). The box that finds a dish said it
+  in red under the typed-in box, with no way to ask again but to close the box and open it. The box that
+  picks a ticket to try a print layout on said "No open or recent tickets" when the hub had not answered
+  at all. Both have the sign, the words and Try again in the middle of the room their list has. And a press
+  the hub would not take in the 86 box of a dish is said in the hub's words alone: it showed the status
+  number after them ("This hub is a standby: it takes no changes. (409)").
+
+Not done yet: the words themselves still differ from screen to screen ("The hub is not answering", "Could
+not read the report: ...", "... could not be read: no hub answered."), and a report on a hub too old for it
+shows the cloud, since a report keeps only its words.
+
+## A message at the foot takes the place of the one before
+
+A passing message at the foot of the screen ("Sent to the kitchen", "Garcia is seated", "Printers saved")
+is said one way: `messenger.say(SnackBar(...))` (`lib/screens/say.dart`). It takes the place of the message
+that is showing, so the newest is read at once, and none waits its turn (since 2026-12-24).
+
+- **Before**, about fifty places showed a message that waited behind every message said before it, four
+  seconds each: three quick taps, and the third answer came eight seconds late.
+- **A message with a button** (Undo, Put back, The book) was worse. Flutter keeps such a message up until
+  it is tapped (since 3.50), so it never left, and everything said after it from one of those fifty places
+  never showed. Each of them says now whether it stays (`persist:`): the four that were written to go after
+  their time go again, and the next message takes the place of any of them.
+- **The line that says what the hub did not add** (`outbox.md`) is the one that stays until it is tapped.
+  The next message takes its place all the same: the cloud's red mark and its card keep the news.
+- **A warning is read to its end** (`warning: true`). Nothing cuts it short: what is said while it shows
+  waits for it, the newest only, and is said when it has gone. A warning itself waits for nothing. There are
+  two, and a test counts them, since each makes the others wait: the allergy warning on a check, and the
+  line that a party is at a table while the list or the book could not be told (or had them at another
+  table). That one comes from the tap that also says "A8 is Amy's", in either order: said as a plain
+  message, one of the two would cover the other.
+- **A new warning is a choice.** A message is one when the screen keeps what it says nowhere else and a
+  routine line of the same tap could cover it. Where one tap says two plain lines, the second is the one
+  that is read.
+- **When somebody else signs in**, what shows and what waits is taken away (`hush`), and "Hi Ben" is said.
+
+No file but `say.dart` calls `showSnackBar` or `clearSnackBars`; a test reads `lib/` for it.
 
 ## A list to read keeps to a column
 
@@ -199,7 +356,8 @@ Its room of two lines is kept all the same, so what the camera says later moves 
 `apps/pos_app/test/one_look_test.dart` holds each of these: the two scans of `lib/` for a plain route and
 a centred ring, a pushed screen with and without motion, a reading screen's mark, the twelve keys of both
 pads compared key by key in light and dark, the erase key, a key under a finger, the box's pad and the
-keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scans of
+keyboard, a PIN on its way, the box on a small phone with large type, the scan for a tick, the scan for a
+tick box and a ticked line of a menu, the list of files that draw a tick, a switch's thumb, the scans of
 the menu editor's pages and of a pane or an empty place of a screen's own, the count of joined buttons told
 to show no tick, the print layout editor's paper under its slot and over its editor, and the sign-in's one
 line with a PIN sent at its last digit and with one that waits for OK. `grow_in_test.dart` holds the
@@ -209,4 +367,13 @@ hold the pane over its list and the words in the middle on their screens. `carry
 words in the middle with their button, the scan for a screen's own way to say one thing, the empty Contests,
 notes and log, the column on a tablet and on a phone with its button, the tint of a board's rows and of the
 band under a note, a contest's tag lit and plain and under a long name, the log's card for each day, and the
-print log's paper coming out of its slot.
+print log's paper coming out of its slot. `reading_nothing_failed_test.dart` holds the list of checks, the
+floor map, the menu of a check and a dish's sheet while they read, with nothing in them, and when no hub
+gave them or one would not. `list_book_board_test.dart` holds the same for the waitlist, each day of the
+reservation book and the board of what is sold out, with what their bars say and a dish that could not be
+brought back. `say_test.dart` holds a message at the foot: one after another, a burst, one with a button, a
+warning and what waits for it, and the scans for a message shown any other way. `not_read_test.dart` holds the
+one piece for a place the hub could not fill (its sign, its words, its button, an older hub, a dialog),
+thirty screens opened with no hub answering, each saying so with that piece and showing the reading mark at
+a press on Try again, the floor editor and the waste log on a hub too old for them, and the scans for a
+screen that draws the sign or writes a Try again of its own.

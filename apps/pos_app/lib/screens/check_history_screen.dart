@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../check_history.dart';
 import 'expressive.dart';
+import 'not_read.dart';
 import 'theme.dart';
+import 'tile_picture.dart';
 
 /// A check's whole history, for a manager (docs/check-history.md): every step the hub keeps of it, oldest
 /// first, each with when it happened, who did it and at which screen, the manager who approved it where one
@@ -191,19 +193,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
     final history = _history;
     final Widget body;
     if (_error != null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, key: const ValueKey('history-error'), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _load, child: const Text('Try again')),
-            ],
-          ),
-        ),
-      );
+      body = NotRead(words: _error!, wordsKey: const ValueKey('history-error'), onAgain: _load);
     } else if (history == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -336,6 +326,7 @@ class _Photo extends StatelessWidget {
                 width: _side,
                 height: _side,
                 fit: BoxFit.cover,
+                cacheWidth: tileDecodeWidth(context, _side),
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => Icon(Icons.no_photography_outlined, size: 20, color: scheme.outline),
               ),

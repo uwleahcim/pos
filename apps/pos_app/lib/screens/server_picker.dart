@@ -138,10 +138,6 @@ class _ServerTile extends StatelessWidget {
                       ),
                     ),
                     if (next) ...[const SizedBox(width: 6), NextMark(key: ValueKey('turn-next:${server.staffId}'))],
-                    if (picked) ...[
-                      const SizedBox(width: 6),
-                      Icon(Icons.check_circle, size: 16, color: scheme.primary),
-                    ],
                   ],
                 ),
                 Text(

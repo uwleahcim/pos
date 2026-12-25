@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show HttpClient, SecurityContext;
+import 'dart:io' show HandshakeException, HttpClient, SecurityContext;
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -99,9 +99,49 @@ http.Client trustingClient(String caPem) {
   final context = SecurityContext(withTrustedRoots: false)..setTrustedCertificatesBytes(utf8.encode(caPem));
   final client = HttpClient(context: context)
     ..idleTimeout = idleFor
-    // a certificate the authority did not sign is turned away, never asked about
-    ..badCertificateCallback = ((_, _, _) => false);
+    // a certificate the system turned away is never let through: it is only looked at, to say why
+    ..badCertificateCallback = (certificate, host, port) {
+      noteTurnedAway(host, port, from: certificate.startValidity, until: certificate.endValidity);
+      return false;
+    };
   return _Trusting(client);
+}
+
+/// From when until when the certificate last turned away at each address ("host:port") is good, as the
+/// system handed it to [trustingClient]. [datedOut] takes it with the failure it explains.
+final _turnedAway = <String, (DateTime, DateTime)>{};
+
+/// Notes that the system turned a certificate away at [host]:[port] that is good [from] a moment [until]
+/// another.
+void noteTurnedAway(String host, int port, {required DateTime from, required DateTime until}) =>
+    _turnedAway['$host:$port'] = (from, until);
+
+/// Whether a handshake that failed, at [url], was about the certificate's dates alone: it is not good at
+/// [now], the date and time this device has. A hub's certificate is good from an hour before the hub made
+/// it, for 397 days, and the hub makes the next one in the last month of those. To a device with the right
+/// date it is neither too early nor too late, so this is said of a device whose own clock is off far more
+/// often than of a hub (docs/tls.md, "A device with a wrong date").
+///
+/// The system's line of the error says it where the system says why: "certificate is not yet valid",
+/// "certificate has expired". Where it names another fault (no known issuer, self signed), that is believed:
+/// whose certificate it is comes before its dates. A Mac, an iPad and an iPhone ask their own check, which
+/// answers yes or no and not why: there the dates of the certificate that was turned away are read
+/// ([noteTurnedAway]), once, for the failure they came with.
+bool datedOut(HandshakeException err, {Uri? url, DateTime? now}) {
+  final noted = url == null ? null : _turnedAway.remove('${url.host}:${url.port}');
+  final said = '${err.message} ${err.osError?.message ?? ''}'.toLowerCase();
+  if (said.contains('not yet valid') || said.contains('has expired')) return true;
+  if (said.contains('issuer') || said.contains('self signed') || said.contains('self-signed')) return false;
+  if (noted == null || now == null) return false;
+  final (from, until) = noted;
+  return now.isBefore(from) || now.isAfter(until);
+}
+
+/// Why a handshake failed, in the system's words. The error's own are "Handshake error in client", whatever
+/// happened.
+String handshakeWords(HandshakeException err) {
+  final system = err.osError?.message.trim() ?? '';
+  return system.isEmpty ? err.message : system;
 }
 
 /// [request] once more, to [url]: the same method, headers and body. Only a plain [http.Request] is copied:

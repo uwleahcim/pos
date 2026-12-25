@@ -463,6 +463,48 @@ void main() {
         );
       }
     });
+
+    test('a switch that is on has no tick on its thumb, light or dark', () {
+      for (final theme in [PosTheme.light(), PosTheme.dark()]) {
+        expect(theme.switchTheme.thumbIcon?.resolve({WidgetState.selected}), isNull);
+      }
+      expect(filesWith('thumbIcon:'), isEmpty, reason: 'a switch that is on is lit; none has a mark of its own');
+    });
+
+    test('nothing in lib/ is a tick box or a ticked line of a menu', () {
+      expect(
+        filesWith(RegExp(r'\bCheckbox(ListTile)?\(|\bCheckedPopupMenuItem\b')),
+        isEmpty,
+        reason: 'on or off is a switch, a pick is a lit button, and a line of a menu says what a tap on it does',
+      );
+    });
+
+    test('a tick says that something is done, never that it is picked: every file that draws one is listed', () {
+      // A tick drawn anywhere new fails here until its file is added: the moment to ask which of the two it
+      // says. Picked is lit. Done (paid, made, saved, copied, printed, clocked in) is what is counted here,
+      // with the buttons whose tap finishes something (Close, Bump all, keep what was typed).
+      const done = {
+        'lib/screens/day_report_screen.dart': 1, // every check of the day is closed
+        'lib/screens/guest_display_screen.dart': 1, // paid in full
+        'lib/screens/hub_keys/card.dart': 3, // a key is set, a way in is ready, a try went well
+        'lib/screens/hub_keys/key_dialog.dart': 1, // copied
+        'lib/screens/kitchen_screen.dart': 5, // made, everything made, Bump
+        'lib/screens/menu_editor/saving.dart': 1, // the menu checks out
+        'lib/screens/menu_editor/view.dart': 1, // a menu just saved
+        'lib/screens/online_orders_screen.dart': 1, // nothing to look at
+        'lib/screens/order/bar.dart': 2, // the button that bumps a check
+        'lib/screens/order/view.dart': 1, // the button that closes a check
+        'lib/screens/order_details.dart': 1, // the button that keeps a typed note
+        'lib/screens/print_log_screen.dart': 1, // printed
+        'lib/screens/printers/card.dart': 1, // the button that keeps a typed station
+        'lib/screens/sales_screen.dart': 1, // copied
+        'lib/screens/signin_screen.dart': 1, // a face signed in
+        'lib/screens/time_clock_card.dart': 4, // a punch the hub recorded
+        'lib/screens/waste_screen.dart': 1, // nothing wasted
+      };
+      final tick = RegExp(r'Icons\.(check(?!list)|done)\w*');
+      expect({for (final file in filesWith(tick)) file: tick.allMatches(File(file).readAsStringSync()).length}, done);
+    });
   });
 
   group('a report is a page of cards', () {

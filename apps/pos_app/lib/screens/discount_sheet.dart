@@ -208,10 +208,15 @@ class _DiscountSheetState extends State<DiscountSheet> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String?>(
                   key: const ValueKey('discount-scope'),
+                  isExpanded: true, // as wide as the box: a dish's long name is cut, it does not spill
                   initialValue: _lineId,
                   decoration: const InputDecoration(labelText: 'On'),
                   items: [
-                    if (rule.onCheck) const DropdownMenuItem<String?>(value: null, child: Text('The whole check')),
+                    if (rule.onCheck)
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('The whole check', overflow: TextOverflow.ellipsis),
+                      ),
                     if (rule.onLines)
                       for (final line in widget.lines)
                         DropdownMenuItem<String?>(

@@ -34,6 +34,14 @@ class _ItemSheetState extends State<ItemSheet> {
   Timer? _debounce;
   String? _error;
 
+  /// What the sheet said of a dish that could not be read, kept while the dish is asked for again: the
+  /// sheet stays as tall as it was with those words, and nothing moves under the finger that pressed.
+  String? _saidBefore;
+
+  /// What the hub said when it would not price the dish as it stands (`notRead`); null once it does. The
+  /// sheet says it under the total, and nothing is added at the price of what was picked before.
+  String? _priceNotRead;
+
   @override
   void initState() {
     super.initState();
@@ -93,7 +101,7 @@ class _ItemSheetState extends State<ItemSheet> {
       if (mounted) setState(() => _detail = detail);
       _reprice();
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.toString());
+      if (mounted) setState(() => _error = notRead(err, 'This dish'));
     }
   }
 
@@ -101,7 +109,12 @@ class _ItemSheetState extends State<ItemSheet> {
     _debounce?.cancel();
     if (!_typed) {
       // nothing to ask the hub yet: it would only say that the price is missing, which the empty box says
-      if (_priced != null) setState(() => _priced = null);
+      if (_priced != null || _priceNotRead != null) {
+        setState(() {
+          _priced = null;
+          _priceNotRead = null;
+        });
+      }
       return;
     }
     final asked = _request.copy();
@@ -109,14 +122,27 @@ class _ItemSheetState extends State<ItemSheet> {
       try {
         final priced = await widget.api.price(_request);
         // an answer for a price typed over since is not this dish's price
-        if (mounted && asked.price == _request.price && _typed) setState(() => _priced = priced);
+        if (mounted && asked.price == _request.price && _typed) {
+          setState(() {
+            _priced = priced;
+            _priceNotRead = null;
+          });
+        }
       } on ApiException catch (err) {
         if (!mounted || !_typed) return;
         if (err.status == null) {
           // No backend answers (ADR 6): the menu's own prices, marked estimated, so the dish still goes on.
-          setState(() => _priced = localPrice(_lineName, widget.entry.variants, _detail, _request));
+          setState(() {
+            _priced = localPrice(_lineName, widget.entry.variants, _detail, _request);
+            _priceNotRead = null;
+          });
         } else {
-          setState(() => _error = err.toString());
+          // The hub answered and would not price it. It was kept to itself, and Add still stood at the
+          // price of what was picked before: now it is said, and there is no price to add at.
+          setState(() {
+            _priced = null;
+            _priceNotRead = notRead(err, 'The price');
+          });
         }
       }
     });
@@ -249,13 +275,45 @@ class _ItemSheetState extends State<ItemSheet> {
       widget.entry.secondName,
       chineseFirst: DishLanguage.chineseOf(context),
     );
+    // A dish the hub could not give: said the house way, with the way out under it (docs/one-look.md). It
+    // was a line of the program's words, and the only way on was to close the sheet and tap the dish again.
+    Widget notReadLook(String words, {Key? key}) => NotRead(
+      key: key,
+      words: words,
+      snug: true,
+      onAgain: () {
+        setState(() {
+          _saidBefore = _error;
+          _error = null; // reading again, and it shows
+        });
+        unawaited(_load());
+      },
+    );
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       title: Text(second == null ? name : '$name  $second'),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 540),
         child: detail == null
-            ? Center(heightFactor: 2, child: _error == null ? const ExpressiveLoadingIndicator() : Text(_error!))
+            ? (_error != null
+                  ? notReadLook(_error!, key: const ValueKey('dish-away'))
+                  : _saidBefore == null
+                  ? const Center(heightFactor: 2, child: ExpressiveLoadingIndicator())
+                  // Asked for again: the reading mark, in a sheet as tall as the words it stands in for. The
+                  // words keep their room and nothing else: not seen, not read out, not pressed.
+                  : Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Visibility(
+                          visible: false,
+                          maintainSize: true,
+                          maintainAnimation: true,
+                          maintainState: true,
+                          child: notReadLook(_saidBefore!),
+                        ),
+                        const ExpressiveLoadingIndicator(),
+                      ],
+                    ))
             : SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,6 +371,7 @@ class _ItemSheetState extends State<ItemSheet> {
                       child: Row(
                         children: [
                           IconButton(
+                            tooltip: 'One fewer',
                             onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
                             icon: const Icon(Icons.remove),
                           ),
@@ -323,7 +382,11 @@ class _ItemSheetState extends State<ItemSheet> {
                               style: theme.textTheme.titleLarge?.copyWith(fontFeatures: PosTheme.tabular),
                             ),
                           ),
-                          IconButton(onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add)),
+                          IconButton(
+                            tooltip: 'One more',
+                            onPressed: () => setState(() => _qty++),
+                            icon: const Icon(Icons.add),
+                          ),
                           // the total takes what the row has left: a long one (a typed price can run to
                           // thousands) is drawn smaller on a narrow phone, never off the sheet's edge
                           Expanded(
@@ -368,6 +431,15 @@ class _ItemSheetState extends State<ItemSheet> {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(p, style: TextStyle(color: scheme.error)),
                         ),
+                    if (_priceNotRead != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _priceNotRead!,
+                          key: const ValueKey('price-not-read'),
+                          style: TextStyle(color: scheme.error),
+                        ),
+                      ),
                     if (widget.warning != null)
                       Container(
                         margin: const EdgeInsets.only(top: 10),

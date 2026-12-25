@@ -8,12 +8,16 @@ import '../api.dart';
 import '../live.dart';
 import '../paper_shelf.dart';
 import '../print_log.dart';
+import 'bar_note.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'paper_feed.dart';
 import 'paper_view.dart';
+import 'say.dart';
+import 'under_a_box.dart';
 
 /// The print log, for a manager: every paper the hub made, newest first, with the printer it was for and
 /// how it ended (printed, printed at another printer, still being tried and why, never printed). A tap on
@@ -299,9 +303,7 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       final made = await widget.api.reprint(widget.token, entry.jobId, printer: at?.id);
       if (!mounted) return;
       final where = made.name.isNotEmpty ? made.name : (at?.name ?? 'the printer');
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Reprint sent to $where')));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text('Reprint sent to $where')));
       unawaited(_reader.now());
     } on ApiException catch (err) {
       if (!mounted) return;
@@ -336,26 +338,38 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
+      body = const NotRead(
         key: ValueKey('log-old'),
-        icon: Icons.system_update_alt,
+        older: true,
         words: 'This hub does not keep a print log yet. Update the hub.',
       );
     } else if (!_read) {
       final words = _refused ?? (_away ? 'The hub is not answering.' : null);
       body = words == null
           ? const Center(child: ExpressiveLoadingIndicator())
-          : MiddleWords(
+          : NotRead(
               key: const ValueKey('log-away'),
-              icon: Icons.cloud_off_outlined,
               words: words,
-              under: OutlinedButton(onPressed: () => unawaited(_reader.now()), child: const Text('Try again')),
+              onAgain: () {
+                // reading again, and it shows (docs/one-look.md)
+                setState(() {
+                  _away = false;
+                  _refused = null;
+                });
+                unawaited(_reader.now());
+              },
             );
     } else {
       body = _list(context);
     }
+    // A log that cannot be read again while it is on the screen says so in the bar, in the hub's words when
+    // it was the hub that would not (the manager's sign-in ran out): a line at the foot of the list came
+    // and went over Older prints, and was only seen by whoever had scrolled that far
+    // (docs/nothing-shifts.md). While the search box is the bar's title the box says it on its own edge.
+    final behind = !_read || _old ? null : (_away ? hubAway : _refused);
     return Scaffold(
       appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: behind != null),
         title: _searching
             // Escape backs out of the search, like every level the keyboard is in
             ? CallbackShortcuts(
@@ -385,12 +399,12 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
                               _searchFocus.requestFocus();
                             },
                           ),
-                  ),
+                  ).saying(behind == null ? null : firstOf(behind)),
                   onChanged: _typed,
                   onSubmitted: _find,
                 ),
               )
-            : const Text('Print log'),
+            : failedTitle('Print log', behind, noteKey: const ValueKey('log-behind')),
         actions: [
           if (_types != null && !_old)
             IconButton(
@@ -639,14 +653,6 @@ class _PrintLogScreenState extends State<PrintLogScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Column(
         children: [
-          if (_away)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(
-                'The hub is not answering. This is the log as it was last read.',
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
-              ),
-            ),
           if (_next != null)
             TextButton.icon(
               key: const ValueKey('log-more'),

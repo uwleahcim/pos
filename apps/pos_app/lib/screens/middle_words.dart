@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 /// (docs/one-look.md, "An empty place says so in its middle"). Where there is a way out of it (the hub is
 /// asked again, the search is let go) its button stands [under] the words.
 class MiddleWords extends StatelessWidget {
-  const MiddleWords({super.key, required this.icon, required this.words, this.wordsKey, this.under});
+  const MiddleWords({super.key, required this.icon, required this.words, this.wordsKey, this.under, this.snug = false});
 
   final IconData icon;
   final String words;
@@ -16,11 +16,16 @@ class MiddleWords extends StatelessWidget {
   /// The way out of the empty place: one button.
   final Widget? under;
 
+  /// As tall as what it says, and no taller: in a dialog, which takes its height from what is in it. A
+  /// screen or a pane has its height already, and the words stand in the middle of it.
+  final bool snug;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Center(
+      heightFactor: snug ? 1 : null,
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(

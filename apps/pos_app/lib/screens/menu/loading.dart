@@ -68,7 +68,7 @@ mixin _MenuLoading on _MenuPanelCore, _MenuMenus, _MenuMotion, _MenuGoesWith {
       }
       unawaited(_prefetch(revision));
     } on ApiException catch (err) {
-      if (mounted) setState(() => _error = err.toString());
+      if (mounted) setState(() => _error = notRead(err, 'The menu'));
     }
   }
 

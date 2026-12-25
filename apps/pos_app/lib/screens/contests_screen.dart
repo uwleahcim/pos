@@ -10,12 +10,15 @@ import '../money.dart' show cents;
 import '../powers.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart' show whenWords;
+import 'bar_note.dart';
 import 'dish_finder.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'middle_words.dart';
+import 'not_read.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show reportError;
 
 /// Contests for the staff (docs/contests.md).
@@ -74,6 +77,9 @@ class _ContestsScreenState extends State<ContestsScreen> {
   late final _reader = Paced(const Duration(seconds: 10), _load);
   StreamSubscription<LiveChange>? _live;
 
+  /// The contests are on the screen: a manager's list, or what everybody sees.
+  bool get _shown => _token == null ? _mine != null : _list != null;
+
   bool get _mayManage => _token != null ? _edits : alwaysRoles.contains(widget.staff?.role);
   DateTime get _now => widget.now?.call() ?? DateTime.now();
 
@@ -97,14 +103,19 @@ class _ContestsScreenState extends State<ContestsScreen> {
 
   Future<void> _load() async {
     final ask = ++_asked;
-    if (mounted) setState(() => _error = null);
+    // With nothing read yet the middle of the screen says what failed, and the reading mark takes its place
+    // while the hub is asked again. With the boards on the screen the bar says it until a read goes through.
+    if (mounted && !_shown) setState(() => _error = null);
     try {
       final token = _token;
       if (token == null) {
         final staff = widget.staff;
         final mine = staff == null ? const MyContests() : await widget.api.myContests(staff.staffId);
         if (!mounted || ask != _asked) return;
-        setState(() => _mine = mine);
+        setState(() {
+          _mine = mine;
+          _error = null;
+        });
         return;
       }
       final list = await widget.api.contestList();
@@ -124,6 +135,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
       if (!mounted || ask != _asked) return;
       setState(() {
         _list = list;
+        _error = null;
         _boards.removeWhere((id, _) => !list.contests.any((c) => c.id == id));
         for (final board in read) {
           if (board?.id != null) _boards[board!.id!] = board;
@@ -167,8 +179,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
 
   void _say(String words, {String? key}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
+    messenger?.say(SnackBar(key: key == null ? null : ValueKey(key), content: Text(words)));
   }
 
   /// A manager's PIN, once: the screen then lists every contest with its whole board and offers the changes.
@@ -545,30 +556,18 @@ class _ContestsScreenState extends State<ContestsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final small = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final list = _token == null ? null : _list;
     final mine = _token == null ? _mine : null;
+    final failed = _old || !_shown ? null : _error; // what the bar says: the contests are still up
     final Widget body;
     if (_old) {
-      body = const MiddleWords(
-        icon: Icons.system_update_alt,
+      body = const NotRead(
+        older: true,
         words: 'This hub is older than contests. Update the hub to use them.',
         wordsKey: ValueKey('contests-old'),
       );
     } else if (_error != null && list == null && mine == null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, key: const ValueKey('contests-error'), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: () => _reader.now(), child: const Text('Try again')),
-            ],
-          ),
-        ),
-      );
+      body = NotRead(words: _error!, wordsKey: const ValueKey('contests-error'), onAgain: () => _reader.now());
     } else if (list == null && mine == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -581,7 +580,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
                 'or the most of one dish or one category, between two days. It is a board to look '
                 'at: it changes no sale and nobody\'s pay.'
           : 'No contest is set up.';
-      body = contests.isEmpty && _error == null
+      body = contests.isEmpty
           // nothing to list: it is said in the middle of the screen, as every empty place says it
           ? MiddleWords(icon: Icons.emoji_events_outlined, words: none, wordsKey: const ValueKey('contests-none'))
           : GrowIn(
@@ -590,16 +589,6 @@ class _ContestsScreenState extends State<ContestsScreen> {
                 key: const ValueKey('contests-list'),
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
                 children: [
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(_error!, key: const ValueKey('contests-error'), style: small),
-                    ),
-                  if (contests.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
-                      child: Text(none, key: const ValueKey('contests-none'), style: small),
-                    ),
                   for (final contest in contests) list != null ? _managed(contest, today) : _read(contest, today),
                   if (contests.isNotEmpty)
                     Padding(
@@ -616,7 +605,12 @@ class _ContestsScreenState extends State<ContestsScreen> {
     }
     final full = list != null && list.contests.length >= list.most;
     return Scaffold(
-      appBar: AppBar(title: const Text('Contests')),
+      // Boards that cannot be read again (the hub went away while they were up) say so in the bar: a line
+      // over them came and went with the hub's feed and moved every board (docs/nothing-shifts.md).
+      appBar: AppBar(
+        backgroundColor: awayBarColor(context, away: failed != null),
+        title: failedTitle('Contests', failed, noteKey: const ValueKey('contests-error')),
+      ),
       // a tablet keeps a board as wide as it reads well: a name stays beside its number
       body: SafeArea(
         child: ReadingColumn(width: _wide, child: body),

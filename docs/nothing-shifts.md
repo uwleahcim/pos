@@ -32,6 +32,25 @@ getting the address boxes) may make room for it: that is the person's own doing,
   says "Nothing prints, cash only, prices are estimates" under its title. The home screen says it beside
   the Floor and Checks switch where a wide bar has room, under the name on a phone, and by its colour alone
   where neither fits. The red cloud in the same bar opens the whole card, as before.
+- **A check that no hub can be asked about says how old it is in the same line of the bar:** "As read at
+  17:02", ahead of what the outage means for taking orders, and "Only what you added shows" for a check this
+  device never read (`through-an-outage.md`). The line comes when the hub goes and goes when it is back, and
+  the check and the menu under the bar stay where they are. When the hub is back, a check that was shown
+  from this device's copy is drawn anew together with what hangs on it (the customer's line, the calls, who
+  sits at the table), not ahead of them.
+- **A list that cannot be read again says so in its bar, like every other.** The manager's log, Contests
+  and the print log said it in a line of their own until 2026-12-24: over the entries of the manager's log
+  when a search got no answer (it came and went with every word typed), over the boards of Contests when
+  the hub dropped, and at the foot of the print log, over **Older prints**, where only somebody who had
+  scrolled that far saw it. Their bars now turn the colour of trouble and say "The hub is not answering:
+  this may be behind" under the title (`failedTitle` in `bar_note.dart`), until a read goes through. What
+  a hub *refuses* (the manager's hour is over) is said in the same place in its own words; a phone's bar
+  keeps the half before the colon or the full stop. While the print log's search box is the bar's title,
+  the box says it on its own edge (`saying`, "Under a box" below). A screen that never read anything still
+  says so in its middle, with **Try again**.
+- **A place the hub could not fill says so in its own middle**, where its content would be and nothing
+  else is (`one-look.md`, "A place the hub could not fill"). **Try again** puts the reading mark where the
+  words were, and a dish's sheet stays the size it was while the hub is asked again.
 - **What a box says about what is typed in it has its room from the start**: see "Under a box" below.
 - **Words that change keep their place.** The sign-in pad's "Enter your PIN" stays while the PIN is typed;
   the dots under it say how far it is, each in a box that does not grow with its dot. The line under the
@@ -46,6 +65,12 @@ getting the address boxes) may make room for it: that is the person's own doing,
   the room of the pencil that says "changed, not saved yet" at its end, so the dish's words are no
   narrower once it is there. The Save button there is as wide saying "Saved" as saying "Save 12", so the
   buttons before it in the bar stay where they are as the first change is typed.
+- **What is picked is as wide and as tall as what is not** (`one-look.md`, "A picked button is lit, with
+  no tick"). Until 2026-12-24 the server picked for a table got a tick that made its button wider, and the
+  names beside it moved at the tap. On **Deliveries** the line "Tap the bags that are leaving, then hand
+  them to a driver." went away at the first bag picked, and every bag moved up under the finger that was
+  on its way to the second: the line now stays. `table_servers_test.dart` and `drivers_test.dart` measure
+  both.
 - **A screen that can no longer read** (Today, once the PIN's hour is over) says so in its bar as well,
   with the button to go on where the bar's own button was.
 - **News that is not trouble with the hub stands on the button it belongs to**, as a mark over the
@@ -61,6 +86,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
     first to be its icon alone, so it never costs the others their words). A phone's bar has no room for
     the button: there the words stand under the manager's name, in the room the bar always has under it
     (`HomeNotice`), and More carries its dot.
+  - **The phone cannot register** (the softphone is on, and the PBX refuses it or cannot be reached): a
+    small red badge with a crossed phone on the corner of the **cloud**, across from the count of what
+    waits (`StatusIcon` in `status_bar.dart`). Until 2026-12-24 it was a button of its own that came into
+    the bar beside the cloud. On a phone that cost the home screen's buttons their size and a check its
+    name ("Table A1" became "A1") for as long as the PBX was away, and gave both back when it returned. A
+    tap on the cloud says what is wrong with the phone, as the button did; the badge has a ring of the
+    bar's colour so that it stands clear of a cloud that is red itself.
   On a check, **a dish on hold** (`hold.md`) is marked on its quantity box, which every dish has: the box
   turns amber and carries a pause mark over its corner. Where the dish said "not sent yet" it says "on
   hold" in the same place. Another screen's fire ends a hold, so a line of its own under the dish would
@@ -185,6 +217,12 @@ one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is wher
   while the app runs, and is there before a digit is typed the next time. A restaurant that says less of a
   guest (no points, no tags) keeps no empty room for them.
 
+**The wait the hub suggests for a new party** (`waitlist.md`, "A suggested wait") is such a line too: it
+comes a moment after the question opened, while the name is typed, and goes with a tap on a size the hub
+suggests nothing for. The question stands in the middle of the screen, so a line more moved everything in
+it: the title up, the phone box, the note and both buttons down. Its room is kept (`KeptRoom` in
+`party_dialog.dart`), for a new party only; a party that is put right is suggested nothing and keeps none.
+
 **The box a walk-in's number is typed in** (`GuestNumberDialog`) uses the first and the third. The line
 under the phone box is always there: empty, then "At least 7 digits", then how often the guest at the number
 came ("7 orders since Nov 2026, the last yesterday"), which stood under the name box before and pushed the
@@ -195,6 +233,17 @@ name the hub has for the number is there from the start.
 **The name of a date or a slow time** (Points, under Location): the example under the box ("Such as Early
 bird…") stays from the tap that opened the box until the name is taken off or the rules are closed. It used
 to go with the first letter typed, and pulled every row under it up.
+
+**The box a dish is found in** (`DishFinderDialog`: 86 a dish on Today, the dish of a contest, a dish for
+points) had the dishes it found under the box that is typed in, and the whole question stands in the middle
+of what the keyboard leaves. So every letter that found more or fewer dishes moved the typed-in box itself:
+by 88 points on a phone between nothing typed and six dishes found. The room of the dishes offered (six
+rows) is there from the start (since 2026-12-25), whatever is in it: the dishes, the reading mark, "The
+dishes that match show here." before anything is typed, that no dish is called that, or that the menu could
+not be read. What is taller than the room scrolls in it: six rows of which one also says what is left, or
+words on a narrow phone with large type. Where the keyboard leaves a short phone less than six rows, the
+room is as tall as what is left, the dishes scroll in it and the box stays in sight; before, the box
+scrolled away with the dishes.
 
 A new box: if words can come under it while somebody types, give them one of these three, and measure it
 in a test as `under_a_box_test.dart` does.
@@ -262,6 +311,14 @@ turns amber, as its minutes pass 10 and 100, and as a new ticket comes in; `kitc
 station's pill and the dish beside it as the station says made. A new screen that can fall behind the hub
 says so with `BarTitle` and adds its case.
 
+`reading_nothing_failed_test.dart` measures a dish's sheet before, while and after the hub is asked for the
+dish again.
+
+`trouble_in_the_bar_test.dart` measures the manager's log, Contests and the print log as the hub goes and
+comes back with the list on the screen (and as it refuses). `phone_status_test.dart` measures the bar as
+the phone drops and registers again. `wait_suggest_test.dart` ("Nothing under the waits moves") measures
+the question for a new party before and after a hub that answers when the test says so.
+
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the
 box a second time to see the kept room is there from the start. The other boxes are measured where they
@@ -294,6 +351,9 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   - **The check's first frame itself**: the menu is drawn while the check is still being read, and the
     lines that stand over both come with the check a moment later, once.
 - **Deliveries**: the line that says Shipday is in trouble. **Texts**: the lines that say Twilio is.
+- **The waitlist**: the row of booked tables still to come stands over the first party. It is there from
+  the first frame when a table is booked, but the first table somebody else books for today, and the last
+  one that sits down, bring it and take it away while the list is up.
 - **The to-go details**: the customer's card and the booked-tables card that appear once a number is typed.
 - **Dialogs**: the line that says a save failed, in some thirty of them. It answers the person's own tap on
   Save, which is why it was left; reserving a line in each is mechanical work.
@@ -305,6 +365,10 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
     there from the start; its second line is not.
   - **The first guest with points, a bonus or tags** a terminal shows in the Guest's number box since the
     app was started: those lines make their room then, once (`KeptRoom` cannot know before the hub says).
+    The first wait the hub suggests for a new party is the same.
+  - **The manager's log**: the line under its search box says "The newest first." and, once a word is
+    typed, "Entries holding every word, the newest first.", which takes a second line on a small phone set
+    to large type.
   - **Texts**: the count of letters that comes under a very long text near the limit, and "Too long for one
     text".
   - **A comp or a discount on a small phone**: why it cannot be applied stands over the buttons there, and

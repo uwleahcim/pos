@@ -106,6 +106,22 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('what Shipday says of a bag starts under the bag\'s name: no room is kept before it for a mark', (
+      tester,
+    ) async {
+      // a ring to tick stood before a bag's name, and what is under the name was moved in by its width
+      await pumpBoth(
+        tester,
+        orders: [bag('w1', 11)],
+        picture: stands([Hub.shipdayOrder(7001, '1270166229', check: Hub.shipdayCheck('w1', 11))]),
+      );
+      final name = tester.getTopLeft(find.descendant(of: key('waiting-w1'), matching: find.byType(Text)).first).dx;
+      expect(name - tester.getRect(key('waiting-w1')).left, 12);
+      expect(tester.getTopLeft(key('shipday-progress-7001')).dx, name);
+      expect(tester.getTopLeft(key('shipday-give-7001')).dx, name);
+      await stop(tester);
+    });
+
     testWidgets('Give to a driver on the card gives it in Shipday, and the card stands under that driver\'s heading', (
       tester,
     ) async {
@@ -198,7 +214,9 @@ void main() {
         orders: [bag('w1', 11)],
         picture: stands([Hub.shipdayOrder(7001, '1270166229', check: Hub.shipdayCheck('w1', 11))]),
       );
-      await tapKey(tester, 'waiting-w1');
+      // (a tap on the card's words: on a phone the middle of this card is one of its Shipday buttons)
+      await tester.tap(find.descendant(of: key('waiting-w1'), matching: find.byType(Text)).first);
+      await tester.pumpAndSettle();
       await tapKey(tester, 'deliveries-send');
       await tapKey(tester, 'driver:d1');
       final left = dataOf(t.hub, 'set_field', 'w1');

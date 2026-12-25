@@ -5,6 +5,8 @@ import '../day_report.dart' show dollars;
 import '../sales_report.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
+import 'not_read.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// What the reports over a span of days share (Sales, Dishes sold): the buttons that pick the days, the
@@ -52,14 +54,12 @@ Future<DateTimeRange?> askOtherDays(
   if (picked == null) return null;
   final days = calendarDays(picked.start, picked.end);
   if (days > maxDays) {
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: ValueKey('$prefix-too-long'),
-          content: Text('At most $maxDays days at a time: that was $days. Pick fewer days.'),
-        ),
-      );
+    messenger.say(
+      SnackBar(
+        key: ValueKey('$prefix-too-long'),
+        content: Text('At most $maxDays days at a time: that was $days. Pick fewer days.'),
+      ),
+    );
     return null;
   }
   return picked;
@@ -236,19 +236,7 @@ class SpanError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message, key: ValueKey('$prefix-error'), textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-        ],
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => NotRead(words: message, wordsKey: ValueKey('$prefix-error'), onAgain: onRetry);
 }
 
 /// The ink of the words that say which way a figure went, on a quieter line ([ReportLine.change], and a

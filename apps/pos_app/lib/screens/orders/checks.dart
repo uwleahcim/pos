@@ -64,8 +64,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
           Fields.stage('new'),
           if (staff != null) ...[Fields.server(staff.name), Fields.serverId(staff.staffId)],
         ]),
-        // as last read, or the hub's own defaults, until it answers
-        quotes: widget.api.quotes().onError<ApiException>((_, _) => _quotes ?? const Quotes()),
+        quotes: _quotesNow(),
         // once it is an order, the next call gets one of its own
         onStarted: () => _ordering = false,
       );
@@ -144,7 +143,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     if (!given) return _open(orderId);
     unawaited(_floorKey.currentState?.refresh());
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
+        .say(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
   }
 
   /// The location's coursing as the hub has it now, or as last read; with nothing read yet, the standard
@@ -160,6 +159,21 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
       return await widget.api.coursing();
     } on ApiException {
       return Coursing.defaults;
+    }
+  }
+
+  /// The quote times for a new to-go order, as the hub has them now or as last read; with nothing read yet
+  /// and nothing answering, the hub's own defaults. The home screen reads them for the rush on its button
+  /// and is told when a setting changes, so what it holds opens the order at the tap; the hub used to be
+  /// asked again first, and with none answering that was two seconds an address before the order opened.
+  /// The order asks the hub itself as it opens (for what a big order adds), so nothing is asked here.
+  Future<Quotes> _quotesNow() async {
+    final held = widget.api.quotesHeld ?? _quotes;
+    if (held != null) return held;
+    try {
+      return await widget.api.quotes();
+    } on ApiException {
+      return const Quotes();
     }
   }
 

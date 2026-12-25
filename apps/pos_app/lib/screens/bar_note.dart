@@ -24,6 +24,30 @@ const captureWords = 'Nothing prints, cash only, prices are estimates';
 /// The same in fewer words, for a phone's bar with its four buttons.
 const captureBriefer = ['Nothing prints, cash only', 'Nothing prints'];
 
+/// What a check says under its title while no backend answers and it is shown as this device last read it,
+/// at [at] on its clock: the check may have moved on at another screen since. With [capturing], what the
+/// outage means for taking orders goes along ([captureWords]).
+String asReadWords(String at, {required bool capturing}) =>
+    capturing ? 'As read at $at. $captureWords' : 'The hub is not answering: this check is as read at $at';
+
+/// The same in fewer words, for a phone's bar: when it was read is the last to go.
+List<String> asReadBriefer(String at, {required bool capturing}) => [
+  if (capturing) 'As read at $at. Nothing prints',
+  'As read at $at',
+];
+
+/// What a check says under its title while no backend answers, this device has no copy of it and something
+/// was added to it here: what was added stands there alone, as if it were all the check had.
+String notReadWords({required bool capturing}) =>
+    capturing ? 'Only what you added shows. $captureWords' : 'This check could not be read: only what you added shows';
+
+/// The same in fewer words, for a phone's bar: that it was not read is the last to go.
+List<String> notReadBriefer({required bool capturing}) => [
+  if (capturing) 'Only what you added shows. Nothing prints',
+  'Only what you added shows',
+  'Not read',
+];
+
 /// What the home screen says under the name of the person signed in.
 const captureShort = 'Orders only';
 
@@ -105,6 +129,24 @@ class BarTitle extends StatelessWidget {
     );
   }
 }
+
+/// The title of a list's top bar, with what its last read said when it failed and the list still shows what
+/// was read before: [failed] is that (`reportError`'s words, or the hub's own), null while nothing failed.
+/// The bar is the place for it ([awayBarColor] with it): a line of its own over the list, or at its foot,
+/// came and went with the hub's answers and moved the list each time.
+///
+/// That no hub answers is said as every list says it ([awayWords]). What a hub refused is said in its own
+/// words, and where the bar is narrow as far as their first colon or full stop: what comes after is what
+/// to do about it.
+BarTitle failedTitle(String title, String? failed, {Key? noteKey}) => BarTitle(
+  title: Text(title),
+  note: failed == null ? null : (failed == hubAway ? awayWords : failed),
+  briefer: failed == null ? const [] : (failed == hubAway ? awayBriefer : [firstOf(failed)]),
+  noteKey: noteKey,
+);
+
+/// The first thing [words] say: as far as their first colon or full stop.
+String firstOf(String words) => words.split(RegExp(r'[:.](\s|$)')).first;
 
 /// How wide [words] are on one line in [style], at the size of type the device is set to.
 double wordsWide(BuildContext context, String words, TextStyle? style) {

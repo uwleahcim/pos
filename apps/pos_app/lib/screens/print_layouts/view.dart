@@ -78,19 +78,7 @@ mixin _PrintLayoutsView
         ],
       ),
       child: _loadError != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_loadError!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _load, child: const Text('Try again')),
-                  ],
-                ),
-              ),
-            )
+          ? NotRead(words: _loadError!, wordsKey: const ValueKey('layouts-error'), onAgain: _load)
           : loaded == null || profile == null
           ? const Center(child: ExpressiveLoadingIndicator())
           : wide

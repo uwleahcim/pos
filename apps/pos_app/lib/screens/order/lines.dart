@@ -195,7 +195,7 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     try {
       detail = await widget.api.item(itemId, entryId: entryId);
     } on ApiException catch (err) {
-      _say('Could not open the dish: $err');
+      _say(notRead(err, 'This dish'));
       return;
     }
     if (!mounted) return;

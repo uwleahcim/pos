@@ -38,7 +38,7 @@ mixin _OrderAllergies on _OrderCore, _OrderSending {
     final words = fresh.length == 1
         ? 'ALLERGY: ${fresh.single.item} ${containsWords(fresh.single.allergy, _allergenNames)}.'
         : 'ALLERGY: ${fresh.length} dishes on this check contain what the guest cannot have. They are marked.';
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).say(
       SnackBar(
         key: const ValueKey('allergy-warning'),
         backgroundColor: scheme.error,
@@ -48,6 +48,8 @@ mixin _OrderAllergies on _OrderCore, _OrderSending {
           style: TextStyle(color: scheme.onError, fontWeight: FontWeight.w700),
         ),
       ),
+      // Read to its end: what is said meanwhile waits for it (say.dart).
+      warning: true,
     );
   }
 

@@ -107,7 +107,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
       if (!mounted) return;
       setState(() => _quotes = saved);
       _armClock();
-      messenger.showSnackBar(
+      messenger.say(
         SnackBar(
           key: const ValueKey('rush-said'),
           content: Text(
@@ -118,7 +118,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
         ),
       );
     } on ApiException catch (err) {
-      messenger.showSnackBar(SnackBar(content: Text('The rush was not changed: ${err.message}')));
+      messenger.say(SnackBar(content: Text('The rush was not changed: ${err.message}')));
     }
   }
 

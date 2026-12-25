@@ -60,6 +60,7 @@ class _PictureTile extends StatelessWidget {
               width: 132,
               height: 132,
               fit: BoxFit.cover,
+              cacheWidth: tileDecodeWidth(context, 132),
               gaplessPlayback: true,
               errorBuilder: (_, _, _) => plain(Icons.broken_image_outlined, 'A picture this device cannot show'),
             ),

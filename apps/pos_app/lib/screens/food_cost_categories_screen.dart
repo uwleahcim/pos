@@ -6,6 +6,7 @@ import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
+import 'not_read.dart';
 import 'save_bar.dart';
 import 'under_a_box.dart';
 
@@ -210,25 +211,13 @@ class _FoodCostCategoriesScreenState extends State<FoodCostCategoriesScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: catalog == null
-              ? Center(
-                  child: _unread == null
-                      ? const ExpressiveLoadingIndicator()
-                      : Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'The menu\'s categories could not be read: $_unread.',
-                                key: const ValueKey('food-cost-categories-unread'),
-                                textAlign: TextAlign.center,
-                              ),
-                              const SizedBox(height: 12),
-                              OutlinedButton(onPressed: _read, child: const Text('Try again')),
-                            ],
-                          ),
-                        ),
-                )
+              ? (_unread == null
+                    ? const Center(child: ExpressiveLoadingIndicator())
+                    : NotRead(
+                        words: 'The menu\'s categories could not be read: $_unread.',
+                        wordsKey: const ValueKey('food-cost-categories-unread'),
+                        onAgain: _read,
+                      ))
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   children: [

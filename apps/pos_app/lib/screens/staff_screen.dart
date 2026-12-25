@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../staff_list.dart';
+import 'say.dart';
 
 /// What the hub's refusal of a change to the staff means, in words for whoever typed.
 String _refusal(ApiException err) {
@@ -52,9 +53,7 @@ class _StaffScreenState extends State<StaffScreen> {
   void _took(StaffList staff, String said) {
     setState(() => _staff = staff);
     widget.onChanged?.call(staff);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(said)));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text(said)));
   }
 
   Future<void> _open(StaffPerson? person) async {

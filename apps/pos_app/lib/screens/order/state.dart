@@ -7,6 +7,20 @@ part of '../order_screen.dart';
 abstract class _OrderCore extends State<OrderScreen> {
   Order? _read; // what the backend last returned
   Check? _readCheck;
+
+  /// While no backend answers: when one last gave what [_read] is. The bar says it, since the check may
+  /// have moved on at another screen meanwhile (docs/through-an-outage.md). Null while a backend answers,
+  /// and where nobody can tell (a hub that names no answers).
+  DateTime? _asRead;
+
+  /// Whether [_read] is this device's copy from before the outage, taken as the screen opened: nothing
+  /// that hangs on the check was asked for yet (the customer, the calls, the texts, the table).
+  bool _fromCopy = false;
+
+  /// Set while no backend answers and this device has no copy of the check, which a hub has: what the place
+  /// of the check says while nothing was added to it here. Once something was, that stands there alone and
+  /// the bar says so. Null for a check started on this device, which is all here.
+  String? _notRead;
   final _local = <String, LocalLine>{}; // line id -> what this screen knew when it added the line
 
   /// Who is at the screen now.
@@ -60,9 +74,23 @@ abstract class _OrderCore extends State<OrderScreen> {
       ]);
     }
     final local = widget.outbox.localOps(widget.orderId);
-    final base = _read ?? (local.isEmpty ? null : Order.empty(widget.orderId));
+    final base = _read ?? (local.isEmpty ? null : (_named ??= _asListed));
     // a line is marked while what changed it waits to be sent: what a hub has taken is laid over, unmarked
     return base == null ? null : withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId));
+  }
+
+  /// What something added on this device is laid on until the check is read ([_order]): empty, but called
+  /// what the list of checks last called it (its table, or whose order it is). A table's check stood there
+  /// as a to-go order with no number, and what was rung on it took no seat and no course. The list's own
+  /// copy of its dishes is not taken for the check: it has no prices and none of the choices made.
+  Order? _named;
+  Order get _asListed {
+    final listed = widget.api.ordersHeld(status: 'open')?.where((order) => order.orderId == widget.orderId).firstOrNull;
+    final empty = Order.empty(widget.orderId);
+    if (listed == null) return empty;
+    return withLocalOps(empty, [
+      {'kind': 'create', 'data': listed.fields},
+    ]);
   }
 
   /// What a to-go order with these fields is quoted when it is quoted afresh, at this minute: the channel's
@@ -101,7 +129,7 @@ abstract class _OrderCore extends State<OrderScreen> {
     drive: drive,
   );
 
-  void _say(String message) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) => ScaffoldMessenger.of(context).say(SnackBar(content: Text(message)));
 
   /// The party size, or more when a dish is on a higher seat.
   int _seats(Order? order) {

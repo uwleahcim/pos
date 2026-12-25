@@ -400,7 +400,9 @@ bag labels, a test print), and keeps it for 14 days (`KEEP_DAYS` in `pos.printin
   alone: everything that did not print first time at its own printer. It follows what the printers do
   without a tap (the change feed's `prints`). A print made while the top of the list is on the screen
   shows there as it comes; one made while an older print is being read comes in above the screen and moves
-  nothing on it, and is there when the list is scrolled back up.
+  nothing on it, and is there when the list is scrolled back up. With the hub away the log stays as it was
+  last read and its top bar says so ("The hub is not answering: this may be behind"; while the search box
+  is open, the box says it on its edge); when the manager's sign-in has run out, the bar says that.
 - **By kind of print**, the line of chips under the printer: **All**, **Kitchen**, **Bar**, **Bills**,
   **Reprints**, **Other**. Kitchen and Bar are an order's tickets (new, changed, voided, moved, an allergy
   notice, a bag slip) by where their dishes are made; a ticket with dishes of both, on a printer that prints

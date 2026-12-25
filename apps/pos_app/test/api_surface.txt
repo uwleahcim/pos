@@ -162,8 +162,10 @@ PosApi.changePoints: Future<GuestDetail> changePoints(String phone, {required in
 PosApi.changePricesAhead: Future<PricesAhead> changePricesAhead(String token, int id, {String? day, String? last, List<WaitingPrice> prices = const []})
 PosApi.changeStaff: Future<StaffList> changeStaff(String token, String staffId, {String? name, String? role, String? pin})
 PosApi.check: Future<Check> check(String orderId)
+PosApi.checkHeld: Check? checkHeld(String orderId)
 PosApi.checkHistory: Future<CheckHistory> checkHistory(String token, String orderId)
 PosApi.claimPrintJob: Future<Map<String, dynamic>?> claimPrintJob({required String relay, required List<String> printers})
+PosApi.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
 PosApi.clockPunch: Future<ClockStand> clockPunch({required String device, required String pin, String action = 'state', String? punchId})
 PosApi.clockReport: Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs})
 PosApi.clockSetting: Future<ClockSetting?> clockSetting()
@@ -197,6 +199,7 @@ PosApi.faceSetting: Future<bool> faceSetting()
 PosApi.faceStatus: Future<FaceStatus> faceStatus()
 PosApi.failbackAfter: static const failbackAfter
 PosApi.floor: Future<FloorPlan> floor()
+PosApi.floorHeld: FloorPlan? get floorHeld
 PosApi.floorPlan: Future<FloorPlanEdit> floorPlan()
 PosApi.foodCostAim: Future<FoodCostAim?> foodCostAim(String token)
 PosApi.foodCostWeeks: Future<FoodCostWeeks> foodCostWeeks(String token, {String? dish})
@@ -241,6 +244,7 @@ PosApi.notTrusted: final ValueNotifier<String?> notTrusted
 PosApi.notesBoard: Future<NotesBoard> notesBoard(String token)
 PosApi.notesSeen: Future<MyNotes> notesSeen(String staffId, Iterable<String> noteIds)
 PosApi.nowMs: int nowMs()
+PosApi.offThread: ComputeImpl offThread
 PosApi.onSignedOut: void Function(String? token)? onSignedOut
 PosApi.onlineFetch: Future<OnlineAsked> onlineFetch()
 PosApi.onlineSeen: Future<OnlineStatus> onlineSeen(String by)
@@ -249,7 +253,10 @@ PosApi.onlineStatusHeld: OnlineStatus? get onlineStatusHeld
 PosApi.openLive: Future<http.StreamedResponse> openLive(String base)
 PosApi.order: Future<Order> order(String orderId)
 PosApi.orderCalls: Future<OrderCalls?> orderCalls(String orderId)
+PosApi.orderHeld: Order? orderHeld(String orderId)
+PosApi.orderHeldAt: DateTime? orderHeldAt(String orderId)
 PosApi.ordersAhead: Future<OrdersAhead?> ordersAhead()
+PosApi.ordersHeld: List<Order>? ordersHeld({String? status, Duration? within, DateTime? day})
 PosApi.paidCheck: Future<PaidCheck> paidCheck(String token, String orderId)
 PosApi.partyBack: Future<Waitlist> partyBack(String staffId, String partyId)
 PosApi.partyCalled: Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true})
@@ -433,7 +440,9 @@ PosApi.wholeAddress: Future<AddressParts?> wholeAddress(AddressSuggestion picked
 PosApi.writeLogEntry: Future<LogEntry> writeLogEntry(String token, {required String subject, required String text, String? device, String? id})
 PosApi.writeNote: Future<ShiftNote> writeNote(String token, {required String text, required String lasts, String? id})
 PosTransport: abstract class PosTransport
+PosTransport.bigAnswer: static const bigAnswer
 PosTransport.cache: final ReadCache? cache
+PosTransport.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
 PosTransport.connection: final ValueNotifier<Connection> connection
 PosTransport.enrollment: final ValueNotifier<String?> enrollment
 PosTransport.failbackAfter: static const failbackAfter
@@ -444,6 +453,7 @@ PosTransport.neverReached: static bool neverReached(Object err, {bool? apple})
 PosTransport.new: PosTransport(settings, {client, timeout, cache, clock, random, encrypted, learnAuthority})
 PosTransport.notTrusted: final ValueNotifier<String?> notTrusted
 PosTransport.nowMs: int nowMs()
+PosTransport.offThread: ComputeImpl offThread
 PosTransport.onSignedOut: void Function(String? token)? onSignedOut
 PosTransport.openLive: Future<http.StreamedResponse> openLive(String base)
 PosTransport.probeEvery: static const probeEvery
@@ -484,6 +494,7 @@ Refusal.unknownId: static const unknownId
 Refusal.unknownOrder: static const unknownOrder
 Refusal.unknownStaff: static const unknownStaff
 checkNumbers: List<int>? checkNumbers(Object? said)
+clockLooksWrong: const clockLooksWrong
 enrollHeader: const enrollHeader
 enrollmentWords: String? enrollmentWords(ApiException err)
 guidePinWords: String? guidePinWords(ApiException err)
@@ -492,6 +503,7 @@ hubAway: const hubAway
 hubUnreadable: const hubUnreadable
 isoDay: String isoDay(DateTime day)
 noHubAddress: const noHubAddress
+readGuests: GuestsReport readGuests(String body)
 renewedHeader: const renewedHeader
 screenHeader: const screenHeader
 splitItems: (int, Map<String, String>) splitItems((String, String) bodyAndLocale)

@@ -75,7 +75,8 @@ Orders screen › **Location** (manager PIN) › **Manager's log**. Only a manag
 ## Good to know
 
 - Both need the hub or the cloud. With nothing answering, no note comes up and the screens say the hub is
-  not answering.
+  not answering. The manager's log says it in its top bar when it already shows entries (a search typed
+  while the hub is away): the entries stay as they were last read, where they were.
 - If the hub could not be told about a "Got it" (a bad moment on the network), the screen tells it again
   later and does not show the note twice.
 - A screen that changes hands while a note is up (it locked, and somebody else signed in) marks nobody: the

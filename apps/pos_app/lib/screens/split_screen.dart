@@ -369,18 +369,10 @@ class _SplitScreenState extends State<SplitScreen> {
           : null,
       child: Container(
         color: picked ? scheme.secondaryContainer : null,
-        padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 26,
-              child: Icon(
-                picked ? Icons.check_circle : Icons.circle_outlined,
-                size: 20,
-                color: picked ? scheme.primary : scheme.outlineVariant,
-              ),
-            ),
             SizedBox(
               width: 30,
               child: Text(
@@ -545,7 +537,7 @@ class _Way extends StatelessWidget {
     final child = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(chosen ? Icons.check : icon, size: 20),
+        Icon(icon, size: 20),
         const SizedBox(height: 2),
         Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ],

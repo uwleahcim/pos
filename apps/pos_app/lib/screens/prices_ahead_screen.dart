@@ -11,13 +11,14 @@ import '../price_changes.dart' show shortDayWords;
 import '../prices_ahead.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
-import 'middle_words.dart';
+import 'not_read.dart';
 import 'prices_ahead_add.dart';
 import 'prices_ahead_again.dart';
 import 'prices_ahead_end.dart';
 import 'prices_ahead_last.dart';
 import 'prices_ahead_name.dart';
 import 'reading_column.dart';
+import 'say.dart';
 import 'span_report.dart' show ReportLine;
 
 /// New prices that start on a day (docs/prices-ahead.md): the prices that stand in the boxes of the page
@@ -372,9 +373,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   }
 
   void _say(String words) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('prices-ahead-said'), content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('prices-ahead-said'), content: Text(words)));
   }
 
   /// What could not be done, in a box to read and close: the hub's own words where it has some.
@@ -1245,11 +1244,11 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
     final list = _list;
     final Widget body;
     if (_stopped case final words?) {
-      body = MiddleWords(
+      body = NotRead(
         key: ValueKey(_old ? 'prices-ahead-old' : 'prices-ahead-stopped'),
-        icon: _old ? Icons.system_update_alt : Icons.cloud_off_outlined,
+        older: _old,
         words: words,
-        under: OutlinedButton(onPressed: _read, child: const Text('Try again')),
+        onAgain: _read,
       );
     } else if (list == null) {
       body = const Center(child: ExpressiveLoadingIndicator());

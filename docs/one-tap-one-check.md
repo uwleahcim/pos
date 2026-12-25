@@ -85,8 +85,9 @@ screen is when the hub's answer comes (`Outbox.willOpen`, `Outbox.tableHas`):
   Dishes can be moved to the other check, or the checks merged, the usual way.
 
 A host who seats a party **for a server** stays on the floor and is shown no check, so there the hub's
-words are said the way every operation the hub does not take is said: "Not added: This table already has
-an open check." in the line at the foot of the screen, and in the status window until it is dismissed.
+words are said the way every operation the hub does not take is said: "Not added to Table A1: This table
+already has an open check." in the line at the foot of the screen, and in the status window until it is
+dismissed (`docs/outbox.md`, "What a hub did not add").
 
 **Older hubs and older apps.** A hub from before this change does not know `free`, leaves it out and opens
 the check, as it always did. An app from before this change never says `free`, and the hub opens whatever

@@ -137,8 +137,8 @@ Future<void> say(WidgetTester tester, String check, String guest) async {
   await tester.pumpAndSettle();
 }
 
-/// Whether [guest] is the ticked one on the check [check].
-bool ticked(WidgetTester tester, String check, String guest) =>
+/// Whether [guest] is the one who paid on the check [check]: their button is the lit one.
+bool lit(WidgetTester tester, String check, String guest) =>
     tester.widget(key('who-paid-guest:$check:$guest')) is FilledButton;
 
 /// The line under the names of the check [check].
@@ -317,13 +317,16 @@ void main() {
       expect(row(tester, 'who-paid:w2'), containsAll(['Tue, Nov 10 · Table B2', r'$128.20', '12:30 PM · #17']));
       expect(names(tester, 'w2'), ['Priya Patel', '781 555 0104']);
       expect((standing(tester, 'w1'), standing(tester, 'w2')), ('Nobody said who paid.', 'Nobody said who paid.'));
-      expect(ticked(tester, 'w1', lindaKey) || ticked(tester, 'w1', omarKey), isFalse);
+      expect(lit(tester, 'w1', lindaKey) || lit(tester, 'w1', omarKey), isFalse);
       expect(tester.widget<Text>(key('who-paid-about')).data, contains('Tap the guest who paid.'));
       expect(tester.widget<Text>(key('who-paid-note')).data, contains('no money is taken'));
+      // nothing is ticked on this screen, so its note names no tick: the name tapped again takes it back
+      expect(tester.widget<Text>(key('who-paid-note')).data, contains('or the same name again to take it back'));
+      expect(tester.widget<Text>(key('who-paid-note')).data, isNot(contains('tick')));
       expect(t.hub.paidSaid, isEmpty);
     });
 
-    testWidgets('a tap on a name says that guest paid; another name moves it; the ticked name takes it back', (
+    testWidgets('a tap on a name says that guest paid; another name moves it; the lit name takes it back', (
       tester,
     ) async {
       final t = await pumpList(tester);
@@ -334,24 +337,28 @@ void main() {
       );
       await say(tester, 'w1', lindaKey);
       expect(t.hub.paidSaid, [('w1', lindaKey, true)]);
-      expect((ticked(tester, 'w1', lindaKey), ticked(tester, 'w1', omarKey)), (true, false));
+      expect((lit(tester, 'w1', lindaKey), lit(tester, 'w1', omarKey)), (true, false));
       expect(standing(tester, 'w1'), 'Linda Chen paid, said by Mike.');
-      // the tick moves no name from under the finger
+      // the lit button is as wide as a plain one: no name moves from under the finger
       expect((
         tester.getRect(key('who-paid-guest:w1:$lindaKey')),
         tester.getRect(key('who-paid-guest:w1:$omarKey')),
       ), places);
+      // lit is all: no tick on the one who paid, and no ring to tick on the other (docs/one-look.md)
+      for (final guest in [lindaKey, omarKey]) {
+        expect(find.descendant(of: key('who-paid-guest:w1:$guest'), matching: find.byType(Icon)), findsNothing);
+      }
       // the other check is as it was
       expect(standing(tester, 'w2'), 'Nobody said who paid.');
 
       await say(tester, 'w1', omarKey);
       expect(t.hub.paidSaid.last, ('w1', omarKey, true));
-      expect((ticked(tester, 'w1', lindaKey), ticked(tester, 'w1', omarKey)), (false, true));
+      expect((lit(tester, 'w1', lindaKey), lit(tester, 'w1', omarKey)), (false, true));
       expect(standing(tester, 'w1'), 'Omar Haddad paid, said by Mike.');
 
       await say(tester, 'w1', omarKey);
       expect(t.hub.paidSaid.last, ('w1', omarKey, false));
-      expect((ticked(tester, 'w1', lindaKey), ticked(tester, 'w1', omarKey)), (false, false));
+      expect((lit(tester, 'w1', lindaKey), lit(tester, 'w1', omarKey)), (false, false));
       expect(standing(tester, 'w1'), 'Nobody said who paid.');
       expect(t.hub.paidSaid, hasLength(3));
     });
@@ -415,14 +422,14 @@ void main() {
       t.hub.paidDown = true;
       await say(tester, 'w1', lindaKey);
       expect(tester.widget<Text>(key('who-paid-error:w1')).data, 'The hub is not answering: who paid stays as it is.');
-      expect(ticked(tester, 'w1', lindaKey), isFalse);
+      expect(lit(tester, 'w1', lindaKey), isFalse);
       expect(standing(tester, 'w1'), 'Nobody said who paid.');
       expect(t.hub.paidSaid, isEmpty);
       // the next tap that the hub takes clears what was said of the last one
       t.hub.paidDown = false;
       await say(tester, 'w1', lindaKey);
       expect(key('who-paid-error:w1'), findsNothing);
-      expect(ticked(tester, 'w1', lindaKey), isTrue);
+      expect(lit(tester, 'w1', lindaKey), isTrue);
     });
 
     testWidgets('the manager\'s hour is over: it says to open Location again', (tester) async {
@@ -434,7 +441,7 @@ void main() {
         tester.widget<Text>(key('who-paid-error:w1')).data,
         "The manager's hour here is over: go back and open Location again.",
       );
-      expect(ticked(tester, 'w1', lindaKey), isFalse);
+      expect(lit(tester, 'w1', lindaKey), isFalse);
       // nothing was said, so going back does not read the list again
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -534,7 +541,7 @@ void main() {
       await tapKey(tester, 'guest-row:$linda');
       await tapKey(tester, 'guest-visit-paid:$linda:w4');
       expect(standing(tester, 'w4'), 'Linda Chen paid, said by Amy.');
-      expect(ticked(tester, 'w4', 'reservation:b4'), isTrue);
+      expect(lit(tester, 'w4', 'reservation:b4'), isTrue);
       await tester.tap(key('who-paid-done'));
       await tester.pumpAndSettle();
       expect(t.hub.guestsAsks, 1);
@@ -549,19 +556,19 @@ void main() {
       await tapKey(tester, 'guest-row:$linda');
       await tapKey(tester, 'guest-visit-paid:$linda:w3');
       expect(names(tester, 'w3'), ['Tess Moreau', 'Linda Chen']);
-      expect(ticked(tester, 'w3', 'typed'), isTrue);
+      expect(lit(tester, 'w3', 'typed'), isTrue);
       expect(standing(tester, 'w3'), 'Tess Moreau paid: their number is on the check.');
       await say(tester, 'w3', 'typed');
       expect(t.hub.paidSaid, isEmpty); // no word to take back
 
       await say(tester, 'w3', 'reservation:b9');
       expect(t.hub.paidSaid, [('w3', 'reservation:b9', true)]);
-      expect((ticked(tester, 'w3', 'typed'), ticked(tester, 'w3', 'reservation:b9')), (false, true));
+      expect((lit(tester, 'w3', 'typed'), lit(tester, 'w3', 'reservation:b9')), (false, true));
       expect(standing(tester, 'w3'), 'Linda Chen paid, said by Mike.');
       // the word taken back: the number on the check pays again
       await say(tester, 'w3', 'reservation:b9');
       expect(t.hub.paidSaid.last, ('w3', 'reservation:b9', false));
-      expect(ticked(tester, 'w3', 'typed'), isTrue);
+      expect(lit(tester, 'w3', 'typed'), isTrue);
       expect(standing(tester, 'w3'), 'Tess Moreau paid: their number is on the check.');
     });
 

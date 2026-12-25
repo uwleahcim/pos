@@ -8,6 +8,7 @@ import '../setting_search.dart';
 import '../settings.dart';
 import 'compact.dart';
 import 'expressive.dart';
+import 'say.dart';
 import 'spotlight.dart';
 import 'theme.dart';
 
@@ -41,9 +42,9 @@ class DisplayDialog extends StatelessWidget {
         Future<void> save(DisplayPrefs next) async {
           final problem = await session.savePrefs(next);
           if (problem != null && context.mounted) {
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-              SnackBar(content: Text('Applied on this screen, but not saved for your other devices: $problem')),
-            );
+            ScaffoldMessenger.maybeOf(
+              context,
+            )?.say(SnackBar(content: Text('Applied on this screen, but not saved for your other devices: $problem')));
           }
         }
 
@@ -191,7 +192,7 @@ class DisplayDialog extends StatelessWidget {
 }
 
 /// Morphing M3 Expressive palette swatch: rests as a soft circle and morphs into an 8-lobed `cookie8` polygon
-/// with a checkmark when selected.
+/// with a ring round it when selected, its name in bold. No tick is drawn on the colour (docs/one-look.md).
 class _PaletteSwatch extends StatelessWidget {
   const _PaletteSwatch({
     super.key,
@@ -229,8 +230,6 @@ class _PaletteSwatch extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: ShapeDecoration(color: color, shape: shape),
-                alignment: Alignment.center,
-                child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 22) : null,
               ),
               const SizedBox(height: 4),
               Text(

@@ -139,13 +139,13 @@ mixin _MenuEditorView
           ],
         ),
         body: catalog == null
-            ? Center(
-                child: _error != null
-                    ? Text(_error!)
-                    : _token == null
-                    ? const Text('Waiting for a manager PIN')
-                    : const ExpressiveLoadingIndicator(),
-              )
+            ? (_error != null
+                  ? NotRead(words: _error!, wordsKey: const ValueKey('menu-editor-error'), onAgain: _load)
+                  : Center(
+                      child: _token == null
+                          ? const Text('Waiting for a manager PIN')
+                          : const ExpressiveLoadingIndicator(),
+                    ))
             : Column(
                 children: [
                   // (its two pixels are there whether it runs or not: the menu under it does not move)

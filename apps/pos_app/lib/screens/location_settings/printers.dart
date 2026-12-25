@@ -84,9 +84,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _restaurant = saved);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Restaurant details saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Restaurant details saved')));
     // (the layouts' samples speak of the restaurant: they are read again with what was saved)
     await _loadPrinters();
   }
@@ -113,7 +111,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _bill = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The bill is saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('The bill is saved')));
   }
 
   Future<void> _openTicketSkips() async {
@@ -133,7 +131,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _ticketSkips = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Saved: the next send prints by it')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Saved: the next send prints by it')));
   }
 
   Future<void> _openPrinters() async {

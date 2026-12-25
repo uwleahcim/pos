@@ -102,12 +102,14 @@ Future<void> _assemble(
   // Every step taken on a check says who was signed in when it was taken: a check's history names them.
   // It is stamped by the hub's clock as this device last heard it, not by its own: a hub refuses a stamp
   // more than five minutes ahead of its time. What a hub says it can never take is kept in the second
-  // file, not thrown away (docs/outbox.md).
+  // file, not thrown away, and what one of its rules refused in the third, until somebody has read it
+  // (docs/outbox.md).
   final outbox = Outbox(
     api,
     settings,
     store: JournalStore(File('$support/outbox.log'), id: Outbox.idField),
     aside: JournalStore(File('$support/${Outbox.asideFile}'), id: Outbox.idField),
+    notAddedLog: JournalStore(File('$support/${Outbox.notAddedFile}'), id: Outbox.idField),
     who: () => session.staff,
     now: api.nowMs,
   );
@@ -318,6 +320,12 @@ class _PosAppState extends State<PosApp> {
     super.initState();
     // A change of person, by face, tag or PIN, closes whatever the last person had open.
     _switching = SessionWatcher(widget.session, navigator: _navigator, messenger: _messenger);
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    PosTheme.forget(); // a hot reload: the looks are built again by the code as it is now
   }
 
   @override

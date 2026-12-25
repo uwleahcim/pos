@@ -135,9 +135,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
               : 'Points saved: bills ask for no number')
         : (saved.on ? 'Points saved: they are earned from today' : 'Points saved: nobody earns');
     // the word of the save before, if it still stands, gives way to this one
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(content: Text(words)));
   }
 
   Future<void> _centRoundingRule() async {
@@ -148,9 +146,8 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _centRounding = saved);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Orders opened from now on round ${centRuleName(saved.rule).toLowerCase()}')),
-    );
+    ScaffoldMessenger.of(context)
+        .say(SnackBar(content: Text('Orders opened from now on round ${centRuleName(saved.rule).toLowerCase()}')));
   }
 
   Future<void> _kitchenNotesList() async {
@@ -161,7 +158,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _kitchenNotes = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kitchen notes saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Kitchen notes saved')));
   }
 
   Future<void> _wasteReasonsList() async {
@@ -172,7 +169,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _wasteReasons = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Waste reasons saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Waste reasons saved')));
   }
 
   Future<void> _tableTimers() async {
@@ -183,7 +180,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _timers = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Table timers saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Table timers saved')));
   }
 
   /// A food cost for each category: the ones that aim for a percent of their own.
@@ -196,9 +193,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _aim = saved);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Food cost for each category saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Food cost for each category saved')));
   }
 
   /// The food cost to aim for: the percent of its price a dish may cost to make, or none.
@@ -210,15 +205,13 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _aim = saved);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            saved.percent == null ? 'No food cost to aim for now' : 'Food cost to aim for: ${saved.percent}%',
-          ),
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        content: Text(
+          saved.percent == null ? 'No food cost to aim for now' : 'Food cost to aim for: ${saved.percent}%',
         ),
-      );
+      ),
+    );
   }
 
   Future<void> _kitchenScreens() async {
@@ -229,7 +222,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _kitchenMinutes = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kitchen screens saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Kitchen screens saved')));
   }
 
   Future<void> _guestDisplays() async {
@@ -240,7 +233,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _guestDisplay = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Guest display saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Guest display saved')));
   }
 
   Future<void> _voidRules() async {
@@ -251,7 +244,7 @@ mixin _LocationRules on _LocationSettingsCore, _LocationSearch {
     );
     if (saved == null || !mounted) return;
     setState(() => _voids = saved);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Void rules saved')));
+    ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Void rules saved')));
   }
 
   /// One line on the void rules: who stands behind a void, and how many reasons there are to pick from.

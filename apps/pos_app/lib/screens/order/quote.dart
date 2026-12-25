@@ -96,7 +96,8 @@ mixin _OrderQuote on _OrderCore {
     } else {
       words = named ? 'No longer a big order.' : 'No longer a big order: ready at ${clockTime(ready)}.';
     }
-    // Queued behind whatever is showing: an allergy warning is never cut short for this.
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(key: const ValueKey('big-order-said'), content: Text(words)));
+    // It waits for an allergy warning that is showing, which is never cut short, and takes the place of
+    // anything else (say.dart).
+    ScaffoldMessenger.of(context).say(SnackBar(key: const ValueKey('big-order-said'), content: Text(words)));
   }
 }

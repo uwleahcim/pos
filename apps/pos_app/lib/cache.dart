@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'mishaps.dart';
+
 /// What this device keeps from its last reads so it can still take orders when no backend answers (ADR 6,
 /// capture-only mode): the menu, every dish's sizes and choices, the floor plan and the tax rates, each
 /// with the time it was read. The backend stays the authority: a saved answer is used only when nothing
@@ -49,6 +51,10 @@ class ReadCache {
   final Map<String, String> _memory = {}; // the in-memory answers, as their JSON text
   final Set<String> _unsaved = {}; // in-memory answers the disk refused: written again though unchanged
   Future<void>? _writes; // the index write in hand: the next one waits for it, whether or not it failed
+  // The answers on their way to the disk without their reader waiting ([keepText]): the last one handed over
+  // under each name, and the write in hand for it, which the next one waits for.
+  final Map<String, _OnItsWay> _coming = {};
+  final Map<String, Future<void>> _keeping = {};
   int _parts = 0; // names the files being written apart
   DateTime _indexAt = DateTime.fromMillisecondsSinceEpoch(0); // when the index was last written
 
@@ -87,6 +93,9 @@ class ReadCache {
 
   /// The saved answer under `name`, or null when there is none (or the file did not get written whole).
   Future<Map<String, dynamic>?> get(String name) async {
+    // An answer on its way to the disk ([keepText]) is the one to read back, from here: a hub that went
+    // away the moment after it answered is no reason to say nothing was saved, or to wait for a file.
+    if (_coming[name] case final coming?) return _object(coming.text);
     if (!_at.containsKey(name)) return null;
     final text = _memory[name] ?? await _read(name);
     if (text == null) return null;
@@ -119,13 +128,17 @@ class ReadCache {
     }
   }
 
-  bool has(String name) => _at.containsKey(name);
+  /// Whether an answer is saved under `name`, or on its way to the disk ([keepText]): [get] hands it over
+  /// either way.
+  bool has(String name) => _at.containsKey(name) || _coming.containsKey(name);
 
-  /// When `name` was last saved.
-  DateTime? readAt(String name) => _at[name];
+  /// When `name` was last saved, or handed over to be.
+  DateTime? readAt(String name) => _coming[name]?.at ?? _at[name];
 
   /// The names saved under a prefix, e.g. every size of one dish.
-  Iterable<String> names(String prefix) => _at.keys.where((k) => k.startsWith(prefix));
+  Iterable<String> names(String prefix) => _coming.isEmpty
+      ? _at.keys.where((k) => k.startsWith(prefix))
+      : {..._at.keys, ..._coming.keys}.where((k) => k.startsWith(prefix));
 
   /// Saves an answer. One kept in memory that has not changed is not written again (the tax rates come with
   /// every check read, every two seconds while an order is open), so [readAt] says when the answer last changed.
@@ -152,6 +165,41 @@ class ReadCache {
     if (!await _saved(() => _write(fileName(name), text))) return;
     _at[name] = _now();
     await _saved(_saveIndex);
+  }
+
+  /// [putText] for a read that hands its answer to the screen first: nobody waits for the disk (two flushed
+  /// files, the answer and the index, used to stand between a hub's answer and the screen that asked:
+  /// audit of 2026-12-24, part 4). Until the disk has it the answer counts as saved and is read back from
+  /// here ([has], [get]); one the disk refuses is let go of, and the copy saved before it stands. Saves of
+  /// one name are written in the order they came, and one that fails is not in the way of the next: no
+  /// save here ever ends in an error (nobody waits for it to hear one).
+  void keepText(String name, String text) {
+    assert(!inMemory.contains(name), 'put() keeps $name in memory');
+    final mine = _OnItsWay(text, _now());
+    _coming[name] = mine;
+    final before = _keeping[name];
+    late final Future<void> written;
+    written = () async {
+      try {
+        await before;
+        await putText(name, text);
+      } on Object catch (err, trace) {
+        // Not a disk that refused (that is [trouble]): something nobody wrote for. The copy is lost, the
+        // read stands, and it is kept for whoever looks under Settings.
+        Mishaps.shared.record(err, trace, where: 'saving what a hub answered');
+      } finally {
+        if (identical(_coming[name], mine)) _coming.remove(name);
+        if (identical(_keeping[name], written)) unawaited(_keeping.remove(name)); // (itself: nothing to wait for)
+      }
+    }();
+    _keeping[name] = written;
+  }
+
+  /// Done when every answer handed to [keepText] so far is on the disk, or was refused by it.
+  Future<void> settled() async {
+    while (_keeping.isNotEmpty) {
+      await _keeping.values.first;
+    }
   }
 
   /// How long the index may run behind the times in memory: see [touch].
@@ -206,7 +254,7 @@ class ReadCache {
   DateTime? get menuAt {
     DateTime? oldest;
     for (final name in names('menu:')) {
-      final at = _at[name]!;
+      final at = readAt(name)!;
       if (oldest == null || at.isBefore(oldest)) oldest = at;
     }
     return oldest;
@@ -335,4 +383,11 @@ class ReadCache {
       mine.complete();
     }
   }
+}
+
+/// An answer handed to [ReadCache.keepText] that the disk does not have yet: as it came, and when.
+class _OnItsWay {
+  _OnItsWay(this.text, this.at);
+  final String text;
+  final DateTime at;
 }

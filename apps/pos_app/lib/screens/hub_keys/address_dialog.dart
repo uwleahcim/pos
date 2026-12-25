@@ -26,6 +26,7 @@ class _AddressDialogState extends State<_AddressDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: const Text('Try it with an address'),
       content: SizedBox(
         width: 360,

@@ -73,7 +73,7 @@ class KitchenScreen extends StatefulWidget {
     this.large = false,
     this.onStaff,
     this.onStations,
-    this.now = DateTime.now,
+    this.now,
   });
 
   final PosApi api;
@@ -103,7 +103,14 @@ class KitchenScreen extends StatefulWidget {
   /// Other stations were picked for this screen in the window under its name: the device is to keep them,
   /// and the screen is built again with them as [stations]. Without it the name is no button.
   final Future<void> Function(List<String> stations)? onStations;
-  final DateTime Function() now;
+
+  /// The time now, for a test: a ticket's minutes are counted to it.
+  final DateTime Function()? now;
+
+  /// The time now. By the hub's clock ([PosTransport.nowMs]): a ticket's minutes count from the moment the
+  /// hub has for its send, so a device whose own clock is off would say every ticket older or younger than
+  /// it is, by as much as it is off.
+  DateTime get _now => now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs());
 
   @override
   State<KitchenScreen> createState() => _KitchenScreenState();
@@ -260,7 +267,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
 
   /// Each ticket's minutes, as the screen says them: what the clock alone can change.
   String _said(KitchenBoard board) {
-    final now = widget.now();
+    final now = widget._now;
     return [for (final ticket in board.tickets) '${ticket.id}:${ticket.minutes(now)}'].join(' ');
   }
 
@@ -299,7 +306,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
   }
 
   void _draw() {
-    final now = widget.now();
+    final now = widget._now;
     final board = (_hub ?? const KitchenBoard()).withLocal(widget.outbox.localOps, nowMs: now.millisecondsSinceEpoch);
     // The picture that lays a new mark of this screen's over the tickets is the one that answers the tap; a
     // read of the hub that happens to land between the tap and its mark answers nothing.
@@ -347,7 +354,7 @@ class _KitchenScreenState extends State<KitchenScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final board = _board;
-    final now = widget.now();
+    final now = widget._now;
     final names = _names;
     final picking = _picking;
     final shown = _recall ? board.recent : board.tickets;

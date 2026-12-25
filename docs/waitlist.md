@@ -50,6 +50,10 @@ wait's button gets an **outline**, and a line under the buttons says why:
 
 > **Suggested: 30 min.** 3 parties of 3 to 4 are ahead, at about 6 min a party tonight.
 
+The line has its room before it comes: the hub answers a moment after the question opens, and the phone
+box, the note and the buttons stay where they are when it does (`nothing-shifts.md`, "Under a box"). Only
+the first suggestion a device shows after the app was started makes that room.
+
 **It marks; it does not pick.** No wait is told until it is tapped. Left alone, the party is added with no
 time told, as before. The host knows what the screen cannot: a big table about to pay, a party that will
 take the bar.
@@ -107,6 +111,15 @@ says once the party sits. None for a party added without a number, or while no b
 
 The minutes count on their own, by the hub's clock, so every screen shows the same wait. The top of the
 screen says how the list adds up: "4 parties · 14 guests".
+
+**While the list is read** the screen shows the mark every reading screen shows, and says nothing it does
+not know. **Nobody is waiting.** stands in the middle of the screen once the hub has said so.
+
+**With no hub answering** the screen shows the list as this device last read it, and the bar says that it
+may be behind. A device that has no list from before says **The waitlist could not be read.** with **Try
+again**, and its bar says that the list is kept on the hub; the list comes by itself when the hub is back.
+A hub that answers and will not give the list is heard in its own words, in the middle of the screen or, with
+a list up, in the bar (`one-look.md`, "A place the hub could not fill").
 
 ## A party's buttons
 

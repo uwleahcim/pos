@@ -96,7 +96,57 @@ tiles few rows were that near; with short ones the first row often is, so it was
 change (`_show` in `lib/screens/menu/motion.dart`). The test is the long menu of
 `apps/pos_app/test/keyboard_test.dart`.
 
+## Above a phone's keyboard
+
+A small phone is 568 high. Its keyboard takes 216 of that, and a box that is typed in then has about 300 to
+stand in; with the device's type set large its title alone can take a third of that. So **a box that is
+typed in scrolls**: the whole of it (`AlertDialog(scrollable: true)`, where the title goes up with the
+rest) or its own inside (a `SingleChildScrollView` or a list under the title). As the keyboard rises the
+line that was tapped brings itself into sight, whole, and the buttons under it are reached. Until
+2026-12-25 eleven boxes did neither. With large type on a small phone the discount amount, a staff tag, a
+new text, a shift taken off and a new dish spilled over their own edge: the line or the buttons were cut
+off there. The box that asks how many of a dish squeezed its line under the dish's long name until the
+figure could not be read.
+
+The box a dish is found in (`DishFinderDialog`) is the one that does neither: its room under the typed-in
+line gives way to the keyboard and scrolls by itself (`docs/nothing-shifts.md`, "Under a box").
+
+A list to pick from inside a box says `isExpanded: true` where a name in it can be long (what a discount is
+on lists the check's dishes): the list is then as wide as the box and a long name is cut with dots. Without
+it the list is as wide as its longest name, and spilled over the box's edge on any phone. A name in such a
+list is one line, cut with dots (`overflow: TextOverflow.ellipsis`): a second line has no room to show.
+
+## What a finger needs
+
+A finger needs 44 by 44, whatever is drawn in the button. The sign that takes one off an option
+(`ChoiceTile`, the minus in a circle on a picked option that counts) took a finger on 40 by 40, standing 11
+in from the tile's right and bottom edges; every other point of the tile adds one more, those two strips
+too, so a finger that landed between the sign and the edge added one where it meant to take one off. The
+button now stands in the tile's corner, 44 by 44 with the sign in its middle (7 nearer the corner than it
+was), and the name beside it has 12 more to stand in.
+
+Three buttons are still smaller than that, each for the room it stands in: the pencil on a bag's banner,
+the arrow that folds a strip, and the cross on a picture picked for a text (the picture is 64 across and
+opens when tapped).
+
+A button that is only a sign has a name (`tooltip:`, or `semanticLabel:` on the sign where the screen has no
+room for a tooltip to show: the phone strip, the sign-in pad, a kitchen screen). A screen reader says it and
+a long press shows it. A minus is "One fewer" and a plus "One more" ("One guest fewer", "One guest more"
+where guests are counted).
+
 ## What is tested
+
+`apps/pos_app/test/under_the_keyboard_test.dart`: on a phone of 320 by 568 with type at 1.3, in the app's
+own look, a line is tapped and the keyboard rises frame by frame as a device's does. In five boxes nothing
+spills, what is typed is in sight with its frame and nobody scrolled to it, and the buttons are reached;
+the two one-line boxes keep the line's height; what a discount is on stays inside its box with a dish of
+sixty letters, and "The whole check" stands on one line; the button that takes one off an option is 44 by
+44 in its tile's corner with its sign in the middle, takes a finger on the tile's edge, and is not there on
+an option with nothing to take off. (A test draws every letter as a square, wider than a device's letters:
+words wrap sooner there than on a phone, so the tests are the harder case.) Two scans keep it so: every `AlertDialog` that
+holds a line to type in scrolls one of the two ways (the dish finder is the one named exception), and every
+`IconButton` has a name.
+
 
 `apps/pos_app/test/how_much_fits_test.dart`: a row's height and the gap to the next; what stands at its end
 is 48 high and in the middle of the row; a row whose words wrap grows and cuts nothing; the step under the

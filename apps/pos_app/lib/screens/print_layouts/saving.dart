@@ -14,7 +14,7 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
       if (!mounted) return;
       _applyLoaded(saved, keepProfileId: keepId);
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Layouts saved: the next ticket or bill prints by them')));
+          .say(const SnackBar(content: Text('Layouts saved: the next ticket or bill prints by them')));
     } on ApiException catch (err) {
       if (!mounted) return;
       final text = err.detail?['message'] as String? ?? err.message;
@@ -67,13 +67,12 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
         printer: chosenPrinter,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sample "${profile.name}" is printing at ${at.isEmpty ? 'the printer' : at}')),
-      );
+      ScaffoldMessenger.of(context)
+          .say(SnackBar(content: Text('Sample "${profile.name}" is printing at ${at.isEmpty ? 'the printer' : at}')));
     } on ApiException catch (err) {
       if (!mounted) return;
       final msg = err.detail?['message'] as String? ?? err.message;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      ScaffoldMessenger.of(context).say(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _sampling = false);
     }

@@ -7,7 +7,9 @@ import 'adjustments_screen.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
+import 'not_read.dart';
 import 'report_cards.dart';
+import 'say.dart';
 import 'theme.dart';
 import 'time_clock_screen.dart';
 
@@ -129,9 +131,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     }
     if (!mounted) return;
     setState(() => _printing = false);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
+    messenger.say(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
   }
 
   String _time(int? atMs) =>
@@ -559,19 +559,7 @@ class _DayReportScreenState extends State<DayReportScreen> {
     final report = _report;
     final Widget body;
     if (_error != null) {
-      body = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_error!, key: const ValueKey('day-error'), textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: _load, child: const Text('Try again')),
-            ],
-          ),
-        ),
-      );
+      body = NotRead(words: _error!, wordsKey: const ValueKey('day-error'), onAgain: _load);
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {

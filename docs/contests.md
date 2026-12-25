@@ -83,6 +83,7 @@ and sets nothing up.
 - Nothing of a board is stored. It is added up from the checks each time somebody looks, so a check that
   syncs late, a void or a correction shows the next time.
 - A contest needs the hub or the cloud. With nothing answering the screen says so and offers to try again.
+  Boards that are already up stay as they were last read, and the top bar says the hub is not answering.
 - Somebody who rang in the contest's days and has left the staff list since is counted with the people who
   are not in it.
 - A dish taken off the menu after the contest was set up leaves the contest as it was, under the name it

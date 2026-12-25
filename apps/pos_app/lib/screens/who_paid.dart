@@ -21,7 +21,7 @@ String _why(ApiException err, String what) => switch (err.status) {
   _ => (err.detail?['message'] as String?) ?? 'The hub did not take it (${err.message}).',
 };
 
-/// One check and its guests, each a button: tap the guest who paid. The one who paid is ticked; a tap on
+/// One check and its guests, each a button: tap the guest who paid. The one who paid is lit; a tap on
 /// them takes the word back, where it was a word (the number typed on a check pays without one).
 class WhoPaidCard extends StatefulWidget {
   const WhoPaidCard({super.key, required this.api, required this.token, required this.check, this.onSaid});
@@ -43,7 +43,7 @@ class _WhoPaidCardState extends State<WhoPaidCard> {
   late PaidCheck _check = widget.check;
 
   /// Less room beside a name than a button takes by itself: two names fit side by side on a small phone.
-  static const _snug = EdgeInsetsDirectional.only(start: 12, end: 16);
+  static const _snug = EdgeInsets.symmetric(horizontal: 16);
 
   /// The guest whose word is on its way to the hub.
   String? _saying;
@@ -111,22 +111,21 @@ class _WhoPaidCardState extends State<WhoPaidCard> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              // both kinds of button have a mark before the name, so a tap moves no name from under the finger
+              // The one who paid is lit, with no tick (docs/one-look.md). A lit button is as wide as a plain
+              // one, so a tap moves no name from under the finger.
               for (final guest in check.guests)
                 guest.pays
-                    ? FilledButton.tonalIcon(
+                    ? FilledButton.tonal(
                         key: ValueKey('who-paid-guest:$id:${guest.key}'),
                         style: FilledButton.styleFrom(padding: _snug),
                         onPressed: () => _tap(guest),
-                        icon: const Icon(Icons.check_circle, size: 18),
-                        label: Text(guest.called),
+                        child: Text(guest.called),
                       )
-                    : OutlinedButton.icon(
+                    : OutlinedButton(
                         key: ValueKey('who-paid-guest:$id:${guest.key}'),
                         style: OutlinedButton.styleFrom(padding: _snug),
                         onPressed: _saying == null ? () => _tap(guest) : null,
-                        icon: const Icon(Icons.radio_button_unchecked, size: 18),
-                        label: Text(guest.called),
+                        child: Text(guest.called),
                       ),
             ],
           ),
@@ -221,7 +220,7 @@ class _WhoPaidScreenState extends State<WhoPaidScreen> {
               child: Text(
                 'It says who a check\'s money counts for in the guest list, and nothing else: no money is '
                 'taken and nothing is written on the check. A check you said stays here until you read again, '
-                'so a wrong tap can be put right: tap another name, or the ticked one to take it back.',
+                'so a wrong tap can be put right: tap another name, or the same name again to take it back.',
                 key: const ValueKey('who-paid-note'),
                 style: small,
               ),

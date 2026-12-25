@@ -18,6 +18,7 @@ import 'fee_lookup.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'phone_box.dart';
+import 'say.dart';
 import 'theme.dart';
 
 /// "Book a table" on a to-go order by phone (docs/reservations.md): what the order screen closes with when
@@ -545,7 +546,7 @@ class OrderDetailsState extends State<OrderDetails> {
       });
     } on ApiException {
       if (mounted) setState(() => _noteProblem = 'Not saved. Try again.');
-      _left?.showSnackBar(const SnackBar(content: Text('The note about the customer was not saved.')));
+      _left?.say(const SnackBar(content: Text('The note about the customer was not saved.')));
     } finally {
       if (mounted) setState(() => _keeping = false);
     }

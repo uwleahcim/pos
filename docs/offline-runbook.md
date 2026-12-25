@@ -46,6 +46,18 @@ or when it is back up."
 - This screen has never read the menu, so it cannot take orders until a backend answers.
 - Use another screen, or check the addresses in Settings.
 
+## This device's date or time looks wrong
+
+The card of a screen whose own clock keeps it from the hub (a tablet whose battery ran flat comes up in
+another year, and the hub's certificate is not good at that date: `tls.md`). The cloud is red as in the two
+cards above, and the card says this in their place:
+
+- Set the date and time in this device's own settings: it reaches the hub again by itself. The hub and the
+  other screens are working.
+- With a saved menu the screen takes orders meanwhile, as under "Hubs and internet down": nothing prints,
+  cash only, each table stays on the screen that took it. With none, use another screen.
+- If you cannot set the date and time, call the manager on duty. Waiting cures nothing here.
+
 ## When it comes back
 
 - The queue drains by itself; the backend prices every line and prints every ticket that was due, each

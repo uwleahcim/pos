@@ -17,13 +17,19 @@ import 'theme.dart';
 /// It reads the open orders when the hub says one changed, and now and then while the hub cannot say. With
 /// the hub away it keeps its last picture and says it may be behind.
 class PickupBoardScreen extends StatefulWidget {
-  const PickupBoardScreen({super.key, required this.api, this.onStaff, this.now = DateTime.now});
+  const PickupBoardScreen({super.key, required this.api, this.onStaff, this.now});
 
   final PosApi api;
 
   /// One of the staff wants the sign-in pad.
   final VoidCallback? onStaff;
-  final DateTime Function() now;
+
+  /// The time now, for a test.
+  final DateTime Function()? now;
+
+  /// The time now. By the hub's clock ([PosTransport.nowMs]): an order sent ahead comes on when the hub
+  /// prints its ticket, and the hub prints by its own clock, not by this device's.
+  DateTime get _now => now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs());
 
   @override
   State<PickupBoardScreen> createState() => _PickupBoardScreenState();
@@ -81,7 +87,7 @@ class _PickupBoardScreenState extends State<PickupBoardScreen> {
   /// Works out what the board lists now, and draws it again only when that reads differently: a table's
   /// check changing, or a to-go order's dishes, is nothing to the board.
   void _draw() {
-    final now = widget.now();
+    final now = widget._now;
     final board = boardOf(_orders, now);
     final says = '${_said(board.made)}\x1d${_said(board.ready)}';
     if (says != _drawn) {

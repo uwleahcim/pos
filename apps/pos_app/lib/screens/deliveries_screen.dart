@@ -20,6 +20,7 @@ import 'expressive.dart';
 import 'fold_away.dart';
 import 'hand_over.dart';
 import 'runs_screen.dart';
+import 'say.dart';
 import 'shipday_pickers.dart';
 import 'theme.dart';
 
@@ -267,7 +268,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
     });
     if (!mounted) return;
     final bags = going.length == 1 ? '#${going.single.orderNo ?? '…'}' : '${going.length} orders';
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.of(context).say(
       SnackBar(
         key: const ValueKey('deliveries-said'),
         content: Text('$bags out with ${driver.name}.', key: const ValueKey('deliveries-said-words')),
@@ -432,20 +433,18 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   /// colour of trouble, where it went wrong.
   void _say(String words, {required bool bad}) {
     final scheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('shipday-said'),
-          backgroundColor: bad ? scheme.errorContainer : null,
-          duration: Duration(seconds: bad ? 8 : 4),
-          content: Text(
-            words,
-            key: const ValueKey('shipday-said-words'),
-            style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
-          ),
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        key: const ValueKey('shipday-said'),
+        backgroundColor: bad ? scheme.errorContainer : null,
+        duration: Duration(seconds: bad ? 8 : 4),
+        content: Text(
+          words,
+          key: const ValueKey('shipday-said-words'),
+          style: bad ? TextStyle(color: scheme.onErrorContainer) : null,
         ),
-      );
+      ),
+    );
   }
 
   /// Who takes it: one of Shipday's drivers is picked, and the delivery is given to them in Shipday.
@@ -711,10 +710,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         key: const ValueKey('deliveries-waiting'),
         title: 'Waiting',
         count: board.waiting.length,
+        // (it stays while bags are picked: gone at the first tap, every card moved up from under the finger)
         under: board.waiting.isEmpty
             ? 'Nothing is waiting to leave.'
-            : _leaving.isNotEmpty
-            ? null
             : shipday == null
             ? 'Tap the bags that are leaving, then hand them to a driver.'
             : 'Tap the bags your own staff take, then hand them over. Give to a driver hands one to a Shipday '
@@ -1392,7 +1390,9 @@ class _CheckCard extends StatelessWidget {
       // buttons that wrap: side by side they do not fit the narrowest phone with large type
       if (buttons.isNotEmpty) Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: buttons),
     ];
-    return Card(
+    // A bag picked to leave is lit, with no tick and no ring to tick (docs/one-look.md); one the kitchen has
+    // not got says so in its words.
+    final card = Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       color: leaving ? scheme.secondaryContainer : null,
       shape: RoundedRectangleBorder(
@@ -1410,19 +1410,6 @@ class _CheckCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (selects)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, right: 10),
-                      child: Icon(
-                        leaving
-                            ? Icons.check_circle
-                            : onTap == null
-                            ? Icons.schedule
-                            : Icons.radio_button_unchecked,
-                        color: leaving ? scheme.secondary : scheme.outline,
-                        semanticLabel: leaving ? 'Leaving' : null,
-                      ),
-                    ),
                   Expanded(child: words),
                   IconButton(
                     key: ValueKey('open-${order.orderId}'),
@@ -1434,8 +1421,7 @@ class _CheckCard extends StatelessWidget {
               ),
               if (under.isNotEmpty)
                 Padding(
-                  // under the words of the card, not under the mark that picks it
-                  padding: EdgeInsets.only(left: selects ? 34 : 0, right: 8),
+                  padding: const EdgeInsets.only(right: 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: under),
                 ),
             ],
@@ -1443,6 +1429,7 @@ class _CheckCard extends StatelessWidget {
         ),
       ),
     );
+    return selects ? Semantics(selected: leaving, child: card) : card;
   }
 }
 

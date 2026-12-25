@@ -521,6 +521,32 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('the fee picked is lit in the list, with no tick before it', (tester) async {
+      // What is picked is lit (docs/one-look.md). The tick stood before the picked line, and every other
+      // line kept the room of one: the words now start under the list's heading.
+      await pumpForm(tester, fees: Hub.manyFees);
+      await typeDelivery(tester);
+      await tapKey(tester, 'fee-list');
+      await tapKey(tester, 'fee:3');
+      await tapKey(tester, 'fee-list');
+      expect(marked(tester), 'Up to 3 mi');
+      final sheet = key('fee-list-sheet');
+      Color? ground(String line) =>
+          tester.widget<Material>(find.descendant(of: key(line), matching: find.byType(Material)).first).color;
+      expect(ground('fee:3'), Theme.of(tester.element(sheet)).colorScheme.primaryContainer);
+      expect(ground('fee:2'), Colors.transparent);
+      expect(find.descendant(of: sheet, matching: find.byType(Icon)), findsNothing);
+      final heading = tester.getTopLeft(find.descendant(of: sheet, matching: find.text('Delivery fee'))).dx;
+      for (final words in ['Up to 3 mi', 'Up to 2 mi', 'No fee']) {
+        expect(
+          tester.getTopLeft(find.descendant(of: sheet, matching: find.text(words))).dx,
+          heading,
+          reason: words,
+        );
+      }
+      await stop(tester);
+    });
+
     testWidgets('the list put away with nothing tapped changes nothing', (tester) async {
       await pumpForm(tester, fees: Hub.manyFees);
       await typeDelivery(tester);

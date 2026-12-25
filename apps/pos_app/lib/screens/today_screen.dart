@@ -22,6 +22,8 @@ import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart' show EightySixDialog;
 import 'rush.dart';
 import 'sales_screen.dart';
+import 'say.dart';
+import 'not_read.dart';
 import 'span_report.dart';
 import 'theme.dart';
 
@@ -177,9 +179,7 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   void _say(String words, {Key? key}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: key, content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
   void _open(Widget screen) => Navigator.of(context).push(PosPageRoute<void>(builder: (_) => screen));
@@ -251,22 +251,24 @@ class _TodayScreenState extends State<TodayScreen> {
     final report = _report;
     final Widget body;
     if (_older) {
-      body = const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'This hub is older than Today. Update the hub to see it here.',
-            key: ValueKey('today-older'),
-            textAlign: TextAlign.center,
-          ),
-        ),
+      body = const NotRead(
+        older: true,
+        words: 'This hub is older than Today. Update the hub to see it here.',
+        wordsKey: ValueKey('today-older'),
       );
     } else if (report == null && _stopped != null) {
       body = Center(
         child: Padding(padding: const EdgeInsets.all(24), child: _stoppedNote(context)),
       );
     } else if (report == null && _error != null) {
-      body = SpanError(prefix: 'today', message: _error!, onRetry: () => unawaited(_reader.now()));
+      body = SpanError(
+        prefix: 'today',
+        message: _error!,
+        onRetry: () {
+          setState(() => _error = null); // reading again, and it shows (docs/one-look.md)
+          unawaited(_reader.now());
+        },
+      );
     } else if (report == null) {
       body = const Center(child: ExpressiveLoadingIndicator(key: ValueKey('today-reading')));
     } else {

@@ -14,16 +14,29 @@ mixin _OrdersApi on PosTransport {
   /// every order it ever took. Such a hub's orders carry no [Order.openedMs], which is how a screen tells.
   Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day}) => _repeated(
     '/orders',
-    query: {
-      'status': ?status,
-      if (day != null) 'day': isoDay(day),
-      if (within != null) 'hours': (within.inMinutes / 60).toString(),
-      'brief': 'true',
-    },
+    query: _listAsked(status, within, day),
     (json) => (json['orders'] as List).map((o) => Order.fromJson(o as Map<String, dynamic>)).toList(),
   );
 
+  /// [listOrders] as last answered ([_held]): what the list of checks shows from its first frame as somebody
+  /// signs in, while the hub is asked whether it still stands. The open checks are everybody's to list.
+  List<Order>? ordersHeld({String? status, Duration? within, DateTime? day}) =>
+      _held('/orders?${Uri(queryParameters: _listAsked(status, within, day)).query}');
+
+  static Map<String, String> _listAsked(String? status, Duration? within, DateTime? day) => {
+    'status': ?status,
+    if (day != null) 'day': isoDay(day),
+    if (within != null) 'hours': (within.inMinutes / 60).toString(),
+    'brief': 'true',
+  };
+
   Future<Order> order(String orderId) => _repeated('/orders/$orderId', Order.fromJson);
+
+  /// [order] as last answered ([_held]), and [orderHeldAt] when: what a check shows that is opened, or
+  /// stands open, while no backend answers (docs/through-an-outage.md). Null for a check this device has
+  /// not read since the app started, and from a backend that names no answers.
+  Order? orderHeld(String orderId) => _held('/orders/$orderId');
+  DateTime? orderHeldAt(String orderId) => _heldAt('/orders/$orderId');
 
   /// The orders ahead (docs/catering.md): every to-go order a customer named a time for that has not been
   /// handed over, by the day it is for, with the money on each. Null from a hub older than the list.
@@ -72,6 +85,9 @@ mixin _OrdersApi on PosTransport {
 
   /// What the table owes. The tax rates on every new answer are kept for [savedTaxesFor].
   Future<Check> check(String orderId) => _repeated('/orders/$orderId/check', Check.fromJson, fresh: _saveTaxes);
+
+  /// [check] as last answered ([_held]), beside [orderHeld].
+  Check? checkHeld(String orderId) => _held('/orders/$orderId/check');
 
   /// Keeps the rates a check came with, for a check opened while no backend answers: as the last ones read,
   /// and under the kind of order the check is of (`order_type`), because the hub's table is the one for
@@ -161,8 +177,10 @@ mixin _OrdersApi on PosTransport {
     return CentRounding.fromJson(kept);
   }
 
-  /// The discount reasons and service charges this location allows, with who may apply them.
-  Future<PricingRules> pricingRules() async => PricingRules.fromJson(await _get('/pricing/rules'));
+  /// The discount reasons and service charges this location allows, with who may apply them. A read a
+  /// screen repeats (the discount sheet, a comp, a line moved to another check): a hub with nothing newer
+  /// says so, and the rules read last come back as they are.
+  Future<PricingRules> pricingRules() => _repeated('/pricing/rules', PricingRules.fromJson);
 
   /// Appends operations; returns the op ids the backend had not seen before and the ones it refused
   /// (a line the menu would not sell), each with the reason.

@@ -18,7 +18,8 @@ mixin _OrderView
         _OrderCheck,
         _OrderToGo,
         _OrderDetails,
-        _OrderExit {
+        _OrderExit,
+        _OrderReading {
   final _splitKey = GlobalKey(); // the check and the menu keep their state when the details come over them
   // ... and each keeps its own when a window is made narrower or wider than where they go from side by side
   // to two tabs: the category that was open stays open (docs/window-size.md)
@@ -82,6 +83,11 @@ mixin _OrderView
     final ticket = _TicketPanel(
       order: order,
       check: check,
+      notRead: _notRead,
+      onAgain: () {
+        setState(() => _notRead = null); // reading again, and it shows
+        unawaited(_refresh());
+      },
       open: open,
       bags: bags,
       bagNames: bagNames,
@@ -262,6 +268,13 @@ mixin _OrderView
         },
       ),
     );
+    // What the bar says of a check no backend can be asked about, with its key: when this device last read
+    // it, or that it never did and only what was added here shows (docs/through-an-outage.md).
+    final asRead = _asRead == null ? null : clockTime(_asRead!.millisecondsSinceEpoch);
+    final unread = _notRead != null && order != null;
+    (String, List<String>, String)? stale(bool capturing) => asRead != null
+        ? (asReadWords(asRead, capturing: capturing), asReadBriefer(asRead, capturing: capturing), 'as-read-note')
+        : (unread ? (notReadWords(capturing: capturing), notReadBriefer(capturing: capturing), 'not-read-note') : null);
     // Leaving is noticed whichever way it happens, for a device that goes back to sign-in after sending.
     return PopScope(
       onPopInvokedWithResult: (didPop, result) => _left(didPop, result),
@@ -278,7 +291,9 @@ mixin _OrderView
             // Food the kitchen has made for this check is said the same way, in the green of a dish that
             // is ready: it comes when a cook ticks it and goes when it is carried or has waited too long,
             // and neither may move the check or the menu (docs/nothing-shifts.md).
-            backgroundColor: capturing
+            // A check that stands here as it was last read says when, for as long as no backend answers, and
+            // one that was never read says that only what was added here shows.
+            backgroundColor: capturing || stale(capturing) != null
                 ? awayBarColor(context, away: true)
                 : (ready.isEmpty ? null : PosColors.of(context).fired),
             // The word that the food went out stands at the end of the title's own room, just before the
@@ -290,10 +305,12 @@ mixin _OrderView
                 children: [
                   Expanded(
                     child: BarTitle(
-                      note: capturing ? captureWords : readyWords.firstOrNull,
-                      briefer: capturing ? captureBriefer : readyWords.skip(1).toList(),
-                      noteColor: capturing ? null : PosColors.of(context).firedText,
-                      noteKey: ValueKey(capturing || ready.isEmpty ? 'capture-note' : 'ready-note'),
+                      note: stale(capturing)?.$1 ?? (capturing ? captureWords : readyWords.firstOrNull),
+                      briefer: stale(capturing)?.$2 ?? (capturing ? captureBriefer : readyWords.skip(1).toList()),
+                      noteColor: capturing || stale(capturing) != null ? null : PosColors.of(context).firedText,
+                      noteKey: ValueKey(
+                        stale(capturing)?.$3 ?? (capturing || ready.isEmpty ? 'capture-note' : 'ready-note'),
+                      ),
                       title: GestureDetector(
                         key: const ValueKey('order-title'),
                         onTap: order != null && open && order.isTab ? () => _details.currentState?.editName() : null,
@@ -386,10 +403,12 @@ mixin _OrderView
             // (docs/text-inbox.md); the phone calls recorded with the order's number can be listened to
             // (docs/call-recordings.md). One line for both, there with the check: a call recorded or a text
             // sent while the order is open fills its half of it (docs/nothing-shifts.md)
-            if (order != null && ContactStrip.shows(thread: _texting, calls: _calls, listens: _listens(order)))
+            if (order != null &&
+                ContactStrip.shows(thread: _texting, ready: _readyText, calls: _calls, listens: _listens(order)))
               ContactStrip(
                 name: order.customerName,
                 thread: _texting,
+                ready: _readyText,
                 calls: _calls,
                 listens: _listens(order),
                 onText: () => unawaited(_showTexts(order)),

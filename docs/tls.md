@@ -71,6 +71,26 @@ is for, and why a held authority is never replaced by what a hub says later. A s
 opens the hub's certificate (the location's secret was changed: every screen is enrolled again then anyway)
 says so under Encrypted; **Forget** takes it off the screen, which then takes the hub's afresh.
 
+**A device with a wrong date.** The hub's certificate is good from an hour before the hub made it, for 397
+days. A device that believes it is another year (a tablet whose battery ran flat, a date set by hand) finds it
+"not yet valid" or "expired", turns it away like any certificate it cannot trust, and is cut off from the hub:
+nobody signs in, nothing is sent. The certificate is the hub's all the same, so the screen says what it found
+and not that the certificate is somebody else's: every message reads **This device's date or time looks
+wrong**, and so does the cloud's card, which says first to set the date and time (`offline-runbook.md`);
+under Encrypted, Settings names the date and time the device has ("Jan 1, 2001 09:05") and says to set
+it, and says nothing of Forget, which would cure nothing here. Set the clock and the next call goes through by
+itself. If the date it names is right, the hub's own date was off when it made its certificate
+(`sudo hubctl tls` shows its days).
+
+How the screen tells the two apart (`datedOut` in `lib/hub_tls.dart`): by the system's words for the failed
+handshake where the system says why ("certificate is not yet valid", "certificate has expired"; and a system
+that names another fault, such as no known issuer, is believed: whose certificate it is comes before its
+dates). A Mac, an iPad and an iPhone ask Apple's own check, which answers yes or no and not why. There the
+screen reads the dates of the certificate it was handed as turned away, and compares them with its own clock.
+It never lets that certificate through for having looked at it. `test/device_date_test.dart` makes the
+handshake for real, with a certificate that ran out and one that is not yet good; the reading of the dates is
+tested on the certificate a real handshake hands over, but NOT on an Apple device (none runs the tests).
+
 **The screen closes an idle connection, never the hub.** The hub keeps a connection nobody calls on for 75
 seconds (`KEEP_ALIVE` in `pos.serve`) and says so with every answer (`Keep-Alive: timeout=75`). The app keeps
 its connections 15 seconds less than the hub says, so a tap up to a minute after the last one goes out on a

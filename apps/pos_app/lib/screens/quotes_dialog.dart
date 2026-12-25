@@ -22,7 +22,7 @@ class QuotesDialog extends StatefulWidget {
 
 class _QuotesDialogState extends State<QuotesDialog> {
   static const _channels = ['counter', 'phone', 'online', 'delivery'];
-  static const _tickWidth = 76.0; // the column of "pay at pickup" ticks, under its heading
+  static const _switchWidth = 76.0; // the column of "pay at pickup" switches, under its heading
   late final Map<String, TextEditingController> _minutes = {
     // catering has a row of its own: its minutes are how long before its time the kitchen gets the ticket
     for (final c in [..._channels, 'catering']) c: TextEditingController(text: '${widget.quotes.baseFor(c)}'),
@@ -125,11 +125,11 @@ class _QuotesDialogState extends State<QuotesDialog> {
             children: [
               Text('Minutes promised for a new order, per channel.', style: theme.textTheme.bodyMedium),
               const SizedBox(height: 8),
-              // One row per channel under one heading for the tick, so a phone fits name, minutes and tick.
+              // One row per channel under one heading for the switch, so a phone fits name, minutes and switch.
               Align(
                 alignment: Alignment.centerRight,
                 child: SizedBox(
-                  width: _tickWidth,
+                  width: _switchWidth,
                   child: Text(
                     'Pay at pickup',
                     textAlign: TextAlign.center,
@@ -153,14 +153,17 @@ class _QuotesDialogState extends State<QuotesDialog> {
                         ),
                       ),
                       SizedBox(
-                        width: _tickWidth,
+                        width: _switchWidth,
                         child: Center(
-                          child: Checkbox(
-                            key: ValueKey('pickup:$channel'),
-                            semanticLabel: '${channelLabel(channel)} may pay at pickup',
-                            value: _payAtPickup.contains(channel),
-                            onChanged: (on) =>
-                                setState(() => on! ? _payAtPickup.add(channel) : _payAtPickup.remove(channel)),
+                          // on or off is a switch everywhere in the app: no tick box (docs/one-look.md)
+                          child: Semantics(
+                            label: '${channelLabel(channel)} may pay at pickup',
+                            child: Switch(
+                              key: ValueKey('pickup:$channel'),
+                              value: _payAtPickup.contains(channel),
+                              onChanged: (on) =>
+                                  setState(() => on ? _payAtPickup.add(channel) : _payAtPickup.remove(channel)),
+                            ),
                           ),
                         ),
                       ),

@@ -138,6 +138,16 @@ another day's book, or while no bonus is set.
 **Two reservations holding one table within an hour and a half** say so on both rows, in red: "A7 is also
 held for Garcia at 19:15". The book warns and does not refuse: you may well mean it.
 
+**Today opens at once**, with the book as the app last read it, and the hub is asked all the same: what
+changed meanwhile comes in when it answers. **Another day is read when it is picked.** Until the hub has
+answered, the day shows the mark every reading screen shows: it does not say that no tables are booked.
+
+**With no hub answering**, today is shown as this device last read it and the bar says that it may be
+behind. Only today is kept on the device. Any other day says **The reservations for tomorrow could not be
+read.** with **Try again**, under the days, and the bar says that the book is kept on the hub; the day comes
+by itself when the hub is back. A hub that answers and will not give the book is heard in its own words
+(`one-look.md`, "A place the hub could not fill").
+
 ## A reservation's buttons
 
 A tap on a row opens the reservation: the day and the time, the table held, who took the booking, the phone

@@ -10,10 +10,14 @@ import '../takeout.dart' show clockTime, dayName;
 import 'bar_note.dart';
 import 'bonus_due.dart';
 import 'booking_dialog.dart';
+import 'expressive.dart';
 import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'guests_picker.dart';
+import 'middle_words.dart';
+import 'not_read.dart';
 import 'row_card.dart';
+import 'say.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
 
@@ -80,10 +84,19 @@ class ReservationsScreen extends StatefulWidget {
 enum _Do { seat, here, change, cancel, noShow, tags }
 
 class _ReservationsScreenState extends State<ReservationsScreen> {
-  Book? _book;
+  // Opened at today, the book starts as the app last read it (the home screen reads it for its button): no
+  // mark turns at every opening, and the hub is asked all the same. Another day is read first.
+  late Book? _book = widget.day == null ? widget.api.reservationsHeld : null;
   late String? _day = widget.day; // the day shown ("2026-11-21"); null is the hub's today
   late String? _toOpen = widget.open; // the reservation to open when the book is first read
+  // A backend gave the day that is shown. False while a day just picked is asked for: [_book] is then that
+  // day with nothing in it, for the days over it and the bar, and nobody knows yet what is booked.
+  late bool _given = _book != null;
+  // What the middle says of a day that could not be read (`notRead`), while it was not given. Null while
+  // the hub is asked.
+  String? _notRead;
   bool _away = false; // no hub answers: the book is what was last read, or nothing
+  String? _refused; // a hub answers and will not give the book: in its words
   bool _older = false; // the hub that answers has no reservations
   bool _earlier = false; // the reservations that ended are shown
   String? _busy; // the reservation a change is on its way for
@@ -130,17 +143,40 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       }
       // with no hub answering, the api hands back today's book as it was last read
       final away = !widget.api.connection.value.isOnline;
-      if (identical(book, _book) && away == _away && !_older) return;
+      if (identical(book, _book) && away == _away && _refused == null && _given && !_older) return;
       setState(() {
         _book = book;
+        _given = true;
+        _notRead = null;
         _away = away;
+        _refused = null;
         _older = false;
         if (book.isToday) _day = null; // a book opened at the day it is: today's from here on
       });
       _armClock();
       _openAsked(book);
-    } on ApiException {
-      if (mounted && !_away) setState(() => _away = true);
+    } on ApiException catch (err) {
+      if (!mounted) return;
+      // No hub answered, or one did and would not give the book: the bar says which. A day that was not
+      // given says in its middle that it could not be read, where "No tables are booked" would be a guess
+      // a host tells a caller.
+      final away = err.status == null;
+      final refused = away ? null : (err.detail?['message'] as String?) ?? err.message;
+      final shown = _book;
+      final words = day != _day || _given
+          ? _notRead
+          : notRead(
+              err,
+              shown == null
+                  ? 'The reservations'
+                  : 'The reservations for ${_lower(bookDayWords(shown.day, shown.today))}',
+            );
+      if (away == _away && refused == _refused && words == _notRead) return;
+      setState(() {
+        _away = away;
+        _refused = refused;
+        _notRead = words;
+      });
     }
   }
 
@@ -178,7 +214,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       _day = to;
       _earlier = false;
       // what is on the screen is another day's: it goes, and the day asked for is read
-      if (_book != null && _book!.day != (to ?? _book!.today)) _book = _emptyDay(to ?? _book!.today, _book!);
+      if (_book != null && _book!.day != (to ?? _book!.today)) {
+        _book = _emptyDay(to ?? _book!.today, _book!);
+        _given = false;
+        _notRead = null;
+      }
     });
     _armClock();
     unawaited(_reader.now());
@@ -200,8 +240,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   void _took(Book book) {
     setState(() {
       _book = book;
+      _given = true;
+      _notRead = null;
       _day = book.isToday ? null : book.day;
       _away = false;
+      _refused = null;
     });
     _armClock();
   }
@@ -222,9 +265,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
   }
 
   void _say(String words, {Key? key}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: key, content: Text(words)));
+    ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
   /// Makes one change at the hub and shows the book as it stands afterwards. What the hub refuses, and a hub
@@ -315,22 +356,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final kept = await tagGuestHere(context, api: widget.api, device: device, name: booking.name, phone: booking.phone);
     if (kept == null || !mounted) return;
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(booking.name, kept))));
+        .say(SnackBar(key: const ValueKey('guest-tagged'), content: Text(tagsSavedWords(booking.name, kept))));
     await _read();
   }
 
   /// Says a reservation went out of the book, with the way back beside it.
   void _undo(Booking booking, String words) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          key: const ValueKey('booking-off'),
-          content: Text(words),
-          action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(booking, quiet: true))),
-        ),
-      );
+    ScaffoldMessenger.of(context).say(
+      SnackBar(
+        // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
+        persist: false,
+        key: const ValueKey('booking-off'),
+        content: Text(words),
+        action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(booking, quiet: true))),
+      ),
+    );
   }
 
   Future<void> _back(Booking booking, {bool quiet = false}) async {
@@ -360,16 +400,20 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
     final shown = book?.day ?? '';
     final words = book == null ? '' : bookDayWords(shown, today);
     final over = book?.isOver ?? false;
-    final behind = _away && !_older;
+    // What a hub said against giving the book is the bar's to say while a day is up; with none to show the
+    // middle has it.
+    final refused = _given ? _refused : null;
+    final behind = (_away || refused != null) && !_older;
     return Scaffold(
-      // While the hub cannot be reached the bar says so, in its colour and in the line under its title: the
-      // days and the book under it stay where they are (bar_note.dart).
+      // While the hub cannot be reached, or will not give the book, the bar says so, in its colour and in
+      // the line under its title: the days and the book under it stay where they are (bar_note.dart). A day
+      // that was not read is not "behind": the book is kept at the hub, and that is all there is to say.
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
         title: BarTitle(
           title: const Text('Reservations'),
           note: behind
-              ? (book == null ? 'The hub is not answering: the book is kept there' : awayWords)
+              ? (refused ?? (_given ? awayWords : 'The hub is not answering: the book is kept there'))
               : (book != null && !_older)
               ? [
                   if (words == 'Today' || words == 'Tomorrow' || words == 'Yesterday')
@@ -379,7 +423,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                   if (booked.isNotEmpty) bookedWords(booked.length, counts.guests),
                 ].join(' · ')
               : null,
-          briefer: behind && book != null ? awayBriefer : const [],
+          briefer: !behind
+              ? const []
+              : refused == null
+              ? awayBriefer
+              : [firstOf(refused)],
           noteKey: ValueKey(behind ? 'book-away' : 'book-count'),
           noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
@@ -417,16 +465,31 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
           if (book != null && !_older) _DayStrip(book: book, side: side, onDay: _show, onPick: _pickDay),
           Expanded(
             child: _older
-                ? Center(
-                    key: const ValueKey('book-older'),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        'This hub is older than reservations. Update the hub for them.',
-                        style: muted,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
+                // a hub from before reservations: said as every such place says it
+                ? const NotRead(
+                    key: ValueKey('book-older'),
+                    older: true,
+                    words: 'This hub is older than reservations. Update the hub for them.',
+                  )
+                : !_given
+                // Nothing a hub said of this day yet: reading, or (no hub gave it) not read, with the way to
+                // ask again. Never "No tables are booked": that is for the hub to say (docs/one-look.md).
+                ? (_notRead != null
+                      ? NotRead(
+                          key: const ValueKey('book-not-read'),
+                          words: _notRead!,
+                          onAgain: () {
+                            setState(() => _notRead = null); // reading again, and it shows
+                            unawaited(_reader.now());
+                          },
+                        )
+                      : const Center(child: ExpressiveLoadingIndicator()))
+                : booked.isEmpty && earlier.isEmpty && !over
+                // A day with nothing booked says so as every empty place does, in the middle of the screen.
+                ? MiddleWords(
+                    key: const ValueKey('book-empty'),
+                    icon: Icons.event_available_outlined,
+                    words: 'No tables are booked for ${_lower(words)}.',
                   )
                 : ListView(
                     key: const ValueKey('book'),
@@ -439,27 +502,18 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
                           padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
                           child: Text('This day is over. Its reservations are as they ended.', style: muted),
                         ),
+                      // No table stands booked, and something else is on the screen (the line that the day
+                      // is over, the reservations that ended): the same words head the part that is empty.
                       if (booked.isEmpty)
-                        Padding(
+                        MiddleWords(
                           key: const ValueKey('book-empty'),
-                          padding: const EdgeInsets.symmetric(vertical: 36),
-                          child: Column(
-                            children: [
-                              Icon(Icons.event_available_outlined, size: 40, color: scheme.outline),
-                              const SizedBox(height: 10),
-                              Text(
-                                book == null
-                                    ? (_away ? 'Nothing was read yet.' : 'Reading the book…')
-                                    : over
-                                    ? (earlier.isEmpty ? 'No tables were booked.' : 'None was left standing.')
-                                    : earlier.isEmpty
-                                    ? 'No tables are booked for ${_lower(words)}.'
-                                    : 'No more tables are booked for ${_lower(words)}.',
-                                style: muted,
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
+                          icon: Icons.event_available_outlined,
+                          words: over
+                              ? (earlier.isEmpty ? 'No tables were booked.' : 'None was left standing.')
+                              : earlier.isEmpty
+                              ? 'No tables are booked for ${_lower(words)}.'
+                              : 'No more tables are booked for ${_lower(words)}.',
+                          snug: true,
                         ),
                       for (final booking in booked)
                         _BookingCard(

@@ -256,9 +256,9 @@ screen than a bunch of buttons (maybe like a slider or something better)"):
   takes one line of the form whatever the number of prices; eight prices as buttons took five rows on a
   phone.
 - **A tap on the line opens the whole list**, up from the bottom of the screen: each price on a line of its
-  own, how far it reaches on the left and what it costs on the right, nearest first, with a tick on the
-  one that is picked. Where the hub looked the distance up, the list says it under its heading ("3.24 mi ·
-  9 min drive"), so the right line is easy to find.
+  own, how far it reaches on the left and what it costs on the right, nearest first. The one that is
+  picked is lit, with no tick (`one-look.md`). Where the hub looked the distance up, the list says it under
+  its heading ("3.24 mi · 9 min drive"), so the right line is easy to find.
 - **A tap on a line picks it** and puts the list away. A tap beside the list puts it away with nothing
   changed. The custom fee and **No fee** are its last two lines.
 - Where the hub looks the distance up, the line is filled in by itself and is mostly something to read:

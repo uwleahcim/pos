@@ -29,7 +29,10 @@ mixin _MenuEditorLoading on _MenuEditorCore {
     // Asked for after the PIN box (at the start, or when the hub wanted a sign-in again): the screen behind
     // that box may be gone by the time the PIN is right.
     if (!mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null; // the words of the last try go, and the reading mark shows (docs/one-look.md)
+    });
     try {
       final json = await widget.api.adminMenu(_token!);
       // Read before the menu is shown, and shown with it: a costs page that learned of the aim a moment

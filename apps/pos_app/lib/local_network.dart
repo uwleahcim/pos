@@ -113,11 +113,34 @@ class NotLocalException extends http.ClientException {
 /// A call over https to the restaurant's own network was not sent: the certificate that answered is not one
 /// the location's authority signed for that address (hub_tls.dart; docs/tls.md). Its words say "refused", which
 /// is how [PosApi] knows that nothing of the call ever reached a hub.
+///
+/// With [deviceSays], the certificate was turned away for its dates ("not yet valid", "expired"; `datedOut`
+/// in hub_tls.dart): it is not good at the date and time this device has, which the words name. Setting
+/// the device's clock cures that; forgetting the authority, which the other words advise, cures nothing.
 class NotTrustedException extends http.ClientException {
-  NotTrustedException(Uri url, String why)
+  NotTrustedException(Uri url, String why, {this.deviceSays})
     : super(
-        "refused by the POS itself: the certificate at ${url.host} is not the hub's, as this screen knows the "
-        'location ($why). If the hub was set up afresh, forget its authority in Settings, This screen',
+        deviceSays == null
+            ? "refused by the POS itself: the certificate at ${url.host} is not the hub's, as this screen knows "
+                  'the location ($why). If the hub was set up afresh, forget its authority in Settings, This screen'
+            : 'refused by the POS itself: the certificate at ${url.host} is not good at the date and time '
+                  'this device has, ${deviceClockWords(deviceSays)} ($why). If that is not right, set the date and '
+                  'time on this device',
         url,
       );
+
+  /// The date and time this device had when the certificate was turned away for its dates; null when it was
+  /// turned away for anything else.
+  final DateTime? deviceSays;
+
+  /// Whether it was the certificate's dates, by this device's clock, and nothing else.
+  bool get byDate => deviceSays != null;
+}
+
+/// The date and time a device has, as somebody reads it off its clock: "Dec 24, 2026 18:53". With the year:
+/// a clock that lost its battery is years off, not hours.
+String deviceClockWords(DateTime at) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${months[at.month - 1]} ${at.day}, ${at.year} ${two(at.hour)}:${two(at.minute)}';
 }

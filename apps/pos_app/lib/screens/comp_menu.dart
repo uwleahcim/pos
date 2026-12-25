@@ -211,6 +211,7 @@ class _HowMuchDialogState extends State<HowMuchDialog> {
     final rule = widget.rule;
     final problem = _problem;
     return AlertDialog(
+      scrollable: true, // on a small phone with the keyboard up (docs/how-much-fits.md)
       title: Text('${rule.name} on ${widget.dish}', maxLines: 2, overflow: TextOverflow.ellipsis),
       content: SizedBox(
         width: 300,

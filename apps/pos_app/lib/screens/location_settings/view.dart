@@ -66,16 +66,7 @@ mixin _LocationView
     _shown = waiting.join('|');
     final Widget body;
     if (_loadError != null) {
-      body = Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_loadError!, style: TextStyle(color: scheme.error)),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: _load, child: const Text('Try again')),
-          ],
-        ),
-      );
+      body = NotRead(words: _loadError!, wordsKey: const ValueKey('location-error'), onAgain: _load);
     } else if (_coursing == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
