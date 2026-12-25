@@ -201,8 +201,11 @@ def add_printing(app: FastAPI) -> None:
         the rest keep theirs, since fallbacks name them. The next ticket prints by the new list. A printer sent
         without `tickets` or `groups` (an app not rebuilt since printers could print a ticket a station) keeps
         what is saved for it, so a save from an old screen does not put the tickets back together. The same
-        for `bag_stations`: a call without it keeps the stations that print a ticket for each bag."""
+        for `bag_stations`: a call without it keeps the stations that print a ticket for each bag. A printer
+        whose address changed takes the papers that waited for it along (`PrintService.follow`)."""
         settings: SettingStore = hub.settings
+        printing: PrintService = hub.printing
+        before = printing.printers
         asked = body.model_dump()
         if asked["bag_stations"] is None:
             asked["bag_stations"] = settings.get("printers")["bag_stations"]
@@ -212,7 +215,9 @@ def add_printing(app: FastAPI) -> None:
             for name in ("tickets", "groups"):
                 if printer[name] is None:
                     printer[name] = was.get(name)
-        return {**write_setting(app, "printers", asked, clean_printers), "source": "settings"}
+        saved = write_setting(app, "printers", asked, clean_printers)
+        printing.follow(before, printing.printers)
+        return {**saved, "source": "settings"}
 
     @app.get("/settings/tickets", responses=gives(TicketsKept))
     def read_tickets() -> dict[str, Any]:

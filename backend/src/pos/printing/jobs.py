@@ -39,7 +39,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, TypeVar
 
@@ -256,7 +256,8 @@ class JobStore:
         self._done: dict[str, None] = {}  # the jobs that printed, the one that printed first at the front
         self.watch: Callable[[PrintJob, str, str], None] | None = None
         """Told what happens to a job, after it happened: `failed` with what went wrong and `moved` with the
-        address the job left (it is at its next printer by then), `printed` with who printed it. Called
+        address the job left (it is at its next printer by then), `printed` with who printed it, and
+        `readdressed` with the address its printer stood at before (`readdress`). Called
         outside the store's lock, from whichever thread it happened on, with the job as it stood when it
         happened (a copy without its bytes: the job itself may have moved on by then); what it raises is
         dropped, since a job prints whether or not anybody is writing it down."""
@@ -487,6 +488,34 @@ class JobStore:
                     told.append((self._seen_unlocked(job), happened))
         for seen, happened in told:
             self._tell(seen, happened)
+
+    def readdress(self, moves: Mapping[str, str]) -> list[PrintJob]:
+        """The printers that stood at these addresses stand at others now (`moves`: the old address, the
+        new one): a manager typed the spare's address on a dead printer's card. Every job that has not
+        printed waits at its printer's new address from here on, and names it there among its fallbacks;
+        one that printed stays said of where it printed. A job that moved has failed nothing at the
+        printer it is on now. All of them change in one step, so two printers that change places take each
+        other's papers. Gives the jobs that changed, as they stand, without their bytes.
+
+        The bytes stay as they were drawn: whoever calls knows that the printer still speaks the language
+        they are in (`PrintService.follow`)."""
+        changed, told = [], []
+        with self._lock:
+            for job in self._jobs.values():
+                if job.status == "done":
+                    continue
+                was, printer = job.printer, moves.get(job.printer, job.printer)
+                fallbacks = [(moves.get(address, address), data) for address, data in job.fallbacks]
+                if printer == was and fallbacks == job.fallbacks:
+                    continue
+                job.fallbacks = fallbacks
+                if printer != was:
+                    job.printer, job.failures = printer, 0
+                    told.append((self._seen_unlocked(job), was))
+                changed.append(self._seen_unlocked(job))
+        for seen, was in told:
+            self._tell(seen, [("readdressed", was)])
+        return changed
 
     @staticmethod
     def _holds_unlocked(job: PrintJob, by: str) -> bool:
@@ -991,6 +1020,46 @@ class PgJobStore(JobStore):
                 mine.printer,
             )
         return "printed"
+
+    def readdress(self, moves: Mapping[str, str]) -> list[PrintJob]:
+        """As in memory, in one transaction that takes each job it changes for itself first. On a database
+        that takes no writes: `ReadOnlyError` (the hub in charge saves the printers, and moves the jobs)."""
+        left = list(moves)
+        if not left:
+            return []
+
+        def work(conn: Any) -> tuple[list[tuple[Any, ...]], dict[str, str]]:
+            rows = conn.execute(
+                """
+                SELECT job_id, printer, fallback_printers FROM print_job
+                 WHERE status <> 'done' AND (printer = ANY(%s::text[]) OR fallback_printers && %s::text[])
+                 ORDER BY seq FOR UPDATE
+                """,
+                (left, left),
+            ).fetchall()
+            for job_id, printer, fallbacks in rows:
+                now = moves.get(printer, printer)
+                conn.execute(
+                    """
+                    UPDATE print_job
+                       SET printer = %s, fallback_printers = %s::text[],
+                           failures = CASE WHEN printer = %s THEN failures ELSE 0 END
+                     WHERE job_id = %s
+                    """,
+                    (now, [moves.get(address, address) for address in fallbacks or ()], now, job_id),
+                )
+            found: list[tuple[Any, ...]] = conn.execute(
+                f"SELECT {_LIGHT} FROM print_job WHERE job_id = ANY(%s::text[]) ORDER BY seq",
+                ([row[0] for row in rows],),
+            ).fetchall()
+            return found, {str(job_id): str(printer) for job_id, printer, _ in rows if printer in moves}
+
+        found, stood = self._writing(work)
+        changed = [self._job(row) for row in found]
+        for job in changed:
+            if job.job_id in stood:
+                self._tell(self._seen_unlocked(job), [("readdressed", stood[job.job_id])])
+        return changed
 
     def _hold_on(self, job_id: str, mark: str) -> threading.Event:
         """Says every third of `HUB_LEASE` that the hub still holds the job it is writing, until the event

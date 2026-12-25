@@ -1164,6 +1164,9 @@ class PrintService:
             elif what == "moved":
                 name = self._name_at(job.printer)
                 self.log.change(job.job_id, lambda entry: entry.then(Event(now, "moved", name or job.printer)))
+            elif what == "readdressed":  # its own printer stands at another address now (`follow`)
+                at = job.printer
+                self.log.change(job.job_id, lambda e: replace(e, address=at) if e.address == detail else e)
             elif what == "printed":
                 with self._writing:
                     self._written.pop(job.job_id, None)
@@ -1188,6 +1191,25 @@ class PrintService:
             self._said()
         except Exception as err:  # noqa: BLE001 - the job goes its way whether or not it is written down
             log.warning("print log: what became of a print could not be written down (%s)", type(err).__name__)
+
+    def follow(self, before: Iterable[Printer], now: Iterable[Printer]) -> int:
+        """The printers were saved, and stood as `before` until then. A printer that kept its card (its id)
+        and stands at another address now, a spare plugged in for one that died, takes the papers that
+        waited for it along: they are tried at the new address at once and come out in the order they
+        were queued, and the print log says of each where its printer stands now (`_happened`). Gives how
+        many jobs changed. Only for a printer that still prints in the same language, which the waiting
+        papers were drawn in: a card given another language with its address (a Star in an Epson's
+        place), like a card taken away, leaves its papers in the print log's Problems, to reprint."""
+        cards = {printer.id: printer for printer in now}
+        moves = {
+            was.address: cards[was.id].address
+            for was in before
+            if was.id in cards and cards[was.id].address != was.address and cards[was.id].dialect == was.dialect
+        }
+        moved = self.store.readdress(moves) if moves else []
+        for job in moved:
+            self._start(job)
+        return len(moved)
 
     def _name_at(self, address: str) -> str:
         """What the printer at an address is called now; nothing for an address no printer has."""

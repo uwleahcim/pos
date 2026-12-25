@@ -229,7 +229,16 @@ ticket lists what is picked in the group; tap it off and the dish prints there w
   prints for already when another card has it; an office printer is listed and cannot be picked. **Look
   again** in the list has the hub look once more; **Other** turns the field back into one to type in.
   Picking a printer that has a card already moves this card's stations onto that one: one printer, one
-  card.
+  card. **A printer that died is replaced on its own card**: type the spare's address there and save. The
+  papers that waited for the dead printer wait for the spare from then on and come out there at once, in
+  the order they were queued, each once (`PrintService.follow`, `JobStore.readdress`); a paper that names
+  the printer as its fallback goes to the new address too. This holds while the card keeps its language:
+  the waiting papers were drawn in it, so a card given another language together with its address (a Star
+  put in an Epson's place) leaves them in the print log's Problems, to be printed again from there with
+  **Reprint**. So does a card that is taken away, with its stations given to another printer. (Until the
+  shift test of 2026-12-25 a waiting paper stayed with the address it was queued for, whatever became of
+  the card: the spare printed the new tickets, and the ones that had waited never came out. The tests are
+  in `tests/printing/test_printer_moved.py`.)
 - **Language**: **Auto** (what a new printer starts on), **ESC/POS** (an Epson, and most others) or **Star**
   (StarPRNT). Auto prints in the language the printer itself answered with and shows it ("Auto: Star"); a
   tap on Auto asks the printer again (see **How a printer is told apart**). A printer on Auto that has not
@@ -505,6 +514,7 @@ or bar from the stations its printer prints for now, which is as near as an old 
 - `GET /settings/printers`, `PUT /settings/printers` (manager): `printers` as `{id, stations, address,
   dialect, detected, fallbacks, tickets, groups}` in order, `takeout_station`; `source` says `settings`,
   `env` or `none`. A `PUT` whose fallbacks go round in a loop is refused with 422 and the loop in words.
+  A `PUT` that gives a printer another address moves the jobs that wait for it there (above).
   `tickets` is `one` (a send on one ticket for all the printer's stations) or `each` (a ticket for each
   station); `groups` is a list of lists of station codes, the stations that share a ticket when it is
   `each`. A group keeps the stations still on the printer and is dropped under two; a station in two
