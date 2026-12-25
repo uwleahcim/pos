@@ -22,6 +22,7 @@ class ContactStrip extends StatelessWidget {
     required this.thread,
     required this.calls,
     required this.listens,
+    this.ready,
     required this.onText,
     required this.onCalls,
   });
@@ -31,6 +32,9 @@ class ContactStrip extends StatelessWidget {
 
   /// The conversation with them; null where nobody here may text them.
   final TextThread? thread;
+
+  /// What became of the ready text of an order from the old DOS POS; null on any other order.
+  final ReadyText? ready;
 
   final OrderCalls calls;
 
@@ -42,17 +46,21 @@ class ContactStrip extends StatelessWidget {
   final VoidCallback onCalls;
 
   /// Whether an order has this line at all.
-  static bool shows({required TextThread? thread, required OrderCalls calls, required bool listens}) =>
-      thread != null || !calls.isEmpty || listens;
+  static bool shows({
+    required TextThread? thread,
+    ReadyText? ready,
+    required OrderCalls calls,
+    required bool listens,
+  }) => thread != null || ready != null || !calls.isEmpty || listens;
 
   @override
   Widget build(BuildContext context) {
     final thread = this.thread;
-    if (thread == null) {
+    if (thread == null && ready == null) {
       // the calls alone: the line they always had, with nothing in it until there is one
       return calls.isEmpty ? const _NoCallsYet() : CallsStrip(calls: calls, onTap: onCalls);
     }
-    final text = TextStrip(name: name, thread: thread, onTap: onText);
+    final text = TextStrip(name: name, thread: thread, ready: ready, onTap: onText);
     if (!listens && calls.isEmpty) return text;
     final scheme = Theme.of(context).colorScheme;
     return ColoredBox(

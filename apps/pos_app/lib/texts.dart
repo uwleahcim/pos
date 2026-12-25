@@ -544,6 +544,67 @@ String stateWords(TextMessage text) => switch (text.state) {
   _ => '',
 };
 
+/// What became of the ready text of an order rung on the old DOS POS, in a few words for the order's line.
+class ReadyText {
+  const ReadyText(this.words, {this.failed = false});
+
+  final String words;
+
+  /// Twilio or the phone company did not deliver it: the customer does not know.
+  final bool failed;
+}
+
+/// The words for an old POS order whose phone number is missing or is none a text can go to.
+ReadyText readyWithoutNumber(String phone) =>
+    ReadyText(phone.trim().isEmpty ? 'No phone number: no ready text' : 'Not a number a text can go to: no ready text');
+
+/// The ready text of the old POS's order [number] of the business day [day] (`2026-12-13`), found among the
+/// [page] of its customer's conversation; [open] while the order is.
+///
+/// The program that prints the website's orders sends it, when the QR code on the receipt is scanned, so the
+/// hub knows the text by the customer's number alone ("From the restaurant's number, not the POS"). What
+/// says whose it is is in its words: "Your China Sky order #: 42 is ready for pick up now." The old POS
+/// counts from 1 again every day, and its day goes on until 6 in the morning (docs/old-pos-orders.md). A
+/// receipt scanned again sends another one: the newest counts. A text the hub itself sent for the order
+/// ([orderId] marked ready on a screen here) counts the same.
+///
+/// Null where nothing can be said: the order names no day, or the page does not reach back to it.
+ReadyText? readyTextOf(
+  TextPage page, {
+  required String number,
+  required String day,
+  String orderId = '',
+  bool open = true,
+}) {
+  final date = DateTime.tryParse(day);
+  if (date == null || number.isEmpty) return null;
+  final from = DateTime(date.year, date.month, date.day, 6).millisecondsSinceEpoch;
+  final until = DateTime(date.year, date.month, date.day + 1, 6).millisecondsSinceEpoch;
+  final said = RegExp('order #: ?0*${RegExp.escape(number)} is (ready|on its way)', caseSensitive: false);
+  final found = page.texts.where(
+    (text) =>
+        !text.inbound &&
+        text.atMs >= from &&
+        text.atMs < until &&
+        (orderId.isNotEmpty && text.orderId == orderId
+            ? text.kind == 'ready' || text.kind == 'out'
+            : said.hasMatch(text.body)),
+  );
+  if (found.isEmpty) {
+    if (page.more && (page.texts.isEmpty || page.texts.first.atMs >= from)) return null;
+    return ReadyText(open ? 'Not scanned: no text yet' : 'No ready text was sent');
+  }
+  final text = found.reduce((a, b) => b.atMs >= a.atMs ? b : a);
+  final time = clockTime(text.atMs);
+  return switch (text.state) {
+    'delivered' => ReadyText('Ready text delivered $time'),
+    'read' => ReadyText('Ready text read, sent $time'),
+    'waiting' => const ReadyText('Ready text is going out'),
+    'failed' => ReadyText('Ready text failed $time${text.said.isEmpty ? '' : ': ${text.said}'}', failed: true),
+    _ => ReadyText('Ready text sent $time'),
+  };
+}
+
 /// Who or what sent a text of ours, under it: the person, or the POS for its own texts to an order.
 String senderWords(TextMessage text) => switch (text.kind) {
   'ready' => 'The POS: order ready',

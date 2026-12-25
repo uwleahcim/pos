@@ -41,6 +41,14 @@ a hub that has the account has the conversations.
   there with the order, so a text that arrives changes its words and moves nothing. Where the hub also
   reads the phone server's recordings, the same line carries the order's recorded calls at its right end
   (`call-recordings.md`).
+- **On a to-go order from the old DOS POS** the same line says what became of its ready text: "Ready text
+  delivered 18:12", "Ready text sent 18:12", or "Ready text failed 18:12" with the reason, in red. With none
+  it says why: "Not scanned: no text yet" (the text goes out when the QR code on the receipt is
+  scanned), "No ready text was sent" once the order is closed, or "No phone number: no ready text". That
+  text is not the hub's: the program that prints the website's orders sends it from the restaurant's number.
+  The screen finds it in the customer's conversation by the order's number in its words, on the order's
+  business day (`readyTextOf`, `lib/texts.dart`). A scan whose text Twilio refused outright leaves no text
+  behind, and reads as not scanned. An unread text of the customer's still comes first.
 - The POS's own texts to an order (ready, on its way, a new time: `texts.md`) are in the same
   conversation, marked "The POS: order ready". So a customer who answers "5 minutes away" to the ready text
   is answering in a place somebody reads.

@@ -14,6 +14,7 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
   String? _callsFor; // the number's digits they were read for
   final _callsAccess = CallsAccess(); // the session somebody opened here to listen to them
   TextThread? _texting; // the conversation by text with a to-go order's customer; null shows no Text button
+  ReadyText? _readyText; // what became of an old DOS POS order's ready text; null for any other order
   String? _textsFor; // who was signed in and the number it was read for
   TableGuests _table = TableGuests.none; // the parties the host seated on this check, and their tags
   bool _tableAsked = false; // they were asked for, once it was known that this is a table's check
@@ -72,21 +73,39 @@ mixin _OrderCustomer on _OrderCore, _OrderSending {
   /// the title: read once for the number and whoever is signed in, and [again] when the hub says a text
   /// came or was read. No button on a table's check, for a number no text can go to, for somebody who may
   /// not read the texts, or where the hub has no Twilio account.
+  ///
+  /// On an order from the old DOS POS the line says what became of its ready text instead ([ReadyText]), and
+  /// why there is none where it has no number to go to.
   Future<void> _readTexts(Order order, {bool again = false}) async {
     final staff = widget.session?.staff;
     final phone = order.isTakeout ? textNumber(order.phone) : null;
-    final key = '${staff?.staffId}/$phone';
+    final key = '${staff?.staffId}/${phone ?? order.phone}/${order.status}';
     if (key == _textsFor && !again) return;
     if (staff == null || phone == null || !widget.api.powers.value.holds(staff.role, 'texts')) {
       _textsFor = key;
-      if (_texting != null) setState(() => _texting = null);
+      final dos = order.isTakeout && phone == null && fromOldPos(order.fields);
+      final none = dos && staff != null && widget.api.powers.value.holds(staff.role, 'texts')
+          ? readyWithoutNumber(order.phone)
+          : null;
+      if (_texting != null || _readyText?.words != none?.words) {
+        setState(() {
+          _texting = null;
+          _readyText = none;
+        });
+      }
       return;
     }
     try {
-      final page = await widget.api.textsWith(staff.staffId, phone, limit: 1);
+      final dos = oldPosOrigin(order.fields);
+      final page = await widget.api.textsWith(staff.staffId, phone, limit: dos == null ? 1 : null);
       if (!mounted) return;
       _textsFor = key;
-      setState(() => _texting = page.on ? page.thread : null);
+      setState(() {
+        _texting = page.on ? page.thread : null;
+        _readyText = page.on && dos != null
+            ? readyTextOf(page, number: dos.number, day: dos.day, orderId: order.orderId, open: order.status == 'open')
+            : null;
+      });
     } on ApiException catch (err) {
       // a hub older than the texts says so once; one that does not answer is asked again with the order
       if (err.status != null) _textsFor = key;
