@@ -802,8 +802,8 @@ void main() {
     }
 
     /// The hub says the menu changed, and the page has read behind its list.
-    Future<void> menuChanged(WidgetTester tester, LiveHub live) async {
-      live.changed(topics: ['menu']);
+    Future<void> menuChanged(WidgetTester tester, LiveHub live, {String topic = 'menu'}) async {
+      live.changed(topics: [topic]);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
@@ -876,18 +876,35 @@ void main() {
     testWidgets('this terminal\'s own press marks nothing, nor does a read that was out when its answer came', (
       tester,
     ) async {
-      final (live, t) = await liveList(tester, [raised(), weekBefore()]);
-      // the page is reading behind its list, and the hub is slow with that answer
+      final (live, t) = await liveList(tester, [
+        raised(),
+        {...weekBefore(), 'ends': '2026-12-12'},
+      ]);
+      // the end of last week's stretch is taken back elsewhere: the page reads behind its list, and the hub
+      // is slow with that answer, which says something else than the list that is up
       final held = Completer<void>();
-      t.hub.priceChangesHeld = held;
-      await menuChanged(tester, live);
+      t.hub
+        ..priceChanges = [raised(), weekBefore()]
+        ..priceChangesHeld = held;
+      await menuChanged(tester, live, topic: 'prices_ahead');
       final asks = t.hub.priceChangeAsks.length;
-      await press(tester);
-      await yes(tester);
+      // (pressed within the two seconds the page waits for that answer: a read given up says nothing anyway)
+      await tester.ensureVisible(key('price-save-back:17'));
+      await tester.pump();
+      await tester.tap(key('price-save-back:17'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(key('prices-back-yes'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(key('price-save:18'), findsOneWidget);
-      // the slow answer comes now: it is of before the press, and is held against nothing
+      // the slow answer comes now. It is of before the press, and the list that is up is the hub's answer
+      // to the press, which is newer: it is held against nothing, and marks nothing
       t.hub.priceChangesHeld = null;
       held.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(marked(tester), isFalse);
       await tester.pumpAndSettle();
       expect(marked(tester), isFalse);
       // the hub tells every screen that the menu changed, this one too: its list says that already
