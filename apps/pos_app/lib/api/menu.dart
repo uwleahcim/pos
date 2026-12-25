@@ -228,6 +228,35 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// Puts the old prices of one save back on the menu (docs/price-changes.md, "Put the old prices back"),
+  /// by the number the list gives the save ([PriceSave.save]), as one save by whoever is signed in.
+  /// [prices] is every line this screen showed would go back ([PriceSave.backs]) and [revision] the menu's
+  /// as the list said it ([PriceChanges.revision]): the hub puts exactly those on the menu, or nothing.
+  /// Returns the list as the hub reads it afterwards and how many prices went back. 409 without a
+  /// `message` where the menu was saved since, 409 with one for the start of a stretch of days whose end
+  /// still waits, 422 with one where nothing would go back, 404 `no_such_save` for a save that is not in the
+  /// list any more, and 404 or 405 without that word from a hub older than this.
+  ///
+  /// Sent once: a hub that took it and did not answer may have put them back, so no other is asked and the
+  /// screen says that they may have been put back ([ApiException.unsure]), never that they were not.
+  Future<PutBack> putPricesBack(
+    String token,
+    int save, {
+    required int revision,
+    required List<PriceToKeep> prices,
+  }) async => PutBack.fromJson(
+    await _post(
+      '/admin/menu/price-changes/$save/back',
+      {
+        'revision': revision,
+        'prices': [for (final price in prices) price.toJson()],
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
   /// The new prices that wait for their day (docs/prices-ahead.md), the soonest day first, each with every
   /// price as the menu has it now and as it will be. 404 from a hub older than prices kept for a day.
   Future<PricesAhead> pricesAhead(String token) async =>

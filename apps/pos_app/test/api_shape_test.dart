@@ -128,7 +128,8 @@ void main() {
     // prices kept for a day: kept a second time they would be refused as waiting already, and the screen
     // would say "not kept" of prices that are. And a change to prices that wait: of a change the hub took
     // and did not answer, the screen says that it may have been made, never that it was not. And new prices
-    // added to ones that wait, as the ones kept for a day.
+    // added to ones that wait, as the ones kept for a day. And the old prices of a save put back: put back
+    // a second time they would be refused, and the screen would say "not put back" of prices that are.
     final once = [
       for (final MapEntry(key: name, value: code) in apiCode().entries)
         if (code.contains('once: true')) name,
@@ -149,6 +150,7 @@ void main() {
         'printPrep',
         'printPriceChanges',
         'printPricesAhead',
+        'putPricesBack',
         'reprint',
         'sendText',
         'shipdaySend',
