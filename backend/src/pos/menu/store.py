@@ -842,6 +842,7 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "prep_minutes": c.prep_minutes,
                 "sort": c.sort,
                 "active": c.active,
+                "course": c.course,
             }
         )
     for i in defs.items.values():
@@ -861,6 +862,7 @@ def _rows(defs: Definitions, ids: _Ids) -> dict[str, list[dict[str, Any]]]:
                 "attrs": dict(i.attrs),
                 "active": i.active,
                 "sort": i.sort,
+                "course": i.course,
             }
         )
     for v in defs.variants.values():
@@ -1140,6 +1142,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["prep_minutes"],
                 r["sort"],
                 r["active"],
+                r.get("course"),  # a standby reads the row before the column reaches it (migration 13)
             )
         )
     for r in _by_sort(rows["item"]):
@@ -1159,6 +1162,7 @@ def _definitions(rows: Mapping[str, list[dict[str, Any]]], localizer: Localizer 
                 r["attrs"],
                 r["active"],
                 r["sort"],
+                r.get("course"),
             )
         )
     for r in _by_sort(rows["item_variant"]):

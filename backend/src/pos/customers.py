@@ -408,13 +408,20 @@ def _why(problems: Sequence[dict[str, Any]]) -> str:
 
 
 def same_again(
-    state: OrderState, price: Callable[[dict[str, Any]], tuple[dict[str, Any] | None, list[dict[str, Any]]]]
+    state: OrderState,
+    price: Callable[[dict[str, Any]], tuple[dict[str, Any] | None, list[dict[str, Any]]]],
+    course: Callable[[str | None], str | None] | None = None,
 ) -> dict[str, Any]:
     """A past order's dishes for a new order to start from: each with its choices as they were (`request`),
     priced by the menu as it sells today (`price` hands back the priced line, or the problems that stop the
     sale). `was` is what one cost then, so a screen can say a price moved. A dish the menu no longer sells that
     way (taken off, a choice gone, sold out now), and one that was typed in and never came from the menu, is
-    under `missing` with why, and is not added: the operator rings it in by hand or tells the customer."""
+    under `missing` with why, and is not added: the operator rings it in by hand or tells the customer.
+
+    `course` hands back the course the menu serves a dish in today, by the dish's code (docs/own-course.md):
+    a line says it (`course`) where there is one, so that a dish added this way to a table's check goes where
+    the same dish rung from its tile would. It is today's menu that says, never the course the dish was in on
+    the past order."""
     lines: list[dict[str, Any]] = []
     missing: list[dict[str, Any]] = []
     for line in state.ordered_lines():
@@ -435,6 +442,7 @@ def same_again(
                 "request": line.request,
                 "unit_price": priced["unit_price"],
                 "was": (line.priced or {}).get("unit_price"),
+                **({"course": served} if course is not None and (served := course(priced.get("item"))) else {}),
             }
         )
     return {"order_id": state.order_id, "lines": lines, "missing": missing}

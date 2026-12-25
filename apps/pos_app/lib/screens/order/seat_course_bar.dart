@@ -1,7 +1,9 @@
 part of '../order_screen.dart';
 
 /// Which seat and course the next dish goes to, and the seats at the table: + adds one, − takes the last
-/// one away once nothing is on it. With coursing off ([courses] empty) the row is the seats alone. The
+/// one away once nothing is on it. With coursing off ([courses] empty) the row is the seats alone. Where
+/// the menu serves dishes in courses of their own ([auto]), "Auto" leads the courses and is the one picked
+/// while no course is: each dish then goes to its own (docs/own-course.md). The
 /// Allergy chip leads the row, where a phone shows it without scrolling, and a seat with an allergy noted
 /// carries a warning mark. A to-go order has no seats ([seated] false): its bar is that chip, the one that
 /// says how it leaves ([leaving]) and its bags ([bags]). Where the location turned **Guests and seats** off ([bySeat] false)
@@ -23,6 +25,7 @@ class _SeatCourseBar extends StatelessWidget {
     required this.seat,
     required this.course,
     required this.courses,
+    this.auto = false,
     required this.onSeat,
     required this.onAddSeat,
     required this.onRemoveSeat,
@@ -61,19 +64,30 @@ class _SeatCourseBar extends StatelessWidget {
   final Set<int> allergic;
   final int seats;
   final int? seat;
+
+  /// The course picked for the next dishes; null where none is: "Auto" is then the chip that is lit, where
+  /// there is one ([auto]).
   final String? course;
   final List<Course> courses;
+
+  /// Whether the menu serves dishes in courses of their own (`Coursing.byDish`): "Auto" then leads the
+  /// courses, as "Table" leads the seats, and picking it hands [onCourse] no course. Where it is false the
+  /// row is the courses alone, as it always was.
+  final bool auto;
   final ValueChanged<int?> onSeat;
   final VoidCallback onAddSeat;
   final VoidCallback onRemoveSeat;
-  final ValueChanged<String> onCourse;
+
+  /// A course was picked, by its id; null for "Auto".
+  final ValueChanged<String?> onCourse;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    Widget chip(String label, bool selected, VoidCallback onTap, {bool alert = false}) => Padding(
+    Widget chip(String label, bool selected, VoidCallback onTap, {bool alert = false, Key? key}) => Padding(
       padding: const EdgeInsets.only(right: 6),
       child: ChoiceChip(
+        key: key,
         label: !alert
             ? Text(label)
             : Row(
@@ -91,6 +105,9 @@ class _SeatCourseBar extends StatelessWidget {
     );
     final courseChips = [
       if (seated && courses.isNotEmpty) const Text('Course  '),
+      // each dish to its own course, as the menu says: the chip that is lit while no course is picked
+      if (seated && courses.isNotEmpty && auto)
+        chip('Auto', course == null, () => onCourse(null), key: const ValueKey('course-auto')),
       if (seated)
         for (final c in courses) chip(c.name, course == c.id, () => onCourse(c.id)),
     ];

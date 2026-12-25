@@ -92,6 +92,7 @@ class MenuEntry {
     this.asksName = false,
     this.goesWith = const [],
     this.taxClass,
+    this.course,
   });
 
   factory MenuEntry.fromJson(Map<String, dynamic> json) {
@@ -120,6 +121,7 @@ class MenuEntry {
       taxClass: json['tax_class'] is String && (json['tax_class'] as String).isNotEmpty
           ? json['tax_class'] as String
           : null,
+      course: json['course'] is String && (json['course'] as String).isNotEmpty ? json['course'] as String : null,
     );
   }
 
@@ -135,6 +137,7 @@ class MenuEntry {
     asksPrice: detail.asksPrice,
     asksName: detail.asksName,
     taxClass: detail.taxClass,
+    course: detail.course,
   );
 
   final String entryId;
@@ -171,6 +174,11 @@ class MenuEntry {
   /// screen learns it for its own total before the hub has priced the line. Null from a hub that does not
   /// say it on a tile; the dish is then taxed as food until the hub answers, as it was.
   final String? taxClass;
+
+  /// The course the menu serves the dish in (docs/own-course.md): its own, or its category's, by the id of
+  /// one of the location's courses. Rung in on a table's check with no course picked, the dish goes there
+  /// (`Coursing.goesTo`). Null for a dish nobody said one for, and from an older hub, which does not say.
+  final String? course;
 
   /// One tap adds it: a single variant and no questions to ask.
   bool get quickAdd => !hasOptions && variants.length == 1 && !asksPrice;
@@ -358,6 +366,7 @@ class ItemDetail {
     this.asksPrice = false,
     this.asksName = false,
     this.taxClass,
+    this.course,
   });
 
   factory ItemDetail.fromJson(Map<String, dynamic> json) => ItemDetail(
@@ -365,6 +374,7 @@ class ItemDetail {
     name: json['name'] as String? ?? '',
     secondName: json['second_name'] as String?,
     taxClass: json['tax_class'] as String?,
+    course: json['course'] is String && (json['course'] as String).isNotEmpty ? json['course'] as String : null,
     asksName: json['asks_name'] as bool? ?? false,
     asksPrice: (json['asks_price'] as bool? ?? false) || (json['asks_name'] as bool? ?? false),
     variants: (json['variants'] as List? ?? const [])
@@ -387,6 +397,9 @@ class ItemDetail {
   /// check priced on this screen while no hub answers taxes it as the hub will. Null where the menu on
   /// disk is from a hub that did not say.
   final String? taxClass;
+
+  /// The course the menu serves the dish in, as its tile says it ([MenuEntry.course]).
+  final String? course;
 }
 
 /// The one-tap instructions a choice can carry, as the backend spells them, with the word shown for each.

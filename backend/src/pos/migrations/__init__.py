@@ -59,6 +59,7 @@ from . import (
     m010_prices_ahead_changes,
     m011_prices_ahead_last_day,
     m012_prices_ahead_name,
+    m013_own_course,
 )
 
 log = logging.getLogger(__name__)
@@ -108,6 +109,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(10, "prices ahead changes", m010_prices_ahead_changes.SQL),
     Migration(11, "prices ahead last day", m011_prices_ahead_last_day.SQL),
     Migration(12, "prices ahead name", m012_prices_ahead_name.SQL),
+    Migration(13, "own course", m013_own_course.SQL),
 )
 """Every step, oldest first, numbered from 1 without a gap. A step that a hub may have applied is never
 changed or taken out (tests/migrations/test_registry.py holds each to what it was): what has to change is the

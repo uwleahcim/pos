@@ -77,6 +77,9 @@ class Category:
     prep_minutes: int | None = None
     sort: int = 0
     active: bool = True
+    # The course its dishes are served in (docs/own-course.md): the id of one of the location's courses
+    # (`pos.orders.coursed`), which a dish takes unless it names its own. None: nobody said for this category.
+    course: str | None = None
 
 
 GOES_WITH_MOST = 4  # how many dishes one dish can suggest (`Item.goes_with`): two rows of tiles on a phone
@@ -97,6 +100,9 @@ class Item:
     attrs: Mapping[str, Any] = field(default_factory=dict)
     active: bool = True
     sort: int = 0
+    # The course the dish is served in, where it is not its category's (docs/own-course.md). None: the dish
+    # goes where its category goes (`Definitions.inherited`).
+    course: str | None = None
 
     @property
     def asks_name(self) -> bool:

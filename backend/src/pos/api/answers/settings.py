@@ -68,6 +68,9 @@ class CoursingKept(TypedDict):
     enabled: bool
     default: str | None  # the id of the course a dish goes to when its category names none
     courses: list[NamedById]
+    # Whether the menu serves a dish in one of these courses (docs/own-course.md): a table's check then opens
+    # with no course picked and each dish goes to its own. Not kept: the hub reads it off the menu each time.
+    by_dish: bool
 
 
 class SeatsKept(TypedDict):

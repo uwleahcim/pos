@@ -11,6 +11,7 @@ class ItemEditor extends StatelessWidget {
     this.stations,
     this.aim,
     this.waits = const {},
+    this.courses,
   });
 
   final MenuCatalog catalog;
@@ -29,6 +30,10 @@ class ItemEditor extends StatelessWidget {
   /// them when the menu was read and since on "Start on a day" (docs/prices-ahead.md). A size among them
   /// says so under its price.
   final Map<String, WaitingFor> waits;
+
+  /// The location's courses, where it serves in courses and the hub keeps a dish's own (docs/own-course.md);
+  /// null where the dish has no course to name.
+  final Coursing? courses;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +65,14 @@ class ItemEditor extends StatelessWidget {
                 onChanged();
               },
             ),
+            if (courses case final courses?)
+              _courseBox(
+                row: item,
+                courses: courses,
+                label: 'Course',
+                none: _noCourse(courses, catalog.courseOf(item['category'] as String), 'Category\'s course'),
+                onChanged: onChanged,
+              ),
           ],
         ),
       ],

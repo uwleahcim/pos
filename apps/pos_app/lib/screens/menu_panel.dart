@@ -56,6 +56,7 @@ class ChosenLine {
     this.zhName,
     this.wentWith,
     this.taxClass,
+    this.course,
   });
 
   /// What the line is recorded as: the dish's English name, whoever rings it in.
@@ -79,6 +80,10 @@ class ChosenLine {
   /// the hub will before the hub has priced it; null where neither said.
   final String? taxClass;
 
+  /// The course the menu serves the dish in ([MenuEntry.course]), for whoever puts it on a check: a table's
+  /// check with no course picked sends it there (`Coursing.goesTo`). Null for a dish that has none.
+  final String? course;
+
   /// The dish (its item code) whose suggestion this one was added from, in the tray "Goes with ..."; null
   /// for a dish rung any other way. The hub keeps it on the line for the report of suggestions taken
   /// (docs/goes-with.md); nothing else about the line is different.
@@ -96,6 +101,7 @@ class ChosenLine {
     zhName: zhName,
     wentWith: dish,
     taxClass: taxClass,
+    course: course,
   );
 }
 

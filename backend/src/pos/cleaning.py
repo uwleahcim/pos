@@ -2,8 +2,8 @@
 
 A setting is checked where it is a setting of something: `clean_bag` beside the bag (`pos.orders.bag`),
 `clean_printers` beside the printers (`pos.printing.printers`), and so on for each (`pos.settings` lists
-them). Two small things more than one of them needs are here: a whole number within its bounds, and an id
-made from a name.
+them). Three small things more than one of them needs are here: a whole number within its bounds, an id
+made from a name, and what a course's id may be.
 """
 
 from __future__ import annotations
@@ -11,6 +11,11 @@ from __future__ import annotations
 import itertools
 import re
 from typing import Any
+
+COURSE_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+"""A course's id: short, no spaces, never `*` (which a `fire` uses for every course). The location's list of
+courses is held to it (`pos.orders.coursed`), and so is the course a category or a dish of the menu names
+(`pos.menu.admin`): the menu knows of no order, so the shape is here, where both may read it."""
 
 
 def whole(value: Any, what: str, most: int) -> int:

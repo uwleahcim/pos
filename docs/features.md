@@ -169,6 +169,10 @@ this page is where a feature is described in a breath. Paths are from the top of
   bar's own screen print nothing at the bar): `docs/ticket-skips.md`
 - Off-menu dishes and market prices (Open Food and its like ask what the dish is and its price when rung; any
   dish can be set to ask its price; a report lists every typed price): `docs/off-menu-dish.md`
+- A dish that goes to its own course (the menu says which course a category's dishes are served in, and a
+  dish may say its own; a table's check then opens on **Auto** and each dish rung in lands in its course with
+  nobody picking one; a course tapped still takes every next dish; set in the menu editor, nothing changes
+  until it is): `docs/own-course.md`
 - What goes with a dish (a manager says on each dish which dishes go with it; once it is rung the order
   screen shows them under the menu, one tap each; nothing is added that nobody tapped; a report says how
   many were added, with which dish and by whom): `docs/goes-with.md`

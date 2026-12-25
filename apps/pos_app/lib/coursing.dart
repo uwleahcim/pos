@@ -22,7 +22,7 @@ class Course {
 }
 
 class Coursing {
-  const Coursing({this.enabled = true, this.defaultCourse = '1', this.courses = Course.defaults});
+  const Coursing({this.enabled = true, this.defaultCourse = '1', this.courses = Course.defaults, this.byDish = false});
 
   /// The hub's answer; an older hub that names no courses means the standard four, on.
   factory Coursing.fromJson(Map<String, dynamic> json) {
@@ -30,10 +30,13 @@ class Coursing {
     if (raw == null) return Coursing(enabled: json['enabled'] as bool? ?? true);
     final list = raw.map((c) => Course.fromJson(c as Map<String, dynamic>)).toList();
     final wanted = json['default'] as String?;
+    final enabled = json['enabled'] as bool? ?? true;
     return Coursing(
-      enabled: json['enabled'] as bool? ?? true,
+      enabled: enabled,
       defaultCourse: list.any((c) => c.id == wanted) ? wanted : list.firstOrNull?.id,
       courses: list,
+      // (the hub says it only while coursing is on; held to that here, whatever came)
+      byDish: enabled && list.isNotEmpty && (json['by_dish'] as bool? ?? false),
     );
   }
 
@@ -49,11 +52,33 @@ class Coursing {
   final String? defaultCourse;
   final List<Course> courses;
 
+  /// Whether the menu serves dishes in courses of their own (docs/own-course.md): a category or a dish of
+  /// it names one of [courses]. The hub reads it off the menu and says it with the coursing (`by_dish`); it
+  /// is no setting, and nothing sends it back. While it is so, a table's check opens with no course picked
+  /// ("Auto" on the bar) and each dish goes to its own ([goesTo]); while it is not, and from an older hub,
+  /// which does not say, the starred course is picked as it always was.
+  final bool byDish;
+
   /// The courses a dish can go to now: none while coursing is off.
   List<Course> get active => enabled ? courses : const [];
 
   /// A course's name, or its id when it is no longer on the list (lines keep the id).
   String nameOf(String id) => courses.where((c) => c.id == id).firstOrNull?.name ?? id;
+
+  /// The course picked as a check opens: none where each dish goes to its own ([byDish]), else the starred
+  /// one. Null too while coursing is off, when no dish has a course.
+  String? get picked => enabled && !byDish ? defaultCourse : null;
+
+  /// The course a dish rung in now goes to. The one [picked] by hand, whatever the dish: a soup rung under
+  /// "Entrees" comes with the entrees. With none picked, the dish's [own] course as the menu says it, where
+  /// the location serves that course now; and a dish with none of its own, or whose course was taken off
+  /// the list since, goes to the starred one. Null while coursing is off.
+  String? goesTo({String? picked, String? own}) {
+    if (!enabled) return null;
+    if (picked != null) return picked;
+    if (own != null && courses.any((c) => c.id == own)) return own;
+    return defaultCourse;
+  }
 
   Map<String, dynamic> toJson() => {
     'enabled': enabled,

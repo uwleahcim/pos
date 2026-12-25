@@ -97,7 +97,8 @@ def test_coursing_off_keeps_the_courses_for_when_it_comes_back():
 
 def test_coursing_is_set_by_a_manager_and_read_by_every_terminal():
     c = client()
-    assert c.get("/settings/coursing").json() == DEFAULTS["coursing"]
+    # (`by_dish` is the menu's to say, and this menu sends no dish to a course: tests/menu/test_own_course.py)
+    assert c.get("/settings/coursing").json() == {**DEFAULTS["coursing"], "by_dish": False}
     assert [x["id"] for x in c.get("/floor").json()["courses"]] == ["drinks", "1", "2", "3"]
 
     body = {
@@ -138,7 +139,8 @@ def test_seats_are_turned_off_by_a_manager_and_a_dish_on_a_seat_keeps_it():
     assert c.put("/settings/seats", json={}, headers=auth).status_code == 422  # on or off has to be said
     assert c.put("/settings/seats", json={"enabled": False}, headers=auth).json() == {"enabled": False}
     assert c.get("/settings/seats").json() == {"enabled": False}
-    assert c.get("/settings/coursing").json() == DEFAULTS["coursing"]  # the courses are their own setting
+    # the courses are their own setting
+    assert c.get("/settings/coursing").json() == {**DEFAULTS["coursing"], "by_dish": False}
 
     # nothing is refused for it: a screen that has not heard yet still rings a dish in on a seat, and the
     # party's size is kept as before

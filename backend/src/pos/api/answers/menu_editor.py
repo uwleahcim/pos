@@ -52,6 +52,7 @@ class DefCategory(TypedDict):
     prep_minutes: int | None
     sort: int
     active: bool
+    course: str | None  # the id of the course its dishes are served in; null: nobody said
 
 
 class DefItem(TypedDict):
@@ -69,6 +70,7 @@ class DefItem(TypedDict):
     attrs: dict[str, Any]
     active: bool
     sort: int
+    course: str | None  # its own course, where it is not its category's; null: its category's
 
 
 class DefComponentOverride(TypedDict):

@@ -63,6 +63,7 @@ from .answers.settings import (
 from .auth import a_manager, holder, holder_of, powers_of
 
 if TYPE_CHECKING:
+    from ..menu.service import MenuService
     from .feed import ChangeFeed
 
 
@@ -220,6 +221,7 @@ class Needs(Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     feed: ChangeFeed
+    menu: MenuService
     settings: SettingStore
 
 
@@ -289,18 +291,28 @@ def add_settings(app: FastAPI) -> None:
         )
         return quotes_now()
 
+    def with_the_menu(coursing: dict[str, Any]) -> dict[str, Any]:
+        """The coursing as a screen is told it: what is kept, and `by_dish`, which is the menu's to say
+        (docs/own-course.md). True while coursing is on and the menu serves a dish that is on sale in one
+        of the courses listed: a table's check then opens with no course picked, and each dish goes to its
+        own. False while no category and no dish names one of them, and everything is as it was."""
+        menu: MenuService = hub.menu
+        listed = [str(course["id"]) for course in coursing["courses"]] if coursing["enabled"] else []
+        return {**coursing, "by_dish": menu.courses_dishes(listed)}
+
     @app.get("/settings/coursing", responses=gives(CoursingKept))
     def read_coursing() -> dict[str, Any]:
-        """Whether dishes are coursed, the courses by name in kitchen order, and which one a new dish goes to."""
+        """Whether dishes are coursed, the courses by name in kitchen order, which one a new dish goes to,
+        and whether the menu sends dishes to courses of their own (`by_dish`)."""
         settings: SettingStore = hub.settings
-        return settings.get("coursing")
+        return with_the_menu(settings.get("coursing"))
 
     @app.put("/settings/coursing", dependencies=[Depends(a_manager)], responses=gives(CoursingKept))
     def write_coursing(body: CoursingIn) -> dict[str, Any]:
         """A manager turns coursing on or off and names the courses, as many as the kitchen serves. A course
         sent without an id is new and gets one from its name; the rest keep theirs, since order lines carry
         them. Every terminal follows on its next order."""
-        return write_setting(app, "coursing", body.model_dump(), clean_coursing)
+        return with_the_menu(write_setting(app, "coursing", body.model_dump(), clean_coursing))
 
     @app.get("/settings/seats", responses=gives(SeatsKept))
     def read_seats() -> dict[str, Any]:

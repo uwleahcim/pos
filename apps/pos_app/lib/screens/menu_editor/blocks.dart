@@ -78,7 +78,9 @@ Widget _dropdown<T>({
   required Map<T, String> items,
   required ValueChanged<T> onChanged,
   double? width = 280,
+  Key? key,
 }) => SizedBox(
+  key: key,
   width: width,
   child: DropdownButtonFormField<T>(
     initialValue: items.containsKey(value) ? value : null,
@@ -94,3 +96,41 @@ Widget _dropdown<T>({
     onChanged: (v) => onChanged(v as T),
   ),
 );
+
+/// The box a category or a dish names its course in (docs/own-course.md), in a line of boxes: one of the
+/// location's [courses], or none of its own, which [none] words by where its dishes go then. A course named
+/// here that the location has since taken off its list is still what the menu says, so the box says that,
+/// until another is picked.
+Widget _courseBox({
+  required Map<String, dynamic> row,
+  required Coursing courses,
+  required String label,
+  required String none,
+  required VoidCallback onChanged,
+}) {
+  final own = row['course'] as String?;
+  return _dropdown<String?>(
+    key: ValueKey('${row['code']}/course'),
+    label: label,
+    width: null,
+    value: own,
+    items: {
+      null: none,
+      for (final c in courses.courses) c.id: c.name,
+      if (own != null && !courses.courses.any((c) => c.id == own)) own: 'A course no longer served',
+    },
+    onChanged: (v) {
+      row['course'] = v;
+      onChanged();
+    },
+  );
+}
+
+/// What the box of a course says while none is named: the course the dishes go to then, [inherited] from
+/// the category (above), else the one the location starred, where a new dish goes.
+String _noCourse(Coursing courses, String? inherited, String whose) {
+  final from = courses.courses.where((c) => c.id == inherited).firstOrNull;
+  if (from != null) return '$whose (${from.name})';
+  final starred = courses.courses.where((c) => c.id == courses.defaultCourse).firstOrNull;
+  return 'The starred course (${starred?.name ?? courses.courses.first.name})';
+}

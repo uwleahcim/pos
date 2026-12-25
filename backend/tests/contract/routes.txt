@@ -4,7 +4,7 @@
 # and held by that test: a line changes only when a call is new, gone, renamed or shaped differently.
 POST   /addresses/suggest  200  suggest_addresses  03de78684c52
 POST   /addresses/whole  200  whole_address  8f1c7b9921eb
-GET    /admin/menu  200  read_catalog  6921429b916e
+GET    /admin/menu  200  read_catalog  cd7af94cbd84
 GET    /admin/menu/audit  200  read_audit  9f3e3eeead2f
 POST   /admin/menu/changes  200  change_menu  a6b4c15e068a
 GET    /admin/menu/price-changes  200  read_price_changes  3d6cb691b786
@@ -78,12 +78,12 @@ GET    /logbook  200  read_log  1491e984f77a
 POST   /logbook  200  write_entry  652be175e5cc
 POST   /logbook/{entry_id}/strike  200  strike_entry  5a3f4026d4db
 GET    /maps/status  200  maps_status  9817fc42cf5d
-GET    /menu  200  read_menu  2643ff0b3a74
+GET    /menu  200  read_menu  a65579fc2860
 GET    /menu/86  200  eighty_sixed  98908d4938b4
 POST   /menu/86  200  set_86  05f5007909f1
 GET    /menu/allergens  200  read_allergens  76363528d7e1
-GET    /menu/items  200  read_items  d549f0e11275
-GET    /menu/items/{item_id}  200  read_item  d18f9d9c6244
+GET    /menu/items  200  read_items  3a1a3b591224
+GET    /menu/items/{item_id}  200  read_item  c22953541f2a
 POST   /menu/price  200  price_line  8725c2581a95
 GET    /menu/revision  200  menu_revision  91042f98070b
 GET    /menu/search  200  search_menu  15bd6695d941
@@ -108,7 +108,7 @@ GET    /orders/ahead/prep  200  read_prep  7b2b4e1c5579
 POST   /orders/ahead/prep/print  202  print_prep  b4cf8857d9ba
 GET    /orders/last  200  read_last_order  7fda458e3770
 GET    /orders/{order_id}  200  read_order  30ac1a7b55cf
-GET    /orders/{order_id}/again  200  read_same_again  cff2c36d7604
+GET    /orders/{order_id}/again  200  read_same_again  449444c8ce4b
 POST   /orders/{order_id}/bag-labels  202  print_bag_labels  a8c0aaebeeea
 POST   /orders/{order_id}/bill  202  print_bill  1a3b374f59b5
 GET    /orders/{order_id}/calls  200  read_calls  f88d0fc9f917
@@ -196,8 +196,8 @@ GET    /settings/cent_rounding  200  read_cent_rounding  466758343c47
 PUT    /settings/cent_rounding  200  write_cent_rounding  5f1c7756ecab
 GET    /settings/contests  200  read_contests  ae299912f002
 PUT    /settings/contests  200  write_contests  b400c72ed382
-GET    /settings/coursing  200  read_coursing  982a10466add
-PUT    /settings/coursing  200  write_coursing  2449456193d6
+GET    /settings/coursing  200  read_coursing  d2a0d3dae6f6
+PUT    /settings/coursing  200  write_coursing  da03cacab4f4
 GET    /settings/delivery_fee  200  read_delivery_fee  5ab6de71a75a
 PUT    /settings/delivery_fee  200  write_delivery_fee  8f6aee038360
 GET    /settings/desk_phones  200  read_desk_phones  2c94be308082
