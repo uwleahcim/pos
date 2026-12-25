@@ -941,6 +941,9 @@
   },
   "AgainLine": {
    "properties": {
+    "course": {
+     "type": "string"
+    },
     "item": {
      "type": "string"
     },
@@ -3514,6 +3517,9 @@
   },
   "CoursingKept": {
    "properties": {
+    "by_dish": {
+     "type": "boolean"
+    },
     "courses": {
      "items": {
       "$ref": "#/components/schemas/NamedById"
@@ -3537,7 +3543,8 @@
    "required": [
     "enabled",
     "default",
-    "courses"
+    "courses",
+    "by_dish"
    ],
    "type": "object"
   },
@@ -4630,6 +4637,16 @@
     "code": {
      "type": "string"
     },
+    "course": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "key": {
      "type": "string"
     },
@@ -4692,7 +4709,8 @@
     "station",
     "prep_minutes",
     "sort",
-    "active"
+    "active",
+    "course"
    ],
    "type": "object"
   },
@@ -5162,6 +5180,16 @@
     "code": {
      "type": "string"
     },
+    "course": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "description": {
      "additionalProperties": true,
      "type": "object"
@@ -5232,7 +5260,8 @@
     "tags",
     "attrs",
     "active",
-    "sort"
+    "sort",
+    "course"
    ],
    "type": "object"
   },
@@ -5989,6 +6018,9 @@
     "asks_price": {
      "type": "boolean"
     },
+    "course": {
+     "type": "string"
+    },
     "groups": {
      "items": {
       "$ref": "#/components/schemas/DishGroup"
@@ -6106,6 +6138,9 @@
     },
     "asks_price": {
      "type": "boolean"
+    },
+    "course": {
+     "type": "string"
     },
     "entry_id": {
      "type": "string"
@@ -12193,6 +12228,9 @@
       "type": "string"
      },
      "type": "array"
+    },
+    "course": {
+     "type": "string"
     },
     "entry_id": {
      "type": "string"

@@ -265,6 +265,8 @@ class _PendingItemSelection {
       wentWith: wentWith,
       // a dish with nothing to ask has no detail here: its tile says what it is taxed as
       taxClass: detail?.taxClass ?? entry.taxClass,
+      // and the course it is served in, which a table's check with none picked sends it to
+      course: entry.course ?? detail?.course,
     );
   }
 }

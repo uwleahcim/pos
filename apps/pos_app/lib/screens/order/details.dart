@@ -168,7 +168,6 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
       final again = await widget.api.again(past);
       final order = _order;
       final bag = order != null && order.isTakeout ? _bagNow(order) : null;
-      final course = _ofTable ? _course : null;
       for (final line in again.lines) {
         lines.add(
           addLineOp(
@@ -176,7 +175,8 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
             item: line.item,
             qty: line.qty,
             seat: bag,
-            course: course,
+            // on a table's check: the course picked, or the one the menu serves the dish in today
+            course: _coursing.goesTo(picked: _course, own: line.course),
             by: _staffName,
             byId: _staffId,
             note: line.note,

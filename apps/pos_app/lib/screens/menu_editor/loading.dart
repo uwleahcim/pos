@@ -2,7 +2,7 @@ part of '../menu_editor.dart';
 
 /// Signing in and reading the menu: the manager's PIN where no token was handed over (and again when the
 /// hub wants one), the whole menu as the editor changes it, the food cost aimed for, the prices that wait
-/// for a day, and the stations.
+/// for a day, the location's courses, and the stations.
 mixin _MenuEditorLoading on _MenuEditorCore {
   String? _error;
 
@@ -41,11 +41,15 @@ mixin _MenuEditorLoading on _MenuEditorCore {
       // And so are the prices that wait for a day: the page of every price says each beside its box, in a
       // line that is there when the page is drawn or not at all.
       final ahead = await _readAhead();
+      // And the location's courses: a category's page and a dish's have a box for its course, which is in
+      // its line of boxes when the page is drawn or not at all.
+      final coursing = await _readCoursing();
       if (!mounted) return;
       setState(() {
         _catalog = MenuCatalog.fromJson(json);
         _aim = aim;
         _ahead = ahead;
+        _coursing = coursing;
         _error = null;
         final picked = _selected;
         if (picked != null && picked.kind != 'words' && _catalog!.get(picked.kind, picked.key) == null) {
@@ -73,6 +77,18 @@ mixin _MenuEditorLoading on _MenuEditorCore {
     try {
       final aim = await widget.api.foodCostAim(_token!);
       return aim == null || aim.none ? null : aim;
+    } on ApiException {
+      return null;
+    }
+  }
+
+  /// The location's courses (docs/own-course.md), or null: it serves in no courses, the hub is from before
+  /// there were any, or it did not answer. A category and a dish then offer no course to name, which is how
+  /// it was before.
+  Future<Coursing?> _readCoursing() async {
+    try {
+      final coursing = await widget.api.coursing();
+      return coursing.enabled && coursing.courses.isNotEmpty ? coursing : null;
     } on ApiException {
       return null;
     }

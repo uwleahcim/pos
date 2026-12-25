@@ -209,6 +209,21 @@ class MenuCatalog {
   /// for it there.
   bool get keepsOptionCosts => all('option').any((o) => o.containsKey('cost'));
 
+  // --- the course a dish goes to -------------------------------------------------------------------------
+
+  /// Whether the hub keeps the course a category's dishes go to (docs/own-course.md): every category it sent
+  /// then carries `course`. An older hub refuses the field, so the editor offers no box for it there.
+  bool get keepsCourses => all('category').any((c) => c.containsKey('course'));
+
+  /// The course a category's dishes go to: its own, else that of the nearest category above it that names
+  /// one, else none (the backend's `inherited`).
+  String? courseOf(String categoryKey) {
+    for (final key in categoryChain(categoryKey)) {
+      if (get('category', key)?['course'] case final String course) return course;
+    }
+    return null;
+  }
+
   // --- what the one-tap words charge ---------------------------------------------------------------------
 
   /// Whether the hub keeps what Extra, On the side and Light charge: every group it sent then carries

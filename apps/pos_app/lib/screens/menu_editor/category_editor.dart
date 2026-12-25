@@ -1,12 +1,23 @@
 part of '../menu_editor.dart';
 
-/// A category: its names and the station its dishes cook at unless a dish says otherwise.
+/// A category: its names, and the station its dishes cook at and the course they go to unless a dish says
+/// otherwise.
 class CategoryEditor extends StatelessWidget {
-  const CategoryEditor({super.key, required this.catalog, required this.categoryKey, required this.onChanged});
+  const CategoryEditor({
+    super.key,
+    required this.catalog,
+    required this.categoryKey,
+    required this.onChanged,
+    this.courses,
+  });
 
   final MenuCatalog catalog;
   final String categoryKey;
   final VoidCallback onChanged;
+
+  /// The location's courses, where it serves in courses and the hub keeps a dish's own (docs/own-course.md);
+  /// null where the category has no course to name.
+  final Coursing? courses;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +43,17 @@ class CategoryEditor extends StatelessWidget {
                 onChanged();
               },
             ),
+            if (courses case final courses?)
+              _courseBox(
+                row: category,
+                courses: courses,
+                label: 'Its dishes go to course',
+                none: _noCourse(courses, switch (category['parent']) {
+                  final String parent => catalog.courseOf(parent),
+                  _ => null,
+                }, 'As the category above'),
+                onChanged: onChanged,
+              ),
           ],
         ),
       ],

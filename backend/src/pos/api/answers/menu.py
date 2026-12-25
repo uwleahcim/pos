@@ -40,6 +40,7 @@ class MenuEntry(TypedDict):
     asks_price: NotRequired[bool]  # only on a dish whose price is typed when it is rung
     asks_name: NotRequired[bool]  # only on an off-menu dish, whose name is typed too
     goes_with: NotRequired[list[str]]  # only on a dish that suggests others: their item codes
+    course: NotRequired[str]  # only on a dish the menu serves in a course: that course's id (docs/own-course.md)
 
 
 class MenuSection(TypedDict):
@@ -106,6 +107,7 @@ class Dish(TypedDict):
     second_name: str | None
     asks_price: NotRequired[bool]
     asks_name: NotRequired[bool]
+    course: NotRequired[str]  # as on its tile (`MenuEntry.course`)
 
 
 class MenuRevision(TypedDict):

@@ -365,7 +365,7 @@ mixin _LocationView
                             Padding(
                               padding: const EdgeInsets.fromLTRB(18, 4, 18, 4),
                               child: Text(
-                                'In the order the kitchen serves them. The star marks where a new dish goes.',
+                                'In the order the kitchen serves them. The star marks where a dish goes unless the menu names its course.',
                                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                               ),
                             ),

@@ -37,7 +37,9 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
   }
 
   /// A dish rung in: on the seat picked at a table, in the bag picked on a to-go order that leaves in bags,
-  /// and on no seat on a bar tab; to the course picked on a check that is coursed, and to none on any other.
+  /// and on no seat on a bar tab; and on a check that is coursed, to the course picked, or with none picked
+  /// to the dish's own as the menu says it (`Coursing.goesTo`, docs/own-course.md). To none on any other
+  /// check.
   Future<void> _add(ChosenLine line) {
     final order = _order;
     final seat = order != null && order.isTakeout
@@ -45,7 +47,13 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
         : _bySeat
         ? _seat
         : null;
-    return _append(_addOp(line, seat: seat, course: _ofTable ? _course : null));
+    return _append(
+      _addOp(
+        line,
+        seat: seat,
+        course: _coursing.goesTo(picked: _course, own: line.course),
+      ),
+    );
   }
 
   /// Makes a line hold `qty` of its dish: one more from a tap on the quantity, one fewer from a tap on the

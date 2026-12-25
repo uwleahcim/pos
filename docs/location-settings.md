@@ -225,6 +225,11 @@ chosen for a new dish; the check groups its lines by course in kitchen order wit
 (held, fired, N to fire); **Fire** lists each held course by name, then "everything"; the kitchen ticket
 says `Course: Appetizers` as the manager named it.
 
+**Where the menu names a course for its dishes, each dish goes to its own** (`own-course.md`): the row of
+courses then starts with **Auto**, lit as the check opens, and no course is picked until somebody taps one.
+The star's course is where a dish goes that the menu gives none. Until a manager names a course in the menu
+editor there is no Auto, and everything here is as described.
+
 **A course is picked by its heading on the check too** (Mike, 2026-11-30: "Clicking on the banner for the
 bag or course or seat selects the respective seat"). Tap **Entrees** on the check and the next dishes go
 to the entrees, the same as tapping the **Entrees** chip on the bar. The heading that is picked is filled

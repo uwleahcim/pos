@@ -1099,6 +1099,7 @@ def the_settings_of_no_one_part() -> None:
         "enabled": True,
         "default": "2",
         "courses": [{"id": "soup", "name": "Soup"}, coursing["courses"][1]],
+        "by_dish": False,  # no category and no dish of this menu names a course (docs/own-course.md)
     }
     assert saved_by_a_manager(c, "seats", enabled=False) == {"enabled": False}
     assert saved_by_a_manager(c, "pin_entry", auto_confirm=False) == {"auto_confirm": False}

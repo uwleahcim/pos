@@ -2,8 +2,8 @@ part of '../order_screen.dart';
 
 /// What the order screen holds that more than one of its parts reads: the order and its check as the hub
 /// last gave them and as they stand on this screen ([_order]), who is at the screen, what kind of check it
-/// is (a table's, coursed, with seats), the fields of a new order, and the seat and the course the next
-/// dish goes to. What one part keeps is in that part's file, though the screen draws it.
+/// is (a table's, coursed, with seats), the fields of a new order, and the seat and the course picked for
+/// the next dish. What one part keeps is in that part's file, though the screen draws it.
 abstract class _OrderCore extends State<OrderScreen> {
   Order? _read; // what the backend last returned
   Check? _readCheck;
@@ -39,7 +39,11 @@ abstract class _OrderCore extends State<OrderScreen> {
   late Quotes? _quotes = widget.quotes; // for a to-go order: a big order is promised later, settled as it is sent
   bool _sentHere = false; // dishes were sent to the kitchen from this screen since it opened
   final _changes = _Changes(); // tells the split screen, which stands over this one, of a new read
-  late String? _course = widget.coursing.enabled ? widget.coursing.defaultCourse : null; // null: not coursed
+
+  /// The course picked for the dishes rung in next: the starred one as the check opens, and from then on
+  /// the one tapped on the bar or on the check. Null where no dish is coursed, and where each dish goes to
+  /// its own course until one is picked ("Auto" on the bar: `Coursing.byDish`, docs/own-course.md).
+  late String? _course = widget.coursing.picked;
 
   /// Whether the check on this screen is a table's: the one kind that is coursed and has seats
   /// (`Order.isCoursed`, `Order.hasSeats`). Until it is known what kind of check it is, what whoever opened
