@@ -9,7 +9,7 @@ a database, after real saves.
 from __future__ import annotations
 
 import threading
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -38,6 +38,7 @@ from .test_prices_ahead_api import (
 from .test_prices_ahead_last_day import (
     EVE_DAWN,
     NEW_YEARS_EVE,
+    SECOND_DAWN,
     held_for_the_holiday,
 )
 
@@ -336,7 +337,7 @@ def test_a_save_that_is_not_in_the_list_and_a_hub_with_no_log_put_nothing_back()
 def test_the_start_of_a_stretch_whose_end_waits_is_answered_as_one_that_ends_by_itself():
     h = LogHub()
     h.log.ends[17] = date(2027, 1, 2)
-    assert read(h)["saves"][1]["ends"] == "2027-01-02"
+    assert [one["ends"] for one in read(h)["saves"]] == [None, "2027-01-02"]  # that save, and no other
     status, word, words = refusal(put(h, 17, THE_MORNING, 0))
     assert (status, word) == (409, "ends_by_itself") and words.startswith("These prices end by themselves")
     assert h.menu.defs.variants["WINGS:6pc"].base_price == D("10.95")
@@ -543,6 +544,11 @@ def test_on_a_database_the_start_of_a_stretch_is_put_back_only_once_its_end_no_l
     status, word, words = refusal(put(h, start["save"], going_back(start), listed["revision"]))
     assert (status, word) == (409, "ends_by_itself")
     assert "come back on January 2, 2027." in words  # the day is in 2026, and said with the other year
+    h.at = EVE_DAWN + timedelta(days=1, hours=8)  # noon of January 1: the year is this one now
+    listed = read(h)
+    (start,) = listed["saves"]
+    _, word, words = refusal(put(h, start["save"], going_back(start), listed["revision"]))
+    assert word == "ends_by_itself" and "come back on January 2. " in words
     assert has(h, "GTC:quart", "rice:brown") == [D("27.45"), D("1.50")]
     # the prices that come back are taken back: nothing ends the holiday's prices by itself any more
     (end,) = h.waiting()
@@ -552,6 +558,32 @@ def test_on_a_database_the_start_of_a_stretch_is_put_back_only_once_its_end_no_l
     assert start["ends"] is None
     assert put(h, start["save"], going_back(start), listed["revision"]).status_code == 200
     assert has(h, "GTC:quart", "rice:brown") == before
+
+
+@needs_database
+def test_on_a_database_a_stretch_that_ended_by_itself_says_no_day_any_more(stored: Hub):  # noqa: F811
+    """Once the prices from before came back on their day, nothing waits: the save that began the stretch
+    says no day and is held like any save (its prices are back already, so nothing of it goes back), and
+    the save that ended it is one like any too."""
+    h = stored
+    before = has(h, "GTC:quart", "rice:brown")
+    held_for_the_holiday(h)
+    h.at = EVE_DAWN
+    read(h)  # (the look starts what is due)
+    h.at = SECOND_DAWN
+    listed = read(h)  # (and this one ends it: the prices from before come back)
+    end, start = listed["saves"]
+    assert has(h, "GTC:quart", "rice:brown") == before
+    store = h.menu.store
+    assert store is not None and store.ahead_ends() == {}
+    assert (start["ends"], end["ends"]) == (None, None) and going_back(start) == []
+    status, word, _ = refusal(put(h, start["save"], [], listed["revision"]))
+    assert (status, word) == (422, "nothing_new")
+    # the end is a save like any: put back, the holiday's prices are on the menu again, and stay
+    assert len(going_back(end)) == 2
+    assert put(h, end["save"], going_back(end), listed["revision"]).status_code == 200
+    assert has(h, "GTC:quart", "rice:brown") == [D("27.45"), D("1.50")]
+    assert h.waiting() == []
 
 
 @needs_database
@@ -618,6 +650,34 @@ def test_on_a_database_the_revision_is_held_under_the_menus_lock(stored: Hub):  
     finally:
         asking.join(10)
     assert done.is_set() and isinstance(out[0], StaleMenu)
+    assert has(h, *THREE) == [D("27.45"), D("1.50"), D("3.95")]
+
+
+@needs_database
+def test_a_database_that_takes_no_writes_puts_nothing_back(stored: Hub):  # noqa: F811
+    """A standby answers a write with PostgreSQL's own error: the store says it as the menu's
+    (`ReadOnlyError`), the call answers 503 `read_only`, and the screen goes to the hub in charge."""
+    from psycopg.rows import dict_row
+
+    from pos import db
+    from pos.menu.store import MenuStore
+
+    h = stored
+    raised(h, QUART, BROWN, ROLL)
+    listed = read(h)
+    (the_raise,) = listed["saves"]
+    logged = rows("SELECT max(id) AS n FROM audit_log")[0]["n"]
+    standby = MenuStore.__new__(MenuStore)  # reads, and is refused every write, as a standby is
+    standby._pool = db.pool(f"{DSN}?options=-c%20default_transaction_read_only%3Don", row_factory=dict_row)
+    writer = h.menu.store
+    try:
+        h.menu.store = standby
+        answer = put(h, the_raise["save"], going_back(the_raise), listed["revision"])
+        assert (answer.status_code, answer.json()) == (503, {"detail": {"error": "read_only"}})
+    finally:
+        h.menu.store = writer
+        standby.close()
+    assert rows("SELECT max(id) AS n FROM audit_log")[0]["n"] == logged
     assert has(h, *THREE) == [D("27.45"), D("1.50"), D("3.95")]
 
 

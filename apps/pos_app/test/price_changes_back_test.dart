@@ -204,10 +204,19 @@ void main() {
           sizes: [
             {...size('Soup', 'Wonton Soup', 'Pint', '4.50', '4.25'), 'has': '4.25', 'back': '4.50'},
           ],
+          options: [
+            {...option('Add-ons', 'Shrimp', '3.00', '3.50'), 'has': '3.50', 'back': '3.00'},
+          ],
         ),
       );
       expect(save.backs, isEmpty);
-      expect(backLines(save).goes, isEmpty);
+      final lines = backLines(save);
+      expect(lines.goes, isEmpty);
+      // (both stand with what stays, under the price the menu has)
+      expect(
+        [for (final line in lines.stays) (line.what, line.amount)],
+        [('Wonton Soup, Pint', r'$4.25'), ('Add-ons: Shrimp', r'$3.50')],
+      );
     });
 
     test('what the hub answers to the press is the list from then on and how many went back', () {
