@@ -892,6 +892,25 @@ class Hub {
   Completer<void>? pricesStartHeld;
   bool pricesChangeOld = false;
   (int, Map<String, dynamic>)? refusePricesChange;
+
+  /// Adding to prices that wait ("Add to prices that wait" in that guide): `POST .../{id}/prices` adds the
+  /// prices it is sent to a set that waits for its first day. The set's number and the body go to
+  /// [pricesAdded] and the session to [pricesAddedAuths]. As the hub does, it answers 404 `no_such_set`
+  /// for a set that is not listed, 409 `started` for one of [pricesStarted], refuses as stale (409, no
+  /// words) another revision than [pricesRevision] while [pricesStaleChecked] is set, and answers 409
+  /// `comes_back` for a set with `back_from`, 409 `changed` where the day or the last day it is sent is
+  /// not the set's, and 409 `already_waits` for a price that this set or another has. Then the set lists
+  /// the new prices after its own, each named by its id as a kept one is, and says who changed it
+  /// ([pricesChangedBy]) and when. The answer is the set as `added` and what waits. [pricesNoAdd] is a
+  /// hub from before this (404, in no words of the hub's), [refusePricesAdd] what the hub answers instead,
+  /// [pricesAddDeaf] adds them and lets no answer back, and [pricesAddHeld] holds the answer. (The call is
+  /// sent once: a hub that was never reached is [down].)
+  final pricesAdded = <(int, Map<String, dynamic>)>[];
+  final pricesAddedAuths = <String?>[];
+  bool pricesNoAdd = false;
+  (int, Object)? refusePricesAdd;
+  bool pricesAddDeaf = false;
+  Completer<void>? pricesAddHeld;
   bool pricesChangeDeaf = false;
   Completer<void>? pricesChangeHeld;
   final foodCostSaves = <Map<String, dynamic>>[];
@@ -6905,6 +6924,7 @@ class Hub {
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
   static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
   static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/(now|start)$');
+  static final _aheadAdd = RegExp(r'^/admin/menu/prices-ahead/(\d+)/prices$');
 
   /// A name as the hub keeps one: on one line, and none (null) for nothing or only room.
   static String? _nameKept(Object? sent) {
@@ -7034,6 +7054,104 @@ class Hub {
         'waiting': listed,
         if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
       });
+    }
+    final toAdd = _aheadAdd.firstMatch(path);
+    if (toAdd != null && request.method == 'POST') {
+      pricesAddedAuths.add(auth);
+      if (pricesAddHeld case final held?) await held.future;
+      if (pricesNoAdd) return json({'detail': 'Not Found'}, 404);
+      if (_noManager(auth) case final refused?) return refused;
+      final id = int.parse(toAdd.group(1)!);
+      final sent = jsonDecode(request.body) as Map<String, dynamic>;
+      pricesAdded.add((id, sent));
+      if (refusePricesAdd case (final status, final detail)?) return json({'detail': detail}, status);
+      http.Response no(int status, String word, String words) => json({
+        'detail': {'error': word, 'message': words},
+      }, status);
+      final at = listed.indexWhere((set) => set['id'] == id);
+      if (at < 0) return no(404, 'no_such_set', 'Those prices do not wait any more.');
+      final set = listed[at];
+      if (pricesStarted.contains(id)) {
+        listed.removeAt(at);
+        return no(
+          409,
+          'started',
+          'Those prices started already: they are on the menu now. To change one, type it in its box and press Save.',
+        );
+      }
+      if (pricesStaleChecked && sent['revision'] != pricesRevision) {
+        return json({
+          'detail': {'error': 'stale', 'revision': pricesRevision},
+        }, 409);
+      }
+      if (set['back_from'] != null) {
+        return no(
+          409,
+          'comes_back',
+          'Those prices come back after a stretch of days: no new price is added to them. Keep the new prices '
+              'for a day of their own.',
+        );
+      }
+      if (sent['day'] != set['day'] || sent['last'] != set['last']) {
+        return no(
+          409,
+          'changed',
+          'The days of those prices were changed since this list was read, here or at another terminal. '
+              'Nothing was added: look at the list, then keep the new prices again.',
+        );
+      }
+      final prices = (sent['prices'] as List).cast<Map<String, dynamic>>();
+      Set<String> has(Map<String, dynamic> one) => {
+        for (final size in (one['sizes'] as List).cast<Map<String, dynamic>>()) 'size ${size['id']}',
+        for (final option in (one['options'] as List).cast<Map<String, dynamic>>()) 'option ${option['id']}',
+      };
+      for (final price in prices) {
+        final what = '${price['kind']} ${price['id']}';
+        if (has(set).contains(what)) {
+          return no(
+            409,
+            'already_waits',
+            '${price['id']} already has a new price among these prices. To change one, press it in the list.',
+          );
+        }
+        if (listed.any((other) => other['id'] != id && has(other).contains(what))) {
+          return no(
+            409,
+            'already_waits',
+            '${price['id']} already has a new price that waits for another day. Take those prices back first, '
+                'then keep these.',
+          );
+        }
+      }
+      // (a copy: what a screen read before is not changed under it)
+      final after = {
+        ...set,
+        'up': (set['up'] as int? ?? 0) + prices.length,
+        'changed_at': '2026-12-20T16:30:00',
+        'changed_by': pricesChangedBy,
+        'sizes': [
+          ...set['sizes'] as List,
+          for (final price in prices)
+            if (price['kind'] == 'size')
+              {
+                'id': price['id'],
+                'category': 'Kept',
+                'dish': price['id'],
+                'size': null,
+                'was': '1.00',
+                'now': price['price'],
+              },
+        ],
+        'options': [
+          ...set['options'] as List,
+          for (final price in prices)
+            if (price['kind'] == 'option')
+              {'id': price['id'], 'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
+        ],
+      };
+      listed[at] = after;
+      if (pricesAddDeaf) throw http.ClientException('no answer came back', request.url);
+      return json({'added': after, 'waiting': listed});
     }
     final toEnd = _aheadNow.firstMatch(path);
     if (toEnd != null && request.method == 'POST') {

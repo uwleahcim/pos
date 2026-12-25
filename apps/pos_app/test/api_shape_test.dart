@@ -127,7 +127,8 @@ void main() {
     // (docs/which-backend.md). A call that lost the word would print twice on a busy night. So do the new
     // prices kept for a day: kept a second time they would be refused as waiting already, and the screen
     // would say "not kept" of prices that are. And a change to prices that wait: of a change the hub took
-    // and did not answer, the screen says that it may have been made, never that it was not.
+    // and did not answer, the screen says that it may have been made, never that it was not. And new prices
+    // added to ones that wait, as the ones kept for a day.
     final once = [
       for (final MapEntry(key: name, value: code) in apiCode().entries)
         if (code.contains('once: true')) name,
@@ -135,6 +136,7 @@ void main() {
     expect(
       once,
       [
+        'addPricesAhead',
         'changePricesAhead',
         'endPricesNow',
         'keepPricesAhead',

@@ -449,6 +449,14 @@ class PricesAheadChanged(TypedDict):
     waiting: list[PricesAheadSet]
 
 
+class PricesAddedAhead(TypedDict):
+    """`POST /admin/menu/prices-ahead/{set_id}/prices`: the set as it stands with the new prices added to
+    it, and the list with it."""
+
+    added: PricesAheadSet
+    waiting: list[PricesAheadSet]
+
+
 class PricesAheadNamed(PricesAhead):
     """`PUT /admin/menu/prices-ahead/{set_id}/name`: the set that was named and its name as it is kept (no
     name: None), and both lists as they say it now."""

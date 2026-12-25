@@ -44,6 +44,12 @@ that waits for its first day (`started_early`): held to the same, and no set of 
 Kept with a last day, it leaves the prices that come back behind as the day's own start does, and they say
 the day of the press as the day their stretch began.
 
+Adding to prices that wait (docs/prices-ahead.md, "Add to prices that wait"): new prices may join a set
+that waits for its first day, in place of being kept as a second set for the same day (`added`). They are
+held to what new prices are held to when they are kept (`asked`, `free_of`), the set must still have the
+days the screen that asks showed, and nothing of the menu changes: they wait, as the others of the set do.
+No price is added to prices that come back.
+
 `InMemory` is where a hub with no database keeps the sets (`MenuStore` keeps them in PostgreSQL).
 """
 
@@ -129,6 +135,11 @@ Change = Callable[[Kept], tuple[date, list[dict[str, Any]], dict[str, Any] | Non
 """What a set that waits is to be from now on (`changed`, with the menu and the day in it): its day, its
 prices, and what the row keeps of the change, None where nothing is another. Where that entry names a last
 day (`last`), it is the set's from now on (`last_after`). It raises `Refused`."""
+
+Add = Callable[[Kept, Sequence[Kept]], tuple[list[dict[str, Any]], dict[str, Any]]]
+"""What a set that waits is to hold once new prices were added to it (`added`, with the prices, the menu and
+the days in it): from the set and every set that waits, its prices from now on and what the row keeps of
+the change. It raises `Refused`."""
 
 NO_LAST = "none"
 """What a change says in place of a last day to drop the one a set has: its prices then stay."""
@@ -426,6 +437,52 @@ def started_early(kept: Kept, defs: Definitions, shown: object) -> None:
         raise Refused("nothing_new", "Starting these prices now would change nothing: the menu has them already.")
     if saw != would:
         raise NotAsShown("these prices are not the ones that were shown")
+
+
+def added(
+    kept: Kept,
+    rows: Sequence[Mapping[str, Any]],
+    waiting: Iterable[Kept],
+    defs: Definitions,
+    today: date,
+    *,
+    day: object,
+    last: object = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """A set that waits with new prices added to it: `rows` are the new prices as `asked` gives them, and
+    what comes back is the set's prices from now on (its own, then the new ones) and what its row keeps
+    of the change (`{prices: [{kind, id, was: None, now}]}`: each had no price in the set before).
+
+    `day` and `last` are the set's first and last day as the screen that asks showed them ("2026-12-31";
+    None for no last day). Refused (`changed`) where the set has another of either by now: the new prices
+    would start, or end, on a day nobody was shown. Refused (`comes_back`) for a set of prices that come
+    back: they are what the menu had before a stretch, and nothing new is among them. And refused
+    (`already_waits`) where a size or an option of `rows` waits for a new price already, in this set or in
+    another of `waiting` (every set that waits; this one may be among them): it waits for one at a time
+    (`free_of`), and one that is in this set is changed there."""
+    if kept.back_from is not None:
+        raise Refused(
+            "comes_back",
+            "Those prices come back after a stretch of days: no new price is added to them. "
+            "Keep the new prices for a day of their own.",
+        )
+    if day != kept.day.isoformat() or last != (kept.last.isoformat() if kept.last is not None else None):
+        raise Refused(
+            "changed",
+            "The days of those prices were changed since this list was read, here or at another terminal. "
+            "Nothing was added: look at the list, then keep the new prices again.",
+        )
+    has = {(price.get("kind"), price.get("id")) for price in kept.prices}
+    here = [row for row in rows if (row["kind"], row["id"]) in has]
+    if here:
+        others = len(here) - 1
+        who = _what(defs, here[0]["kind"], here[0]["id"])
+        have = "already has a new price" if not others else f"and {others} more already have a new price"
+        raise Refused("already_waits", f"{who} {have} among these prices. To change one, press it in the list.")
+    free_of(rows, (one for one in waiting if one.id != kept.id), defs, today)
+    new = [*(dict(price) for price in kept.prices), *(dict(row) for row in rows)]
+    entry = {"prices": [{"kind": row["kind"], "id": row["id"], "was": None, "now": row["price"]} for row in rows]}
+    return new, entry
 
 
 def _called(defs: Definitions, price: Mapping[str, Any], locale: str = "en") -> str:
@@ -748,6 +805,22 @@ class InMemory:
                 row.kept = replace(
                     row.kept, day=day, last=last, prices=tuple(prices), changes=(*row.kept.changes, entry)
                 )
+            return row.kept
+
+    def ahead_add(self, set_id: int, by: str | None, at: datetime, add: Add) -> Kept | str:
+        """The set with new prices added to it, as `MenuStore.ahead_add` does: `add` is handed the set and
+        every set that waits, and says its prices from now on and what its changes keep (what it raises
+        leaves everything as it was). `STARTED` for one that is on the menu already and `UNKNOWN` for one
+        that waits no longer or never did."""
+        with self._lock:
+            row = next((row for row in self._rows if row.kept.id == set_id), None)
+            if row is None or row.back_at is not None:
+                return UNKNOWN
+            if row.started_at is not None:
+                return STARTED
+            prices, entry = add(row.kept, [one.kept for one in self._rows if one.waits])
+            entry = {"at": at.isoformat(), "by": by, **entry}
+            row.kept = replace(row.kept, prices=tuple(prices), changes=(*row.kept.changes, entry))
             return row.kept
 
     def ahead_now(

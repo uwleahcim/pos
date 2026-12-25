@@ -453,6 +453,38 @@ class MenuService:
             after = self.store.ahead_change(set_id, actor, change)
         return after if isinstance(after, str) else ahead.listed([after], defs)[0]
 
+    def add_ahead(
+        self, set_id: int, prices: object, *, day: object, last: object = None, expect: int, actor: str
+    ) -> dict[str, Any] | str:
+        """Adds new prices to a set that waits for its first day (docs/prices-ahead.md, "Add to prices that
+        wait"), in place of keeping them as a second set for the same day: `prices` is a list of `{kind,
+        id, price}`, held to what new prices are held to when they are kept (`ahead.asked`). `day` and
+        `last` are the set's days as the screen that asks showed them, and `expect` the revision of the
+        menu the prices were typed against. The menu is not changed: the new prices wait, as the others of
+        the set do, and start and end with them.
+
+        The set as the list says it afterwards; `ahead.STARTED` for one whose prices are on the menu
+        already, `ahead.UNKNOWN` for one that was taken back or never was. A set whose day has come is
+        started first, as before the list is read. Refused (`ahead.Refused`) as `ahead.asked` and
+        `ahead.added` refuse; `StaleMenu` where the menu moved since `expect`; `ReadOnlyError` on a
+        standby."""
+        self.refresh(force=True)
+        defs = self.defs
+        today = ahead.service_day(self._now())
+        rows = ahead.asked(defs, prices)
+
+        def add(kept: ahead.Kept, waiting: Sequence[ahead.Kept]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            # (a hub with no database: the menu is this one, and nobody saves it meanwhile)
+            if self.store is None and expect != self.revision:
+                raise StaleMenu(expect, self.revision)
+            return ahead.added(kept, rows, waiting, defs, today, day=day, last=last)
+
+        if self.store is None:
+            after = self._ahead.ahead_add(set_id, actor, self._now(), add)
+        else:
+            after = self.store.ahead_add(set_id, actor, add, expect)
+        return after if isinstance(after, str) else ahead.listed([after], defs)[0]
+
     def name_ahead(self, set_id: int, name: object) -> dict[str, Any] | None:
         """Names a set of prices kept for a day (`name` as "New Year's Eve"; None or only room: it has no
         name any more), whether it waits, runs or ended. A name is a label: no price and no day is

@@ -145,6 +145,7 @@
   "POST /admin/menu/prices-ahead": "PricesKeptAhead",
   "POST /admin/menu/prices-ahead/print": "PricesAheadPrinted",
   "POST /admin/menu/prices-ahead/{set_id}/now": "PricesEndedNow",
+  "POST /admin/menu/prices-ahead/{set_id}/prices": "PricesAddedAhead",
   "POST /admin/menu/prices-ahead/{set_id}/start": "PricesStartedNow",
   "POST /admin/menu/workbook": "WorkbookRead",
   "POST /admin/session": "BackOfficeSession",
@@ -17788,6 +17789,24 @@
    "required": [
     "price",
     "menu_name"
+   ],
+   "type": "object"
+  },
+  "PricesAddedAhead": {
+   "properties": {
+    "added": {
+     "$ref": "#/components/schemas/PricesAheadSet"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/PricesAheadSet"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "added",
+    "waiting"
    ],
    "type": "object"
   },

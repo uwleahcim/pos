@@ -1613,11 +1613,12 @@ def the_prices_that_changed() -> None:
 
 def the_prices_kept_for_a_day() -> None:
     """Three weeks before the new year the manager saves a quart's new price and brown rice's for January 1,
-    reads what waits, prints it for the staff, takes it back and keeps both again; then changes the quart's
-    price where it waits and takes brown rice's out, and calls what is left "New Year's Day". Until the day
-    everything rings as it did; on it the price is on the menu by itself, and "Prices that changed" says
-    that save was kept ahead. (tests/menu/test_prices_ahead_api.py holds the rules, and
-    tests/menu/test_prices_ahead_name.py those of a name.)"""
+    reads what waits, prints it for the staff, adds the egg roll that was forgotten to them, takes all of it
+    back and keeps the first two again; then changes the quart's price where it waits and takes brown rice's
+    out, and calls what is left "New Year's Day". Until the day everything rings as it did; on it the price
+    is on the menu by itself, and "Prices that changed" says that save was kept ahead.
+    (tests/menu/test_prices_ahead_api.py holds the rules, tests/menu/test_prices_ahead_name.py those of a
+    name, and tests/menu/test_prices_ahead_add.py those of adding to what waits.)"""
     h = prices_ahead.Hub()
     kept = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
     assert (kept["day"], kept["up"], kept["down"]) == ("2027-01-01", 2, 0)
@@ -1625,6 +1626,11 @@ def the_prices_kept_for_a_day() -> None:
     assert h.waiting() == [kept] and h.rings() == "25.95"
     printed = h.print(kept["id"]).json()
     assert (printed["id"], printed["printed_at"]) == (kept["id"], {"id": "front", "name": "takeout"})
+    # the egg roll was forgotten: it joins the prices that wait, in place of a second set for the same day
+    body = {"revision": h.menu.revision, "day": kept["day"], "last": kept["last"], "prices": [prices_ahead.ROLL]}
+    joined = h.c.post(f"/admin/menu/prices-ahead/{kept['id']}/prices", json=body, headers=h.manager)
+    assert joined.status_code == 200, joined.text
+    assert joined.json()["waiting"] == [joined.json()["added"]] and len(joined.json()["added"]["sizes"]) == 2
     assert h.back(kept["id"]).json() == {"taken_back": kept["id"], "waiting": []}
     again = h.kept(prices_ahead.NEW_YEAR, prices_ahead.QUART, prices_ahead.BROWN)
     # looked over a week later: the quart is to be 27.95, and brown rice stays as it is
@@ -2193,6 +2199,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "DELETE /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}": the_prices_kept_for_a_day,
     "PUT /admin/menu/prices-ahead/{set_id}/name": the_prices_kept_for_a_day,
+    "POST /admin/menu/prices-ahead/{set_id}/prices": the_prices_kept_for_a_day,
     "POST /admin/menu/prices-ahead/{set_id}/now": the_holiday_prices_ended_early,
     "POST /admin/menu/prices-ahead/{set_id}/start": the_holiday_prices_started_early,
     "POST /admin/menu/workbook": the_menu_editor,

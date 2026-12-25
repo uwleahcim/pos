@@ -383,6 +383,41 @@ mixin _MenuApi on PosTransport {
     ),
   );
 
+  /// Adds new prices to a set that waits for its first day (docs/prices-ahead.md, "Add to prices that
+  /// wait"), by the number the list gives it, in place of keeping them as prices of their own for the same
+  /// day: they start and end with the set, under its name. [day] and [last] are the set's days as this
+  /// screen showed them, and [revision] the menu's as the editor read it: the hub adds to that set as it
+  /// was shown, or nothing. The menu is not changed. Returns the sets that wait, the one added to among
+  /// them. 409 with a `message` where the set's days were changed since, where one of the prices waits
+  /// already, of prices that come back, and once the set's prices are on the menu; 409 without one when the
+  /// menu was saved since [revision]; 422 with one for a price that is none and where none is new; 404
+  /// `no_such_set` for a set that was taken back, and 404 without that word from a hub older than this.
+  ///
+  /// Sent once: a hub that took it and did not answer may have added them, and asked a second time it
+  /// would refuse them as waiting already. The screen says that they may have been added
+  /// ([ApiException.unsure]), never that they were not.
+  Future<PricesAhead> addPricesAhead(
+    String token,
+    int id, {
+    required String day,
+    String? last,
+    required List<PriceToKeep> prices,
+    required int revision,
+  }) async => PricesAhead.fromJson(
+    await _post(
+      '/admin/menu/prices-ahead/$id/prices',
+      {
+        'revision': revision,
+        'day': day,
+        'last': last,
+        'prices': [for (final price in prices) price.toJson()],
+      },
+      headers: _bearer(token),
+      timeout: const Duration(seconds: 15),
+      once: true,
+    ),
+  );
+
   /// Prints the prices of one set that waits, at [printer] (the one this screen keeps for its bills, by
   /// id) or, without one, where the location's bills print. Returns the name of the printer it was sent
   /// to. 409 with a `message` when the location has no printer, 404 when the set waits no longer.

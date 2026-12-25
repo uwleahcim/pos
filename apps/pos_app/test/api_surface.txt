@@ -129,6 +129,7 @@ PosApi: class PosApi
 PosApi.addBooking: Future<Book> addBooking(String staffId, {required String name, required int size, required String day, required String time, String phone = '', String note = '', String table = '', String? id})
 PosApi.addOnlineAccount: Future<HubKeys> addOnlineAccount(String token, {required String name, required String key, bool test = false})
 PosApi.addParty: Future<Waitlist> addParty(String staffId, {required String name, required int size, String phone = '', int? quotedMinutes, String note = '', String? id})
+PosApi.addPricesAhead: Future<PricesAhead> addPricesAhead(String token, int id, {required String day, String? last, required List<PriceToKeep> prices, required int revision})
 PosApi.addShift: Future<ClockShift> addShift(String token, {required String staffId, required int inMs, int? outMs, List<ClockBreak> breaks = const [], required String reason, String? device})
 PosApi.addStaff: Future<StaffList> addStaff(String token, {required String name, required String role, required String pin})
 PosApi.addressList: Future<AddressListSetting?> addressList()

@@ -169,6 +169,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'PrepList': PrepList.fromJson,
   'PresenceKept': HandsFree.fromJson,
   'PriceChanges': PriceChanges.fromJson,
+  'PricesAddedAhead': PricesAhead.fromJson,
   'PricesAhead': PricesAhead.fromJson,
   'PricesAheadChanged': PricesAhead.fromJson,
   'PricesAheadNamed': PricesAhead.fromJson,
@@ -282,6 +283,9 @@ const Map<String, List<String>> reads = {
   'PUT /admin/menu/prices-ahead/{set_id}': ['PricesAheadChanged'], // the sets that wait, the changed one among them
   'PUT /admin/menu/prices-ahead/{set_id}/name': ['PricesAheadNamed'], // the sets, the named one among them
   'POST /admin/menu/prices-ahead/{set_id}/now': ['PricesEndedNow'], // the sets that still wait, and what ran
+  'POST /admin/menu/prices-ahead/{set_id}/prices': [
+    'PricesAddedAhead',
+  ], // the sets that wait, the one added to among them
   'POST /admin/menu/prices-ahead/{set_id}/start': ['PricesStartedNow'], // the sets that wait now, and what ran
   'POST /admin/menu/prices-ahead/print': [], // read where it is asked: the printer that took it
   'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
@@ -615,7 +619,7 @@ final Map<String, String> unnamed = {
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
   for (final lines in ['sizes', 'options']) 'PriceChanges.saves[].$lines[].id': _alsoWhatWaits,
-  for (final answer in ['PricesAheadChanged', 'PricesKeptAhead', 'PricesTakenBack'])
+  for (final answer in ['PricesAddedAhead', 'PricesAheadChanged', 'PricesKeptAhead', 'PricesTakenBack'])
     for (final key in ['ran', 'revision']) '$answer.$key': _alsoWhatRan,
   // a layout's elements, the kept ones and the ones the hub came with: what stands inside a row or a box
   for (final profiles in ['profiles', 'defaults']) ...{
@@ -659,8 +663,8 @@ const _alsoWhatWaits =
 
 const _alsoWhatRan =
     'PricesAhead.fromJson reads the list of what waits itself too, which says with it the prices that ran for '
-    'a stretch of days and the revision of the menu they were said against; the answer to keeping, changing '
-    'or taking back a set names what waits alone, and the screen keeps what the list said ran '
+    'a stretch of days and the revision of the menu they were said against; the answer to keeping, changing, '
+    'adding to or taking back a set names what waits alone, and the screen keeps what the list said ran '
     '(PricesAhead.after)';
 
 const _alsoStanding =
