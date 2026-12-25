@@ -370,6 +370,43 @@ def _replaced(
     return {"item": priced.get("name") or item, "priced": priced}
 
 
+def rung_in(ops: list[Op]) -> set[tuple[str, str]]:
+    """The dishes a batch rings in, by check and line, as it came: before any rule has judged it."""
+    return {
+        (op.order_id, op.data["line_id"])
+        for op in ops
+        if op.kind == "add_line" and isinstance(op.data.get("line_id"), str)
+    }
+
+
+def with_their_dish(
+    store: OpStore | PgOpStore, rung: Set[tuple[str, str]], ops: list[Op]
+) -> tuple[list[Op], list[dict[str, Any]]]:
+    """What a batch says of a dish it rang in itself (`rung`) and a rule refused: refused with the dish, so
+    nothing stays in the log of a dish that did not come. `ops` is the batch as every rule has left it. A
+    change to the dish (`set_line`) and its being taken off again (`void_line`) are left out, each reported
+    with why; before 2026-12-25 they were stored, a change the replay passes over and a take-off that left a
+    dish with no name on the check's log. A dish the check holds under that id already is no dish of this
+    batch, and what is said of it stands. Nothing is read where every dish of the batch came."""
+    never = rung - rung_in(ops)
+    if not never:
+        return ops, []
+    kept: list[Op] = []
+    refused: list[dict[str, Any]] = []
+    for op in ops:
+        named = (op.order_id, op.data.get("line_id"))
+        if op.kind in ("set_line", "void_line") and named in never:
+            view = store.view(op.order_id)
+            if view is None or named[1] not in view.lines:
+                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [dict(_DISH_REFUSED)]})
+                continue
+        kept.append(op)
+    return kept, refused
+
+
+_DISH_REFUSED = {"code": "dish_refused", "message": "That dish was not added to the check."}
+
+
 WARNINGS: frozenset[str] = frozenset()
 """Problem codes a line may still be sold with; none yet, so every problem stops the sale."""
 
@@ -593,6 +630,7 @@ def add_order_log(app: FastAPI) -> None:
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        rung = rung_in(fresh)  # the dishes this batch rings in: what it says of one a rule refuses goes with it
         # each is read against what its kind declares before any rule judges it: a detail nobody can read is
         # left out, an operation whose point cannot be read is refused (pos.api.door)
         fresh, unread = fit_ops(fresh)
@@ -658,6 +696,10 @@ def add_order_log(app: FastAPI) -> None:
                 )
                 fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
                 fresh, refused_payments = pay_ops(fresh)
+                # and nothing is stored of a dish of this batch that a rule above refused: what the batch
+                # said of it is refused with it, and said last, after the dish's own refusal
+                fresh, refused_with = with_their_dish(store, rung, fresh)
+                refused_payments += refused_with
                 # a check closes with the automatic charges of this day, written down: the hub's word
                 fresh = settle_ops(hub.pricing, store, fresh)
                 refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments

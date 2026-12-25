@@ -48,6 +48,26 @@ A stamp (`hlc`) that does not read as `wall_ms-counter-node` is refused with 422
 
 `backend/tests/orders/test_money.py`.
 
+## Nothing stays of a dish that did not come
+
+A batch may ring a dish in and say more of it further down: how many, its seat, a hold, or take it off
+again. That is what a screen sends when taps queue up behind each other, or after a gap in the Wi-Fi. Where
+a rule refuses the dish (the menu does not sell it, none is left, it could not come over from another
+check), what the same batch says of that dish is refused with it: `invalid_line` / `dish_refused`, "That
+dish was not added to the check.", an entry of `refused` for each. The rest of the batch goes through.
+
+Before 2026-12-25 those were stored. The check read right, because the replay passes over a change to a
+dish it does not hold; but the log kept changes to a dish that never came, and a take-off left a dish with
+no name in it. The screen is now told of each: where it said "Not added to Table A1: ..." for the dish
+alone, it says how many steps were not added, and the status card lists the dish and the changes
+(`outbox.md`).
+
+Only a dish the batch itself rang in is meant. A dish the check already holds under that id is changed as
+ever. So is a change that reaches the hub with no dish of its batch: it may be ahead of its dish, and
+waits in the log for it (`voids.md`: a void always wins).
+
+`backend/tests/orders/test_refused_dish.py`.
+
 ## A batch is read in the order of its stamps
 
 The log reads operations by their stamps, never by the order they were sent in. So `POST /orders/{id}/ops`
