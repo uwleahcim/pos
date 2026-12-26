@@ -138,7 +138,7 @@ names; the address works everywhere. Run the backend's own test suite against th
 | Command | Does |
 | --- | --- |
 | `hubctl status` | Services, API health and why it is down when it is, how the last update ended, what the watch did last, which migration the database has (`docs/migrations.md`), how many event photos the hub keeps, whether the change-over line `POS_UNSIGNED_SCREENS` is in (`docs/security.md`), time, disk, the newest backup and whether it could be read back, temperature |
-| `hubctl logs api` | Follow the API log (`db` for PostgreSQL) |
+| `hubctl logs api` | Follow the API log (`db` for PostgreSQL), each line with the hub's own time |
 | `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). It goes on when the window it was typed in is closed. The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
 | `hubctl rollback` | Back to the version from before the last update; the database stays as it is |
 | `hubctl restart` / `hubctl restart tunnel` | Start what does not run, take what was changed by hand in `/opt/pos/.env`, and start the API (or the service named) again; the database is left alone |

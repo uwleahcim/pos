@@ -488,7 +488,8 @@ class AmiWatcher:
                 "%s answered a call, and the links could not be read (%s)", answered.extension, type(err).__name__
             )
             return
-        log.info("%s answered %s%s", answered.extension, answered.number, f" for {pop['device']}" if pop else "")
+        # never whom: the hub's log is read by more people than the callers' numbers are for
+        log.info("%s answered a call%s", answered.extension, f", opened on {pop['device']}" if pop else "")
         if pop is not None and self.relay is not None:
             self.relay.pop(pop)
 

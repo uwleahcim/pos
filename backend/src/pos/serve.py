@@ -27,6 +27,7 @@ from typing import Any
 
 import uvicorn
 from uvicorn.lifespan.off import LifespanOff
+from uvicorn.logging import DefaultFormatter
 
 from .tls import PORT, HubTls, hub_tls
 
@@ -191,12 +192,28 @@ async def _https(server: _Beside) -> None:
         pass
 
 
+def _heard() -> None:
+    """What the hub notes of its own work goes into its log, in the form of the server's own lines: that a key
+    was set and by whom, a call listened to, a migration applied, the PBX's link up. Python drops all of that
+    where nobody sets a log up, and hands on warnings alone; on a hub nobody had, and the guides promised lines
+    that were in no hub's log. (No time in them: Docker keeps one with every line, `hubctl logs` shows it.)
+
+    Only here, where the hub runs as a program: a test or a tool that takes a part of it has a log of its own."""
+    line = logging.StreamHandler()
+    line.setFormatter(DefaultFormatter("%(levelprefix)s %(message)s", use_colors=False))
+    ours = logging.getLogger("pos")
+    ours.setLevel(logging.INFO)
+    ours.addHandler(line)
+    ours.propagate = False
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m pos.serve", description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--tls-port", type=int, default=PORT)
     args = parser.parse_args(argv)
+    _heard()
     from .api.app import create_app
 
     config = uvicorn.Config(create_app)  # only for the loop the server would choose (uvloop where it is)

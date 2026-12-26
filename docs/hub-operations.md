@@ -312,6 +312,11 @@ that it runs and does not answer; and under that the last fifteen lines the API 
 what was asked of the hub last and how that ended, whether the hub is watched and what the watch did last, and
 how old the newest backup is. It is never kept waiting by an API that hangs.
 
+`sudo hubctl logs api` shows what the API says as it says it, each line with the hub's own time in front (Docker
+keeps the time; the lines themselves have none). What the hub notes of its own work is among them since December
+2026: a key that was set or taken away and by whom, a call somebody listened to, a migration that was applied, the
+PBX's link up. Before, only its warnings arrived there. No line names a customer or a number that called.
+
 Then `sudo hubctl restart`: it starts what is missing and the API again, and leaves the database alone. (Until
 December 2026 it started everything again, the database too, and did not start what was missing.) After an
 update, `sudo hubctl rollback`.

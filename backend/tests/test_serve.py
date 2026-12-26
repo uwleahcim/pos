@@ -89,6 +89,9 @@ def test_one_hub_answers_plain_http_and_https_and_stops_on_one_signal(tmp_path: 
         hub.wait()
     assert "Traceback" not in errors, errors
     assert (tmp_path / "tls" / "hub.pem").exists()
+    # What the hub notes of its own work is in its log, once, beside the server's lines. (It was in none: a log
+    # nobody set up takes warnings and drops the rest, "a key was set by Mike" and "listened to call 7" with it.)
+    assert errors.count("INFO:     tls: made the hub's certificate") == 1, errors
 
 
 def test_a_hub_without_a_secret_serves_plain_http_alone(tmp_path: Path):
@@ -114,7 +117,8 @@ def test_a_hub_without_a_secret_serves_plain_http_alone(tmp_path: Path):
         errors = hub.stderr.read() if hub.stderr else ""
         hub.wait()
     assert "Traceback" not in errors, errors
-    assert "plain http only" in errors
+    (said,) = [line for line in errors.splitlines() if "plain http only" in line]
+    assert said.startswith("WARNING:  tls: ")
 
 
 def test_an_https_port_that_cannot_be_opened_leaves_plain_http_serving(tmp_path: Path):

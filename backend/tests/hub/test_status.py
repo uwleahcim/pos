@@ -43,6 +43,32 @@ def test_status_says_why_the_api_is_down(hub, state, says):
     assert "backup:" in done.stdout  # and the rest of it is said as well
 
 
+def test_what_a_service_said_is_shown_with_the_hubs_own_time(hub):
+    """Docker keeps the time beside every line, in UTC, and the services' lines carry none."""
+    said = (
+        'api-1  | 2026-12-26T17:42:07.123456789Z INFO:     10.27.1.9:5 - "GET /health HTTP/1.1" 200 OK\n'
+        "2026-12-26T17:42:08.1Z KeyError: this | that\n"
+        "a line with no time\n"
+    )
+    hub.rule("docker", has=["logs", "--timestamps"], out=said)
+    done = hub.hubctl("logs", "api", TZ="America/New_York")
+    assert done.stdout.splitlines() == [
+        'api-1  | 12-26 12:42:07 INFO:     10.27.1.9:5 - "GET /health HTTP/1.1" 200 OK',
+        "12-26 12:42:08 KeyError: this | that",
+        "a line with no time",
+    ]
+    (asked,) = hub.asked("docker")
+    assert asked.endswith("logs --timestamps -f --tail=200 api")
+    down(hub, f"exited|1|0|false|{since(hours=2)}|")
+    assert "| 12-26 12:42:08 KeyError: this | that" in hub.hubctl("status", TZ="America/New_York").stdout
+
+
+def test_a_service_there_is_not_is_said(hub):
+    hub.rule("docker", has=["logs"], err="no such service: apii\n", code=1)
+    done = hub.hubctl("logs", "apii")
+    assert done.returncode == 1 and "no such service: apii" in done.stderr
+
+
 def test_a_hub_with_no_api_container_is_said_to_have_none(hub):
     hub.rule("curl", like=HEALTH, code=7)
     assert "down: the hub has no API container" in hub.hubctl("status").stdout

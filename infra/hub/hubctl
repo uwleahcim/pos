@@ -667,6 +667,14 @@ watch_say_daily() { # KIND words...: a thing that stays as it is for days is sai
   watch_say "$@"
 }
 
+# What a service said, each line with the hub's own time in front. (Docker keeps the time beside every line, in
+# UTC; the services' lines carry none, and "when was that" is the first thing asked of them.)
+logs_of() { # what `docker compose logs` takes
+  # shellcheck disable=SC2016  # the $ is jq's: the end of a line
+  compose logs --timestamps "$@" | jq --unbuffered -rR '
+    . as $line | [capture("^(?<who>[^|]*[|] )?(?<at>[0-9-]{10}T[0-9:]{8})[.0-9]*Z ?(?<said>.*)$")][0]
+    | if . == null then $line else (.who // "") + (.at + "Z" | fromdate | strflocaltime("%m-%d %H:%M:%S ")) + .said end'
+}
 api_container() { # the id of the API's container, running or not; nothing when there is none
   compose ps -aq api 2> /dev/null | head -n 1 || true
 }
@@ -740,7 +748,7 @@ watch_run() {
   if ((down == 3)); then
     # what it said last, before anything is started again
     {
-      compose logs --no-log-prefix --tail 200 api > "$POS_HOME/last-words.log" 2>&1
+      logs_of --no-log-prefix --tail 200 api > "$POS_HOME/last-words.log"
       chmod 0600 "$POS_HOME/last-words.log"
     } 2> /dev/null || true
   fi
@@ -816,7 +824,7 @@ case "${1:-status}" in
       else
         printf 'down: %s\n' "$API_WORDS"
         echo "      what it said last (hubctl logs api has more):"
-        compose logs --no-log-prefix --tail 15 api 2> /dev/null | sed 's/^/      | /' || true
+        logs_of --no-log-prefix --tail 15 api 2> /dev/null | sed 's/^/      | /' || true
       fi
     fi
     echo
@@ -888,7 +896,7 @@ case "${1:-status}" in
     ;;
   logs)
     shift
-    compose logs -f --tail=200 "$@"
+    logs_of -f --tail=200 "$@"
     ;;
   update)
     # hubctl update               a backup of the database, the new source, the image built from it, the hub started on
@@ -1050,7 +1058,7 @@ case "${1:-status}" in
       exit 1
     fi
     if [[ -z "$way_back" ]]; then
-      compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
+      logs_of --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
       echo "The API did NOT come up on the new version, and the version before could not be kept, so the hub was not" >&2
       echo "put back by itself. The new one's last words are above; hubctl logs api has more. hubctl rollback goes to" >&2
       echo "the version kept at an earlier update, where there is one. The backup made before the update: hubctl backup list." >&2
@@ -1058,7 +1066,7 @@ case "${1:-status}" in
       exit 1
     fi
     echo "The API did not come up on the new version. Going back to the version before..." >&2
-    compose logs --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
+    logs_of --no-log-prefix --tail 30 api 2> /dev/null | sed 's/^/  | /' >&2 || true
     roll_back undo "$kept_image" "$kept_commit"
     [[ -z "$kept_image" ]] || unnamed "$kept_image"
     if api_up; then
