@@ -364,6 +364,12 @@ class Needs(Signing, Protocol):
     waitlist: Waitlist
 
 
+def began(now_ms: int) -> int:
+    """Since when a guest can have sat down on a check of the year the list reads (a check opened the day
+    before can count in it)."""
+    return localtime.service_day(window(now_ms)[0])[0] - 2 * 24 * 60 * 60 * 1000
+
+
 def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     hub: Needs = app.state
     memo = memo if memo is not None else VisitMemo()
@@ -758,11 +764,6 @@ def add_guest_list(app: FastAPI, memo: VisitMemo | None = None) -> None:
     def by_hand_since(now_ms: int) -> list[PointChange]:
         """The changes by hand that can count in the year the list reads."""
         return hub.point_changes.since(localtime.service_day(window(now_ms)[0])[0])
-
-    def began(now_ms: int) -> int:
-        """Since when a guest can have sat down on a check of the year the list reads (a check opened the
-        day before can count in it)."""
-        return localtime.service_day(window(now_ms)[0])[0] - 2 * 24 * 60 * 60 * 1000
 
     def one_check(order_id: str, now_ms: int) -> tuple[dict[str, Any], list[CheckGuest]] | None:
         """This check with its guests and who pays it, and the guests as the hub noted them; None for a

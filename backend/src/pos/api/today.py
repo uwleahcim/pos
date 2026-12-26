@@ -81,6 +81,7 @@ class Needs(Protocol):
 
     menu: MenuService
     pricing: PricingRules
+    rung_memo: RungMemo
     sale_memo: SaleMemo
     settings: SettingStore
     store: OpStore | PgOpStore
@@ -91,6 +92,7 @@ def add_today(app: FastAPI, memo: RungMemo | None = None) -> None:
     """`GET /reports/today`. Added after the sales report, whose remembered sales it reads."""
     hub: Needs = app.state
     memo = memo if memo is not None else RungMemo()
+    hub.rung_memo = memo
 
     def food_cost(day: date, now_ms: int) -> dict[str, Any]:
         """The food cost of the seven whole days before `day` beside the seven before those (`food_cost`),

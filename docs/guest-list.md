@@ -724,8 +724,9 @@ the hub's terminal), they are **guests of this list**: one list, not a second on
 - The name kept with a guest's tags is on the hub only, behind the manager's PIN like the rest of the
   list. It is kept for as long as the number carries a tag, shown only here and only while the number has
   no order in the 12 months, and never printed or sent anywhere.
-- The first reading after the hub starts takes it some seconds, as it reads a year of orders; after that
-  it is quick until the hub is restarted. A year of 30,000 orders with a number adds up in a quarter of a
+- The hub reads a year of orders through by itself after it starts, some ten minutes of quiet work
+  ([After a start](sales-report.md#after-a-start)). Asked for before that is done, the list can take the hub
+  long the first time; after it, it is quick. A year of 30,000 orders with a number adds up in a quarter of a
   second. A list of 19,000 customers from before adds about a tenth of a second, and the hub reads that
   list from its database once, not at each opening.
 
