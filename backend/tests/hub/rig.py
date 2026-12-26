@@ -41,6 +41,9 @@ STOOD_IN = (
     "logger",
     "chronyc",
     "date",
+    "df",
+    "systemd-run",
+    "flock",
 )
 
 # Docker as it keeps images in containerd's store (what a new install of Docker has): an image is there for as
@@ -127,7 +130,9 @@ class Hub:
 
     def calls(self, prog: str | None = None, *has: str) -> list[dict]:
         """What was asked of the stand-ins, in order: all of it, one program's, or its calls with these words."""
-        calls = [json.loads(line) for line in (self.rig / "calls.jsonl").read_text().splitlines()]
+        # whole lines only: with a script still at work the last one may be half written
+        written = (self.rig / "calls.jsonl").read_text().rpartition("\n")[0]
+        calls = [json.loads(line) for line in written.splitlines()]
         return [c for c in calls if (prog is None or c["prog"] == prog) and all(word in c["argv"] for word in has)]
 
     def asked(self, prog: str | None = None, *has: str) -> list[str]:
@@ -194,6 +199,35 @@ class Hub:
         )
         self.rule("ssh", out="pos-tunnel-only\n", run=knows)
         self.rule("curl", like=r"127\.0\.0\.1:8000/phones/status", out='{"connected": true}')
+
+    def a_systemd(self) -> None:
+        """A machine that systemd runs, as far as a service made on the spot goes (`systemd-run`): it gets the
+        environment it is handed and no other, writes where it is told to, and runs on when whoever started it is
+        gone."""
+        (self.root / "run/systemd/system").mkdir(parents=True)
+        self.rule("sleep", run="/usr/bin/env -u POS_RIG /bin/sleep 0.05")
+        self.rule("systemctl", has=["is-active", "pos-hubctl.service"], run='[[ -e "$POS_RIG/unit" ]]')
+        self.rule(
+            "systemd-run",
+            run=r"""
+            given=() out=/dev/null
+            while [[ "$1" == -* ]]; do
+              case "$1" in
+                -E) given+=("$2"); shift ;;
+                -p) [[ "$2" != StandardOutput=append:* ]] || out=${2#*append:}; shift ;;
+              esac
+              shift
+            done
+            : > "$POS_RIG/unit"
+            {
+              setsid env -i "PATH=$PATH" "POS_RIG=$POS_RIG" LC_ALL=C "${given[@]}" "$@" >> "$out" 2>&1 < /dev/null &
+              echo $! > "$POS_RIG/unit.pid"
+              wait $!
+              rm -f "$POS_RIG/unit"
+            } > /dev/null 2>&1 < /dev/null &
+            while [[ ! -s "$POS_RIG/unit.pid" ]]; do :; done
+            """,
+        )
 
     def a_docker_that_forgets(self, **images: str) -> None:
         """Docker with the newer image store (`STORE`), holding these images: `local="sha256:a"` is

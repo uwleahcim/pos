@@ -325,6 +325,67 @@ def test_and_one_that_then_does_not_come_up_is_not_put_back_to_some_other_versio
     assert len(hub.asked("docker", "up", "--remove-orphans")) == 1 and hub.asked("git", "reset") == []
 
 
+def test_the_old_version_answering_is_not_taken_for_the_new_one(hub):
+    """`compose up` waits for the database before it comes to the API. Where that wait ends badly the container
+    of before runs on, answers, and "Updated, and the API is up" would be said of a version nobody started."""
+    an_update_waits(hub)
+    hub.rule("docker", has=["ps", "-aq", "api"], out="0ld\n")
+    done = hub.hubctl("update")
+    assert done.returncode == 1 and "the hub still runs the one before" in done.stderr
+    assert "Updated" not in done.stdout and "went back to the version before" in done.stderr
+
+
+def test_a_second_try_that_starts_the_new_version_is_an_update(hub):
+    an_update_waits(hub)
+    hub.rule("docker", has=["ps", "-aq", "api"], out="n3w\n")
+    hub.rule("docker", has=["ps", "-aq", "api"], out="0ld\n", times=2)
+    done = hub.hubctl("update")
+    assert done.returncode == 0 and "Updated" in done.stdout, done.stderr
+    assert len([line for line in hub.asked("docker") if line.endswith("up -d --remove-orphans")]) == 2
+
+
+def test_an_update_that_made_the_same_image_may_leave_the_container_as_it_is(hub):
+    an_update_waits(hub, built=False)
+    hub.rule("docker", has=["ps", "-aq", "api"], out="0ld\n")
+    done = hub.hubctl("update")
+    assert done.returncode == 0 and "the API is up" in done.stdout, done.stderr
+
+
+def test_what_earlier_updates_left_on_the_disk_goes_once_the_new_version_is_up(hub):
+    """Every update left the images of the one before last on the disk, some hundred megabytes each time."""
+    an_update_waits(hub)
+    assert hub.hubctl("update").returncode == 0
+    order = hub.asked()
+    gone = at(order, "docker image prune -f")
+    assert at(order, "127.0.0.1:8000/health") < gone < at(order, "docker builder prune -f --filter until=336h")
+    # what no name carries, and never more: the version before is there to go back to
+    assert not any(" -a" in line or "--all" in line for line in order if "prune" in line)
+
+
+def test_a_version_that_does_not_come_up_clears_nothing_away(hub):
+    an_update_waits(hub)
+    hub.rule("curl", like=HEALTH, code=7)
+    assert hub.hubctl("update", POS_HEALTH_WAIT="1").returncode == 1
+    assert not any(" prune " in line for line in hub.asked("docker"))
+
+
+def test_an_update_has_the_hub_watched_from_then_on(hub):
+    (hub.root / "run/systemd/system").mkdir(parents=True)
+    hub.rule("systemd-run", code=1)  # (in the terminal: how it runs beside it is test_on_its_own.py's)
+    hub.rule("systemctl", has=["is-active", "pos-hubctl.service"], code=3)
+    units = hub.root / "etc/systemd/system"
+    assert hub.hubctl("update").returncode == 0
+    assert "systemctl enable --now pos-watch.timer" in hub.asked("systemctl") and (units / "pos-watch.timer").exists()
+    # the night's backup is told anew as this version has it
+    assert "POS_BACKUP_TRY_DAYS=7" in (units / "pos-backup.service").read_text()
+    # and one that its owner turned off stays off
+    hub.hubctl("watch", "off")
+    hub.rule("systemctl", has=["is-enabled"], code=1)
+    (units / "pos-backup.service").unlink()
+    assert hub.hubctl("update").returncode == 0
+    assert not (units / "pos-watch.timer").exists() and not (units / "pos-backup.service").exists()
+
+
 def test_a_build_that_fails_leaves_the_hub_as_it_was(hub):
     an_update_waits(hub)
     hub.rule("docker", has=["build"], code=1, err="ERROR: failed to solve\n")
@@ -539,7 +600,7 @@ def test_status_says_how_the_backups_stand(hub):
     hub.a_backup("pos-20261129-034100.sql.gz")
     hub.rule("systemctl", has=["is-enabled"], code=0)
     said = hub.hubctl("status").stdout
-    assert "backup: the newest is pos-20261129-034100.sql.gz; one every night" in said
+    assert "backup: the newest is pos-20261129-034100.sql.gz, 0 hours old; one every night" in said
 
 
 def test_status_says_which_migration_the_database_has(hub):

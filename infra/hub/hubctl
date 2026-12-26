@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -442,6 +442,83 @@ backup_make() { # a backup, and the old ones that have had their days go
   backup_write || return 1
   backup_prune
 }
+db_sql() { # one line to the database's own program, in the database that is never the hub's
+  compose exec -T -e PGOPTIONS=--client-min-messages=warning db psql -U pos -d postgres -v ON_ERROR_STOP=1 -q -t -A -c "$1"
+}
+# A backup is worth what comes out of it. This loads one, as a restore would, into a database of its own beside the
+# hub's (pos_try), counts the steps of orders in it, and takes that database away again. The hub works on
+# meanwhile. What came of it is one line of $POS_BACKUPS/tried: when, which backup, ok or failed.
+backup_try() { # FILE
+  local file=$1 name steps="" now="" size free how=failed
+  name=$(basename "$file")
+  if ! backup_whole "$file"; then
+    echo "$name is not a whole backup of the hub's database." >&2
+  else
+    # it takes as much room as the hub's own database, for as long as it is looked at
+    size=$(db_sql "SELECT pg_database_size('pos') / 1024" 2> /dev/null || true)
+    free=$(df -P "$POS_HOME" 2> /dev/null | awk 'NR == 2 {print $4}')
+    if [[ "$size" =~ ^[0-9]+$ && "$free" =~ ^[0-9]+$ ]] && ((free < size * 2)); then
+      echo "$name was not tried out: the disk has not the room for a second copy of the database." >&2
+      return 2
+    fi
+    if db_sql 'DROP DATABASE IF EXISTS "pos_try" WITH (FORCE)' && db_sql 'CREATE DATABASE "pos_try" OWNER pos' \
+      && gzip -dc "$file" | compose exec -T db psql -U pos -d pos_try -v ON_ERROR_STOP=1 -q --single-transaction > /dev/null; then
+      steps=$(compose exec -T db psql -U pos -d pos_try -Atq -c "SELECT count(*) FROM ops" 2> /dev/null || true)
+      now=$(compose exec -T db psql -U pos -d pos -Atq -c "SELECT count(*) FROM ops" 2> /dev/null || true)
+    fi
+    db_sql 'DROP DATABASE IF EXISTS "pos_try" WITH (FORCE)' > /dev/null 2>&1 || true
+    if [[ ! "$steps" =~ ^[0-9]+$ ]]; then
+      echo "$name did NOT load into a database: it could not be put back (above)." >&2
+    elif [[ "$now" =~ ^[0-9]+$ ]] && ((steps == 0 && now > 0)); then
+      echo "$name loads, and holds no orders, though the hub has some: it is no backup of this hub." >&2
+    else
+      how=ok
+      echo "$name was put into a database of its own and read: $steps steps of orders."
+    fi
+  fi
+  printf '%s %s %s\n' "$(date +%Y%m%d-%H%M%S)" "$name" "$how" > "$POS_BACKUPS/tried"
+  chmod 0600 "$POS_BACKUPS/tried"
+  [[ "$how" == ok ]]
+}
+backup_tried() { # what came of the last try, for a person
+  local at name how
+  read -r at name how 2> /dev/null < "$POS_BACKUPS/tried" || { echo "none was tried out yet (hubctl backup try)"; return 0; }
+  if [[ "$how" == ok ]]; then
+    echo "$name was tried out on ${at:0:4}-${at:4:2}-${at:6:2} and can be put back"
+  else
+    echo "=> $name was tried out on ${at:0:4}-${at:4:2}-${at:6:2} and could NOT be read back: hubctl backup, then hubctl backup try"
+  fi
+}
+nightly_units() { # what makes a backup every night, as systemd is told it
+  local units=$POS_SYSROOT/etc/systemd/system
+  put 0644 "$units/pos-backup.service" << 'UNIT'
+[Unit]
+Description=POS hub: the night's backup of the database (hubctl backup)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+# after a start of the machine Docker is up before PostgreSQL is: the backup waits this long for it (seconds)
+Environment=POS_DB_WAIT=180
+# and once in so many days the new backup is tried out (hubctl backup try)
+Environment=POS_BACKUP_TRY_DAYS=7
+ExecStart=/usr/local/bin/hubctl backup
+Nice=10
+UNIT
+  put 0644 "$units/pos-backup.timer" << 'UNIT'
+[Unit]
+Description=POS hub: a backup of the database every night
+
+[Timer]
+OnCalendar=*-*-* 03:40:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+}
 
 # Waits for the API to say it is up: at once when it is, and no longer than POS_HEALTH_WAIT seconds (120 unless
 # the caller's environment says otherwise). A hub's API is up within a few seconds of its start.
@@ -474,14 +551,292 @@ api_curl() {
   fi
 }
 
+# --- one at a time, and not hanging on a terminal --------------------------------------------------------------
+# An update, a way back and a restore take the hub's services down and up again. Two of them at once, or the
+# watch starting a service that one of them has just stopped, would leave the hub as neither meant it: whoever is
+# at it holds this lock until it ends, however it ends.
+alone() { # WAIT: the seconds to wait for whoever is at it; fails when they are still at it then
+  install -d -m 0755 "$POS_SYSROOT/run"
+  exec 9> "$POS_SYSROOT/run/pos-hubctl.lock"
+  if flock -n 9; then return 0; fi
+  (($1 > 0)) || return 1
+  echo "Another hubctl is at work on this hub; waiting for it to end..."
+  flock -w "$1" 9 && return 0
+  echo "It is still at work. Nothing was changed: try again in a while (hubctl status)." >&2
+  return 1
+}
+
+# What takes the hub down for a moment runs as a service of the machine's own (the unit pos-hubctl), and the
+# terminal only shows what it says. Before, it ran in the terminal: a laptop's lid closed or the Wi-Fi lost
+# while a new version was being waited for ended hubctl there, before it could go back to the version that
+# worked, and the hub stayed down until somebody came to look (docs/hub-operations.md, "Updating").
+#
+# `on_its_own update --finish` does it all and ends hubctl with the unit's own word. It comes back, and the caller
+# goes on in the terminal as before, inside that unit and on a machine without systemd.
+SAID=$POS_HOME/hubctl.log    # what the last one said
+ASKED=$POS_HOME/hubctl.asked # what was asked of it
+ENDED=$POS_HOME/hubctl.ended # how it ended (0: well); nothing while it is at it, or when it was cut short
+at_work() { [[ -d "$POS_SYSROOT/run/systemd/system" ]] && systemctl is-active --quiet pos-hubctl.service 2> /dev/null; }
+on_its_own() { # the words of the hubctl to run
+  local self name words
+  [[ -z "${POS_ON_ITS_OWN:-}" && -d "$POS_SYSROOT/run/systemd/system" ]] || return 0
+  command -v systemd-run > /dev/null || return 0
+  at_work_already
+  self=$(readlink -f "$0")
+  words=" $* "
+  words=${words// --finish / }
+  words=${words// --yes / }
+  words=${words# }
+  rm -f "$ENDED"
+  : > "$SAID"
+  printf '%s\n' "${words% }" > "$ASKED"
+  chmod 0600 "$SAID" "$ASKED"
+  local given=(-E POS_ON_ITS_OWN=1 -E "HOME=${HOME:-/root}")
+  for name in POS_SYSROOT POS_WAS_COMMIT POS_WAS_IMAGE POS_HEALTH_WAIT POS_DB_WAIT DOCKER_CONFIG; do
+    [[ -z "${!name:-}" ]] || given+=(-E "$name=${!name}")
+  done
+  # shellcheck disable=SC2016  # the small shell's own words: it writes down how hubctl ended
+  if ! systemd-run --quiet --collect --unit=pos-hubctl --description="POS hub: hubctl ${words% }" \
+    -p "StandardOutput=append:$SAID" -p "StandardError=append:$SAID" "${given[@]}" \
+    bash -c 'ended=$1; shift; bash "$@"; echo $? > "$ended"' hubctl "$ENDED" "$self" "$@"; then
+    rm -f "$SAID" "$ASKED"
+    return 0 # systemd would not: in the terminal, as before
+  fi
+  follow
+}
+at_work_already() { # shows what the hub is at, and ends with it; comes back when it is at nothing
+  [[ -z "${POS_ON_ITS_OWN:-}" ]] && at_work || return 0
+  echo "The hub is still at what was asked of it before (hubctl $(cat "$ASKED" 2> /dev/null || true)). What it says:"
+  follow
+}
+follow() { # what the unit says, as it says it, until it ends; ends hubctl the way it ended
+  local shown=0 size over="" how
+  trap 'echo; echo "(It goes on without this window. hubctl status says how it ends.)"; exit 130' INT TERM
+  while [[ -z "$over" ]]; do
+    # asked before the words are read: whatever it said before it ended is then there to be shown
+    if [[ -s "$ENDED" ]] || ! at_work; then over=yes; fi
+    size=$(stat -c %s "$SAID" 2> /dev/null || echo 0)
+    if ((size > shown)); then
+      { tail -c "+$((shown + 1))" "$SAID" | head -c "$((size - shown))"; } 2> /dev/null || true
+      shown=$size
+    fi
+    [[ -n "$over" ]] || sleep 1
+  done
+  how=$(cat "$ENDED" 2> /dev/null || true)
+  if [[ ! "$how" =~ ^[0-9]+$ ]]; then
+    echo "It was CUT SHORT: hubctl status says how the hub stands, journalctl -u pos-hubctl what ended it." >&2
+    how=1
+  fi
+  exit "$how"
+}
+
+# What earlier updates left on the disk: images that no name carries any more (each some hundred megabytes), and what
+# Docker kept to build them faster and has not used for two weeks. The version that runs and the one before it
+# have their names, and stay.
+old_builds_go() {
+  docker image prune -f > /dev/null 2>&1 || true
+  docker builder prune -f --filter until=336h > /dev/null 2>&1 || true
+}
+
+# --- the watch: what starts the hub again when nobody is there -----------------------------------------------
+# Docker starts a service again that ended by itself. It does not start one that never started (after a power cut,
+# say), one that hangs, or one that an interrupted command left stopped, and it tells nobody. So the machine asks
+# the API every minute whether it is there (`hubctl watch run`, from the timer pos-watch), starts what does not
+# run, and writes down that it did (docs/hub-operations.md, "The watch").
+WATCH_LOG=$POS_HOME/watch.log
+WATCH_NOW=$POS_SYSROOT/run/pos-watch # how long the API has been mute; gone at a start of the machine
+DISK_FULL=85                         # percent
+BACKUP_OLD=36                        # hours
+
+watch_say() { # never fails: a disk with no room for the line is no reason not to start the hub
+  logger -t pos-watch -- "$*" 2> /dev/null || true
+  {
+    printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*" >> "$WATCH_LOG" \
+      && chmod 0600 "$WATCH_LOG" \
+      && if (($(wc -l < "$WATCH_LOG") > 600)); then
+        tail -n 500 "$WATCH_LOG" > "$WATCH_LOG.tmp" && chmod 0600 "$WATCH_LOG.tmp" && mv -f "$WATCH_LOG.tmp" "$WATCH_LOG"
+      fi
+  } 2> /dev/null || true
+}
+watch_say_daily() { # KIND words...: a thing that stays as it is for days is said once a day
+  local kind=$1 today
+  shift
+  today=$(date +%Y%m%d)
+  [[ "$(cat "$WATCH_NOW/$kind" 2> /dev/null || true)" != "$today" ]] || return 0
+  printf '%s\n' "$today" > "$WATCH_NOW/$kind"
+  watch_say "$@"
+}
+
+api_container() { # the id of the API's container, running or not; nothing when there is none
+  compose ps -aq api 2> /dev/null | head -n 1 || true
+}
+# How Docker says the API's container stands: API_IS its one word (none, where there is no container), API_FOR
+# the seconds it has run, API_WORDS the same for a person.
+api_stands() {
+  local id told status code starts memory since error
+  API_IS=none API_FOR=0 API_WORDS="the hub has no API container"
+  id=$(api_container)
+  [[ -n "$id" ]] || return 0
+  # shellcheck disable=SC2016  # the template is Docker's, not the shell's
+  told=$(docker inspect -f '{{.State.Status}}|{{.State.ExitCode}}|{{.RestartCount}}|{{.State.OOMKilled}}|{{.State.StartedAt}}|{{.State.Error}}' "$id" 2> /dev/null || true)
+  IFS='|' read -r status code starts memory since error <<< "$told"
+  [[ -n "$status" ]] || return 0
+  API_IS=$status
+  case "$status" in
+    running)
+      since=$(date -d "$since" +%s 2> /dev/null || date +%s)
+      API_FOR=$(($(date +%s) - since))
+      API_WORDS="the API runs, since $(date -d "@$since" '+%Y-%m-%d %H:%M'), and does not answer"
+      ;;
+    restarting) API_WORDS="the API stops again each time it starts (exit code $code, $starts starts)" ;;
+    created) API_WORDS="the API's container was made and never started" ;;
+    *) API_WORDS="the API stopped (exit code $code)" ;;
+  esac
+  [[ "$memory" != true ]] || API_WORDS+="; it had run out of memory"
+  [[ -z "$error" ]] || API_WORDS+="; Docker says: $error"
+}
+
+disk_used() { # percent of the disk the hub's files are on
+  df -P "$POS_HOME" 2> /dev/null | awk 'NR == 2 {sub("%", "", $5); print $5}'
+}
+backup_age() { # hours since the newest backup; nothing when there is none
+  local newest
+  newest=$(backup_files | head -n 1)
+  [[ -n "$newest" ]] || return 0
+  echo $((($(date +%s) - $(stat -c %Y "$newest")) / 3600))
+}
+
+watch_run() {
+  local down answer=0 used age
+  alone 0 || return 0 # an update, a way back or a restore is at work: the API is down because it was asked to be
+  install -d -m 0755 "$WATCH_NOW"
+  down=$(cat "$WATCH_NOW/down" 2> /dev/null || true)
+  [[ "$down" =~ ^[0-9]+$ ]] || down=0
+  curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:8000/health 2> /dev/null || answer=$?
+  if ((answer == 0)); then
+    ((down < 3)) || watch_say "The hub answers again, after $down minutes."
+    rm -f "$WATCH_NOW/down"
+    used=$(disk_used)
+    if [[ "$used" =~ ^[0-9]+$ ]] && ((used >= DISK_FULL)); then
+      watch_say_daily disk "The disk is $used% full. A full disk stops the hub: docker system df and du -sh /var/backups/pos say what takes the room."
+    fi
+    if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then
+      age=$(backup_age)
+      if [[ -z "$age" ]]; then
+        watch_say_daily backup "There is no backup yet, though one is to be made every night: hubctl backup makes one now."
+      elif ((age >= BACKUP_OLD)); then
+        watch_say_daily backup "The newest backup is $age hours old, though one is to be made every night: hubctl backup nightly status says more."
+      fi
+      if [[ "$(cat "$POS_BACKUPS/tried" 2> /dev/null || true)" == *" failed" ]]; then
+        watch_say_daily tried "The last backup that was tried out could not be read back: hubctl backup, then hubctl backup try."
+      fi
+    fi
+    return 0
+  fi
+  down=$((down + 1))
+  printf '%s\n' "$down" > "$WATCH_NOW/down"
+  ((down >= 3)) || return 0 # a start takes a few seconds, and a restart is no trouble
+  api_stands
+  if ((down == 3)); then
+    # what it said last, before anything is started again
+    {
+      compose logs --no-log-prefix --tail 200 api > "$POS_HOME/last-words.log" 2>&1
+      chmod 0600 "$POS_HOME/last-words.log"
+    } 2> /dev/null || true
+  fi
+  if ((down % 5 == 3)); then
+    # Every service that should run and does not. One that runs is left alone, and none is made anew: the hub goes
+    # on with what it had, never with a version that nobody has started yet.
+    if ((down == 3 || down % 60 == 3)); then
+      if ((answer == 22)); then
+        watch_say "The hub has had trouble for $down minutes: the API answers, and says it cannot work (its database?). Starting whatever does not run."
+      else
+        watch_say "The hub has not answered for $down minutes: $API_WORDS. Starting whatever does not run."
+      fi
+    fi
+    compose up -d --no-recreate > /dev/null 2>&1 || true
+  fi
+  # One that runs and has said nothing for ten minutes hangs. (Younger than that it may be at work on its
+  # database, after an update: that is never cut short. And one that answers "I cannot" does not hang.)
+  if [[ "$API_IS" == running ]] && ((answer != 22 && API_FOR >= 600)); then
+    watch_say "The API has run for $((API_FOR / 60)) minutes and does not answer: starting it again."
+    compose restart api > /dev/null 2>&1 || true
+  fi
+}
+
+watch_by_itself() { # at an update: on, unless somebody turned it off; and the night's backup as this hubctl has it
+  [[ -d "$POS_SYSROOT/run/systemd/system" ]] || return 0
+  if [[ ! -e "$POS_HOME/watch.off" ]]; then watch_on > /dev/null 2>&1 || true; fi
+  if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then
+    if nightly_units; then systemctl daemon-reload || true; fi
+  fi
+}
+watch_on() {
+  local units=$POS_SYSROOT/etc/systemd/system
+  put 0644 "$units/pos-watch.service" << 'UNIT'
+[Unit]
+Description=POS hub: is the API there, and what to start when it is not (hubctl watch)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+# (the - : a hub that went back to a hubctl without the watch has no trouble of it)
+ExecStart=-/usr/local/bin/hubctl watch run
+TimeoutStartSec=5min
+# it runs every minute: the journal is told of trouble, not of every time
+LogLevelMax=warning
+UNIT
+  put 0644 "$units/pos-watch.timer" << 'UNIT'
+[Unit]
+Description=POS hub: the watch, every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now pos-watch.timer
+}
+
 
 case "${1:-status}" in
   status)
     echo "hub: $(hostname)   ip: $(hostname -I | awk '{print $1}')   up: $(uptime -p)"
-    compose ps
+    compose ps -a
     printf 'api:  '
-    curl -fsS http://127.0.0.1:8000/health || printf 'down'
+    if ! curl -fsS --max-time 10 http://127.0.0.1:8000/health; then
+      api_stands
+      if [[ "$API_IS" == running ]] && ((API_FOR < 60)); then
+        echo "down: it started less than a minute ago; ask again in a moment"
+      else
+        printf 'down: %s\n' "$API_WORDS"
+        echo "      what it said last (hubctl logs api has more):"
+        compose logs --no-log-prefix --tail 15 api 2> /dev/null | sed 's/^/      | /' || true
+      fi
+    fi
     echo
+    # What was asked of the hub last, where it ran as a service of its own (an update, a way back, a restore)
+    if [[ ! -s "$ENDED" ]] && at_work; then
+      echo "at work: hubctl $(cat "$ASKED" 2> /dev/null || true) (sudo tail -f $SAID shows it)"
+    elif [[ -f "$ASKED" ]]; then
+      last=$(cat "$ENDED" 2> /dev/null || true)
+      case "$last" in
+        0) last="ended well" ;;
+        "") last="was CUT SHORT" ;;
+        *) last="ended with TROUBLE" ;;
+      esac
+      echo "last: hubctl $(cat "$ASKED") $last, $(date -r "$SAID" '+%Y-%m-%d %H:%M' 2> /dev/null || true) ($SAID)"
+    fi
+    if systemctl is-enabled --quiet pos-watch.timer 2> /dev/null; then
+      echo "watch: on; $(if [[ -s "$WATCH_LOG" ]]; then echo "last: $(tail -n 1 "$WATCH_LOG") (hubctl watch)"; else echo "it has had nothing to write down"; fi)"
+    else
+      echo "watch: OFF, so nothing starts the hub again when it stops (hubctl watch on)"
+    fi
     # The newest migration the database has (docs/migrations.md), asked of the database itself: it is there to
     # be read when the API is what is down. The hub applies what is missing as it starts.
     schema=$(compose exec -T db psql -U pos -d pos -Atq -c "SELECT version || ' (' || name || ')' FROM schema_migrations ORDER BY version DESC LIMIT 1" 2> /dev/null || true)
@@ -519,15 +874,16 @@ case "${1:-status}" in
       | jq -r '"https on \(.port), authority \(.fingerprint[0:23])..., good until \(.expires | strflocaltime("%Y-%m-%d"))"' 2> /dev/null \
       || echo "no https (a hub without POS_SECRET or its keys volume serves plain http only: hubctl logs api)"
     printf 'pbx:  '
-    api_curl -fsS http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
+    api_curl -fsS --max-time 10 http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
-    api_curl -fsS http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
+    api_curl -fsS --max-time 10 http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
     clock=$(chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
     echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
     newest=$(backup_files | head -n 1)
-    printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest")"; else echo "none yet (hubctl backup)"; fi)"
+    printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest"), $(backup_age) hours old"; else echo "none yet (hubctl backup)"; fi)"
     if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then echo "one every night"; else echo "none by itself (hubctl backup nightly on)"; fi
+    [[ -z "$newest" ]] || echo "        $(backup_tried)"
     if command -v sensors > /dev/null; then sensors 2> /dev/null | grep -iE 'package|core 0|temp1' | head -2; fi
     ;;
   logs)
@@ -549,6 +905,7 @@ case "${1:-status}" in
       esac
     done
     if [[ -z "$finish" ]]; then
+      at_work_already
       if [[ -n "$backup" ]]; then
         saved=$(backup_make) || {
           echo "Nothing was updated: an update starts with a backup of the database, and that could not be made." >&2
@@ -572,6 +929,8 @@ case "${1:-status}" in
       install -m 0755 "$POS_HOME/src/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
       exec "$POS_SYSROOT/usr/local/bin/hubctl" update --finish
     fi
+    on_its_own update --finish
+    alone 600 || exit 1
     was_commit=${POS_WAS_COMMIT:-} was_image=${POS_WAS_IMAGE:-}
     hub_folders
     pbx_known
@@ -587,6 +946,7 @@ case "${1:-status}" in
     # built, never started, and nothing said that the hub ran on as it was.)
     update_said=""
     update_started=""
+    still_the_old=""
     trap '
       if [[ $? -ne 0 && -z "$update_said" ]]; then
         echo >&2
@@ -622,10 +982,14 @@ case "${1:-status}" in
     # (Told by the id, every update was "another image" on a hub with the newer store: one that brought nothing
     # started the API again, and made "the version before" the very one that runs.)
     now_commit=$(src_git rev-parse HEAD 2> /dev/null || true)
-    changed=yes
-    if [[ -n "$was_made" && "$was_made" == "$(made_of pos-backend:local)" ]]; then
-      docker tag pos-backend:before-update pos-backend:local
-      changed=""
+    changed=yes another_image=""
+    if [[ -n "$was_made" ]]; then
+      if [[ "$was_made" == "$(made_of pos-backend:local)" ]]; then
+        docker tag pos-backend:before-update pos-backend:local
+        changed=""
+      else
+        another_image=yes
+      fi
     fi
     [[ -z "$was_commit" || "$was_commit" == "$now_commit" ]] || changed=yes
     [[ -n "$was_image" ]] || changed="" # a hub that ran nothing has nothing to go back to
@@ -646,12 +1010,27 @@ case "${1:-status}" in
     fi
     [[ -z "$was_named" ]] || unnamed pos-backend:before-update
     update_started=yes
+    api_was=$(api_container)
     compose up -d --remove-orphans || true # what did not start shows below, as an API that is not up
+    # Another image is another container. Where it is still the one of before, Compose stopped before it came to
+    # the API (it waits for the database first), and what answers below would be the old version: once more, and
+    # then it is an update that did not come up.
+    if [[ -n "$another_image" && -n "$api_was" && "$(api_container)" == "$api_was" ]]; then
+      compose up -d --remove-orphans || true
+      [[ "$(api_container)" != "$api_was" ]] || still_the_old=yes
+    fi
     docker network rm pos_default > /dev/null 2>&1 || true # the one network of before, once nothing is on it
     firewall_again
-    if api_up; then
+    watch_by_itself
+    if [[ -n "$still_the_old" ]]; then
+      echo "The new version was built, and its container was not started (above): the hub still runs the one before." >&2
+    else
+      echo "Waiting for the API to say it is up (two minutes at the most)..."
+    fi
+    if [[ -z "$still_the_old" ]] && api_up; then
       compose ps
       [[ -z "$kept_image" ]] || unnamed "$kept_image"
+      old_builds_go
       if [[ -n "$way_back" ]]; then
         echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before is kept: hubctl rollback goes back to it."
       elif [[ -n "$changed" ]]; then
@@ -697,6 +1076,8 @@ case "${1:-status}" in
     #                   from. The database stays as it is. A second rollback goes forward again
     docker image inspect -f '{{.Id}}' pos-backend:previous > /dev/null 2>&1 \
       || { echo "There is nothing to go back to: this hub has kept no version from before an update yet." >&2; exit 1; }
+    on_its_own rollback
+    alone 600 || exit 1
     roll_back
     if api_up; then
       compose ps
@@ -710,7 +1091,19 @@ case "${1:-status}" in
       exit 1
     fi
     ;;
-  restart) compose restart ;;
+  restart)
+    # hubctl restart             what does not run is started, a setting changed by hand in /opt/pos/.env is taken, and
+    #                            the API (the hub's own program) starts again
+    # hubctl restart <service>   the same with another one in the API's place: db, door, tunnel, pbx
+    # (Before, it started every service again, the database under a hub at work among them; one that was missing
+    # stayed missing, and what had been changed in .env was not taken.)
+    service=${2:-api}
+    alone 600 || exit 1 # not under an update, nor the watch
+    was=$(compose ps -aq "$service")
+    compose up -d
+    # where the settings changed, its container was made anew just now, and has started
+    [[ "$(compose ps -aq "$service")" != "$was" ]] || compose restart "$service"
+    ;;
   psql) compose exec db psql -U pos -d pos ;;
   printers)
     # hubctl printers kitchen=172.19.1.162/escpos,bar=172.19.1.14/star   (empty string clears)
@@ -1729,14 +2122,66 @@ case "${1:-status}" in
       *) customers_usage ;;
     esac
     ;;
+  watch)
+    # hubctl watch status   whether the hub is watched, and what the watch wrote down last
+    # hubctl watch on|off   on by itself from the first update that brings it; off stays off
+    # hubctl watch run      one look, as the timer pos-watch takes it every minute
+    case "${2:-status}" in
+      run) watch_run ;;
+      on)
+        rm -f "$POS_HOME/watch.off"
+        watch_on
+        echo "From now on the hub is looked at every minute. When it has not answered for three, what does not run is"
+        echo "started again and it is written down: hubctl watch status."
+        ;;
+      off)
+        : > "$POS_HOME/watch.off" # an update leaves it off
+        systemctl disable --now pos-watch.timer 2> /dev/null || true
+        rm -f "$POS_SYSROOT/etc/systemd/system/pos-watch.service" "$POS_SYSROOT/etc/systemd/system/pos-watch.timer"
+        systemctl daemon-reload
+        echo "The hub is not watched any more: when it stops, nothing starts it again but a start of the machine."
+        ;;
+      status)
+        if systemctl is-enabled --quiet pos-watch.timer 2> /dev/null; then
+          echo "watch: on (every minute)"
+        else
+          echo "watch: off (hubctl watch on)"
+        fi
+        if [[ -s "$WATCH_LOG" ]]; then
+          echo "what it wrote down last ($WATCH_LOG):"
+          tail -n 20 "$WATCH_LOG" | sed 's/^/  /'
+        else
+          echo "it has written nothing down yet"
+        fi
+        ;;
+      *)
+        echo "usage: hubctl watch [status|on|off|run]" >&2
+        exit 2
+        ;;
+    esac
+    ;;
   backup)
     # hubctl backup               the database into /var/backups/pos, root's alone; prints the file's name. Backups older
     #                             than the days kept go (POS_BACKUPS_KEEP in /opt/pos/.env, 14 unless set), never the newest
     # hubctl backup list          the backups there are, newest first
+    # hubctl backup try [<file>]  loads the newest (or that one) into a database of its own, reads it and takes it away
+    #                             again: whether it could be put back. The night's backup does it once a week
     # hubctl backup nightly on    one every night at about 3:40, from then on (a systemd timer); off stops it; status
     case "${2:-make}" in
       make)
         backup_make
+        # The night's own: once in so many days what was made is tried out, and again the next night when it could
+        # not be read. A try that fails is a night that did; one the disk has no room for is not.
+        if [[ "${POS_BACKUP_TRY_DAYS:-}" =~ ^[1-9][0-9]{0,2}$ ]] \
+          && [[ -z "$(find "$POS_BACKUPS/tried" -mtime "-$POS_BACKUP_TRY_DAYS" 2> /dev/null)" || "$(cat "$POS_BACKUPS/tried")" != *" ok" ]]; then
+          backup_try "$(backup_files | head -n 1)" || (($? == 2)) || exit 1
+        fi
+        ;;
+      try)
+        file=$(backup_files | head -n 1)
+        [[ -z "${3:-}" ]] || file=$POS_BACKUPS/$(basename "$3")
+        [[ -n "$file" && -f "$file" ]] || { echo "There is no such backup (hubctl backup list)." >&2; exit 1; }
+        backup_try "$file"
         ;;
       list)
         shown=""
@@ -1750,31 +2195,7 @@ case "${1:-status}" in
         units=$POS_SYSROOT/etc/systemd/system
         case "${3:-status}" in
           on)
-            put 0644 "$units/pos-backup.service" << 'UNIT'
-[Unit]
-Description=POS hub: the night's backup of the database (hubctl backup)
-After=docker.service
-Wants=docker.service
-
-[Service]
-Type=oneshot
-# after a start of the machine Docker is up before PostgreSQL is: the backup waits this long for it (seconds)
-Environment=POS_DB_WAIT=180
-ExecStart=/usr/local/bin/hubctl backup
-Nice=10
-UNIT
-            put 0644 "$units/pos-backup.timer" << 'UNIT'
-[Unit]
-Description=POS hub: a backup of the database every night
-
-[Timer]
-OnCalendar=*-*-* 03:40:00
-RandomizedDelaySec=10min
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-UNIT
+            nightly_units
             systemctl daemon-reload
             systemctl enable --now pos-backup.timer
             echo "From now on the hub backs its database up every night at about 3:40 (or when it is next on), into"
@@ -1798,6 +2219,7 @@ UNIT
             newest=$(backup_files | head -n 1)
             if [[ -n "$newest" ]]; then
               echo "newest backup: $(basename "$newest"), $(date -r "$newest" '+%Y-%m-%d %H:%M')"
+              echo "tried out:     $(backup_tried)"
             else
               echo "newest backup: none yet"
             fi
@@ -1962,9 +2384,6 @@ UNIT
       esac
     done
     [[ -n "$what" ]] || { echo "usage: hubctl restore <backup file> | latest | undo [--yes]" >&2; exit 2; }
-    db_sql() { # one line to the database's own program, in the database that is never the hub's
-      compose exec -T -e PGOPTIONS=--client-min-messages=warning db psql -U pos -d postgres -v ON_ERROR_STOP=1 -q -t -A -c "$1"
-    }
     # Nobody else in the hub's databases: one cannot be renamed under somebody. Each is told to go and given
     # five seconds to be gone (the time is PostgreSQL's own waiting, from 14 on): without it the renaming
     # that follows could find one still leaving. Whatever comes of it, the exchange is tried: it says so
@@ -1987,6 +2406,8 @@ UNIT
         || { echo "There is nothing to put back: no restore was made on this hub, or it was undone already." >&2; exit 1; }
       sure "Put back the database the hub had before the last restore? What was written since is set aside." \
         || { echo "Nothing was changed." >&2; exit 1; }
+      on_its_own restore undo --yes
+      alone 600 || exit 1
       compose stop api
       db_alone
       if ! exchange pos_before_restore pos_undone; then
@@ -2009,6 +2430,8 @@ UNIT
     fi
     sure "Put the hub back to $(basename "$file") of $(date -r "$file" '+%Y-%m-%d %H:%M')? Every order and change since then will be gone from the POS." \
       || { echo "Nothing was changed." >&2; exit 1; }
+    on_its_own restore "$(readlink -f "$file")" --yes
+    alone 600 || exit 1
     # What the hub has now, first. (Written without letting old backups go: the one being put back may be old.)
     if safety=$(backup_write); then
       echo "What the hub has now was backed up first: $safety"
@@ -2058,7 +2481,7 @@ UNIT
     fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart | psql | backup [list|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
     exit 2
     ;;
 esac
