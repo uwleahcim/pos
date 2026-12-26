@@ -17,13 +17,11 @@ FROM ${CLOUDFLARED_IMAGE} AS cloudflared
 
 # The packages the backend runs on, each at the one version and with the checksums requirements.lock names
 # (backend/lock.sh writes it): pip installs nothing it has to choose itself, refuses a file that does not match,
-# and refuses to go on when a package needs one the file does not name. The backend's own code is copied in beside them as it is (pure Python, with its data files), so
-# nothing is built here and no build tool is fetched. A change to the code alone reuses the packages' layer.
+# and refuses to go on when a package needs one the file does not name.
 FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 WORKDIR /src
 COPY requirements.lock ./
 RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.lock
-COPY src/pos /install/lib/python3.12/site-packages/pos
 
 # The face sign-in models (pos/identity/faces.py), from the InsightFace model zoo: the SCRFD-500MF detector out
 # of buffalo_sc and the ArcFace ResNet-50 recognizer out of buffalo_l, pinned by checksum. Downloaded once per
@@ -85,9 +83,14 @@ RUN install -d -m 0700 -o pos -g pos /recordings \
 RUN install -d -m 0700 -o pos -g pos /oldpos \
   && echo "The mirror of the old POS's order file, as the cable brings it. Not part of any backup: the old POS has it." > /oldpos/README \
   && chown pos:pos /oldpos/README
+# From what changes least to what changes most, each a layer of its own: every layer after one that changed is made
+# anew, and the version before keeps its own copy of it on the hub's disk. The face models are 170 MB and the
+# packages hundreds more; the backend's own code, which every update brings, is a few. It is copied in
+# as it is (pure Python, with its data files), so nothing is built here and no build tool is fetched.
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
-COPY --from=build /install /usr/local
 COPY --from=models /models /app/models
+COPY --from=build /install /usr/local
+COPY src/pos /usr/local/lib/python3.12/site-packages/pos
 ENV POS_FACE_MODELS=/app/models
 WORKDIR /app
 USER pos
