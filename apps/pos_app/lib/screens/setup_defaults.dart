@@ -55,6 +55,11 @@ class SetupDefaults {
   /// Null while there is nothing to say.
   final ValueNotifier<String?> note = ValueNotifier(null);
 
+  /// What [note] will say if the hub has a screen of this device's name, known before any hub is asked: the
+  /// line under the name keeps the room of it from the start, so that nothing moves when it comes
+  /// (docs/nothing-shifts.md, "Under a box"). Null on a terminal whose name is never given a number.
+  String? get noteToCome => _own.isEmpty ? null : 'The hub already has a screen named $_own';
+
   String _nameGiven = ''; // the name this class put into the box; '' once the box is the person's
   String _free = ''; // the device's own name, with a number when the hub says another screen has it
   String _addressesGiven = ''; // the addresses this class put into the box
@@ -107,7 +112,7 @@ class SetupDefaults {
     if (name.text != _nameGiven || nameFocus.hasFocus) return;
     _nameGiven = _free;
     name.text = _free;
-    note.value = 'The hub already has a screen named $_own';
+    note.value = noteToCome;
   }
 
   void _nameTyped() {

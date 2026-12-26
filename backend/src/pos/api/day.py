@@ -107,8 +107,10 @@ def report_for(app: FastAPI, asked: str | None = None) -> dict[str, Any]:
     since, until = localtime.service_day(day)
     # Every order opened before the day ended and touched since it began (the day's own, an older tab
     # paid that night), every order promised for the day (one rung earlier for it counts on it, even paid
-    # and closed the day it was rung), and every order still open.
-    entries = {e.order_id: e for e in store.index(active_since=since)}
+    # and closed the day it was rung), and every order still open. The store cuts at the day's end: asked
+    # only for what was touched since the day began, it handed over every order rung since, months of
+    # them for a day last spring (docs/sales-report.md, "A year of history").
+    entries = {e.order_id: e for e in store.index(active_since=since, opened_until=until)}
     for entry in (*store.index(promised=(since, until)), *store.index(status="open")):
         entries.setdefault(entry.order_id, entry)
     picked = [e for e in entries.values() if e.first_ms is not None and e.first_ms < until]

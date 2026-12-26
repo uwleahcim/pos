@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/day_report.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/screens/day_report_screen.dart';
+import 'package:pos_app/screens/span_report.dart' show movedInk;
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/time_clock_screen.dart';
 
@@ -502,6 +503,12 @@ void main() {
     testWidgets('everything closed and paid: the screen says so', (tester) async {
       await pumpDay(tester, days: {'': closedUp()});
       expect(find.byKey(const ValueKey('day-all-closed')), findsOneWidget);
+      // its tick is the green of good news, as the one of the waste log is (docs/one-look.md)
+      final tick = find.descendant(
+        of: find.byKey(const ValueKey('day-all-closed')),
+        matching: find.byIcon(Icons.check_circle),
+      );
+      expect(tester.widget<Icon>(tick).color, movedInk(tester.element(tick), up: true));
       expect(find.text('Nothing: every check is closed and paid.'), findsOneWidget);
       expect(row(tester, 'day-open'), ['Still open']);
       expect(row(tester, 'day-due'), ['Still owed', r'$0.00']);

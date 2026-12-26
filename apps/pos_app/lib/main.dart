@@ -107,7 +107,8 @@ Future<void> _assemble(
   final outbox = Outbox(
     api,
     settings,
-    store: JournalStore(File('$support/outbox.log'), id: Outbox.idField),
+    // (what the queue's file holds and cannot be read is kept and said, not dropped: docs/outbox.md)
+    store: JournalStore(File('$support/outbox.log'), id: Outbox.idField, saysUnread: true),
     aside: JournalStore(File('$support/${Outbox.asideFile}'), id: Outbox.idField),
     notAddedLog: JournalStore(File('$support/${Outbox.notAddedFile}'), id: Outbox.idField),
     who: () => session.staff,

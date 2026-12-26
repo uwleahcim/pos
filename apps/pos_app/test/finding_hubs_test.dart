@@ -4,6 +4,7 @@ import 'package:pos_app/hub_finder.dart';
 import 'package:pos_app/screens/hubs_found.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/theme.dart';
+import 'package:pos_app/screens/under_a_box.dart';
 import 'package:pos_app/setting_search.dart';
 import 'package:pos_app/settings.dart';
 
@@ -42,7 +43,8 @@ const foundRow = ValueKey('terminal:hubs-found');
 const save = ValueKey('settings-save');
 
 String typedIn(WidgetTester tester, Key box) => tester.widget<TextField>(find.byKey(box)).controller!.text;
-String? under(WidgetTester tester, Key box) => tester.widget<TextField>(find.byKey(box)).decoration!.helperText;
+String? under(WidgetTester tester, Key box) =>
+    (tester.widget<TextField>(find.byKey(box)).decoration!.helper as LineUnderBox?)?.words;
 FilterChip chip(WidgetTester tester, FoundHub hub) => tester.widget<FilterChip>(find.byKey(HubsFoundRow.keyOf(hub)));
 
 /// The Settings of a terminal: one that is being set up when [settings] is not given.
@@ -178,7 +180,7 @@ void main() {
       await tester.pump();
       expect(typedIn(tester, nameBox), 'iPad2');
       expect(under(tester, nameBox), 'The hub already has a screen named iPad');
-      expect(tester.getRect(find.byKey(nameBox)), box, reason: 'the line under the box is one line either way');
+      expect(tester.getRect(find.byKey(nameBox)), box, reason: 'the line under the box has the room of both');
       expect(tester.getRect(find.byKey(addressBox)), below);
 
       await tester.tap(find.byKey(save));

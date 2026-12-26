@@ -274,6 +274,12 @@ class MenuStore:
             return self._save(defs, actor, expect)
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("the menu's database is a standby") from err
+        except (errors.DataError, errors.IntegrityError) as err:
+            # a whole number or a measure wider than its column, a word its column does not list: undone with
+            # its transaction, and said as the error the editor's door answers in words (`menu_problems`,
+            # `store`). The editor was answered 500 (the audit of 2026-12-24, third batch).
+            said = (err.diag.message_primary or "it does not fit the menu's tables")[:200]
+            raise ValueError(f"the menu's database would not keep it: {said}") from err
 
     def _save(self, defs: Definitions, actor: str | None, expect: int | None) -> SaveResult:
         with self._pool.connection() as conn, conn.transaction():

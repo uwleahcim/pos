@@ -136,7 +136,11 @@ void main() {
       hub.drop(); // the hub closes its streams as it stops
       async.flushMicrotasks();
       expect(api.live.isLive, isFalse);
-      expect(api.connection.value.isOnline, isFalse); // asked for its health at once: the outage shows now
+      // Asked for its health at once. One call that got no answer is not said as an outage yet (shift test of
+      // 2026-12-25, finding 5): the feed's next try, a second later at most, finds no hub either, and it shows.
+      expect(api.connection.value.isOnline, isTrue);
+      async.elapse(const Duration(seconds: 1));
+      expect(api.connection.value.isOnline, isFalse);
       expect(api.live.state, LiveState.off);
 
       // Nothing is opened while no backend answers; the screens' own asking finds the hub when it is back.

@@ -126,6 +126,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "not_to_go": (409,),
     "not_today": (409,),
     "not_waiting": (409,),
+    "not_written": (503,),
     "not_yours": (403, 409),
     "nothing_new": (422,),
     "nothing_on_check": (409,),

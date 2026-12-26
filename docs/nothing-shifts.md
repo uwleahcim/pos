@@ -193,7 +193,7 @@ getting the address boxes) may make room for it: that is the person's own doing,
 
 Typing is the person's own act, but the line it brings under the box is not what they asked for, and it
 moves the next box and the buttons while a finger is on its way to them. A box says what it has to say in
-one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is where it stands:
+one of four ways (`lib/screens/under_a_box.dart`), by how dear the room is where it stands:
 
 - **A line that is always there**: `helperText: words ?? ' '` in the box's decoration. An empty line stands
   under the box until there are words for it, and a mistake (`errorText`) takes that same line. For a
@@ -221,6 +221,16 @@ one of three ways (`lib/screens/under_a_box.dart`), by how dear the room is wher
   digit, so room they took once is never given back: the place is as tall as the tallest it ever held
   while the app runs, and is there before a digit is typed the next time. A restaurant that says less of a
   guest (no points, no tags) keeps no empty room for them.
+- **Help under a box is as tall as the tallest thing that will stand there** (`LineUnderBox`): for help of
+  more than one line, where other words take its place while somebody types and all of them are known
+  before. The line takes the lines its words need, is never cut with dots, and from the start is as tall
+  as the tallest of them at the width it has. The two boxes of a terminal's **Settings** (since
+  2026-12-25): the help under **Device name** gives way to "The hub already has a screen named ..." while
+  a terminal is set up, and the help under **Backend addresses** to "Line 2 is not an address". Each was
+  one line until then, and on a phone the help was cut with dots ("Hub first, then the standby hub, then
+  the cloud…"), since a second line would have come and gone with the note. What the name of the second
+  box said after its first two words ("one per line, in failover order") is said in the help under it: a
+  name on the edge of a box is one line and no more.
 
 **The wait the hub suggests for a new party** (`waitlist.md`, "A suggested wait") is such a line too: it
 comes a moment after the question opened, while the name is typed, and goes with a tap on a size the hub
@@ -324,6 +334,11 @@ comes back with the list on the screen (and as it refuses). `phone_status_test.d
 the phone drops and registers again. `wait_suggest_test.dart` ("Nothing under the waits moves") measures
 the question for a new party before and after a hub that answers when the test says so.
 
+`look_leftovers_test.dart` ("A terminal's Settings on a phone") measures both boxes and the card under
+them as the hub's note comes and goes under a name of four letters and one of forty, and as a line that is
+no address is typed and put right, on a phone and on a small phone with large type, in the letters a device
+draws; and that the help is whole at each size.
+
 `under_a_box_test.dart` types a walk-in's number digit by digit against a hub that answers when the test
 says so, and measures the title, both boxes and the buttons before, with and after every line; it opens the
 box a second time to see the kept room is there from the start. The other boxes are measured where they
@@ -389,6 +404,10 @@ obvious enough to pick without the owner, so they are listed instead of guessed 
   - **The first guest with points, a bonus or tags** a terminal shows in the Guest's number box since the
     app was started: those lines make their room then, once (`KeptRoom` cannot know before the hub says).
     The first wait the hub suggests for a new party is the same.
+  - **A terminal's Settings**: "Not used: ..." under **Backend addresses** names what was typed, so it is
+    as long as that, and no room can be kept for it. With one address it stands in the help's room on a
+    phone; on a small phone with large type it is a line longer than the help, and the cards under the box
+    move down by that line while it stands.
   - **The manager's log**: the line under its search box says "The newest first." and, once a word is
     typed, "Entries holding every word, the newest first.", which takes a second line on a small phone set
     to large type.

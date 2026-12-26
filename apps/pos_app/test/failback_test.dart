@@ -602,9 +602,36 @@ void main() {
               ])
               .then((r) => result = r),
         );
+        // Steps are waited for longer than a read since the shift test of 2026-12-25 (a big check, a slow
+        // road: [PosTransport.stepsTimeout]), so with nothing else asked the hub has that long to answer.
         async.elapse(const Duration(seconds: 2));
+        expect(result, isNull);
+        async.elapse(PosTransport.stepsTimeout - const Duration(seconds: 2));
         expect(result?.accepted, ['a']); // a hub that sees the same id twice takes it once
         expect(backends.at(hub2), ['POST /orders/o1/ops']);
+        api.dispose();
+      });
+    });
+
+    test('and goes there as soon as a read has found the hub silent, without waiting its own time out', () {
+      fakeAsync((async) {
+        final (backends, api) = device(async);
+        read(async, api);
+        backends.deaf[hub] = {'*'};
+        AppendResult? result;
+        unawaited(
+          api
+              .appendOps('o1', [
+                {'op_id': 'a', 'order_id': 'o1', 'kind': 'add_line'},
+              ])
+              .then((r) => result = r),
+        );
+        async.elapse(const Duration(seconds: 1));
+        final found = read(async, api); // a screen reads something, as screens do all the time
+        async.elapse(const Duration(seconds: 2));
+        expect((found(), on(api)), (true, hub2));
+        expect(result?.accepted, ['a'], reason: '3 seconds in, not ${PosTransport.stepsTimeout.inSeconds}');
+        expect(backends.at(hub2), ['GET /menu/revision', 'POST /orders/o1/ops']);
         api.dispose();
       });
     });

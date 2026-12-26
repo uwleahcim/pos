@@ -65,6 +65,10 @@ abstract final class Refusal {
   /// The time clock: this person is not on a break.
   static const notOnBreak = 'not_on_break';
 
+  /// A hub whose order log takes no write just now, while it answers what is read (docs/hub-reliability.md,
+  /// "A write that is held up"): nothing of the call was kept, and it is sent again.
+  static const notWritten = 'not_written';
+
   /// The time clock is off at this location.
   static const off = 'off';
 

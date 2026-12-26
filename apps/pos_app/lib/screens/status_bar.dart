@@ -5,6 +5,7 @@ import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import 'row_card.dart';
 import 'say.dart';
 import 'theme.dart';
 
@@ -82,7 +83,8 @@ class _StatusIconState extends State<StatusIcon> {
   void _onOutbox() {
     if (!mounted) return;
     final outbox = widget.outbox;
-    if (outbox.pending > 0) return;
+    // (what is held back with a check that was set aside is not on its way: the line does not wait for it)
+    if (outbox.pending > outbox.heldBack) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
     final news = outbox.takeNews();
@@ -127,7 +129,11 @@ class _StatusIconState extends State<StatusIcon> {
         // steps it can never take and that are kept aside (both for as long as they are kept, after a
         // restart too), or a disk that keeps nothing.
         final refused =
-            widget.outbox.notAdded.isNotEmpty || widget.outbox.setAside.isNotEmpty || widget.outbox.diskTrouble != null;
+            widget.outbox.notAdded.isNotEmpty ||
+            widget.outbox.setAside.isNotEmpty ||
+            widget.outbox.diskTrouble != null ||
+            widget.outbox.unreadable.isNotEmpty ||
+            widget.outbox.held.isNotEmpty;
         final (icon, color) = switch (level) {
           ConnectionLevel.capturing || ConnectionLevel.lost => (Icons.cloud_off, scheme.error),
           ConnectionLevel.backup => (Icons.cloud_sync_outlined, posColors.waitingText),
@@ -234,6 +240,10 @@ Future<void> showStatusDetails(
       final level = conn.levelWith(endpoints);
       final notAdded = notAddedByCheck(outbox.notAdded);
       final held = outbox.setAside;
+      final notSent = outbox.held;
+      final unread = outbox.unreadable;
+      // What waits and is on its way: the steps of a check that was set aside have a row of their own.
+      final going = outbox.pending - notSent.fold(0, (count, check) => count + check.steps.length);
       final cache = api.cache;
       final now = DateTime.now();
       final (icon, color) = switch (level) {
@@ -299,8 +309,14 @@ Future<void> showStatusDetails(
                     ListTile(
                       key: const ValueKey('waiting'),
                       leading: const Icon(Icons.outbox_outlined),
-                      title: Text(outbox.pending == 0 ? 'Everything is sent' : '${outbox.pending} waiting to send'),
-                      subtitle: outbox.pending == 0
+                      title: Text(
+                        going > 0
+                            ? '$going waiting to send'
+                            : notSent.isEmpty
+                            ? 'Everything is sent'
+                            : 'Everything else is sent',
+                      ),
+                      subtitle: going <= 0
                           ? null
                           : Text(switch (outbox.holdup) {
                               // a backend answers and has not taken them: why, and that nothing is lost
@@ -310,17 +326,29 @@ Future<void> showStatusDetails(
                     ),
                     if (held.isNotEmpty) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: const ValueKey('set-aside'),
-                        leading: Icon(Icons.inventory_2_outlined, color: scheme.error),
-                        title: Text('${held.length} the hub did not take, kept here'),
-                        subtitle: Text(
-                          '${_whyNot(held.last)}. Nothing is thrown away: try again after the hub is updated.',
-                        ),
-                        trailing: TextButton(
+                      _KeptRow(
+                        of: 'set-aside',
+                        icon: Icons.inventory_2_outlined,
+                        title: '${held.length} the hub did not take, kept here',
+                        words: '${_whyNot(held.last)}. Nothing is thrown away: try again after the hub is updated.',
+                        button: TextButton(
                           key: const ValueKey('set-aside-again'),
                           onPressed: outbox.sendAgain,
                           child: const Text('Try again'),
+                        ),
+                      ),
+                    ],
+                    if (unread.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      _KeptRow(
+                        of: 'unreadable',
+                        icon: Icons.inventory_2_outlined,
+                        title: '${unread.length} could not be read back, kept here',
+                        words: unreadWords(unread, checkOf: outbox.checkOf),
+                        button: TextButton(
+                          key: const ValueKey('unreadable-dismiss'),
+                          onPressed: outbox.dismissUnreadable,
+                          child: const Text('Dismiss'),
                         ),
                       ),
                     ],
@@ -347,15 +375,35 @@ Future<void> showStatusDetails(
                         ),
                       ),
                     ],
+                    // A check a hub keeps failing on, and one that waits for it: a row a check, like what
+                    // was not added, until the hub takes it. It is sent again by itself, and at a tap.
+                    for (final check in notSent) ...[
+                      const Divider(height: 1),
+                      _KeptRow(
+                        of: 'not-sent:${check.orderId}',
+                        icon: Icons.cloud_upload_outlined,
+                        title: notSentTitle(check.check),
+                        words: notSentWords(
+                          check.steps,
+                          waits: check.behind != null,
+                          behind: check.behind == null ? null : outbox.checkOf(check.behind!),
+                        ),
+                        button: TextButton(
+                          key: ValueKey('not-sent-again:${check.orderId}'),
+                          onPressed: () => outbox.tryAgain(check.behind ?? check.orderId),
+                          child: const Text('Try again'),
+                        ),
+                      ),
+                    ],
                     // What a hub refused by one of its rules, a row a check, until somebody dismisses it.
                     for (final check in notAdded) ...[
                       const Divider(height: 1),
-                      ListTile(
-                        key: ValueKey('not-added:${check.orderId}'),
-                        leading: Icon(Icons.block, color: scheme.error),
-                        title: Text(check.title),
-                        subtitle: Text(check.lines.join('\n')),
-                        trailing: TextButton(
+                      _KeptRow(
+                        of: 'not-added:${check.orderId}',
+                        icon: Icons.block,
+                        title: check.title,
+                        words: check.lines.join('\n'),
+                        button: TextButton(
                           key: ValueKey('not-added-dismiss:${check.orderId}'),
                           onPressed: () => outbox.dismiss(check.ids),
                           child: const Text('Dismiss'),
@@ -385,7 +433,12 @@ Future<void> showStatusDetails(
                   ],
                 ),
               ),
-              RunbookCard(level: level, endpoint: conn.endpoint, clock: clock),
+              RunbookCard(
+                level: level,
+                endpoint: conn.endpoint,
+                clock: clock,
+                waits: outbox.held.isNotEmpty || (outbox.pending > 0 && outbox.holdup != null),
+              ),
             ],
           ),
         ),
@@ -398,7 +451,7 @@ Future<void> showStatusDetails(
 /// to do, and who to call (architecture section 15; the capture-only card from ADR 6). The printed card at
 /// every station says the same.
 class RunbookCard extends StatelessWidget {
-  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false});
+  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false, this.waits = false});
 
   final ConnectionLevel level;
   final String? endpoint;
@@ -406,6 +459,11 @@ class RunbookCard extends StatelessWidget {
   /// Nothing answers because this device's own date or time is wrong ([clockLooksWrong]): the card says
   /// that and how to cure it ([clockCards]) where it would say that hubs and internet are down.
   final bool clock;
+
+  /// The hub answers and does not take something that was rung in here (a check it fails on, a log it cannot
+  /// write in, a clock that is ahead): the card says that ([waitsCard]) where it would say that everything
+  /// works. The kitchen has not got it, and no other screen knows.
+  final bool waits;
 
   /// The cards, by state: a title and its lines. Plain data so the printed version can be made from it.
   static const cards = <ConnectionLevel, (String, List<String>)>{
@@ -444,6 +502,17 @@ class RunbookCard extends StatelessWidget {
     ),
   };
 
+  /// The card of a screen that is connected and holds something the hub does not take ([waits]).
+  static const waitsCard = (
+    'Something rung in here is not on the hub yet',
+    [
+      'It is kept on this screen and sent again by itself. Do not ring it in twice.',
+      'The kitchen has not got it: tell the kitchen by hand, and that its ticket may still come.',
+      'Checks and the menu open as usual, and other tables can be rung in.',
+      'If it stays for more than ten minutes, call the manager on duty.',
+    ],
+  );
+
   /// The cards of a device whose own date or time is wrong, by state. The hub is there and the other
   /// screens work: what still works on this one is the same as in any outage, the cure is not to wait.
   static const clockCards = <ConnectionLevel, (String, List<String>)>{
@@ -474,10 +543,11 @@ class RunbookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (title, lines) = (clock ? clockCards[level] : null) ?? cards[level]!;
+    final held = waits && level == ConnectionLevel.usual;
+    final (title, lines) = held ? waitsCard : (clock ? clockCards[level] : null) ?? cards[level]!;
     final red = level == ConnectionLevel.capturing || level == ConnectionLevel.lost;
     return Card(
-      key: ValueKey('runbook:${level.name}'),
+      key: ValueKey('runbook:${held ? 'waits' : level.name}'),
       color: red ? scheme.errorContainer : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -542,4 +612,55 @@ String _whyNot(Map<String, dynamic> op) {
   final refused = op['refused'];
   final reason = refused is Map ? refused['reason'] : null;
   return reason is String && reason.isNotEmpty ? reason : 'refused';
+}
+
+/// A row of the status card for something that is kept on this screen: what it is, why, and its one button
+/// (Try again, Dismiss). Where the words would have less than the words of any row of a list
+/// ([RowCard.leastWords]) beside the button (a small phone, more so with large type), the button stands
+/// under them, at the row's end: beside it they had a word to a line.
+class _KeptRow extends StatelessWidget {
+  const _KeptRow({
+    required this.of,
+    required this.icon,
+    required this.title,
+    required this.words,
+    required this.button,
+  });
+
+  /// The key of the row's tile.
+  final String of;
+  final IconData icon;
+  final String title;
+  final String words;
+  final Widget button;
+
+  /// What a row of the card keeps for its margins, its sign and the room beside the sign, whatever the type.
+  static const _aside = 16.0 + 24 + 16 + 24;
+
+  /// What the button takes beside the words, with the room before it, in type of the usual size.
+  static const _button = 16.0 + 96;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final needs = MediaQuery.textScalerOf(context).scale(RowCard.leastWords + _button);
+      final beside = box.maxWidth - _aside >= needs;
+      final said = Text(words);
+      return ListTile(
+        key: ValueKey(of),
+        leading: Icon(icon, color: Theme.of(context).colorScheme.error),
+        title: Text(title),
+        subtitle: beside
+            ? said
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  said,
+                  Align(alignment: AlignmentDirectional.centerEnd, child: button),
+                ],
+              ),
+        trailing: beside ? button : null,
+      );
+    },
+  );
 }

@@ -187,6 +187,42 @@ list` (`_listed` in `backend/src/pos/printing/layouts/clean.py`). **A new check 
 a value first, then its bounds, then the arithmetic.** `backend/tests/test_guest_display.py` and
 `backend/tests/printing/test_print_layouts.py` hold the two.
 
+**A menu no screen could read is not kept.** A change of the menu is read field by field (`decode` in
+`backend/src/pos/menu/admin.py`). Two of a menu's fields are free in form, and the engine reads both each
+time a screen asks for the menu: when a menu is open (`schedule`), and what a dish changes of a question it
+asks (an attachment's `overrides`). Each was read there as if it were well made. A schedule whose day was no
+day, or whose opening time was no time of day, was saved, and from then on `GET /menu`, `GET /menu/items`
+and `GET /menu/search` were answered 500 for every screen until someone put the row back; an attachment
+whose `min`, `max` or `default` was of another kind did the same, and one whose `hidden` was no list stopped
+the save itself with a 500 (the audit of 2026-12-24, third batch, which sent each call that writes a body
+the hub takes whole and then every part of it odd in turn). Four more came out the same way. A change whose
+`data` was no object was a 500, for every kind of change. A unit that is nothing of its base stopped the
+menu, because what is measured in it is divided by it; on PostgreSQL, which keeps a unit to six places, a
+unit smaller than that was kept as nothing, and then the editor could not be opened to put it back. A yield
+of next to nothing was saved, and the cost of each dish it is in had more digits than the hub counts with.
+And on PostgreSQL the menu's own tables refused what their columns do not hold (a whole number wider than
+its column, a measure of more digits, a word the column does not list), which the editor was told as a 500
+with no words.
+
+None of it is kept now, and none of it is a 500:
+
+- `decode` reads the two free fields as the engine will (`_read_schedule`, `_read_overrides`). It refuses a
+  number below zero wherever none can be: every count and every measure, but not a choice's price, which
+  may take money off, nor the numbers that only put things in order. It refuses a unit smaller than the
+  database keeps. Each is 422 `bad_change` with the field named:
+  `change 1: Menu.schedule.weekly.from: expected a time of day like 11:00`. What a schedule or an override
+  says besides is kept as it came.
+- `problems` then costs every size the way a screen's menu will (`_reckoned`) and refuses a menu on which
+  one cannot be costed: 422 `menu_problems`, with `bad_measure` and the size. A recipe that is no item's,
+  variant's or ingredient's is `bad_owner`.
+- What the database still refuses is undone with its transaction and said: 422 `menu_problems`, with
+  `store` and PostgreSQL's own sentence (`MenuStore.save` in `backend/src/pos/menu/store.py`). A dry run
+  does not ask the database, so it says nothing of these.
+
+A workbook is read through the same `decode`, so it saves nothing of the kind either. **A new free-form
+field of the menu that the engine reads gets its reader in `decode` in the same change.**
+`backend/tests/menu/test_odd_changes.py` holds each of these, and on PostgreSQL what its tables refuse.
+
 `backend/tests/contract/test_door.py` holds the door. Every kind is sent with each of ten odd values under each
 of the 207 keys the kinds declare, and without each key that is always there: 2,080 operations, each to an
 order of its own that was waiting for it, on the log in memory (on PostgreSQL two values a key: the door is

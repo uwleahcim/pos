@@ -222,6 +222,52 @@ Three things it holds to:
 Different things are still worked out side by side: the sales and the dishes of the same days, or two
 different spans of days.
 
+## A year of history
+
+With a year of checks in the hub, three readings were slow and stayed slow however often they were asked
+(measured 2026-12-25 on a made-up year of 300 checks a day, 108,000 checks, on a machine busy with other
+work). Since then:
+
+- **A quarter's sales, asked again.** The hub remembers what each check came to, so that a second reading
+  need not read the checks again. It remembered 40,000 checks at the most. A quarter held beside the days
+  before it is 190 days of checks, 57,000 at 300 a day, so 17,000 fell out at every reading and were read
+  again at the next: 16 to 28 seconds, every time. It now remembers 80,000, and the second reading takes
+  2 to 4 seconds.
+- **Voids and discounts, 30 days.** Every tap read all the checks of the thirty days again, at once: 4 to 8
+  seconds each time, and the hub took 400 MB more memory for it. What each check has to say there is now
+  remembered as well, and the checks are read 500 at a time. Every asking but the first after a start
+  takes a tenth of a second or two, and the hub takes 110 MB more, once.
+- **One day long ago.** For the day's report of a day eleven months back, the hub was handed every check
+  rung since that day, 100,000 of them, and threw nearly all away. It now asks only for checks opened
+  before that day ended. Half a second became a tenth; the drivers' runs of such a day, 0.4 seconds, take
+  0.02; the sales of one such day, asked again, 0.6 seconds, take under 0.1.
+
+No figure of any report moved: every report of a made-up month reads the same to the letter before and
+after, and so did each of the readings above.
+
+**What it takes of the hub's memory, at the most.** The sales: 80,000 checks, 120 MB of ordinary checks
+(each takes half the room it took, so this is what 40,000 took before), 210 MB if every dish on every check
+were like no other. Voids and discounts: 30,000 checks, some 18 MB, under 80 MB if every check had three
+things off it. Past either number the checks read longest ago are let go and read again when asked for.
+
+**What is as slow as it was:**
+
+- The first reading after the hub was started or updated. What is remembered is in the hub's memory only,
+  so a quarter is half a minute to a minute and a half of work once (see "Asked by several at once"), and
+  thirty days of voids and discounts 6 to 10 seconds once.
+- Three different quarters read one after the other reach back a whole year, 108,000 checks at 300 a day,
+  more than is remembered: going back to the first of them is the long work again.
+- A restaurant with more than 420 checks a day, every day, is where the 80,000 fall short for a quarter
+  held beside the one before.
+
+For developers: `orders_between` (`backend/src/pos/api/sales.py`) and `report_for`
+(`backend/src/pos/api/day.py`) ask the store for `active_since` and `opened_until` together. `SaleMemo`
+holds `KEEP` orders (`backend/src/pos/orders/sales.py`), and `_sold` and `_written` keep one copy of a line
+or an amount for all the checks that write it the very same way (12.50 and 12.500 are two). `AdjustedMemo`,
+`adjusted_of`, `added_up` and `adjustments_remembered` are in `backend/src/pos/api/adjustments.py`; the
+report is put together in the order the store lists the checks, whatever was remembered. Tests:
+`backend/tests/orders/test_a_year_of_history.py`.
+
 ## Not built
 
 - Labour cost against sales. The POS knows the hours worked but not what anyone is paid, so it shows net
@@ -248,7 +294,7 @@ different spans of days.
   names the days to hold beside a span; `MAX_DAYS` is 92.
 - `SaleMemo` keeps each order's `Sale` in memory under the index's `version` and `tip` of its log, so only
   the orders that changed are replayed again. It is dropped whole when the taxes or the rules are other
-  objects, and holds 40,000 orders at most. It can never make a reading differ from one reckoned afresh:
+  objects, and holds 80,000 orders at most. It can never make a reading differ from one reckoned afresh:
   `test_a_check_is_replayed_again_only_when_it_changed_and_reads_the_same_either_way` holds it to that.
 - One working for each thing asked for: `OneWorking` and `Standing` in `backend/src/pos/api/sales.py`,
   through which all five readings of what was sold go (`once` in `add_sales_report`: the sales, their

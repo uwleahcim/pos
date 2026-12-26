@@ -65,7 +65,7 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
         !order.isCatering &&
         !_namedTime(order) &&
         order.promisedAt != null &&
-        (!order.isFired || waitsForItsTime(order, DateTime.now())) &&
+        (!order.isFired || waitsForItsTime(order, DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()))) &&
         order.quotedMinutes > 0;
   }
 
@@ -104,7 +104,8 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
     }
     final had = order.event;
     final promised = order.promisedAt;
-    final waits = !order.isFired || waitsForItsTime(order, DateTime.now());
+    // (by the hub's clock: the hub prints the ticket of an order sent ahead by its own)
+    final waits = !order.isFired || waitsForItsTime(order, DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()));
     final live = _liveFor(order);
     var changed =
         Changed([

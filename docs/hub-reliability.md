@@ -86,6 +86,69 @@ updated (`sudo hubctl update`) and that is all.
   (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
   correction made over a punch is refused (`changed`), so neither undoes the other in silence.
 
+## A write that is held up
+
+The shift test of 2026-12-25 (faults, finding 1) held up one write to the order log, as a disk that stalls
+or a lock that another connection holds does, and every screen froze, what it reads and `/health` with it,
+until the write was let go. Every step a screen sends ends at one place, the log's table, where one write
+goes at a time. The writes behind the first waited inside PostgreSQL, with no end, each on one of the
+hub's 16 connections. The screens gave theirs up after their 2 seconds and sent them again, and within 5
+seconds all 16 connections were waiting and nothing could be read.
+
+- **One write at a time goes from this hub to the log, and the others wait in the hub**, holding no
+  connection (`pos.sync.pgstore.Turn`). They used to line up in PostgreSQL, a connection each: 6 to 13 of
+  the 16 in an ordinary service of 18 to 25 screens, and none now.
+- **A write waits three seconds and no longer** (`db.WAIT`, the same number as the wait for a
+  connection): for its turn in the hub, and for a lock in the database (`lock_timeout`, asked for that
+  one transaction and gone with it). A write that is given up has left nothing in the log.
+- **It is said in a word of its own**: 503 `not_written`, "The hub cannot write this down just now. Try
+  again in a moment." The database is there and what is read goes on, so it is not `no_database`. A
+  write that got no connection in time, or whose connection broke, is `no_database` as before, and says
+  nothing about the log either way.
+- **While the log takes nothing, one write at a time tries, and every other is told at once** (in 3 to 4
+  thousandths of a second, measured), before the call holds anything for its step or takes a number of
+  the day (`PgOpStore.admit`, which `POST /orders/{id}/ops` asks first). A write that has been at the log
+  for three seconds without coming back counts as held up too: that is what a disk that stalls in the
+  middle of a write looks like. The first write the database answers ends it: one that goes through, or
+  one it refuses for a reason of its own (a standby).
+- **Two lines in the log for the whole of it**, where there was a line a call: one when the first write
+  is given up, one when writes go through again, with how long it was.
+- **Nothing is lost on a screen.** A step that was answered 5xx stays in the outbox and is sent again
+  every 3 seconds until a hub takes it (`outbox.md`), and the hub knows a step by its id, so one that is
+  sent twice is there once.
+- **The screens say what it is.** The hub is there and answers what is read, so the top bar stays as it is,
+  nothing rung in is written down as taken offline, and the status card says beside what waits: "The hub
+  cannot write anything down just now. It is asked again by itself." An app from before this one takes it
+  for a hub that is away: "The hub is not answering" comes and goes with every try. With a backup hub that
+  takes steps, they go there.
+
+Measured on a practice hub with 18 screens ringing, while another session held a lock on the log's table
+for 30 seconds. Each was run twice, on a machine that was busy with other work (load average 5 to 18 on 4
+cores), so the thousandths are rough and the counts are not:
+
+| | Before | Now |
+| --- | --- | --- |
+| `/health`, the open checks and the 86 board, each asked once a second with 2 seconds of patience | No answer from the first or the fifth second until the lock was let go (1 of 13 and 16 of 26 answered) | All answered (87 of 87, twice), the slowest in 63 ms |
+| The hub's connections that waited for the lock | All 16 | 1 |
+| A step sent meanwhile | No answer within 2 seconds (95 and 103 of them) | 503 `not_written` after 3 to 4 ms (154 and 145 of them); the one that tries has no answer within 2 seconds (17 and 11) |
+| The hub's log | 106 and 74 lines "the database did not answer", and three of the hub's loops failed a round | 2 lines |
+| The first step taken after the lock was let go | After 0.2 and 0.3 s | After 0.9 and 0.02 s (1.6 s at the worst of four runs) |
+| Steps lost, or there twice | None | None |
+
+In an ordinary service nothing was found to be slower: 25 screens for 30 seconds had 1,991 and 2,277
+steps taken before and 2,242 and 2,155 now, half of them within about 0.19 s before and 0.17 s now.
+
+What this does not cure:
+
+- **A disk that really stalls** holds up every write of the hub that has to be put on the disk (a number
+  of the day, the print log, when a screen was last heard), each on a connection, and not the order log
+  alone. Only the lock was tried here; no disk was stalled.
+- **A lock that keeps readers out as well** (`ACCESS EXCLUSIVE` on the log's table, which nothing in the
+  hub takes while it serves) holds up what is read inside PostgreSQL, as before.
+- **The write that tries** has taken its number of the day when it is given up, like any step the
+  database then refuses, so a to-go order can skip a number (the shift test's finding 3). The ones told
+  at once take none.
+
 ## Memory
 
 - **A print job that printed lets go of its bytes.** It is known by its id for six hours, so that asked
@@ -184,8 +247,15 @@ loses power in the middle has the old file or the new one, never half of one.
   tells it to end and waits for it a moment.
 - What the hub cannot do as it stands, while the hub itself is fine (a photos folder it cannot write), is
   answered with 409 and never with a 5xx. To the app a 5xx is a hub that failed: the screen leaves for the
-  next address, or says that nothing answers. Only two words are meant to send it on, both 503:
-  `read_only` (this hub is the standby) and `no_database` (this hub's database does not answer).
+  next address, or says that nothing answers. Only three words are meant to send it on, all 503:
+  `read_only` (this hub is the standby), `no_database` (this hub's database does not answer) and
+  `not_written` (this hub's order log takes no write just now: with no other address the app stays, and
+  does not say that the hub is away).
+- A write to the order log waits `db.WAIT` and no longer, for its turn in the hub and for a lock in the
+  database, and what waits for its turn holds no connection ("A write that is held up"). A call that
+  holds something for its step (a lock of the hub's own, a number of the day) before it writes to the log
+  asks `store.admit()` first, with `getattr`: the log in memory has none. A new way into the log that
+  holds nothing needs no asking: `append` refuses by itself.
 - Whatever asks the database for every call before a route is reached (a gate, the reading of who is at
   the screen) is added to the hub before `NoDatabase` in `create_app`, so that it sits inside it. A
   failure of the database that comes up outside it is a 500 in plain text again.

@@ -35,9 +35,9 @@ mixin _SettingsWaiting on _SettingsCore {
       _endpoints.text.split('\n').indexWhere((line) => line.trim().isNotEmpty && !isAddress(line)) + 1;
 
   /// What stands under the box of addresses in place of its hint. A line that is no address first, since
-  /// nothing is saved while there is one: in few words, which take the one line the hint has, so nothing
+  /// nothing is saved while there is one: in few words, which stand in the room the hint has, so nothing
   /// under the box moves as they come while somebody types (docs/nothing-shifts.md, "Under a box"; said in
-  /// the box's label instead, the hint's line would go and everything under the box would move up). Then
+  /// the box's label instead, the hint's lines would go and everything under the box would move up). Then
   /// the addresses the app will send nothing to.
   String? get _addressTrouble {
     if (_wrongLine > 0) return 'Line $_wrongLine is not an address';

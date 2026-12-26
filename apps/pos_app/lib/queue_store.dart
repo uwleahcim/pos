@@ -32,6 +32,15 @@ abstract interface class ItemReader {
   Future<Map<String, dynamic>?> read(Object? id);
 }
 
+/// A store that says what it found in its file and could not read ([JournalStore], where it is asked to).
+abstract interface class SaysUnread {
+  /// The lines the last [QueueStore.load] could not read as items, as they stood in the file: a line that
+  /// is no record, and a last line that was cut short. They are in the file still. Whoever owns the queue
+  /// keeps them elsewhere first and then writes the queue anew ([QueueStore.replace]), which is what takes
+  /// them out of it.
+  List<String> get unread;
+}
+
 /// Keeps nothing between runs: for tests, and for a queue that may forget.
 class MemoryStore implements QueueStore {
   final items = <Map<String, dynamic>>[];
@@ -65,9 +74,16 @@ class MemoryStore implements QueueStore {
 /// A queue that never empties (what a hub did not take, kept aside; a queue held through a long outage with
 /// its oldest pushed out) would grow the file for ever: every item that ever left stays spelled out, with a
 /// line saying it left. So the file is written out as the queue alone when it is read at the start, if it
-/// holds anything else, and again whenever [compactAfter] items have left since.
-class JournalStore implements QueueStore {
-  JournalStore(this.file, {required this.id});
+/// holds anything else, and again whenever [compactAfter] items have left since. Written out, every item is a
+/// line of its own: a byte that goes bad on the disk costs the one item it is in, not the queue.
+///
+/// A line that cannot be read (a block of zeroes where a record was, a record cut short by a power cut) is
+/// left out of the queue. With [saysUnread] it is not thrown away with that: the file is left as it is, and
+/// [unread] hands those lines to the queue's owner, which keeps them and says so (the outbox does:
+/// docs/outbox.md, "What could not be read back"). Until the shift test of 2026-12-25 they went without a
+/// word at the next start, and a dish and its send to the kitchen with them.
+class JournalStore implements QueueStore, SaysUnread {
+  JournalStore(this.file, {required this.id, this.saysUnread = false});
 
   /// How many items may leave before the file is written out as what is left.
   static const compactAfter = 500;
@@ -77,13 +93,22 @@ class JournalStore implements QueueStore {
   /// The field that names an item (`op_id`).
   final String id;
 
+  /// Whether the lines that cannot be read are kept for the queue's owner ([unread]) and not dropped.
+  final bool saysUnread;
+
+  @override
+  List<String> unread = const [];
+
   Future<void> _writes = Future.value(); // one write after another, in the order they were asked for
   bool _made = false; // the folder is there
   int _gone = 0; // items that left since the file was last the queue alone
 
   @override
   Future<List<Map<String, dynamic>>> load() => _next(() async {
-    final (text, items, spare) = await _read();
+    final (text, items, spare, lost) = await _read();
+    unread = saysUnread ? lost : const [];
+    // What could not be read stays in the file until its owner has kept it elsewhere ([SaysUnread]).
+    if (unread.isNotEmpty) return items;
     // Whatever is not the queue goes for good: a last line cut short (so the queue read now is the queue
     // read next time too), and the items that left with the lines that say so. A disk that refuses (full,
     // or read-only) leaves the file as it is, which reads as the same queue: the app starts all the same.
@@ -97,25 +122,30 @@ class JournalStore implements QueueStore {
     return items;
   });
 
-  /// The file's text (null when there is no file), the queue it describes, and whether it spells out more
-  /// than that queue.
-  Future<(String?, List<Map<String, dynamic>>, bool)> _read() async {
+  /// The file's text (null when there is no file), the queue it describes, whether it spells out more
+  /// than that queue, and the lines of it that could not be read.
+  Future<(String?, List<Map<String, dynamic>>, bool, List<String>)> _read() async {
     final List<int> bytes;
     try {
       bytes = await file.readAsBytes();
     } on FileSystemException {
-      return (null, <Map<String, dynamic>>[], false); // nothing kept yet
+      return (null, <Map<String, dynamic>>[], false, const <String>[]); // nothing kept yet
     }
     final text = utf8.decode(bytes, allowMalformed: true);
-    final (items, spare) = _parse(text, id);
-    return (text, items, spare);
+    final (items, spare, lost) = _parse(text, id);
+    return (text, items, spare, lost);
   }
 
   /// The queue a journal's text describes.
   static List<Map<String, dynamic>> read(String text, String id) => _parse(text, id).$1;
 
-  static (List<Map<String, dynamic>>, bool) _parse(String text, String id) {
+  /// The queue [text] describes, whether it spells out more than that queue, and what of it is no record:
+  /// the lines that could not be read as items joining the queue, and a last line that was not written
+  /// whole. (A line saying what left is not one of them: left unread, its items are sent once more, which
+  /// a backend ignores.)
+  static (List<Map<String, dynamic>>, bool, List<String>) _parse(String text, String id) {
     final items = <Map<String, dynamic>>[];
+    final lost = <String>[];
     var spare = false; // a line that is not an item still waiting
     final whole = text.lastIndexOf('\n'); // what follows the last newline did not get written whole
     for (final line in const LineSplitter().convert(whole < 0 ? '' : text.substring(0, whole))) {
@@ -126,15 +156,20 @@ class JournalStore implements QueueStore {
           final gone = (jsonDecode(line.substring(1)) as List).toSet();
           items.removeWhere((item) => gone.contains(item[id]));
         } else {
-          items.addAll((jsonDecode(line) as List).map((item) => (item as Map).cast<String, dynamic>()));
+          // (read whole before any of it joins: a line is one tap, and is there whole or not at all)
+          items.addAll([for (final item in jsonDecode(line) as List) (item as Map).cast<String, dynamic>()]);
         }
       } on FormatException {
         spare = true; // a line that is not a record: left out
+        if (!line.startsWith('-')) lost.add(line);
       } on TypeError {
         spare = true; // the same
+        if (!line.startsWith('-')) lost.add(line);
       }
     }
-    return (items, spare);
+    final cut = text.substring(whole + 1);
+    if (cut.trim().isNotEmpty && !cut.startsWith('-')) lost.add(cut);
+    return (items, spare, lost);
   }
 
   @override
@@ -166,7 +201,7 @@ class JournalStore implements QueueStore {
       // items, not per tap. A disk that refuses leaves the file as it is, which reads as the same queue.
       _gone = 0;
       try {
-        final (text, left, _) = await _read();
+        final (text, left, _, _) = await _read();
         if (text != null) await _rewrite(left);
       } on FileSystemException {
         // tried again after as many more
@@ -186,7 +221,12 @@ class JournalStore implements QueueStore {
   Future<void> _rewrite(List<Map<String, dynamic>> items) async {
     await _make();
     final partial = File('${file.path}.part');
-    await partial.writeAsString(items.isEmpty ? '' : '${jsonEncode(items)}\n', flush: true);
+    await partial.writeAsString(
+      [
+        for (final item in items) '${jsonEncode([item])}\n',
+      ].join(),
+      flush: true,
+    );
     await partial.rename(file.path);
     _gone = 0;
   }

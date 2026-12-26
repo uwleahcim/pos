@@ -190,8 +190,9 @@ asked again, a search is let go) its one button stands under the words.
 
 Every screen says it this way: the list of texts and the room beside it, the menu editor's list and the
 room beside that, the menu's costs, Contests, the notes for the shift, the manager's log, the print log,
-the orders ahead, the prep list, the drivers' runs, the waitlist, the reservation book and the board of
-what is sold out. No screen has a way of its own to put one line of
+the orders ahead, the prep list, the drivers' runs, the waitlist, the reservation book, the board of
+what is sold out and Points by hand (which headed an empty page with the line until 2026-12-25; its sign
+is the one on the button that opens it). No screen has a way of its own to put one line of
 words in its middle. Where a screen is not empty but one part of it is (no note is up, over the notes that
 came down), the words head that part as a line, as they did.
 
@@ -274,7 +275,8 @@ editor.
   the mark.
 - **A hub too old for the screen** gets the sign of an update in place of the cloud (`older: true`), and no
   button where asking again cannot help. The floor editor keeps its button: the hub may have been updated
-  since.
+  since. Points by hand was drawn with the cloud and Try again on such a hub until 2026-12-25; the button
+  in its bar still reads again.
 - **Four places keep a Try again of their own**, each a line of a list or of a card, with no middle to stand
   in: a guest's visits, one paper of the print log, what the hub did not take (in the cloud's card), and one
   check of who paid. A test counts them; a fifth goes into that list with its reason.
@@ -319,10 +321,12 @@ No file but `say.dart` calls `showSnackBar` or `clearSnackBars`; a test reads `l
 
 ## A list to read keeps to a column
 
-A list of words to read and work in (the notes for the shift, the manager's log, the contests) is not
-stretched across a tablet: it stands in the middle, no wider than one column of a report, and the button
-under it ends where the column does. `ReadingColumn` and `ReadingColumn.foot`
-(`lib/screens/reading_column.dart`). On a phone it is the whole width, as it was.
+A list of words to read and work in (the notes for the shift, the manager's log, the contests, the orders
+ahead, the online orders) is not stretched across a tablet: it stands in the middle, no wider than one
+column of a report, and the button under it ends where the column does. `ReadingColumn` and
+`ReadingColumn.foot` (`lib/screens/reading_column.dart`). On a phone it is the whole width, as it was.
+(Orders ahead and Online orders were the phone's list drawn 1,416 across in a Mac window until 2026-12-25,
+a price that far from its order; they are 640 now, as a report's column is.)
 
 The manager's log is a card for each day of service, as a note and a contest are cards: the day's name
 heads its card and what was written that day stands in it, the newest first, a thin line between two
@@ -372,6 +376,16 @@ Two things follow from it that are easy to get wrong:
 
 A control that cannot be pressed yet is drawn faint on purpose and is not held to this.
 
+**A sign is seen at 3 to 1.** A sign with no words in it (a tick, an arrow) needs less than words do, and
+3 to 1 is the measure for it. The green of a fired dish's edge is 2.9 to 1 on a card in the light look, so
+it is no colour for a sign on a card: the tick beside "Nothing wasted" in the waste log, and the one beside
+"every check is closed and paid" in the day's report, are drawn in the green of good news, the one "up" has
+in a report (`movedInk`), which is dark in the light look and light in the dark one.
+
+**What is measured is what stands on the colour.** A row of a list that lies under a round button is not
+on the button: the first sweep read the arrow of such a row against the **To go** button's colour (3.0 to
+1) and took it for the button's own sign, which is white on it (6.6 to 1).
+
 ## Every screen is drawn in every look and size
 
 `apps/pos_app/test/every_look.dart` lists every screen and box the stand-in hub can fill (the floor, the
@@ -414,5 +428,10 @@ one piece for a place the hub could not fill (its sign, its words, its button, a
 thirty screens opened with no hub answering, each saying so with that piece and showing the reading mark at
 a press on Try again, the floor editor and the waste log on a hub too old for them, and the scans for a
 screen that draws the sign or writes a Try again of its own. `every_look_test.dart` holds every screen
-and box drawn at six sizes with nothing reported, the screens of the floor in every colour, and the server's
-name on a table and a ticket's minutes at 4.5 to 1 in all twenty looks.
+and box drawn at six sizes with nothing reported, the screens of the floor in every colour, the server's
+name on a table and a ticket's minutes at 4.5 to 1 in all twenty looks, and, in the same twenty, the waste
+log's tick at 3 to 1 and the sign and the word on each round button of the list of checks at 4.5 to 1.
+`look_leftovers_test.dart` holds the two lists in their column on a tablet and in a Mac window and at the
+whole width on a phone, Points by hand on a hub too old for it (the sign of an update, no Try again) and
+with nothing in it, and what the first sweep left on the board of what is sold out and in a terminal's
+Settings (`how-much-fits.md`, `nothing-shifts.md`).
