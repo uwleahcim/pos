@@ -24,7 +24,7 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -131,7 +131,7 @@ jobs:
   hub:
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.hub == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.hub != 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -229,7 +229,7 @@ jobs:
   app:
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.app == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -283,22 +283,32 @@ jobs:
       # Android builds in the android job below.
 
   changes:
-    # What a pull request touches, so jobs unaffected by a PR (docs-only, backend-only, app-only, or non-Android
-    # changes) can be skipped. Every push to main and every workflow_dispatch still runs the full suite.
-    # The checkout of a PR is its merge with the base branch, so the diff against the base branch's tip is the
-    # PR's own files.
+    # Which jobs have nothing to say about this run. It answers `false` for those, and a job it says nothing of
+    # runs: a run started by hand runs everything.
+    #
+    # Of a pull request: what it touches, so jobs unaffected by it (docs-only, backend-only, app-only, or
+    # non-Android changes) are skipped. The checkout of a PR is its merge with the base branch, so the diff
+    # against the base branch's tip is the PR's own files.
+    #
+    # Of a push to main: the backend's and the app's tests when they have passed on these very files already, in
+    # the pull request that was merged (.github/tested.py says when that is). Anything else runs in full.
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'workflow_dispatch'
+    # (one thing more than the other jobs' token: to read how an earlier run ended)
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      backend: ${{ steps.diff.outputs.backend }}
+      backend: ${{ steps.diff.outputs.backend || steps.tested.outputs.backend }}
       hub: ${{ steps.diff.outputs.hub }}
-      app: ${{ steps.diff.outputs.app }}
+      app: ${{ steps.diff.outputs.app || steps.tested.outputs.app }}
       android: ${{ steps.diff.outputs.android }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         # (this job fetches the base branch below, with the token the checkout leaves in the clone)
       - name: What does this PR touch?
         id: diff
+        if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.base_ref }}
         run: |
@@ -311,12 +321,35 @@ jobs:
               echo "$1=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          check backend '^(backend/|infra/hub/|\.github/workflows/)'
+          # (the backend's tests try the workflows and the scripts beside them, too)
+          check backend '^(backend/|infra/hub/|\.github/)'
           check hub '^(backend/|infra/|\.github/workflows/ci\.yml$)'
           # the app's tests read the hub's worked examples (backend/tests/contract): a change to them runs both.
           # One of them reads the Flutter version out of both workflows and the setup script, too.
           check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/(ci|apple-build)\.yml$|\.agents/setup\.sh$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
+      - name: The files this pull request is tested on, by the name git has for all of them together
+        id: tree
+        if: github.event_name == 'pull_request'
+        run: |
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          echo "$tree" | tee "$RUNNER_TEMP/tree"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      - name: Write that name down, for the push that follows the merge
+        if: github.event_name == 'pull_request'
+        continue-on-error: true # without it main runs everything, as it always did
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tree-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/tree
+          retention-days: 3
+          overwrite: true
+      - name: What has passed on these files already?
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/tested.py
 
   android:
     # Linux runners carry the Android SDK, so the Android build runs at Linux prices. Every push to main and every
@@ -324,7 +357,7 @@ jobs:
     # analysis and tests cannot cover: the Android project, the packages, or this workflow.
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.android == 'true') }}
+    if: ${{ !cancelled() && needs.changes.outputs.android != 'false' }}
     defaults:
       run:
         working-directory: apps/pos_app

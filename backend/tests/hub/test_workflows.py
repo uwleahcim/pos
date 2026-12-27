@@ -30,10 +30,13 @@ def test_every_action_is_named_by_its_commit(path):
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
 def test_the_token_reads_the_repository_and_does_nothing_else(path):
     """Without the line, a job's token is whatever the repository's settings say, which may be: write
-    everything."""
+    everything. One job reads one thing more: what an earlier run of the tests came to (.github/tested.py)."""
     told = yaml.safe_load(path.read_text())
     assert told["permissions"] == {"contents": "read"}
     for name, job in told["jobs"].items():
+        if (path.name, name) == ("ci.yml", "changes"):
+            assert job["permissions"] == {"contents": "read", "actions": "read"}
+            continue
         assert "permissions" not in job, f"{path.name}: the job {name} asks for more than the workflow has"
 
 
