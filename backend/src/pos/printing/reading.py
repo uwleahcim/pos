@@ -82,7 +82,7 @@ def table_changes(before: OrderState, after: OrderState, now_ms: int) -> list[tu
         return []
     out: dict[str, list[Line]] = {}
     was = table_in_words(before.fields)
-    for line in _still_cooking(after, now_ms):
+    for line in still_cooking(after, now_ms):
         if line.line_id in before.lines:
             sent_for = was  # on the check before: its ticket names the table the check stood at
         else:
@@ -99,7 +99,7 @@ def tab_changes(before: OrderState, after: OrderState, now_ms: int) -> list[tupl
     if after.status != "open" or not table_in_words(after.fields):
         return []
     out: dict[str, list[Line]] = {}
-    for line in _still_cooking(after, now_ms):
+    for line in still_cooking(after, now_ms):
         if line.line_id in before.lines:
             name = before.tab_name if before.is_tab else None  # the check itself was the tab
         else:
@@ -109,7 +109,7 @@ def tab_changes(before: OrderState, after: OrderState, now_ms: int) -> list[tupl
     return list(out.items())
 
 
-def _still_cooking(state: OrderState, now_ms: int) -> list[Line]:
+def still_cooking(state: OrderState, now_ms: int) -> list[Line]:
     """The dishes on the check sent so lately that a station is likely still making them."""
     return [
         line

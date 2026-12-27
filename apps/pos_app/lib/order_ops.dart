@@ -146,6 +146,10 @@ Op holdOp(String lineId, {required bool on, String? by, String? byId}) =>
 /// A dish of a to-go order goes in [bag] (null: in none).
 Op lineBagOp(String lineId, int? bag) => ('set_line', {'line_id': lineId, 'seat': bag});
 
+/// A dish of a table's check goes to [seat] (null: to the table, for everyone), and who put it there.
+Op lineSeatOp(String lineId, int? seat, {String? by, String? byId}) =>
+    ('set_line', {'line_id': lineId, 'seat': seat, ..._who(by, byId)});
+
 /// A dish whose choices were changed comes off, with the [word] its void carries (the reason picked, who is
 /// voiding, the manager's approval; nothing for a dish the kitchen was not sent). The dish that takes its
 /// place is an [addLineOp] in the same batch.

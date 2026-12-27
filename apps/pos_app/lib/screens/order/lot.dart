@@ -1,11 +1,12 @@
 part of '../order_screen.dart';
 
 /// Several dishes taken in hand on the check and let go over a button at its foot: moved to another
-/// table's check, voided, comped or held, all at once.
-mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
+/// table's check or to another seat of this one, voided, comped or held, all at once.
+mixin _OrderLot on _OrderCore, _OrderSending, _OrderAllergies, _OrderKitchen, _OrderLines {
   /// The dishes in hand were let go over Comp or Void at the foot of the check: one reason and, where one
   /// is needed, one manager's PIN for all of them, sent as one change (so the kitchen gets one VOID ticket).
-  /// Over Move they go to another check, and over Hold they are kept back from the next fire.
+  /// Over Move they go to another check, over Seat to another seat of this one, and over Hold they are kept
+  /// back from the next fire.
   Future<void> _lot(String target, List<Line> picked) async {
     final lines = [
       for (final line in picked)
@@ -15,6 +16,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     if (target == 'comp') return _compLot(lines);
     if (target == 'void') return _voidLot(lines);
     if (target == 'move') return _moveLot(lines);
+    if (target == 'seat') return _seatLot(lines);
     if (target == 'hold') return _holdLot(lines);
   }
 
@@ -84,6 +86,55 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
             : '$what moved to table ${table.label}',
       );
     }
+  }
+
+  /// The lot goes to another seat of this table (docs/moves.md, "Moving dishes to another seat"): asked
+  /// which, and each dish is that guest's from then on, sent or not. It is cooked the same, so nothing is
+  /// voided or sent again. An allergy stays with the seat it was told for, and both seats' are said: the one
+  /// the dishes come to, and the one that has none left.
+  Future<void> _seatLot(List<Line> lines) async {
+    final asked = _order;
+    if (asked == null || !_bySeat) return;
+    final to = await showModalBottomSheet<ToSeat>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SeatSheet(order: asked, lines: lines, seats: _seats(asked), allergenNames: _allergenNames),
+    );
+    final order = _order; // as it stands now: another screen may have changed it meanwhile
+    if (to == null || !mounted || order == null || !order.isOpen) return;
+    final held = {for (final line in lines) line.lineId};
+    final picked = [
+      for (final line in order.activeLines)
+        if (held.contains(line.lineId)) line,
+    ];
+    final going = [
+      for (final line in to.all ? withTheirSeat(order, picked) : picked)
+        if (line.seat != to.seat) line,
+    ];
+    if (going.isEmpty) return;
+    final seat = to.seat;
+    await _appendAll([
+      if (seat != null && seat > _seats(order)) guestsOp(seat, by: _staffName, byId: _staffId),
+      for (final line in going) lineSeatOp(line.lineId, seat, by: _staffName, byId: _staffId),
+    ]);
+    if (!mounted) return;
+    final gone = {for (final line in going) line.lineId};
+    final emptied = {for (final line in going) ?line.seat}
+      ..removeAll([
+        for (final line in order.activeLines)
+          if (!gone.contains(line.lineId)) line.seat,
+      ]);
+    String? toldFor(int? at) => order.allergies.where((told) => told.seat == at).firstOrNull?.words(_allergenNames);
+    final what = going.length == 1 ? going.single.item : dishes(going.length);
+    final moved = '$what moved to ${seatWords(seat)}';
+    final allergies = [
+      if (seat != null)
+        if (toldFor(seat) case final told?) 'Seat $seat has an allergy: $told.',
+      for (final left in emptied.toList()..sort())
+        if (toldFor(left) != null) 'The allergy noted for seat $left stays there.',
+    ];
+    _say(allergies.isEmpty ? moved : '$moved. ${allergies.join(' ')}');
   }
 
   /// Voids the lot. The dishes the kitchen has take the operator's word, once for all of them; the ones it

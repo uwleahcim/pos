@@ -16,8 +16,8 @@ tickets the hub keeps until the kitchen should start. Those work as they did.
 
 ## On the check
 
-**Hold a dish by its name** until it lifts, as for moving it. Four places show at the foot of the check:
-**Move**, **Hold**, **Comp** and **Void**. Let go over **Hold**.
+**Hold a dish by its name** until it lifts, as for moving it. Places to let go show at the foot of the
+check: **Move**, **Seat**, **Hold**, **Comp** and **Void**. Let go over **Hold**.
 
 - With several dishes in hand (tap the others with a second finger), Hold says how many it takes: "Hold 2".
   It takes the dishes the kitchen was not sent. A dish the kitchen already has cannot be kept back, so it
