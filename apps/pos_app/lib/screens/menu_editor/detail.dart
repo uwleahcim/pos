@@ -1,7 +1,7 @@
 part of '../menu_editor.dart';
 
-/// The right side: the editor of what is picked in the list (a dish, a category, an option group, or what
-/// the one-tap words charge).
+/// The right side: the editor of what is picked in the list (a dish, a category, an option group, what the
+/// one-tap words charge, or the menus and their hours).
 mixin _MenuEditorDetail on _MenuEditorCore {
   /// The room around an editor's cards, as a report's page has it around its own.
   static const _aroundParts = EdgeInsets.fromLTRB(12, 12, 12, 24);
@@ -14,6 +14,12 @@ mixin _MenuEditorDetail on _MenuEditorCore {
         key: ValueKey('words/${catalog.revision}'),
         padding: _aroundParts,
         child: WordsEditor(catalog: catalog, onChanged: _changed),
+      );
+    } else if (s?.kind == 'menus') {
+      child = SingleChildScrollView(
+        key: ValueKey('menus/${catalog.revision}'),
+        padding: _aroundParts,
+        child: MenusEditor(catalog: catalog, onChanged: _changed),
       );
     } else if (s == null || catalog.get(s.kind, s.key) == null) {
       child = const MiddleWords(

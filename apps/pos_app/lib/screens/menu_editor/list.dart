@@ -1,7 +1,8 @@
 part of '../menu_editor.dart';
 
 /// The list on the left: the dishes by category or the option groups, narrowed by what is typed in Search,
-/// with the page of every cost, the page of every price and what the one-tap words charge ahead of them.
+/// with the page of every cost, the page of every price, the menus and their hours, and what the one-tap
+/// words charge ahead of them.
 /// Its rows are cards of one make ([_ListRow]), laid out as they come into view.
 mixin _MenuEditorList on _MenuEditorCore {
   final _find = TextEditingController();
@@ -53,6 +54,22 @@ mixin _MenuEditorList on _MenuEditorCore {
             lines: 2,
             end: Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
             onTap: () => setState(() => _prices = true),
+          ),
+        );
+      }
+      if (q.isEmpty) {
+        // and the menus the order screen tabs, with the hours of each (docs/menus.md)
+        rows.add(
+          _ListRow(
+            key: const ValueKey('menus-tile'),
+            icon: Icons.schedule,
+            title: 'The menus and their hours',
+            subtitle: menusLine(catalog),
+            subtitleKey: const ValueKey('menus-tile-line'),
+            lines: 2,
+            changed: catalog.menus().any((menu) => catalog.isChanged('menu', menu['code'] as String)),
+            picked: _selected?.kind == 'menus',
+            onTap: () => setState(() => _selected = const _Selection('menus', '')),
           ),
         );
       }

@@ -148,7 +148,7 @@ Rect part(WidgetTester tester, String name) {
 
 void main() {
   group('the list', () {
-    testWidgets('a dish, a group and the two pages ahead of them are rows of one make, and the open one is lit', (
+    testWidgets('a dish, a group and the pages ahead of them are rows of one make, and the open one is lit', (
       tester,
     ) async {
       await showEditor(tester);
@@ -156,11 +156,17 @@ void main() {
       for (final row in ['item:GTC', 'item:EGGROLL']) {
         expect(cardOf(tester, row).color, isNull, reason: row); // the theme's card
       }
-      expect(find.descendant(of: key('costs-tile'), matching: find.byType(Card)), findsOneWidget);
+      for (final page in ['costs-tile', 'prices-tile', 'menus-tile']) {
+        expect(
+          find.descendant(of: key(page), matching: find.byType(Card)),
+          findsOneWidget,
+          reason: page,
+        );
+      }
       expect(find.byType(ListTile), findsNothing); // no row of another make beside them
 
       await tester.ensureVisible(key('editor-row:item:GTC'));
-      await tester.pump();
+      await tester.pumpAndSettle(); // (at the list's end it springs back from what the test asked for)
       final before = tester.getRect(key('editor-row:item:GTC'));
       await pick(tester, 'item:GTC');
       expect(cardOf(tester, 'item:GTC').color, scheme.secondaryContainer);

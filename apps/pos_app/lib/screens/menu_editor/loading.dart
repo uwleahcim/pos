@@ -52,7 +52,7 @@ mixin _MenuEditorLoading on _MenuEditorCore {
         _coursing = coursing;
         _error = null;
         final picked = _selected;
-        if (picked != null && picked.kind != 'words' && _catalog!.get(picked.kind, picked.key) == null) {
+        if (picked != null && !picked.isPage && _catalog!.get(picked.kind, picked.key) == null) {
           _selected = null;
         }
       });
