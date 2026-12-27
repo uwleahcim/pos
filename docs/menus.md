@@ -1,7 +1,7 @@
 # Menus: Food, Drinks, Lunch
 
 The order screen shows one tab per menu open right now: **Food** and **Drinks** all day, **Lunch** at lunch
-(Monday to Saturday, 11 to 3). A tab shows that menu's categories; tapping a category opens its dishes
+(Monday to Saturday, 11 to 3, until other hours are typed: "A menu's hours" below). A tab shows that menu's categories; tapping a category opens its dishes
 below the tiles, the same on every screen. A menu with a single category has no tile to tap: its dishes show
 straight away where the tiles would be, so the Lunch tab opens on the specials themselves (a single category
 with sub-categories shows those as the tiles). Switching tabs closes whatever was open on the other menu. The
@@ -77,6 +77,8 @@ The menu code `dinner` stays what it was when there was one menu, so every store
 keeps working; only its name changed, to Food. Tabs come in priority order, highest first: Lunch (10),
 Food (0), Drinks (-10).
 
+The hours in this table are the ones a hub starts with. The menu editor changes them.
+
 ## Where a drink prints
 
 Printing never looks at the menu. A dish prints at its **station**, inherited from its category
@@ -130,6 +132,71 @@ chip puts the category on that menu with every dish in it (each dish brings the 
 on its other menu); tapping a filled one takes it off, dishes included. The dishes stay in the catalog and
 on their other menus; a dish on no menu at all cannot be ordered until it is put back on one. A single
 dish still goes on or off a menu from its own page ("Put on a menu", "Take off this menu").
+
+### A menu's hours
+
+**The menus and their hours** stands ahead of the dishes in the menu editor's list, with the hours of each
+menu under its name ("Lunch: Mon to Sat, 11 AM to 3 PM. Food and Drinks: always."). Its page has a card for
+each menu, in the order of the tabs:
+
+- **Always** or **At set hours**. A menu that never had hours starts at 11 AM to 3 PM, every day, to change
+  from there. Back at **At set hours** after Always, a menu has the hours it was saved with again.
+- **The days**, one button each, lit where the menu is open, and two buttons for the times, **From 11 AM**
+  and **Until 3 PM**, which open the clock. Midnight picked as the end is the end of that day.
+- **Add other hours**, for a day that has different ones: Monday to Friday 11 to 3 and Saturday 12 to 4. The
+  bin takes one of several away. The last one goes with **Always**. New hours start on the days that have none
+  yet, or on every day where each has some (lunch and a late night).
+- **A line under them says what they do**: "On the order screen Mon to Sat, 11 AM to 3 PM." In red it says
+  that they open nothing (no day is picked, or they start and end at the same time), or that they end before
+  they start. Such hours are not an evening and the night after it: the menu is open on each day picked from
+  midnight to the one time and again from the other time to midnight. The line has the room of its longest
+  words from the start, so nothing under it moves while days are tapped.
+
+Nothing changes before **Save**. After it, every terminal has the new hours within seconds. When an hour
+comes, a terminal shows or drops the tab within five minutes, as it reads the menu again at least that often.
+A dish on the check stays there at the price it was rung at when its menu closes.
+
+Outside its hours a menu's tab is gone. A dish that is on another menu too is rung from there, at its price
+there; a dish that is on no other menu cannot be rung until its own opens again. So hours on **Food** close
+the kitchen's menu on every terminal: the page lets you, as the bar may be open later than the kitchen.
+
+The hours are for the order screen. The website's menu has its own and is not touched, and an order from it
+comes in at any hour. A hub's update and `hubctl menu import` leave the hours typed here as they are.
+
+Not here: hours that run past midnight into the next day as one evening, a menu for a day of the year (a
+menu's spreadsheet can give it a first and a last day, which the page then says and keeps), a new menu, and a
+menu's name.
+
+### A price of its own on a menu
+
+A dish on two menus can have two prices: General Tso's at $24.95 on Food and $18.95 on Lunch. On the dish's
+page, **On the menu** has a row for each menu the dish is on, and under every one but its usual menu a box
+for each size sold there: **Price on Lunch**, or with several sizes **Pint on Lunch**, **Quart on Lunch**.
+
+- **Empty is the usual price**, and the empty box says it in grey: "$24.95 as usual". It follows the size's
+  price when that changes; a price typed here stays until you change it.
+- **It rings from that menu's tab alone.** At lunchtime the same dish picked from the Food tab is rung at its
+  usual price, so take care which tab it is picked from. The search lists a dish whose prices differ once
+  for each menu, each with its price.
+- **A dish's usual menu** is the first of its tabs that is always open (Food, for a dish on Food and Lunch),
+  and it has no such box: the price there is the size's own, further up the page. A dish on one menu alone
+  (the lunch specials) has none either.
+- **Put on a menu** puts a dish on Lunch, and its box is there at once.
+- What is no price is said in the box ("Not a price") and is not kept.
+
+Raising or lowering prices in one go, new prices that start on a day, and **Prices that changed** are about the
+sizes' own prices: a price typed here is left as it is by them and not listed (`prices-page.md`,
+`price-changes.md`).
+
+### For developers
+
+The hub went by both before there were boxes for them. A menu's hours are `Menu.schedule["weekly"]`, a list of
+`{"days": [1..7], "from": "11:00", "to": "15:00"}` read by `defs.menu_open`, which holds the time of day
+against the days named and knows no night after; days left out are all seven, and an empty list is none. The end
+of the day is sent as `23:59:59.999999`: "00:00" is the day's start, and `00:00` to `00:00` opens nothing. The
+price is a key of `Entry.price_overrides`, by size; emptied, the key goes. The app reads and writes both in
+`apps/pos_app/lib/menu_hours.dart`, and the two sides hold the same cases: `test/menu_hours_test.dart` and
+`backend/tests/menu/test_hours_typed.py`.
 
 What the editor is answered is written down as types (`backend/src/pos/api/answers/menu_editor.py`): the
 whole menu by kind, a type for each kind of definition, and what a save came to (`answers.md`). Every

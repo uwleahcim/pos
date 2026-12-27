@@ -220,11 +220,11 @@ void main() {
       expect(says(null, '17:00', end), 'On the order screen every day, 5 PM to midnight.');
       expect(says([7], '00:00', end), 'On the order screen Sun, all day.');
       expect(says([], '11:00', '15:00'), 'Pick a day: with none, these hours open nothing.');
-      expect(says([5], '11:00', '11:00'), 'These hours start and end at the same time, so they open nothing.');
-      expect(says([5], '00:00', '00:00'), 'These hours start and end at the same time, so they open nothing.');
+      expect(says([5], '11:00', '11:00'), 'Starts and ends at the same time, so these hours open nothing.');
+      expect(says([5], '00:00', '00:00'), 'Starts and ends at the same time, so these hours open nothing.');
       expect(
         says([5], '22:00', '02:00'),
-        'These hours end before they start, so each day picked opens twice: midnight to 2 AM and 10 PM to midnight.',
+        'Ends before it starts, so open twice: midnight to 2 AM and 10 PM to midnight.',
       );
     });
 
@@ -241,6 +241,19 @@ void main() {
         menusLine(menuOf(hours: twice)),
         'Lunch: Mon and Tue, 11 AM to 3 PM; Sat and Sun, 12 PM to 4 PM. Food and Drinks: always.',
       );
+      // hours that open nothing are not said as if they did
+      final never = {
+        'weekly': [opening([], '11:00', '15:00')],
+      };
+      expect(menusLine(menuOf(hours: never)), 'Lunch: never. Food and Drinks: always.');
+      final one = {
+        'weekly': [
+          opening([], '11:00', '15:00'),
+          opening([7], '12:00', '12:00'),
+          opening([6], '12:00', '16:00'),
+        ],
+      };
+      expect(menusLine(menuOf(hours: one)), 'Lunch: Sat, 12 PM to 4 PM. Food and Drinks: always.');
       // a menu the spreadsheet turned off is no tab at any hour, and nothing is said of it
       expect(menusLine(menuOf(drinksOff: true)), 'Lunch: Mon to Sat, 11 AM to 3 PM. Food: always.');
       expect([for (final menu in tabs(menuOf(drinksOff: true))) menu['code']], ['lunch', 'dinner']);
@@ -263,6 +276,26 @@ void main() {
       expect(hasHours(lunch), isFalse);
       setOpenings(lunch, openings(catalog.saved('menu', 'lunch')!));
       expect(catalog.changes(), isEmpty); // back as it was: nothing to save
+    });
+
+    test('new hours start on the days that have none yet, or on every day', () {
+      List<Object?> days(List<Map<String, dynamic>> others) => newOpening(others)['days'] as List;
+      final everyDay = [1, 2, 3, 4, 5, 6, 7];
+      expect(newOpening(), opening(everyDay, '11:00', '15:00'));
+      expect(
+        days([
+          opening([1, 2, 3, 4, 5], '11:00', '15:00'),
+        ]),
+        [6, 7],
+      );
+      expect(
+        days([
+          opening([1, 2, 3], '11:00', '15:00'),
+          opening([5], '12:00', '15:00'),
+        ]),
+        [4, 6, 7],
+      );
+      expect(days([opening(null, '11:00', '15:00')]), everyDay);
     });
 
     test('the days a spreadsheet gives a menu are said', () {
@@ -366,6 +399,8 @@ void main() {
       await tapOn(tester, 'menu-day:lunch:0:7');
       expect(words(tester, 'menu-says:lunch:0'), 'On the order screen Mon, Tue, Wed, Thu, Fri and Sun, 11 AM to 3 PM.');
       await tapOn(tester, 'menu-day:lunch:0:7');
+      await tapOn(tester, 'menu-day:lunch:0:1');
+      await tapOn(tester, 'menu-day:lunch:0:1'); // off and on again: the days are sent in the week's order
       await pickTime(tester, 'menu-from:lunch:0', '11', '30', 'AM');
       await pickTime(tester, 'menu-until:lunch:0', '2', '30', 'PM');
       expect(words(tester, 'menu-from:lunch:0'), 'From 11:30 AM');
@@ -455,9 +490,7 @@ void main() {
       final hub = hubOf();
       await pumpMenus(tester, hub);
       await tapOn(tester, 'menu-hours-add:lunch');
-      for (final day in [1, 2, 3, 4, 5, 6]) {
-        await tapOn(tester, 'menu-day:lunch:1:$day');
-      }
+      expect(words(tester, 'menu-says:lunch:1'), 'On the order screen Sun, 11 AM to 3 PM.'); // the day left
       await pickTime(tester, 'menu-from:lunch:1', '12', '00', 'PM');
       expect(words(tester, 'menu-says:lunch:0'), 'On the order screen Mon to Sat, 11 AM to 3 PM.');
       expect(words(tester, 'menu-says:lunch:1'), 'On the order screen Sun, 12 PM to 3 PM.');
@@ -472,26 +505,29 @@ void main() {
       ]);
     });
 
-    testWidgets('of two hours either one can go, and the other stays as it is', (tester) async {
-      final hub = hubOf(
-        hours: {
-          'weekly': [
-            opening([1, 2], '11:00', '15:00'),
-            opening([6, 7], '12:00', '16:00'),
-          ],
-        },
-      );
-      await pumpMenus(tester, hub);
-      await tapOn(tester, 'menu-hours-remove:lunch:0');
-      expect(words(tester, 'menu-says:lunch:0'), 'On the order screen Sat and Sun, 12 PM to 4 PM.');
-      expect(key('menu-says:lunch:1'), findsNothing);
-      expect(key('menu-hours-remove:lunch:0'), findsNothing);
-      expect((await save(tester, hub, 1)).single['data']['schedule'], {
-        'weekly': [
-          opening([6, 7], '12:00', '16:00'),
-        ],
+    for (final (gone, left, says) in [
+      (0, opening([6, 7], '12:00', '16:00'), 'On the order screen Sat and Sun, 12 PM to 4 PM.'),
+      (1, opening([1, 2], '11:00', '15:00'), 'On the order screen Mon and Tue, 11 AM to 3 PM.'),
+    ]) {
+      testWidgets('of two hours number ${gone + 1} can go, and the other stays as it is', (tester) async {
+        final hub = hubOf(
+          hours: {
+            'weekly': [
+              opening([1, 2], '11:00', '15:00'),
+              opening([6, 7], '12:00', '16:00'),
+            ],
+          },
+        );
+        await pumpMenus(tester, hub);
+        await tapOn(tester, 'menu-hours-remove:lunch:$gone');
+        expect(words(tester, 'menu-says:lunch:0'), says);
+        expect(key('menu-says:lunch:1'), findsNothing);
+        expect(key('menu-hours-remove:lunch:0'), findsNothing);
+        expect((await save(tester, hub, 1)).single['data']['schedule'], {
+          'weekly': [left],
+        });
       });
-    });
+    }
 
     for (final (size, scale) in [
       (const Size(1400, 1000), 1.0),
@@ -546,8 +582,7 @@ void main() {
         await stays('an end before the start');
         expect(
           words(tester, 'menu-says:lunch:0'),
-          'These hours end before they start, so each day picked opens twice: '
-          'midnight to 10:45 AM and 11 AM to midnight.',
+          'Ends before it starts, so open twice: midnight to 10:45 AM and 11 AM to midnight.',
         );
         expect(inkOf(tester, 'menu-says:lunch:0'), error);
         await until('11', '00');
@@ -569,13 +604,10 @@ void main() {
       final scheme = Theme.of(tester.element(key('menus-tile'))).colorScheme;
       Card card() => tester.widget<Card>(find.descendant(of: key('menus-tile'), matching: find.byType(Card)));
       expect(card().color, scheme.secondaryContainer);
-      final marks = find.descendant(
-        of: key('menus-tile'),
-        matching: find.bySemanticsLabel(RegExp('not saved|Changed')),
-      );
-      final before = marks.evaluate().length;
+      final mark = find.descendant(of: key('menus-tile'), matching: find.byIcon(Icons.edit));
+      expect(mark, findsNothing);
       await tapOn(tester, 'menu-day:lunch:0:7');
-      expect(marks.evaluate().length >= before, isTrue);
+      expect(mark, findsOneWidget);
       expect(find.text('Save 1'), findsOneWidget);
     });
 
@@ -600,6 +632,8 @@ void main() {
       expect(box(tester, pint).decoration!.labelText, 'Pint on Lunch');
       expect(box(tester, quart).controller!.text, isEmpty);
       expect(box(tester, quart).decoration!.hintText, '24.95 as usual');
+      // (an empty box shows its hint only while its label stands on the edge)
+      expect(box(tester, quart).decoration!.floatingLabelBehavior, FloatingLabelBehavior.always);
       expect(key('money/dinner:GTC/GTC:quart/own'), findsNothing);
       expect(
         said(tester, 'own-price-note'),

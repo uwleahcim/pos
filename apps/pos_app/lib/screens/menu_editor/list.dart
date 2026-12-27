@@ -200,7 +200,7 @@ mixin _MenuEditorList on _MenuEditorCore {
   }
 }
 
-/// A row of the editor's list: a dish with its prices, an option group with its options, or one of the two
+/// A row of the editor's list: a dish with its prices, an option group with its options, or one of the
 /// pages that stand ahead of them. A card as the app's other rows are, lit while it is the one open beside
 /// the list. The mark of a change not saved yet has its room at the row's end from the start, so the words
 /// of a row are no narrower once it is there.

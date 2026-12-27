@@ -123,7 +123,7 @@ lists the options too, **after the last of the dishes**, under "What the options
 - **A dish whose price is typed when it is rung** (market price) is on the list with a box that takes
   nothing, and says "Its price is typed when it is rung, so there is none to type here." It is not counted
   among the sizes.
-- **A price a menu has of its own for a size** (a lunch price set in the menu's spreadsheet) is said after
+- **A price a menu has of its own for a size** (a lunch price, typed on the dish's own page) is said after
   what the size leaves, "· $9.95 on Lunch stays", and is left as it is. The box holds the size's own price.
 - **A size you added and have not saved yet** says "new size" where the menu's price would stand. Its
   price is typed here like any other, and it is not counted as a new price: it had no other before.
@@ -306,7 +306,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
 
 - **An amount a dish charges of its own for an option**, and **what a word costs** (Extra, Light), typed
   here. An option that takes money off has no box here either.
-- **A price a menu has of its own for a size**, typed here: the line says it and leaves it.
+- **A price a menu has of its own for a size**, typed here: the line says it and leaves it. It is typed on
+  the dish's own page (`menus.md`, "A price of its own on a menu").
 - **A price filled in for you to meet your food cost**, for one size or for all that are over.
 - **Prices raised or lowered for one dish**, for several categories picked together, or for the sizes
   over your food cost alone. (Lowered, and by an amount, are built since 25 December 2026.)

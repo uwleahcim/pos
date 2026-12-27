@@ -140,7 +140,7 @@ class MenusEditor extends StatelessWidget {
               icon: const Icon(Icons.add),
               label: const Text('Add other hours'),
               onPressed: () {
-                setOpenings(menu, [...all, newOpening()]);
+                setOpenings(menu, [...all, newOpening(all)]);
                 onChanged();
               },
             ),

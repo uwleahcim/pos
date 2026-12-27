@@ -98,7 +98,7 @@ String _hoursOf(Map<String, dynamic> opening) {
 String? neverOpens(Map<String, dynamic> opening) => daysOf(opening).isEmpty
     ? 'Pick a day: with none, these hours open nothing.'
     : opensAt(opening) == closesAt(opening)
-    ? 'These hours start and end at the same time, so they open nothing.'
+    ? 'Starts and ends at the same time, so these hours open nothing.'
     : null;
 
 /// Whether [opening] ends before it begins. The hub holds the time of day against the days picked and nothing
@@ -111,21 +111,29 @@ bool aroundMidnight(Map<String, dynamic> opening) => closesAt(opening) < opensAt
 String openingSays(Map<String, dynamic> opening) =>
     neverOpens(opening) ??
     (aroundMidnight(opening)
-        ? 'These hours end before they start, so each day picked opens twice: ${_hoursOf(opening)}.'
+        ? 'Ends before it starts, so open twice: ${_hoursOf(opening)}.'
         : 'On the order screen ${openingWords(opening)}.');
 
 /// The longest of what [openingSays] can say: the room its line has from the start, so that a day picked or
 /// another hour moves nothing under it.
 const longestOpeningSays = [
-  'On the order screen Mon, Tue, Thu, Fri and Sun, 10:30 AM to 12:30 PM.',
-  'These hours end before they start, so each day picked opens twice: midnight to 10:30 AM and 12:30 PM to midnight.',
+  'On the order screen Mon, Tue, Wed, Thu, Fri and Sun, 10:30 AM to 12:30 PM.',
+  'Ends before it starts, so open twice: midnight to 10:30 AM and 12:30 PM to midnight.',
 ];
 
-/// The hours of [menu] in one line: "always", "Mon to Sat, 11 AM to 3 PM", several with "and" between them.
+/// The hours of [menu] in one line: "always", "Mon to Sat, 11 AM to 3 PM", several with a semicolon between
+/// them, and "never" where none of them opens anything.
 String hoursWords(Map<String, dynamic> menu) {
   final all = openings(menu);
-  if (all.isEmpty) return 'always';
-  return all.map(openingWords).join('; ');
+  final opens = [
+    for (final opening in all)
+      if (neverOpens(opening) == null) openingWords(opening),
+  ];
+  return all.isEmpty
+      ? 'always'
+      : opens.isEmpty
+      ? 'never'
+      : opens.join('; ');
 }
 
 /// What the row of the menus says under its name: the menus with hours first, each with them, then those
@@ -153,12 +161,20 @@ String? datesWords(Map<String, dynamic> menu) {
   return 'Only $days, as the menu\'s spreadsheet says.';
 }
 
-/// What a new opening time starts as: lunch, every day.
-Map<String, dynamic> newOpening() => {
-  'days': [...menuDays.keys],
-  'from': timeSent(11 * 60),
-  'to': timeSent(15 * 60),
-};
+/// What a new opening time starts as beside those a menu has ([others]): lunch, on the days that have no hours
+/// yet, or on every day where each has some.
+Map<String, dynamic> newOpening([List<Map<String, dynamic>> others = const []]) {
+  final taken = {for (final other in others) ...daysOf(other)};
+  final left = [
+    for (final day in menuDays.keys)
+      if (!taken.contains(day)) day,
+  ];
+  return {
+    'days': left.isEmpty ? [...menuDays.keys] : left,
+    'from': timeSent(11 * 60),
+    'to': timeSent(15 * 60),
+  };
+}
 
 /// Gives [menu] the opening times [all], or none, which is always open. What else its schedule says (the
 /// days it starts and ends on, from the spreadsheet) stays.
