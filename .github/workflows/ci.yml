@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: backend
@@ -101,26 +101,15 @@ jobs:
       - name: Lint
         if: matrix.shard == 1
         run: .venv/bin/ruff check .
-      - name: Test (shard ${{ matrix.shard }}/8)
+      - name: Test (shard ${{ matrix.shard }}/4)
+        # On every processor of the machine, each with a database of its own (backend/tests/workers.py). It was one
+        # of its four until December 2026, on twice the machines.
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: 8
         run: |
-          .venv/bin/python - <<'PY'
-          import os, pathlib, subprocess, sys
-
-          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
-          files = sorted(pathlib.Path("tests").rglob("test_*.py"), key=lambda p: (-p.stat().st_size, str(p)))
-          buckets: list[list[str]] = [[] for _ in range(shards)]
-          weights = [0] * shards
-          for f in files:
-              k = min(range(shards), key=weights.__getitem__)
-              buckets[k].append(str(f))
-              weights[k] += f.stat().st_size
-          chosen = sorted(buckets[idx])
-          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
-          sys.exit(subprocess.call([".venv/bin/pytest", *chosen]))
-          PY
+          files="$(python3 ../.github/shard.py "$SHARD" 4 tests 'test_*.py')"
+          wc -w <<< "$files"
+          .venv/bin/pytest -n auto $files
       - name: Sync simulation (pulled cables)
         if: matrix.shard == 1
         run: .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 400 --drop 0.4 --dup 0.2 --seed 7
@@ -262,23 +251,10 @@ jobs:
       - name: Test (shard ${{ matrix.shard }}/6)
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: 6
         run: |
-          python3 - <<'PY'
-          import os, pathlib, subprocess, sys
-
-          shards, idx = int(os.environ["SHARDS"]), int(os.environ["SHARD"]) - 1
-          files = sorted(pathlib.Path("test").rglob("*_test.dart"), key=lambda p: (-p.stat().st_size, str(p)))
-          buckets: list[list[str]] = [[] for _ in range(shards)]
-          weights = [0] * shards
-          for f in files:
-              k = min(range(shards), key=weights.__getitem__)
-              buckets[k].append(str(f))
-              weights[k] += f.stat().st_size
-          chosen = sorted(buckets[idx])
-          print(f"Shard {idx + 1}/{shards}: {len(chosen)} files ({weights[idx] // 1024} KiB)", flush=True)
-          sys.exit(subprocess.call(["flutter", "test", "--concurrency=4", *chosen]))
-          PY
+          files="$(python3 ../../.github/shard.py "$SHARD" 6 test '*_test.dart')"
+          wc -w <<< "$files"
+          flutter test --concurrency=4 $files
       # macOS and iOS builds need a Mac runner (10x minutes): see apple-build.yml, run weekly and on demand.
       # Android builds in the android job below.
 
@@ -325,8 +301,9 @@ jobs:
           check backend '^(backend/|infra/hub/|\.github/)'
           check hub '^(backend/|infra/|\.github/workflows/ci\.yml$)'
           # the app's tests read the hub's worked examples (backend/tests/contract): a change to them runs both.
-          # One of them reads the Flutter version out of both workflows and the setup script, too.
-          check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/(ci|apple-build)\.yml$|\.agents/setup\.sh$)'
+          # One of them reads the Flutter version out of both workflows and the setup script, too, and the
+          # script that deals them out over the machines is tried by running them.
+          check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/(ci|apple-build)\.yml$|\.github/shard\.py$|\.agents/setup\.sh$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
       - name: The files this pull request is tested on, by the name git has for all of them together
         id: tree

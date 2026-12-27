@@ -28,7 +28,7 @@ def job(name: str, conclusion: str | None = "success") -> dict[str, Any]:
     return {"name": name, "conclusion": conclusion}
 
 
-BACKEND = [job(f"backend ({n})") for n in range(1, 9)]
+BACKEND = [job(f"backend ({n})") for n in range(1, 5)]
 APP = [job(f"app ({n})") for n in range(1, 7)]
 
 
@@ -178,7 +178,7 @@ def test_only_a_green_run_of_this_repository_s_own_counts(github, clone, run):
 def test_a_part_that_did_not_end_well_runs_again(github, clone):
     """(A run is green with a part in it that was cancelled and then let be.)"""
     hub, api = github
-    hub.ran(tree_of(clone), *BACKEND[:-1], job("backend (8)", "cancelled"), *APP)
+    hub.ran(tree_of(clone), *BACKEND[:-1], job("backend (4)", "cancelled"), *APP)
     assert told(clone, api)[0] == {"app"}
 
 

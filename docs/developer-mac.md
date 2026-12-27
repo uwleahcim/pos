@@ -219,12 +219,11 @@ uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
 .venv/bin/python -m pos.sync.simulate --replicas 4 --rounds 300 --drop 0.3
 ```
 
-`uv` downloads Python 3.12 itself if the Mac has none. `-n auto` (pytest-xdist, in the `dev` extra) runs the tests on
-every core, a few minutes in place of about thirteen; plain `pytest` still runs them in one process. The tests run in memory; the one PostgreSQL test
-(`tests/test_pgstore.py`, and a few in the face and menu tests) skip themselves unless `POS_TEST_DATABASE_URL`
-is set, and CI runs them. Kitchen
-tickets are rendered with a font that covers Chinese, and the renderer finds the Mac's own PingFang, so
-nothing to install.
+`uv` downloads Python 3.12 itself if the Mac has none. `-n auto` (pytest-xdist, in the `dev` extra) runs the
+tests on every core, a few minutes in place of half an hour; plain `pytest` still runs them in one process. What
+needs PostgreSQL skips itself unless `POS_TEST_DATABASE_URL` is set (step 8); CI runs all of it. Kitchen tickets
+are rendered with a font that covers Chinese, and the renderer finds the Mac's own PingFang, so nothing to
+install.
 
 A backend on the Mac itself, for a build of the app with no hub in reach (in memory, with the restaurant's
 menu from the bundled export and the demo staff):
@@ -237,8 +236,8 @@ and `http://127.0.0.1:8000` as the address in the app. The printers on the resta
 driven from the Mac too: `.venv/bin/python -m pos.printing --printer 172.19.1.162 demo` prints the demo
 ticket (`spikes/printing/README.md`).
 
-Check: `ruff check .` is clean and `pytest` ends with every test passed and about twenty skipped (the
-PostgreSQL ones, with no database).
+Check: `ruff check .` is clean and `pytest` ends with every test passed and some 1,600 skipped (the PostgreSQL
+ones, with no database).
 
 ## 8. Docker Desktop and shellcheck (optional)
 
@@ -254,12 +253,15 @@ POSTGRES_PASSWORD=x docker compose -f infra/hub/docker-compose.yml config -q
 shellcheck infra/hub/bootstrap.sh infra/hub/hubctl
 ```
 
-Docker also gives the PostgreSQL that the skipped test wants:
+Docker also gives the PostgreSQL that the skipped tests want:
 
 ```
 docker run -d --name pos-pg -e POSTGRES_USER=pos -e POSTGRES_PASSWORD=pos -e POSTGRES_DB=pos -p 5432:5432 postgres:16-alpine
-cd backend && POS_TEST_DATABASE_URL=postgresql://pos:pos@localhost:5432/pos .venv/bin/pytest
+cd backend && POS_TEST_DATABASE_URL=postgresql://pos:pos@localhost:5432/pos .venv/bin/pytest -n auto
 ```
+
+Each of the processes makes itself a database beside that one (`pos_gw0`, `pos_gw1`, and so on, new at every
+run: `backend/tests/workers.py`), so the user in the address must be allowed to make databases, as this one is.
 
 ## 9. The hub and the PBX over SSH
 
@@ -306,6 +308,12 @@ Every piece of work starts on a fresh branch from `main`, and CI must be green b
 format, analysis and tests (step 6), the backend's lint, tests and sync simulations (step 7), and the hub
 image (step 8, or leave it to CI). After the merge: `hubctl update` on the hub, then the app rebuilt on each
 device with `flutter run --release`.
+
+CI tests a pull request on `main` with the change put in, on every push to it: the hub's tests on four machines,
+the app's on six, each file on one of them (`.github/shard.py`). After the merge, `main` is tested only where the
+pull request did not already pass on the very same files (`.github/tested.py`; the job `changes` says in its log
+which run it goes by). So a merge soon after a green run costs little, and one after `main` has moved is tested
+whole. To have everything run whatever was tested, start the CI workflow by hand (Actions, CI, Run workflow).
 
 ## Troubleshooting
 
