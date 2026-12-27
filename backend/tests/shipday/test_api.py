@@ -1612,6 +1612,33 @@ def test_marking_a_delivery_ready_brings_the_hub_s_next_reading_forward():
     assert hurried == [1], "nor on a hub without the key"
 
 
+def test_the_kitchen_finishing_a_delivery_tells_shipday_as_a_tap_on_ready_does():
+    """Ready by itself (docs/kitchen-screens.md): the Ready the hub writes for the kitchen's last mark is a
+    Ready like a person's, so Shipday hears of it the same way, and only where Ready tells Shipday."""
+    h = Hub(key=True)
+    hurried: list[int] = []
+    h.board.hurry = lambda: hurried.append(1)
+    cooking(h)
+    heard(h, raj("NOT_STARTED_YET"))
+    h.op("o-7", "done", station="takeout", line_ids=["L1"])
+    assert stands(h) == ("open", "new", None) and hurried == [], "the kitchen marks nothing Ready to start with"
+    kept = h.c.put("/settings/kitchen_screens", json={"marks_ready": True}, headers=h.manager())
+    assert kept.status_code == 200 and stands(h) == ("open", "new", None), "turning it on marks nothing by itself"
+    h.op("o-7", "done", station="takeout", line_ids=["L1"])  # the packer's Done
+    assert stands(h) == ("open", "ready", None)
+    assert hurried == [1], "Shipday is asked and told now, as after a tap on Ready"
+    assert h.shipday.changes() == []
+    heard(h, raj("NOT_STARTED_YET"))
+    assert h.shipday.changes() == ["PUT /orders/7001/meta"]
+    assert told_on(h) == {"id": 7001, "at_ms": h.now, "auto": True}
+    assert texts(h) == [], "no text: a delivery is brought"
+    # where Ready does not tell Shipday, the kitchen's Ready does not either
+    h.c.put("/settings/shipday", json={"tells_ready": False}, headers=h.manager())
+    cooking(h, "o-8")
+    h.op("o-8", "done", station="takeout", line_ids=["L1"])
+    assert stands(h, "o-8") == ("open", "ready", None) and hurried == [1]
+
+
 def test_a_manager_turns_the_telling_off_and_on_again_under_location():
     h = Hub(key=True)
     assert h.shown()["tells_ready"] is True, "on to start: the restaurant chose it"

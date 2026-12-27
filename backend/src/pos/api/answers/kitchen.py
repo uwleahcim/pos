@@ -79,6 +79,9 @@ class _Ticket(TypedDict):
     store: NotRequired[str]  # only on an order from one of several websites of the restaurant: which
     test: NotRequired[Literal[True]]  # only on an order from the account the restaurant tests with
     done_ms: NotRequired[int]  # only on a ticket that is finished (`recent`): when its last dish was
+    # only on a to-go order's ticket still to make, where the location has the kitchen mark such an order
+    # Ready: marking the rest of this ticket here does (`pos.printing.finished`)
+    readies: NotRequired[Literal[True]]
 
 
 class KitchenTicket(_Ticket):
@@ -196,10 +199,12 @@ class KitchenTimes(TypedDict):
 
 
 class KitchenScreensKept(TypedDict):
-    """`GET` and `PUT /settings/kitchen_screens`: minutes until a ticket turns amber, and red; 0 for never."""
+    """`GET` and `PUT /settings/kitchen_screens`: minutes until a ticket turns amber, and red; 0 for never.
+    And whether the kitchen's last mark on a to-go order marks it Ready."""
 
     warn: int
     late: int
+    marks_ready: bool
 
 
 __all__ = ["KitchenPass", "KitchenScreen", "KitchenScreensKept", "KitchenTimes"]

@@ -121,7 +121,7 @@ station's.
 - A to-go order is on the pass once, with the dishes its stations cook. What the packer lists at the
   takeout station (the whole order, for the bag) is the packer's own screen.
 - Like every mark, "went out" changes no dish, no price and no payment, and prints nothing. A to-go order
-  is still marked Ready by the staff.
+  is still marked Ready by the staff, unless the location has the kitchen do it ("Ready by itself", below).
 
 **Turning it on.** On the device at the pass: **Settings › Kitchen screen**, turn on **This screen is the
 pass**, then **Save**. With no station picked it watches every station. Pick stations to watch those alone:
@@ -206,6 +206,63 @@ A screen follows the paper, rule for rule:
 - **A ticket nobody marks leaves by itself after four hours**, so a screen nobody tends does not fill up.
 - Each station marks its own. The wok finishing its part of a to-go order does not take it off the takeout
   station's screen: the packer marks the bag.
+
+## Ready by itself
+
+A to-go order is marked **Ready** by somebody at a POS screen, and that tap is what texts the customer
+"your order is ready", moves the order to Ready on the pickup board and, for a delivery, tells Shipday. A
+kitchen that marks its screens can have its own last tap say it.
+
+**Location › Kitchen screens › The kitchen marks to-go orders Ready** (a manager). **Off to start**: nothing
+texts a customer because a cook tapped a screen until a manager turns this on.
+
+With it on, **a to-go order is marked Ready the moment nothing of it is left to mark where its bag is
+packed**:
+
+- **At the takeout station's screen**, where a to-go order stands whole for the bag: the packer's **Done**
+  on its last ticket, or a tap on its last dish.
+- **At the pass**: **Sent out** on its last ticket, or a tap on its last dish. A dish the pass sent out is
+  made at the takeout station too, so either of them can finish an order.
+- **In a kitchen with no takeout station** (or for a dish sent from a screen that prints no ticket there,
+  `ticket-skips.md`) the pass is the only place that says a bag is packed, and the pass's word finishes
+  the order. A kitchen with neither a takeout station's screen nor a pass has nothing that says so: its
+  staff tap Ready as before.
+- A cook's own screen never does it. The wok finishing its dishes says the wok is done, not that the bag
+  is packed.
+
+**The button says so first.** On a ticket whose last marks would finish its order, the button reads
+**Done · Ready** (**Sent out · Ready** at the pass) in place of Done, in the same room. So whoever taps it
+knows the customer is about to be told. An order rung in two sends has two tickets: only the last one
+still open says it.
+
+**What follows** is what follows a tap on Ready, nothing more and nothing less: the order leaves every
+kitchen screen (also its list of finished tickets), stands under Ready on the list of to-go orders and on
+the pickup board, a pickup's customer gets the ready text once (`texts.md`; a delivery gets none), and a
+delivery is told to Shipday where **Ready tells Shipday** is on (`shipday.md`). The check's history says
+"Kitchen screen" marked it.
+
+**Which orders.** Only one the POS would offer its Ready button for at that moment:
+
+- A to-go order that is open and cooking. One already Ready or picked up is left as it is, and so is one
+  that was closed.
+- With **every dish sent**. An order with a dish still to send, or on hold, is not finished however much
+  of the rest is marked.
+- Not an order sent ahead whose ticket still waits for its time.
+- **A table's check and a bar tab are never marked**, whatever is tapped: they have no Ready.
+- A voided dish does not hold an order back.
+
+**Good to know.**
+
+- **It happens when a mark arrives, never by the clock.** An order nobody marks stays where it is.
+- **There is no taking it back at the screen.** Once marked, the order is off the kitchen screens, Recall
+  included, as after a tap on Ready, and the customer was told. No screen of the POS puts a Ready order
+  back to cooking either. That is why the button says Ready before it is tapped.
+- A screen that was cut off from the hub keeps its taps and sends them when the hub is back; the order is
+  marked Ready then.
+- Turning the switch on marks nothing by itself: orders whose dishes were all marked before stay as they
+  are until somebody taps Ready, or the kitchen marks one of their dishes again.
+- A hub older than this has no switch (the row under Location shows the minutes alone), and an app older
+  than this shows **Done** where the hub would mark the order: the order is marked all the same.
 
 ## Turning it on
 
@@ -295,7 +352,7 @@ the phone's ring. It is what the printer's noise is to a kitchen that works off 
 
 **Location › Kitchen screens** (a manager): the minutes a ticket has been in the kitchen when it turns
 amber, and when it turns red. 10 and 20 to start. 0 is never; red must come after amber. Every station's
-screen follows at once.
+screen follows at once. The same box holds the switch of "Ready by itself", above.
 
 ## The staff's way in
 
@@ -351,6 +408,7 @@ something that can change its tickets did:
 | The time of an order sent ahead came, or a ticket became four hours old | That order |
 | A sending screen was told to print elsewhere (`ticket-skips.md`) | The checks with a dish sent from it |
 | The takeout station changed, or the name of a station, a course or an allergen | Every check, once |
+| "The kitchen marks to-go orders Ready" was turned on or off | Every check, once |
 
 - **What a screen is answered is the same to the letter**, and at the same moment: a cook's tap is in the
   very next look, and a ticket leaves in the millisecond it is four hours old.
@@ -376,7 +434,10 @@ something that can change its tickets did:
   looked at. Nor is the ready count on the list of to-go orders or of bar tabs.
 - A setting for the quarter of an hour the ready mark shows.
 - All-day counts by the dish with its choices, or of the whole day's sales: they count what waits now.
-- **Ready by itself**: a to-go order is not marked Ready when its last dish is made; the staff tap Ready.
+- **Taking Ready back**, from a kitchen screen or from any other: an order marked Ready too soon stays
+  Ready, whoever marked it. Nor is a table's food "ready" announced to anybody but its server (the badge
+  and the strip above).
+- Ready by itself for a kitchen that has neither a takeout station's screen nor a pass.
 - A flash when a ticket comes in, or a ticket that slides in (its first minute is a mark, and nothing
   moves for it), a choice of chimes, a chime that repeats until the ticket is looked at, or a volume of its
   own in the app.
@@ -427,14 +488,16 @@ something that can change its tickets did:
   that they were worked out of (`OfOrder`): the order's `version` and `tip` in the index, its dishes that
   wait for their time (`PrintService.not_yet()`), the moments between which the clock leaves it so, and the
   ticket skips of the screens that sent its dishes; and for the whole screen (`OfScreen.under`) the takeout
-  station and the names of the stations, the courses and the allergens. A look reads all of that for
+  station, the names of the stations, the courses and the allergens, and whether the kitchen marks to-go
+  orders Ready. A look reads all of that for
   itself and holds every kept part to it, so nothing is taken as good for a while. The answer is the parts
   put in order and joined, byte for byte what `kitchen_screen` gives written whole; when every part and
   the head are the ones of the last look it is the last answer itself, with its `ETag`, packed once.
   - **The clock** is asked through a `pos.printing.screen.Look`, and only whether a moment has come
     (`reached`). It notes the latest moment that had and the earliest that had not, and what was worked out
-    stands between the two. `order_tickets` asks it at the two places where the clock moves a ticket (the
-    time of an order sent ahead, `tickets_due`, and `KEEP_MS`). Code that compared `now_ms` by itself there
+    stands between the two. `order_tickets` asks it where the clock moves a ticket (the
+    time of an order sent ahead, `tickets_due`, and `KEEP_MS`) and where it changes what a button says (that
+    same time, for `readies`). Code that compared `now_ms` by itself there
     would give an answer that is kept past the moment it turns.
   - **Something new that a ticket hangs on** (another setting, another clock) has to be among what a part
     is kept under, or the kept answer goes stale where the whole one would not.
@@ -449,7 +512,7 @@ something that can change its tickets did:
   kitchen first) and `recent` (the last ten finished, the latest first). A ticket: `id` (the order and the
   moment its dishes reached the kitchen), `order_id`, `since_ms`, `table`, `tab`, `order_no`, `customer`,
   `to_go`, `channel`, `promised_ms`, `server`, `guests`, `course`, `allergies`, `note` (what the customer
-  wrote for the whole order, on one line), `also_at`, `lines` and,
+  wrote for the whole order, on one line), `also_at`, `lines`, `readies` (see "Ready by itself") and,
   when finished, `done_ms`. A line: `line_id`, `stations` (the ones of this screen that make it), `made`
   (the ones of them that said so), `qty`, `label`, `modifiers`, `depths`, `note`, `seat`, `header`,
   `allergy`, `void`, `changed`, `done`, `done_ms`. A to-go order's line and a bar tab's have no seat; a
@@ -462,8 +525,29 @@ something that can change its tickets did:
   every test that reads one holds it to them (`answers.md`). A key added to a ticket or a line is named
   there, or the first test that reads it fails.
 - `GET /settings/kitchen_screens`, `PUT /settings/kitchen_screens` (the manager Bearer token): `{"warn":
-  10, "late": 20}`, whole minutes, 0 for never, at most 1440, `late` after `warn`; one left out of a `PUT`
-  keeps what it was.
+  10, "late": 20, "marks_ready": false}`, whole minutes, 0 for never, at most 1440, `late` after `warn`,
+  and whether the kitchen marks to-go orders Ready; one left out of a `PUT` keeps what it was.
+- **Ready by itself** is `pos.printing.finished`: `finished(state, takeout=, skips=, ticket_waits=)` is the
+  whole rule, with no store and no clock in it, and `packed_at` says whose word counts for a dish (the
+  takeout station's, or `*pass` where that station's screen never lists it). `ready_by_itself`
+  (`pos.api.kitchen`) is asked by `POST /orders/{id}/ops` once a batch with a `done` is stored: with
+  `marks_ready` on and the order finished, the hub appends a `set_field` `{"stage": "ready", "by":
+  "Kitchen screen"}` of its own (`op_ready`: device `kitchen`, id `<the mark's id>:ready`, so a mark that
+  arrives twice marks once; stamped by the hub's clock after everything the order holds, `Finishing`) and
+  follows it as it follows a screen's Ready (`pos.api.owed.follow` with the tickets and the texts; Shipday
+  by `mark_ready` in the same call). The call's answer lists the text it queued; `accepted` stays the
+  screen's own operations. Only the hub that takes the screen's call does this: a mark that reaches a hub
+  by sync marks nothing there, and the Ready itself syncs like any operation. A hub that stands by, or
+  whose clock is refused, leaves the order for somebody's tap and says so in its log. A database that does
+  not take the Ready just now (the mark is stored, the write after it is held up) fails the call, and the
+  screen sends its mark again: so the rule is asked of a mark the log had already too, and the Ready is
+  written then.
+- A to-go ticket still to make says `"readies": true` in `GET /kitchen/screen` and `GET /kitchen/pass`
+  where marking the rest of it there finishes its order (`pos.printing.finished.readies`, the same rule
+  asked ahead); the key is left out otherwise, and always while `marks_ready` is off. App:
+  `KitchenTicket.readies`, the button's words in `lib/screens/kitchen_screen.dart`, `KitchenMinutes.marksReady`
+  (null from a hub older than the switch, and then not sent back) and the switch `kitchen-marks-ready` in
+  `lib/screens/kitchen_minutes_dialog.dart`.
 - App: `lib/kitchen_screen.dart` (`KitchenBoard`, `KitchenTicket`, `KitchenLine`, `markOps`, and
   `withLocal`, which lays this device's own marks over what was read until the hub shows them;
   `KitchenBoard.counts` is All day, worked out on the device from the tickets it shows, and
@@ -514,7 +598,8 @@ something that can change its tickets did:
   kept only when it is off.
 - Tests: `backend/tests/printing/test_screen.py`, `backend/tests/printing/test_kitchen_look.py` (what is
   kept and when it is let go), `backend/tests/printing/test_made.py`,
-  `apps/pos_app/test/kitchen_screen_test.dart`, `apps/pos_app/test/kitchen_pass_test.dart`,
+  `backend/tests/printing/test_finished.py` and `apps/pos_app/test/kitchen_ready_test.dart` (Ready by
+  itself), `apps/pos_app/test/kitchen_screen_test.dart`, `apps/pos_app/test/kitchen_pass_test.dart`,
   `apps/pos_app/test/kitchen_word_test.dart`, `apps/pos_app/test/kitchen_bell_test.dart`,
   `apps/pos_app/test/kitchen_stations_test.dart` (the name as a button and its window, over the lock
   too), `apps/pos_app/test/closing_up_test.dart` (the columns and the glide by themselves) and

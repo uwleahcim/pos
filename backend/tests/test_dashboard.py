@@ -194,7 +194,8 @@ def test_the_dashboard_s_pin_is_a_manager_s():
     manager = {"authorization": f"Bearer {signed.json()['token']}"}
     assert c.get("/reports/today", headers=manager).status_code == 200
     kept = c.put("/settings/kitchen_screens", json={"warn": 12, "late": 25}, headers=manager)
-    assert kept.status_code == 200 and c.get("/settings/kitchen_screens").json() == {"warn": 12, "late": 25}
+    assert kept.status_code == 200 and kept.json() == {"warn": 12, "late": 25, "marks_ready": False}
+    assert c.get("/settings/kitchen_screens").json() == kept.json()
     # and without the session nothing of the night is read or changed
     assert c.get("/reports/today").status_code == 401
     assert c.put("/settings/kitchen_screens", json={"warn": 1, "late": 2}).status_code == 401

@@ -217,9 +217,23 @@ const kitchenScreens = {
   draw: (d, f) => [
     f.number({ title: 'Amber', about: 'Minutes until amber', unit: 'min', get: () => d.warn, set: (n) => (d.warn = n) }),
     f.number({ title: 'Red', about: 'Minutes until red', unit: 'min', get: () => d.late, set: (n) => (d.late = n) }),
+    // (a hub older than the switch answers without it: the page then keeps to the minutes)
+    ...(typeof d.marks_ready === 'boolean'
+      ? [
+          f.toggle({
+            title: 'The kitchen marks to-go orders Ready',
+            about: () =>
+              d.marks_ready
+                ? 'When the last dish of a to-go order is marked at the takeout station, or sent out at the pass, the order is marked Ready, as a tap on Ready does: the customer gets the ready text'
+                : 'The staff tap Ready on a to-go order',
+            get: () => d.marks_ready,
+            set: (on) => (d.marks_ready = on),
+          }),
+        ]
+      : []),
   ],
   check: (d) => amberRed(d, 'The minutes must be whole numbers, 0 for never', 'Red must come after amber'),
-  out: (d) => ({ warn: d.warn, late: d.late }),
+  out: (d) => ({ warn: d.warn, late: d.late, ...(typeof d.marks_ready === 'boolean' ? { marks_ready: d.marks_ready } : {}) }),
 };
 
 const kitchenNotes = {

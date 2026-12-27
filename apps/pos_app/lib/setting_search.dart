@@ -562,6 +562,13 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   const SettingEntry('kitchen-screens', 'Minutes until amber', spot: Spot.key('kitchen-warn'), also: 'warning'),
   const SettingEntry('kitchen-screens', 'Minutes until red', spot: Spot.key('kitchen-late'), also: 'late'),
   const SettingEntry(
+    'kitchen-screens',
+    'The kitchen marks to-go orders Ready',
+    spot: Spot.key('kitchen-marks-ready'),
+    about: 'The last dish marked at the takeout station, or sent out at the pass, marks the order Ready',
+    also: 'ready by itself automatic text customer pickup expo pass takeout station done bag',
+  ),
+  const SettingEntry(
     'guest-display',
     'Guest display',
     about: 'What the screens turned to the guests show besides the order: a suggested tip, for all or per display',

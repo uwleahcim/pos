@@ -26,6 +26,9 @@ the stations that cook it and whether they have made it. The pass has a word of 
 the dish went out. A ticket leaves the pass when all of it went out, and a dish that went out is made at its
 stations too, unless a station says otherwise afterwards.
 
+Where the location has the kitchen mark a to-go order Ready (`pos.printing.finished`), a ticket says whether
+marking the rest of it on this screen does so (`readies`), and its button says it before it is tapped.
+
 A screen looks whenever an order changes, so what one order comes to on a screen is worked out by itself
 (`order_tickets`) and can be kept while the order stands as it did (`pos.api.kitchen.Looks`). The clock alone
 moves a ticket at two moments, when its time comes and when it is `KEEP_MS` old: whatever asks the clock asks
@@ -132,10 +135,15 @@ def order_tickets(
     courses: Mapping[str, str],
     allergens: Mapping[str, str],
     passing: bool,
+    readies: Callable[..., bool] | None = None,
 ) -> list[dict[str, Any]]:
     """The tickets of one order on the screen of `own` (the pass when `passing`), as `kitchen_screen` words
     them: one for each send of it that the screen has dishes of. A ticket whose every dish is made carries
     `done_ms`, when the last of them was: it stands among the finished ones (`place`).
+
+    `readies` is asked of a ticket that is still to make, where the location has the kitchen mark a to-go
+    order Ready (`pos.printing.finished.readies`, told the takeout station and the skips): whether this
+    screen marking the rest of the ticket finishes the order. The ticket then says `readies`.
 
     `held` is the order's sent dishes that are not in the kitchen yet. `look` is asked for every moment that
     decides anything here; besides it, what this gives hangs on nothing but what it is handed, which is what
@@ -261,6 +269,13 @@ def order_tickets(
         }
         if all(row["done"] for row in rows):
             ticket["done_ms"] = max(row["done_ms"] or 0 for row in rows)
+        elif readies is not None and readies(
+            state,
+            {row["line_id"]: row["stations"] for row in rows},
+            # (`lead_delay`, asked of this look: a kept ticket is worked out again when that moment comes)
+            ticket_waits=due is not None and not look.reached(due),
+        ):
+            ticket["readies"] = True  # (a table's ticket never does: the rule itself says so)
         tickets.append(ticket)
     return tickets
 
@@ -300,6 +315,7 @@ def kitchen_screen(
     allergens: Mapping[str, str] | None = None,
     minutes: Mapping[str, int] | None = None,
     passing: bool = False,
+    readies: Callable[..., bool] | None = None,
 ) -> dict[str, Any]:
     """The screen of `stations` (one as a rule; a screen can stand for two woks): `tickets`, the ones still to
     make, the longest in the kitchen first, and `recent`, the last `RECENT` it finished, the latest first.
@@ -325,6 +341,9 @@ def kitchen_screen(
     its `done` names), `done` says it went out, and `cooks` lists where it is cooked (`code`, `name`) and
     whether that station has `made` it.
 
+    `readies` is handed on to `order_tickets`: with it a to-go order's ticket says where marking the rest of
+    it here marks the order Ready.
+
     This is the whole screen worked out at once, every order read through. The hub answers a screen that
     looks again and again from what it kept of each order (`pos.api.kitchen.Looks`), which gives the same
     to the letter (tests/printing/test_kitchen_look.py)."""
@@ -344,6 +363,7 @@ def kitchen_screen(
             courses=course_names or {},
             allergens=allergens or {},
             passing=passing,
+            readies=readies,
         )
         for ticket in tickets:
             finished, where = place(ticket)
@@ -361,16 +381,23 @@ def kitchen_screen(
 
 TIMER_MAX = 24 * 60
 """The longest a ticket's amber or red can be set to, in minutes: a day, as a table timer's is."""
-DEFAULT_KITCHEN_SCREENS: dict[str, Any] = {"warn": 10, "late": 20}
+DEFAULT_KITCHEN_SCREENS: dict[str, Any] = {"warn": 10, "late": 20, "marks_ready": False}
 """The `kitchen_screens` setting to start with: the minutes a ticket has been in the kitchen before a station's screen
-turns it amber, and then red."""
+turns it amber, and then red; and the kitchen's last mark on a to-go order marks nothing Ready
+(`pos.printing.finished`): the staff do, until a manager says otherwise."""
 
 
 def clean_kitchen_screens(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The colours of a ticket on a station's screen, checked: the whole minutes it has been in the kitchen
-    when it turns amber (`warn`) and red (`late`); 0 for never. Amber comes before red. One left out keeps
-    the default. Raises ValueError on a bad value."""
+    """The `kitchen_screens` setting, checked. The colours of a ticket on a station's screen: the whole minutes
+    it has been in the kitchen when it turns amber (`warn`) and red (`late`); 0 for never. Amber comes before
+    red. And `marks_ready`, yes or no: whether the kitchen's last mark on a to-go order marks it Ready. One
+    left out keeps the default. Raises ValueError on a bad value."""
     times = dict(DEFAULT_KITCHEN_SCREENS)
+    marks = data.get("marks_ready")
+    if marks is not None:
+        if not isinstance(marks, bool):
+            raise ValueError("whether the kitchen marks a to-go order Ready is yes or no")
+        times["marks_ready"] = marks
     for name in ("warn", "late"):
         if name not in data or data[name] is None:
             continue

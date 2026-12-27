@@ -4880,15 +4880,34 @@ class Hub {
   /// it watches (none named: all), each with its `cooks`, `done` once a `done` named `*pass` said it went
   /// out. [kitchenPassKnown] false is a hub older than the pass (404).
   /// [kitchenMinutes] is the setting (`GET/PUT /settings/kitchen_screens`), with the token the last save
-  /// carried and a reason to refuse the next save with.
+  /// carried and a reason to refuse the next save with. With its `marks_ready` on, the kitchen's last mark on
+  /// a to-go order marks it Ready as the hub does ("Ready by itself"): a ticket still to make says `readies`
+  /// where marking the rest of it does, and an order so finished is off every screen and in [kitchenReadied].
+  /// Without the key it is a hub older than that switch.
   List<Map<String, dynamic>>? kitchen = [];
   bool kitchenPassKnown = true;
 
   /// A reason the hub refuses the marks it is sent with, while this is set.
   String? refuseMarks;
-  Map<String, dynamic> kitchenMinutes = {'warn': 10, 'late': 20};
+  Map<String, dynamic> kitchenMinutes = {'warn': 10, 'late': 20, 'marks_ready': false};
   String? kitchenMinutesAuth;
   String? refuseKitchenMinutes;
+
+  /// The to-go orders the kitchen's last mark marked Ready, in the order it did.
+  final kitchenReadied = <String>[];
+
+  /// Whether a dish of a to-go order is marked where its bag is packed: at the takeout station, or sent out.
+  static bool _packed(Map<String, dynamic> line) =>
+      line['out'] == true || (line['made'] as List? ?? const []).contains('takeout');
+
+  /// Whether marking the rest of [ticket] at the screen of [codes] (or the pass) marks its order Ready.
+  bool _readies(Map<String, dynamic> ticket, List<String> codes, bool pass) {
+    if (kitchenMinutes['marks_ready'] != true || ticket['to_go'] != true) return false;
+    if (!pass && !codes.contains('takeout')) return false;
+    return kitchen!
+        .where((other) => other['order_id'] == ticket['order_id'] && !identical(other, ticket))
+        .every((other) => (other['lines'] as List).cast<Map<String, dynamic>>().every(_packed));
+  }
 
   /// The screen of [codes] as the hub answers it; with [pass], the pass that watches them (none: all).
   Map<String, dynamic> _kitchenScreen(List<String> codes, {bool pass = false}) {
@@ -4939,6 +4958,7 @@ class Hub {
         listed['done_ms'] = rows.map((row) => row['done_ms'] as int? ?? 0).reduce(max);
         made.add(listed);
       } else {
+        if (_readies(ticket, codes, pass)) listed['readies'] = true;
         open.add(listed);
       }
     }
@@ -4949,7 +4969,8 @@ class Hub {
       'stations': [
         for (final code in [...codes]..sort()) {'code': code, 'name': names[code] ?? code},
       ],
-      ...kitchenMinutes,
+      'warn': kitchenMinutes['warn'],
+      'late': kitchenMinutes['late'],
       'tickets': open,
       'recent': made.take(10).toList(),
     };
@@ -4976,6 +4997,20 @@ class Hub {
           line['made'] = said.toList();
           line['done_ms'] = at;
         }
+      }
+      // Ready by itself: the mark that leaves nothing of a to-go order to pack marks it Ready, and it is off
+      // every screen of the kitchen, the last ones too
+      final its = [
+        for (final ticket in kitchen ?? const <Map<String, dynamic>>[])
+          if (ticket['order_id'] == orderId) ticket,
+      ];
+      if (kitchenMinutes['marks_ready'] == true &&
+          data['done'] != false &&
+          its.isNotEmpty &&
+          its.every((ticket) => ticket['to_go'] == true) &&
+          its.every((ticket) => (ticket['lines'] as List).cast<Map<String, dynamic>>().every(_packed))) {
+        kitchen!.removeWhere((ticket) => ticket['order_id'] == orderId);
+        kitchenReadied.add(orderId);
       }
     }
   }

@@ -76,7 +76,8 @@ totals and prints on the takeout counter's ticket (see `to-go-question.md`).
 
 To-go orders sit in the list of checks with their number, name, channel, time and whether they are paid.
 Once the kitchen has the order, **Ready** marks it ready (the hub texts the customer, once) and
-**Picked up** closes the check. The kitchen ticket prints `#42  LINDA` large, `READY BY 18:05`, and the
+**Picked up** closes the check. Where a manager has the kitchen mark to-go orders Ready, the packer's last
+Done on a kitchen screen marks it in the staff's place (`kitchen-screens.md`, "Ready by itself"). The kitchen ticket prints `#42  LINDA` large, `READY BY 18:05`, and the
 channel where a table order shows its table. The takeout counter's copy, the one for the bag, also says
 `PAID` or `NOT PAID  $45.20` under the name (see `printing.md`). An order that leaves in several bags gets
 a slip for each from **Labels**, beside its total: `#42  LINDA`, `BAG 2 OF 3` (see `bag-labels.md`).

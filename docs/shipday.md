@@ -252,13 +252,15 @@ Which delivery the hub tells Shipday of:
   before a driver is found);
 - that the hub **found a check for** ("Which check a delivery is");
 - whose check is an **open delivery standing at Ready**. Who marked it makes no difference: a person at a
-  screen, or the website's own word that the order is ready (`online-orders.md`);
+  screen, the kitchen's last mark where the location has the kitchen mark to-go orders Ready
+  (`kitchen-screens.md`, "Ready by itself"), or the website's own word that the order is ready
+  (`online-orders.md`);
 - whose check is **of the day that is running**. A check left open from another day and standing at Ready
   tells Shipday nothing by itself the morning after: the button on its card is the way;
 - and that **was not told yet**.
 
-**How soon.** A screen that marks a delivery Ready has the hub ask Shipday at once, so Shipday is told within
-a few seconds. A check that became Ready another way (the website's word) is told at the hub's next asking
+**How soon.** A screen that marks a delivery Ready (a kitchen screen's last mark too) has the hub ask Shipday
+at once, so Shipday is told within a few seconds. A check that became Ready another way (the website's word) is told at the hub's next asking
 ("How often Shipday is asked").
 
 **Once.** That Shipday was told is written on the check, after Shipday answered yes. A hub that restarts
