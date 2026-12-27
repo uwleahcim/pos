@@ -170,9 +170,12 @@ mixin _OrderDetails on _OrderCore, _OrderSending, _OrderQuote, _OrderCustomer, _
       final order = _order;
       final bag = order != null && order.isTakeout ? _bagNow(order) : null;
       for (final line in again.lines) {
+        final id = widget.outbox.newId();
+        // what it costs today, as the hub just said: the customer asks what it comes to while they are on the line
+        _local[id] = LocalLine(unitPrice: line.unitPrice);
         lines.add(
           addLineOp(
-            lineId: widget.outbox.newId(),
+            lineId: id,
             item: line.item,
             qty: line.qty,
             seat: bag,

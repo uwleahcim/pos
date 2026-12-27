@@ -21,7 +21,13 @@ abstract class _OrderCore extends State<OrderScreen> {
   /// of the check says while nothing was added to it here. Once something was, that stands there alone and
   /// the bar says so. Null for a check started on this device, which is all here.
   String? _notRead;
-  final _local = <String, LocalLine>{}; // line id -> what this screen knew when it added the line
+
+  /// Line id -> what this screen knew when it added the line: what a dish costs here until a hub has priced it.
+  /// It is kept with the step too, so a check that was left, or an app that was closed, while no hub answered
+  /// opens with its prices (docs/through-an-outage.md).
+  late final _local = {
+    for (final MapEntry(key: id, value: known) in widget.outbox.known(widget.orderId).entries) id: LocalLine.of(known),
+  };
 
   /// Who is at the screen now.
   String? get _staffName => widget.session?.staff?.name ?? widget.staffName;

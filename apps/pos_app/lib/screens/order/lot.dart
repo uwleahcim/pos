@@ -73,8 +73,15 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     );
     // points traded for a dish stay behind when it moves: said, so nobody takes the dish for free
     final traded = hasTrade(order, lines);
+    // what a dish costs goes along with it: the other check has its price while no hub answers, too
+    final costs = {for (final line in lines) line.lineId: _localFor(line).toJson()};
+    final known = {
+      for (final (_, batch) in ops)
+        for (final (_, data) in batch)
+          if (data case {'line_id': final String id, 'from': {'line_id': final String was}}) id: ?costs[was],
+    };
     for (final (orderId, batch) in ops) {
-      await widget.outbox.addAll(orderId, batch);
+      await widget.outbox.addAll(orderId, batch, known: known);
     }
     if (mounted) {
       _say(

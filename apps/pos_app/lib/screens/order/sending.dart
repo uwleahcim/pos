@@ -99,7 +99,11 @@ mixin _OrderSending on _OrderCore {
           (kind, data),
     ];
     if (ops.isEmpty) return;
-    final ids = await widget.outbox.addAll(widget.orderId, ops);
+    final known = {
+      for (final (kind, data) in ops)
+        if (kind == 'add_line') data['line_id'] as String: ?_local[data['line_id']]?.toJson(),
+    };
+    final ids = await widget.outbox.addAll(widget.orderId, ops, known: known);
     if (opening != null) {
       unawaited(widget.photos.capture('create', opId: ids.first));
       widget.onStarted?.call();

@@ -68,7 +68,10 @@ hub goes by the rule this screen last read (`PosApi.centRounding`, kept with the
    **tax class** the screen knew when it was rung in (`LocalLine.taxClass`, from the menu's `tax_class`),
    and `prepared_food` where it knew none. A dish with choices says its class in its detail
    (`/menu/items/<code>`); a dish rung in with one tap never reads its detail, so every tile of `/menu`
-   says `tax_class` too (`MenuEntry.taxClass`: the dish's own, else its category's, else food). More of a
+   says `tax_class` too (`MenuEntry.taxClass`: the dish's own, else its category's, else food). What the screen
+   knew is kept beside the step that adds the dish (`outbox.md`, "What a dish costs"), so a check that is left
+   and opened again before a hub answers comes to the same. A dish of a past order that **Same again** puts on
+   has the price the hub said with it. More of a
    dish the kitchen already has is a new line priced like the old one: by the hub's word where it has
    priced that line, else by what the screen knew (`knownOf`).
 2. Discounts, sorted as the hub sorts them: on a line, on the check, points last. Percent, amount and comp

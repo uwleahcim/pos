@@ -21,9 +21,36 @@ import 'outbox.dart';
 export 'money.dart';
 
 /// What the screen knew about a line it added: the price the menu showed, the choices picked, and the dish,
-/// so the line can be shown priced and reopened before the backend has answered.
+/// so the line can be shown priced and reopened before the backend has answered. It is kept with the step that
+/// adds the line ([toJson], `Outbox.known`), so the check says the same when it is left and opened again.
 class LocalLine {
   const LocalLine({this.unitPrice, this.modifiers = const [], this.itemId, this.entryId, this.zhName, this.taxClass});
+
+  /// What [toJson] wrote, read back. What is not as it writes it is not known.
+  factory LocalLine.of(Map<String, dynamic> json) {
+    String? word(String key) => switch (json[key]) {
+      final String said => said,
+      _ => null,
+    };
+    return LocalLine(
+      unitPrice: word('unit_price'),
+      taxClass: word('tax_class'),
+      modifiers: [if (json['modifiers'] case final List<dynamic> said) ...said.map(CheckModifier.fromJson)],
+      itemId: word('item_id'),
+      entryId: word('entry_id'),
+      zhName: word('zh_name'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'unit_price': ?unitPrice,
+    'tax_class': ?taxClass,
+    if (modifiers.isNotEmpty) 'modifiers': [for (final modifier in modifiers) modifier.toJson()],
+    'item_id': ?itemId,
+    'entry_id': ?entryId,
+    'zh_name': ?zhName,
+  };
+
   final String? unitPrice;
 
   /// The class the dish is taxed as (the menu's `tax_class`: food, an alcoholic drink, a gift card), where

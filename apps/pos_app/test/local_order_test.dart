@@ -278,6 +278,35 @@ void main() {
     expect(knownOf(line).modifiers, isEmpty);
   });
 
+  test('what a screen knew of a dish it rang in reads back whole from the words it is kept in', () {
+    // kept beside the step while that waits (Outbox.known), on the disk too: the choices with what each costs,
+    // the class it is taxed as, its Chinese name
+    const chicken = LocalLine(
+      unitPrice: '26.45',
+      taxClass: 'prepared_food',
+      itemId: 'GTC',
+      entryId: 'dinner:87',
+      zhName: '\u5de6\u5b97\u9e21',
+      modifiers: [
+        CheckModifier('Brown rice', price: '1.00', amount: '2.00'),
+        CheckModifier('no shrimp'),
+        CheckModifier('Spicy mayo', price: '0.50', amount: '0.50', depth: 1),
+      ],
+    );
+    final back = LocalLine.of(jsonDecode(jsonEncode(chicken.toJson())) as Map<String, dynamic>);
+    expect((back.unitPrice, back.taxClass, back.zhName), ('26.45', 'prepared_food', '\u5de6\u5b97\u9e21'));
+    expect((back.itemId, back.entryId), ('GTC', 'dinner:87'));
+    expect(back.modifiers.map((m) => (m.label, m.price, m.amount, m.depth)), [
+      ('Brown rice', '1.00', '2.00', 0),
+      ('no shrimp', '0.00', '0.00', 0),
+      ('Spicy mayo', '0.50', '0.50', 1),
+    ]);
+    // a dish whose price nobody knew says none, and what is of no use is passed over
+    expect(const LocalLine(itemId: 'C5').toJson(), {'item_id': 'C5'});
+    final odd = LocalLine.of(const {'unit_price': 3.5, 'modifiers': 'none', 'zh_name': 7});
+    expect((odd.unitPrice, odd.modifiers.length, odd.zhName), (null, 0, null));
+  });
+
   test('a price change reads with its sign, and what a discount took off in parentheses', () {
     expect(priceChange('0.50'), '+0.50');
     expect(priceChange('-2.00'), '(2.00)');

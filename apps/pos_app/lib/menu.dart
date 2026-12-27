@@ -784,6 +784,9 @@ class CheckModifier {
   /// combination), listed under it; and so on. The check indents each level.
   final int depth;
 
+  /// As the hub writes one, and [CheckModifier.fromJson] reads it.
+  Map<String, dynamic> toJson() => {'label': label, 'price': price, 'amount': amount, 'depth': depth};
+
   /// It costs something: the check shows its amount on its line.
   bool get charged => cents(price) != 0;
 }
