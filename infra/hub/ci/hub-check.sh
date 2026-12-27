@@ -3,8 +3,8 @@
 # asked (docs/hub-operations.md): its services held in and kept apart, a database from before this layout
 # still read, the face models and a text's files run for real, an event photo kept through a restart, a backup
 # taken, tried out, put back and undone, the nightly timer, the watch that starts a stopped API again, a way
-# back that goes on when its terminal is gone, who reaches the API, and the tunnel to a PBX that this machine's
-# own sshd plays.
+# back that goes on when its terminal is gone, who reaches the API, the tunnel to a PBX that this machine's own
+# sshd plays, and a copy of the whole hub on a Mac that it plays too, with a new hub made from it.
 #
 #   docker build -t pos-backend:local backend && sudo infra/hub/ci/hub-check.sh
 #
@@ -52,6 +52,21 @@ notes() { sql 'SELECT count(*) FROM before_the_update'; }
 reach() { # $1: the service that asks, $2 $3: the service and port it asks for
   compose exec -T "$1" python -c \
     'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' "$2" "$3" 2> /dev/null
+}
+
+sshd_here() { # this machine's own sshd, which plays another computer: sets who signs in there, where, and their keys
+  who=${SUDO_USER:-root}
+  where=$(hostname -I | awk '{print $1}')
+  keys=$(getent passwd "$who" | cut -d: -f6)/.ssh
+  if ! ss -ltn 2> /dev/null | grep -q ':22 '; then
+    mkdir -p /run/sshd
+    ssh-keygen -A > /dev/null
+    "$(command -v sshd)"
+  fi
+  install -d -m 0700 -o "$who" "$keys"
+  touch "$keys/authorized_keys"
+  chown "$who" "$keys/authorized_keys"
+  chmod 0600 "$keys/authorized_keys"
 }
 
 [[ $EUID -eq 0 ]] || fail "run as root (sudo)"
@@ -246,21 +261,6 @@ rm -f "$broken" "$backups/tried"
 [[ -z "$(sql "SELECT 1 FROM pg_database WHERE datname = 'pos_try'")" ]] || fail "the database of the try was left behind"
 [[ "$(notes)" == 2 ]] || fail "trying a backup out changed the hub's own database"
 
-step "A backup every night: the timer, and the unit it starts"
-if [[ -z "$root" && -d /run/systemd/system ]]; then
-  hubctl backup nightly on
-  hubctl backup nightly on > /dev/null || fail "asked a second time, with its units there already, the nightly backup stopped"
-  systemctl is-enabled --quiet pos-backup.timer || fail "the timer is not on"
-  had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
-  systemctl start pos-backup.service || fail "the nightly unit failed: $(journalctl -u pos-backup -n 20 --no-pager)"
-  [[ "$(find "$backups" -name 'pos-*.sql.gz' | wc -l)" -gt "$had" ]] || fail "the nightly unit made no backup"
-  grep -q ' ok$' "$backups/tried" || fail "the nightly unit did not try its backup out: $(journalctl -u pos-backup -n 20 --no-pager)"
-  hubctl backup nightly status
-  hubctl backup nightly off
-else
-  skip "no systemd here"
-fi
-
 step "A machine that was left on UTC, as Ubuntu Server is installed, is put on the restaurant's time"
 if [[ -z "$root" && -d /run/systemd/system ]]; then
   timedatectl set-timezone Etc/UTC
@@ -274,6 +274,21 @@ if [[ -z "$root" && -d /run/systemd/system ]]; then
   [[ "$(sha256sum < "$last")" == "$sum" ]] || fail "the newest backup is not the first of the list any more"
   [[ "$(basename "$last")" == pos-$(date -r "$last" +%Y%m%d)-* ]] || fail "a backup of $(date -r "$last") is named $(basename "$last")"
   [[ -z "$(hubctl watch time)" ]] || fail "asked a second time, the machine's clock was set again"
+else
+  skip "no systemd here"
+fi
+
+step "A backup every night: the timer, and the unit it starts"
+if [[ -z "$root" && -d /run/systemd/system ]]; then
+  hubctl backup nightly on
+  hubctl backup nightly on > /dev/null || fail "asked a second time, with its units there already, the nightly backup stopped"
+  systemctl is-enabled --quiet pos-backup.timer || fail "the timer is not on"
+  had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
+  systemctl start pos-backup.service || fail "the nightly unit failed: $(journalctl -u pos-backup -n 20 --no-pager)"
+  [[ "$(find "$backups" -name 'pos-*.sql.gz' | wc -l)" -gt "$had" ]] || fail "the nightly unit made no backup"
+  grep -q ' ok$' "$backups/tried" || fail "the nightly unit did not try its backup out: $(journalctl -u pos-backup -n 20 --no-pager)"
+  hubctl backup nightly status
+  hubctl backup nightly off
 else
   skip "no systemd here"
 fi
@@ -361,17 +376,11 @@ fi
 step "The tunnel to the PBX: this machine's sshd plays the PBX, with a manager interface of the tests' behind it"
 if [[ -z "$root" ]] && command -v sshd > /dev/null \
   && docker run --rm --entrypoint sh pos-backend:local -c 'command -v ssh' > /dev/null 2>&1; then
-  who=${SUDO_USER:-root}
-  where=$(hostname -I | awk '{print $1}')
+  sshd_here
   # A secret as FreePBX may make one: the hub's file must hand it to the API as it is (before, a $ in it was
   # read by Compose as the start of a variable, and the API signed in with another secret).
   # shellcheck disable=SC2016  # the $ is the point
   secret='ci $ecret "quoted" \ and # more'
-  if ! ss -ltn 2> /dev/null | grep -q ':22 '; then
-    mkdir -p /run/sshd
-    ssh-keygen -A > /dev/null
-    "$(command -v sshd)"
-  fi
   docker rm -f pos-check-pbx > /dev/null 2>&1 || true
   docker run -d --name pos-check-pbx --network host -v "$src/backend/tests:/tests:ro" -e SECRET="$secret" \
     --entrypoint python pos-backend:local -c '
@@ -386,12 +395,8 @@ async def main():
         await server.serve_forever()
 
 asyncio.run(main())' > /dev/null
-  keys=$(getent passwd "$who" | cut -d: -f6)/.ssh
-  install -d -m 0700 -o "$who" "$keys"
   hubctl pbx key | grep '^restrict,' >> "$keys/authorized_keys"
   is "$hub/pbx/id_ed25519" "600 10001" # the tunnel's own and nobody else's: ssh in the tunnel takes no other
-  chown "$who" "$keys/authorized_keys"
-  chmod 0600 "$keys/authorized_keys"
   printf '%s\n' "$secret" | hubctl pbx link "$who@$where" || fail "hubctl pbx link did not link"
   [[ "$(compose exec -T api printenv POS_AMI_SECRET)" == "$secret" ]] || fail "the API did not get the secret as it was typed"
   is "$hub/.env" "600 0" # where hubctl has just written the secret
@@ -421,6 +426,84 @@ asyncio.run(main())' > /dev/null
   echo "refused: a machine with another host key gets no tunnel"
 else
   skip "no sshd here, or an image without ssh"
+fi
+
+step "A copy of the whole hub on another computer: this machine's sshd plays the Mac"
+if [[ -z "$root" && -d /run/systemd/system ]] && command -v sshd > /dev/null; then
+  sshd_here
+  folder=$(dirname "$keys")/POS\ copies
+  copy_there() { find "$folder" -name 'pos-hub1-*.age' | sort | tail -n 1; }
+  # What a person types there is a password. Here it is a key of root's own.
+  install -d -m 0700 /root/.ssh
+  [[ -f /root/.ssh/id_ed25519 ]] || ssh-keygen -q -t ed25519 -N '' -f /root/.ssh/id_ed25519
+  cat /root/.ssh/id_ed25519.pub >> "$keys/authorized_keys"
+  hubctl copies to "$who@$where" < /dev/null || fail "the hub did not send a copy of itself"
+  key=$(tr -d '-' < "$hub/copies/key" | tr '[:upper:]' '[:lower:]') # as somebody types it from the paper
+  printf '\n%s\n' "$key" | hubctl copies key | grep -qx 'That is the key.' || fail "the key that was typed is not taken"
+  copy=$(copy_there)
+  [[ -s "$copy" ]] || fail "there is no copy in $folder"
+  is "$copy" "600 $(id -u "$who")"
+  if grep -aq before_the_update "$copy"; then fail "a copy can be read without its key"; fi
+  as_the_hub() {
+    ssh -i "$hub/copies/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile="$hub/copies/known_hosts" \
+      "$who@$where" "$@"
+  }
+  as_the_hub list | grep -q "^${copy##*/} " || fail "the hub's key does not list its copies"
+  if as_the_hub get newest > /dev/null 2>&1; then fail "the hub's key reads a copy back"; fi
+  if as_the_hub cat /etc/hostname > /dev/null 2>&1; then fail "the hub's key runs something else on that computer"; fi
+  systemctl is-enabled --quiet pos-copies.timer || fail "the copies' timer is not on"
+  systemctl start pos-copies.service || fail "the copies' unit failed: $(journalctl -u pos-copies -n 20 --no-pager)"
+  [[ "$(copy_there)" != "$copy" ]] || fail "the copies' unit sent no copy: $(hubctl copies)"
+  hubctl copies
+  if hubctl copies | grep '^ *=>'; then fail "hubctl copies says that something is wrong"; fi
+
+  step "The hub and its disk are gone: a new one, made with bootstrap.sh's folders, becomes it again from the copy"
+  hub_keys() { compose exec -T api sh -c 'find /keys -type f -exec sha256sum {} +' | sort; }
+  [[ "$(notes)" == 2 ]] || fail "the hub does not hold what it held: $(notes) notes"
+  had=$(hub_keys)
+  [[ -n "$had" ]] || fail "the hub has no keys to compare"
+  compose down -v
+  rm -rf "$hub"
+  install -d -m 0750 "$hub"
+  (umask 077 && printf 'POSTGRES_PASSWORD=%s\nPOS_NODE=pos-hub1\n' "$(openssl rand -hex 12)" > "$hub/.env")
+  chmod 0600 "$hub/.env"
+  cp -p "$hub/.env" "$hub.new-env"
+  ln -sfn "$src" "$hub/src"
+  (
+    # shellcheck disable=SC1091
+    source "$src/infra/hub/bootstrap.sh"
+    hub_folders
+  )
+  compose up -d
+  up || fail "the new computer's hub did not come up"
+  [[ "$(hub_keys)" != "$had" ]] || fail "the new hub has the old one's keys already"
+  if printf 'POSC-0000\n' | hubctl copies back "$who@$where"; then fail "a copy was opened with a wrong key"; fi
+  [[ -z "$(sql "SELECT to_regclass('public.before_the_update')")" ]] || fail "a wrong key changed the new hub"
+  printf '%s\ny\n' "$key" | hubctl copies back "$who@$where" || fail "the new computer did not become the hub"
+  up || fail "the API did not come up on the copy"
+  [[ "$(notes)" == 2 ]] || fail "the copy was not put in: $(notes) notes"
+  [[ "$(hub_keys)" == "$had" ]] || fail "the new computer has not the hub's keys"
+  is "$hub/.env" "600 0"
+  grep -qxF "$(grep '^POSTGRES_PASSWORD=' "$hub.new-env")" "$hub/.env" || fail "the new computer lost its own database's password"
+  if [[ -n "$(sed -n 's/^POS_PBX_SSH=//p' "$hub/.env")" ]]; then # (as the part above linked it)
+    is "$hub/pbx/id_ed25519" "600 10001"
+    [[ -n "$(compose ps -q pbx)" ]] || fail "the new hub does not keep the tunnel to the PBX"
+  fi
+  hubctl copies now || fail "the new hub does not send its own copies"
+  [[ -s "$copy" || -s "$(copy_there)" ]] || fail "the old hub's copy is gone from $folder"
+  find "$folder" -name 'pos-hub1_2-*.age' | grep -q . || fail "the new hub's copies do not go by a name of their own"
+  echo "the same hub, on a new computer"
+
+  step "And that undone: the new computer is what it was before"
+  hubctl restore undo --yes
+  up || fail "the API did not come up after the undo"
+  [[ -z "$(sql "SELECT to_regclass('public.before_the_update')")" ]] || fail "the undo left the other hub's database"
+  [[ "$(hub_keys)" != "$had" ]] || fail "the undo left the other hub's keys"
+  cmp -s "$hub/.env" "$hub.new-env" || fail "the undo did not bring the new computer's own secrets back"
+  [[ ! -s "$hub/copies/to" ]] || fail "the undo left the other hub's copies on"
+  rm -f "$hub.new-env"
+else
+  skip "no sshd or no systemd here"
 fi
 
 step "Done"

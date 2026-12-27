@@ -138,7 +138,8 @@ jobs:
           persist-credentials: false
       - name: Lint the hub scripts
         run: >-
-          shellcheck infra/hub/bootstrap.sh infra/hub/hubctl infra/hub/pbx/pos-recordings infra/hub/pbx/pos-stereo
+          shellcheck infra/hub/bootstrap.sh infra/hub/hubctl infra/hub/copies/copies.sh infra/hub/copies/pos-copies
+          infra/hub/pbx/pos-recordings infra/hub/pbx/pos-stereo infra/hub/oldpos-relay/build.sh
           infra/hub/ci/hub-check.sh infra/hub/ci/firewall-check.sh backend/lock.sh
       - name: Validate the compose file
         run: POSTGRES_PASSWORD=x docker compose -f infra/hub/docker-compose.yml config -q
@@ -219,9 +220,10 @@ jobs:
           compose ps
           compose logs --tail 30 door tunnel
           compose down -v
-      - name: A hub for real on this machine (held in, kept apart, backups, the firewall, the PBX's tunnel)
+      - name: A hub for real on this machine (held in, kept apart, backups, copies, the firewall, the PBX's tunnel)
         # infra/hub/ci/hub-check.sh says what it asks. The runner is thrown away after the job, so the hub is
-        # laid out in /opt/pos as on a mini PC, with systemd, iptables and this machine's sshd as the PBX.
+        # laid out in /opt/pos as on a mini PC, with systemd, iptables and this machine's sshd as the PBX and as
+        # the Mac that takes the hub's copies.
         run: |
           [[ -x /usr/sbin/sshd ]] || { sudo apt-get update > /dev/null && sudo apt-get install -y --no-install-recommends openssh-server > /dev/null; }
           sudo systemctl start ssh

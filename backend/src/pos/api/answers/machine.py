@@ -19,8 +19,10 @@ class MachineNow(TypedDict):
     disk_used: int | None  # percent
     nightly: bool  # the hub makes a backup every night by itself
     backup_ms: int | None  # when the newest backup was made; null: there is none
+    copies: int | None  # how many other computers take a copy of the whole hub; null: this hub cannot say
+    copy_ms: int | None  # when one of them last got it; null: none did yet
     again: list[StartedAgain]  # the last seven days, the newest first
-    trouble: list[str]  # no_backup | backup_old | backup_unreadable | disk_full | often | asleep
+    trouble: list[str]  # no_backup | backup_old | backup_unreadable | copy_old | disk_full | often | asleep
 
 
 __all__ = ["MachineNow", "StartedAgain"]

@@ -11851,6 +11851,26 @@
       }
      ]
     },
+    "copies": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "copy_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "disk_used": {
      "anyOf": [
       {
@@ -11883,6 +11903,8 @@
     "disk_used",
     "nightly",
     "backup_ms",
+    "copies",
+    "copy_ms",
     "again",
     "trouble"
    ],

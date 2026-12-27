@@ -447,8 +447,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   whether each key is set; Settings, fifteen of the location's settings behind one Save bar; made for a
   phone and an office computer alike, light and dark; served by the hub, nothing installed, nothing from
   another server, not reachable from outside the restaurant): `docs/web-dashboard.md`
-- Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
-  leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
+- A copy of the whole hub on another computer (every hour to a Mac of the restaurant, locked with a recovery key that
+  is on paper; two weeks of days and a year of months of them; a new computer that becomes the hub that is gone with
+  one command, and that undone; a red dot for a manager when none has got away for three days): `docs/hub-copies.md`
+- Keeping a hub (a backup of the database every night, root's alone and whole or not there; a backup put back after
+  asking, and that undone; an update that backs up first,
   waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks
   reach the API, by a rule Docker heeds; the services kept apart on three networks and held in; how the
   pinned versions are moved): `docs/hub-operations.md`

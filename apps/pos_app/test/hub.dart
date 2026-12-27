@@ -4024,6 +4024,8 @@ class Hub {
     List<String> trouble = const [],
     List<Map<String, dynamic>> again = const [],
     int? backupMs,
+    int? copies = 1,
+    int? copyMs,
     int? disk = 34,
     bool nightly = true,
     bool watched = true,
@@ -4033,6 +4035,8 @@ class Hub {
     'disk_used': disk,
     'nightly': nightly,
     'backup_ms': backupMs,
+    'copies': copies,
+    'copy_ms': copyMs,
     'again': again,
     'trouble': trouble,
   };

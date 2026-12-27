@@ -138,7 +138,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | PostgreSQL data | Docker volume `pos_pos-db` |
 | What the watch did (`watch.log`), what the API said last before it was started again (`last-words.log`), what the last update, way back or restore said (`hubctl.log`) | `/opt/pos/`, root's alone |
 | How the machine is: the disk, the newest backup, when the hub was started again. The watch writes it every minute, for the app of a manager (`docs/hub-operations.md`, "What a manager sees of it in the app"); the API only reads it | `/opt/pos/machine/state.json` |
-| Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
+| Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub's own disk, and gone with it |
+| Copies of the whole hub from `hubctl copies`, one an hour (`docs/hub-copies.md`) | On a Mac of the restaurant, locked, in the folder `POS copies`. The recovery key that opens them, where they go and what each Mac has: `/opt/pos/copies/`, root's alone |
 | The version from before the last update, for `hubctl rollback` | The image `pos-backend:previous`, and the commit it was built from in `/opt/pos/previous-commit` |
 | Compose file | `infra/hub/docker-compose.yml` in the clone |
 
@@ -154,6 +155,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | `hubctl watch` / `off` / `on` | What the watch did last: it looks at the hub every minute and starts again what stopped (`docs/hub-operations.md`, "The watch") / turn it off, to stop a service on purpose / on again |
 | `hubctl backup` | A compressed SQL dump of the database, whole or not there; `list` shows them, `nightly on` makes one every night, `try` says whether the newest can be put back |
 | `hubctl restore latest` | Put the database back to a backup, after asking; `hubctl restore undo` takes that back |
+| `hubctl copies to mike@mikes-mac.local` | A copy of the whole hub to that Mac every hour, locked with a recovery key that goes on paper; `hubctl copies` says how they stand (`docs/hub-copies.md`) |
+| `hubctl copies back mike@mikes-mac.local` | On a new computer: it becomes the hub that is gone, from its last copy |
 | `hubctl firewall status` / `on 172.19.1.0/24` / `off` | Which networks reach the API's port, and which addresses did in the last day / only these from now on / everybody who reaches the hub, as before |
 | `hubctl psql` | A database shell |
 | `hubctl staff` | Everybody on the staff: id, name, role and where their PIN is from, never the PIN; and whether the list is kept in the app or is still the hub's own (`docs/staff.md`) |

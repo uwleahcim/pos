@@ -107,6 +107,31 @@ def test_the_reading_of_a_fetch_knows_one_when_it_sees_one(tmp_path):
     tried("test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/x)\" = 404")
 
 
+def a_shell_s(path: Path) -> bool:
+    first = path.read_bytes()[:200].split(b"\n")[0]
+    return re.match(rb"#!.*\b(ba|da)?sh\b|# shellcheck shell=", first) is not None
+
+
+def test_every_script_of_the_hub_is_linted():
+    """`infra/hub/copies` came with two, and the step names its files one by one."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+    lint = next(step["run"] for step in told["jobs"]["hub"]["steps"] if "shellcheck" in step.get("run", ""))
+    there = [path for path in (REPO / "infra" / "hub").rglob("*") if path.is_file() and a_shell_s(path)]
+    assert len(there) >= 8 and {str(path.relative_to(REPO)) for path in there} <= set(lint.split())
+
+
+def test_what_runs_on_a_mac_is_tried_on_a_mac():
+    """`pos-copies` runs in the `sh` of a Mac, with a Mac's own `sed`, `find` and `df`: no Linux machine says that
+    it works there."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "apple-build.yml").read_text())
+    job = told["jobs"]["apple"]
+    assert job["runs-on"].startswith("macos-") and told[True]["schedule"]
+    step = next(step for step in job["steps"] if "tests/hub/test_copies_there.py" in step.get("run", ""))
+    assert "--require-hashes" in step["run"]
+    # (with the app's build broken, too)
+    assert step["if"] == "${{ !cancelled() }}"
+
+
 def test_the_image_is_scanned_as_a_hub_would_build_it_today():
     """The `image` job of the audit: the image is built with no layer kept from an earlier day, the scanner is
     one version by its checksum, and the scan is red for a high or critical flaw that has a fix. A change to

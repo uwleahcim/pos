@@ -58,6 +58,12 @@ Without it the hub comes back alone. Then the Mac belongs in a room that is lock
 
 There is no setting that gives both. With a UPS under the Mac the password is asked for rarely.
 
+## When the Mac itself is gone
+
+The hub is a file on the Mac's disk, and its backups are in that file. So a copy of the hub belongs on **another** Mac,
+every hour, by itself: `sudo hubctl copies to`, once (`docs/hub-copies.md`). On the day this Mac dies a new virtual
+machine on any other one is the hub again within the hour, most of which is downloads.
+
 ## Try it once
 
 While the restaurant is closed:

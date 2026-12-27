@@ -1,9 +1,9 @@
 import 'shift_notes.dart' show whenWords;
 
 /// How the machine under the hub is, as the hub tells a manager (`GET /hub/machine`, docs/hub-operations.md,
-/// "What a manager sees of it in the app"): the last backup, the disk, when the hub was started again. The hub
-/// judges what is old and what is full; this is its answer read into names, and the words the status card
-/// says of it ([machineRows]).
+/// "What a manager sees of it in the app"): the last backup, the last copy on another computer, the disk, when
+/// the hub was started again. The hub judges what is old and what is full; this is its answer read into names,
+/// and the words the status card says of it ([machineRows]).
 
 int? _i(Object? value) => value is num && value.isFinite ? value.toInt() : null;
 
@@ -34,6 +34,8 @@ class HubMachine {
     this.diskUsed,
     this.nightly = false,
     this.backupMs,
+    this.copies,
+    this.copyMs,
     this.again = const [],
     this.trouble = const [],
   });
@@ -44,6 +46,8 @@ class HubMachine {
     diskUsed: _i(json['disk_used']),
     nightly: json['nightly'] == true,
     backupMs: _i(json['backup_ms']),
+    copies: _i(json['copies']),
+    copyMs: _i(json['copy_ms']),
     again: [
       if (json['again'] is List)
         for (final row in json['again'] as List)
@@ -70,6 +74,12 @@ class HubMachine {
 
   /// When the newest backup was made; null when there is none.
   final int? backupMs;
+
+  /// How many other computers take a copy of the whole hub (docs/hub-copies.md); null from a hub that cannot say.
+  final int? copies;
+
+  /// When one of them last got it; null when none did yet.
+  final int? copyMs;
 
   /// The last seven days, the newest first.
   final List<HubStart> again;
@@ -118,6 +128,13 @@ final Map<String, _Say> _troubles = {
     'It would not bring the hub back. On the hub, sudo hubctl backup makes a new one, and sudo hubctl backup '
         'try tries it.',
   ),
+  'copy_old': (machine, now) => (
+    machine.copyMs == null
+        ? 'No copy of the hub has got to another computer'
+        : 'No copy of the hub since ${whenWords(machine.copyMs!, now)}',
+    'One is to go to another computer every hour. Is that computer on and awake? On the hub, sudo hubctl copies '
+        'says what is wrong.',
+  ),
   'disk_full': (machine, now) => (
     machine.diskUsed == null ? 'The hub\'s disk is nearly full' : 'The hub\'s disk is ${machine.diskUsed}% full',
     'A full disk stops the hub. On the hub, sudo hubctl watch says what to look at.',
@@ -162,8 +179,8 @@ String _minutes(int minutes) => switch (minutes) {
 };
 
 /// What the status card says to a manager of the hub's machine, at [now]: a row for each trouble, then one
-/// with the rest (the backup, the disk, the last start), which says nothing a row above it has said and is
-/// not there when nothing is left. None from a hub older than this, and none where nothing is watched.
+/// with the rest (the backup, the copy, the disk, the last start), which says nothing a row above it has said and
+/// is not there when nothing is left. None from a hub older than this, and none where nothing is watched.
 List<MachineRow> machineRows(HubMachine? machine, DateTime now) {
   if (machine == null || !machine.known) return const [];
   if (!machine.watched) {
@@ -183,12 +200,15 @@ List<MachineRow> machineRows(HubMachine? machine, DateTime now) {
   final stands = [
     if (!wrong.contains('no_backup') && !wrong.contains('backup_old'))
       if (machine.backupMs case final at?) 'Last backup ${whenWords(at, now)}' else 'No backup',
+    if (!wrong.contains('copy_old'))
+      if (machine.copyMs case final at?) 'copied to another computer ${whenWords(at, now)}',
     if (!wrong.contains('disk_full'))
       if (machine.diskUsed case final used?) 'disk $used% full',
   ].join(', ');
   final rest = [
     if (stands.isNotEmpty) '${stands[0].toUpperCase()}${stands.substring(1)}',
     if (!machine.nightly) 'No backup is made by itself: on the hub, sudo hubctl backup nightly on.',
+    if (machine.copies == 0) 'No copy is kept on another computer: on the hub, sudo hubctl copies.',
     if (last != null)
       last.why == 'asleep'
           ? 'Away for ${_minutes(last.awayMin)} until ${whenWords(last.atMs, now)}: the computer it runs on was asleep.'

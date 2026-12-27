@@ -489,6 +489,8 @@ Hub $HUB_NAME is up.
   https:     the screens reach the hub encrypted once they have taken its authority (docs/tls.md): sudo hubctl tls
   Found:     a POS device being set up on this network finds this hub by itself (shown in its Settings)
   Services:  hubctl status | hubctl logs | hubctl update | hubctl backup   (docs/hub-operations.md)
+  Copies:    sudo hubctl copies   keeps one of this hub on a Mac, every hour; a new hub in the place of one that is
+             gone: sudo hubctl copies back   (docs/hub-copies.md)
   Secrets:   ${POS_HOME#"$POS_SYSROOT"}/.env (root only)
   Data:      docker volume pos_pos-db
   Firewall:  SSH from $SSH_FROM; time (NTP) and mDNS from $LAN; the API: sudo hubctl firewall status

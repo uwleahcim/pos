@@ -40,6 +40,47 @@ void main() {
       expect(HubMachine.fromJson(machine).wantsALook, isFalse);
     });
 
+    test('of its copies on another computer: when the last one got there, and that there is none', () {
+      String said({int? copies, int? copyMs}) =>
+          rows(Hub.aMachine(backupMs: at(27, 3, 41), copies: copies, copyMs: copyMs)).single.$3;
+      expect(
+        said(copies: 1, copyMs: at(27, 11, 17)),
+        'Last backup today 03:41, copied to another computer today 11:17, disk 34% full',
+      );
+      expect(said(copies: 2, copyMs: at(26, 18, 15)), contains(', copied to another computer yesterday 18:15, '));
+      const well = 'Last backup today 03:41, disk 34% full';
+      expect(said(copies: 1), well, reason: 'the first one is on its way');
+      expect(said(), well, reason: 'a hub older than its copies cannot say');
+      // nobody asked for any: that is said, once and quietly, for a disk that dies takes the backups with it
+      final none = Hub.aMachine(backupMs: at(27, 3, 41), copies: 0);
+      expect(rows(none), [
+        (
+          'machine',
+          'The hub itself',
+          '$well\nNo copy is kept on another computer: on the hub, sudo hubctl copies.',
+          false,
+        ),
+      ]);
+      expect(HubMachine.fromJson(none).wantsALook, isFalse);
+    });
+
+    test('of copies that get nowhere: since when, and what to look at', () {
+      final old = Hub.aMachine(trouble: ['copy_old'], backupMs: at(27, 3, 41), copyMs: at(24, 11, 17));
+      expect(rows(old), [
+        (
+          'copy_old',
+          'No copy of the hub since Thu Dec 24, 11:17',
+          'One is to go to another computer every hour. Is that computer on and awake? On the hub, sudo hubctl '
+              'copies says what is wrong.',
+          true,
+        ),
+        ('machine', 'The hub itself', 'Last backup today 03:41, disk 34% full', false),
+      ]);
+      expect(HubMachine.fromJson(old).wantsALook, isTrue);
+      final never = rows(Hub.aMachine(trouble: ['copy_old'], backupMs: at(27, 3, 41)));
+      expect(never.first.$2, 'No copy of the hub has got to another computer');
+    });
+
     test('of one that was started again: when, for how long and why', () {
       String said(Map<String, dynamic> last) =>
           rows(Hub.aMachine(backupMs: at(27, 3, 41), again: [last, start(at(24, 9, 0))])).single.$3.split('\n').last;
@@ -168,6 +209,8 @@ void main() {
         'again': [7, null],
         'trouble': [3, 'of a newer hub'],
         'backup_ms': double.nan,
+        'copies': 'two',
+        'copy_ms': [],
       });
       expect(odd.wantsALook, isFalse, reason: 'a mark whose card says nothing helps nobody');
       expect(machineRows(odd, now).single.words, startsWith('No backup'));
@@ -382,7 +425,7 @@ void main() {
     final t = await home(
       tester,
       Hub.aMachine(
-        trouble: ['no_backup', 'backup_unreadable', 'disk_full', 'often'],
+        trouble: ['no_backup', 'backup_unreadable', 'copy_old', 'disk_full', 'often'],
         disk: 91,
         again: [for (var day = 26; day > 23; day--) start(at(day, 9, 0))],
       ),
@@ -393,7 +436,7 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(showStatusDetails(tester.element(cloud), api: t.api, outbox: t.outbox));
     await tester.pumpAndSettle();
-    for (final of in ['no_backup', 'backup_unreadable', 'disk_full', 'often', 'machine']) {
+    for (final of in ['no_backup', 'backup_unreadable', 'copy_old', 'disk_full', 'often', 'machine']) {
       await tester.ensureVisible(row(of));
       await tester.pumpAndSettle();
       expect(row(of).hitTestable(), findsOneWidget);

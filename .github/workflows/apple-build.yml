@@ -1,7 +1,8 @@
 name: apple-build
 
-# Builds the app for macOS and iOS on a Mac runner. Mac minutes cost ten times Linux minutes, so this runs
-# weekly and on demand rather than on every push; ci.yml covers format, analysis and tests on every push.
+# Builds the app for macOS and iOS on a Mac runner, and tries there the one program of the hub's that runs on a Mac.
+# Mac minutes cost ten times Linux minutes, so this runs weekly and on demand rather than on every push; ci.yml
+# covers format, analysis and tests on every push.
 on:
   workflow_dispatch:
   schedule:
@@ -37,3 +38,17 @@ jobs:
         run: flutter build macos --release
       - name: Build iOS (unsigned)
         run: flutter build ios --release --no-codesign
+      # What takes a hub's copies in runs on a Mac of the restaurant (infra/hub/copies/pos-copies): in the sh a Mac
+      # has, with a Mac's own sed, find and df. ci.yml tries it on Linux with every change to it, and this does here.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        if: ${{ !cancelled() }}
+        with:
+          python-version: "3.12"
+      - name: The program that takes a hub's copies in, on a Mac
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python --require-hashes -r requirements-dev.lock
+          uv pip install --python .venv/bin/python --no-deps --no-build-isolation -e .
+          .venv/bin/pytest tests/hub/test_copies_there.py

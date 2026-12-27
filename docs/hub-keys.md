@@ -126,7 +126,8 @@ is the first account's.)
 - **The secret that opens the seal is not in the database.** It is `POS_SECRET` where the hub has one, and
   otherwise a file the hub makes for itself the first time (`/keys/vault.key`, in the Docker volume
   `pos_pos-keys`, readable by the hub's program alone). So a backup of the database, or a copy of it
-  somewhere, opens no key. The same secret, through keys of their own, seals the staff's face templates
+  somewhere, opens no key. (A copy of the whole hub does hold the secret, and is locked for it with a key that is
+  on paper: `hub-copies.md`.) The same secret, through keys of their own, seals the staff's face templates
   and signs who is signed in (`security.md`, "Keys").
 - **Never in a log, and never in an answer.** The hub's log says that a key was set or removed and by
   whom. No call of the hub gives a key back. What the hub says when it refuses one never repeats what was
@@ -143,8 +144,8 @@ is the first account's.)
 - **On its way to the hub** a typed key travels over the restaurant's own network, as a manager's PIN does
   today. Type keys on the restaurant's network, not through a shared or public one.
 
-If the hub's volume `pos_pos-keys` is lost (a new disk, a hub rebuilt from a database backup), the keys
-typed in the app can no longer be opened. The page then says of each "this hub cannot read it. Type it
+If the hub's volume `pos_pos-keys` is lost (a new disk, a hub rebuilt from a database backup and not with
+`hubctl copies back`), the keys typed in the app can no longer be opened. The page then says of each "this hub cannot read it. Type it
 again here.", and a key in the hub's own file is used meanwhile.
 
 ## Two hubs

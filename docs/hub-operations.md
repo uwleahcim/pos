@@ -12,6 +12,8 @@ Every command here is typed on the hub (or over SSH to it). `hubctl` asks for su
 | `hubctl backup` | A backup now |
 | `hubctl backup list` | The backups there are |
 | `hubctl backup nightly on` / `off` / `status` | One every night |
+| `hubctl copies` / `hubctl copies to <user@mac>` | How the copies on other computers stand / one goes there every hour from now on (`docs/hub-copies.md`) |
+| `hubctl copies back <user@mac>` | A new computer becomes the hub that is gone, from its last copy |
 | `hubctl backup try` / `hubctl backup try <file>` | Whether the newest one (or that one) can be put back: tried out beside the database in use |
 | `hubctl restore latest` / `hubctl restore <file>` | The database put back to a backup |
 | `hubctl restore undo` | What the hub had before that restore, put back |
@@ -84,77 +86,23 @@ read. `hubctl backup try` does the same at once, with the newest backup or with 
 
 ### A copy somewhere else
 
-The backups are on the hub's own disk. A disk that dies, a fire or a stolen mini PC takes them with the
-database, so a copy belongs on another machine, and it leaves the hub encrypted: the backup is the customer
-list. Nothing here is set up by `hubctl`; this is one way that works with what Ubuntu has (`age`, `rsync`).
-
-1. **Once, on the machine that will hold the copies** (a Mac in the office, say), make the key that opens
-   them. The key never goes to the hub; the hub gets only the line that locks.
-
-   ```
-   age-keygen -o ~/pos-backup-key.txt
-   ```
-
-   It prints `Public key: age1...`. Keep `pos-backup-key.txt` where a fire at the restaurant does not reach
-   it (a password manager): without it no copy can be opened.
-
-2. **On the hub**, `sudo apt install age`, then a script that locks each backup that has no locked copy yet
-   and sends the locked ones away. Saved as `/usr/local/sbin/pos-backup-copy`, with the public key and the
-   other machine's name in it:
-
-   ```
-   #!/bin/sh
-   set -eu
-   key=age1...                              # the public key from step 1
-   to=mike@office-mac.local:pos-backups/    # where the copies go (over SSH, with a key of root's)
-   out=/var/backups/pos-locked
-   umask 077
-   mkdir -p "$out"
-   for file in /var/backups/pos/pos-*.sql.gz; do
-     [ -e "$out/$(basename "$file").age" ] || age -r "$key" -o "$out/$(basename "$file").age" "$file"
-   done
-   find "$out" -name '*.age' -mtime +30 -delete
-   rsync -a "$out/" "$to"
-   ```
-
-   `sudo chmod 700 /usr/local/sbin/pos-backup-copy`, try it once by hand, then let it follow the night's
-   backup: `sudo crontab -e` and the line `30 4 * * * /usr/local/sbin/pos-backup-copy`.
-
-3. **Opening one**, on the machine that has the key:
-   `age -d -i ~/pos-backup-key.txt pos-20261201-034012.sql.gz.age > pos-20261201-034012.sql.gz`. Put on a hub
-   in `/var/backups/pos`, `hubctl restore` takes it.
+The backups are on the hub's own disk. A disk that dies, a fire or a stolen computer takes them with the database. So
+the hub can send a copy of itself to a Mac of the restaurant every hour, locked, with everything a new computer needs
+to be the same hub: `sudo hubctl copies to mike@mikes-mac.local`, and on the day it is needed `sudo hubctl copies
+back`. How to turn it on, what it holds and what to do when the hub is gone: **`docs/hub-copies.md`**.
 
 ### What a backup does not hold
 
-A new mini PC needs more than the database to become the hub that was lost. These are small, change seldom,
-and are kept the same way (locked with the same public key, away from the hub):
+`hubctl backup` writes the database and nothing else. A new computer needs more to become the hub that was lost. All
+of it but the last row is in a copy as `hubctl copies` sends it:
 
 | What | Where on the hub | Without it |
 | --- | --- | --- |
-| The hub's file of secrets: the database's password, `POS_SECRET` if set, every key `hubctl` was told | `/opt/pos/.env` | Each key is typed again |
-| The secret that opens the keys typed in the app and the staff's face templates, where `POS_SECRET` is not set | `/var/lib/docker/volumes/pos_pos-keys/_data/vault.key` | Those keys are typed again and the faces enrolled again: the database holds them sealed |
+| The hub's file of secrets: `POS_SECRET` if set, every key `hubctl` was told | `/opt/pos/.env` | Each key is typed again |
+| The secret that opens the keys typed in the app and the staff's face templates, where `POS_SECRET` is not set, and the authority the screens trust | The Docker volume `pos_pos-keys` | Those keys are typed again, the faces enrolled again, and every screen takes the new hub's authority: the database holds what is sealed and not what opens it |
 | Apple's push key | `/opt/pos/apns/*.p8` | Downloaded once from Apple and never again: a new key is made there |
 | The hub's keys for the PBX | `/opt/pos/pbx/`, `/opt/pos/pbx-recordings/` | `hubctl pbx link` and `hubctl pbx recordings link` make and place new ones |
 | The event photos' pictures ("Event photos" below). What is known of each photo is in the database, so in the backup | `/opt/pos/photos/` | Every step of a check keeps its name and its time; where its picture would be, the history shows a crossed-out camera |
-
-One locked file of the first four, to copy away after any of them changes:
-
-```
-sudo tar -cz -C / opt/pos/.env opt/pos/apns opt/pos/pbx opt/pos/pbx-recordings \
-  var/lib/docker/volumes/pos_pos-keys/_data/vault.key | age -r age1... -o pos-hub-keys.tgz.age
-```
-
-(A hub with `POS_SECRET` in its file may have no `vault.key`: leave that path out there.)
-
-The pictures are no key and are not small (up to some 3 GB), and they are pictures of the staff: a copy of
-them leaves the hub locked like a backup does, as often as the pictures are worth to you.
-
-```
-sudo tar -c -C /opt/pos photos | age -r age1... -o pos-photos-$(date +%Y%m%d).tar.age
-```
-
-Put back on a hub with `age -d -i ~/pos-backup-key.txt pos-photos-20261201.tar.age | sudo tar -x -C /opt/pos`,
-then `sudo chown -R 10001:10001 /opt/pos/photos`, so that every picture is the API's own to read.
 
 ## Putting a backup back
 
@@ -181,7 +129,9 @@ What it does, and what it leaves when a step fails:
 Before the two databases change names, whoever else is connected to them is told to go and given five seconds
 to be gone.
 
-`sudo hubctl restore undo` puts back what the hub had before the last restore.
+`sudo hubctl restore undo` puts back what the hub had before the last restore. After `hubctl copies back`, which makes
+a new computer the hub that is gone, it puts back what that computer had of its own as well: its secrets, its keys and
+who reaches it.
 
 Three things that are in the database since December 2026 ("What a restart keeps" below) come back as they
 stood at the backup, like everything else:
@@ -241,7 +191,8 @@ never went back: the hub stayed down.
 - `hubctl update` typed again while one is at work shows that one, and starts no second.
 - `hubctl status` says what the hub is at, or how the last one ended (`ended well`, `ended with TROUBLE`,
   `was CUT SHORT` by a machine that was switched off). Everything it said is in `/opt/pos/hubctl.log`.
-- Only one of them is at work at a time, and the watch (below) keeps its hands off meanwhile.
+- Only one of them is at work at a time, and the watch (below) keeps its hands off meanwhile. One that finds a copy of
+  the hub being made (`docs/hub-copies.md`) waits until the database is read, a minute or two, and says so.
 
 **What earlier updates left on the disk goes** once the new version is up: images that no name carries any more,
 and what Docker kept to build them faster and has not used for two weeks. The version that runs and the one
@@ -294,20 +245,13 @@ minute the timer `pos-watch.timer` asks the API whether it is there (`hubctl wat
 
 **It writes down what it did**, with the time, in `/opt/pos/watch.log` (and in the machine's journal, `journalctl
 -t pos-watch`): that the hub did not answer and what Docker said of the API, what it started, and when the hub
-**The machine is on the restaurant's time** (`POS_TIMEZONE`). Ubuntu Server is installed on UTC, five hours ahead of
-Boston in winter: there the hour at which a hub may restart for a security update, 4:30, is half past eleven in the
-evening, the night's backup is made at twenty to eleven, and every time `hubctl` says is five hours off. Until December
-2026 nothing changed that. `bootstrap.sh` and `hubctl update` now put a machine that is on UTC on the restaurant's
-time, and say so. A machine on any other time was put there by somebody, and stays. The backups there are get the names
-they would have had, so the newest is still the first of the list. `hubctl status` says what time the machine has.
-
 answered again. `hubctl watch` shows the last of it, and `hubctl status` the last line. The API's own last words
 from before anything was started are kept in `/opt/pos/last-words.log`. It tells nobody outside the hub.
 
 It is on from the first update that brings it, and on a new hub from `bootstrap.sh`. **Stopping a service on
 purpose** (the database, to work on it by hand) needs `sudo hubctl watch off` first, or it is started again three
 minutes later; an update leaves it off, until `sudo hubctl watch on`. While an update, a way back or a restore is
-at work the watch does nothing.
+at work the watch does nothing; while a copy of the hub is being made it looks on.
 
 What it cannot do is start a machine that is off, or a virtual machine whose host is: `docs/hub-on-a-mac.md` is
 what to set on that host, once.
@@ -327,12 +271,13 @@ program may only read), and the app shows it to **a manager or an owner** who is
 | --- | --- |
 | The hub has no backup / No backup since Fri Dec 25, 03:41 | The hub makes one every night, and the newest is older than a day and a half |
 | The last backup tried could not be read back | "Whether a backup can be put back", above |
+| No copy of the hub since Thu Dec 24, 09:15 / No copy of the hub has got to another computer | Copies go to another computer (`docs/hub-copies.md`), and none has got there for three days |
 | The hub's disk is 91% full | From 85% |
 | The hub was started again 4 times in a week | From three times. Once or twice it came back by itself, and that is what it is for |
 | The computer the hub runs on was asleep | The first time, and until two days went by without ("The clock", below): it sleeps again tomorrow, and one setting ends that |
 
 - **The last row, "The hub itself"**, says the rest, and nothing a row above it has said: when the last backup was
-  made, how full the disk is, and when the hub was last started again within the week, for how many minutes it was
+  made, when a copy last got to another computer (or that none is kept on one), how full the disk is, and when the hub was last started again within the week, for how many minutes it was
   away and why (it had stopped, it ran and did not answer, it could not reach its database, the whole machine
   was started again, after a power cut say, or the computer it runs on was asleep). A hub that makes no backup by
   itself says so there, without a dot.
@@ -348,6 +293,13 @@ how the disk was. **It is seen only by a manager who looks at the app**: nothing
 Everything the hub writes down carries its time: the tickets, the time clock, and which day a sale counts for
 (until four in the morning a sale is still the evening's). The screens go by it too. chrony keeps it, from several time
 servers on the internet.
+
+**The machine is on the restaurant's time** (`POS_TIMEZONE`). Ubuntu Server is installed on UTC, five hours ahead of
+Boston in winter: there the hour at which a hub may restart for a security update, 4:30, is half past eleven in the
+evening, the night's backup is made at twenty to eleven, and every time `hubctl` says is five hours off. Until December
+2026 nothing changed that. `bootstrap.sh` and `hubctl update` now put a machine that is on UTC on the restaurant's
+time, and say so. A machine on any other time was put there by somebody, and stays. The backups there are get the names
+they would have had, so the newest is still the first of the list. `hubctl status` says what time the machine has.
 
 A mini PC's clock runs while the PC is on. **A virtual machine's stands still** while the computer it runs on
 sleeps, or while the virtual machine is put aside and taken up again, and then goes on behind by as long as that
@@ -723,9 +675,10 @@ back after the API started again; a backup is taken, put back and that undone; i
 broken inside is found out; the nightly timer starts its unit, and a backup started before the database is up
 waits for it; an API that was left stopped is started again by the watch, which writes it down and leaves the
 note a manager's app shows, which the API reads as it is held in; a way back whose terminal is closed on it ends
-well all the same; the firewall is tried between three machines beside the hub (one on a network that was named,
-one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX opens to a stand-in
-for one and refuses a machine with another host key.
+well all the same; a machine on UTC is put on the restaurant's time; the firewall is tried between three machines
+beside the hub (one on a network that was named, one on none, one on a bridge of the owner's own called `br-…`); the
+tunnel to the PBX opens to a stand-in for one and refuses a machine with another host key; and a copy of the whole hub
+is sent to a stand-in for a Mac, the hub is destroyed, a new one is made from the copy, and that is undone.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.
 Neither is a restaurant's hub: the first run of a new version there is watched (`hubctl status`).
 
