@@ -565,6 +565,16 @@ class Outbox extends ChangeNotifier {
       _pending.removeWhere(sent.contains);
       _went(orderId);
       final (gone, kept) = _keep(refused);
+      // A check that was closed, and that the hub opened again for what this call put on it: news, and nothing
+      // to keep. It is back on the floor map with what is owed (docs/outbox.md, "A check that opened again").
+      _tell([
+        for (final MapEntry(key: id, value: message) in result.reopened.entries)
+          {
+            'order_id': id,
+            'reopened': {'at_ms': at, 'message': message},
+            'check': _checkOf(id, batch),
+          },
+      ]);
       // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in
       // both, and it is taken as waiting (`restore`).
       await _write(() async {
@@ -711,9 +721,9 @@ class Outbox extends ChangeNotifier {
     return (gone, kept);
   }
 
-  /// [entries] were refused or set aside just now: news, until a screen says them ([takeNews]). The newest
-  /// [notAddedMost] of it: on a device where no screen ever does (a kitchen screen has no cloud) it does
-  /// not pile up.
+  /// [entries] were refused or set aside just now, or are checks the hub opened again: news, until a screen
+  /// says them ([takeNews]). The newest [notAddedMost] of it: on a device where no screen ever does (a kitchen
+  /// screen has no cloud) it does not pile up.
   void _tell(List<Map<String, dynamic>> entries) {
     _news.addAll(entries);
     if (_news.length > notAddedMost) _news.removeRange(0, _news.length - notAddedMost);
@@ -733,9 +743,10 @@ class Outbox extends ChangeNotifier {
     if (!_disposed && diskTrouble != trouble) notifyListeners();
   }
 
-  /// What was refused by a rule or set aside in this run and no screen has said yet, oldest first. It is
-  /// said from now on: one line is said of a refusal however many screens are up, and what was refused
-  /// with none up that could say it (the PIN pad) waits here for the next that can.
+  /// What was refused by a rule or set aside in this run, and the checks the hub opened again (`reopened`),
+  /// that no screen has said yet, oldest first. It is said from now on: one line is said of a refusal however
+  /// many screens are up, and what was refused with none up that could say it (the PIN pad) waits here for
+  /// the next that can.
   List<Map<String, dynamic>> takeNews() {
     final news = List.of(_news);
     _news.clear();

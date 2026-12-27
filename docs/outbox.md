@@ -104,11 +104,8 @@ voided at another screen meanwhile (audit of 2026-12-24, part 3). Now:
 - **A table that turned out to have a check** (`docs/one-tap-one-check.md`) is not listed where its screen
   shows that check instead: nothing was lost there.
 
-A check that was **closed** at another screen meanwhile refuses nothing. What was rung in lands on it,
-the kitchen gets its ticket, and the hub opens the check again by itself, so it is back on the floor map
-with what is owed (`voids.md`, "A closed check that takes a dish"). The hub's answer says so (`reopened`),
-and the screen reads the check again after its steps went, as always, so it shows the check open. The app
-does not yet say it in words of its own.
+A check that was **closed** at another screen meanwhile refuses nothing. What happens there is the next
+section.
 
 Nothing is sent again from this list. A rule that said no says no again; what the server does about it
 (ring the dishes on another check, tell the table) is theirs. On the device it is the file
@@ -117,6 +114,32 @@ Nothing is sent again from this list. A rule that said no says no again; what th
 Not done: no **Dismiss all** (each check is read by itself); the list does not say who rang the step in,
 though the step carries it; a kitchen screen has no cloud, so there the line is said when the device
 next shows a screen that has one (the newest 500 wait for that, no more).
+
+## A check that opened again
+
+What is rung in on a check that was closed at another screen meanwhile lands on it, the kitchen gets its
+ticket, and the hub opens the check again by itself (`voids.md`, "A closed check that takes a dish"). It is
+back on the floor map, with what is owed.
+
+The screen that sent the dish says so in the same line that says what was not added, with the check's name
+and the hub's words:
+
+> Table A4: this check was already closed. It is open again, with what is owed.
+
+- **It stays until Dismiss is tapped.** The guest has paid and may be putting their coat on, and there is a
+  dessert to pay for. Whoever sent it is the one who can say so in time.
+- **The screen whose close came late says it too**, in other words: "Table A4: something was added at another
+  screen meanwhile. This check is open again, with what is owed."
+- **Several at once**, after an outage, are one line: "2 checks were closed and are open again, with what is
+  owed: Table A4, #12 Linda".
+- **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
+  is among the open checks, and its history says when it opened and after what.
+
+The hub has said it in its answer since 2026-12-25 (`reopened`, in `voids.md`), and the app read past it: an
+app that was not rebuilt since shows the check open and says nothing.
+
+(`AppendResult.reopened` in `lib/api/order.dart`; `newsWords` in `lib/not_added.dart`;
+`test/opened_again_test.dart`.)
 
 ## A check the hub fails on
 

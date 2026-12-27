@@ -201,7 +201,7 @@ def test_a_dish_rung_in_on_a_closed_check_opens_it_again(hub: Hub):
             "order_id": "o1",
             "op_id": opened.op_id,
             "after": "roll",
-            "message": "This check was closed when this reached the hub. It is open again, with what is owed.",
+            "message": "This check was already closed. It is open again, with what is owed.",
         }
     ]
 
@@ -678,7 +678,7 @@ def test_a_close_that_arrives_late_does_not_stand_against_a_dish_rung_in_since(h
             "order_id": "o1",
             "op_id": opened.op_id,
             "after": "roll",
-            "message": "Something was put on this check after it was closed here. It is open again, with what is owed.",
+            "message": "Something was added at another screen meanwhile. This check is open again, with what is owed.",
         }
     ]
     assert hub.order()["status"] == "open" and "o1" in hub.on_the_floor()

@@ -84,7 +84,8 @@ class _StatusIconState extends State<StatusIcon> {
   /// behind the other. And only when nothing is waiting any more: what a queue was refused as it drained
   /// after an outage, check after check, is one line and not one a check. One step a rule refused is said
   /// whole, and Dismiss takes it off the list; anything more is a number, and Show opens the card that
-  /// lists it by check. The line stays until its button is tapped, as a message with a button does.
+  /// lists it by check. A check the hub opened again is on the floor map and not in the card, so of nothing
+  /// else the line has Dismiss too. The line stays until its button is tapped, as a message with a button does.
   void _onOutbox() {
     if (!mounted) return;
     final outbox = widget.outbox;
@@ -94,14 +95,18 @@ class _StatusIconState extends State<StatusIcon> {
     if (messenger == null) return;
     final news = outbox.takeNews();
     if (news.isEmpty) return;
-    final single = news.length == 1 && outbox.notAdded.contains(news.single);
+    final whole =
+        (news.length == 1 && outbox.notAdded.contains(news.single)) || news.every((entry) => entry['reopened'] != null);
     messenger.say(
       SnackBar(
         // It stays until it is tapped or the next message comes: the cloud's mark keeps the news after it.
         persist: true,
         content: _Line(newsWords(news)),
-        action: single
-            ? SnackBarAction(label: 'Dismiss', onPressed: () => outbox.dismiss([news.single[Outbox.idField]]))
+        action: whole
+            ? SnackBarAction(
+                label: 'Dismiss',
+                onPressed: () => outbox.dismiss([for (final entry in news) entry[Outbox.idField]]),
+              )
             : SnackBarAction(
                 label: 'Show',
                 onPressed: () {

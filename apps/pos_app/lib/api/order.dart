@@ -466,7 +466,12 @@ class Payment {
 }
 
 class AppendResult {
-  const AppendResult({required this.accepted, this.refused = const {}, this.elsewhere = const {}});
+  const AppendResult({
+    required this.accepted,
+    this.refused = const {},
+    this.elsewhere = const {},
+    this.reopened = const {},
+  });
 
   /// What the hub answers to a batch of operations (`POST /orders/{id}/ops`).
   factory AppendResult.fromJson(Map<String, dynamic> json) {
@@ -484,6 +489,12 @@ class AppendResult {
           if (r['error'] == Refusal.tableTaken)
             if (r['order_id'] case final String theirs when theirs.isNotEmpty) r['op_id'] as String: theirs,
       },
+      reopened: {
+        if (json['reopened'] case final List<Object?> checks)
+          for (final check in checks)
+            if (check case {'order_id': final String id, 'message': final String words} when words.trim().isNotEmpty)
+              id: words.trim(),
+      },
     );
   }
 
@@ -494,4 +505,8 @@ class AppendResult {
   /// of the check the table has: the hub's word for which check to open in its place
   /// (docs/one-tap-one-check.md).
   final Map<String, String> elsewhere; // op id -> the order the table already has
+
+  /// The checks that were closed when these operations reached the hub, and that it opened again for what
+  /// they put on them, each with the hub's words for it (docs/voids.md, "A closed check that takes a dish").
+  final Map<String, String> reopened; // order id -> what it says
 }

@@ -282,7 +282,9 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
 
 The check's history says it: "Reopened the check", by **Hub**, at the moment the dish arrived
 (`check-history.md`). The answer to the screen that sent the dish says it too (`reopened`, below), and
-that screen reads the check again as it does after every step it sent, so it shows the check open.
+that screen reads the check again as it does after every step it sent, so it shows the check open. It says
+so in a line that stays until somebody dismisses it: "Table A4: this check was already closed. It is open
+again, with what is owed." (`outbox.md`, "A check that opened again").
 
 Two steps for one check that reach the hub in the same instant, the close and the dish, or two dishes, are
 taken one after the other. So the dish is either on the check when the close is judged, or lands on a
