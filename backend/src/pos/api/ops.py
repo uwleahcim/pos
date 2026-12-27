@@ -701,48 +701,53 @@ def add_order_log(app: FastAPI) -> None:
             # A guest's points are read and spent as one step too, so two screens cannot both spend them.
             # And a discount is judged against the check and stored as one step, so two screens cannot both
             # give a check the discount that goes on it once.
-            with hub.menu.counting(), spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
-                fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
-                # a guest's points on a check: the hub says what they take off, by the rules of the points
-                fresh, refused_points = spend_ops(
-                    lambda: Points.of(hub.settings.get("points")),
-                    lambda phone: hub.points_of(phone),
-                    hub.taxes,
-                    hub.pricing,
-                    hub.tokens,
-                    store,
-                    fresh,
-                    may,
-                )
-                fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
-                fresh, refused_payments = pay_ops(fresh)
-                # and nothing is stored of a dish of this batch that a rule above refused: what the batch
-                # said of it is refused with it, and said last, after the dish's own refusal
-                fresh, refused_with = with_their_dish(store, rung, fresh)
-                refused_payments += refused_with
-                # a check closes with the automatic charges of this day, written down: the hub's word
-                fresh = settle_ops(hub.pricing, store, fresh)
-                refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
-                # A closed check that takes a dish opens again by itself (the owner, 2026-12-25): whether the
-                # hub holds the check closed is asked and the batch stored as one step, with the hub's own
-                # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
-                with closing(hub.closing, fresh):
-                    fresh, reopened = reopen_ops(store, fresh)
-                    try:
-                        # A to-go order's number is the log's to take, in the step that stores the order:
-                        # after every rule above and the hub's own `reopen`, and not at all for a batch the
-                        # log refuses. (What the count has to read first it reads here; in the database, so
-                        # a standby refuses the asking already.)
-                        fresh, number = number_orders(hub.numbers, fresh)
-                        accepted = store.append(screens_words_off(fresh), owes=FOLLOWS, number=number)
-                    except ClockDriftError as err:
-                        raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
-                    except ReadOnlyError as err:
-                        # A standby hub: the terminal moves to the next address and comes back when this one
-                        # is promoted.
-                        hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
-                        raise HTTPException(503, {"error": "read_only"}) from err
-                hub.menu.take(taken)
+            # They are let go of before what was taken is taken off, which asks for the lock of the numbers whatever
+            # was held here: a batch that came in while no dish had a number, and waited for that lock with these
+            # in hand, would wait for ever for one that came in after the first number was typed and waits for these.
+            with hub.menu.counting():
+                with spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
+                    fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
+                    # a guest's points on a check: the hub says what they take off, by the rules of the points
+                    fresh, refused_points = spend_ops(
+                        lambda: Points.of(hub.settings.get("points")),
+                        lambda phone: hub.points_of(phone),
+                        hub.taxes,
+                        hub.pricing,
+                        hub.tokens,
+                        store,
+                        fresh,
+                        may,
+                    )
+                    fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
+                    fresh, refused_payments = pay_ops(fresh)
+                    # and nothing is stored of a dish of this batch that a rule above refused: what the batch
+                    # said of it is refused with it, and said last, after the dish's own refusal
+                    fresh, refused_with = with_their_dish(store, rung, fresh)
+                    refused_payments += refused_with
+                    # a check closes with the automatic charges of this day, written down: the hub's word
+                    fresh = settle_ops(hub.pricing, store, fresh)
+                    refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
+                    # A closed check that takes a dish opens again by itself (the owner, 2026-12-25): whether the
+                    # hub holds the check closed is asked and the batch stored as one step, with the hub's own
+                    # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
+                    with closing(hub.closing, fresh):
+                        fresh, reopened = reopen_ops(store, fresh)
+                        try:
+                            # A to-go order's number is the log's to take, in the step that stores the order:
+                            # after every rule above and the hub's own `reopen`, and not at all for a batch the
+                            # log refuses. (What the count has to read first it reads here; in the database, so
+                            # a standby refuses the asking already.)
+                            fresh, number = number_orders(hub.numbers, fresh)
+                            accepted = store.append(screens_words_off(fresh), owes=FOLLOWS, number=number)
+                        except ClockDriftError as err:
+                            raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                        except ReadOnlyError as err:
+                            # A standby hub: the terminal moves to the next address and comes back when this one
+                            # is promoted.
+                            hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
+                            raise HTTPException(503, {"error": "read_only"}) from err
+                if taken:
+                    hub.menu.take(taken)
         # What follows the step (pos.api.owed): two tables put together, and the party seated on the emptied
         # check sits on the one that was kept; the other screens hear of it, before the tickets print; the
         # kitchen's tickets; the text to a customer whose order is ready.
