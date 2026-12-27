@@ -326,7 +326,8 @@ void main() {
 
     await tester.tap(find.text('A8'));
     await tester.pumpAndSettle();
-    // nothing is asked: a server takes the table she seats, and the check counts the table's seats
+    // nothing is asked: a server takes the table she seats, and the check counts the table's seats, which
+    // nobody has counted (test/guests_nobody_counted_test.dart)
     expect(find.text("Seat Linda's tab at A8"), findsNothing);
     expect(find.byKey(const ValueKey('seat')), findsNothing);
 
@@ -334,7 +335,7 @@ void main() {
       [
         'b1',
         'set_field',
-        {'table': 'A8', 'guests': 4, 'server': 'Amy', 'server_id': 's1', ...byAmy},
+        {'table': 'A8', 'guests': 4, 'guests_guessed': 4, 'server': 'Amy', 'server_id': 's1', ...byAmy},
       ],
     ]);
     expect(t.hub.sent.map((s) => s.$2['kind']), isNot(contains('void_line'))); // nothing rung in again

@@ -14,6 +14,8 @@ import 'dart:math' as math;
 
 import 'allergies.dart';
 import 'api.dart';
+import 'order_fields.dart' show guessedGuests;
+import 'order_ops.dart' show guestsOp;
 import 'session.dart';
 
 /// Operations for one order, in the order they are queued.
@@ -157,7 +159,9 @@ List<OrderOps> mergeOps({required Order from, required Order onto, required Stri
   final came = from.fields['guests'];
   final there = onto.fields['guests'];
   if (came is int && came > 0) {
-    taking.add(('set_field', {'guests': (there is int ? there : 0) + came, ...who}));
+    // and the ones nobody counted at either table are counted by nobody at the one they are now
+    final guessed = guessedGuests(from.fields) + guessedGuests(onto.fields);
+    taking.add(guestsOp((there is int ? there : 0) + came, guessed: guessed, by: by?.name, byId: by?.staffId));
   }
   final table = onto.allergies.where((a) => a.seat == null).firstOrNull;
   for (final told in from.allergies) {

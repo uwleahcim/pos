@@ -193,6 +193,11 @@ from the tap. Its check counts as many guests as the table has seats (one at a c
 the party is when it is seated off the waitlist or the reservation book; the count is changed on the check
 with **−** and **+**, as before. Where the location turned **Guests and seats** off, the check counts none.
 
+**The seats of a table are nobody's count.** They are what dishes are put on, and the check knows that nobody
+has said how many guests sit there. The gratuity for a big party therefore does not go on by itself at a table
+for six until somebody has: the check offers it with **Add** in the meantime (`discounts.md`, "A big party's
+gratuity"). A tab seated at a free table counts its seats the same way.
+
 One box is left, for the one case somebody has to answer before the check exists: **whose table it is**.
 
 - **A host**, who gives tables out and serves none, taps a free table and picks the server (and the guests,
@@ -262,6 +267,12 @@ still shows its pop-ups and its For later switch.
   knows.
 - Seating: `_askSeating` in `lib/screens/orders/seating.dart` answers at once for whoever takes tables, and
   shows `_GuestsDialog` (`orders/guests_dialog.dart`) for a host and for a held table (`give: true`).
+- **A number of guests nobody said carries `guests_guessed`** beside `guests`: how many of them are a guess
+  (`Seating.unasked`, `guestsOp(guessed: …)`, `Fields.guestsGuessed`; `pos/orders/party.py` on the hub). It is
+  a number and not a yes or no, because two tables put together may be half counted. A number of guests that
+  comes without it was counted, and ends the guess: whatever sets `guests` from now on either knows how many
+  there are and says so plainly, or carries the guess along. An app from before this says nothing, and its
+  numbers count as counted.
 - Tests: `test/details.dart` has what a test needs to drive the details (`newToGo`, `openDetails`,
   `closeDetails`, `pickWhen`, `whenLit`, `leaveOrder`, `ringDish`, `missing`, `written`);
   `test/order_details_test.dart` is the behaviour above, `test/details_fold_test.dart` the touch elsewhere,

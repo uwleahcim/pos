@@ -109,6 +109,7 @@ class OrderFields(TypedDict, total=False):
 
     table: str | int  # the table's id on the floor, a string from the app; a screen's word, kept as it came
     guests: int
+    guests_guessed: int | None  # how many of them nobody counted (`pos.orders.party`); null once somebody did
     note: str
     order_type: str  # dine_in | takeout | delivery
     server: str

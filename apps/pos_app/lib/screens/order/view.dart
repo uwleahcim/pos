@@ -112,6 +112,7 @@ mixin _OrderView
       onComp: _compLine,
       onRemoveDiscount: _removeDiscount,
       onRemoveCharge: _removeCharge,
+      onCounted: () => unawaited(_counted(order)),
       onRemoveExempt: _removeExempt,
       onBag: order == null ? null : () => _changeBag(order),
       onMove: _move,

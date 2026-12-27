@@ -23,6 +23,8 @@ Each step is a dict:
 - `table`, `server`, `guests`, `stage`, `promised` (ms), `quoted` (minutes), `split`: `was`, `now`; a
   `stage` of an order that is brought to the customer says `delivery` true (it was delivered, not picked
   up), and one that says it left (`now` is `out`) names the `driver` it left with;
+- `guests_counted`: `now`: somebody said that as many guests are there as the check already counted, which
+  nobody had said before (pos.orders.party); a number that changes with it is a `guests` step;
 - `driver`: `was`, `now`: a delivery on its way was handed from one driver to another;
 - `merged`: `other` (the check this one's dishes went to) and `other_table`;
 - `field`: `field` (customer_name, phone, email, note, order_type, channel, event_guests, handover, address,
@@ -79,6 +81,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..sync.oplog import (
+    GUESSED,
     LINE_FIELDS,
     NAMED,
     SHIPDAY,
@@ -277,6 +280,10 @@ def history(
                         step("driver", was=was, now=now)
                 elif name in OWN_STEP:
                     step(OWN_STEP[name], was=was, now=now)
+                elif name == GUESSED:
+                    guests = state.fields.get("guests")
+                    if now is None and guests == before_fields.get("guests"):
+                        step("guests_counted", now=guests)
                 elif name == "merged_into" and isinstance(now, str):
                     step("merged", other=now, other_table=other_table(now))
                 elif name == "event_note":

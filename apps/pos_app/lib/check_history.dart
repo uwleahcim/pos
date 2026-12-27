@@ -324,6 +324,10 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
       );
     case 'guests':
       return (title: _changed('Guests', _text(said['was']), _text(said['now'])), under: const []);
+    case 'guests_counted':
+      // the number stood on the check since its table was opened, and nobody had said it before
+      final now = _text(said['now']);
+      return (title: 'Counted $now ${now == '1' ? 'guest' : 'guests'}', under: const []);
     case 'stage':
       // an order that was brought to the customer was delivered, not picked up (docs/delivery.md)
       final delivery = said['delivery'] == true;

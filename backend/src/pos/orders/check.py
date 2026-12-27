@@ -28,7 +28,7 @@ from typing import Any
 
 from .. import localtime
 from ..money import cents, read
-from ..sync.oplog import UNTAXED, Discount, OrderState, phone_digits, promised_ms
+from ..sync.oplog import UNTAXED, Discount, OrderState, phone_digits, promised_ms, whole_number
 from ..tax import TaxableLine, TaxProfile
 from .adjustments import ChargeRule, PricingRules
 from .cent_rule import rule_on
@@ -37,6 +37,7 @@ from .delivery_fee import CHARGE_NAME as FEE_NAME
 from .delivery_fee import TAX_CLASS as FEE_TAX_CLASS
 from .delivery_fee import fee_charged
 from .exempt import exemption_of
+from .party import counted
 from .points import points_for
 from .split import split_checks, split_of
 
@@ -266,6 +267,8 @@ def check_for(
         "discount_total": str(cents(discount_total, rule)),
         "charges": charge_rows,
         "charge_total": str(cents(charge_total, rule)),
+        # only while there is one: a charge by the size of the party, which nobody has counted yet
+        **({"charges_waiting": waiting} if (waiting := _waiting(state, rules, order_type)) else {}),
         "tax_lines": [t.as_json() for t in tax_lines],
         "tax": str(cents(tax, rule)),
         # only on a check a manager marked exempt: organisation, certificate, approved_by, by, at_ms, and
@@ -409,18 +412,31 @@ def _automatic(state: OrderState, rules: PricingRules, order_type: str) -> list[
             except (ValueError, KeyError, TypeError):
                 continue  # a row nobody can read charges nothing
         return kept
-    return _listed(state, rules, order_type)
+    return _listed(state, rules, order_type, counted(state))
 
 
-def _listed(state: OrderState, rules: PricingRules, order_type: str) -> list[ChargeRule]:
-    """The automatic charges of the location's list whose conditions hold on this check now.
+def _waiting(state: OrderState, rules: PricingRules, order_type: str) -> list[dict[str, Any]]:
+    """The charges that would go on this open check by themselves for as many guests as it says it has, and do
+    not because nobody counted them (`pos.orders.party`): what a screen offers. None that was taken off."""
+    if state.status != "open" or state.settled is not None:
+        return []
+    on = _listed(state, rules, order_type, counted(state))
+    off = {charge.charge_id for charge in state.charges.values() if not charge.active}
+    return [
+        {"charge_id": rule.code, "name": rule.name, "min_party": rule.min_party}
+        for rule in _listed(state, rules, order_type, whole_number(state.fields, "guests"))
+        if rule not in on and rule.code not in off
+    ]
+
+
+def _listed(state: OrderState, rules: PricingRules, order_type: str, party: int | None) -> list[ChargeRule]:
+    """The automatic charges of the location's list whose conditions hold on this check now, with `party`
+    guests at it.
 
     The list's own fixed fee for deliveries (a charge for deliveries alone) is from before the fee went by
     how far it is: an order that carries the fee picked for it is charged that one, once, so the fixed one
     is not among these. It is left out here, where the check is read and where its close is written down
     (`closing_charges`), so a closed check never gets it back."""
-    guests = state.fields.get("guests")
-    party = guests if isinstance(guests, int) and not isinstance(guests, bool) else None
     picked = fee_charged(state.fields) is not None
     return [
         rule
@@ -436,7 +452,7 @@ def closing_charges(state: OrderState, rules: PricingRules | None) -> list[dict[
     the owner changes next month changes no check that was closed with the old one."""
     rules = rules if rules is not None else PricingRules()
     order_type = str(state.fields.get("order_type") or "dine_in")
-    return [{"code": rule.code, **charge_snapshot(rule)} for rule in _listed(state, rules, order_type)]
+    return [{"code": rule.code, **charge_snapshot(rule)} for rule in _listed(state, rules, order_type, counted(state))]
 
 
 def charge_snapshot(rule: ChargeRule) -> dict[str, Any]:

@@ -74,6 +74,15 @@ class CheckCharge(TypedDict):
     delivery: NotRequired[FeeBand]  # on the delivery fee
 
 
+class WaitingCharge(TypedDict):
+    """A charge by the size of the party that would be on the check if its guests had been counted
+    (`pos.orders.party`): a screen offers it where it would stand."""
+
+    charge_id: str
+    name: str
+    min_party: int | None
+
+
 class TaxLine(TypedDict):
     """One rate's tax on this check. An empty check names its lines too, at 0.00."""
 
@@ -190,6 +199,7 @@ class Check(TypedDict):
     discount_total: Money
     charges: list[CheckCharge]
     charge_total: Money
+    charges_waiting: NotRequired[list[WaitingCharge]]  # only while there is one
     tax_lines: list[TaxLine]
     tax: Money
     tax_exempt: NotRequired[TaxExemption]

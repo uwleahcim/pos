@@ -59,6 +59,13 @@ class StepMoved(_Step):
     now: Any
 
 
+class StepGuestsCounted(_Step):
+    """Somebody said that the guests are there which the check already counted (`pos.orders.party`)."""
+
+    what: Literal["guests_counted"]
+    now: Any
+
+
 class StepStage(_Step):
     what: Literal["stage"]
     was: Any
@@ -301,6 +308,7 @@ class StepAllergyCleared(_Step):
 HistoryStep = Annotated[
     StepOpened
     | StepMoved
+    | StepGuestsCounted
     | StepStage
     | StepMerged
     | StepField

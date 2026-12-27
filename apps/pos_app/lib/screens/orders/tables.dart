@@ -191,6 +191,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       Changed([
         Fields.table(table.id),
         if (seating.guests case final guests?) Fields.guests(guests),
+        if (seating.guessed > 0) Fields.guestsGuessed(seating.guessed),
         Fields.orderType('dine_in'),
       ]),
       for_: seating.server,

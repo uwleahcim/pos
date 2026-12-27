@@ -528,6 +528,16 @@
     "guests": {
      "type": "integer"
     },
+    "guests_guessed": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "handover": {
      "type": "string"
     },
@@ -1860,6 +1870,16 @@
     },
     "guests": {
      "type": "integer"
+    },
+    "guests_guessed": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
     },
     "handover": {
      "type": "string"

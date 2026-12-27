@@ -39,7 +39,8 @@ it has several):
 - Every dish goes over, sent or not, and stays with whoever rang it in.
 - **Seats**: the guests who came sit after the ones already there. With four guests at B5, seat 1 of A7 is
   seat 5 at B5. Dishes rung in for the table stay for the table.
-- **Guests** are added up.
+- **Guests** are added up, and so are the ones nobody counted at either table (`discounts.md`, "A big party's
+  gratuity").
 - **The party the host seated** goes over too: a party seated at A7 from its reservation or from the
   waitlist is named on B5's check from then on, with its tags and its note, on B5 on the floor map and on
   B5's row in the list of checks, beside whoever was seated at B5. Nothing is written onto a check for
@@ -213,7 +214,8 @@ it left (`bar-tabs.md`).
   its own, is then passed over. A discount of the reason `points` is not carried: the hub refuses it
   with the code `stays`. The app sends none (a trade is not among `Order.discounts`) and says so
   (`staysBehind` and `hasTrade` in `lib/moves.dart`).
-- Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,
+- Merging is those operations for every dish, then `set_field {guests}` (with `guests_guessed`, where nobody
+  counted some of them) and `allergy` on the taking check,
   and `set_field {merged_into}` and `close` on the emptied one (with `nothing_due`; the hub asks nothing of
   a check whose dishes all went elsewhere, `voids.md`). `merged_into` is an order field. When the
   hub takes that `set_field`, the parties seated on the emptied check are put on the check the log says

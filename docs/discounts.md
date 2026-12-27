@@ -120,8 +120,37 @@ It is one batch of `discount` operations, one for each dish, each with its own `
   check reads those from then on, so a gratuity the owner changes next month moves no earlier day's
   totals. Opened again, it is charged by the list as it is, and closes with that. A check closed before
   2026-11-30 has none written and reads the list as it stands.
+- **A big party's gratuity goes on for guests somebody counted.** See below.
 - **Added by staff**: offered at the bottom of the discount sheet when the rules define any (none by
   default).
+
+### A big party's gratuity
+
+A table opened with a tap counts as many guests as it has seats, and nobody has said that they are there
+(`order-details.md`, "A table"). The hub puts no charge on for them that goes by the size of the party. Until
+27 December 2026 it did: every check of a table for six had the 18% on it from the first tap, with two guests
+sitting there as with six.
+
+- **The check offers it.** The gratuity stands in its own row above the tax, where it will be, with **Add** in
+  place of the amount. It is in no total and on no bill. One tap says that as many guests are there as the check
+  counts, and it goes on. It asks for no PIN: whoever serves the table knows how many sit there.
+- **It goes on by itself** once somebody has counted: with **−** and **+** on the check, a host who seats the
+  party with a number, a party off the waitlist or out of the reservation book. So it does once as many
+  different seats have a dish on them as the charge asks for.
+- **It goes off, as before**, with a tap on its row, or when the check counts fewer guests than it asks for. One
+  that was taken off is not offered again.
+- **Two tables put together** add up what was counted at each. A counted party of six that a table for four
+  joins has its gratuity on; two tables for four nobody counted are offered it.
+- **The check's history** says who did it: "Counted 6 guests" (`check-history.md`).
+- The rules file decides which charges these are: the automatic ones with a `min_party`.
+
+A device whose app is from before this says nothing of who counted, so its tables are charged from the first
+tap, as they were. A check that was open while the hub was updated keeps what is on it.
+
+For whoever works on the code: `pos/orders/party.py` says how many guests are counted, `check_for` puts the
+charges on for those and lists the ones that wait as `charges_waiting` (the key is there only while there is
+one), and the app shows them in `TicketPanel` (`WaitingCharge`, the row `charge-waits-<id>`). Tests:
+`backend/tests/orders/test_guests_nobody_counted.py`, `apps/pos_app/test/guests_nobody_counted_test.dart`.
 
 ## The order of operations
 

@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..sync.hlc import HLC
-from ..sync.oplog import OrderState
+from ..sync.oplog import GUESSED, OrderState, whole_number
 
 DEFAULT = Path(__file__).with_name("data") / "floor.json"
 
@@ -382,6 +382,8 @@ def table_status(
             {
                 "order_id": state.order_id,
                 "guests": guests if type(guests) is int else None,
+                # how many of them nobody counted (`pos.orders.party`): the key is there while there are any
+                **({"guests_guessed": guessed} if (guessed := whole_number(state.fields, GUESSED) or 0) > 0 else {}),
                 "server": server if isinstance(server, str) else None,
                 "server_id": server_id if isinstance(server_id, str) else None,
                 "opened_ms": state.first.wall_ms if state.first else None,

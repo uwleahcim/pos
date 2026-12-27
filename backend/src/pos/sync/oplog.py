@@ -99,6 +99,9 @@ CENT_RULE = "cent_rule"
 words below (`UNTAXED`, `PAID_ONLINE`, `FEE_ONLINE`) are named here, with the log, because an order from the
 restaurant's website is written with them (`pos.online.place`), and whoever writes an order onto the log
 knows the log and no more of an order than that."""
+GUESSED = "guests_guessed"
+"""An order field: how many of its `guests` nobody counted (`pos.orders.party`). A number of guests that comes
+without it was counted, and ends the guess (`apply`)."""
 UNTAXED = "untaxed"
 """The tax class of a charge that is never taxed, whatever the location's tax profile says of the classes it
 knows (`pos.orders.check` reckons it so): a row that only evens a check with what a customer was charged
@@ -121,6 +124,7 @@ ORDER_FIELDS = frozenset(
     {
         "table",
         "guests",
+        GUESSED,
         "note",
         "order_type",
         "server",
@@ -667,6 +671,8 @@ def apply(state: OrderState, op: Op) -> None:
     line: Line | None  # the dish an operation is about, in each kind that is about one: none where it is unknown
 
     if kind in ("create", "set_field"):
+        if "guests" in data and GUESSED in state.fields and GUESSED not in data:
+            data = {**data, GUESSED: None}  # somebody counted them
         for name, value in data.items():
             if name in ORDER_FIELDS and state.stamps.get(name, _MIN) <= op.hlc:
                 state.fields[name] = value

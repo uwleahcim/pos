@@ -48,7 +48,8 @@ Linda's tab. Tap their table."), and the next table tapped is theirs. **Cancel**
 to the list, calls it off.
 
 - **A free table** asks nothing of a server, a bartender or a manager: the tab sits down at the tap, and its
-  check counts the table's seats. A host picks whose table it is (`table-servers.md`). A server who seats
+  check counts the table's seats, which nobody has counted yet (`discounts.md`, "A big party's gratuity"). A
+  host picks whose table it is (`table-servers.md`). A server who seats
   the tab takes the check, as with a table they open; a bartender who seats their
   own tab keeps it until a host or manager hands it over (hold the table down, `moves.md`). Where the
   location turned **Guests and seats** off (`location-settings.md`) the guests are not asked for: the tap
@@ -118,7 +119,7 @@ day's sales by person, whoever has the check at the end.
 - A tab is an order created with `tab: true`, `order_type: dine_in`, `customer_name` and no `table`
   (`ORDER_FIELDS` in `pos/sync/oplog.py`). `is_tab(fields)` and `OrderState.is_tab` / `tab_name` say whether
   it is one now: opened as a tab, eaten in, at no table. Seating is a `set_field` of `table` (with
-  `guests`, `server`, `server_id`); `tab` stays true and says how the check began.
+  `guests`, `guests_guessed`, `server`, `server_id`); `tab` stays true and says how the check began.
 - Joining a table's check is `mergeOps` (`lib/moves.dart`): `add_line` with `from` on the table's check,
   then `move_line`, `merged_into` and `close` on the tab. `pos.orders.moves.carry_ops` adds the name on the
   tab to what the hub stores as where a dish came from (`from.tab`, `Line.moved_from["tab"]`); a terminal

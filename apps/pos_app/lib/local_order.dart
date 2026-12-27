@@ -14,6 +14,7 @@ import 'floor.dart';
 import 'kitchen_word.dart';
 import 'menu.dart';
 import 'money.dart';
+import 'order_fields.dart' show guessedGuests;
 import 'outbox.dart';
 
 export 'money.dart';
@@ -85,6 +86,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
     final data = (op['data'] as Map?)?.cast<String, dynamic>() ?? const {};
     switch (op['kind']) {
       case 'create' || 'set_field':
+        if (data.containsKey('guests')) fields.remove('guests_guessed'); // somebody counted them, as the hub takes it
         fields.addAll(data);
       case 'add_line':
         final id = data['line_id'] as String;
@@ -362,6 +364,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     discountTotal: money(discountTotal),
     charges: charges,
     chargeTotal: money(chargeTotal),
+    waiting: check?.waiting ?? const [],
     taxLines: taxLines,
     tax: money(tax),
     taxRatePct: ratePct,
@@ -519,6 +522,7 @@ Map<String, List<TableCheck>> queuedChecks(Outbox outbox) {
           TableCheck(
             orderId: id,
             guests: order.fields['guests'] as int?,
+            guessed: guessedGuests(order.fields),
             server: order.fields['server'] as String?,
             serverId: order.fields['server_id'] as String?,
             openedMs: opened[id],

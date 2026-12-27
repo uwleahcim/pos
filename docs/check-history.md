@@ -45,6 +45,10 @@ What takes something off a check is written in red: a void, a dish taken off bef
 a discount, a check voided whole, and a check marked tax exempt ("Marked tax exempt", with the organisation
 and its certificate number; `tax-exempt.md`).
 
+**"Counted 6 guests"** is somebody saying that as many are there as the check already counted, with one tap on
+the gratuity it offered (`discounts.md`, "A big party's gratuity"). A number that changed reads "Guests changed
+from 6 to 4", as ever.
+
 A dish that **went to another check** or **came from one** says which, and a tap on that row opens the other
 check's history. The same for two tables made one. A dish that came over also says who rang it in on the
 check it came from.

@@ -987,6 +987,22 @@ class CheckCharge {
   );
 }
 
+/// A charge that goes by the size of the party, on a table nobody counted the guests of (docs/discounts.md):
+/// the hub charges none until somebody has, and the check offers it where it would stand.
+class WaitingCharge {
+  const WaitingCharge({required this.chargeId, required this.name});
+
+  /// The charges [value] lists, of what a hub sent; one that says no name of its own is left out.
+  static List<WaitingCharge> listOf(Object? value) => [
+    if (value is List)
+      for (final row in value)
+        if (row case {'charge_id': final String id, 'name': final String name}) WaitingCharge(chargeId: id, name: name),
+  ];
+
+  final String chargeId;
+  final String name;
+}
+
 class TaxLine {
   const TaxLine({required this.name, required this.ratePct, required this.amount, this.component = ''});
 
@@ -1231,6 +1247,7 @@ class Check {
     this.discountTotal = '0.00',
     this.charges = const [],
     this.chargeTotal = '0.00',
+    this.waiting = const [],
     this.payments = const [],
     this.paid = '0.00',
     this.due = '0.00',
@@ -1258,6 +1275,7 @@ class Check {
         .map((c) => CheckCharge.fromJson(c as Map<String, dynamic>))
         .toList(),
     chargeTotal: json['charge_total'] as String? ?? '0.00',
+    waiting: WaitingCharge.listOf(json['charges_waiting']),
     taxLines: (json['tax_lines'] as List? ?? const []).map((t) => TaxLine.fromJson(t as Map<String, dynamic>)).toList(),
     tax: json['tax'] as String? ?? '0.00',
     taxRatePct: json['tax_rate_pct'] as String? ?? '',
@@ -1288,6 +1306,10 @@ class Check {
   final String discountTotal;
   final List<CheckCharge> charges;
   final String chargeTotal;
+
+  /// The charges that would be on the check if somebody had counted its guests; none from a hub that puts
+  /// them on whoever counted.
+  final List<WaitingCharge> waiting;
   final List<TaxLine> taxLines;
   final String tax;
   final String taxRatePct; // the combined rate, e.g. 7.00: customers see one tax line
