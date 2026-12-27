@@ -70,8 +70,8 @@ LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
 /// marks it. The first [accepted] of [ops] are the ones a hub has already taken (`Outbox.accepted`). They
 /// are laid over the read like the rest, since a read that began before the hub's answer may not show them,
 /// but they mark nothing: the hub has them. (A read that began before the answer is not counted as showing
-/// them, so they stay laid over until a later read, which can be half a minute away. Marked, a line whose
-/// count or place had changed kept its mark all that time: Mike, 2026-12-01.)
+/// them, so they stay laid over until a later read, which can be half a minute away when the hub goes again.
+/// Marked, a line whose count or place had changed kept its mark all that time: Mike, 2026-12-01.)
 Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0}) {
   if (ops.isEmpty) return order;
   var status = order.status;
@@ -79,6 +79,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
   final lines = {for (final l in order.lines) l.lineId: l};
   final payments = [...order.payments];
   final allergies = [...order.allergies];
+  final more = <String>{}; // the dishes laid here as more of one the kitchen has, until a send takes them
   var due = order.due;
   for (final (place, op) in ops.indexed) {
     final waits = place >= accepted; // still to reach a hub
@@ -101,11 +102,11 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
           seat: data['seat'] as int?,
           course: data['course'] as String?,
           note: data['note'] as String? ?? '',
-          // after everything on the check, as the hub places it
-          rank: (data['rank'] as num?)?.toDouble() ?? lines.values.fold(0.0, (top, l) => math.max(top, l.rank)) + 1,
+          rank: (data['rank'] as num?)?.toDouble() ?? _last(lines),
           entryId: req?.entryId,
           request: req,
           replaces: data['replaces'] as String?,
+          moreOf: data['more_of'] as String?,
           by: data['by'] as String? ?? '',
           byId: data['by_id'] as String?,
           // an edit voids a dish and adds the changed one: it stays on the checks the dish was put on
@@ -118,7 +119,9 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
         );
       case 'set_line':
         final line = lines[data['line_id']];
-        if (line != null && line.isActive) {
+        if (line != null && line.isActive && line.fired && _saysHowMany(data)) {
+          _asMany(lines, line, op, data, laid: more, waits: waits);
+        } else if (line != null && line.isActive) {
           lines[line.lineId] = line.copyWith(
             qty: data['qty'] as int?,
             note: data['note'] as String?,
@@ -163,6 +166,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
           }
         }
         if (went) {
+          more.clear();
           for (final line in lines.values.toList()) {
             if (line.onHold) lines[line.lineId] = line.copyWith(onHold: false);
           }
@@ -217,6 +221,77 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
   );
 }
 
+/// The place after everything on the check, where the hub puts a dish that names none.
+double _last(Map<String, Line> lines) => lines.values.fold(0.0, (top, line) => math.max(top, line.rank)) + 1;
+
+/// Whether a `set_line` says how many of the dish there are and nothing else of it.
+bool _saysHowMany(Map<String, dynamic> data) =>
+    data['qty'] is int && !const ['seat', 'course', 'note', 'rank', 'checks', 'on_hold'].any(data.containsKey);
+
+/// [lines] once [op] has said how many there are to be of [sent], a dish the kitchen has, for a screen that
+/// showed it as nobody's having sent it. The hub leaves the dish as it was sent, and what is more than that is
+/// a dish of its own, named by the operation, which waits for a send (docs/voids.md, "More of a dish the
+/// kitchen has"; `pos.orders.more`, held to the same examples: test/golden_contract_test.dart). The number is
+/// the whole one, so what is on the check as more of it counts: laid over a read that shows it already, the
+/// operation changes nothing. Before, the check showed three of the dish and beside it the two that waited.
+/// [laid] are the dishes put on so by the operations before this one.
+void _asMany(
+  Map<String, Line> lines,
+  Line sent,
+  Map<String, dynamic> op,
+  Map<String, dynamic> data, {
+  required Set<String> laid,
+  required bool waits,
+}) {
+  bool isMore(Line line) {
+    final met = <String>{};
+    for (var of = line.moreOf; of != null && met.add(of); of = lines[of]?.moreOf) {
+      if (of == sent.lineId) return true;
+    }
+    return false;
+  }
+
+  final beside = [
+    for (final line in lines.values)
+      if (line.isActive && isMore(line)) line,
+  ];
+  final open = beside.where((line) => !line.fired || laid.contains(line.lineId)).firstOrNull;
+  final rest = beside.fold((data['qty'] as int) - sent.qty, (n, line) => identical(line, open) ? n : n - line.qty);
+  final id = op['op_id'] as String? ?? '';
+  if (rest < 0) return; // fewer than the kitchen has is a void, and the hub asks for one
+  if (open != null) {
+    lines[open.lineId] = rest == 0
+        ? open.copyWith(status: 'removed', pending: waits ? true : null)
+        : open.copyWith(qty: rest, pending: waits ? true : null);
+  } else if (rest > 0 && id.isNotEmpty && !lines.containsKey(id)) {
+    laid.add(id);
+    // said by a screen out of reach before the dish was sent: it goes with that send, as it would have
+    final at = int.tryParse((op['hlc'] as String? ?? '').split('-').first);
+    final went = at != null && sent.sentMs != null && at < sent.sentMs!;
+    lines[id] = Line(
+      lineId: id,
+      item: sent.item,
+      qty: rest,
+      status: 'active',
+      seat: sent.seat,
+      course: sent.course,
+      note: sent.note,
+      rank: _last(lines),
+      fired: went,
+      sentMs: went ? sent.sentMs : null,
+      request: sent.request,
+      itemId: sent.itemId,
+      entryId: sent.entryId,
+      zhName: sent.zhName,
+      moreOf: sent.lineId,
+      by: data['by'] as String? ?? '',
+      byId: data['by_id'] as String?,
+      checks: sent.checks,
+      pending: waits,
+    );
+  }
+}
+
 /// The backend's check, worked out again for the lines this screen added or took off since: `estimated`
 /// until the backend has priced them.
 ///
@@ -262,7 +337,11 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       );
       continue;
     }
-    final mine = local[line.lineId];
+    // more of a dish the kitchen has costs what that dish does, where no screen put it on by itself ([_asMany])
+    final dish = line.moreOf == null ? null : order.lines.where((l) => l.lineId == line.moreOf).firstOrNull;
+    final mine =
+        local[line.lineId] ??
+        (dish == null ? null : knownOf(dish, mine: local[dish.lineId], priced: known[dish.lineId]));
     final price = mine?.unitPrice;
     if (mine == null || price == null) continue; // added on another device: its price comes with the next read
     lines.add(

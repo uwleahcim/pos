@@ -98,6 +98,16 @@ def test_the_extra_ones_are_the_same_dish(hub: Hub):
     assert (said["what"], said["by"], said["qty"]) == ("added", "Amy", 2)
 
 
+def test_the_order_says_what_the_extra_ones_are_more_of(hub: Hub):
+    """A screen lays what it sent over what it read, and reads the number the way the hub does (golden.json,
+    `more`): it has to know which of the dishes already count."""
+    rung_in(hub)
+    ben_sends(hub)
+    hub.send(11, make_it(3))
+    lines = hub.order()["lines"]
+    assert {line_id: line["more_of"] for line_id, line in lines.items()} == {"L1": None, "make-3-10": "L1"}
+
+
 # --- more than one tap ------------------------------------------------------------------------------------
 
 

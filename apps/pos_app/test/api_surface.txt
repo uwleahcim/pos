@@ -48,7 +48,8 @@ Line.itemId: final String? itemId
 Line.kitchen: final KitchenWord? kitchen
 Line.lineId: final String lineId
 Line.modifiedAfterFire: final bool modifiedAfterFire
-Line.new: const Line({required lineId, required item, required qty, required status, seat, course, note, rank, modifiedAfterFire, fired, onHold, sentMs, request, itemId, entryId, unitPrice, zhName, replaces, by, byId, voidReason, allergy, checks, kitchen, pending})
+Line.moreOf: final String? moreOf
+Line.new: const Line({required lineId, required item, required qty, required status, seat, course, note, rank, modifiedAfterFire, fired, onHold, sentMs, request, itemId, entryId, unitPrice, zhName, replaces, moreOf, by, byId, voidReason, allergy, checks, kitchen, pending})
 Line.note: final String note
 Line.onHold: final bool onHold
 Line.pending: final bool pending

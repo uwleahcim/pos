@@ -3,7 +3,8 @@
 The hub owns every business rule. A screen still works some money out itself: what a check comes to while no
 hub answers (`estimateCheck` in apps/pos_app/lib/local_order.dart), what a choice with a word on it adds
 (`choiceCents`), which check of a split table a dish is on (`placedOn`), and whether a discount may be offered
-at all (lib/pricing.dart). Each of those is a second copy of a rule that lives here, and a second copy drifts.
+at all (lib/pricing.dart), and what a number said of a dish the kitchen has makes of the check (`withLocalOps`
+in lib/local_order.dart). Each of those is a second copy of a rule that lives here, and a second copy drifts.
 
 So every example in `golden.json` is worked out by the hub's own code, in `build` below, and this test fails
 when the file says anything else: after a change to how the hub reckons, write the file again
@@ -28,12 +29,13 @@ from pos.menu.request import LineRequest, Selection
 from pos.money import CEILING, FLOOR, HALF_EVEN, ROUNDINGS, cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
+from pos.orders.more import more_ops
 from pos.orders.points import money_of
 from pos.orders.sales import aim_price, over_aim, percent
 from pos.orders.split import parts, placed, split_of
 from pos.printing import barcodes
 from pos.sync.hlc import HLC
-from pos.sync.oplog import Op, replay
+from pos.sync.oplog import Op, OpStore, replay
 from pos.tax import TaxProfile, massachusetts
 
 from ..conftest import T0
@@ -224,6 +226,69 @@ def split_cases() -> dict[str, Any]:
         ],
         "placed": placing,
     }
+
+
+# --- more of a dish the kitchen has -------------------------------------------------------------------------------
+
+RUNG = (1, "add_line", {"line_id": "L1", "item": "Beer", "qty": 1, "course": "1"})
+SENT = (5, "fire", {"course": "*"})
+
+
+def beside(at: int, line_id: str, of: str, qty: int = 1) -> tuple[int, str, dict[str, Any]]:
+    """More of the dish `of`, rung in beside it by a screen that knew it was sent."""
+    return at, "add_line", {"line_id": line_id, "item": "Beer", "qty": qty, "course": "1", "more_of": of}
+
+
+MORE: list[tuple[str, list[tuple[int, str, dict[str, Any]]], list[tuple[int, int]]]] = [
+    ("nobody has sent it", [RUNG], [(10, 3)]),
+    ("sent meanwhile", [RUNG, SENT], [(10, 3)]),
+    ("sent meanwhile, a tap for each one", [RUNG, SENT], [(10, 2), (11, 3), (12, 4)]),
+    ("one tap too many, taken back", [RUNG, SENT], [(10, 2), (11, 3), (12, 2)]),
+    ("every extra one taken back", [RUNG, SENT], [(10, 2), (11, 1)]),
+    ("as many as there are", [RUNG, SENT], [(10, 1)]),
+    ("said before it was sent", [RUNG, SENT], [(3, 2), (4, 3)]),
+    ("two of it wait by another screen's word", [RUNG, SENT, beside(6, "M1", "L1", 2)], [(10, 3), (11, 4)]),
+    ("two more were sent too", [RUNG, SENT, beside(6, "M1", "L1", 2), (7, "fire", {"course": "*"})], [(10, 4)]),
+    (
+        "more of what was more of it",
+        [RUNG, SENT, beside(6, "M1", "L1"), (7, "fire", {"course": "*"}), beside(8, "M2", "M1")],
+        [(10, 5)],
+    ),
+    ("fewer than were sent", [(1, "add_line", {**RUNG[2], "qty": 3}), SENT], [(10, 2)]),
+    ("a dish that was taken off", [RUNG, SENT, (6, "void_line", {"line_id": "L1", "reason": "void"})], [(10, 3)]),
+]
+"""What the log holds of a beer, and how many of it a screen says that shows it as nobody's having sent."""
+
+
+def more_cases() -> list[dict[str, Any]]:
+    cases = []
+    for name, before, said in MORE:
+        store = OpStore(lambda: T0 + 100)
+        store.append([op(0, "create", table="12"), *(op(at, does, **data) for at, does, data in before)])
+        was = {
+            line_id: {
+                key: line[key] for key in ("item", "qty", "course", "status", "fired", "sent_ms", "more_of", "rank")
+            }
+            for line_id, line in store.state("o1").snapshot()["lines"].items()
+        }
+        says = [op(at, "set_line", line_id="L1", qty=qty) for at, qty in said]
+        store.append(more_ops(store, says)[0])
+        cases.append(
+            {
+                "name": name,
+                "lines": was,
+                "says": [
+                    {"op_id": o.op_id, "hlc": str(o.hlc), "kind": o.kind, "order_id": "o1", "data": o.data}
+                    for o in says
+                ],
+                "after": [
+                    {"line_id": line.line_id, "qty": line.qty, "fired": line.fired_at is not None}
+                    for line in store.state("o1").ordered_lines()
+                    if line.active
+                ],
+            }
+        )
+    return cases
 
 
 # --- what a discount may be ---------------------------------------------------------------------------------------
@@ -725,6 +790,7 @@ def build() -> dict[str, Any]:
         "money": money_cases(),
         "choice": choice_cases(),
         "split": split_cases(),
+        "more": more_cases(),
         "pricing": pricing_cases(),
         "estimate": estimate_cases(),
         "aim": aim_cases(),
@@ -811,5 +877,10 @@ def test_the_examples_cover_what_they_are_for():
     assert any(not c["over"] and c["cost"] * 100 > c["aim"] * c["price"] > 0 for c in aims)
     assert any(c["tenths"] is None for c in aims), "nothing charged: no food cost"
     assert any(c["meets"] * c["aim"] != c["cost"] * 100 for c in aims), "no price that had to be rounded up"
+    more = {case["name"]: [(d["qty"], d["fired"]) for d in case["after"]] for case in build()["more"]}
+    assert more["nobody has sent it"] == [(3, False)] and more["sent meanwhile"] == [(1, True), (2, False)]
+    assert more["sent meanwhile, a tap for each one"] == [(1, True), (3, False)]
+    assert more["said before it was sent"] == [(1, True), (2, True)]
+    assert more["every extra one taken back"] == [(1, True)] and more["fewer than were sent"] == [(3, True)]
     drift = [c for c in build()["choice"] if c["word"] in ("extra", "light") and c["cents"] % 5]
     assert drift, "no choice whose price with its word is a half cent rounded"

@@ -2775,6 +2775,565 @@
    }
   ]
  },
+ "more": [
+  {
+   "name": "nobody has sent it",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": false,
+     "sent_ms": null,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 3,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "sent meanwhile",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "op-10",
+     "qty": 2,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "sent meanwhile, a tap for each one",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    },
+    {
+     "op_id": "op-11",
+     "hlc": "1800000000011-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    },
+    {
+     "op_id": "op-12",
+     "hlc": "1800000000012-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 4
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "op-10",
+     "qty": 3,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "one tap too many, taken back",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    },
+    {
+     "op_id": "op-11",
+     "hlc": "1800000000011-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    },
+    {
+     "op_id": "op-12",
+     "hlc": "1800000000012-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "op-10",
+     "qty": 1,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "every extra one taken back",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    },
+    {
+     "op_id": "op-11",
+     "hlc": "1800000000011-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 1
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    }
+   ]
+  },
+  {
+   "name": "as many as there are",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 1
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    }
+   ]
+  },
+  {
+   "name": "said before it was sent",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-3",
+     "hlc": "1800000000003-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    },
+    {
+     "op_id": "op-4",
+     "hlc": "1800000000004-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "op-3",
+     "qty": 2,
+     "fired": true
+    }
+   ]
+  },
+  {
+   "name": "two of it wait by another screen's word",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    },
+    "M1": {
+     "item": "Beer",
+     "qty": 2,
+     "course": "1",
+     "status": "active",
+     "fired": false,
+     "sent_ms": null,
+     "more_of": "L1",
+     "rank": 2.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    },
+    {
+     "op_id": "op-11",
+     "hlc": "1800000000011-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 4
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "M1",
+     "qty": 3,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "two more were sent too",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    },
+    "M1": {
+     "item": "Beer",
+     "qty": 2,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000007,
+     "more_of": "L1",
+     "rank": 2.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 4
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "M1",
+     "qty": 2,
+     "fired": true
+    },
+    {
+     "line_id": "op-10",
+     "qty": 1,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "more of what was more of it",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    },
+    "M1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000007,
+     "more_of": "L1",
+     "rank": 2.0
+    },
+    "M2": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "active",
+     "fired": false,
+     "sent_ms": null,
+     "more_of": "M1",
+     "rank": 3.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 5
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "M1",
+     "qty": 1,
+     "fired": true
+    },
+    {
+     "line_id": "M2",
+     "qty": 3,
+     "fired": false
+    }
+   ]
+  },
+  {
+   "name": "fewer than were sent",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 3,
+     "course": "1",
+     "status": "active",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 2
+     }
+    }
+   ],
+   "after": [
+    {
+     "line_id": "L1",
+     "qty": 3,
+     "fired": true
+    }
+   ]
+  },
+  {
+   "name": "a dish that was taken off",
+   "lines": {
+    "L1": {
+     "item": "Beer",
+     "qty": 1,
+     "course": "1",
+     "status": "void",
+     "fired": true,
+     "sent_ms": 1800000000005,
+     "more_of": null,
+     "rank": 1.0
+    }
+   },
+   "says": [
+    {
+     "op_id": "op-10",
+     "hlc": "1800000000010-0000-t1",
+     "kind": "set_line",
+     "order_id": "o1",
+     "data": {
+      "line_id": "L1",
+      "qty": 3
+     }
+    }
+   ],
+   "after": []
+  }
+ ],
  "pricing": {
   "rules": {
    "discounts": [

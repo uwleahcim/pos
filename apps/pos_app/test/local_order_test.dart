@@ -78,6 +78,62 @@ void main() {
     ]);
   });
 
+  test('more of a dish the kitchen has costs what the dish does, before the hub has priced it', () {
+    // another screen sent the beer a moment ago; this one had said three (golden.json, `more`)
+    final read = Order(
+      orderId: 'o1',
+      status: 'open',
+      fields: const {},
+      lines: [
+        const Line(
+          lineId: 'L1',
+          item: 'Tsingtao',
+          qty: 1,
+          status: 'active',
+          seat: 2,
+          course: '1',
+          note: 'cold',
+          fired: true,
+        ),
+      ],
+      fired: const {},
+    );
+    final check = Check.fromJson(const {
+      'lines': [
+        {
+          'line_id': 'L1',
+          'name': 'Tsingtao',
+          'qty': 1,
+          'unit_price': '8.50', // with its choices
+          'total': '8.50',
+          'tax_class': 'alcohol',
+          'modifiers': [
+            {'label': 'In a glass', 'price': '1.00', 'amount': '1.00'},
+          ],
+        },
+      ],
+      'subtotal': '8.50',
+      'tax_rate_pct': '7.00',
+      'tax': '0.60',
+      'total': '9.10',
+    });
+    final order = withLocalOps(read, [
+      {
+        ...op('set_line', {'line_id': 'L1', 'qty': 3, 'by': 'Amy', 'by_id': 's1'}),
+        'op_id': 'n1',
+      },
+    ]);
+    final extra = order.lines.last;
+    expect((extra.lineId, extra.item, extra.qty, extra.fired, extra.moreOf), ('n1', 'Tsingtao', 2, false, 'L1'));
+    expect((extra.seat, extra.course, extra.note, extra.by, extra.byId), (2, '1', 'cold', 'Amy', 's1'));
+    final sums = estimateCheck(check, order, const {});
+    expect(
+      [for (final l in sums.lines) (l.lineId, l.qty, l.total, l.taxClass)],
+      [('L1', 1, '8.50', 'alcohol'), ('n1', 2, '17.00', 'alcohol')],
+    );
+    expect(sums.line('n1')!.modifiers.single.amount, '2.00');
+  });
+
   test('a new check shows its table and dishes before the hub has heard of it', () {
     final order = withLocalOps(const Order.empty('o1'), [
       op('create', {'table': 'A7', 'guests': 4}),

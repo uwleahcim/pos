@@ -187,6 +187,31 @@ void main() {
     }
   });
 
+  group('a number said of a dish the kitchen has', () {
+    for (final c in rows(cases['more'])) {
+      test('as the hub reads it: ${c['name']}', () {
+        final read = Order(
+          orderId: 'o1',
+          status: 'open',
+          fields: const {'table': '12'},
+          fired: const {},
+          lines: [
+            for (final MapEntry(:key, :value) in part(c, 'lines').entries)
+              Line.fromJson(key, (value as Map).cast<String, dynamic>()),
+          ],
+        );
+        final says = rows(c['says']);
+        List<Map<String, dynamic>> on(Order order) => [
+          for (final l in order.activeLines) {'line_id': l.lineId, 'qty': l.qty, 'fired': l.fired},
+        ];
+        final laid = withLocalOps(read, says);
+        expect(on(laid), c['after']);
+        // laid over a read that shows it already, it changes nothing: the hub's answer is not counted twice
+        expect(on(withLocalOps(laid, says, accepted: says.length)), c['after']);
+      });
+    }
+  });
+
   group('what a discount may be', () {
     final pricing = part(cases, 'pricing');
     final rules = PricingRules.fromJson(part(pricing, 'rules'));

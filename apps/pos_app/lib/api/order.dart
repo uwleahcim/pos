@@ -21,6 +21,7 @@ class Line {
     this.unitPrice,
     this.zhName,
     this.replaces,
+    this.moreOf,
     this.by = '',
     this.byId,
     this.voidReason = '',
@@ -49,6 +50,7 @@ class Line {
     unitPrice: (json['priced'] as Map?)?['unit_price'] as String?,
     zhName: chineseLineName(json['priced']),
     replaces: json['replaces'] as String?,
+    moreOf: json['more_of'] as String?,
     by: json['by'] as String? ?? '',
     byId: json['by_id'] as String?,
     voidReason: (json['voided'] as Map?)?['reason_name'] as String? ?? '',
@@ -101,6 +103,10 @@ class Line {
   /// The line this one took the place of: an edit (other choices, a kitchen note) voids a line and adds the
   /// changed dish as a new one. A comp on the old line is on this one, here and on the hub.
   final String? replaces;
+
+  /// The line of a dish the kitchen has that this one is more of (docs/voids.md, "More of a dish the kitchen
+  /// has"); null for any other, and from a hub that does not say.
+  final String? moreOf;
 
   /// Who added the line, by name and by staff id, when the screen that added it knew: with hands-free switching
   /// a check one server opened is added to by another, and each dish says whose it is.
@@ -173,6 +179,7 @@ class Line {
     unitPrice: unitPrice,
     zhName: zhName,
     replaces: replaces,
+    moreOf: moreOf,
     by: by,
     byId: byId,
     voidReason: voidReason,

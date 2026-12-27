@@ -102,11 +102,12 @@ points as the hub last said. The rate is still read whole.
 One file, written by the hub's own code and read by both sides:
 
 - `backend/tests/contract/test_golden.py` builds every example from the hub's functions (`pos.money`,
-  the menu engine's choice price, `pos.orders.split`, the pricing rules and the stacking check,
-  `check_for`) and fails if the file is not exactly what the code gives now.
+  the menu engine's choice price, `pos.orders.split`, `pos.orders.more`, the pricing rules and the stacking
+  check, `check_for`) and fails if the file is not exactly what the code gives now.
 - `apps/pos_app/test/golden_contract_test.dart` reads the same file and holds `cents`, `typedCents`,
   `percentOf`, `pointsCents`, `choiceCents`, `equalParts`, `placedOn`, `DiscountRule.problem`,
-  `PricingRules.stackingProblem` and `estimateCheck` to it. Each of the seven rules of rounding has its
+  `PricingRules.stackingProblem` and `estimateCheck` to it, and `withLocalOps` where a screen says how many
+  there are to be of a dish the kitchen already has (`more`; `voids.md`). Each of the seven rules of rounding has its
   own examples there: amounts (`rounded`), percentages (`percent_by`), shares (`shared_by`) and whole checks
   opened under it.
 

@@ -605,6 +605,7 @@ class OrderState:
                     "request": line.request,
                     "priced": without_cost(line.priced),  # what it costs to make stays on the hub
                     "replaces": line.replaces,
+                    "more_of": line.more_of,
                     "by": line.by,
                     "by_id": line.by_id,
                     "went_with": line.went_with,

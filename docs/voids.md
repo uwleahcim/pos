@@ -217,7 +217,7 @@ Now the hub reads her number the way her screen would have sent it had it known.
 
 - **The beer that was sent stays as it is, and the other two are a dish rung in**, by Amy: the same choices,
   the same note, on the same seat, under the same course and on the same check of a split table. They wait to
-  be sent, and Amy's screen shows them so as soon as it has read the check again.
+  be sent, and Amy's screen shows them so from the moment it knows that the first one was sent.
 - **They are judged like any dish rung in.** The menu says whether the dish is still sold and what it costs
   now, and they come off the number left of a counted dish. Refused, nothing of them is on the check, and the
   screen says why.
@@ -233,10 +233,14 @@ Now the hub reads her number the way her screen would have sent it had it known.
 For developers: `backend/src/pos/orders/more.py`. `more_ops` turns such a `set_line` into an `add_line` under
 the operation's own id and stamp, before the rules that judge a dish rung in, and names the dish it is more of
 in `more_of`. The app says `more_of` too of the extra ones it rings in itself (`apps/pos_app/lib/line_ops.dart`).
-An app from before that says nothing, so there Amy's three would come on top of Ben's two. Whether the kitchen
-has the dish is asked under the lock every `fire` takes, like a void. A dish the hub wrote itself (an online
-order's) has no choices of the menu's: more of it is refused (`no_request`), on a screen that knew and on one
-that did not. `backend/tests/orders/test_more_of_a_sent_dish.py`.
+An app from before that says nothing, so there Amy's three would come on top of Ben's two. An order's answer
+names it too (`more_of` of a line): a screen lays the steps it has just sent over what it read (`withLocalOps`,
+`lib/local_order.dart`), and reads such a number the way the hub does (`_asMany`), so that the two that wait are
+not counted once more on top of the three it asked for. Both sides are held to the same examples (`more` in
+`backend/tests/contract/golden.json`). Whether the kitchen has the dish is asked under the lock every `fire`
+takes, like a void. A dish the hub wrote itself (an online order's) has no choices of the menu's: more of it
+is refused (`no_request`), on a screen that knew and on one that did not.
+`backend/tests/orders/test_more_of_a_sent_dish.py`.
 
 ## A closed check that takes a dish
 

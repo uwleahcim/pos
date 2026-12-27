@@ -366,6 +366,7 @@ class ListedLine(TypedDict):
     on_hold: bool
     sent_ms: int | None
     replaces: str | None  # the line this one took the place of
+    more_of: str | None  # the line of a sent dish this one is more of (pos.orders.more)
     by: str
     by_id: str | None
     went_with: str | None  # the dish whose suggestion it was rung from, by item code

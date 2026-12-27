@@ -11372,6 +11372,16 @@
     "modified_after_fire": {
      "type": "boolean"
     },
+    "more_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "moved_from": {
      "anyOf": [
       {
@@ -11488,6 +11498,7 @@
     "on_hold",
     "sent_ms",
     "replaces",
+    "more_of",
     "by",
     "by_id",
     "went_with",
@@ -14600,6 +14611,16 @@
     "modified_after_fire": {
      "type": "boolean"
     },
+    "more_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "moved_from": {
      "anyOf": [
       {
@@ -14739,6 +14760,7 @@
     "on_hold",
     "sent_ms",
     "replaces",
+    "more_of",
     "by",
     "by_id",
     "went_with",
