@@ -10,6 +10,7 @@ import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'reading_column.dart';
 import 'span_report.dart';
 
 /// How the online orders are doing (docs/online-orders.md, "Under Location"): what is wrong right now, how
@@ -188,7 +189,9 @@ class _OnlineOrdersScreenState extends State<OnlineOrdersScreen> {
           ),
         ],
       ),
-      body: body,
+      // (on a wide screen the list keeps to a column in the middle, as the notes and the log do; on a phone
+      // it has the whole width, as it had: docs/one-look.md, "A list to read keeps to a column")
+      body: ReadingColumn(child: body),
     );
   }
 

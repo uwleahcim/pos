@@ -98,8 +98,10 @@ sent, and how long it took.
 - A screen that skips a station (Location › Screens that skip a station) sends that station no ticket, so
   none is counted there.
 - Reading the report changes nothing, and nothing about the sales is in it or leaves through it.
-- The first reading of many days takes the hub some seconds; after that it is quick until the hub is
-  restarted, as in Sales.
+- A long reading is quick, the first one after a restart too, but for the first minutes after it, as in
+  Sales ([After a start](sales-report.md#after-a-start)). Until 2026-12-26 a quarter took half a minute at
+  every asking at 300 checks a day: the hub remembered 40,000 checks of it, and a quarter beside the days
+  before it is 57,000. It remembers 80,000 now, as for the sales, 83 MB at the most.
 
 ## Not built
 

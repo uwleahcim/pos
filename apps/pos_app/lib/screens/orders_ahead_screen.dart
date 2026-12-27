@@ -12,6 +12,7 @@ import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'prep_list_screen.dart';
+import 'reading_column.dart';
 import 'theme.dart';
 
 /// Orders ahead (docs/catering.md): every to-go order a customer named a time for that has not been handed
@@ -150,7 +151,9 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
           noteKey: const ValueKey('ahead-away'),
         ),
       ),
-      body: body,
+      // (on a wide screen the list keeps to a column in the middle, as the notes and the log do; on a phone
+      // it has the whole width, as it had: docs/one-look.md, "A list to read keeps to a column")
+      body: ReadingColumn(child: body),
     );
   }
 }

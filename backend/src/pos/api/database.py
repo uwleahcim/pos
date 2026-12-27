@@ -23,6 +23,12 @@ line in the log that names the call and what psycopg said.
   say `read_only`: that word tells a screen the hub is a standby.
 - **An answer that has begun is left alone.** A stream that fails on its way out cannot be taken back:
   the failure goes on to the server as it came.
+- **A write the order log did not take in time** (`pos.sync.pgstore.StuckError`, docs/hub-reliability.md,
+  "A write that is held up") is one of those errors too, and is answered with a word of its own: 503
+  `not_written`. The database is there and answers what is read; it is this write that did not go
+  through, and nothing of it is stored. To the app it is a 503 like the other, and the screen sends the
+  step again. No line is written for the call: the log's store says once that it is stuck and once that
+  it is over, where a line a call would be hundreds a minute.
 """
 
 from __future__ import annotations
@@ -34,6 +40,8 @@ from typing import Any
 
 from psycopg import OperationalError
 
+from ..sync.pgstore import StuckError
+
 log = logging.getLogger(__name__)
 
 Scope = MutableMapping[str, Any]
@@ -42,10 +50,15 @@ Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 
 WORDS = "The hub cannot reach its database just now. Try again in a moment."
+AWAY = {"error": "no_database", "message": WORDS}
+
+NOT_WRITTEN = "The hub cannot write this down just now. Try again in a moment."
+STUCK = {"error": "not_written", "message": NOT_WRITTEN}
 
 
 class NoDatabase:
-    """Answers 503 `no_database` for a call that failed on the database before its answer began (ASGI)."""
+    """Answers 503 `no_database` for a call that failed on the database before its answer began (ASGI), and
+    503 `not_written` for one whose write the order log did not take in time."""
 
     def __init__(self, app: Callable[[Scope, Receive, Send], Awaitable[None]]) -> None:
         self.app = app
@@ -66,6 +79,9 @@ class NoDatabase:
         except OperationalError as err:
             if begun:
                 raise
+            if isinstance(err, StuckError):
+                await _refuse(send, STUCK)
+                return
             said = (str(err).strip().splitlines() or [""])[0]
             log.warning(
                 "the database did not answer for %s %s (%s: %s)",
@@ -74,11 +90,11 @@ class NoDatabase:
                 type(err).__name__,
                 said,
             )
-            await _refuse(send)
+            await _refuse(send, AWAY)
 
 
-async def _refuse(send: Send) -> None:
-    body = json.dumps({"detail": {"error": "no_database", "message": WORDS}}).encode()
+async def _refuse(send: Send, detail: dict[str, str]) -> None:
+    body = json.dumps({"detail": detail}).encode()
     headers = [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]
     await send({"type": "http.response.start", "status": 503, "headers": headers})
     await send({"type": "http.response.body", "body": body})

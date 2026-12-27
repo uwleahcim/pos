@@ -7,6 +7,15 @@ import '../menu.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
+import 'row_card.dart';
+
+/// How wide a row of the board is, at the least, for its button to stand beside the dish's name, in type of
+/// the usual size (larger type asks for as much more): the name keeps what a row of a list keeps for its
+/// words ([RowCard.leastWords]) beside a button of 96 and the 16 between the two. A phone of 390 across has
+/// it, in large type too. A phone of 320 has not, nor has one of 360 in large type: there the button stands
+/// under the name, at the row's end, as the step of a row of a list does (docs/how-much-fits.md, "A row of
+/// a list").
+const _backBeside = RowCard.leastWords + 16 + 96;
 
 /// The 86 board for the manager: what is sold out, then every dish with a number left, the fewest first, so
 /// what is about to run out is at the top. A row can be brought back here (a number taken off leaves the
@@ -152,26 +161,44 @@ class _EightySixBoardState extends State<EightySixBoard> {
                         snug: true,
                       ),
                     for (final row in rows)
-                      ListTile(
-                        key: ValueKey('board:${row.targetId}'),
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(row.name, style: theme.textTheme.titleSmall),
-                        subtitle: Text(
-                          _problems[row.targetId] ??
-                              (row.by == null || row.by!.isEmpty ? row.said : '${row.said} · ${row.by}'),
-                          key: ValueKey('board-said:${row.targetId}'),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: row.soldOut || _problems.containsKey(row.targetId)
-                                ? scheme.error
-                                : scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: TextButton(
-                          key: ValueKey('board-back:${row.targetId}'),
-                          onPressed: _busy ? null : () => _back(row),
-                          child: Text(row.soldOut ? 'Bring back' : 'No number'),
-                        ),
+                      // A long name beside the button had a few letters to a line on a small phone with
+                      // large type, and broke inside its words. Reflow, not zoom: where the row is too
+                      // narrow for both, the button goes under the words.
+                      LayoutBuilder(
+                        builder: (context, box) {
+                          final beside = box.maxWidth >= MediaQuery.textScalerOf(context).scale(_backBeside);
+                          final said = Text(
+                            _problems[row.targetId] ??
+                                (row.by == null || row.by!.isEmpty ? row.said : '${row.said} · ${row.by}'),
+                            key: ValueKey('board-said:${row.targetId}'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: row.soldOut || _problems.containsKey(row.targetId)
+                                  ? scheme.error
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          );
+                          final back = TextButton(
+                            key: ValueKey('board-back:${row.targetId}'),
+                            onPressed: _busy ? null : () => _back(row),
+                            child: Text(row.soldOut ? 'Bring back' : 'No number'),
+                          );
+                          return ListTile(
+                            key: ValueKey('board:${row.targetId}'),
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(row.name, style: theme.textTheme.titleSmall),
+                            subtitle: beside
+                                ? said
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      said,
+                                      Align(alignment: AlignmentDirectional.centerEnd, child: back),
+                                    ],
+                                  ),
+                            trailing: beside ? back : null,
+                          );
+                        },
                       ),
                     const SizedBox(height: 8),
                     Text(

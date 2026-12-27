@@ -169,6 +169,7 @@ from .prices_ahead import add_prices_ahead
 from .print_layouts import add_print_layouts
 from .printing import add_printing
 from .prints import add_print_log
+from .read_ahead import read_ahead
 from .reservations import add_reservations
 from .restaurant import add_restaurant, greeting_of
 from .runs import add_runs
@@ -353,8 +354,9 @@ def create_app(
         streams end when the server is told to stop, so it can.
 
         What runs beside the API ends with it (`_end`, `_ended`): the four watchers (of the keys, the push
-        door, the staff, and of what is still owed for a stored step), and the one of the old POS's orders
-        on a hub that has its cable (`POS_OLDPOS_DIR`), are told to end and waited for; the
+        door, the staff, and of what is still owed for a stored step), the reading ahead for the long reports,
+        and the watcher of the old POS's orders on a hub that has its cable (`POS_OLDPOS_DIR`), are told to
+        end and waited for; the
         five loops (the asking for texts, the online orders' round, Shipday's round, the look at the call
         recordings, the printers' second chance) and the screens' feed are told to stop together and each
         is waited for a moment, so that none runs into a database the hub has let go of; then the
@@ -409,6 +411,9 @@ def create_app(
         # What a call that failed, or this hub when it last stopped, left undone for a step the log has: the
         # tickets above all. Looked for now and every few seconds (pos.api.owed, docs/after-a-step.md).
         settling = asyncio.create_task(watch_owed(app)) if store is None else None
+        # The last months of checks are read through once, a few at a time, so that the first long report
+        # somebody asks for is quick (pos.api.read_ahead). Over by itself; the hub does not wait for it.
+        reading = asyncio.create_task(read_ahead(app)) if store is None else None
         # The orders rung on the old DOS POS, on a hub that has the cable from its network: the mirror of
         # its file is looked at every second (pos.api.oldpos, docs/old-pos-orders.md).
         bridging = asyncio.create_task(watch_old_pos(app)) if oldpos is None and app.state.oldpos is not None else None
@@ -417,7 +422,8 @@ def create_app(
             yield
         finally:
             unhook()
-            told = [task for task in (watching, hearing, watching_staff, settling, bridging) if task is not None]
+            beside = (watching, hearing, watching_staff, settling, reading, bridging)
+            told = [task for task in beside if task is not None]
             for task in told:
                 task.cancel()
             # Over, and not only told, before anything else is stopped. (A read of the database one of them

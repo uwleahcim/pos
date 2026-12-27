@@ -5,7 +5,8 @@
   `texts` they set off, and `refused`: the operations it would not take, each with its problems, while the
   rest of the batch goes through. 413 `too_many` past `pos.api.limits.OPS_MOST` operations, 422 for an
   operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 409 `newer_op` for one of a shape
-  newer than this hub reads (docs/op-versions.md), 503 `read_only` on a standby hub.
+  newer than this hub reads (docs/op-versions.md), 503 `read_only` on a standby hub, 503 `not_written`
+  while the log takes no write (docs/hub-reliability.md, "A write that is held up").
 - `GET /ops?since=&limit=` (manager token): the log operation by operation, for a person looking into a fault.
 
 Before a batch is stored the hub judges it, in the order the log will read it, and every judge is the hub's
@@ -580,6 +581,11 @@ def add_order_log(app: FastAPI) -> None:
                 raise HTTPException(409, detail)
             if not op.device or not op.hlc.endswith(f"-{op.device}") or not _stamped(op.hlc):
                 raise HTTPException(422, {"error": "bad_stamp", "op_id": op.op_id})
+        # a log that takes no write just now says so here (503 `not_written`), before the call holds anything
+        # for its step or takes a number of the day (`pos.sync.pgstore.Turn.admit`); the log in memory has none
+        admit = getattr(store, "admit", None)
+        if admit is not None:
+            admit()
         hub.menu.refresh()
         # a dish changing checks first: it is filled in from the check it comes from, and keeps its price
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday

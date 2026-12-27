@@ -583,10 +583,10 @@ class OrderDetailsState extends State<OrderDetails> {
   }
 
   /// The time of an order the hub already keeps for later was moved into the past: that is not kept. (A
-  /// new order may be for a minute ago: it is then cooked at once.)
+  /// new order may be for a minute ago: it is then cooked at once.) By the hub's clock, as a button names it.
   bool get _past {
     final at = _promised, was = _orderTime;
-    return at != null && !widget.fresh && was != null && at != was && at.isBefore(DateTime.now());
+    return at != null && !widget.fresh && was != null && at != was && at.millisecondsSinceEpoch < widget.api.nowMs();
   }
 
   void _pickChannel(String channel) {
@@ -620,7 +620,7 @@ class OrderDetailsState extends State<OrderDetails> {
 
   /// A time button: the order is for [minutes] from this minute, as if that time had been picked by hand.
   void _pickPreset(int minutes) {
-    final now = DateTime.now();
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()); // the hub's minute: the kitchen counts to it
     final at = DateTime(now.year, now.month, now.day, now.hour, now.minute).add(Duration(minutes: minutes));
     setState(() {
       _later = true;
@@ -648,8 +648,8 @@ class OrderDetailsState extends State<OrderDetails> {
       _later = true;
       _picking = true;
       _preset = null;
-      // a time left over from before the order was for now, and gone by since, is nobody's word
-      if (time != null && WhenPicker.at(_day, time).isBefore(now)) {
+      // a time left over from before the order was for now, and gone by since (the hub's clock), is nobody's word
+      if (time != null && WhenPicker.at(_day, time).millisecondsSinceEpoch < widget.api.nowMs()) {
         _day = WhenPicker.dateOf(now);
         _time = null;
       }
@@ -987,8 +987,8 @@ class OrderDetailsState extends State<OrderDetails> {
     return promised == null ? 'Time?' : whenShort(promised.millisecondsSinceEpoch, now);
   }
 
-  /// What the order is promised, in words beside the buttons.
-  String _quoteWords(DateTime now) {
+  /// What the order is promised, in words beside the buttons. [now] is the hub's; a day is named from [today].
+  String _quoteWords(DateTime now, DateTime today) {
     final order = widget.order;
     final drive = _drive;
     final promised = _promised;
@@ -1000,7 +1000,7 @@ class OrderDetailsState extends State<OrderDetails> {
       // the kitchen gets its ticket ahead of the time by the quote; a time sooner than that is one the
       // kitchen was not asked about, and its ticket prints as the order is sent
       if (promised == null) return minutes > 0 ? 'The ticket prints $minutes min before its time' : '';
-      final words = 'For ${whenFor(promised.millisecondsSinceEpoch, now)}';
+      final words = 'For ${whenFor(promised.millisecondsSinceEpoch, today)}';
       if (minutes <= 0) return words;
       return promised.difference(now).inMinutes < minutes
           ? '$words: sooner than the $minutes min quote'
@@ -1053,7 +1053,7 @@ class OrderDetailsState extends State<OrderDetails> {
         ),
       );
     }
-    final words = _quoteWords(now);
+    final words = _quoteWords(DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()), now);
     return Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -1473,7 +1473,7 @@ class OrderDetailsState extends State<OrderDetails> {
   /// What opens under the arrow.
   Widget _more(ThemeData theme) {
     final order = widget.order;
-    final now = DateTime.now();
+    final now = DateTime.fromMillisecondsSinceEpoch(widget.api.nowMs()); // the hub's clock: it ends the rush
     final customer = _customer;
     final tables = _tables;
     final catering = _isCatering;

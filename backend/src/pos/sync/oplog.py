@@ -1442,9 +1442,10 @@ class OpStore:
         rows = (self.entry(order_id) for order_id in sorted(set(order_ids)))
         return [entry for entry in rows if entry is not None]
 
-    def views(self, entries: Sequence[OrderEntry]) -> list[OrderState]:
+    def views(self, entries: Sequence[OrderEntry], *, keep: bool = True) -> list[OrderState]:
         """The orders of these index rows, in the same order, each replayed only if it changed since it was
-        last read. Shared: read them, never change them."""
+        last read. Shared: read them, never change them. With `keep` false what had to be replayed is not
+        kept (as `pos.sync.pgstore.PgOpStore.views`)."""
         out: list[OrderState] = []
         for entry in entries:
             state = self._views.get(entry)
@@ -1455,7 +1456,8 @@ class OpStore:
                 # Replayed with nothing held, and kept under the arrival that was the newest of what was
                 # replayed: one that lands meanwhile is a newer stamp, which this replay is not kept under.
                 state = replay(ops, entry.order_id)
-                self._views.put(entry.order_id, *stamp, state)
+                if keep:
+                    self._views.put(entry.order_id, *stamp, state)
             out.append(state)
         return out
 

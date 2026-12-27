@@ -42,7 +42,7 @@ over the phone cannot. Nothing of it leaves the device.
 
 A line in **Settings › Backend addresses** that is no address (two addresses on one line, a note after the
 port, a blank in it) is said under the box while it is typed, "Line 2 is not an address", and **Save**
-keeps nothing until it is put right. The words are few on purpose: they take the one line the box's hint
+keeps nothing until it is put right. The words are few on purpose: they stand in the room the box's help
 has, so nothing under the box moves as they come and go (`nothing-shifts.md`, "Under a box"). A line like
 that kept by an older build is left out when the app starts. Before, one such line left a blank window at
 every start, because the system refuses to read it.
@@ -62,6 +62,17 @@ every start, because the system refuses to read it.
   top bar says what it says in any outage: what it shows may be behind.
 - **A page answers at the hub's address** (a router's sign-in page, a hotel's network): it is not taken
   for the hub. The next address is asked, and the screen says the hub is not answering.
+- **One call is lost on the way** (patchy Wi-Fi): the screen that made it shows its saved copy, and the
+  top bar says nothing yet. It says "The hub is not answering" when the next call gets no answer either
+  (`outbox.md`, "A lost call, a slow road").
+- **The hub writes nothing down for a while** (its order log is held up, while it answers what is read): the
+  screens go on, what is rung in waits and is sent again every 3 seconds, and the status card says that the
+  hub cannot write anything down just now (`hub-reliability.md`, "A write that is held up").
+- **The hub fails on one check** (it answers 500 for that order and answers everything else): the other
+  checks are sent, and the status card lists that one as "Not sent yet", with **Try again**
+  (`outbox.md`, "A check the hub fails on").
+- **The screen's disk damaged what was waiting to be sent:** it is kept, the rest is sent, and the status
+  card says what could not be read back (`outbox.md`, "What could not be read back").
 - **An answer of another shape than this app knows** (a hub and an app of different versions): the call
   fails with **The hub's answer could not be read**, like any other failed call. The copy saved from the
   last good answer is kept, not overwritten, so a screen can still be drawn from it. The queue of taps
@@ -106,22 +117,33 @@ round 7, fourth part):
   and the moment it leaves the To go button by itself;
 - a new to-go order's promised time (the quote counted from the hub's "now") and whether it takes the
   rush; whether an older order's time was named by the customer;
+- on a to-go order's details (third batch of that audit): the time a time button names ("30 min" is 30
+  minutes from the hub's minute), the words beside the buttons ("Ready in about 35 min (busy kitchen:
+  +20)", "sooner than the 20 min quote", a catering order's lead with the rush), whether a time moved on
+  an order for later has passed, and, when an order becomes a delivery or stops being one, whether the
+  kitchen has the ticket of an order sent ahead yet (the quote moves only until it has);
 - when a bag left with a driver (`out_at`): the screen stamps it, by the hub's clock, and every screen
   reads it;
 - on Today: whether the rush is on; on Screens: "heard 4 minutes ago".
 
 What stays the device's own: a time of day as it is read (18:42 is the device's local time of that
-moment), which day a calendar opens on, a time somebody types, and everything the device stamps and
-compares only with itself (how long a message shows, when a file was saved here, how long the hub has not
-answered).
+moment), which day a calendar opens on, a time somebody types (it is read as the device's time of day; on
+a to-go order's details, whether it has passed is then asked of the hub's clock), and everything the
+device stamps and compares only with itself (how long a message shows, when a file was saved here, how
+long the hub has not answered).
 
 For a new screen: take the time from `api.nowMs()`; where a test hands a clock in, make it nullable and
 fall back to the hub's (`now?.call() ?? DateTime.fromMillisecondsSinceEpoch(api.nowMs())`), as
 `KitchenScreen` does. Never start a timer that redraws every second for it: arm one timer for the next
 moment the clock alone changes what is shown (`taps-do-not-wait.md`).
 
-Held by `test/by_the_hubs_clock_test.dart` and `test/by_the_hubs_clock_everywhere_test.dart`: each case
-runs on a device that is right, one five minutes behind and one five minutes ahead, and expects the same.
+Two reads that answer each other go by the same clock. A time button names its time by the hub's clock, so
+"has that time passed?" is asked of the hub's clock too: asked of the device's, a short button ("5 min")
+on a tablet that is five minutes ahead would name a time that tablet takes for gone, and write nothing.
+
+Held by `test/by_the_hubs_clock_test.dart`, `test/by_the_hubs_clock_everywhere_test.dart` and
+`test/by_the_hubs_clock_details_test.dart`: each case runs on a device that is right, one five minutes
+behind and one five minutes ahead, and expects the same.
 
 ## The tests
 

@@ -11,14 +11,23 @@
 
 `/orders/ahead` and `/orders/last` stand before `/orders/{order_id}`, which would take either word for an
 order's id.
+
+A `brief` list is what the home screens ask for whenever an order changes, each at most once a second, and
+late on a busy day it is every check of the day. The last answer to each such list is kept with what it was
+made of (`Lists`): a screen that asks again while nothing changed is answered from it, twenty that ask in
+the same moment wait for one working, and a change writes the check that changed
+(docs/finding-checks.md, "Late on a busy day").
 """
 
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
+from collections.abc import Hashable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 
 from .. import localtime
 from ..customers import same_again
@@ -29,16 +38,17 @@ from ..orders.check import check_for
 from ..printing.made import kitchen_words, with_kitchen
 from ..printing.service import PrintService
 from ..sync.hlc import HLC
-from ..sync.oplog import OpStore, OrderState
+from ..sync.oplog import OpStore, OrderEntry, OrderState
 from ..tax import TaxProfile
 from .answers import gives
 from .answers.ahead import OrdersAhead
 from .answers.check import Check
 from .answers.customers import SameAgain
 from .answers.order import LastOrder, Order, Orders
-from .conditional import polled
+from .conditional import Written, answered, as_json, polled, written_from
 from .old_logs import check_answer, order_answer
 from .ops import sellable
+from .sales import OneWorking
 from .seated import Seating, names_by_check
 
 if TYPE_CHECKING:
@@ -109,6 +119,136 @@ class Dues:
         return due
 
 
+KEPT_LISTS = 8
+"""How many lists of checks the hub keeps the last answer of (`Lists`): the open checks, the last day's with
+the closed ones, and a day or two a manager is looking through. The one asked for the longest ago goes
+first."""
+
+KEPT_CHECKS = 2000
+"""The longest list whose answer is kept: a day of this restaurant is 400 to 800 checks. A longer one (a
+year of checks, for whoever asks: `hours` goes up to 8,784) is written for each caller, as every list was,
+and nothing of it stays in the hub's memory."""
+
+
+class Stands:
+    """How everything a `brief` list of checks is made of stood when somebody asked: which checks the index
+    picked and how far the history of each goes (`version` and `tip`, which move whenever a check changes
+    and never otherwise), the names of the parties seated on them, the log's cursor, and the taxes and the
+    rules a to-go order's `due` is reckoned by. Two are the same when a list written of the one is, to the
+    byte, the list of the other: the same checks in the same order, the same names, the same cursor, and
+    the very same taxes and rules (as `Dues` tells them apart)."""
+
+    __slots__ = ("checks", "cursor", "entries", "names", "rules", "taxes")
+
+    def __init__(
+        self,
+        entries: Sequence[OrderEntry],
+        names: Mapping[str, list[str]],
+        cursor: int,
+        taxes: TaxProfile,
+        rules: PricingRules | None,
+    ) -> None:
+        self.entries = entries
+        self.checks = tuple((entry.order_id, entry.version, entry.tip) for entry in entries)
+        self.names, self.cursor, self.taxes, self.rules = names, cursor, taxes, rules
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, Stands)
+            and self.cursor == other.cursor
+            and self.taxes is other.taxes
+            and self.rules is other.rules
+            and self.checks == other.checks
+            and self.names == other.names
+        )
+
+    __hash__ = None  # type: ignore[assignment]
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """One check as a `brief` list says it, written (`body`), with what it was written of: the check as the
+    log replays it, what is still to pay on it and who was seated on it. Good for as long as a list finds
+    those three the same: the very same replay (the store hands one out until the check changes, `Views`),
+    the same sum and the same names."""
+
+    state: OrderState
+    due: str | None
+    seated: list[str] | None
+    body: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Kept:
+    """The last answer to one list: how things stood (`of`), the answer as it travels, and its checks as
+    they were written, in the list's order."""
+
+    of: Stands
+    answer: Written
+    parts: Mapping[str, Part]
+
+
+class Writes(Protocol):
+    """What writes the checks of a list: handed how things stand and the checks as the list before had
+    them written, it gives each check of the list written, in the list's order."""
+
+    def __call__(self, found: Stands, before: Mapping[str, Part]) -> dict[str, Part]: ...
+
+
+class Lists:
+    """The last answer to each list of checks the screens ask for, kept until what it is made of changes.
+
+    The home screens ask for their list whenever the hub says an order changed, each at most once a second:
+    the open checks, and on a screen that shows closed checks every check of the last 24 hours. Late on a
+    busy day that is 600 checks and a megabyte and a half, and the hub wrote all of it for every read
+    before it could say "nothing changed": 80 ms of its one processor each time, so twenty screens took all
+    of it and a dish rung in waited two seconds (shift test of 2026-12-25; docs/finding-checks.md, "Late on
+    a busy day"). Three things end that:
+
+    - **Nothing changed, nothing is written.** Each caller reads how things stand (`Stands`: a few small
+      queries, no check). Where that is how they stood for the answer kept, the answer is the one kept.
+    - **One works, the others wait.** Those who ask for the same list while it is being written wait for the
+      one working, and take its answer when they found things standing as it did (`OneWorking`). Twenty
+      screens told of the same change cost one writing.
+    - **A change writes the check that changed.** The checks of the answer are kept as they were written
+      (`Part`), and a new answer is put together from them: a dish rung in writes one check of 600.
+
+    What is kept is the answer to the byte, under the tag `polled` and `ConditionalGet` gave it. The lists
+    asked for last are kept (`KEPT_LISTS`), and none longer than `KEPT_CHECKS`. Nothing is kept of an
+    answer that could not be written. `_lock` is held to look a kept list up or to put one away, never
+    while anything is read or written."""
+
+    def __init__(self) -> None:
+        self._working = OneWorking()
+        self._kept: OrderedDict[Hashable, Kept] = OrderedDict()  # the last asked for last
+        self._lock = threading.Lock()
+
+    def answer(self, asked_for: Hashable, read: Callable[[], Stands], write: Writes) -> Written:
+        """The list `asked_for` as it travels. `read` says how things stand, for each caller; `write` writes
+        its checks, for the one caller that finds no answer kept of how things stand. Shared: never changed."""
+        return self._working.once(asked_for, read, lambda found: self._of(asked_for, found, write))
+
+    def _of(self, asked_for: Hashable, found: Stands, write: Writes) -> Written:
+        """Called by one at a time for each list (`OneWorking`), so what is kept of a list has one writer."""
+        with self._lock:
+            kept = self._kept.get(asked_for)
+            if kept is not None:
+                self._kept.move_to_end(asked_for)
+        if kept is not None and kept.of == found:
+            return kept.answer
+        parts = write(found, kept.parts if kept is not None else {})
+        checks = b",".join(part.body for part in parts.values())
+        # the list as `polled` wrote it whole: {"orders": [...], "cursor": ...}
+        answer = written_from(b'{"orders":[' + checks + b'],"cursor":' + as_json(found.cursor) + b"}")
+        if len(parts) <= KEPT_CHECKS:
+            with self._lock:
+                self._kept[asked_for] = Kept(found, answer, parts)
+                self._kept.move_to_end(asked_for)
+                while len(self._kept) > KEPT_LISTS:
+                    self._kept.popitem(last=False)  # the one nobody asked for the longest
+        return answer
+
+
 class Needs(Seating, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
@@ -125,9 +265,11 @@ def add_orders(app: FastAPI) -> None:
     """The reads of the orders. The order they are added in is the order they are asked in: the two with a
     word where an order's id goes come first."""
     hub: Needs = app.state
+    lists = Lists()
 
     @app.get("/orders", responses=gives(Orders))
     def list_orders(
+        request: Request,
         status: str | None = Query(None, pattern="^(open|closed|void)$"),
         hours: float | None = Query(None, gt=0, le=24 * 366, description="only orders changed this recently"),
         day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="only that day's service"),
@@ -148,41 +290,67 @@ def add_orders(app: FastAPI) -> None:
         whose it is: `seated`, the names of its parties, the first to sit first
         (`pos.api.seated.names_by_check`). The names are read from the book and the waitlist each time and
         are on no order; the number and the note are not told. The orders come from the log's index and are
-        replayed only when they changed, so a screen asking every two seconds costs a query."""
+        replayed only when they changed, so a screen asking every two seconds costs a query.
+
+        A `brief` list is answered from the one kept while nothing it is made of changed, and one check
+        changed is one check written (`Lists`): the bytes and the `ETag` are the ones a list written whole
+        has. A list that is not `brief` is written whole each time; no screen asks for one."""
         store: OpStore | PgOpStore = hub.store
+        opened: tuple[int, int] | None = None
         if day is not None:
             try:
-                start, end = localtime.service_day(localtime.a_day(day))
+                opened = localtime.service_day(localtime.a_day(day))
             except ValueError as err:
                 raise HTTPException(422, {"error": "bad_value", "message": "That is not a day."}) from err
-            # that day's and no other's: not every order opened since, to throw the later days away
-            entries = store.index(status=status, opened_since=start, opened_until=end)
-        elif hours is not None:
+        elif hours is None and status != "open":
+            # every order there ever was, or every closed or voided one: nothing here is read for that
+            raise HTTPException(422, {"error": "bad_window", "message": WHICH_ORDERS})
+
+        def picked() -> list[OrderEntry]:
+            """The checks the list is of, as the index has them now."""
+            if opened is not None:
+                # that day's and no other's: not every order opened since, to throw the later days away
+                return store.index(status=status, opened_since=opened[0], opened_until=opened[1])
+            if hours is None:
+                return store.index(status="open")
             entries = store.index(status=status, active_since=store.now_ms() - int(hours * 3_600_000))
             if status in (None, "open"):
                 recent = {entry.order_id for entry in entries}
                 entries += [entry for entry in store.index(status="open") if entry.order_id not in recent]
-        elif status == "open":
-            entries = store.index(status="open")
-        else:
-            # every order there ever was, or every closed or voided one: nothing here is read for that
-            raise HTTPException(422, {"error": "bad_window", "message": WHICH_ORDERS})
-        states = sorted(store.views(entries), key=lambda state: state.last or _NEVER, reverse=True)
+            return entries
+
+        def newest_first(entries: Sequence[OrderEntry]) -> list[OrderState]:
+            return sorted(store.views(entries), key=lambda state: state.last or _NEVER, reverse=True)
+
         if not brief:
-            return polled({"orders": [order_answer(state) for state in states], "cursor": store.cursor})
-        # whose table it is, where the host seated a party from the book or the waitlist: read, not kept
-        named = names_by_check(hub, (state.order_id for state in states))
-        orders = []
-        for state in states:
-            order = listed(state)
-            # a to-go order that took money says what is still to pay: a deposit is not the whole of it
-            due = hub.dues.of(state, hub.taxes, hub.pricing)
-            if due is not None:
-                order["due"] = due
-            if state.order_id in named:
-                order["seated"] = named[state.order_id]
-            orders.append(order)
-        return polled({"orders": orders, "cursor": store.cursor})
+            return polled({"orders": [order_answer(state) for state in newest_first(picked())], "cursor": store.cursor})
+
+        def read() -> Stands:
+            entries = picked()
+            # whose table it is, where the host seated a party from the book or the waitlist: read, not kept
+            named = names_by_check(hub, (entry.order_id for entry in entries))
+            return Stands(entries, named, store.cursor, hub.taxes, hub.pricing)
+
+        def write(found: Stands, before: Mapping[str, Part]) -> dict[str, Part]:
+            parts: dict[str, Part] = {}
+            for state in newest_first(found.entries):
+                # a to-go order that took money says what is still to pay: a deposit is not the whole of it
+                due = hub.dues.of(state, found.taxes, found.rules)
+                seated = found.names.get(state.order_id)
+                part = before.get(state.order_id)
+                if part is None or part.state is not state or part.due != due or part.seated != seated:
+                    order = listed(state)
+                    if due is not None:
+                        order["due"] = due
+                    if seated is not None:
+                        order["seated"] = seated
+                    part = Part(state, due, seated, as_json(order))
+                parts[state.order_id] = part
+            return parts
+
+        # `hours` adds nothing to a day, so a day's list is one list whatever hours came along
+        asked_for = (status, None if opened is not None else hours, day)
+        return answered(request, lists.answer(asked_for, read, write))
 
     # before /orders/{order_id}, which would take "ahead" for an id
     @app.get("/orders/ahead", responses=gives(OrdersAhead))

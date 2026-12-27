@@ -12,17 +12,19 @@ import types
 import typing
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass, replace
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from typing import Any, Protocol
 
 from ..cleaning import COURSE_ID
+from ..localtime import FIRST_DAY, LAST_DAY, a_day
 from ..money import money, number
 from . import defs as d
 from . import kitchen_names, linked
 from .allergens import LEVELS
 from .defs import Definitions
 from .engine import MenuEngine
+from .request import LineRequest
 from .resolved import Problem
 
 
@@ -124,6 +126,10 @@ def decode(cls: type, data: Mapping[str, Any]) -> Any:
             raise ChangeError("Attachment.overrides.prices: expected an object")
         hint = Mapping[str, Decimal]
         values["overrides"] = {**values["overrides"], "prices": _value(hint, prices, "Attachment.overrides.prices")}
+    if cls is d.Attachment:
+        _read_overrides(values.get("overrides") or {})
+    if cls is d.Menu:
+        _read_schedule(values.get("schedule") or {})
     if cls is d.Item and isinstance(values.get("names"), Mapping):
         # a ticket name typed into the one box there was (a screen not rebuilt yet, a sheet from before)
         # is the two it is read as from then on (`kitchen_names.apart`)
@@ -147,6 +153,104 @@ are dollars and cents (`pos.money`); every other number of the menu's is a measu
 yield), which may have more places but is finite all the same."""
 
 
+BELOW_ZERO = frozenset({"Option.price", "Attachment.overrides.prices", "Word.factor", "Group.word_factors"})
+"""The numbers that may come below zero as far as this door goes: a choice's price (`PRICES`), and what a
+one-tap word charges, which the engine's check holds between nothing and ten times the option in words of its
+own (`bad_factor`). No other number of the menu's is below zero: an amount in a recipe, a yield, a scale."""
+
+SMALLEST = Decimal("0.000001")
+"""The least a measure may be when it is not nothing. An amount is divided by a yield, by a unit and by what
+a piece or a millilitre weighs; one of those at next to nothing (the sweep sent a yield of 5e-324 percent)
+made a cost of more digits than the hub counts with, and neither the menu nor a dish with that choice could
+be priced (the audit of 2026-12-24, third batch). The database keeps no measure to more than six places."""
+
+DIVIDED_BY = {"Unit.to_base": SMALLEST}
+"""The measures that cannot be nothing, and the least each may be: how much of its base a unit is, which
+every amount measured in it is divided by. The menu's database keeps a unit to six places (`unit.to_base`),
+so a smaller one was kept there as nothing."""
+
+RECIPE_OWNERS = ("item", "variant", "ingredient")
+
+COUNTS = frozenset(
+    {
+        "Group.min_select",
+        "Group.max_select",
+        "Group.free_count",
+        "Option.max_qty",
+        "Category.prep_minutes",
+        "Item.prep_minutes",
+    }
+)
+"""The whole numbers that count something (choices, minutes) and are never below zero. The others only put
+things in order (`sort`, a menu's `priority`, a recipe's `version`) and may be."""
+
+
+def _parsed(parse: Callable[[str], Any], said: Any) -> Any:
+    """What a day or a time of day in text says, or None where it says none."""
+    try:
+        return parse(said) if isinstance(said, str) else None
+    except ValueError:
+        return None
+
+
+def _read_schedule(schedule: Mapping[str, Any]) -> None:
+    """Refuse a menu's schedule that is no schedule. The field is free in form, and `defs.menu_open` reads it
+    each time a screen asks for the menu: `from` and `to` as days, `weekly` as a list of opening times, each
+    with `from` and `to` as times of day and the `days` it holds on (all seven when it names none). One it
+    could not read was saved all the same, and from then on no screen got its menu (the audit of 2026-12-24,
+    third batch). What a schedule says besides is kept as it came."""
+    where = "Menu.schedule"
+    for end in ("from", "to"):
+        if schedule.get(end) not in (None, "") and _parsed(a_day, schedule[end]) is None:
+            raise ChangeError(f"{where}.{end}: expected a day like 2026-11-21")
+    weekly = schedule.get("weekly")
+    if weekly is None:
+        return
+    if not isinstance(weekly, list | tuple):
+        raise ChangeError(f"{where}.weekly: expected a list of opening times")
+    for window in weekly:
+        if not isinstance(window, Mapping):
+            raise ChangeError(f"{where}.weekly: an opening time is an object with from and to")
+        days = window.get("days", ())
+        if not isinstance(days, list | tuple) or not all(type(day) is int and 1 <= day <= 7 for day in days):
+            raise ChangeError(f"{where}.weekly.days: expected a list of days, 1 (Monday) to 7 (Sunday)")
+        for end in ("from", "to"):
+            at = _parsed(time.fromisoformat, window.get(end))
+            if at is None or at.tzinfo is not None:  # the restaurant's clock names no zone to hold one against
+                raise ChangeError(f"{where}.weekly.{end}: expected a time of day like 11:00")
+
+
+def _read_overrides(overrides: Mapping[str, Any]) -> None:
+    """Refuse what an attachment overrides of its group where the engine could not read it: `hidden` a list
+    of choices, `min` and `max` whole numbers (`max` may be none: no limit), `default` a choice, and for a
+    combo's slot which of the dish's own groups are asked (`expose_linked_groups`: all, none or a list) and
+    what they start at (`child_defaults`). Each was read as if well made every time a screen asked for the
+    menu; one that was not stopped the save with a 500 or, worse, was saved and stopped the menu (the audit
+    of 2026-12-24, third batch). `prices` is read with the other money (`decode`); the rest is kept as it came."""
+    where = "Attachment.overrides"
+
+    def codes(value: Any) -> bool:
+        return isinstance(value, list | tuple) and all(isinstance(code, str) for code in value)
+
+    def count(value: Any) -> bool:
+        return type(value) is int and value >= 0
+
+    if "hidden" in overrides and not codes(overrides["hidden"]):
+        raise ChangeError(f"{where}.hidden: expected a list of choices")
+    if "min" in overrides and not count(overrides["min"]):
+        raise ChangeError(f"{where}.min: expected a whole number, 0 or more")
+    if overrides.get("max") is not None and not count(overrides["max"]):
+        raise ChangeError(f"{where}.max: expected a whole number, 0 or more, or none")
+    if overrides.get("default") is not None and not isinstance(overrides["default"], str):
+        raise ChangeError(f"{where}.default: expected a choice")
+    asked = overrides.get("expose_linked_groups", "all")
+    if not (isinstance(asked, str) and asked in ("all", "none")) and not codes(asked):
+        raise ChangeError(f"{where}.expose_linked_groups: expected all, none or a list of groups")
+    starts = overrides.get("child_defaults")
+    if starts is not None and not (isinstance(starts, Mapping) and codes(list(starts.values()))):
+        raise ChangeError(f"{where}.child_defaults: expected an object of group and choice")
+
+
 def _value(tp: Any, value: Any, where: str) -> Any:
     origin, args = typing.get_origin(tp), typing.get_args(tp)
     if origin in (types.UnionType, typing.Union):
@@ -162,12 +266,20 @@ def _value(tp: Any, value: Any, where: str) -> Any:
             raise ChangeError(f"{where}: {value!r} is not a number")
         if where in PRICES and money(value, signed=PRICES[where]) is None:
             raise ChangeError(f"{where}: {value!r} is not an amount in dollars and cents")
+        if got < 0 and where not in BELOW_ZERO:
+            raise ChangeError(f"{where}: {value!r} is below zero")
+        if where in DIVIDED_BY and got < DIVIDED_BY[where]:
+            raise ChangeError(f"{where}: expected {DIVIDED_BY[where]} or more")
+        if got and abs(got) < SMALLEST and where not in PRICES:
+            raise ChangeError(f"{where}: {value!r} is too small to count with: {SMALLEST} or more, or 0")
         return got
     if tp is datetime:
-        try:
-            return datetime.fromisoformat(str(value))
-        except ValueError:
-            raise ChangeError(f"{where}: {value!r} is not a time") from None
+        at = _parsed(datetime.fromisoformat, str(value))
+        if at is None or not FIRST_DAY <= at.date() <= LAST_DAY:
+            # the calendar's first and last days are no hour at all in most zones, and the store writes a
+            # time as the hour it is in London: a time is from 1900 to 2999, as a day is (`localtime.a_day`)
+            raise ChangeError(f"{where}: {value!r} is not a time")
+        return at
     if tp is bool:
         if not isinstance(value, bool):
             raise ChangeError(f"{where}: expected true or false")
@@ -175,6 +287,8 @@ def _value(tp: Any, value: Any, where: str) -> Any:
     if tp is int:
         if isinstance(value, bool) or not isinstance(value, int):
             raise ChangeError(f"{where}: expected a whole number")
+        if value < 0 and where in COUNTS:
+            raise ChangeError(f"{where}: expected 0 or more")
         return value
     if tp is str:
         if not isinstance(value, str):
@@ -243,8 +357,13 @@ def apply(defs: Definitions, changes: Sequence[Mapping[str, Any]]) -> Definition
         held = getattr(new, kind.attr)
         op = change.get("op")
         if op == "put":
+            data = change.get("data")
+            if data is not None and not isinstance(data, Mapping):
+                # it was made into an object whatever it was, which a truth value or a number stopped with
+                # a 500, and a list of pairs was read as one (the audit of 2026-12-24, third batch)
+                raise ChangeError(f"change {n}: data: expected an object")
             try:
-                obj = decode(kind.cls, _with_ids(kind.name, change.get("data") or {}))
+                obj = decode(kind.cls, _with_ids(kind.name, data or {}))
             except ChangeError as err:
                 raise ChangeError(f"change {n}: {err}") from None
             key = kind.key(obj)
@@ -310,10 +429,33 @@ def problems(defs: Definitions) -> tuple[list[Problem], list[Problem]]:
     definitions. Errors stop a save; warnings (codes starting with warn_) are shown and allowed."""
     found = _references(defs)
     if not found:  # the engine resolves dishes while checking, which needs the references whole
-        found = MenuEngine(defs).check()
+        found = _reckoned(defs)
     errors = [p for p in found if not p.code.startswith("warn_")]
     warnings = [p for p in found if p.code.startswith("warn_")]
     return errors, warnings
+
+
+def _reckoned(defs: Definitions) -> list[Problem]:
+    """The engine's `menu check`, and then every size resolved the way a screen's menu resolves it. Each
+    measure of a recipe is a number the hub takes by itself, of up to twelve digits either side of the point
+    and as small as one likes. A dish's cost is several of them multiplied and divided (the amount, the unit,
+    the scale, the yield, what the ingredient costs), and one so large it cannot be written as money stopped
+    `GET /menu` for every screen: a yield of next to nothing was saved, and no screen got its menu after
+    (the audit of 2026-12-24, third batch). So no menu is kept unless every size on it can be costed."""
+    engine = MenuEngine(defs)
+    try:
+        found = engine.check()
+    except ArithmeticError:  # the check costs the dishes a free-from claim is on, and divides by the units
+        return [Problem("bad_measure", "a measure in a recipe is too large or too small to work a cost out of")]
+    if any(not p.code.startswith("warn_") for p in found):
+        return found
+    for variant in defs.variants.values():
+        try:
+            engine.resolve(LineRequest(variant.id))
+        except ArithmeticError:
+            said = "its cost cannot be worked out: a measure in its recipe is too large or too small"
+            found.append(Problem("bad_measure", f"size {variant.id}: {said}"))
+    return found
 
 
 def _references(defs: Definitions) -> list[Problem]:
@@ -394,6 +536,10 @@ def _references(defs: Definitions) -> list[Problem]:
     for r in defs.recipes:
         if r.id != f"{r.owner}@{r.version}":
             out.append(Problem("bad_id", f"recipe {r.id}: the id must be {r.owner}@{r.version}"))
+        if r.owner_kind not in RECIPE_OWNERS:
+            # in memory it was saved; PostgreSQL's store looks the kind up in these three and fell over
+            said = f"a recipe is an item's, a variant's or an ingredient's, not a {r.owner_kind!r}'s"
+            out.append(Problem("bad_owner", f"recipe {r.id}: {said}"))
     seen: set[str] = set()
     for kind in ("attachment", "entry", "override", "recipe"):
         k = KINDS[kind]

@@ -184,10 +184,15 @@ mixin _OrdersApi on PosTransport {
 
   /// Appends operations; returns the op ids the backend had not seen before and the ones it refused
   /// (a line the menu would not sell), each with the reason.
+  ///
+  /// Waited for longer than a read ([PosTransport.stepsTimeout]): nobody at the screen waits on it, and a
+  /// hub that takes the steps after the screen stopped listening is sent them again. The wait is not held
+  /// to on a backend the terminal has left meanwhile for one that answers (`follow`).
   Future<AppendResult> appendOps(String orderId, List<Map<String, dynamic>> ops) async {
     // (an answer of another shape than this app knows is a failure of the call, [hubUnreadable]: the outbox
     // keeps what it sent and asks again, where an error of the program's own ended its sending for good)
-    return PosTransport._read(await _post('/orders/$orderId/ops', ops), AppendResult.fromJson, 202);
+    final answer = await _post('/orders/$orderId/ops', ops, timeout: PosTransport.stepsTimeout, follow: true);
+    return PosTransport._read(answer, AppendResult.fromJson, 202);
   }
 
   // A check's history (docs/check-history.md). ---------------------------------------------------------------

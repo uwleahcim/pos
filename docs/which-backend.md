@@ -19,7 +19,10 @@ first answer is the answer. A refusal (4xx) is an answer: another backend would 
 | One call is slow while the same backend answers the others (a heavy report) | Stays. That call is answered by a backup, or fails by itself; with one hub it is not shown as an outage |
 | An answer comes late from a backend the screen already left | Stays where it went |
 | The address it is on is taken off the list in Settings | Counts as being on none: the next answer, or the next call nothing answers, decides |
-| Nothing answers at all | Red: orders are kept on the screen (ADR 6) |
+| Nothing answers a call, and nothing answered the call before it either | Red: orders are kept on the screen (ADR 6) |
+| One call gets no answer at all (it ran out of time, the connection was cut), after one that was answered | Stays, and says nothing yet: the next call decides (`outbox.md`, "A lost call, a slow road") |
+| The backend it is on says that it writes nothing down just now (503 `not_written`) and no other takes the call | Stays: it is there and answers what is read. What waits says why (`outbox.md`) |
+| The backend it is on says it is not there (the connection is refused, a page or a door's 502 answers) and no other answers | Red at once |
 
 Before, any answer from any backend moved the screen to it: one slow read threw every screen to the cloud,
 a late answer threw it back, and each move started the change feed and every screen's reads over.
@@ -73,10 +76,11 @@ used to be asked again every second.
 ## For whoever changes this
 
 - `apps/pos_app/lib/api/transport.dart`: `PosTransport._send` is every call; `_answeredBy` and
-  `_aliveSince` decide a move, and `_readsOnly` is the standby's word; `_askAhead` and `_goBack` are the way
-  back (`probeEvery`, `failbackAfter`); `once:` on `_post` marks a call sent once, `neverReached` says
-  whether a failed call can have reached a hub at all, and `ApiException.unsure` with `tookTooLong` are what
-  a screen says of it.
+  `_aliveSince` decide a move, `awayAfter` says how many calls in a row may be lost before the screen is
+  on none, and `_wordOf` reads the word of a hub's own 503 (`read_only` of the standby, `not_written`);
+  `_askAhead` and `_goBack` are the way back (`probeEvery`, `failbackAfter`); `once:` on `_post` marks a
+  call sent once, `neverReached` says whether a failed call can have reached a hub at all, and
+  `ApiException.unsure` with `tookTooLong` are what a screen says of it.
 - A new call that prints, texts or reaches an outside service passes `once: true`, and its screen words
   the failure with `tookTooLong`.
 - `apps/pos_app/lib/live.dart`: `LiveFeed._lost` is the wait, `steadyAfter` the ten seconds.

@@ -42,6 +42,11 @@ class OrderMemo:
     def __len__(self) -> int:
         return len(self._kept)
 
+    @property
+    def room(self) -> int:
+        """How many orders more it takes before the ones read longest ago are let go."""
+        return self._keep - len(self._kept)
+
     def _one(self, thing: Any) -> Any:
         """The one copy kept of this choice or list of choices. A menu has a few thousand of them at most;
         past very many (a menu rewritten again and again) they are let go and gathered afresh."""

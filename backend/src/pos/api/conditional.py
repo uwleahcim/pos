@@ -9,13 +9,18 @@ is still the same. A client that sends nothing gets what it always got.
 The answer is still worked out to be compared, so this saves the network and the screen, not the hub: the
 reads the screens poll are made cheap in the order log's own index (`pos.sync`).
 
-`polled` writes the answer to such a read: the open orders, the floor, a check, the menu, the staff.
+`polled` writes the answer to such a read: the floor, a check, the menu, the staff.
 
-One answer is too large to be written for every caller: every dish at once, over nine megabytes for this
-restaurant's menu, which every screen asks for in the instant it hears that the menu was saved. `written`
-writes such an answer once and `answered` gives it to each caller: the same `ETag`, the same 304, and the
-bytes compressed as the gzip middleware would have sent them, which it and the class below then leave as
-they are (an answer that names its own `ETag` and `Content-Encoding` is passed on untouched).
+Two answers are too large to be written for every caller. Every dish at once is over nine megabytes for
+this restaurant's menu, and every screen asks for it in the instant it hears that the menu was saved. The
+list of the day's checks is a megabyte and a half late on a busy day, and every screen that shows it asks
+for it whenever an order changes. `written` writes such an answer once and `answered` gives it to each
+caller: the same `ETag`, the same 304, and the bytes compressed as the gzip middleware would have sent
+them, which it and the class below then leave as they are (an answer that names its own `ETag` and
+`Content-Encoding` is passed on untouched). For these two a 304 costs the hub nothing but the look whether
+anything changed. `written_from` does the same for an answer that is JSON already: the list of checks is
+put together from its checks as they were written before (`as_json`, one check at a time), so a change
+writes one check (`pos.api.orders.Lists`).
 """
 
 from __future__ import annotations
@@ -85,7 +90,9 @@ class ConditionalGet:
         await self.app(scope, receive, held)
 
 
-def _json(content: Any) -> bytes:
+def as_json(content: Any) -> bytes:
+    """`content` written to JSON as every answer here is written: nothing between its parts, every letter
+    as it is. Written so, the parts of a list joined by commas are the list written whole."""
     body = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
     return body.encode("utf-8")
 
@@ -94,7 +101,7 @@ def polled(content: Any) -> Response:
     """The answer to a read the screens poll, written straight to JSON. Handing FastAPI the same dict has it
     walk and validate every value first, which for forty open checks took ten times as long as writing them
     (21 ms against 2 ms, measured 2026-11-12); the bytes are the same."""
-    return Response(_json(content), media_type="application/json")
+    return Response(as_json(content), media_type="application/json")
 
 
 PACKED = 5
@@ -111,9 +118,13 @@ class Written:
     packed: bytes
 
 
-def written(content: Any) -> Written:
-    body = _json(content)
+def written_from(body: bytes) -> Written:
+    """An answer that is JSON already, as it travels: tagged and compressed as `written` does it."""
     return Written(etag_of(body), gzip.compress(body, compresslevel=PACKED, mtime=0))
+
+
+def written(content: Any) -> Written:
+    return written_from(as_json(content))
 
 
 def answered(request: Request, kept: Written) -> Response:

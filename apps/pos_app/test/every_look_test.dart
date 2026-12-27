@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/screens/theme.dart';
@@ -15,8 +16,8 @@ void main() {
   /// What the sweep reports that is known and left for a later part (the report of this part lists each
   /// with its picture). A fault put right is taken off this list; one that is not on it fails the sweep.
   const known = <String, Set<String>>{
-    // 320 across with type at 1.3: another part of the audit has these
-    'small phone with large type': {'the sold-out board', 'voids and comps'},
+    // 320 across with type at 1.3: another part of the audit has this one
+    'small phone with large type': {'voids and comps'},
   };
 
   /// Opens [which] in [theme] at [look]; fails on anything reported that is not [known].
@@ -55,8 +56,33 @@ void main() {
       );
     }
 
+    // (a scene named for what stands under a box draws nothing of it if the words never come)
+    testWidgets('the two states of Settings in the list say what they are named for', (tester) async {
+      final said = <String, int>{};
+      for (final (name, words) in [
+        (
+          'Settings, being set up, the hub has a screen of that name',
+          'The hub already has a screen named Mikes-iPad-Pro',
+        ),
+        ('Settings, a line that is no address', 'Line 2 is not an address'),
+      ]) {
+        final scene = scenes.singleWhere((scene) => scene.name == name);
+        for (final look in [phone, smallPhone]) {
+          final reported = await draw(
+            tester,
+            scene,
+            PosTheme.light(),
+            look,
+            drawn: () async => said['$name, ${look.name}'] = find.text(words).evaluate().length,
+          );
+          expect(reported, isEmpty);
+        }
+      }
+      expect(said.values, [1, 1, 1, 1], reason: '$said');
+    });
+
     test('the list is as long as it was', () {
-      expect(scenes.length, greaterThanOrEqualTo(57));
+      expect(scenes.length, greaterThanOrEqualTo(59));
       expect(scenes.where((scene) => scene.service).length, greaterThanOrEqualTo(23));
       expect((sizes.length, looks().length), (6, 20));
     });
@@ -113,6 +139,65 @@ void main() {
         );
         expect(reported, isEmpty);
         expect(seen, 4, reason: 'a late ticket, one running out of time and two in good time');
+        expect(poor, isEmpty);
+      });
+    }
+  });
+
+  // A sign is no word: it is seen at 3 to 1 against what it stands on (the pictures of the first sweep
+  // measured the tick of the waste log at 2.9 to 1 on its card).
+  group('a sign that stands on a colour can be seen (3 to 1)', () {
+    Scene named(String name) => scenes.singleWhere((scene) => scene.name == name);
+
+    for (final MapEntry(key: name, value: theme) in looks().entries) {
+      testWidgets('the tick beside "Nothing wasted" in the waste log: $name', (tester) async {
+        final apart = <double>[];
+        final reported = await draw(
+          tester,
+          named('the waste log'),
+          theme,
+          phone,
+          drawn: () async {
+            final tick = find.byIcon(Icons.check_circle);
+            final card = find.ancestor(of: tick, matching: find.byType(Material)).first;
+            final ground = tester.widget<Material>(card).color!;
+            apart.add(contrast(Color.alphaBlend(tester.widget<Icon>(tick).color!, ground), ground));
+          },
+        );
+        expect(reported, isEmpty);
+        expect(apart, hasLength(1), reason: 'the log of the sweep has nothing wasted in it');
+        expect(apart.single, greaterThanOrEqualTo(3));
+      });
+
+      // The same pictures read 3.0 to 1 "on the round button of the list of checks" on a tablet. That was the
+      // arrow of a row of the list lying under the button, measured against the button's colour. What stands
+      // on a round button is its own sign and its own words, and those are held here as words are.
+      testWidgets('what stands on the round buttons of the list of checks on a tablet: $name', (tester) async {
+        final poor = <String>[];
+        var seen = 0;
+        final reported = await draw(
+          tester,
+          named('the list of checks'),
+          theme,
+          tabletSide,
+          drawn: () async {
+            for (final button in find.byType(FloatingActionButton).evaluate()) {
+              final on = find.descendant(of: find.byWidget(button.widget), matching: find.byType(Material)).first;
+              final ground = tester.widget<Material>(on).color!;
+              final marks = find.descendant(of: find.byWidget(button.widget), matching: find.byType(RichText));
+              for (final mark in tester.renderObjectList<RenderParagraph>(marks)) {
+                // (an ink that lets the button show through is as near the button as it is drawn)
+                final ink = Color.alphaBlend(mark.text.style!.color!, ground);
+                seen++;
+                if (contrast(ink, ground) < 4.5) {
+                  poor.add('${mark.text.toPlainText()}: ${contrast(ink, ground).toStringAsFixed(2)}');
+                }
+              }
+            }
+          },
+        );
+        expect(reported, isEmpty);
+        expect(seen, 4, reason: 'Tab and To go, each a sign and a word');
         expect(poor, isEmpty);
       });
     }

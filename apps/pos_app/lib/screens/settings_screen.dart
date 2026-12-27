@@ -34,6 +34,7 @@ import 'settings_pane.dart';
 import 'setup_defaults.dart';
 import 'smoothness_card.dart';
 import 'spotlight.dart';
+import 'under_a_box.dart';
 
 part 'settings/state.dart';
 part 'settings/listening.dart';

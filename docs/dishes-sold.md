@@ -381,8 +381,8 @@ Reports › **Dishes sold** › tap the dish › **Price**, the last of the butt
   sold under and stands under **Off the menu now**; with Worst first those come after the dishes the menu
   still shows.
 - Every sale is in these figures. Nothing can be left out of them or switched off.
-- The first reading of many days takes the hub some seconds; after that it is quick until the hub is
-  restarted, as in Sales.
+- A long reading is quick, the first one after a restart too, but for the first minutes after it, as in
+  Sales ([After a start](sales-report.md#after-a-start)).
 
 ## Not built
 

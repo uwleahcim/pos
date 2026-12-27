@@ -52,7 +52,15 @@ const noHubAddress = 'No hub address is set in Settings';
 const hubUnreadable = "The hub's answer could not be read";
 
 class ApiException implements Exception {
-  ApiException(this.message, {this.status, this.detail, this.said, this.unsure = false, this.cause});
+  ApiException(
+    this.message, {
+    this.status,
+    this.detail,
+    this.said,
+    this.unsure = false,
+    this.faulted = false,
+    this.cause,
+  });
 
   /// What went wrong, in words a screen can show: [hubAway] when nothing answered, [hubUnreadable] for an
   /// answer the app could not read, the hub's own word for a refusal (which the screens put into theirs).
@@ -67,6 +75,13 @@ class ApiException implements Exception {
   /// A call that is sent once (a print, a text) reached a backend and no answer came back: it may have been
   /// done all the same, so the screen must not say that nothing happened ([tookTooLong]).
   final bool unsure;
+
+  /// A hub that is there read this call and failed on it by a fault of its own (it answered 500, and
+  /// answers its health): the hub is not away, it could not do this one thing. No other backend did it
+  /// either, so the call failed like one nothing answered ([status] is null), but the terminal is not said
+  /// to be cut off for it, and whoever sent it can go on with the next thing (the outbox does: a check a
+  /// hub fails on does not hold the others back, docs/outbox.md).
+  final bool faulted;
 
   /// The backend's `detail` object, when it sent one: the menu editor lists its `errors`.
   final Map<String, dynamic>? detail;
@@ -180,6 +195,19 @@ class _SignedIn extends http.BaseClient {
 /// - It leaves a backend when a call to it fails and that backend has answered nothing since the call was
 ///   sent. One read it is slow with, while it answers the others, moves nothing (and with a single hub is
 ///   not shown as an outage); an answer that comes late from a backend already left does not pull it back.
+/// - With no backend to move to, one lost call is not an outage: the terminal says that none answers at
+///   the [awayAfter]th call in a row that none answered, each sent after the one before it was lost. On a
+///   patchy network every lost call used to turn the bar red and the next answer turned it back, and what
+///   was rung in between was written down as taken offline (shift test of 2026-12-25, finding 5). That
+///   is for a call that got no answer at all. A backend in use that says it is not there (it turns the
+///   call away outright, a page or a door answers at its address) is believed: with no other answering
+///   either, that is said at once, as before.
+/// - A hub that read a call and failed on it (500) while it answers its health is there: the call fails
+///   ([ApiException.faulted]) and the terminal stays where it is.
+/// - A hub that takes nothing down just now while it answers what is read (503 `not_written`) is there too: the
+///   call is refused with that word, and the terminal stays where it is, unless a backup takes the call.
+/// - An answer that took longer than [timeout] ends no outage: a hub that slow is not back for the
+///   screens, whose reads would all run out. What is sent to it is taken all the same.
 /// - On a backup, the addresses ahead of it in the list are asked for their health aside from the calls,
 ///   every [probeEvery] at most, and the terminal goes back to one that answered [failbackAfter] times in
 ///   a row and takes orders (not a hub that came back as the standby).
@@ -551,6 +579,7 @@ abstract class PosTransport {
     Map<String, String>? headers,
     Duration? timeout,
     bool once = false,
+    bool follow = false,
   }) => _withFailover(
     (base) => _client.post(
       Uri.parse('$base$path'),
@@ -559,6 +588,7 @@ abstract class PosTransport {
     ),
     timeout: timeout,
     once: once,
+    follow: follow,
   );
 
   /// A request that is a help and no more (the list of addresses while typing): asked of the hub this
@@ -603,8 +633,9 @@ abstract class PosTransport {
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
     bool once = false,
+    bool follow = false,
   }) async {
-    final response = await _send(send, timeout: timeout, once: once);
+    final response = await _send(send, timeout: timeout, once: once, follow: follow);
     if (response.statusCode >= 400) throw _refused(response);
     if (response.body.isEmpty) return <String, dynamic>{};
     return _decoded(response);
@@ -684,7 +715,22 @@ abstract class PosTransport {
   /// is starting, or comes and goes, does not pull every screen over and drop it again.
   static const failbackAfter = 2;
 
+  /// How many calls in a row no backend answered before the terminal says that none answers
+  /// ([Connection.error]). Each counts only when it was sent after the one before it was lost: calls that
+  /// were out together and lost together (one moment without Wi-Fi) are one. An answer in time starts the
+  /// count over. A backend in use that says it is not there (a refused connection, a page, a door's 502)
+  /// needs no second call, and a terminal that is on no backend says so at every call that fails.
+  static const awayAfter = 2;
+
+  /// How long the steps of a check are waited for (`POST /orders/{id}/ops`), where every other call has
+  /// [timeout]. Nobody at the screen waits on that call, and a hub that takes it after the screen stopped
+  /// listening is sent the same steps again, for as long as its answers take longer than the wait: on a
+  /// road slower than 2 seconds one dish of ten reached the kitchen, and a check of a few hundred steps
+  /// was sent for ever (shift test of 2026-12-25, findings 2 and 6).
+  static const stepsTimeout = Duration(seconds: 15);
+
   final Map<String, int> _answered = {}; // address -> how many calls it has answered
+  int _lost = 0; // calls in a row that no backend answered, each sent after the one before it was lost
   final Map<String, int> _back = {}; // address ahead of the one in use -> answers in a row to being asked
   DateTime? _askedAhead; // when the backends ahead were last asked, or the terminal last moved
   bool _askingAhead = false;
@@ -698,21 +744,42 @@ abstract class PosTransport {
   /// other is asked and the caller is told so ([ApiException.unsure]). A backend that could not be reached
   /// at all, or that answered with a failure of its own (500, 503), did not: the next is asked. Nor did one
   /// at whose address something sent the call on elsewhere (a redirect, which is never followed).
+  ///
+  /// [follow]: the call goes where the terminal goes. It is given longer than the usual wait ([timeout]),
+  /// so a backend that says nothing would hold it for all of that: when the terminal moves to another
+  /// backend meanwhile (a read found this one silent and that one answering), this one is waited for no
+  /// longer and the next is asked. A step is known by its id, so one that both took is taken once.
+  ///
+  /// [asking]: whether a backend that failed the call by a fault of its own (500) is asked for its health
+  /// before the call is counted as one nothing answered. Not for that asking itself.
   Future<http.Response> _send(
     Future<http.Response> Function(String base) send, {
     Duration? timeout,
     bool once = false,
+    bool follow = false,
+    bool asking = true,
   }) async {
     Object? lastError;
     var dated = false; // a backend's certificate was turned away for its dates: this device's clock, most likely
+    var faulty = false; // a backend read the call and failed on it (500)
+    http.Response? stuck; // what a backend said that takes nothing down just now, and answers what is read
+    // Each backend that said in so many words that no hub serves at its address now: it turned the call
+    // away outright, something else answered there, or its door answered for it (502, 503, 504).
+    final gone = <String>{};
+    final lostBefore = _lost;
     final failed = <String, int>{}; // each backend that failed this call -> what it had answered when asked
     final standby = <String>{}; // each backend that said it only reads now
-    for (final base in _candidates()) {
+    final bases = _candidates();
+    // (with one address there is nowhere to go: the call is waited for like any other)
+    final following = follow && bases.length > 1;
+    for (final base in bases) {
       final had = _answered[base] ?? 0;
       final asked = DateTime.now().millisecondsSinceEpoch;
+      final began = _clock();
+      final wait = timeout ?? this.timeout;
       final http.Response response;
       try {
-        response = await send(base).timeout(timeout ?? this.timeout);
+        response = await (following ? _whileOn(base, send(base), wait) : send(base).timeout(wait));
       } catch (err) {
         if (once && !neverReached(err)) {
           // It has the call (it ran out of time, or the connection was cut after it left): done or not,
@@ -721,6 +788,7 @@ abstract class PosTransport {
         }
         lastError = err;
         if (err is NotTrustedException ? err.byDate : err is HandshakeException && datedOut(err)) dated = true;
+        if (_refusedOutright(err)) gone.add(base);
         failed[base] = had;
         _back.remove(base);
         continue;
@@ -732,6 +800,7 @@ abstract class PosTransport {
         // asked, even with a call that is sent once.
         final there = response.headers['location'] ?? 'another address';
         lastError = ApiException('$base is not the hub: it sent the call on to $there', status: status);
+        gone.add(base);
         failed[base] = had;
         _back.remove(base);
         continue;
@@ -741,6 +810,7 @@ abstract class PosTransport {
         // stands at the address and answered 200 itself, so the hub never had the call: the next is asked,
         // even with a call that is sent once, and with none left this is an outage like any other.
         lastError = ApiException('$base is not the hub: a page answers there', status: status);
+        gone.add(base);
         failed[base] = had;
         _back.remove(base);
         continue;
@@ -751,14 +821,31 @@ abstract class PosTransport {
           // nothing back, in time or at all. The hub may be doing it all the same.
           throw ApiException('no answer from $base: it may still have gone through', status: status, unsure: true);
         }
-        if (_readsOnly(response)) standby.add(base);
+        final word = status == 503 ? _wordOf(response) : null;
+        if (word == Refusal.readOnly) standby.add(base);
+        // 500 is a hub's own word that it failed on this call; its door says 502, 503 or 504 for a hub
+        // that is not there, and the hub itself 503 for a database that is not. One that only takes nothing
+        // down just now says so in a word of its own: it is there, and its answer is no lost call.
+        if (status == 500) {
+          faulty = true;
+        } else if (word == Refusal.notWritten) {
+          stuck = response;
+          _lost = 0;
+        } else {
+          gone.add(base);
+        }
         lastError = ApiException('server error at $base', status: status);
         failed[base] = had;
         _back.remove(base);
         continue;
       }
       _answered[base] = (_answered[base] ?? 0) + 1;
-      _answeredBy(base, failed, standby);
+      // An answer that took longer than the usual wait says the hub is there and no more: the screens'
+      // reads would all have run out on it. It ends no outage and starts no count over, or a road that
+      // slow would turn the bar at every step it carries.
+      final late = _clock().difference(began) > this.timeout;
+      if (!late) _lost = 0;
+      if (!late || connection.value.isOnline || connection.value.error == null) _answeredBy(base, failed, standby);
       _hearClock(response.headers['date'], asked);
       _askAhead();
       return response;
@@ -772,12 +859,76 @@ abstract class PosTransport {
         : dated
         ? clockLooksWrong
         : hubAway;
-    // One call nothing answered is an outage unless the backend in use answered another call meanwhile.
+    // A hub that takes nothing down just now answered, and no other took the call: it is refused, with the
+    // hub's word for it, and the terminal is cut off from nothing. Whoever sent it sends it again.
+    if (stuck != null) throw _refused(stuck);
+    // A backend that failed the call by a fault of its own is there, if it answered another call meanwhile
+    // or answers its health now: the call failed, and the terminal is cut off from nothing.
+    if (faulty && asking) {
+      final current = _on;
+      if ((current != null && _aliveSince(current, failed)) || await _there()) {
+        throw ApiException(message, faulted: true, cause: lastError);
+      }
+    }
+    // A call nothing answered is no outage while the backend in use answered another call meanwhile. Nor
+    // is one that was lost on the way (it ran out of time, the connection was cut) an outage by itself: the
+    // next call says whether the hub is gone. A backend in use that said it is not there is believed at once.
     final current = _on;
-    if (current == null || !_aliveSince(current, failed)) {
+    if (current == null) {
+      if (_lost == lostBefore) _lost += 1;
       _become(Connection(error: message, cause: lastError, capturing: cache?.hasMenu ?? false));
+    } else if (!_aliveSince(current, failed)) {
+      if (_lost == lostBefore) _lost += 1;
+      if (_lost >= awayAfter || gone.contains(current)) {
+        _become(Connection(error: message, cause: lastError, capturing: cache?.hasMenu ?? false));
+      }
     }
     throw ApiException(message, cause: lastError);
+  }
+
+  /// Whether a backend answers just now: they are asked for their health, in turn, like any call.
+  Future<bool> _there() async {
+    try {
+      await _send((base) => _client.get(Uri.parse('$base/health')), asking: false);
+      return true;
+    } on ApiException {
+      return false;
+    }
+  }
+
+  /// The answer of [base] to a call that goes where the terminal goes ([_send], `follow`), within [wait]:
+  /// or no answer, as soon as the terminal has moved to another backend. Whatever [base] still answers
+  /// after that is heard by nobody.
+  Future<http.Response> _whileOn(String base, Future<http.Response> sent, Duration wait) {
+    final done = Completer<http.Response>();
+    void moved() {
+      final on = _on;
+      if (on == null || on == base || done.isCompleted) return;
+      done.completeError(TimeoutException('no answer from $base, and $on answers'));
+    }
+
+    connection.addListener(moved);
+    sent
+        .timeout(wait)
+        .then(
+          (response) {
+            if (!done.isCompleted) done.complete(response);
+          },
+          onError: (Object err, StackTrace trace) {
+            if (!done.isCompleted) done.completeError(err, trace);
+          },
+        );
+    return done.future.whenComplete(() => connection.removeListener(moved));
+  }
+
+  /// Whether a call was turned away outright: the machine at the address is there and nothing listens on
+  /// the hub's port (the hub is stopped, or starting). That is a hub that is gone, where a call that ran
+  /// out of time or was cut may only have been lost on the way. By the error's words, and by the system's
+  /// number for it where the error carries one.
+  static bool _refusedOutright(Object err) {
+    if (err.toString().toLowerCase().contains('refused')) return true;
+    final number = err is SocketException ? err.osError?.errorCode : null;
+    return number == 61 || number == 111;
   }
 
   /// Whether an answer that looks like success is a page (`text/html`): the hub answers the app with JSON,
@@ -790,16 +941,17 @@ abstract class PosTransport {
   /// The answers that send a call to another address. (304 is not one: it is the hub's "nothing new".)
   static const _sentElsewhere = {301, 302, 303, 307, 308};
 
-  /// Whether a backend's 503 is its own word that it takes nothing but reads just now (`read_only`): a hub
-  /// that was made the standby.
-  static bool _readsOnly(http.Response response) {
-    if (response.statusCode != 503) return false;
+  /// The word a backend's own answer refused with (`detail.error`), or null where it says none: `read_only`
+  /// of a hub that is the standby, `not_written` of one whose order log takes no write just now. A door
+  /// that answers 503 for a hub that is not there says a page, and no word.
+  static String? _wordOf(http.Response response) {
     try {
       final said = jsonDecode(response.body);
       final detail = said is Map ? said['detail'] : null;
-      return detail is Map && detail['error'] == Refusal.readOnly;
+      final word = detail is Map ? detail['error'] : null;
+      return word is String ? word : null;
     } on FormatException {
-      return false; // a page that is not the hub's
+      return null; // a page that is not the hub's
     }
   }
 

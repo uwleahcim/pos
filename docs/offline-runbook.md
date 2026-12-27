@@ -10,6 +10,7 @@ The status icon tells you which card applies:
 | Icon | Meaning | Card |
 |------|---------|------|
 | Green cloud | Connected to the usual backend (the hub) | Everything works |
+| Cloud with an arrow, and a number that stays or a red mark | The hub answers and has not taken something rung in here | Something rung in here is not on the hub yet |
 | Amber cloud with arrows | Working through a backup (the standby hub or the cloud) | Both hubs are down |
 | Red cloud, and the top bar itself is red | Nothing answers; the screen is taking orders only | Hubs and internet down |
 | Red cloud, the top bar its usual colour | Nothing answers and this screen has no saved menu | Not connected |
@@ -21,6 +22,17 @@ do not retype them.
 
 - This screen is on its usual backend.
 - If the icon turns amber or red, tap it: the card then says what still works.
+
+## Something rung in here is not on the hub yet
+
+The hub is there and the other screens work, and it does not take a step of this screen: it fails on one
+check ("Not sent yet: Table A1"), or it cannot write anything down just now, or this device's clock is ahead.
+The rows above the card say which.
+
+- It is kept on this screen and sent again by itself. Do not ring it in twice.
+- The kitchen has not got it: tell the kitchen by hand, and that its ticket may still come.
+- Checks and the menu open as usual, and other tables can be rung in.
+- If it stays for more than ten minutes, call the manager on duty.
 
 ## Both hubs are down: working through a backup
 
@@ -66,6 +78,12 @@ cards above, and the card says this in their place:
 - Everything taken offline is flagged in the order log, so it can be listed afterwards.
 - If the status card (the cloud icon) says "the hub did not take, kept here", nothing is lost: the hub is
   older than the app. Update the hub, then tap **Try again** on that row (`outbox.md`).
+- If it says "Not sent yet: Table A1", the hub is there and fails on that one check. Everything else is
+  sent. The screen asks again every half minute by itself; **Try again** asks now. If it stays, the hub's
+  log says why (`outbox.md`, "A check the hub fails on").
+- If it says "could not be read back, kept here", the screen's disk damaged something it had written down
+  and that was not sent. The row names what it can. Look at that check, ring in what is missing, then tap
+  **Dismiss** (`outbox.md`, "What could not be read back").
 - A screen that worked through a backup goes back to its usual hub by itself, some half a minute after the
   hub answers again. Nobody taps anything (`which-backend.md`).
 

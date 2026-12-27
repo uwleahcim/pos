@@ -317,6 +317,9 @@
   "not_waiting": [
    409
   ],
+  "not_written": [
+   503
+  ],
   "not_yours": [
    403,
    409

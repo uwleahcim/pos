@@ -1,11 +1,15 @@
 /// What a hub refused by one of its rules, in words: for the status card, which lists it by check until
 /// somebody dismisses it, and for the one line said as it happens (docs/outbox.md, "What a hub did not
-/// add").
+/// add"). And, said the same way, the two things that keep a step on this device: a check a hub fails on
+/// ("A check the hub fails on") and what could not be read back from the disk ("What could not be read
+/// back").
 ///
 /// An entry is a step as it was rung in ([Outbox.notAdded]) with `refused` beside it (when, and the hub's
 /// reason) and `check`: what this device knew of the check then (its table, its number, whose it is). All
 /// of it comes off a file, so nothing here trusts a shape: what cannot be read is said in fewer words.
 library;
+
+import 'dart:convert';
 
 /// What was not added to one check: a row of the status card.
 class NotAddedTo {
@@ -142,9 +146,85 @@ List<NotAddedTo> notAddedByCheck(List<Map<String, dynamic>> entries) {
 String _line(List<Map<String, dynamic>> steps, String reason) =>
     reason.isEmpty ? '${_steps(steps)}.' : '${_steps(steps)}. $reason';
 
+/// The title of the status card's row for a check whose steps are held back ([Outbox.held]): "Not sent
+/// yet: Table A1", after the row of what was not added.
+String notSentTitle(Object? check) {
+  final where = whereWords(check);
+  return where.isEmpty ? 'Not sent yet' : 'Not sent yet: $where';
+}
+
+/// What the row says under it: the steps that wait, and why. [behind] is the check they wait for where
+/// the hub did not fail on this one itself (what this device knows of it; empty where it knows nothing).
+String notSentWords(List<Map<String, dynamic>> steps, {bool waits = false, Object? behind}) {
+  final they = steps.length == 1 ? 'it' : 'them';
+  if (!waits) return '${_steps(steps)}. The hub could not take $they. It is asked again every half minute.';
+  final other = whereWords(behind);
+  final wait = steps.length == 1 ? 'It waits' : 'They wait';
+  return '${_steps(steps)}. $wait for ${other.isEmpty ? 'another check' : other}: a dish goes between the two.';
+}
+
+/// What the row for what could not be read back says under its title ([Outbox.unreadable]): the steps
+/// that can still be made out, each with its check where [checkOf] knows it, and what to do.
+String unreadWords(List<Map<String, dynamic>> entries, {Map<String, dynamic> Function(String orderId)? checkOf}) {
+  final named = <String>[];
+  for (final entry in entries) {
+    final step = _decoded(entry['damaged']);
+    if (step == null || step['kind'] is! String) continue;
+    final orderId = step['order_id'];
+    final where = orderId is String ? whereWords(checkOf?.call(orderId)) : '';
+    named.add(where.isEmpty ? stepWords(step) : '${stepWords(step)} on $where');
+  }
+  final shown = named.take(_named).join(', ');
+  final rest = entries.length - named.take(_named).length;
+  final what = shown.isEmpty
+      ? ''
+      : rest > 0
+      ? ': $shown and $rest more'
+      : ': $shown';
+  return 'This screen\'s disk damaged what it had written down, so it was not sent$what. '
+      'Ring it in again where a check is short.';
+}
+
+Map<String, dynamic>? _decoded(Object? text) {
+  if (text is! String) return null;
+  try {
+    final value = jsonDecode(text);
+    return value is Map ? value.cast<String, dynamic>() : null;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// The one line said as it happens, of what was refused since the last line: a single step with its check
-/// and the reason, more than one as a number (the status card lists them).
+/// and the reason, more than one as a number (the status card lists them). A check that was set aside and
+/// what could not be read back are said in the same line, after it.
 String newsWords(List<Map<String, dynamic>> news) {
+  final held = [
+    for (final entry in news)
+      if (entry['held'] != null) entry,
+  ];
+  final unread = [
+    for (final entry in news)
+      if (entry['damaged'] != null) entry,
+  ];
+  if (held.isEmpty && unread.isEmpty) return _refusedWords(news);
+  final steps = [
+    for (final entry in news)
+      if (entry['held'] == null && entry['damaged'] == null) entry,
+  ];
+  final where = held.length == 1 ? whereWords(held.single['check']) : '';
+  return [
+    if (steps.isNotEmpty) _refusedWords(steps),
+    if (held.length == 1)
+      '${where.isEmpty ? 'A check' : '${where[0].toUpperCase()}${where.substring(1)}'} is not sent yet: '
+          'the hub could not take it'
+    else if (held.isNotEmpty)
+      '${held.length} checks are not sent yet: the hub could not take them',
+    if (unread.isNotEmpty) '${unread.length} could not be read back from this screen',
+  ].join('. ');
+}
+
+String _refusedWords(List<Map<String, dynamic>> news) {
   final checks = notAddedByCheck(news);
   if (checks.length > 1) return '${news.length} not added, on ${checks.length} checks';
   final where = checks.isEmpty ? '' : checks.single.where;

@@ -24,7 +24,7 @@ file, run `git checkout -- <the paths it lists>` from the repository root and pu
 On first start the app asks for a device name and the backend addresses. The name box starts with the
 device's own name, and the hubs found on the network are shown over the address box and written into it
 (`docs/finding-hubs.md`); both can be typed by hand. The addresses go hub first and cloud after, one per
-line, for example `http://172.19.1.179:8000`. The app talks to the first address that answers and moves down
+line, for example `http://10.27.1.81:8000`. The app talks to the first address that answers and moves down
 the list when one stops answering, then back up when it returns.
 
 Sign-in is a PIN pad with the front camera beside it; the backend checks the PIN (demo staff: Amy 1111,

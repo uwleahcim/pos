@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -97,6 +98,18 @@ class Hlc {
 /// queue that drains after an outage can leave an evening's taps refused, on a check somebody voided at
 /// another screen meanwhile: one passing line said the first of them, of no check, and a restart forgot it
 /// (audit of 2026-12-24, part 3).
+///
+/// **One check does not hold the others** (shift test of 2026-12-25, finding 4). A hub that is there and
+/// fails on one check's steps (it answers 500 for them) is passed over for that check in the same turn, and
+/// the other checks go. The check's own steps stay where they are, in order, and are sent again: after
+/// [soon] at first, and once the hub has failed on them [asideAfter] times in a row the check is set aside
+/// ([held]): said in the status card like a step a rule refused, and sent again every [asideRetry] by
+/// itself, or at a tap ([tryAgain]). A step that passes a dish between two checks waits while either of
+/// them waits, so a dish never ends up on both.
+///
+/// **What cannot be read back is kept too** ([unreadable], finding 7): a record of the queue's file that is
+/// no operation any more, a line that is no record, a line cut short. It goes into [aside]'s file as the
+/// text it was and is said, and what is behind it goes. One such record used to stop the sending for good.
 class Outbox extends ChangeNotifier {
   Outbox(
     this.api,
@@ -136,6 +149,23 @@ class Outbox extends ChangeNotifier {
   static const notAddedMost = 500;
   static const notAddedFile = 'outbox_not_added.log';
 
+  /// How many times in a row a hub may fail on one check's steps (500, while it answers its health) before
+  /// the check is set aside ([held]). Until then nothing is said of it: the other checks go meanwhile all
+  /// the same, and a hub that failed once often takes the same steps at the next try.
+  static const asideAfter = 3;
+
+  /// How long a check a hub failed on waits before its steps are sent again by themselves: [soon] until
+  /// it is set aside, every [asideRetry] from then on.
+  static const soon = Duration(seconds: 3);
+  static const asideRetry = Duration(seconds: 30);
+
+  /// Why nothing goes although the hub answers what is read: its order log takes no write just now
+  /// ([Refusal.notWritten]). Said in the status card ([holdup]).
+  static const notWriting = 'The hub cannot write anything down just now.';
+
+  /// Why something is in [unreadable], as the status card says it.
+  static const unreadReason = "It was damaged on this screen's disk and could not be read back.";
+
   /// What of a check goes with a step that was refused, so the status card can name the check
   /// (`whereWords` in lib/not_added.dart): nothing else of the check is kept there.
   static const checkKeys = ['table', 'order_no', 'customer_name', 'order_type', 'tab'];
@@ -162,6 +192,8 @@ class Outbox extends ChangeNotifier {
   final Hlc _clock;
   final List<Map<String, dynamic>> _pending = [];
   final List<Map<String, dynamic>> _aside = [];
+  final List<Map<String, dynamic>> _unread = []; // what could not be read back, dismissed or not ([unreadable])
+  final Map<String, _Failing> _failing = {}; // the checks a hub failed on at their last try, by order id
   final List<Map<String, dynamic>> _notAdded = [];
   final List<Map<String, dynamic>> _news = []; // refused or set aside in this run, and said by no screen yet
   // (acceptance number, when, op) until a read shows it
@@ -191,6 +223,49 @@ class Outbox extends ChangeNotifier {
   /// ([checkKeys]). Kept, across restarts, until [dismiss]. In words: lib/not_added.dart.
   List<Map<String, dynamic>> get notAdded => List.unmodifiable(_notAdded);
 
+  /// What could not be read back from this screen's disk when the app started and nobody has dismissed
+  /// yet, oldest first: each with `damaged`, the text as it stood in the queue's file (a record that is no
+  /// operation, a line that is no record, a line cut short), and `refused` (when, `at_ms`, and the
+  /// `reason`). Nothing of it was sent. It is kept in [aside]'s file, also once it is dismissed
+  /// ([dismissUnreadable]).
+  List<Map<String, dynamic>> get unreadable => [
+    for (final entry in _unread)
+      if (!_dismissed(entry)) entry,
+  ];
+
+  static bool _dismissed(Map<String, dynamic> entry) => switch (entry['refused']) {
+    {'read': true} => true,
+    _ => false,
+  };
+
+  /// The checks whose waiting steps are not being sent just now, in the order the first such step was rung
+  /// in: the ones a hub failed on [asideAfter] times in a row, and the ones that wait for one of those
+  /// because a dish goes between the two. Each is sent again by itself ([asideRetry]) and at [tryAgain].
+  List<HeldBack> get held {
+    final behind = <String, String?>{
+      for (final MapEntry(:key, :value) in _failing.entries)
+        if (value.tries >= asideAfter) key: null,
+    };
+    if (behind.isEmpty) return const [];
+    final steps = <String, List<Map<String, dynamic>>>{};
+    for (final op in _pending) {
+      final id = op['order_id'] as String;
+      if (!behind.containsKey(id)) {
+        final other = _otherCheck(op);
+        if (other == null || !behind.containsKey(other)) continue;
+        behind[id] = other;
+      }
+      steps.putIfAbsent(id, () => []).add(op);
+    }
+    return [
+      for (final MapEntry(key: id, value: ops) in steps.entries)
+        HeldBack(orderId: id, check: _checkOf(id, _pending), steps: ops, behind: behind[id]),
+    ];
+  }
+
+  /// How many waiting steps are held back with their checks ([held]): what is not on its way just now.
+  int get heldBack => held.fold(0, (count, check) => count + check.steps.length);
+
   /// Why what is waiting has not gone although a backend answers (it asked for a sign-in, it is busy), or
   /// null. Nothing was refused: it is asked again by itself.
   String? holdup;
@@ -205,15 +280,28 @@ class Outbox extends ChangeNotifier {
   /// Takes up the queue as the last run left it. With [legacy], the preference store, a queue a build before
   /// 2026-11-12 left there is taken over first and removed from it.
   Future<void> restore({SharedPreferences? legacy}) async {
-    _pending.addAll(await restoreQueue(store, legacy: legacy, key: legacyKey, id: idField));
+    final kept = await restoreQueue(store, legacy: legacy, key: legacyKey, id: idField);
+    // Only what is an operation waits to be sent. The rest was damaged on the disk: it is set aside as the
+    // text it is, with the lines the file could not be read at all, and what is behind it goes.
+    _pending.addAll(kept.where(isOperation));
+    final damaged = [
+      for (final item in kept)
+        if (!isOperation(item)) jsonEncode(item),
+      if (store case final SaysUnread says) ...says.unread,
+    ];
     final waiting = {for (final op in _pending) op[idField]};
     // An operation in both places was being sent again when the app closed: it is waiting, and only that. It
     // leaves the pile's file now, or it would be back in the pile at the next start, sent and taken or not.
     final both = <Map<String, dynamic>>[];
     for (final op in await aside.load()) {
-      (waiting.contains(op[idField]) ? both : _aside).add(op);
+      if (op['damaged'] is String) {
+        _unread.add(op);
+      } else {
+        (waiting.contains(op[idField]) ? both : _aside).add(op);
+      }
     }
-    if (both.isNotEmpty) await _write(() => aside.remove(both, empty: _aside.isEmpty));
+    if (both.isNotEmpty) await _write(() => aside.remove(both, empty: _aside.isEmpty && _unread.isEmpty));
+    if (damaged.isNotEmpty) await _setUnread(damaged);
     // The same of a step a rule refused: found waiting, it is sent again, and listed by what is said then.
     final again = <Map<String, dynamic>>[];
     for (final op in await notAddedLog.load()) {
@@ -226,6 +314,72 @@ class Outbox extends ChangeNotifier {
     }
     if (_pending.isNotEmpty) unawaited(flush());
   }
+
+  /// Whether [item] is an operation as this app queues one: named, on a check, of a kind, stamped. What the
+  /// queue's file holds and is not one was damaged there (a byte went bad, and `order_id` reads `order_ie`):
+  /// sending stopped at it for good, on an error of the program's own (shift test of 2026-12-25, finding 7).
+  static bool isOperation(Map<String, dynamic> item) =>
+      item[idField] is String &&
+      item['order_id'] is String &&
+      item['kind'] is String &&
+      item['hlc'] is String &&
+      (item['device'] == null || item['device'] is String) &&
+      (item['data'] == null || item['data'] is Map<String, dynamic>);
+
+  /// Keeps [texts], which the queue's file held and which are no operations, in the pile's file, and tells
+  /// the screens. In the pile's file before it leaves the queue's: a start cut short between the two finds
+  /// it in both, and it is kept once (by its text).
+  Future<void> _setUnread(List<String> texts) async {
+    final known = {for (final entry in _unread) entry['damaged']};
+    final at = _now();
+    final fresh = <Map<String, dynamic>>[
+      for (final text in texts)
+        if (known.add(text))
+          {
+            idField: newId(),
+            'damaged': text,
+            'refused': {'at_ms': at, 'reason': unreadReason},
+          },
+    ];
+    _unread.addAll(fresh);
+    final over = _unread.length > asideMost
+        ? _unread.sublist(0, _unread.length - asideMost)
+        : const <Map<String, dynamic>>[];
+    if (over.isNotEmpty) _unread.removeRange(0, over.length);
+    _tell(fresh.where(_unread.contains).toList());
+    await _write(() async {
+      if (over.isNotEmpty) await aside.remove(over, empty: false);
+      await aside.add(fresh);
+      await store.replace(_pending);
+    });
+  }
+
+  /// Somebody has read that something could not be read back ([unreadable]) and dismissed it: it is said
+  /// no more. It stays in the pile's file, marked as read: nothing a person rang in is deleted here.
+  Future<void> dismissUnreadable() async {
+    final was = unreadable;
+    if (was.isEmpty || _disposed) return;
+    final read = <Map<String, dynamic>>[
+      for (final entry in was)
+        {
+          ...entry,
+          'refused': {...?_mapOf(entry['refused']), 'read': true},
+        },
+    ];
+    for (var i = 0; i < was.length; i++) {
+      _unread[_unread.indexOf(was[i])] = read[i];
+    }
+    _news.removeWhere(was.contains);
+    notifyListeners();
+    final trouble = diskTrouble;
+    await _write(() async {
+      await aside.remove(was, empty: false);
+      await aside.add(read);
+    });
+    if (!_disposed && diskTrouble != trouble) notifyListeners();
+  }
+
+  static Map<String, dynamic>? _mapOf(Object? value) => value is Map ? value.cast<String, dynamic>() : null;
 
   String newId() {
     final rand = _random.nextInt(1 << 30).toRadixString(36);
@@ -286,6 +440,7 @@ class Outbox extends ChangeNotifier {
   }
 
   /// Sends queued operations in order, one order at a time, stopping at the first failure to reach a backend.
+  /// A check a hub that is there fails on is passed over, and the others go ([held]).
   Future<void> flush() {
     if (_disposed) return Future.value();
     return _inflight ??= _flush().whenComplete(() => _inflight = null);
@@ -293,19 +448,44 @@ class Outbox extends ChangeNotifier {
 
   Future<void> _flush() async {
     _retry?.cancel();
+    // The checks a hub failed on in this turn. They are passed over for the rest of it, and each waits for
+    // its own time from the end of the turn on, so none comes due again while the turn still runs.
+    final passed = <String>{};
+    try {
+      await _turn(passed);
+    } finally {
+      if (!_disposed) {
+        for (final orderId in passed) {
+          _failing[orderId]?.waitFor(_failing[orderId]!.tries >= asideAfter ? asideRetry : soon, flush);
+        }
+      }
+    }
+  }
+
+  Future<void> _turn(Set<String> passed) async {
     var stampedAgain = false;
-    while (_pending.isNotEmpty && !_disposed) {
-      final orderId = _pending.first['order_id'] as String;
-      final batch = _pending.takeWhile((op) => op['order_id'] == orderId).take(_cut).toList();
+    while (!_disposed) {
+      final batch = _nextBatch(passed);
+      if (batch.isEmpty) break;
+      final orderId = batch.first['order_id'] as String;
       final AppendResult result;
       try {
         result = await api.appendOps(orderId, batch);
       } on ApiException catch (err) {
         if (_disposed) return;
+        if (err.faulted) {
+          // A hub that is there read these steps and failed on them: this check's trouble, not the
+          // queue's. Its steps stay where they are, and the next check goes.
+          passed.add(orderId);
+          _failedOn(orderId);
+          continue;
+        }
         final status = err.status;
         if (status == null || status >= 500) {
-          // No backend read it: asked again shortly, as long as it takes.
-          _again(const Duration(seconds: 3));
+          // No backend read it, or the one that is there takes nothing down just now, whatever check it is
+          // of (and then the status card says that): asked again shortly, as long as it takes.
+          _waitsFor(err.word == Refusal.notWritten ? notWriting : null);
+          _again(soon);
           return;
         }
         final ahead = status == 422 && err.word == Refusal.clockDrift;
@@ -345,8 +525,9 @@ class Outbox extends ChangeNotifier {
       final theirs = result.elsewhere[batch.first[idField]];
       var shown = false;
       if (theirs != null && batch.length == 1 && batch.first['kind'] == 'create') {
-        if (_pending.skip(1).any((op) => op['order_id'] == orderId)) {
-          _pending[0] = _asked(batch.first);
+        if (_pending.any((op) => !identical(op, batch.first) && op['order_id'] == orderId)) {
+          final at = _pending.indexWhere((op) => identical(op, batch.first));
+          if (at >= 0) _pending[at] = _asked(batch.first);
           await _write(() => store.replace(_pending));
           if (_disposed) return;
           continue;
@@ -379,7 +560,10 @@ class Outbox extends ChangeNotifier {
       _forgetAccepted(at);
       _holds = 0;
       holdup = null;
-      _pending.removeRange(0, batch.length);
+      // (not always the front of the queue: a check that is passed over keeps its place there)
+      final sent = Set<Map<String, dynamic>>.identity()..addAll(batch);
+      _pending.removeWhere(sent.contains);
+      _went(orderId);
       final (gone, kept) = _keep(refused);
       // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in
       // both, and it is taken as waiting (`restore`).
@@ -394,11 +578,100 @@ class Outbox extends ChangeNotifier {
     if (_pending.isEmpty) _cut = most;
   }
 
+  /// The steps that go in the next call: the first that may go, and what follows it of the same check up
+  /// to the next step of another, as they were rung in. A check in [passed], and one a hub failed on whose
+  /// time to be sent again has not come, is passed over with all its steps: one check's steps go in order
+  /// or not at all. So is a check from the step on that passes a dish to or from a check that is passed
+  /// over ([_otherCheck]): the hub takes the two halves of a move in the order they were rung in, and
+  /// refuses the second where the first has not arrived (`pos.orders.moves`).
+  List<Map<String, dynamic>> _nextBatch(Set<String> passed) {
+    final over = <String>{
+      ...passed,
+      for (final MapEntry(:key, :value) in _failing.entries)
+        if (value.waits) key,
+    };
+    final batch = <Map<String, dynamic>>[];
+    String? orderId;
+    for (final op in _pending) {
+      final id = op['order_id'] as String;
+      if (over.contains(id)) continue;
+      if (over.isNotEmpty && over.contains(_otherCheck(op))) {
+        over.add(id);
+        continue;
+      }
+      if (orderId != null && id != orderId) break;
+      orderId = id;
+      batch.add(op);
+      if (batch.length >= _cut) break;
+    }
+    return batch;
+  }
+
+  /// The other check a step needs: the one a dish goes to (`move_line`) or comes from (an `add_line` or a
+  /// `discount` that names where it comes from, lib/moves.dart). Null for every other step.
+  static String? _otherCheck(Map<String, dynamic> op) {
+    final data = op['data'];
+    if (data is! Map) return null;
+    for (final side in const ['to', 'from']) {
+      if (data[side] case {'order_id': final String other}) return other;
+    }
+    return null;
+  }
+
+  /// A hub that is there failed on the steps of [orderId] once more. At the [asideAfter]th time in a row
+  /// the check is set aside ([held]), and the screens are told: once, like a step a rule refused.
+  void _failedOn(String orderId) {
+    final failing = _failing.putIfAbsent(orderId, _Failing.new);
+    failing.tries += 1;
+    if (failing.tries != asideAfter) return;
+    _tell([
+      {
+        'order_id': orderId,
+        'held': {'at_ms': _now()},
+        'check': _checkOf(orderId, _pending),
+      },
+    ]);
+    notifyListeners();
+  }
+
+  /// A hub took steps of [orderId], or nothing of it waits any more: whatever was counted and said of a
+  /// hub failing on it is over.
+  void _went(String orderId) {
+    _failing.remove(orderId)?.wait?.cancel();
+    _news.removeWhere((entry) => entry['held'] != null && entry['order_id'] == orderId);
+  }
+
+  /// Sends the steps of a check that was set aside ([held]) now, without waiting for its time: the tap on
+  /// Try again. With no check named, of every one. Like any send it is one turn: it begins when the turn
+  /// that is running is over.
+  Future<void> tryAgain([String? orderId]) async {
+    while (_inflight != null) {
+      await _inflight;
+    }
+    if (_disposed) return;
+    for (final MapEntry(:key, :value) in _failing.entries) {
+      if (orderId == null || key == orderId) value.wait?.cancel();
+    }
+    await flush();
+  }
+
+  /// Says [why] what waits has not gone ([holdup]), and tells the screens where that is news.
+  void _waitsFor(String? why) {
+    if (holdup == why) return;
+    holdup = why;
+    notifyListeners();
+  }
+
   void _again(Duration wait) {
     if (_disposed) return;
     _retry?.cancel();
     _retry = Timer(wait, flush);
   }
+
+  /// What this device knows now of the check [orderId] ([checkKeys]), for the words that name it in the
+  /// status card: as a backend last answered it here, as the list of checks had it, or as it was opened on
+  /// this device and waits to be sent. Empty where it knows nothing.
+  Map<String, dynamic> checkOf(String orderId) => _checkOf(orderId, _pending);
 
   /// What this device knows of the check [orderId], for the words that name it beside a step a rule
   /// refused ([checkKeys]): as a backend last answered it here, or as the list of checks had it, or as it
@@ -538,6 +811,9 @@ class Outbox extends ChangeNotifier {
         : const <Map<String, dynamic>>[];
     if (over.isNotEmpty) _aside.removeRange(0, over.length);
     _pending.removeWhere((op) => ids.contains(op[idField]));
+    for (final orderId in {for (final op in ops) op['order_id']}) {
+      if (orderId is String && _pending.every((op) => op['order_id'] != orderId)) _went(orderId);
+    }
     lastRefusal = reason;
     _tell(kept);
     // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in both,
@@ -568,11 +844,12 @@ class Outbox extends ChangeNotifier {
   }
 
   Future<void> _putBack() async {
-    final taken = List.of(_aside);
+    // (only what is an operation goes back: the pile's own file can be damaged too)
+    final taken = _aside.where(isOperation).toList();
     final again = [
       for (final op in taken) {...op}..remove('refused'),
     ];
-    _aside.clear();
+    _aside.removeWhere(taken.contains);
     _news.removeWhere(taken.contains); // on their way again: what is said of them is said then
     _pending.insertAll(0, again);
     lastRefusal = null;
@@ -580,7 +857,7 @@ class Outbox extends ChangeNotifier {
     // taken as waiting (`restore`). Only what was put back leaves the pile's file.
     await _write(() async {
       await store.replace(_pending);
-      await aside.remove(taken, empty: _aside.isEmpty);
+      await aside.remove(taken, empty: _aside.isEmpty && _unread.isEmpty);
     });
     if (!_disposed) notifyListeners();
   }
@@ -668,7 +945,7 @@ class Outbox extends ChangeNotifier {
   /// A `create` without the word that its table looked free: a check somebody asked for.
   static Map<String, dynamic> _asked(Map<String, dynamic> create) => {
     ...create,
-    'data': {...create['data'] as Map<String, dynamic>}..remove('free'),
+    'data': {...?_mapOf(create['data'])}..remove('free'),
   };
 
   /// Why a backend last refused an operation in this run: the reason of the first step of that answer.
@@ -679,6 +956,40 @@ class Outbox extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _retry?.cancel();
+    for (final failing in _failing.values) {
+      failing.wait?.cancel();
+    }
     super.dispose();
   }
+}
+
+/// A check a hub failed on: how many times in a row, and the wait before its steps are sent again.
+class _Failing {
+  int tries = 0;
+  Timer? wait;
+
+  /// Whether its time to be sent again has not come yet.
+  bool get waits => wait?.isActive ?? false;
+
+  void waitFor(Duration time, void Function() then) {
+    wait?.cancel();
+    wait = Timer(time, then);
+  }
+}
+
+/// A check whose waiting steps are not being sent just now ([Outbox.held]).
+class HeldBack {
+  const HeldBack({required this.orderId, required this.check, required this.steps, this.behind});
+
+  final String orderId;
+
+  /// What this device knows of the check ([Outbox.checkKeys]), for the words that name it.
+  final Map<String, dynamic> check;
+
+  /// Its steps that wait, as they were rung in.
+  final List<Map<String, dynamic>> steps;
+
+  /// The check it waits for, where the hub did not fail on this one itself: a dish goes between the two,
+  /// and that one was set aside. Null for a check the hub failed on.
+  final String? behind;
 }

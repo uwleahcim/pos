@@ -444,7 +444,9 @@ class _WasteScreenState extends State<WasteScreen> {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.check_circle, size: 20, color: PosColors.of(context).firedBorder),
+                      // the green of good news (as "up" is in a report): the lighter green of a fired
+                      // dish's edge is 2.9 to 1 on a card in the light, and a sign needs 3 to 1
+                      Icon(Icons.check_circle, size: 20, color: movedInk(context, up: true)),
                       const SizedBox(width: 8),
                       // (the words of the summary, as on the day's entries)
                       Expanded(child: Text(wasteSummary(total), key: const ValueKey('waste-total'))),

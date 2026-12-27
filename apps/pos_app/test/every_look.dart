@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/dish_names.dart';
 import 'package:pos_app/food_cost_aim.dart';
+import 'package:pos_app/hub_finder.dart';
 import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/reservations.dart';
@@ -69,6 +70,7 @@ import 'contests_test.dart' as contests show maiTais;
 import 'day_report_test.dart' as day show evening;
 import 'dishes_report_test.dart' as sold show theWeek, today, week;
 import 'drivers_test.dart' as drivers show tom, wei;
+import 'finding_hubs_test.dart' show HandFinder, addressBox, hub1;
 import 'guest_display_test.dart' as display show counterOrder, dish, opens;
 import 'guests_report_test.dart' as guests show linda, lindaClosely, year;
 import 'hub.dart';
@@ -661,6 +663,26 @@ final scenes = <Scene>[
 
   // settings
   Scene('Settings', (t) => SettingsScreen(settings: t.settings, api: t.api)),
+  // what stands under its two boxes while somebody types: the hub's note under the name of a terminal that
+  // is being set up, and what is wrong with an address under the addresses
+  Scene(
+    'Settings, being set up, the hub has a screen of that name',
+    (t) => SettingsScreen(
+      settings: Settings(device: '', endpoints: const []),
+      firstRun: true,
+      finder: HandFinder(const HubsFound(hubs: [hub1])),
+      ownName: 'Mikes-iPad-Pro',
+      namesAt: (base) async => const ['bar1', 'Mikes-iPad-Pro'],
+    ),
+  ),
+  Scene(
+    'Settings, a line that is no address',
+    (t) => SettingsScreen(settings: t.settings, api: t.api),
+    then: (tester) async {
+      await tester.enterText(find.byKey(addressBox), 'http://hub:8000\nhttp://192.168.1.10:8OOO');
+      await rest(tester);
+    },
+  ),
   Scene(
     'Location',
     (t) => LocationSettingsScreen(api: t.api, token: _admin, device: 't1'),

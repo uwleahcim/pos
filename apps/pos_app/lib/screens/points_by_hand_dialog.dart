@@ -8,6 +8,7 @@ import '../guests_report.dart';
 import '../phone.dart' show formatPhoneNumber;
 import '../points.dart';
 import 'expressive.dart';
+import 'middle_words.dart';
 import 'not_read.dart';
 import 'pin_prompt.dart';
 import 'theme.dart';
@@ -300,6 +301,10 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
   HandChanges? _changes;
   String? _error;
 
+  /// The hub answered, and is older than this list: said with the sign of an update, not with the sign of
+  /// a hub that is away (docs/one-look.md, "A place the hub could not fill").
+  bool _older = false;
+
   @override
   void initState() {
     super.initState();
@@ -313,17 +318,19 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
       if (!mounted) return;
       setState(() {
         _changes = changes ?? const HandChanges();
-        _error = changes == null ? 'This hub is older than points by hand. Update the hub to see them here.' : null;
+        _older = changes == null;
+        _error = _older ? 'This hub is older than points by hand. Update the hub to see them here.' : null;
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(
-        () => _error = switch (err.status) {
+      setState(() {
+        _older = false;
+        _error = switch (err.status) {
           401 || 403 => "The manager's hour here is over: go back and open Location again.",
           null => 'The hub is not answering',
           _ => (err.detail?['message'] as String?) ?? err.message,
-        },
-      );
+        };
+      });
     }
   }
 
@@ -343,9 +350,24 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
     final error = _error;
     final Widget body;
     if (error != null) {
-      body = NotRead(words: error, wordsKey: const ValueKey('hand-list-error'), onAgain: _load);
+      // asking a hub that is too old again changes nothing, so it has no Try again (the bar's button still
+      // reads again, for the day the hub has been updated)
+      body = NotRead(
+        words: error,
+        wordsKey: const ValueKey('hand-list-error'),
+        older: _older,
+        onAgain: _older ? null : _load,
+      );
     } else if (changes == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
+    } else if (changes.changes.isEmpty) {
+      // nothing in it: said in its middle under the sign of the button that opens it, as every empty list is
+      // (docs/one-look.md, "A place with nothing in it says so in its middle")
+      body = const MiddleWords(
+        icon: Icons.edit_note,
+        words: 'Nobody gave or took points by hand in the last 12 months.',
+        wordsKey: ValueKey('hand-list-total'),
+      );
     } else {
       final totals = HandTotals(changes: changes.changes.length, given: changes.given, taken: changes.taken);
       body = ListView.separated(
@@ -355,11 +377,7 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
         separatorBuilder: (_, index) => index == 0 ? const SizedBox(height: 4) : const Divider(height: 9),
         itemBuilder: (context, index) {
           if (index == 0) {
-            return Text(
-              changes.changes.isEmpty ? 'Nobody gave or took points by hand in the last 12 months.' : totals.words,
-              key: const ValueKey('hand-list-total'),
-              style: theme.textTheme.titleSmall,
-            );
+            return Text(totals.words, key: const ValueKey('hand-list-total'), style: theme.textTheme.titleSmall);
           }
           if (index > changes.changes.length) {
             return Text(

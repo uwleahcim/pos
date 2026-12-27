@@ -130,6 +130,11 @@ The lit button is the one that holds. A tap on another changes the order at once
 takes a named time off again, a time button counts from the moment it is tapped. An order that is opened
 again says its time on the last button, whichever button first named it.
 
+"From now", the rush in the words beside the buttons, "sooner than the quote" and "That time has passed."
+all go by the hub's clock, not the tablet's own (`when-something-breaks.md`, "A device whose clock is a
+few minutes off"): a tablet that is five minutes off names the same minute for **30 min**, and says the
+same words, as one that is right.
+
 Which times are offered is the location's to say: **Location** › **Quote times** › **Time buttons** (a
 manager's PIN). Four boxes hold minutes from now, 1 to 1440; an empty box is one button fewer, and all four
 empty leave **ASAP** and **Later** alone. They start as 15, 30 and 60. The buttons read "45 min", "1 hr",
