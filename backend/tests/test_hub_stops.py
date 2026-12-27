@@ -153,6 +153,95 @@ def test_gloriafood_s_minute_ends_in_the_middle_of_its_wait_and_can_begin_again(
     assert [thread.is_alive() for thread in second] == [False]
 
 
+class Held(Food):
+    """A GloriaFood that has an order to give and holds its answer until it is told to give it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.answer = threading.Event()
+        self.queue.append({"id": 1})
+
+    def pop(self) -> list[dict]:
+        self.rounds.ask()
+        self.answer.wait(PATIENCE)
+        return FakeFood.pop(self)
+
+
+class Turn:
+    """The online orders' turn (one round at a time), which says when somebody waits for it for a while:
+    the hub that is stopping."""
+
+    def __init__(self, turn: object) -> None:
+        self._turn = turn
+        self.waited_for = threading.Event()
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        if blocking and timeout >= 0:
+            self.waited_for.set()
+        return self._turn.acquire(blocking, timeout)
+
+    def release(self) -> None:
+        self._turn.release()
+
+    def __enter__(self) -> bool:
+        return self._turn.acquire()
+
+    def __exit__(self, *gone: object) -> None:
+        self._turn.release()
+
+
+def test_an_asking_a_person_pressed_for_is_waited_for_like_the_minute_s_own():
+    """ "Ask now" asks on the thread of the screen's call, not on the minute's. A hub that is told to stop
+    while that asking is with GloriaFood waits for it all the same: what GloriaFood answers is handed over
+    once, whoever asked. It was not waited for: the hub was gone three seconds after it was told, and an
+    answer that took longer was lost."""
+    food = Held()
+    inbox = Inbox()
+    online = OnlineOrders([food], inbox)
+    turn = online._asking = Turn(online._asking)
+    pressed: list[dict] = []
+    press = threading.Thread(target=lambda: pressed.append(online.ask_now()))
+    # GloriaFood answers once the hub that is stopping waits for the turn, and not before
+    answers = threading.Thread(target=lambda: (turn.waited_for.wait(PATIENCE), food.answer.set()))
+    press.start()
+    try:
+        assert food.rounds.once(), "the press asks"
+        answers.start()
+        online.stop(timeout=PATIENCE)
+        assert turn.waited_for.is_set(), "the hub stopped without waiting for the asking a person pressed for"
+        # the answer was written down before the stop was over
+        assert [arrival.ext_id for arrival in inbox.since(0)] == ["1"]
+    finally:
+        food.answer.set()
+        turn.waited_for.set()
+        press.join(PATIENCE)
+        if answers.ident is not None:
+            answers.join(PATIENCE)
+    assert pressed and pressed[0]["came"] == 1
+
+
+def test_a_round_that_was_not_over_in_time_is_waited_for_once_and_not_again_when_gloriafood_is_let_go_of():
+    """The hub stops the rounds first (`stop`) and lets go of GloriaFood's connections later (`close`, which
+    stops too). The seconds a round under way is given are given once: a second wait of as many would take
+    the hub past the time its container is given to stop, and the parts after it would get no orderly end."""
+    food = Held()
+    online = OnlineOrders([food], Inbox())
+    turn = online._asking = Turn(online._asking)
+    press = threading.Thread(target=online.ask_now)
+    press.start()
+    try:
+        assert food.rounds.once(), "the press asks"
+        online.stop(timeout=0)  # GloriaFood does not answer in the time the stop has for it
+        assert turn.waited_for.is_set()
+        turn.waited_for.clear()
+        online.close()
+        assert not turn.waited_for.is_set(), "the round was waited for a second time"
+        assert food.closed == 1
+    finally:
+        food.answer.set()
+        press.join(PATIENCE)
+
+
 def test_gloriafood_s_minute_is_waited_for_as_long_as_the_hub_is_given_to_stop_with_room_to_spare():
     """What GloriaFood is answering as the hub is told to stop is in no other place once it has answered
     (it hands an order over once), so the hub waits for the round it is in as long as it may: the time the

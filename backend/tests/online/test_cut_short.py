@@ -9,12 +9,15 @@ look at, a manager's alert, and a slip where the to-go orders print."""
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 
-from pos.online.gloriafood import FetchFailed
+from pos.online.accounts import MAIN, Account
+from pos.online.gloriafood import FetchFailed, GloriaFood
 from pos.online.inbox import Inbox
 from pos.settings import SettingStore
 from pos.sync.pgstore import ReadOnlyError
@@ -245,3 +248,89 @@ def test_a_hub_that_starts_a_day_later_says_which_day_it_was():
     (look,) = hub.status()["look"]
     assert look["said"].startswith("the hub stopped while it was asking GloriaFood on Fri Jan 15 at 18:01: ")
     assert "at 18:01 on Fri Jan 15" not in hub.slips()[0] and "on Fri Jan 15 at 18:01." in hub.slips()[0]
+
+
+# --- an asking that failed while the hub was being stopped ---------------------------------------------------------
+
+
+def stopped_while(answer: Callable[[httpx.Request], httpx.Response]) -> Hub:
+    """A hub that is told to stop while its asking is on its way to GloriaFood, which then `answer`s: asked
+    as the hub asks it (`GloriaFood.pop`), over a connection that is a function."""
+    told: list[Hub] = []
+
+    def asked(request: httpx.Request) -> httpx.Response:
+        told[0].online.stop()  # an update, a restart: the round under way is waited for
+        return answer(request)
+
+    hub = Hub(source=GloriaFood("made-up-key", client=httpx.Client(transport=httpx.MockTransport(asked))))
+    told.append(hub)
+    hub.online.round()
+    return hub
+
+
+def no_line(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("no route to host", request=request)
+
+
+def no_line_in_time(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectTimeout("no connection in time", request=request)
+
+
+def refused(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(401, text="unauthorized")
+
+
+def its_own_trouble(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(503, text="<html>maintenance</html>")
+
+
+def broke_off(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadError("the connection was closed", request=request)
+
+
+def too_slow(request: httpx.Request) -> httpx.Response:
+    raise httpx.ReadTimeout("no answer in time", request=request)
+
+
+@pytest.mark.parametrize("answer", [no_line, no_line_in_time, refused, its_own_trouble])
+def test_a_hub_stopped_while_gloriafood_was_not_reached_or_said_no_has_nothing_to_say_when_it_starts(answer):
+    # The internet was out, or GloriaFood answered that it gives nothing (the key, its own trouble): no
+    # order left GloriaFood in that asking, so none can be in its app only. Saying "an order may be only
+    # in GloriaFood's app" after every restart in an outage teaches people not to read the slip.
+    before = stopped_while(answer)
+    assert before.settings.get(ASKING) == NOT_ASKING  # the hub is done with that asking, and knows it
+    hub = started_after(before)
+    hub.clock = NOW + MINUTE
+    assert hub.accept() == NONE
+    assert (hub.status()["look"], hub.status()["news"], hub.slips()) == ([], 0, [])
+
+
+@pytest.mark.parametrize("answer", [broke_off, too_slow])
+def test_a_hub_stopped_while_an_answer_may_have_been_on_its_way_says_so_when_it_starts(answer):
+    # the asking went out and no answer was read: what GloriaFood handed over in it, if anything, is gone
+    before = stopped_while(answer)
+    assert before.settings.get(ASKING) == {"since_ms": NOW}
+    hub = started_after(before)
+    hub.clock = NOW + MINUTE
+    assert hub.accept() == NONE
+    assert [look["id"] for look in hub.status()["look"]] == [f"cut-{NOW}"] and len(hub.slips()) == 1
+
+
+def test_a_hub_told_to_stop_asks_no_further_account():
+    """A restaurant with two accounts at GloriaFood. The hub is told to stop while the first is asked: the
+    second is not asked any more, since the stop would not wait for a whole second asking. What it has to
+    give stays at GloriaFood for the hub that starts next."""
+    first, second = FakeFood(), FakeFood(account="sushi", key="another-key")
+    first.queue.append(lunch(301))
+    second.queue.append(lunch(302))
+    hub = Hub(source=first, more=(second,), accounts=(Account(MAIN, "Winchester"), Account("sushi", "Sushi")))
+    answer = first.pop
+
+    def stopped_meanwhile() -> list[dict[str, Any]]:
+        hub.online.stop()
+        return answer()
+
+    first.pop = stopped_meanwhile
+    assert hub.online.round()["came"] == 1
+    assert len(second.queue) == 1  # nobody took it
+    assert hub.settings.get(ASKING) == NOT_ASKING

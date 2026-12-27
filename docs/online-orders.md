@@ -698,14 +698,22 @@ built nobody was told.
   earlier or later is not touched by it: it was written down, or GloriaFood still has it for the next
   asking.
 - **A stop that is no accident waits.** `sudo hubctl update`, a restart, a key typed in the terminal: the
-  hub waits up to **eight seconds** for the asking it is in the middle of, writes the answer down and puts
-  its orders on the POS before it goes. It waited two, and an answer that took longer was lost. Eight is
-  what the 25 seconds the hub's container is given to stop leave over (`hub-reliability.md`, "Stopping").
-  A kitchen ticket of such an order that a printer is taking as the hub goes is waited for too, so it does
-  not come out a second time after the start; the tickets behind it print once the hub is back. Only when
-  GloriaFood takes longer than the eight seconds does the slip print after such a stop. A power cut waits
-  for nothing: the slip prints whenever it landed in an asking, which is for as long as GloriaFood takes
-  to answer, once a minute.
+  hub waits up to **eight seconds** for the asking it is in the middle of (its own minute's, or one somebody
+  pressed **Ask now** for), writes the answer down and puts its orders on the POS before it goes. It waited
+  two, and an answer that took longer was lost. Eight is what the 25 seconds the hub's container is given to
+  stop leave over (`hub-reliability.md`, "Stopping"). A kitchen ticket of such an order that a printer is
+  taking as the hub goes is waited for too, so it does not come out a second time after the start; the
+  tickets behind it print once the hub is back. Only when GloriaFood takes longer than the eight seconds
+  does the slip print after such a stop. A power cut waits for nothing: the slip prints whenever it landed
+  in an asking, which is for as long as GloriaFood takes to answer, once a minute.
+- **A stop while GloriaFood cannot be reached says nothing, as a rule.** The internet is out, or
+  GloriaFood answers that it gives nothing (it refuses the key, it has trouble of its own): no order left
+  GloriaFood in that asking. Once the asking has ended that way the hub knows it, and prints no slip for
+  it after the start, whether it was told to stop in the middle of it or not. A connection is waited for
+  five seconds (`pos.online.gloriafood.CONNECT_SECONDS`), so a line that swallows everything is known
+  before the eight are over; an answer is waited for twenty, as before. A power cut in such an asking still
+  prints one: the hub was gone before it knew. With several accounts, a hub that is told to stop asks no
+  further one after the one it is at.
 - **Where GloriaFood also sends orders by itself** ([Push](#push)), nothing of this changes, and there is
   less to it: an order has as a rule reached the POS by the push before the asking would bring it, so the
   answer that was cut off was most likely empty. The slip still prints, since the hub cannot know. A hub
@@ -975,19 +983,23 @@ anything.
 - **An asking that is cut short.** `OnlineOrders.mark` (a `pos.online.service.Mark`, which `pos.api.online`
   sets: `Asking`, over the location's setting `online_asking`, `{"since_ms": <ms>}` or `{"since_ms": null}`;
   no migration, and no call reads or writes it). `_round` writes it before the first account is asked
-  (`_marked(now)`; a hub that cannot write it does not ask, as a hub that cannot write orders down does
-  not) and sets it back after the last account's answer is written down, unless something GloriaFood gave
-  is still held in memory (`_unwritten`), or an account failed while the hub was being stopped (the answer
-  may have come on the connection that was closed under it: `GloriaFood.pop` then raises `FetchFailed`
-  with `ReadError`). `_look_back`, in the first round a hub can write in: a time found there is written
-  down as an arrival of kind `unreadable` with the number `cut-<that time>` (`service.CUT_SHORT`,
-  `cut_short`), state `failed`, so today's screens and `hubctl` list it as they list an answer that could
-  not be read; the screens are told (`news`), `notice` prints the slip, and only then is the setting set
-  back, so a hub cut off in the middle of that says it the next time, and once (the number is the same).
-  `OnlineOrders.stop` waits `STOP_SECONDS` (8) for the round's thread, and `lifespan` then waits once more
-  for the printers' lines (`Lines.stop`), which were told while that round was still waited for. Tests:
-  `backend/tests/online/test_cut_short.py`, and `backend/tests/test_hub_stops.py` holds the eight seconds
-  against `stop_grace_period` and the papers after the round.
+  (`_marked(now)`; a hub that cannot write it does not ask, as a hub that cannot write orders down does not)
+  and sets it back after the last account's answer is written down, unless something GloriaFood gave is
+  still held in memory (`_unwritten`), or an account's answer was missed while the hub was being stopped
+  (`FetchFailed.missed`: the asking went out and no answer was read, so it may have come on the connection
+  that was closed under it: `GloriaFood.pop` then raises `FetchFailed` with `ReadError`). An asking that
+  never got a connection, or that GloriaFood answered with a refusal or an error of its own, handed nothing
+  over (`missed` is False): the setting is set back for it, stopping or not. `_look_back`, in the first
+  round a hub can write in: a time found there is written down as an arrival of kind `unreadable` with the
+  number `cut-<that time>` (`service.CUT_SHORT`, `cut_short`), state `failed`, so today's screens and
+  `hubctl` list it as they list an answer that could not be read; the screens are told (`news`), `notice`
+  prints the slip, and only then is the setting set back, so a hub cut off in the middle of that says it the
+  next time, and once (the number is the same). `OnlineOrders.stop` waits `STOP_SECONDS` (8) for the round's
+  thread and for the turn (`_asking`), which a round that a person asked for holds on the thread of that
+  call, and `lifespan` then waits once more for the printers' lines (`Lines.stop`), which were told while
+  that round was still waited for. Tests: `backend/tests/online/test_cut_short.py`, and
+  `backend/tests/test_hub_stops.py` holds the eight seconds against `stop_grace_period` and the papers after
+  the round.
 - **One path.** A push and a round both end in `_take` (write down, `Inbox.add` is False for one already
   here) and `_settle` (place what waits), under one lock. Asking GloriaFood happens outside that lock, so a
   push never waits for GloriaFood's answer. The order's fixed operation ids are the last line of defence.

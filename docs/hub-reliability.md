@@ -201,12 +201,13 @@ What this does not cure:
 
 ## Stopping
 
-Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute,
-Shipday's round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`:
-it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
-started again. GloriaFood's minute alone waits longer, eight seconds (`pos.online.service.STOP_SECONDS`):
-what GloriaFood is answering in that moment it will not give again, so the answer is waited for, written
-down and put on the POS. As the hub stops (`lifespan` in `pos.api.app`):
+Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute, Shipday's
+round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`: it ends in the
+middle of its wait, waits two seconds at the most for the round it is in, and can be started again.
+GloriaFood's minute alone waits longer, eight seconds (`pos.online.service.STOP_SECONDS`): what GloriaFood
+is answering in that moment it will not give again, so the answer is waited for, written down and put on the
+POS, also when it was a person who asked (Ask now), in the same eight seconds. As the hub stops (`lifespan`
+in `pos.api.app`):
 
 1. the screens' streams end; the watchers of keys and staff, and the look for what is still owed for a
    stored step (`after-a-step.md`), are cancelled and waited for, so none is still on its way to the PBX

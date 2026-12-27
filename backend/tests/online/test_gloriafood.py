@@ -10,7 +10,9 @@ import pytest
 
 from pos.online.gloriafood import (
     API_VERSION,
+    CONNECT_SECONDS,
     POP_URL,
+    TIMEOUT_SECONDS,
     FetchFailed,
     GloriaFood,
     allowed,
@@ -18,6 +20,7 @@ from pos.online.gloriafood import (
     pushed,
     source_from_env,
 )
+from pos.online.service import STOP_SECONDS
 
 KEY = "made-up-key-0123456789"
 
@@ -108,6 +111,46 @@ def test_no_answer_says_so_and_never_the_key():
         food(gone).pop()
     assert unreachable.value.reason == "GloriaFood could not be reached (ConnectError)"
     assert unreachable.value.__cause__ is None and unreachable.value.__suppress_context__  # no key in a traceback
+
+
+@pytest.mark.parametrize(
+    ("went_wrong", "missed"),
+    [
+        (httpx.ConnectError, False),  # no connection: nothing was asked, so nothing was handed over
+        (httpx.ConnectTimeout, False),
+        (httpx.ReadTimeout, True),  # the asking went out: what GloriaFood answered was never read
+        (httpx.ReadError, True),
+        (httpx.RemoteProtocolError, True),
+    ],
+)
+def test_an_asking_that_failed_says_whether_an_answer_may_have_been_missed(went_wrong, missed):
+    def failing(request: httpx.Request) -> httpx.Response:
+        raise went_wrong("it went wrong", request=request)
+
+    with pytest.raises(FetchFailed) as failed:
+        food(failing).pop()
+    assert failed.value.missed is missed
+
+
+def test_a_connection_is_waited_for_less_long_than_a_hub_that_stops_waits_for_the_asking():
+    """A line that swallows everything (the router is up and the internet is gone) refuses no connection. The
+    hub gives such an asking up as never made before a stop gives up on the asking (`STOP_SECONDS`): given
+    up later, the hub that starts next would say an order may be only in GloriaFood's app."""
+    asked = GloriaFood(KEY)
+    try:
+        assert asked._client.timeout.connect == CONNECT_SECONDS < STOP_SECONDS
+        assert asked._client.timeout.read == TIMEOUT_SECONDS  # an answer is waited for as long as before
+    finally:
+        asked.close()
+
+
+@pytest.mark.parametrize(("status", "text"), [(401, "no"), (429, "later"), (503, "down"), (200, "<html>later</html>")])
+def test_an_answer_that_was_read_was_not_missed_whatever_it_said(status, text):
+    handler, _ = answering(status, text=text)
+    with pytest.raises(FetchFailed) as failed:
+        food(handler).pop()
+    assert failed.value.missed is False
+    assert FetchFailed("some other way of failing").missed is True  # whoever does not say may have missed one
 
 
 def test_a_hub_with_no_key_asks_nobody():

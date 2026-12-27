@@ -54,6 +54,10 @@ POP_URL = "https://pos.globalfoodsoft.com/pos/order/pop"
 API_VERSION = "2"
 TIMEOUT_SECONDS = 20.0
 """How long GloriaFood is waited for. Nobody stands waiting for this answer: the next minute asks again."""
+CONNECT_SECONDS = 5.0
+"""And how long for a connection to ask on, which a line that is well has in a fraction of a second. A line
+that swallows everything (the router is up, the internet is gone) refuses none: given up here, nothing was
+asked, and a hub that is told to stop knows it before it stops waiting (`pos.online.service.STOP_SECONDS`)."""
 BODY_KEPT = 200_000
 """How much of an answer that cannot be read is written down for a person to look at."""
 SECRETS = frozenset({"restaurant_key", "restaurant_token"})
@@ -68,12 +72,17 @@ PUSH_MOST = 2_000_000
 
 class FetchFailed(Exception):
     """GloriaFood gave no orders this time, in words for a person. `body` is what it did send, when it sent
-    something that could not be read: it may hold orders GloriaFood will not send again."""
+    something that could not be read: it may hold orders GloriaFood will not send again. `missed` says
+    whether an answer may have been missed: the asking went out and no answer was read (the hub gave up
+    waiting, or the connection broke off), so GloriaFood may have handed orders over in it. Not when
+    GloriaFood was never reached, and not when it answered and the answer was read, whatever it said.
+    Whoever does not say is taken to have missed one."""
 
-    def __init__(self, reason: str, body: str | None = None) -> None:
+    def __init__(self, reason: str, body: str | None = None, *, missed: bool = True) -> None:
         super().__init__(reason)
         self.reason = reason
         self.body = body
+        self.missed = missed
 
 
 class GloriaFood:
@@ -89,7 +98,9 @@ class GloriaFood:
         self.account = account
         self._url = url
         self._own = client is None
-        self._client = client if client is not None else httpx.Client(timeout=TIMEOUT_SECONDS)
+        if client is None:
+            client = httpx.Client(timeout=httpx.Timeout(TIMEOUT_SECONDS, connect=CONNECT_SECONDS))
+        self._client = client
 
     def close(self) -> None:
         """Gives back the connection this one opened for itself, as the hub stops or its key is replaced.
@@ -117,17 +128,25 @@ class GloriaFood:
                 self._url,
                 headers={"Authorization": self._key, "Accept": "application/json", "Glf-Api-Version": API_VERSION},
             )
-        except httpx.TimeoutException:
-            raise FetchFailed("GloriaFood did not answer in time") from None
+        except httpx.TimeoutException as err:
+            # no connection in time: nothing was asked. No answer in time: one may be on its way
+            raise FetchFailed("GloriaFood did not answer in time", missed=not _unconnected(err)) from None
         except httpx.HTTPError as err:
-            raise FetchFailed(f"GloriaFood could not be reached ({type(err).__name__})") from None
+            reason = f"GloriaFood could not be reached ({type(err).__name__})"
+            raise FetchFailed(reason, missed=not _unconnected(err)) from None
+        # from here on GloriaFood has answered and the answer is read: nothing of it was missed
         if response.status_code in (401, 403):
-            raise FetchFailed("GloriaFood refused the key")
+            raise FetchFailed("GloriaFood refused the key", missed=False)
         if response.status_code == 429:
-            raise FetchFailed("GloriaFood says it is asked too often")
+            raise FetchFailed("GloriaFood says it is asked too often", missed=False)
         if response.status_code != 200:
-            raise FetchFailed(f"GloriaFood answered with an error ({response.status_code})")
+            raise FetchFailed(f"GloriaFood answered with an error ({response.status_code})", missed=False)
         return read(response.text)
+
+
+def _unconnected(err: httpx.HTTPError) -> bool:
+    """Whether an asking failed before there was a connection to ask on: nothing reached GloriaFood."""
+    return isinstance(err, httpx.ConnectError | httpx.ConnectTimeout)
 
 
 def _same(one: str, other: str) -> bool:
@@ -154,7 +173,7 @@ def _orders(text: str, *, alone: bool = False) -> list[Mapping[str, Any]]:
 
     def unread(shape: str) -> FetchFailed:
         reason = f"GloriaFood's push could not be read ({shape})" if alone else "GloriaFood's answer could not be read"
-        return FetchFailed(reason, _kept(text))
+        return FetchFailed(reason, _kept(text), missed=False)  # it came, and is kept as it came
 
     try:
         # without what no store keeps (a NUL, half of an emoji a form cut through): an order that held one

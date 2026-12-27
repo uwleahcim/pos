@@ -442,7 +442,10 @@ class OnlineOrders:
                     return done, about  # it cannot write down that it is asking, so it does not ask
                 done["asked"] = True
                 self._asked_ms = now
+                missed = False  # whether an asking went out and no answer to it was read (`FetchFailed.missed`)
                 for source in self.sources:
+                    if said and self._stopping.is_set():
+                        break  # told to stop: what a further account has to give stays there for the next start
                     account = _account(source)
                     self._asked.setdefault(account, _Asked()).asked_ms = now
                     answer: list[dict[str, Any]] | FetchFailed
@@ -451,15 +454,18 @@ class OnlineOrders:
                         answer = source.pop()
                     except FetchFailed as err:
                         answer = err
+                        missed = missed or err.missed
                     self._asked_ms = self._now()  # done answering, or given up on: the gap runs from here
                     # GloriaFood hands an order over once: what this account gave is written down before the
                     # next account is asked, so that a hub that stops in between has lost none of it
                     with self._lock:
                         said.append(self._answered(account, answer, now, done))
                 # Every answer is written down: the hub is done with this asking. Not while something
-                # GloriaFood gave is still only in memory, and not for an asking that failed as the hub was
-                # being stopped: its answer may have come on the connection that was closed under it.
-                cut = self._stopping.is_set() and not all(told["answered"] for told in said)
+                # GloriaFood gave is still only in memory, and not for an asking whose answer was missed as
+                # the hub was being stopped: it may have come on the connection that was closed under it.
+                # An account that was never reached, or that answered that it gives nothing, handed
+                # nothing over: the hub is done with that too, stopping or not.
+                cut = self._stopping.is_set() and missed
                 if not cut and not self._unwritten:
                     self._marked(None)
             with self._lock:
@@ -1076,15 +1082,24 @@ class OnlineOrders:
 
     def stop(self, timeout: float = STOP_SECONDS) -> None:
         """Ends the rounds `start` began, in the middle of the minute, and waits `timeout` seconds at the
-        most for the round it is in: an order GloriaFood handed over in that round is put on the POS before
-        the hub lets go of its database. A round that is not over by then is cut off, and the hub that
-        starts next says so (`_look_back`). Nothing where none runs; `start` begins them again."""
+        most for the round that is under way, the minute's own or one a person asked for (`ask_now`): an
+        order GloriaFood handed over in that round is put on the POS before the hub lets go of its
+        database. A round that is not over by then is cut off, and the hub that starts next says so
+        (`_look_back`). Nothing where none runs; `start` begins them again."""
         thread, self._thread = self._thread, None
+        told, until = self._stopping.is_set(), time.monotonic() + timeout
         self._stopping.set()
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
-            if thread.is_alive():
-                log.warning("online orders: the hub stops in the middle of a round, after waiting %g s for it", timeout)
+        if told:
+            return  # told before, and waited for then (`close` after `stop`): the seconds are given once
+        # A round a person asked for (`ask_now`) is on the thread of that call, not on the one `start`
+        # began, and what GloriaFood answers it is handed over once all the same: it is waited for in the
+        # same seconds. Whoever has the turn is in a round; the stop takes it and gives it straight back.
+        if self._asking.acquire(timeout=max(0.0, until - time.monotonic())):
+            self._asking.release()
+        else:
+            log.warning("online orders: the hub stops in the middle of a round, after waiting %g s for it", timeout)
 
     def close(self) -> None:
         """The hub is stopping: the rounds end, and the connections GloriaFood was asked through are
