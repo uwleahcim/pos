@@ -10,6 +10,7 @@ import 'dart:math' as math;
 
 import 'allergies.dart';
 import 'api.dart';
+import 'delivery_fee.dart';
 import 'floor.dart';
 import 'kitchen_word.dart';
 import 'menu.dart';
@@ -72,7 +73,10 @@ LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
 /// but they mark nothing: the hub has them. (A read that began before the answer is not counted as showing
 /// them, so they stay laid over until a later read, which can be half a minute away when the hub goes again.
 /// Marked, a line whose count or place had changed kept its mark all that time: Mike, 2026-12-01.)
-Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0}) {
+///
+/// [fees] is the location's list of what a delivery costs, as this device read it last: a price that was picked
+/// here has its amount from it until the hub has written it ([DeliveryFees.priced]).
+Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0, DeliveryFees? fees}) {
   if (ops.isEmpty) return order;
   var status = order.status;
   final fields = {...order.fields};
@@ -89,6 +93,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
       case 'create' || 'set_field':
         if (data.containsKey('guests')) fields.remove('guests_guessed'); // somebody counted them, as the hub takes it
         fields.addAll(data);
+        if (fees?.priced(data['delivery_fee']) case final fee?) fields['delivery_fee'] = fee;
       case 'add_line':
         final id = data['line_id'] as String;
         if (lines.containsKey(id)) continue; // the backend has it already
@@ -310,6 +315,29 @@ int _counted(Order order) {
   return math.min(guests, math.max(guests - guessed, served.length));
 }
 
+/// What bringing [order] to the customer costs, as the row the hub puts on its check: only while it is a
+/// delivery, and only where there is something to charge (`fee_charged` of `pos.orders.delivery_fee`). It goes by
+/// the order on this screen, where another price was picked or the customer comes for it after all. [had] is the
+/// row the check has: it stays where it charges the same, and where nobody here knows what the new price is.
+CheckCharge? _deliveryFee(Order order, CheckCharge? had, TaxTable? table) {
+  if (!order.isDelivery) return null;
+  final fee = order.deliveryFee;
+  if (fee == null) return order.fields['delivery_fee'] == null ? null : had;
+  if (cents(fee.amount) == 0) return null;
+  if (had != null && cents(had.value) == cents(fee.amount)) return had;
+  const taxClass = 'delivery_fee';
+  final taxed = fee.taxed && (table == null || table.ratesOn(taxClass).isNotEmpty);
+  return CheckCharge(
+    chargeId: CheckCharge.deliveryFee,
+    name: 'Delivery fee',
+    kind: 'amount',
+    value: fee.amount,
+    amount: fee.amount,
+    taxed: taxed,
+    taxClass: taxed ? taxClass : null,
+  );
+}
+
 /// The backend's check, worked out again for the lines this screen added or took off since: `estimated`
 /// until the backend has priced them.
 ///
@@ -336,10 +364,14 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   // the guests, or one has come or gone
   final guests = _guests(order), counted = _counted(order);
   final own = check?.own?.map((c) => c.at(guests: guests, counted: counted)).toList();
+  final table = check?.taxTable;
+  final hadFee = check?.charges.where((c) => c.isDeliveryFee).firstOrNull;
+  final fee = _deliveryFee(order, hadFee, table); // and what a delivery costs by the order as it is here
   final changed =
       active.any((l) => known[l.lineId]?.qty != l.qty) ||
       known.keys.any((id) => !active.any((l) => l.lineId == id)) ||
       (own ?? const []).indexed.any((c) => c.$2.stands != check!.own![c.$1].stands) ||
+      !identical(fee, hadFee) ||
       order.payments.length != (check?.payments.length ?? 0);
   if (check != null && !changed) return check;
 
@@ -383,7 +415,6 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   }
   final subtotal = lines.fold(0, (sum, l) => sum + cents(l.total));
 
-  final table = check?.taxTable;
   final net = {for (final l in lines) l.lineId: cents(l.total)}; // what each line is worth after its discounts
   final classes = {for (final l in lines) l.lineId: l.taxClass ?? _food};
   final qty = {for (final l in lines) l.lineId: l.qty};
@@ -425,9 +456,13 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   for (final c in [
     for (final c in own ?? const <OwnCharge>[])
       if (c.stands == 'on') c.charge,
-    // and the ones that do not go by the list: put on by somebody, or a delivery's fee
+    // the ones that do not go by the list: somebody put them on, or it is the one fee the location has for every
+    // delivery, which gives way to the price picked for this one
     for (final c in check?.charges ?? const <CheckCharge>[])
-      if (own == null || !own.any((o) => o.chargeId == c.chargeId)) c,
+      if (!c.isDeliveryFee &&
+          (own == null || !(c.automatic && fee != null) && !own.any((o) => o.chargeId == c.chargeId)))
+        c,
+    ?fee,
   ]) {
     final amount = c.kind == 'percent' ? percentOf(discounted, c.value, rule) : cents(c.value, rule);
     chargeTotal += amount;

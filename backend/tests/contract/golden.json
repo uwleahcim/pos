@@ -7000,7 +7000,14 @@
      }
     ],
     "payments": [],
-    "fields": {}
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "custom",
+      "amount": "6.00",
+      "taxed": true
+     }
+    }
    },
    "local": {
     "rice": {
@@ -7187,7 +7194,14 @@
      }
     ],
     "payments": [],
-    "fields": {}
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "custom",
+      "amount": "6.00",
+      "taxed": false
+     }
+    }
    },
    "local": {
     "rice": {
@@ -10090,6 +10104,1225 @@
       "component": "ma_local_meals",
       "rate_pct": "0.75",
       "amount": "0.12"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: its price is picked",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "20.00",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "20.00",
+      "amount": "0.15"
+     }
+    ],
+    "tax": "1.40",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "21.40",
+    "payments": [],
+    "paid": "0.00",
+    "due": "21.40",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "5.00",
+    "tax": "1.40",
+    "total": "26.40",
+    "paid": "0.00",
+    "due": "26.40",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "amount": "5.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.15"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: it goes further than the first one said, and that price is taxed",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "bag",
+      "name": "bag",
+      "kind": "amount",
+      "value": "1.00",
+      "amount": "1.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": true,
+      "tax_class": "service_charge",
+      "applied_by": ""
+     },
+     {
+      "charge_id": "fee:delivery",
+      "name": "Delivery fee",
+      "kind": "amount",
+      "value": "5.00",
+      "amount": "5.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": null,
+      "delivery": {
+       "by": "miles",
+       "up_to": "4.5"
+      }
+     }
+    ],
+    "charge_total": "6.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "21.00",
+      "amount": "1.31"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "21.00",
+      "amount": "0.16"
+     }
+    ],
+    "tax": "1.47",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "27.47",
+    "payments": [],
+    "paid": "0.00",
+    "due": "27.47",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "custom",
+      "up_to": null,
+      "amount": "12.50",
+      "taxed": true
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "13.50",
+    "tax": "2.34",
+    "total": "35.84",
+    "paid": "0.00",
+    "due": "35.84",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "bag",
+      "amount": "1.00"
+     },
+     {
+      "charge_id": "fee:delivery",
+      "amount": "12.50"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "2.09"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.25"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: nothing, on purpose",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "name": "Delivery fee",
+      "kind": "amount",
+      "value": "5.00",
+      "amount": "5.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": null,
+      "delivery": {
+       "by": "miles",
+       "up_to": "4.5"
+      }
+     }
+    ],
+    "charge_total": "5.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "20.00",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "20.00",
+      "amount": "0.15"
+     }
+    ],
+    "tax": "1.40",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "26.40",
+    "payments": [],
+    "paid": "0.00",
+    "due": "26.40",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.40",
+    "total": "21.40",
+    "paid": "0.00",
+    "due": "21.40",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.15"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: the customer comes for it after all",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "name": "Delivery fee",
+      "kind": "amount",
+      "value": "5.00",
+      "amount": "5.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": null,
+      "delivery": {
+       "by": "miles",
+       "up_to": "4.5"
+      }
+     }
+    ],
+    "charge_total": "5.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "20.00",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "20.00",
+      "amount": "0.15"
+     }
+    ],
+    "tax": "1.40",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "26.40",
+    "payments": [],
+    "paid": "0.00",
+    "due": "26.40",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "pickup",
+     "delivery_fee": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.40",
+    "total": "21.40",
+    "paid": "0.00",
+    "due": "21.40",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.15"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: a pickup is brought to the customer after all",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "20.00",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "20.00",
+      "amount": "0.15"
+     }
+    ],
+    "tax": "1.40",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "21.40",
+    "payments": [],
+    "paid": "0.00",
+    "due": "21.40",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "5.00",
+    "tax": "1.40",
+    "total": "26.40",
+    "paid": "0.00",
+    "due": "26.40",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "amount": "5.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.15"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: the price picked takes the place of the one fee for every delivery",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "delivery",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "delivery_fee",
+      "name": "Delivery fee",
+      "kind": "amount",
+      "value": "4.00",
+      "amount": "4.00",
+      "gratuity": false,
+      "automatic": true,
+      "taxed": true,
+      "tax_class": "service_charge"
+     }
+    ],
+    "charge_total": "4.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "24.00",
+      "amount": "1.50"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "24.00",
+      "amount": "0.18"
+     }
+    ],
+    "tax": "1.68",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "25.68",
+    "payments": [],
+    "paid": "0.00",
+    "due": "25.68",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "20.00",
+    "discount_total": "0.00",
+    "charge_total": "5.00",
+    "tax": "1.40",
+    "total": "26.40",
+    "paid": "0.00",
+    "due": "26.40",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "amount": "5.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.15"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "what a delivery costs: charged on the website, and a dish goes on",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "duck",
+      "name": "duck",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "20.00",
+      "total": "20.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "20.00"
+     }
+    ],
+    "subtotal": "20.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "name": "Delivery fee",
+      "kind": "amount",
+      "value": "4.00",
+      "amount": "4.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": false,
+      "tax_class": null,
+      "delivery": {
+       "by": "online",
+       "up_to": null
+      }
+     }
+    ],
+    "charge_total": "4.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "20.00",
+      "amount": "1.25"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "20.00",
+      "amount": "0.15"
+     }
+    ],
+    "tax": "1.40",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "25.40",
+    "payments": [],
+    "paid": "0.00",
+    "due": "25.40",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "duck",
+      "item": "duck",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "rice",
+      "item": "rice",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "handover": "delivery",
+     "delivery_fee": {
+      "by": "online",
+      "up_to": null,
+      "amount": "4.00",
+      "taxed": false
+     }
+    }
+   },
+   "local": {
+    "rice": {
+     "unit_price": "3.00",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "23.00",
+    "discount_total": "0.00",
+    "charge_total": "4.00",
+    "tax": "1.61",
+    "total": "28.61",
+    "paid": "0.00",
+    "due": "28.61",
+    "lines": [
+     {
+      "line_id": "duck",
+      "qty": 1,
+      "total": "20.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice",
+      "qty": 1,
+      "total": "3.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "fee:delivery",
+      "amount": "4.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.44"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.17"
      }
     ],
     "exempt_tax": null
@@ -14484,6 +15717,458 @@
     ],
     "exempt_tax": null
    }
+  }
+ ],
+ "delivery_fee": [
+  {
+   "name": "by miles",
+   "setting": {
+    "enabled": true,
+    "by": "miles",
+    "bands": [
+     {
+      "up_to": "2",
+      "fee": "0.00"
+     },
+     {
+      "up_to": "4.5",
+      "fee": "5.00"
+     },
+     {
+      "up_to": "8",
+      "fee": "7.50"
+     }
+    ],
+    "taxed": false,
+    "origin": "",
+    "custom": true
+   },
+   "picks": [
+    {
+     "picked": {
+      "up_to": "4.5"
+     },
+     "kept": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    },
+    {
+     "picked": {
+      "up_to": "2",
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     },
+     "kept": {
+      "by": "miles",
+      "up_to": "2",
+      "amount": "0.00",
+      "taxed": false,
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     }
+    },
+    {
+     "picked": {
+      "up_to": "15"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "30"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": null
+     },
+     "kept": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    },
+    {
+     "picked": {
+      "custom": "12.50"
+     },
+     "kept": {
+      "by": "custom",
+      "up_to": null,
+      "amount": "12.50",
+      "taxed": false
+     }
+    },
+    {
+     "picked": {
+      "custom": "0.00"
+     },
+     "kept": null
+    }
+   ]
+  },
+  {
+   "name": "by minutes, and taxed",
+   "setting": {
+    "enabled": true,
+    "by": "minutes",
+    "bands": [
+     {
+      "up_to": "15",
+      "fee": "4.00"
+     },
+     {
+      "up_to": "30",
+      "fee": "8.00"
+     }
+    ],
+    "taxed": true,
+    "origin": "",
+    "custom": true
+   },
+   "picks": [
+    {
+     "picked": {
+      "up_to": "4.5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "2",
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "15"
+     },
+     "kept": {
+      "by": "minutes",
+      "up_to": "15",
+      "amount": "4.00",
+      "taxed": true
+     }
+    },
+    {
+     "picked": {
+      "up_to": "30"
+     },
+     "kept": {
+      "by": "minutes",
+      "up_to": "30",
+      "amount": "8.00",
+      "taxed": true
+     }
+    },
+    {
+     "picked": {
+      "up_to": "5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": null
+     },
+     "kept": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    },
+    {
+     "picked": {
+      "custom": "12.50"
+     },
+     "kept": {
+      "by": "custom",
+      "up_to": null,
+      "amount": "12.50",
+      "taxed": true
+     }
+    },
+    {
+     "picked": {
+      "custom": "0.00"
+     },
+     "kept": null
+    }
+   ]
+  },
+  {
+   "name": "where nobody types a price",
+   "setting": {
+    "enabled": true,
+    "by": "miles",
+    "bands": [
+     {
+      "up_to": "2",
+      "fee": "0.00"
+     },
+     {
+      "up_to": "4.5",
+      "fee": "5.00"
+     },
+     {
+      "up_to": "8",
+      "fee": "7.50"
+     }
+    ],
+    "taxed": false,
+    "origin": "",
+    "custom": false
+   },
+   "picks": [
+    {
+     "picked": {
+      "up_to": "4.5"
+     },
+     "kept": {
+      "by": "miles",
+      "up_to": "4.5",
+      "amount": "5.00",
+      "taxed": false
+     }
+    },
+    {
+     "picked": {
+      "up_to": "2",
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     },
+     "kept": {
+      "by": "miles",
+      "up_to": "2",
+      "amount": "0.00",
+      "taxed": false,
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     }
+    },
+    {
+     "picked": {
+      "up_to": "15"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "30"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": null
+     },
+     "kept": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    },
+    {
+     "picked": {
+      "custom": "12.50"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "custom": "0.00"
+     },
+     "kept": null
+    }
+   ]
+  },
+  {
+   "name": "with no price on the list",
+   "setting": {
+    "enabled": true,
+    "by": "miles",
+    "bands": [],
+    "taxed": false,
+    "origin": "",
+    "custom": true
+   },
+   "picks": [
+    {
+     "picked": {
+      "up_to": "4.5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "2",
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "15"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "30"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": null
+     },
+     "kept": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    },
+    {
+     "picked": {
+      "custom": "12.50"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "custom": "0.00"
+     },
+     "kept": null
+    }
+   ]
+  },
+  {
+   "name": "turned off",
+   "setting": {
+    "enabled": false,
+    "by": "miles",
+    "bands": [
+     {
+      "up_to": "2",
+      "fee": "0.00"
+     },
+     {
+      "up_to": "4.5",
+      "fee": "5.00"
+     },
+     {
+      "up_to": "8",
+      "fee": "7.50"
+     }
+    ],
+    "taxed": false,
+    "origin": "",
+    "custom": true
+   },
+   "picks": [
+    {
+     "picked": {
+      "up_to": "4.5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "2",
+      "measured": {
+       "miles": "1.6",
+       "minutes": 6,
+       "service": "geocodio",
+       "from": "3fa9c2d1"
+      }
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "15"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "30"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": "5"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "up_to": null
+     },
+     "kept": {
+      "up_to": null,
+      "amount": "0.00"
+     }
+    },
+    {
+     "picked": {
+      "custom": "12.50"
+     },
+     "kept": null
+    },
+    {
+     "picked": {
+      "custom": "0.00"
+     },
+     "kept": null
+    }
+   ]
   }
  ],
  "aim": [

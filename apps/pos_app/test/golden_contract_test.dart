@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/points.dart';
@@ -314,6 +315,20 @@ void main() {
       'Too long before any placeholder is filled in: 83 bytes that take 146 of its codewords, '
       'and a Data Matrix holds 144.',
     );
+  });
+
+  group('what a delivery costs, by the price somebody picked, before the hub has written it', () {
+    for (final c in rows(cases['delivery_fee'])) {
+      test(c['name'] as String, () {
+        final fees = DeliveryFees.fromJson(part(c, 'setting'));
+        for (final pick in rows(c['picks'])) {
+          final kept = pick['kept'] as Map?;
+          final said = OrderFee.of(fees.priced(pick['picked']));
+          expect(said, OrderFee.of(kept), reason: '${pick['picked']}');
+          expect(said == null, kept == null, reason: '${pick['picked']}');
+        }
+      });
+    }
   });
 
   group('what a check comes to while no hub answers', () {

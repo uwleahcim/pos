@@ -37,6 +37,7 @@ abstract class _OrderCore extends State<OrderScreen> {
   int _quotedAt = DateTime.now().minute; // the minute the title of such an order was last worked out in
   final _details = GlobalKey<OrderDetailsState>(); // the name, the number and the rest, on the order
   late Quotes? _quotes = widget.quotes; // for a to-go order: a big order is promised later, settled as it is sent
+  DeliveryFees? _fees; // what a delivery costs here, read once for a to-go order; null where none is charged
   bool _sentHere = false; // dishes were sent to the kitchen from this screen since it opened
   final _changes = _Changes(); // tells the split screen, which stands over this one, of a new read
 
@@ -75,12 +76,13 @@ abstract class _OrderCore extends State<OrderScreen> {
           'kind': 'create',
           'data': {...opening.carried, ...?quote?.carried},
         },
-      ]);
+      ], fees: _fees);
     }
     final local = widget.outbox.localOps(widget.orderId);
     final base = _read ?? (local.isEmpty ? null : (_named ??= _asListed));
     // a line is marked while what changed it waits to be sent: what a hub has taken is laid over, unmarked
-    return base == null ? null : withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId));
+    if (base == null) return null;
+    return withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId), fees: _fees);
   }
 
   /// What something added on this device is laid on until the check is read ([_order]): empty, but called

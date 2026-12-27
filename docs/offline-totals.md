@@ -24,9 +24,10 @@ What changed for the person at the screen:
   for an open price and for cash on the pay screen; it is no longer rounded one way or the other.
 - **A dish dragged into the same gap again and again always lands where it was let go.** See "Places on
   the check" below.
-- **A big party's gratuity is in a screen's own total** (since 27 December 2026). Before, a screen that
-  reached no hub had only the charges a hub had already put on: a check opened in an outage, or a party that
-  grew to six in one, was told a total without the 18%, and was short by that much once the hub was back.
+- **A big party's gratuity and a delivery's fee are in a screen's own total** (since 27 December 2026).
+  Before, a screen that reached no hub had only the charges a hub had already put on: a check opened in an
+  outage, or a party that grew to six in one, was told a total without the 18%, a delivery taken in one was
+  told a total without its fee, and each was short by that much once the hub was back.
 
 ## For developers
 
@@ -76,7 +77,8 @@ hub goes by the rule this screen last read (`PosApi.centRounding`, kept with the
    check's rule, the odd cents on the largest (`_spread`), and one with `not_on` only over the lines whose
    class is not in it.
 3. Charges on the discounted subtotal: first the ones of the check's **`charge_table`** that are for a party
-   like the one on the screen, then whatever else the hub had on (put on by somebody, or a delivery's fee).
+   like the one on the screen, then whatever else somebody put on, then what bringing the order to the customer
+   costs (`_deliveryFee`), by the order as it stands on the screen (`delivery.md`, "The delivery fee").
 4. Tax from the check's **`tax_table`**: each rate on the lines and charges of the classes it falls on,
    summed then rounded, or rounded line by line where the location rounds that way. An exempt check keeps
    its lines at 0.00 and says what was not charged.
@@ -104,6 +106,11 @@ And so that it can do step 3, the answer of an open check says since 27 December
   the tax table, without `stands`, so a check opened with no hub has its gratuity; a closed check's answer has
   no table and takes none away.
 
+A delivery's fee needs nothing new of the hub. A screen says which price was picked and the hub writes what it
+costs, so the device's own copy of the list (`/settings/delivery_fee`, kept on its disk) says it until then:
+`withLocalOps(fees:)` lays `DeliveryFees.priced` over a pick made on this device. The hub is sent the pick
+alone, as ever.
+
 The discount sheet, the comp menus and the split view are all given this estimate, not the hub's last
 check as it came: a dish the screen just took off is not offered, and a discount that was on it holds
 nothing back.
@@ -116,14 +123,14 @@ points and charges as the hub last said. The rate is still read whole.
 One file, written by the hub's own code and read by both sides:
 
 - `backend/tests/contract/test_golden.py` builds every example from the hub's functions (`pos.money`,
-  the menu engine's choice price, `pos.orders.split`, `pos.orders.more`, the pricing rules and the stacking
-  check, `check_for`) and fails if the file is not exactly what the code gives now.
+  the menu engine's choice price, `pos.orders.split`, `pos.orders.more`, `pos.orders.delivery_fee`, the pricing
+  rules and the stacking check, `check_for`) and fails if the file is not exactly what the code gives now.
 - `apps/pos_app/test/golden_contract_test.dart` reads the same file and holds `cents`, `typedCents`,
   `percentOf`, `pointsCents`, `choiceCents`, `equalParts`, `placedOn`, `DiscountRule.problem`,
-  `PricingRules.stackingProblem` and `estimateCheck` to it, and `withLocalOps` where a screen says how many
-  there are to be of a dish the kitchen already has (`more`; `voids.md`). Each of the seven rules of rounding has its
-  own examples there: amounts (`rounded`), percentages (`percent_by`), shares (`shared_by`) and whole checks
-  opened under it.
+  `DeliveryFees.priced`, `PricingRules.stackingProblem` and `estimateCheck` to it, and `withLocalOps` where
+  a screen says how many there are to be of a dish the kitchen already has (`more`; `voids.md`). Each of the
+  seven rules of rounding has its own examples there: amounts (`rounded`), percentages (`percent_by`),
+  shares (`shared_by`) and whole checks opened under it.
 
 **When a rule of the hub changes**, its own test goes red until the file is written again:
 

@@ -4,7 +4,6 @@ part of '../order_screen.dart';
 /// order adds, and the word to the operator when that changes.
 mixin _OrderQuote on _OrderCore {
   bool _quotesAsked = false;
-  DeliveryFees? _fees; // what a delivery costs here, read once for a to-go order; null where none is charged
   bool _feesAsked = false;
   int? _extraSaid; // the big-order minutes this screen last told the operator of; null until it knows them
 

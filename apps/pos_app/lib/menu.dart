@@ -971,7 +971,10 @@ class CheckCharge {
 
   /// What a delivery costs the customer (docs/delivery.md, "The delivery fee"): picked with how the order
   /// leaves, not put on or taken off like a charge.
-  bool get isDeliveryFee => chargeId == 'fee:delivery';
+  bool get isDeliveryFee => chargeId == deliveryFee;
+
+  /// The id the hub gives the row of that fee.
+  static const deliveryFee = 'fee:delivery';
 
   CheckCharge withAmount(String amount) => CheckCharge(
     chargeId: chargeId,

@@ -29,6 +29,7 @@ from pos.menu.request import LineRequest, Selection
 from pos.money import CEILING, FLOOR, HALF_EVEN, ROUNDINGS, cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
+from pos.orders.delivery_fee import fee_ops
 from pos.orders.more import more_ops
 from pos.orders.points import money_of
 from pos.orders.sales import aim_price, over_aim, percent
@@ -447,6 +448,9 @@ DELIVERY = {"order_type": "delivery", "handover": "delivery"}
 NOBODY_COUNTED = "a table opened with a tap"
 THE_PARTY = "the size of the party: "
 SIX_SEATS = {"guests": 6, "guests_guessed": 6}
+THE_FEE = "what a delivery costs: "
+UP_TO_4 = {"by": "miles", "up_to": "4.5", "amount": "5.00", "taxed": False}
+TO_GO = {"order_type": "takeout"}
 
 ESTIMATES: list[dict[str, Any]] = [
     {
@@ -684,6 +688,61 @@ ESTIMATES: list[dict[str, Any]] = [
         "before": [dish("tea", "10.00")],
         "after": [dish("roll", "6.45")],
     },
+    # What a delivery costs goes by the order on the screen: its price was picked, or another one, or the
+    # customer comes for it after all, and no hub has answered since.
+    {
+        "name": THE_FEE + "its price is picked",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery"},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "it goes further than the first one said, and that price is taxed",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00"), charge("bag", "amount", "1.00", "service_charge")],
+        "after": [("set_field", {"delivery_fee": {"by": "custom", "up_to": None, "amount": "12.50", "taxed": True}})],
+    },
+    {
+        "name": THE_FEE + "nothing, on purpose",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": {"up_to": None, "amount": "0.00"}})],
+    },
+    {
+        "name": THE_FEE + "the customer comes for it after all",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"handover": "pickup"})],
+    },
+    {
+        "name": THE_FEE + "a pickup is brought to the customer after all",
+        "taxes": "massachusetts",
+        "fields": TO_GO,
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"handover": "delivery", "address": "12 Elm Street", "delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "the price picked takes the place of the one fee for every delivery",
+        "taxes": "massachusetts",
+        "fields": DELIVERY,
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "charged on the website, and a dish goes on",
+        "taxes": "massachusetts",
+        "fields": {
+            **TO_GO,
+            "handover": "delivery",
+            "delivery_fee": {"by": "online", "up_to": None, "amount": "4.00", "taxed": False},
+        },
+        "before": [dish("duck", "20.00")],
+        "after": [dish("rice", "3.00")],
+    },
 ]
 
 
@@ -743,6 +802,10 @@ for _rule in (FLOOR, CEILING, HALF_EVEN):
     )
 
 
+CHARGED_BY = ("guests", "guests_guessed", "handover", "delivery_fee")
+"""The fields of an order that say what its check is charged beside the dishes."""
+
+
 def estimate_cases() -> list[dict[str, Any]]:
     out = []
     for case in ESTIMATES:
@@ -778,7 +841,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         {"payment_id": pid, "method": p.method, "amount": p.amount}
                         for pid, p in sorted(state.payments.items())
                     ],
-                    "fields": {k: v for k, v in state.fields.items() if k.startswith("guests") and v is not None},
+                    "fields": {k: v for k, v in state.fields.items() if k in CHARGED_BY and v is not None},
                 },
                 # what the screen knew of each dish it added: the menu's price and the class it is taxed as
                 "local": {
@@ -809,6 +872,58 @@ def estimate_cases() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# --- what a delivery costs, by the band somebody picked -------------------------------------------------------
+
+BY_MILES = {
+    "enabled": True,
+    "by": "miles",
+    "bands": [{"up_to": "2", "fee": "0.00"}, {"up_to": "4.5", "fee": "5.00"}, {"up_to": "8", "fee": "7.50"}],
+    "taxed": False,
+    "origin": "",
+    "custom": True,
+}
+FEE_SETTINGS: dict[str, dict[str, Any]] = {
+    "by miles": BY_MILES,
+    "by minutes, and taxed": {
+        **BY_MILES,
+        "by": "minutes",
+        "bands": [{"up_to": "15", "fee": "4.00"}, {"up_to": "30", "fee": "8.00"}],
+        "taxed": True,
+    },
+    "where nobody types a price": {**BY_MILES, "custom": False},
+    "with no price on the list": {**BY_MILES, "bands": []},
+    "turned off": {**BY_MILES, "enabled": False},
+}
+FEE_PICKS: list[Any] = [
+    {"up_to": "4.5"},
+    {"up_to": "2", "measured": {"miles": "1.6", "minutes": 6, "service": "geocodio", "from": "3fa9c2d1"}},
+    {"up_to": "15"},
+    {"up_to": "30"},
+    {"up_to": "5"},
+    {"up_to": None},
+    {"custom": "12.50"},
+    {"custom": "0.00"},
+]
+
+
+def fee_cases() -> list[dict[str, Any]]:
+    """What the hub writes on an order for a price somebody picked (`pos.orders.delivery_fee.fee_ops`), under each
+    of these settings, or null where it takes none. A screen that reaches no hub reckons its own total by the same."""
+
+    def kept(setting: dict[str, Any], picked: Any) -> Any:
+        stored, refused = fee_ops(lambda: setting, [op(1, "set_field", delivery_fee=picked)])
+        return None if refused else stored[0].data["delivery_fee"]
+
+    return [
+        {
+            "name": name,
+            "setting": setting,
+            "picks": [{"picked": picked, "kept": kept(setting, picked)} for picked in FEE_PICKS],
+        }
+        for name, setting in FEE_SETTINGS.items()
+    ]
 
 
 # --- a food cost to aim for ---------------------------------------------------------------------------------
@@ -868,6 +983,7 @@ def build() -> dict[str, Any]:
         "more": more_cases(),
         "pricing": pricing_cases(),
         "estimate": estimate_cases(),
+        "delivery_fee": fee_cases(),
         "aim": aim_cases(),
         "codes": code_cases(),
     }
@@ -938,6 +1054,20 @@ def test_the_examples_cover_what_they_are_for():
         THE_PARTY + "a manager took the gratuity off, and a seventh comes": ([], []),
         THE_PARTY + "food to take out for eight": ([], []),
     }
+    fees = {
+        name.removeprefix(THE_FEE): (case["expected"]["charge_total"], case["expected"]["tax"])
+        for name, case in cases.items()
+        if name.startswith(THE_FEE)
+    }
+    assert fees == {
+        "its price is picked": ("5.00", "1.40"),
+        "it goes further than the first one said, and that price is taxed": ("13.50", "2.34"),
+        "nothing, on purpose": ("0.00", "1.40"),
+        "the customer comes for it after all": ("0.00", "1.40"),
+        "a pickup is brought to the customer after all": ("5.00", "1.40"),
+        "the price picked takes the place of the one fee for every delivery": ("5.00", "1.40"),
+        "charged on the website, and a dish goes on": ("4.00", "1.61"),
+    }
     plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
     assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
     # the seven rules a location may round by: each shows on a check, and they do not all come to the same
@@ -962,6 +1092,10 @@ def test_the_examples_cover_what_they_are_for():
     for text in ("2.345", "-2.345"):  # on the half, the five half rules come to two cents between them
         assert len({case["cents"] for case in rounded if case["text"] == text}) == 2
     assert {case["rule"] for case in rounded} == set(ROUNDINGS)
+    prices = {case["name"]: [pick["kept"] for pick in case["picks"]] for case in build()["delivery_fee"]}
+    amounts = {kept["amount"] for picks in prices.values() for kept in picks if kept is not None}
+    assert amounts == {"0.00", "4.00", "5.00", "8.00", "12.50"}
+    assert all(None in picks for picks in prices.values()), "no price the hub does not take"
     aims = build()["aim"]
     assert any(c["over"] for c in aims) and any(c["tenths"] is not None and not c["over"] for c in aims)
     # a food cost that reads as the aim though it is a shade more, and is not over it for that
