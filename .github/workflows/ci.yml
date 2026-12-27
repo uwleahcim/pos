@@ -22,7 +22,9 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    # On the kind of processor the restaurant's hub has: since December 2026 it is a virtual machine on a Mac
+    # (arm64, docs/hub-on-a-mac.md).
+    runs-on: ubuntu-26.04-arm
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.backend != 'false' }}
     strategy:
@@ -118,7 +120,16 @@ jobs:
         run: .venv/bin/python -m pos.sync.simulate --outage --replicas 4 --rounds 300 --drop 0.4 --dup 0.2 --seed 7
 
   hub:
-    runs-on: ubuntu-latest
+    # On the restaurant's kind of processor every time, and on a mini PC's too when something is touched that may
+    # be another thing there (the job `changes` says when; both when it does not). Every pin of the image and of the
+    # compose file names the two (docs/hub-operations.md, "Moving the pins"), and so does every package of the
+    # lock: a version that is not made for one of them is found here and not by a hub that cannot build its update.
+    strategy:
+      fail-fast: false
+      matrix:
+        processor: ${{ fromJSON(needs.changes.outputs.processors || '["arm64", "x86-64"]') }}
+    # (and with it on both releases of Ubuntu a hub may have)
+    runs-on: ${{ matrix.processor == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.hub != 'false' }}
     steps:
@@ -138,8 +149,9 @@ jobs:
           context: backend
           load: true
           tags: pos-backend:ci
-          cache-from: type=gha
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          # (the layers of one kind of processor are of no use to the other)
+          cache-from: type=gha,scope=hub-${{ matrix.processor }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=hub-{0}', matrix.processor) || '' }}
       - name: Smoke test the image
         run: |
           docker run -d --name api -p 8000:8000 -v pos-keys-ci:/keys pos-backend:ci
@@ -279,6 +291,7 @@ jobs:
       hub: ${{ steps.diff.outputs.hub }}
       app: ${{ steps.diff.outputs.app || steps.tested.outputs.app }}
       android: ${{ steps.diff.outputs.android }}
+      processors: ${{ steps.processors.outputs.processors }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         # (this job fetches the base branch below, with the token the checkout leaves in the clone)
@@ -305,6 +318,20 @@ jobs:
           # script that deals them out over the machines is tried by running them.
           check app '^(apps/pos_app/|backend/tests/contract/|\.github/workflows/(ci|apple-build)\.yml$|\.github/shard\.py$|\.agents/setup\.sh$)'
           check android '^(apps/pos_app/(android/|pubspec\.(yaml|lock)$)|\.github/workflows/ci\.yml$)'
+      - name: On which kinds of processor is the hub tried?
+        # The hub's own code is the same on both. The image's parts, the packages and what is typed on the machine
+        # are not: a change to one of those is tried on a mini PC's kind as well, before it is merged and after.
+        id: processors
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.base_ref || github.event.before }}
+        run: |
+          differs='^(backend/(Dockerfile|requirements[^/]*\.lock|pyproject\.toml)$|infra/hub/|\.github/workflows/ci\.yml$)'
+          if git fetch --depth=1 origin "$BASE" && changed="$(git diff --name-only FETCH_HEAD HEAD)" \
+            && ! grep -Eq "$differs" <<< "$changed"; then
+            echo 'processors=["arm64"]' | tee -a "$GITHUB_OUTPUT"
+          else
+            echo 'processors=["arm64", "x86-64"]' | tee -a "$GITHUB_OUTPUT"
+          fi
       - name: The files this pull request is tested on, by the name git has for all of them together
         id: tree
         if: github.event_name == 'pull_request'
