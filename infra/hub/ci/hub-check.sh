@@ -261,6 +261,23 @@ else
   skip "no systemd here"
 fi
 
+step "A machine that was left on UTC, as Ubuntu Server is installed, is put on the restaurant's time"
+if [[ -z "$root" && -d /run/systemd/system ]]; then
+  timedatectl set-timezone Etc/UTC
+  hubctl backup
+  last=$(find "$backups" -name 'pos-*.sql.gz' -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d ' ' -f 2-)
+  sum=$(sha256sum < "$last")
+  hubctl watch time | grep "keeps the restaurant's time from now on (America/New_York)" || fail "the machine is still on UTC"
+  [[ "$(date +%Z)" == E?T ]] || fail "the machine's clock says $(date)"
+  hubctl status 2> /dev/null | grep -E '^time: [0-9:]{5} E[SD]T; ' || fail "hubctl status does not say the restaurant's time"
+  last=$(find "$backups" -name 'pos-*.sql.gz' | LC_ALL=C sort | tail -n 1)
+  [[ "$(sha256sum < "$last")" == "$sum" ]] || fail "the newest backup is not the first of the list any more"
+  [[ "$(basename "$last")" == pos-$(date -r "$last" +%Y%m%d)-* ]] || fail "a backup of $(date -r "$last") is named $(basename "$last")"
+  [[ -z "$(hubctl watch time)" ]] || fail "asked a second time, the machine's clock was set again"
+else
+  skip "no systemd here"
+fi
+
 step "The night's backup on a machine that has just started: Docker is up before the database is, and it waits"
 compose stop api db > /dev/null 2>&1
 if hubctl backup > /dev/null 2>&1; then fail "a backup was made of a database that is down"; fi

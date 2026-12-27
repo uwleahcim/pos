@@ -71,7 +71,8 @@ firewall rule nor the nightly backup on by itself (`docs/hub-operations.md`).
    at 100 MB.
 3. Makes the hub the clock for the POS network: chrony serves time to the LAN, and keeps serving it from
    its own clock when the internet is down. Every terminal and printer syncs to the hub, which keeps the
-   order log's timestamps honest.
+   order log's timestamps honest. A machine that was installed on UTC, as Ubuntu Server is, is put on the
+   restaurant's time.
 4. Turns on unattended security updates, with a reboot (only when one is needed) at a quiet hour that goes
    by the hub's number: `pos-hub1` at 04:30, `pos-hub2` at 04:50, so the two hubs of a location are never
    down together.

@@ -520,6 +520,42 @@ WantedBy=timers.target
 UNIT
 }
 
+# --- the machine's own time --------------------------------------------------------------------------------------
+# The machine keeps the restaurant's time (POS_TIMEZONE): it may restart for a security update at 4:30, the night's
+# backup is made at 3:40, a copy on another computer is the last one of its day, and somebody in the restaurant reads
+# every time hubctl says. Ubuntu Server is installed on UTC, where 4:30 is half past eleven in the evening there. A
+# machine that is on any other time was put there by somebody, and stays.
+own_time() {
+  local utc='^(Etc/)?(UTC|UCT|Universal|Zulu)$' zone file name at how
+  zone=$(env_get POS_TIMEZONE)
+  zone=${zone:-America/New_York}
+  [[ "$(timedatectl show --property=Timezone --value 2> /dev/null || true)" =~ $utc && ! "$zone" =~ $utc ]] || return 0
+  if ! timedatectl set-timezone "$zone"; then
+    echo "=> This computer is on UTC, not on the restaurant's time, and could not be put on it (above). It restarts for a" >&2
+    echo "   security update, and makes the night's backup, at that hour of UTC. sudo timedatectl set-timezone $zone" >&2
+    return 1
+  fi
+  # A backup is named by the clock, and the newest is found by its name: the ones there are get their names anew, or
+  # the next ones, whose hour is an earlier one now, would stand behind them.
+  while IFS= read -r file; do
+    name=$POS_BACKUPS/$(name_in "$zone" "${file##*/}")
+    [[ -e "$name" ]] || mv "$file" "$name"
+  done < <(backup_files | LC_ALL=C sort)
+  if read -r at name how 2> /dev/null < "$POS_BACKUPS/tried"; then
+    printf '%s %s %s\n' "$at" "$(name_in "$zone" "$name")" "$how" > "$POS_BACKUPS/tried"
+  fi
+  echo "This computer was on UTC. It keeps the restaurant's time from now on ($zone)."
+}
+name_in() { # ZONE NAME: a backup's name, made on UTC, as the clock says that moment in the zone
+  local at
+  at=$(sed -nE 's/^pos-(....)(..)(..)-(..)(..)(..).*$/\1-\2-\3 \4:\5:\6 UTC/p' <<< "$2")
+  if [[ -n "$at" ]] && at=$(TZ=$1 date -d "$at" +%Y%m%d-%H%M%S 2> /dev/null); then
+    echo "pos-$at${2:19}"
+  else
+    echo "$2" # (somebody named that one)
+  fi
+}
+
 # Waits for the API to say it is up: at once when it is, and no longer than POS_HEALTH_WAIT seconds (120 unless
 # the caller's environment says otherwise). A hub's API is up within a few seconds of its start.
 api_up() {
@@ -973,7 +1009,7 @@ case "${1:-status}" in
     api_curl -fsS --max-time 10 http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
     clock=$(chronyc tracking 2> /dev/null | awk -F' *: *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
     out=$(clock_out)
-    echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}${out:+OUT BY ${out#-} SECONDS, say the time servers}"
+    echo "time: $(date '+%H:%M %Z'); ${clock:-unknown (chronyc does not answer: systemctl status chrony)}${out:+OUT BY ${out#-} SECONDS, say the time servers}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
     newest=$(backup_files | head -n 1)
     printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest"), $(backup_age) hours old"; else echo "none yet (hubctl backup)"; fi)"
@@ -1149,6 +1185,7 @@ case "${1:-status}" in
       echo "The API did NOT come up on the new version, and the version before could not be kept, so the hub was not" >&2
       echo "put back by itself. The new one's last words are above; hubctl logs api has more. hubctl rollback goes to" >&2
       echo "the version kept at an earlier update, where there is one. The backup made before the update: hubctl backup list." >&2
+      own_time || true
       update_said=yes
       exit 1
     fi
@@ -2244,8 +2281,10 @@ case "${1:-status}" in
           echo "watch: off (hubctl watch on)"
         fi
         if [[ -s "$WATCH_LOG" ]]; then
+    # hubctl watch time     a machine that was left on UTC is put on the restaurant's time, as bootstrap.sh asks it
           echo "what it wrote down last ($WATCH_LOG):"
           tail -n 20 "$WATCH_LOG" | sed 's/^/  /'
+      time) own_time ;;
         else
           echo "it has written nothing down yet"
         fi

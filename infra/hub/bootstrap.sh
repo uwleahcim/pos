@@ -438,6 +438,8 @@ chmod 0600 "$POS_HOME/.env"
 hub_folders
 ln -sfn "$SRC" "$POS_HOME/src"
 install -m 0755 "$SRC/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+# The hour at which it may restart, and makes the night's backup, is the restaurant's: Ubuntu Server is installed on UTC.
+"$POS_SYSROOT/usr/local/bin/hubctl" watch time || true
 # The names and addresses the hub's certificate is good for (docs/tls.md): the API makes it as it starts.
 "$POS_SYSROOT/usr/local/bin/hubctl" tls names --no-restart > /dev/null || true
 # Built with docker build, not compose: the new bake builder refuses a build context behind a symlink

@@ -294,6 +294,13 @@ minute the timer `pos-watch.timer` asks the API whether it is there (`hubctl wat
 
 **It writes down what it did**, with the time, in `/opt/pos/watch.log` (and in the machine's journal, `journalctl
 -t pos-watch`): that the hub did not answer and what Docker said of the API, what it started, and when the hub
+**The machine is on the restaurant's time** (`POS_TIMEZONE`). Ubuntu Server is installed on UTC, five hours ahead of
+Boston in winter: there the hour at which a hub may restart for a security update, 4:30, is half past eleven in the
+evening, the night's backup is made at twenty to eleven, and every time `hubctl` says is five hours off. Until December
+2026 nothing changed that. `bootstrap.sh` and `hubctl update` now put a machine that is on UTC on the restaurant's
+time, and say so. A machine on any other time was put there by somebody, and stays. The backups there are get the names
+they would have had, so the newest is still the first of the list. `hubctl status` says what time the machine has.
+
 answered again. `hubctl watch` shows the last of it, and `hubctl status` the last line. The API's own last words
 from before anything was started are kept in `/opt/pos/last-words.log`. It tells nobody outside the hub.
 
@@ -553,7 +560,7 @@ address there is, is turned away.
 
 **Restarts for security updates.** A hub restarts by itself only for an update that needs it, at a quiet hour
 that goes by its number: `pos-hub1` at 04:30, `pos-hub2` at 04:50, and so on, so the two hubs of a location
-are never down together. `--reboot-at 05:10` names another time, `--reboot-at never` none.
+are never down together. That is the restaurant's time ("The clock" above). `--reboot-at 05:10` names another time, `--reboot-at never` none.
 
 ## The hub's containers
 

@@ -164,7 +164,7 @@ def test_the_status_says_what_the_time_servers_say(hub):
     own = "Stratum         : 4\nSystem time     : 0.000000076 seconds slow of NTP time\n"
     hub.rule("chronyc", like="^tracking$", out=own)
     hub.rule("chronyc", has=["sources"], out=RIGHT)
-    right = "time: Stratum 4; System time 0.000000076 seconds slow of NTP time; "
+    right = "Stratum 4; System time 0.000000076 seconds slow of NTP time; "
     assert right + "\n" in hub.hubctl("status").stdout
     hub.rule("chronyc", has=["sources"], out=BEHIND)
     assert right + "OUT BY 120 SECONDS, say the time servers\n" in hub.hubctl("status").stdout
