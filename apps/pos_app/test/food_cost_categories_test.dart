@@ -824,6 +824,9 @@ void main() {
 
     testWidgets('a dish\'s own page holds it to its category\'s number', (tester) async {
       await page.pumpCosts(tester, page.CostsHub(costs: one.aimed, aim: 30, aims: {'drinks': 15}), page: false);
+      // (the pages ahead of the dishes put the drinks under the button that adds a dish: scrolled clear of it)
+      await tester.ensureVisible(find.text('DRINKS'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('DRINKS'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tsingtao'));
