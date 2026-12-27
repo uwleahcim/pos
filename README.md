@@ -75,7 +75,8 @@ regions (ADR 2); this repository installs hubs (`infra/hub`).
   [Taps do not wait](docs/taps-do-not-wait.md), [The web dashboard](docs/web-dashboard.md)
 - **How the screens look and move:** [One job, one look](docs/one-look.md), [Motion](docs/motion.md),
   [Nothing shifts by itself](docs/nothing-shifts.md), [How much fits](docs/how-much-fits.md)
-- **The hub:** [Keeping a hub](docs/hub-operations.md), [A hub that runs for months](docs/hub-reliability.md),
+- **The hub:** [Keeping a hub](docs/hub-operations.md), [A hub on a Mac](docs/hub-on-a-mac.md),
+  [A hub that runs for months](docs/hub-reliability.md),
   [Keys and connections](docs/hub-keys.md), [Every setting of the hub, in one list](docs/hub-settings.md),
   [Who the hub listens to](docs/security.md),
   [The screens' calls, encrypted](docs/tls.md), [The database's migrations](docs/migrations.md),

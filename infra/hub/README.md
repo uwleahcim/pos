@@ -1,12 +1,17 @@
-# POS hub: installing a mini PC
+# POS hub: installing one
 
 A hub is a small fanless Linux PC in the restaurant that runs the whole POS backend for that location: the
-API the terminals talk to, PostgreSQL, printing, and sync to the cloud. Two per location is the recommended
-shape. This guide installs one; it takes about fifteen minutes, most of it downloads.
+API the terminals talk to, PostgreSQL, printing, and sync to the cloud. A virtual machine on a Mac does as well.
+Two per location is the recommended shape. This guide installs one; it takes about fifteen minutes, most of it
+downloads.
 
 ## Hardware
 
 - A fanless mini PC, x86-64, 8 GB RAM, a 128 GB or larger SSD, wired gigabit Ethernet. About $300 to $500.
+- Or a virtual machine on a Mac: 8 GB of memory, a 128 GB disk, four processors, and an address of its own on the
+  network ("bridged"). The steps below are the same, with Ubuntu Server for ARM on a Mac with an Apple chip. A Mac
+  sleeps, updates and waits for passwords as no mini PC does: what to set on it, once, is in
+  `docs/hub-on-a-mac.md`.
 - Its own small UPS, shared with the switch and router. The two hubs of a location sit in different spots.
 - For the phase 0 lab one hub is enough. The second hub and a Raspberry Pi witness come with the failover
   spike (`spikes/hub-failover`).
@@ -31,7 +36,9 @@ from Docker's own repository when it carries the release, otherwise from the dis
 
 ## 2. Get the repository onto the hub
 
-The repository is private, so the hub needs its own read-only key. On the hub:
+The hub fetches every update from GitHub by itself, with a read-only key of its own. (While the repository is public
+it would get it without one. Made private one day, it is closed from then on to a hub that has none: `hubctl
+update` says it cannot fetch, and the hub stays at the version it has.) On the hub:
 
 ```
 sudo apt update && sudo apt install -y git openssh-server
