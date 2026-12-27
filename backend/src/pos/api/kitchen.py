@@ -45,7 +45,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
 from ..orders.memo import OrderMemo
-from ..orders.sales import MAX_DAYS, comparison, span_ms
+from ..orders.sales import KEEP, MAX_DAYS, comparison, span_ms
 from ..printing.printers import STATION
 from ..printing.screen import KEEP_MS, RECENT, Look, clean_kitchen_screens, order_tickets, place, screen_head
 from ..printing.service import PrintService
@@ -280,8 +280,9 @@ class Needs(Protocol):
 
 def add_kitchen(app: FastAPI) -> None:
     hub: Needs = app.state
-    # what each order's log says of the kitchen, kept while the log stays as it was: some 300 bytes a dish
-    memo = OrderMemo(lambda state, taxes, rules, one: kitchen_of(state), keep=40_000)
+    # what each order's log says of the kitchen, kept while the log stays as it was: some 300 bytes a dish.
+    # As many as the sales, for the same days: a quarter beside the quarter before it
+    memo = OrderMemo(lambda state, taxes, rules, one: kitchen_of(state), keep=KEEP)
     hub.kitchen_memo = memo
     # what each screen was last answered, kept while it stands
     looks = Looks()

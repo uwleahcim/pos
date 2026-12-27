@@ -152,9 +152,9 @@ def replayed(h: Hub) -> list[list[str]]:
     asked: list[list[str]] = []
     views = h.store.views
 
-    def counted(entries: Any) -> Any:
+    def counted(entries: Any, **how: Any) -> Any:
         asked.append([entry.order_id for entry in entries])
-        return views(entries)
+        return views(entries, **how)
 
     h.store.views = counted
     return asked

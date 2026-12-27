@@ -547,15 +547,18 @@ class PgOpStore:
                 return self.entries(wanted)
             return self._scan(wanted)
 
-    def views(self, entries: Sequence[OrderEntry]) -> list[OrderState]:
+    def views(self, entries: Sequence[OrderEntry], *, keep: bool = True) -> list[OrderState]:
         """The orders of these index rows, in the same order, each replayed only if it changed since it was
-        last read (the changed ones in one query). Shared: read them, never change them."""
+        last read (the changed ones in one query). Shared: read them, never change them. With `keep` false
+        what had to be replayed is not kept: for whoever reads months of orders through once, which would
+        push out the ones the screens ask for."""
         found = {entry.order_id: self._views.get(entry) for entry in entries}
         missing = [order_id for order_id, state in found.items() if state is None]
         if missing:
             with self._pool.connection() as conn:
                 for state, version, tip in self._replayed(conn, missing):
-                    self._views.put(state.order_id, version, tip, state)
+                    if keep:
+                        self._views.put(state.order_id, version, tip, state)
                     found[state.order_id] = state
         return [found[entry.order_id] or OrderState(order_id=entry.order_id) for entry in entries]
 

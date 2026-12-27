@@ -187,19 +187,20 @@ finished.
 - Every sale and every payment is in these figures. Nothing can be left out of them or switched off.
 - Nothing is closed and nothing is written down: the figures are added up from the checks each time. A void
   or a payment made afterwards is in the next reading.
-- The first reading of many days takes the hub some seconds (four weeks beside four weeks is several
-  thousand checks). After that it is quick, until the hub is restarted: the hub remembers what each check
-  came to for as long as nobody touches it. Screens that ask together wait for the one reading ("Asked by
-  several at once", below).
+- A long report is quick, the first one after a restart too: the hub remembers what each check came to for
+  as long as nobody touches it, and after a start it reads the last months through by itself ("After a
+  start", below). Only a report asked for in the first minutes after a start can take some seconds. Screens
+  that ask together wait for the one reading ("Asked by several at once", below).
 - A shift nobody clocked out of counts until 4 AM, so the hours worked are too many until a manager
   corrects it under Hours. The screen says when there is one.
 - Categories and discounts are called by the names they have today.
 
 ## Asked by several at once
 
-The first reading of many days after the hub was updated or restarted is long work: every check of those
-days is read again, because what each came to is remembered in the hub's memory only. For a quarter beside
-the days before it (some 45,000 checks) that is about half a minute on a small hub.
+A reading of many days that the hub has not read through yet (in the first minutes after it was updated or
+restarted, or further back than it reads by itself: "After a start", below) is long work: every check of
+those days is read again, because what each came to is remembered in the hub's memory only. For a quarter
+beside the days before it (some 45,000 checks) that is half a minute or more.
 
 Until 2026-12-25 every screen that asked meanwhile started the same work again beside the first: a second
 manager, or the same screen asking again because it had heard nothing. They all shared the hub's one core,
@@ -222,6 +223,55 @@ Three things it holds to:
 Different things are still worked out side by side: the sales and the dishes of the same days, or two
 different spans of days.
 
+## After a start
+
+What each check came to is remembered in the hub's memory only, and a hub that was just started or updated
+remembers nothing. So the first long report somebody asked for after an update was the slowest there is: a
+quarter's sales over a minute of waiting. Today and the voids of 30 days took longer than the app waits for
+them (2 seconds), so it said that the hub does not answer until it was asked again.
+
+Since 2026-12-26 **the hub reads the last months through by itself after every start.** It begins half a
+minute after the start, with the newest day, and goes back from there. Nothing has to be set or pressed, and
+no screen shows it.
+
+Measured on a made-up year of 300 checks a day (108,000 checks), the first asking after a start:
+
+| Report | Before | Once the hub has read through |
+| --- | --- | --- |
+| Sales, a quarter | 70 seconds | 2.5 seconds |
+| Guest list | 54 seconds | 0.7 seconds |
+| Kitchen times, a quarter | 52 seconds, then 28 at every asking | 4 seconds |
+| Sales, a month | 21 seconds | 0.7 seconds |
+| Kitchen times, 30 days | 20 seconds | 1.1 seconds |
+| Voids and discounts, 30 days | 9 seconds | 0.8 seconds |
+| Today | 3.5 seconds | 0.1 seconds |
+
+- **How long it takes:** eleven to twelve minutes at 300 checks a day, once after each start. Today is ready
+  within a minute of the start, the voids after two, a month of sales or kitchen times after three. A report
+  asked for earlier has less left to read than it had, and says the same.
+- **How far back:** sales, dishes and kitchen times 198 days (a quarter beside the quarter before it), voids
+  and discounts 31 days, the guests a year. Further back is read when somebody asks, as before.
+- **What a screen feels of it:** next to nothing. The hub reads 20 checks at a time and rests four times as
+  long as that took. The list of the day's checks took 15 thousandths of a second meanwhile, where it takes
+  12 otherwise, and a tenth of a second at the worst.
+- **What it takes of the hub's memory:** what the reports took before, when they were first asked for. On
+  the made-up year the hub held 400 MB after it.
+- **No figure can come out different.** Nothing is written down and there is no second set of figures: the
+  hub does the first asking's own work before anybody asks. A check that is rung, paid or changed
+  afterwards is read again, as always.
+- **If it cannot** (the database is away for a moment), it tries again a minute later, five times in all, and
+  says so in the hub's log. The reports then read for themselves, as they did before.
+
+For developers: `backend/src/pos/api/read_ahead.py`, begun by the API's `lifespan` on a hub that made its own
+log. `parts` goes back a day at a time and `PART` checks at a time, has each replayed once
+(`store.views(entries, keep=False)`: not kept among the checks the screens ask for) and hands them to every
+report's memory that reads that far back (`OrderMemo.each`, as the reports do), as long as it has room
+(`OrderMemo.room`). `read_ahead` rests `REST` times as long as each part took, and every `SET_ASIDE` parts
+`_set_aside` takes what is remembered out of Python's full clean-up (`gc.freeze`), which walked all of it with
+the hub standing still: half a second at a time with a year of checks in memory. **A new report that remembers
+what a check came to is added to `_reports`**, with the days it is asked for. Tests:
+`backend/tests/orders/test_read_ahead.py`.
+
 ## A year of history
 
 With a year of checks in the hub, three readings were slow and stayed slow however often they were asked
@@ -235,8 +285,8 @@ work). Since then:
   2 to 4 seconds.
 - **Voids and discounts, 30 days.** Every tap read all the checks of the thirty days again, at once: 4 to 8
   seconds each time, and the hub took 400 MB more memory for it. What each check has to say there is now
-  remembered as well, and the checks are read 500 at a time. Every asking but the first after a start
-  takes a tenth of a second or two, and the hub takes 110 MB more, once.
+  remembered as well, and the checks are read 500 at a time. Every asking but the first takes a tenth of a
+  second or two, and the hub takes 110 MB more, once.
 - **One day long ago.** For the day's report of a day eleven months back, the hub was handed every check
   rung since that day, 100,000 of them, and threw nearly all away. It now asks only for checks opened
   before that day ended. Half a second became a tenth; the drivers' runs of such a day, 0.4 seconds, take
@@ -252,9 +302,6 @@ things off it. Past either number the checks read longest ago are let go and rea
 
 **What is as slow as it was:**
 
-- The first reading after the hub was started or updated. What is remembered is in the hub's memory only,
-  so a quarter is half a minute to a minute and a half of work once (see "Asked by several at once"), and
-  thirty days of voids and discounts 6 to 10 seconds once.
 - Three different quarters read one after the other reach back a whole year, 108,000 checks at 300 a day,
   more than is remembered: going back to the first of them is the long work again.
 - A restaurant with more than 420 checks a day, every day, is where the 80,000 fall short for a quarter
