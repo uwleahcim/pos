@@ -43,6 +43,7 @@ import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/guest_display.dart';
 import 'package:pos_app/guests_report.dart';
 import 'package:pos_app/hub_keys.dart';
+import 'package:pos_app/hub_machine.dart';
 import 'package:pos_app/kitchen_notes.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
@@ -137,6 +138,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'GuestsCheck': PaidCheck.fromJson,
   'History': _historyInWords,
   'HubKeysNow': HubKeys.fromJson,
+  'MachineNow': HubMachine.fromJson,
   'KitchenNotesKept': KitchenNotes.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
@@ -318,6 +320,7 @@ const Map<String, List<String>> reads = {
   'POST /guest-display/tip': [], // only whether the hub took it: the display then reads again
   'GET /health': [], // only whether the hub answers
   'GET /hub/keys': ['HubKeysNow'],
+  'GET /hub/machine': ['MachineNow'],
   'DELETE /hub/keys/{name}': ['HubKeysNow'],
   'PUT /hub/keys/{name}': ['HubKeysNow'],
   'POST /hub/online/accounts': ['OnlineAccountAdded'],

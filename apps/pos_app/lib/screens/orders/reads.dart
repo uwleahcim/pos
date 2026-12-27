@@ -1,7 +1,7 @@
 part of '../orders_screen.dart';
 
 /// What the home screen reads from the hub, and when: the checks ([_read], through [_reader], never two
-/// reads at a time), and the seven things it keeps beside them, each read when the hub's feed says it
+/// reads at a time), and the eight things it keeps beside them, each read when the hub's feed says it
 /// changed and now and then while it cannot say ([Stale], [StaleRead]: lib/stale_read.dart). The start of
 /// the screen marks them from the feed and calls them (`initState` in orders_screen.dart).
 mixin _OrdersReads on _OrdersCore, _OrdersRoster {
@@ -45,6 +45,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
   // manager or an owner is signed in, when the hub says there is something to look at, and now and then (that
   // the website stopped answering is nothing the hub announces). Null until it was read, and from an older hub.
   OnlineStatus? _online;
+  final _machineStale = Stale(every: const Duration(minutes: 5)); // how the hub's machine is ([_readMachine])
   // Shipday's deliveries and drivers as the hub last heard of them (docs/shipday.md), for the few words on
   // the button that opens the deliveries, and for that screen to start from. Null until it was read, and from
   // an older hub. Read when the hub says the picture changed, and now and then while it cannot say.
@@ -66,6 +67,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     unawaited(_readWait());
     unawaited(_readBook());
     unawaited(_readOnline());
+    unawaited(_readMachine());
     unawaited(_readTexts());
     unawaited(_readShipday());
     try {
@@ -196,6 +198,13 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
 
   Future<void> _readOnline() => _onlineStale.read();
 
+  /// How the hub's machine is, for the mark on the cloud (docs/hub-operations.md): read for a manager or an
+  /// owner only, as they sign in and every five minutes (nothing in it is news of the minute, and the hub
+  /// announces none of it). The api keeps it, since the cloud over an open check says it too.
+  Future<void> _readMachine() async {
+    if (alwaysRoles.contains(widget.session.staff?.role) && _machineStale.due()) await widget.api.readHubMachine();
+  }
+
   /// Shipday's deliveries and drivers, for the few words on the button that opens the deliveries: read when
   /// the hub says they changed, and now and then while it cannot say (twice a minute at most). Nothing here
   /// makes the hub ask Shipday oftener: only the Deliveries screen does. The answer is the one already held
@@ -243,10 +252,12 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     if (id == null) return;
     _notesStale.mark();
     _onlineStale.mark(); // a manager who has just signed in is alerted now, not within the half minute
+    _machineStale.mark();
     _textsStale.mark(); // and whether this person reads the texts is theirs, not the last person's
     if (mounted && _inFront) {
       unawaited(_readNotes());
       unawaited(_readOnline());
+      unawaited(_readMachine());
       unawaited(_readTexts());
     }
   }

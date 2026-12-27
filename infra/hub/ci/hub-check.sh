@@ -287,6 +287,17 @@ hubctl watch run
 hubctl watch status
 grep -q 'has not answered for 3 minutes: the API stopped (exit code' "$hub/watch.log" || fail "what the watch did is not written down"
 grep -q 'answers again, after 3 minutes' "$hub/watch.log" || fail "that the hub answers again is not written down"
+# and what a manager's app is told of it (docs/hub-operations.md, "What a manager sees of it in the app"): the API
+# reads the watch's note as it is held in, and tells it to nobody who is not signed in
+note=$(compose exec -T api python -c 'import json, os, time
+from pos.api.machine import machine_now
+print(json.dumps(machine_now(os.environ.get("POS_MACHINE_DIR"), time.time())))') || fail "the API cannot read its machine's note"
+jq . <<< "$note"
+jq -e '.known and .watched and .disk_used > 0 and .backup_ms > 0 and .again[0].why == "stopped" and .again[0].away_min == 3' \
+  <<< "$note" > /dev/null || fail "the watch's note does not say how the machine is"
+if compose exec -T api sh -c ': > /machine/state.json' 2> /dev/null; then fail "the API can write its machine's note"; fi
+code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/hub/machine)
+[[ "$code" == 401 ]] || fail "how the machine is was told to somebody not signed in ($code)"
 if [[ -z "$root" && -d /run/systemd/system ]]; then
   hubctl watch on
   hubctl watch on > /dev/null || fail "asked a second time, with its units there already, the watch stopped"

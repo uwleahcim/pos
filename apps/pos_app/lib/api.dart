@@ -30,6 +30,7 @@ import 'food_cost_aim.dart';
 import 'guest_display.dart';
 import 'guests_report.dart';
 import 'hub_keys.dart';
+import 'hub_machine.dart';
 import 'hub_tls.dart';
 import 'items_seen.dart';
 import 'kitchen_notes.dart';
@@ -182,5 +183,6 @@ class PosApi extends PosTransport
     _client.close(); // closes the client the app was given
     connection.dispose();
     powers.dispose();
+    hubMachine.dispose();
   }
 }

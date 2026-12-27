@@ -11,6 +11,7 @@ The status icon tells you which card applies:
 |------|---------|------|
 | Green cloud | Connected to the usual backend (the hub) | Everything works |
 | Cloud with an arrow, and a number that stays or a red mark | The hub answers and has not taken something rung in here | Something rung in here is not on the hub yet |
+| Green cloud with a red dot, for a manager alone | The hub answers, and its machine wants something done: an old backup, a full disk | The screens work, and the hub wants a look |
 | Amber cloud with arrows | Working through a backup (the standby hub or the cloud) | Both hubs are down |
 | Red cloud, and the top bar itself is red | Nothing answers; the screen is taking orders only | Hubs and internet down |
 | Red cloud, the top bar its usual colour | Nothing answers and this screen has no saved menu | Not connected |
@@ -21,6 +22,15 @@ do not retype them.
 ## Everything works
 
 - This screen is on its usual backend.
+- If the icon turns amber or red, tap it: the card then says what still works.
+
+## The screens work, and the hub wants a look
+
+A manager or an owner is signed in here, and the rows above the card say what it is (`hub-operations.md`, "What a
+manager sees of it in the app").
+
+- Orders, the kitchen and the papers go on as usual.
+- See to what is marked above on the hub, in a quiet moment. The red dot then goes by itself.
 - If the icon turns amber or red, tap it: the card then says what still works.
 
 ## Something rung in here is not on the hub yet

@@ -304,6 +304,35 @@ at work the watch does nothing.
 
 What it cannot do is start a machine that is off, or a virtual machine whose host is.
 
+### What a manager sees of it in the app
+
+All of the above is on the hub, where nobody looks while the restaurant is open. So every minute the hub answers,
+the watch also leaves a note of it for the hub's own program (`/opt/pos/machine/state.json`, a folder that
+program may only read), and the app shows it to **a manager or an owner** who is signed in:
+
+- **A red dot on the cloud** in the bar while something wants doing. It comes and goes on a button that is
+  always there, so nothing in the bar moves. A number (what waits to be sent) and a "!" (what a hub did not
+  add) are this screen's own to say and stand there before it.
+- **A row for it on the card behind the cloud**, with what to type on the hub:
+
+| The row | When |
+| --- | --- |
+| The hub has no backup / No backup since Fri Dec 25, 03:41 | The hub makes one every night, and the newest is older than a day and a half |
+| The last backup tried could not be read back | "Whether a backup can be put back", above |
+| The hub's disk is 91% full | From 85% |
+| The hub was started again 4 times in a week | From three times. Once or twice it came back by itself, and that is what it is for |
+
+- **The last row, "The hub itself"**, says the rest, and nothing a row above it has said: when the last backup was
+  made, how full the disk is, and when the hub was last started again within the week, for how many minutes it was
+  away and why (it had stopped, it ran and did not answer, it could not reach its database, or the whole machine
+  was started again, after a power cut say). A hub that makes no backup by itself says so there, without a dot.
+- With the watch off the card says **"Nothing starts the hub again if it stops"** and nothing else, since nobody
+  has looked. So does a hub whose watch has not written for a quarter of an hour.
+
+Nobody else sees any of it, and the hub tells nobody else (`GET /hub/machine`). A screen asks as a manager signs
+in, every five minutes after that, and when the card is opened. While no hub answers the card says that, and not
+how the disk was. **It is seen only by a manager who looks at the app**: nothing is sent to a phone.
+
 ## When the hub does not answer
 
 `sudo hubctl status` says why, on the line `api:`: that it stopped and with which exit code, that it stops again
@@ -652,7 +681,8 @@ event photo is kept by the API as it is held in (its row in the database, its pi
 in the hub's photos folder) and is read back after the API started again; a
 backup is taken, put back and that undone; it is tried out, and one that is broken inside is
 found out; the nightly timer starts its unit, and a backup started before the
-database is up waits for it; an API that was left stopped is started again by the watch, which writes it down; a
+database is up waits for it; an API that was left stopped is started again by the watch, which writes it down
+and leaves the note a manager's app shows, which the API reads as it is held in; a
 way back whose terminal is closed on it ends well all the same; the firewall is tried between three machines beside the hub (one on a network
 that was named, one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX
 opens to a stand-in for one and refuses a machine with another host key.
