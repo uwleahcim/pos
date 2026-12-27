@@ -67,7 +67,7 @@ mixin _LocationView
     final Widget body;
     if (_loadError != null) {
       body = NotRead(words: _loadError!, wordsKey: const ValueKey('location-error'), onAgain: _load);
-    } else if (_coursing == null) {
+    } else if (!_drawn) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
       body = ListView(
@@ -95,9 +95,7 @@ mixin _LocationView
                     leading: const Icon(Icons.inventory_2_outlined),
                     title: const Text('Sold out and running low'),
                     subtitle: Text(
-                      _board == null
-                          ? 'The hub has not answered about what is sold out'
-                          : EightySixBoard.summary(_board!),
+                      _board == null ? _noWord('what is sold out', older: false) : EightySixBoard.summary(_board!),
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _openBoard,
@@ -107,9 +105,7 @@ mixin _LocationView
                     key: const ValueKey('online-orders'),
                     leading: const Icon(Icons.language),
                     title: const Text('Online orders'),
-                    subtitle: Text(
-                      _online?.summary ?? 'The hub has not answered about online orders (an older hub: update it)',
-                    ),
+                    subtitle: Text(_online?.summary ?? _noWord('online orders')),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _online == null ? null : _openOnline,
                   ),
@@ -474,7 +470,11 @@ mixin _LocationView
                       key: const ValueKey('address-list'),
                       leading: const Icon(Icons.format_list_bulleted),
                       title: const Text('Address list'),
-                      subtitle: Text(AddressListDialog.summary(_addressList)),
+                      subtitle: Text(
+                        _addressList == null
+                            ? _noWord('the list of addresses')
+                            : AddressListDialog.summary(_addressList!),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _addressList == null ? null : _addressListSetting,
                     ),
@@ -505,7 +505,7 @@ mixin _LocationView
                       title: const Text('Kitchen screens'),
                       subtitle: Text(
                         _kitchenMinutes == null
-                            ? 'The hub has not answered about kitchen screens (an older hub: update it)'
+                            ? _noWord('kitchen screens')
                             : '${_kitchenMinutes!.summary}.${_kitchenMinutes!.readyWords} A device becomes a '
                                   'station\'s screen in its own Settings.',
                       ),
@@ -538,7 +538,9 @@ mixin _LocationView
                       key: const ValueKey('cent-rounding'),
                       leading: const Icon(Icons.calculate_outlined),
                       title: const Text('Rounding to the cent'),
-                      subtitle: Text(CentRoundingDialog.summary(_centRounding)),
+                      subtitle: Text(
+                        _centRounding == null ? _noWord('rounding') : CentRoundingDialog.summary(_centRounding!),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _centRounding == null ? null : _centRoundingRule,
                     ),
@@ -559,10 +561,7 @@ mixin _LocationView
                       key: const ValueKey('food-cost-aim'),
                       leading: const Icon(Icons.percent),
                       title: const Text('Food cost to aim for'),
-                      subtitle: Text(
-                        _aim?.summary ??
-                            'The hub has not answered about a food cost to aim for (an older hub: update it)',
-                      ),
+                      subtitle: Text(_aim?.summary ?? _noWord('a food cost to aim for')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _aim == null ? null : _foodCostAim,
                     ),
@@ -570,11 +569,11 @@ mixin _LocationView
                       key: const ValueKey('food-cost-categories'),
                       leading: const Icon(Icons.category_outlined),
                       title: const Text('Food cost for each category'),
-                      subtitle: Text(
-                        _aim?.keepsCategories == true
-                            ? _aim!.categoriesSummary
-                            : 'The hub keeps no food cost for a category (an older hub: update it)',
-                      ),
+                      subtitle: Text(switch (_aim) {
+                        null => _noWord('a food cost to aim for'),
+                        final aim when aim.keepsCategories => aim.categoriesSummary,
+                        _ => 'The hub keeps no food cost for a category (an older hub: update it)',
+                      }),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _aim?.keepsCategories == true ? _foodCostCategories : null,
                     ),
@@ -615,7 +614,7 @@ mixin _LocationView
                       key: const ValueKey('points'),
                       leading: const Icon(Icons.stars_outlined),
                       title: const Text('Points'),
-                      subtitle: Text(PointsDialog.summary(_points)),
+                      subtitle: Text(_points?.summary ?? _noWord('points')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _points == null ? null : _pointsRules,
                     ),
@@ -623,7 +622,9 @@ mixin _LocationView
                       key: const ValueKey('guest-display'),
                       leading: const Icon(Icons.tv_outlined),
                       title: const Text('Guest display'),
-                      subtitle: Text(GuestDisplayDialog.summary(_guestDisplay)),
+                      subtitle: Text(
+                        _guestDisplay == null ? _noWord('guest displays') : GuestDisplayDialog.summary(_guestDisplay!),
+                      ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _guestDisplay == null ? null : _guestDisplays,
                     ),
@@ -727,7 +728,7 @@ mixin _LocationView
         ],
       );
     }
-    final ready = _loadError == null && _coursing != null;
+    final ready = _loadError == null && _drawn;
     // what was typed is looked for: the results stand where the list was, and the list waits behind them
     final finding = _searching && ready && _find.text.trim().isNotEmpty;
     if (_searching) WidgetsBinding.instance.addPostFrameCallback((_) => _followRows());

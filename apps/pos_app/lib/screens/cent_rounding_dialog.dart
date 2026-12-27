@@ -19,8 +19,7 @@ class CentRoundingDialog extends StatefulWidget {
   final CentRounding rounding;
 
   /// One line on the rule, for the row that opens this: its name and what it makes of half a cent.
-  static String summary(CentRounding? rounding) {
-    if (rounding == null) return 'The hub has not answered about rounding (an older hub: update it)';
+  static String summary(CentRounding rounding) {
     final rule = rounding.rule;
     final half = [for (final amount in centExamples.take(2)) '$amount is ${triedAmount(amount)!.by(rule)}'];
     return '${centRuleName(rule)}: ${half.join(', ')}';

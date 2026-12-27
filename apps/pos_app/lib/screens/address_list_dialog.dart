@@ -24,8 +24,7 @@ class AddressListDialog extends StatefulWidget {
   final AddressListSetting setting;
 
   /// One line on the list for the Location screen.
-  static String summary(AddressListSetting? setting) {
-    if (setting == null) return 'The hub has not answered about the list of addresses (an older hub: update it)';
+  static String summary(AddressListSetting setting) {
     final on = setting.on, asking = setting.asking;
     if (on.isEmpty) return 'Your own earlier deliveries are listed while an address is typed';
     if (asking.isEmpty) {

@@ -50,25 +50,12 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     unawaited(_readLive()); // the restaurant's address is live traffic's too
   }
 
-  /// Which map services are asked about a delivery's drive, in which order, and how each stands today.
-  Future<void> _readLookups() async {
-    try {
-      final lookups = await widget.api.driveLookups();
-      if (mounted) setState(() => _lookups = lookups);
-    } on ApiException {
-      // nothing answered about the order: the dialogs show none
-    }
-  }
+  /// Which map services are asked about a delivery's drive, in which order, and how each stands today (with
+  /// no answer the dialogs show none).
+  Future<void> _readLookups() => _ask('the map services', widget.api.driveLookups, (lookups) => _lookups = lookups);
 
   /// Live traffic as the hub has it, with what the hub says it still takes.
-  Future<void> _readLive() async {
-    try {
-      final live = await widget.api.liveDrive();
-      if (mounted) setState(() => _live = live);
-    } on ApiException {
-      // nothing answered about live traffic: the row says so
-    }
-  }
+  Future<void> _readLive() => _ask('live traffic', widget.api.liveDrive, (live) => _live = live);
 
   Future<void> _liveTraffic() async {
     final lit = _lit;
@@ -92,14 +79,8 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
   }
 
   /// The list of addresses as the hub has it, with whether the hub has a map service for it.
-  Future<void> _readAddressList() async {
-    try {
-      final setting = await widget.api.addressList();
-      if (mounted) setState(() => _addressList = setting);
-    } on ApiException {
-      // nothing answered about the list of addresses: the row says so
-    }
-  }
+  Future<void> _readAddressList() =>
+      _ask('the list of addresses', widget.api.addressList, (setting) => _addressList = setting);
 
   Future<void> _addressListSetting() async {
     final lit = _lit;
@@ -128,7 +109,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
   /// One line on the to-go question: what it offers, or that nothing is asked.
   String get _bagSummary {
     final bag = _bag;
-    if (bag == null) return 'The hub has not answered about the to-go question (an older hub: update it)';
+    if (bag == null) return _noWord('the to-go question');
     if (!bag.asks) return 'Off: a to-go order is sent with nothing asked';
     return 'Asked before a to-go order is sent: ${[for (final choice in bag.choices) choice.name].join(', ')}';
   }
@@ -136,7 +117,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
   /// One line on what a delivery costs: the prices, or that nothing is charged.
   String get _feesSummary {
     final fees = _fees;
-    if (fees == null) return 'The hub has not answered about the delivery fee (an older hub: update it)';
+    if (fees == null) return _noWord('the delivery fee');
     if (!fees.asks) return 'Off: nothing is added to a delivery for the trip';
     final prices = [for (final band in fees.bands) '${feeWords(band.fee)} up to ${band.upTo} ${feeUnit(fees.by)}'];
     return '${prices.join(', ')}${fees.offersCustom ? ', custom fee further out' : ''}'
@@ -146,7 +127,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
   /// One line on live traffic: off, what a delivery for now is promised, or what is still missing for it.
   String get _liveSummary {
     final live = _live;
-    if (live == null) return 'The hub has not answered about live traffic (an older hub: update it)';
+    if (live == null) return _noWord('live traffic');
     if (!live.enabled) return 'Off: a delivery is promised the minutes set for Delivery';
     final missing = LiveDriveDialog.missing(live, priced: _fees?.asks ?? false, lookups: _lookups?.traffic);
     if (missing != null) return 'On, but not used yet. $missing';

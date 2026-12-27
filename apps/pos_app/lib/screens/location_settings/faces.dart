@@ -13,28 +13,25 @@ mixin _LocationFaces on _LocationSettingsCore {
   List<StaffEntry> _staff = [];
   String? _faceMessage;
 
-  Future<void> _loadFaces() async {
-    try {
-      final status = await widget.api.faceStatus();
-      final enabled = await widget.api.faceSetting();
-      final staff = await widget.api.adminStaff(widget.token);
-      if (!mounted) return;
-      setState(() {
-        _faceStatus = status;
-        _faceEnabled = enabled;
-        _staff = staff;
-        _faceKnown = true;
-      });
-    } on ApiException {
-      // an older hub without face sign-in: the card says so
-    }
-    try {
-      final handsFree = await widget.api.handsFree();
-      if (mounted) setState(() => _handsFree = handsFree);
-    } on ApiException {
-      // an older hub without hands-free switching: the card says so
-    }
+  /// What the two cards show, each asked of the hub by itself.
+  List<Future<void> Function()> get _faceReads {
+    final api = widget.api;
+    return [
+      () => _ask(
+        'face sign-in',
+        () async => (await api.faceStatus(), await api.faceSetting(), await api.adminStaff(widget.token)),
+        (faces) {
+          _faceStatus = faces.$1;
+          _faceEnabled = faces.$2;
+          _staff = faces.$3;
+          _faceKnown = true;
+        },
+      ),
+      () => _ask('hands-free switching', api.handsFree, (handsFree) => _handsFree = handsFree),
+    ];
   }
+
+  Future<void> _loadFaces() => sideBySide(_faceReads);
 
   Future<void> _giveTag(StaffEntry staff) async {
     final ends = await showDialog<String>(
@@ -134,11 +131,7 @@ mixin _LocationFaces on _LocationSettingsCore {
               onChanged: _faceKnown && !_saving ? (on) => setState(() => _faceDraft = on) : null,
               secondary: const Icon(Icons.face_outlined),
               title: const Text('Sign in by face'),
-              subtitle: Text(
-                !_faceKnown
-                    ? 'The hub has not answered about face sign-in (an older hub: update it)'
-                    : _faceStatus?.line ?? 'Loading…',
-              ),
+              subtitle: Text(!_faceKnown ? _noWord('face sign-in') : _faceStatus?.line ?? 'Loading…'),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -245,7 +238,7 @@ mixin _LocationFaces on _LocationSettingsCore {
               title: const Text('Switch to whoever steps up'),
               subtitle: Text(
                 setting == null
-                    ? 'The hub has not answered about hands-free switching (an older hub: update it)'
+                    ? _noWord('hands-free switching')
                     : 'A face the camera knows, or a tag held to the reader, makes the screen that person\'s at once; '
                           'an open order stays open and each dish they add is theirs. Off: only the sign-in screen '
                           'signs people in.',

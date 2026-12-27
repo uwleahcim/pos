@@ -29,6 +29,7 @@ import '../printers.dart';
 import '../restaurant.dart';
 import '../setting_search.dart';
 import '../shipday.dart';
+import '../side_by_side.dart';
 import '../staff_list.dart';
 import '../kitchen_screen.dart';
 import '../table_timers.dart';

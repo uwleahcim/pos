@@ -8,14 +8,7 @@ mixin _LocationReports on _LocationSettingsCore {
   List<BoardRow>? _board; // what is sold out and what has a number left; null until the hub answers
   OnlineStatus? _online; // how the online orders are doing; null until the hub answers (an older hub)
 
-  Future<void> _readContests() async {
-    try {
-      final contests = await widget.api.contestList();
-      if (mounted) setState(() => _contests = contests);
-    } on ApiException {
-      // nothing answered about contests: the row says so
-    }
-  }
+  Future<void> _readContests() => _ask('contests', widget.api.contestList, (contests) => _contests = contests);
 
   /// The contests for the staff (docs/contests.md): every one the location keeps with its whole board, and,
   /// for a manager or an owner, setting one up.
@@ -36,7 +29,7 @@ mixin _LocationReports on _LocationSettingsCore {
   /// One line on the contests: the ones on the staff's screens by name, or that there is none.
   String get _contestsSummary {
     final contests = _contests;
-    if (contests == null) return 'The hub has not answered about contests (an older hub: update it)';
+    if (contests == null) return _noWord('contests');
     final running = [
       for (final c in contests.contests)
         if (c.state == 'running') c.name,
@@ -52,14 +45,7 @@ mixin _LocationReports on _LocationSettingsCore {
         : 'None running';
   }
 
-  Future<void> _readOnline() async {
-    try {
-      final online = await widget.api.onlineStatus();
-      if (mounted) setState(() => _online = online);
-    } on ApiException {
-      // nothing answered about the online orders: the row says so
-    }
-  }
+  Future<void> _readOnline() => _ask('online orders', widget.api.onlineStatus, (online) => _online = online);
 
   /// How the online orders are doing, on a screen of its own; the row says how they stand once it is left.
   Future<void> _openOnline() async {

@@ -25,9 +25,8 @@ class GuestDisplayDialog extends StatefulWidget {
   final GuestDisplayRules rules;
 
   /// One line on the guest displays for the Location screen.
-  static String summary(GuestDisplayRules? rules) => rules == null
-      ? 'The hub has not answered about guest displays (an older hub: update it)'
-      : '${rules.summary}. A device becomes a guest display in its own Settings.';
+  static String summary(GuestDisplayRules rules) =>
+      '${rules.summary}. A device becomes a guest display in its own Settings.';
 
   @override
   State<GuestDisplayDialog> createState() => _GuestDisplayDialogState();

@@ -46,10 +46,6 @@ class PointsDialog extends StatefulWidget {
   final String token;
   final PointsRules rules;
 
-  /// One line on the points for the Location screen.
-  static String summary(PointsRules? rules) =>
-      rules == null ? 'The hub has not answered about points (an older hub: update it)' : rules.summary;
-
   @override
   State<PointsDialog> createState() => _PointsDialogState();
 }
