@@ -570,8 +570,9 @@ mixin _LocationView
                       leading: const Icon(Icons.category_outlined),
                       title: const Text('Food cost for each category'),
                       subtitle: Text(switch (_aim) {
-                        null => _noWord('a food cost to aim for'),
-                        final aim when aim.keepsCategories => aim.categoriesSummary,
+                        // (a hub that said it knows no food cost at all keeps none for a category either)
+                        null when _asked['a food cost to aim for'] != true => _noWord('a food cost to aim for'),
+                        final aim? when aim.keepsCategories => aim.categoriesSummary,
                         _ => 'The hub keeps no food cost for a category (an older hub: update it)',
                       }),
                       trailing: const Icon(Icons.chevron_right),
