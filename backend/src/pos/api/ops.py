@@ -48,6 +48,7 @@ from ..orders.coursed import course_ops
 from ..orders.delivery_fee import fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.free_table import free_ops, seating
+from ..orders.more import more_ops
 from ..orders.moves import carried, carry_ops, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.on_hold import hold_ops, holding
@@ -680,6 +681,10 @@ def add_order_log(app: FastAPI) -> None:
             fresh, refused_tables = free_ops(store, fresh)
             unread += refused_tables
             fresh, refused_moves = carry_ops(store, fresh)
+            # more of a dish the kitchen has, from a screen that had not seen it sent: the extra ones are a dish
+            # rung in, as on a screen that knew, and every rule below judges them as one (pos.orders.more)
+            fresh, refused_more = more_ops(store, fresh)
+            rung |= rung_in(fresh)
             # only a table's check is coursed: a to-go order's dish and a bar tab's carry no course, and a fire
             # there is for everything (pos.orders.coursed)
             fresh = course_ops(store, fresh)
@@ -690,6 +695,7 @@ def add_order_log(app: FastAPI) -> None:
             fresh, refused = price_lines(hub.menu, store, fresh)
             refused = unread + refused_moves + refused
             fresh, refused_voids = void_ops(lambda: hub.settings.get("voids"), hub.tokens, store, fresh, may)
+            refused_voids = refused_more + refused_voids
             # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
             fresh, refused_exemptions = exempt_ops(hub.tokens, store, fresh, may)
             # what goes in the bag with a to-go order: the answer is tidied, or left out when it cannot be read

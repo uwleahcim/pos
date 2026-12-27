@@ -297,6 +297,7 @@ class Line:
     request: dict[str, Any] | None = None  # what the operator chose, so a screen can reopen the choices
     priced: dict[str, Any] | None = None  # the menu engine's snapshot at the time of sale, set by the hub
     replaces: str | None = None  # the line this one took the place of: an edit voids a line and adds the changed one
+    more_of: str | None = None  # the sent line this one is more of: rung in beside it (pos.orders.more)
     by: str = ""  # who added it (name) and their staff id: several people can work one check, hands-free
     by_id: str | None = None
     # The dish (its item code) whose suggestion this one was added from, on the tray "Goes with ..."; None
@@ -688,6 +689,7 @@ def apply(state: OrderState, op: Op) -> None:
             request=data.get("request"),
             priced=_priced(data.get("priced")),
             replaces=data.get("replaces") if isinstance(data.get("replaces"), str) else None,
+            more_of=data.get("more_of") if isinstance(data.get("more_of"), str) else None,
             by=str(data.get("by") or ""),
             by_id=data.get("by_id") if isinstance(data.get("by_id"), str) else None,
             went_with=_went_with(data.get("went_with")),

@@ -71,6 +71,20 @@ void main() {
     expect(more.ops.single.$2.containsKey('replaces'), isFalse); // the extra, not a replacement
   });
 
+  test('one more of a sent dish is said to be, and stays on the check of a split table that one was put on', () {
+    const sent = Line(lineId: 'L1', item: 'Tsingtao', qty: 1, status: 'active', fired: true, checks: [2]);
+    final (kind, more) = qtyChange(sent, 2, newId: () => 'L9').ops.single;
+    expect((kind, more['line_id'], more['qty'], more['more_of']), ('add_line', 'L9', 1, 'L1'));
+    expect(more['checks'], [2]); // not on the check of its seat: whoever pays for the one pays for the other
+    // fewer is said the other way: the hub and the screen let the rest follow the dish it stands for
+    final rest = qtyChange(
+      const Line(lineId: 'L1', item: 'Tsingtao', qty: 2, status: 'active', fired: true),
+      1,
+      newId: () => 'L9',
+    ).ops[1].$2;
+    expect((rest['replaces'], rest.containsKey('more_of'), rest.containsKey('checks')), ('L1', false, false));
+  });
+
   test('a change goes to the backend as one batch', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

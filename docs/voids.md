@@ -29,6 +29,10 @@ The voided line stays on the check, struck through, with its reason: "void · Ki
 **Fewer of a sent dish** is a void of the difference: three teas down to one asks the same two questions,
 then voids the three and sends one again on the same ticket. The report counts two.
 
+**More of a sent dish** is no void and asks nothing. The kitchen has the one, so the extra ones are a dish
+of their own beside it: they wait to be sent like any dish just added, and the next ticket says only them.
+What happens when another screen sent the dish a moment before is under "More of a dish the kitchen has".
+
 **Several dishes at once.** Hold a dish, tap the others with another finger so they stack behind it, and
 let go over **Void** at the foot of the check (see `location-settings.md`, "Arranging the check"). The box
 asks why once and names the dishes ("Void 2 dishes?", then "1 × Peking Duck, 1 × Hot tea."), the manager
@@ -196,6 +200,43 @@ Several dishes voided together are one batch of `void_line` operations with the 
 `approval` token. Nothing in the hub is special for it: a token is good for every void on its order until
 it runs out, and the print service makes one void ticket for each station out of a batch
 (`backend/tests/orders/test_lot.py`).
+
+## More of a dish the kitchen has
+
+One Tsingtao on table A4 is at the bar. Make it three on the order screen, and the app rings in two more
+beside it, which wait for a send. The check charges three, and the bar has a ticket for one and gets a
+ticket for two.
+
+That was so only on a screen that knew the beer was sent. Amy opens A4 and sees one beer that nobody has
+sent. Ben sends it. Amy, whose screen has not drawn that yet or whose handheld was out of reach, makes it
+three, and to her screen that is still a change to a dish the kitchen has not seen. The hub wrote it down as
+it came: the check charged three, the ticket had said one, and nothing printed for the other two (the shift
+test of 2026-12-25).
+
+Now the hub reads her number the way her screen would have sent it had it known.
+
+- **The beer that was sent stays as it is, and the other two are a dish rung in**, by Amy: the same choices,
+  the same note, on the same seat, under the same course and on the same check of a split table. They wait to
+  be sent, and Amy's screen shows them so as soon as it has read the check again.
+- **They are judged like any dish rung in.** The menu says whether the dish is still sold and what it costs
+  now, and they come off the number left of a counted dish. Refused, nothing of them is on the check, and the
+  screen says why.
+- **A number is always the whole one.** Three taps on the plus of one beer say two, three and four: that is
+  four beers. Taken back to three, one of those that wait comes off. What another screen rang in beside the
+  beer meanwhile counts too: where Ben has added two himself, Amy's three is three, not five.
+- **Fewer than the kitchen has** is a void, and is refused as before (`sent_fewer`).
+- **Rung in before the send and arriving after it**, from a handheld that was out of reach: the two count as
+  sent with that send, as they would have been in time, and their ticket prints as they arrive.
+- **On a check that was closed meanwhile** they open it again, like any dish that lands on it (the next
+  section).
+
+For developers: `backend/src/pos/orders/more.py`. `more_ops` turns such a `set_line` into an `add_line` under
+the operation's own id and stamp, before the rules that judge a dish rung in, and names the dish it is more of
+in `more_of`. The app says `more_of` too of the extra ones it rings in itself (`apps/pos_app/lib/line_ops.dart`).
+An app from before that says nothing, so there Amy's three would come on top of Ben's two. Whether the kitchen
+has the dish is asked under the lock every `fire` takes, like a void. A dish the hub wrote itself (an online
+order's) has no choices of the menu's: more of it is refused (`no_request`), on a screen that knew and on one
+that did not. `backend/tests/orders/test_more_of_a_sent_dish.py`.
 
 ## A closed check that takes a dish
 

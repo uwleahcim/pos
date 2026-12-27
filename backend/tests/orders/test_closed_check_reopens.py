@@ -477,14 +477,15 @@ def test_more_of_a_dish_opens_it(hub: Hub):
     answer = hub.send(20, step("three", "set_line", 20, "Ben", line_id="L1", qty=3))
     assert [entry["after"] for entry in answer["reopened"]] == ["three"]
     assert hub.order()["status"] == "open" and float(hub.check()["due"]) > 0
+    # (the bar has the one that was paid for, so the other two are a dish added: test_more_of_a_sent_dish.py)
     assert hub.history()[-1]["after"] == {
         "op_id": "three",
-        "what": "changed",
+        "what": "added",
         "by": "Ben",
         "by_id": "s2",
         "device": "ben",
         "dish": "Tsingtao",
-        "qty": 3,
+        "qty": 2,
     }
 
 

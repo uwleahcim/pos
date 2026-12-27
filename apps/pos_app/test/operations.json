@@ -72,6 +72,9 @@
     "line_id": {
      "type": "string"
     },
+    "more_of": {
+     "type": "string"
+    },
     "moved_by": {
      "type": "string"
     },
