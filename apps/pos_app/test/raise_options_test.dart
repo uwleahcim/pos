@@ -275,14 +275,26 @@ void main() {
       raises();
       final longest = longestRaiseOptionsSays(catalog, groups), room = raiseOptionsRoom(catalog, groups);
       expect(room, [for (final words in longest) '$words\n']);
+      // Since 25 December 2026 the box lowers too and takes an amount, and keeps room for what it says of
+      // those (the entries after the first three): what it can say of them is held to the room as well.
+      final lowered = <String>{
+        for (var standing = 1; standing <= 4; standing++) raiseOptionsStay(standing, lowered: true),
+        for (final by in ['0.25', '1', '3', '5', '10', '25', '50', '99.99'])
+          for (final how in RaiseRound.values)
+            for (final (amount, down) in [(false, true), (true, false), (true, true)])
+              raiseOptionsSays(
+                raiseOptionsPlan(catalog, groups, how: (by: by, amount: amount, down: down), round: how),
+              ),
+      };
       var over = 0;
       for (var width = 150.0; width <= 1200; width++) {
         final has = most(room, width);
-        for (final words in says) {
+        for (final words in [...says, ...lowered]) {
           expect(lines(words, width), lessThanOrEqualTo(has), reason: '$width wide: $words');
         }
-        // (without the line to spare, it would not have had the room)
-        if (most(says, width) > most(longest, width)) over++;
+        // (without the line to spare, it would not have had the room: held of a raise by a percent against
+        // the three sentences that are the longest of those, as before the box did more)
+        if (most(says, width) > most(longest.take(3), width)) over++;
       }
       expect(over, greaterThan(0));
     });
