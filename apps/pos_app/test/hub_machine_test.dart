@@ -89,6 +89,58 @@ void main() {
       expect([for (final row in both) row.$1], ['backup_old', 'disk_full'], reason: 'it has nothing left to say');
     });
 
+    test('of a computer that sleeps under the hub: once is enough, and one setting ends it', () {
+      final night = start(at(27, 6, 5), away: 300, why: 'asleep');
+      final wrong = rows(Hub.aMachine(trouble: ['asleep'], backupMs: at(26, 3, 41), again: [night]));
+      expect(wrong, [
+        (
+          'asleep',
+          'The computer the hub runs on was asleep',
+          'The hub was away with it for 5 hours, until today 06:05. That computer must never sleep. On a Mac, turn '
+              'this on in System Settings, Energy: "Prevent automatic sleeping when the display is off". The mark '
+              'goes after two days awake.',
+          true,
+        ),
+        ('machine', 'The hub itself', 'Last backup yesterday 03:41, disk 34% full', false),
+      ], reason: 'the last row does not say it again');
+      // two days on it is no trouble any more, and still what happened last
+      final since = rows(
+        Hub.aMachine(
+          backupMs: at(27, 3, 41),
+          again: [start(at(24, 6, 5), away: 300, why: 'asleep')],
+        ),
+      );
+      expect(
+        since.single.$3.split('\n').last,
+        'Away for 5 hours until Thu Dec 24, 06:05: the computer it runs on was asleep.',
+      );
+    });
+
+    test('of starts and of sleeps in one week: each counted by itself', () {
+      final both = rows(
+        Hub.aMachine(
+          trouble: ['often', 'asleep'],
+          backupMs: at(27, 3, 41),
+          again: [
+            for (final day in [27, 26]) start(at(day, 6, 5), away: 300, why: 'asleep'),
+            for (final day in [25, 24, 23]) start(at(day, 9, 0)),
+          ],
+        ),
+      );
+      expect(
+        [for (final row in both) row.$2],
+        ['The hub was started again 3 times in a week', 'The computer the hub runs on was asleep', 'The hub itself'],
+      );
+      expect(
+        both[1].$3,
+        startsWith('The hub was away with it 2 times this week, the last time for 5 hours, until today '),
+      );
+      expect(
+        both.last.$3,
+        contains('Started again by itself Fri Dec 25, 09:00, after 4 minutes: the hub had stopped.'),
+      );
+    });
+
     test('of a hub that makes no backup by itself', () {
       expect(rows(Hub.aMachine(nightly: false)).single.$3, contains('sudo hubctl backup nightly on'));
     });

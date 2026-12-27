@@ -21,8 +21,9 @@ class HubStart {
   final int atMs;
   final int awayMin;
 
-  /// `stopped`, `mute` (it ran and said nothing), `trouble` (it said it could not work) or `machine` (all of
-  /// the machine was started again, after a power cut say).
+  /// `stopped`, `mute` (it ran and said nothing), `trouble` (it said it could not work), `machine` (all of
+  /// the machine was started again, after a power cut say) or `asleep` (the hub is a virtual machine, and the
+  /// computer it runs on slept).
   final String why;
 }
 
@@ -76,6 +77,12 @@ class HubMachine {
   /// What somebody should do something about, by the hub's names for it.
   final List<String> trouble;
 
+  /// Of [again], the times the hub was away because the computer it runs on slept.
+  List<HubStart> get sleeps => [
+    for (final start in again)
+      if (start.why == 'asleep') start,
+  ];
+
   /// Whether the cloud is marked for it: something is wrong that this app has words for. What a newer hub
   /// calls by a name of its own is not marked, since the card behind the mark could not say what it is.
   bool get wantsALook => known && watched && trouble.any(_troubles.containsKey);
@@ -116,10 +123,26 @@ final Map<String, _Say> _troubles = {
     'A full disk stops the hub. On the hub, sudo hubctl watch says what to look at.',
   ),
   'often': (machine, now) => (
-    'The hub was started again ${machine.again.length} times in a week',
+    'The hub was started again ${machine.again.length - machine.sleeps.length} times in a week',
     'It came back by itself each time. On the hub, sudo hubctl watch says when and why.',
   ),
+  'asleep': (machine, now) => (
+    'The computer the hub runs on was asleep',
+    '${_slept(machine.sleeps, now)}That computer must never sleep. On a Mac, turn this on in System Settings, '
+        'Energy: "Prevent automatic sleeping when the display is off". The mark goes after two days awake.',
+  ),
 };
+
+/// How often the hub was away because its computer slept, and the last time: a sentence and its space, or
+/// nothing where the hub says that it was and not when.
+String _slept(List<HubStart> sleeps, DateTime now) => switch (sleeps) {
+  [] => '',
+  [final last] => 'The hub was away with it for ${_until(last, now)}. ',
+  [final last, ...] =>
+    'The hub was away with it ${sleeps.length} times this week, the last time for ${_until(last, now)}. ',
+};
+
+String _until(HubStart start, DateTime now) => '${_minutes(start.awayMin)}, until ${whenWords(start.atMs, now)}';
 
 /// Why the hub was away, after "Started again by itself": in the restaurant's words.
 String _why(HubStart start) => switch (start.why) {
@@ -153,7 +176,10 @@ List<MachineRow> machineRows(HubMachine? machine, DateTime now) {
     ];
   }
   final wrong = machine.trouble.toSet();
-  final last = machine.again.firstOrNull;
+  final last = [
+    for (final start in machine.again)
+      if (start.why != 'asleep' || !wrong.contains('asleep')) start,
+  ].firstOrNull;
   final stands = [
     if (!wrong.contains('no_backup') && !wrong.contains('backup_old'))
       if (machine.backupMs case final at?) 'Last backup ${whenWords(at, now)}' else 'No backup',
@@ -164,7 +190,9 @@ List<MachineRow> machineRows(HubMachine? machine, DateTime now) {
     if (stands.isNotEmpty) '${stands[0].toUpperCase()}${stands.substring(1)}',
     if (!machine.nightly) 'No backup is made by itself: on the hub, sudo hubctl backup nightly on.',
     if (last != null)
-      'Started again by itself ${whenWords(last.atMs, now)}, after ${_minutes(last.awayMin)}: ${_why(last)}.',
+      last.why == 'asleep'
+          ? 'Away for ${_minutes(last.awayMin)} until ${whenWords(last.atMs, now)}: the computer it runs on was asleep.'
+          : 'Started again by itself ${whenWords(last.atMs, now)}, after ${_minutes(last.awayMin)}: ${_why(last)}.',
   ];
   return [
     for (final kind in machine.trouble)

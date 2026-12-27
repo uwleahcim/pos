@@ -93,6 +93,22 @@ def test_three_in_a_week_are(folder):
     assert told()["trouble"] == ["often"]
 
 
+def test_a_computer_that_sleeps_under_the_hub_is_trouble_the_first_time(folder):
+    """It sleeps again tomorrow: one setting ends that. Two days without, and the setting is believed."""
+    note(folder, again=again(0.5, why="asleep"))
+    assert told()["trouble"] == ["asleep"]
+    note(folder, again=again(2.1, why="asleep"))
+    said = told()
+    assert (said["trouble"], [once["why"] for once in said["again"]]) == ([], ["asleep"])
+
+
+def test_a_week_of_nights_asleep_is_said_once_and_not_as_a_hub_that_stops(folder):
+    note(folder, again=again(0.4, 1.4, 2.4, 3.4, why="asleep") + again(3.5, 4.5))
+    assert told()["trouble"] == ["asleep"]
+    note(folder, again=again(0.4, 1.4, why="asleep") + again(3, 3.5, 4.5))
+    assert told()["trouble"] == ["often", "asleep"]
+
+
 def test_a_note_nobody_writes_any_more_says_nothing_but_that(folder):
     """The watch is off, or the hub went back to a version without it. How the disk was then is not how it is."""
     note(folder, at=int(time.time()) - 3600, disk={"used": 99, "full": True}, again=again(0.1, 1, 2))

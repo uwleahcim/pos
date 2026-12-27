@@ -10,7 +10,7 @@ class StartedAgain(TypedDict):
 
     at_ms: int  # when it answered again
     away_min: int  # for how many minutes it had not
-    why: str  # stopped | mute | trouble | machine (the whole machine was started again)
+    why: str  # stopped | mute | trouble | machine (started again whole) | asleep (what it runs on slept)
 
 
 class MachineNow(TypedDict):
@@ -20,7 +20,7 @@ class MachineNow(TypedDict):
     nightly: bool  # the hub makes a backup every night by itself
     backup_ms: int | None  # when the newest backup was made; null: there is none
     again: list[StartedAgain]  # the last seven days, the newest first
-    trouble: list[str]  # no_backup | backup_old | backup_unreadable | disk_full | often
+    trouble: list[str]  # no_backup | backup_old | backup_unreadable | disk_full | often | asleep
 
 
 __all__ = ["MachineNow", "StartedAgain"]

@@ -756,10 +756,50 @@ machine_note() { # MINUTES the API was mute until now; never fails, as watch_say
     && chmod 0644 "$MACHINE/state.json.tmp" && mv -f "$MACHINE/state.json.tmp" "$MACHINE/state.json"
 }
 
+# A virtual machine's clock stands still while the computer under it sleeps, or while the virtual machine is put
+# aside and taken up again, and goes on behind by as long as that was. chrony, which keeps this machine's time,
+# sets a clock in one step only at its first three looks. From then on it bends it, by a second in twelve at the
+# most, and it is long in making up its mind. Tried on a virtual machine that slept for two minutes (December
+# 2026): it took six more until chrony believed its servers, all that time saying the clock was right to a
+# millionth of a second, and then began on 25 minutes of bending. A night's sleep would take days. So the watch
+# asks the time servers every minute, and where they say so has chrony set the clock at once.
+CLOCK_OUT=2 # seconds. A clock chrony keeps is right to thousandths of one
+clock_out() { # asks the time servers by how many seconds the clock is out: minus for behind, nothing when it is right or nobody can say
+  local out
+  chronyc burst 1/1 > /dev/null 2>&1 || return 0
+  sleep 2
+  # what most of those say that have answered just now; and what chrony, once it believes them, is still bending away
+  out=$(chronyc -c -n sources 2> /dev/null | awk -F, -v most="$CLOCK_OUT" '
+    $6 + 0 > 0 && $7 + 0 <= 5 { asked++; if ($8 + 0 > most || $8 + 0 < -most) { wrong++; by = $8 } }
+    END { if (wrong * 2 > asked) printf "%.0f\n", by }') || true
+  [[ -n "$out" ]] || out=$(chronyc -c tracking 2> /dev/null | awk -F, -v most="$CLOCK_OUT" '
+    $5 + 0 > most || $5 + 0 < -most { printf "%.0f\n", -$5 }') || true
+  printf '%s' "$out"
+}
+clock_right() {
+  local out
+  systemd-detect-virt --quiet --vm 2> /dev/null || return 0 # any other machine's clock runs while it is on
+  out=$(clock_out)
+  [[ -n "$out" ]] || return 0
+  # What chrony learned before the sleep speaks against what it hears now, so it forgets that first.
+  chronyc -m 'reset sources' 'burst 3/5' > /dev/null 2>&1 || true
+  sleep 10
+  chronyc makestep > /dev/null 2>&1 || true
+  if [[ -n "$(clock_out)" ]]; then
+    watch_say_daily clock "This machine's clock is out by ${out#-} seconds and could not be put right: chronyc sources says what the time servers say."
+  elif ((out > 0)); then
+    watch_say "This machine's clock was $out seconds ahead and has been put right."
+  else
+    watch_say "This machine's clock was ${out#-} seconds behind and has been put right. It stands still while the computer this virtual machine runs on sleeps."
+    ((out > -60)) || printf '%s %s asleep\n' "$(date +%s)" "$((-out / 60))" >> "$POS_HOME/watch.again"
+  fi
+}
+
 watch_run() {
   local down answer=0 used age why
   alone 0 || return 0 # an update, a way back or a restore is at work: the API is down because it was asked to be
   install -d -m 0755 "$WATCH_NOW"
+  clock_right
   down=$(cat "$WATCH_NOW/down" 2> /dev/null || true)
   [[ "$down" =~ ^[0-9]+$ ]] || down=0
   curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:8000/health 2> /dev/null || answer=$?
@@ -931,8 +971,9 @@ case "${1:-status}" in
     api_curl -fsS --max-time 10 http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
     api_curl -fsS --max-time 10 http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
-    clock=$(chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
-    echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}"
+    clock=$(chronyc tracking 2> /dev/null | awk -F' *: *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
+    out=$(clock_out)
+    echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}${out:+OUT BY ${out#-} SECONDS, say the time servers}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
     newest=$(backup_files | head -n 1)
     printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest"), $(backup_age) hours old"; else echo "none yet (hubctl backup)"; fi)"

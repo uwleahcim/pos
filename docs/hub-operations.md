@@ -302,7 +302,8 @@ purpose** (the database, to work on it by hand) needs `sudo hubctl watch off` fi
 minutes later; an update leaves it off, until `sudo hubctl watch on`. While an update, a way back or a restore is
 at work the watch does nothing.
 
-What it cannot do is start a machine that is off, or a virtual machine whose host is.
+What it cannot do is start a machine that is off, or a virtual machine whose host is: `docs/hub-on-a-mac.md` is
+what to set on that host, once.
 
 ### What a manager sees of it in the app
 
@@ -321,17 +322,43 @@ program may only read), and the app shows it to **a manager or an owner** who is
 | The last backup tried could not be read back | "Whether a backup can be put back", above |
 | The hub's disk is 91% full | From 85% |
 | The hub was started again 4 times in a week | From three times. Once or twice it came back by itself, and that is what it is for |
+| The computer the hub runs on was asleep | The first time, and until two days went by without ("The clock", below): it sleeps again tomorrow, and one setting ends that |
 
 - **The last row, "The hub itself"**, says the rest, and nothing a row above it has said: when the last backup was
   made, how full the disk is, and when the hub was last started again within the week, for how many minutes it was
-  away and why (it had stopped, it ran and did not answer, it could not reach its database, or the whole machine
-  was started again, after a power cut say). A hub that makes no backup by itself says so there, without a dot.
+  away and why (it had stopped, it ran and did not answer, it could not reach its database, the whole machine
+  was started again, after a power cut say, or the computer it runs on was asleep). A hub that makes no backup by
+  itself says so there, without a dot.
 - With the watch off the card says **"Nothing starts the hub again if it stops"** and nothing else, since nobody
   has looked. So does a hub whose watch has not written for a quarter of an hour.
 
 Nobody else sees any of it, and the hub tells nobody else (`GET /hub/machine`). A screen asks as a manager signs
 in, every five minutes after that, and when the card is opened. While no hub answers the card says that, and not
 how the disk was. **It is seen only by a manager who looks at the app**: nothing is sent to a phone.
+
+## The clock
+
+Everything the hub writes down carries its time: the tickets, the time clock, and which day a sale counts for
+(until four in the morning a sale is still the evening's). The screens go by it too. chrony keeps it, from several time
+servers on the internet.
+
+A mini PC's clock runs while the PC is on. **A virtual machine's stands still** while the computer it runs on
+sleeps, or while the virtual machine is put aside and taken up again, and then goes on behind by as long as that
+was. Nothing in Ubuntu mends that soon. On a virtual machine that was put to sleep for two minutes to see
+(December 2026), chrony went on saying for six minutes that the clock was right to a millionth of a second. Then it
+believed its servers and began to bend the clock, a second in twelve: 25 minutes for the two, days for a night.
+
+So on a virtual machine the watch asks the time servers every minute. When most of those that answer say that the
+clock is out by more than two seconds, it has chrony forget what it learned before, ask them anew, and set the clock
+at once: the same virtual machine was right again a minute after it woke. The watch writes that down with
+everything else it does (`hubctl watch`), and a manager is told in the app of a sleep of a minute or more, with the
+setting that ends it.
+
+- `hubctl status` asks the servers as well, on any machine. Its line `time:` ends in **OUT BY 120 SECONDS, say the
+  time servers** where the clock is wrong all the same: the watch is off, or could not put it right.
+- One server that is wrong itself is outvoted. Without internet nobody can say, and nothing is done until the line
+  is back.
+- What a Mac needs so that it never sleeps under a hub: `docs/hub-on-a-mac.md`.
 
 ## When the hub does not answer
 
@@ -590,6 +617,10 @@ Debian release's own on the day their layer is built, its security fixes among t
 built the layer keeps it, so a hub's are as old as that layer. `DEBIAN_NO_OLDER_THAN` in the Dockerfile is the
 day to move: a later one makes every hub build the layer again at its next `hubctl update`.
 
+**Of an image, the digest of the whole tag**, and not of one kind of processor: a hub may be a mini PC (x86-64) or a
+virtual machine on a Mac (arm64), and each finds its own behind the one name. `docker buildx imagetools inspect
+<image>:<tag>` says it on its line `Digest:`, with the kinds of processor it is for below. CI builds on both.
+
 | What | Where it is named | Moving it |
 | --- | --- | --- |
 | The Python packages | `backend/requirements.lock` (the image) and `requirements-dev.lock` (the tests) | `backend/lock.sh --upgrade` writes both again from what PyPI has today; `backend/lock.sh` alone after a change to `pyproject.toml` |
@@ -673,25 +704,28 @@ else (`backend/tests/hub/test_workflows.py`).
 
 ## What CI tries of this
 
-On every pull request that touches the hub, CI lays a hub out on a machine of its own from the image it just
-built (`infra/hub/ci/hub-check.sh`): a database from before this layout is still read, and the hub that
-starts on it brings it under the migrations; every service is held in and the networks keep them apart; the face models are run on pictures made there, and a text's sound and
-PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; an
-event photo is kept by the API as it is held in (its row in the database, its picture a file of the API's own
-in the hub's photos folder) and is read back after the API started again; a
-backup is taken, put back and that undone; it is tried out, and one that is broken inside is
-found out; the nightly timer starts its unit, and a backup started before the
-database is up waits for it; an API that was left stopped is started again by the watch, which writes it down
-and leaves the note a manager's app shows, which the API reads as it is held in; a
-way back whose terminal is closed on it ends well all the same; the firewall is tried between three machines beside the hub (one on a network
-that was named, one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX
-opens to a stand-in for one and refuses a machine with another host key.
+On every pull request that touches the hub, CI builds the image on the restaurant's kind of processor (arm64, a
+virtual machine on a Mac) and lays a hub out on that machine (`infra/hub/ci/hub-check.sh`). It does the same on
+a mini PC's kind (x86-64) when something changes that may be another thing there: the image, the packages, the
+compose file, the hub's scripts. What it asks of each: a database from before this layout is still read, and the
+hub that starts on it brings it under the migrations; every service is held in and the networks keep them apart;
+the face models are run on pictures made there, and a text's sound and PDF are made playable inside the API as
+it is held in; the API's port is open on IPv4 and on nothing else; an event photo is kept by the API as it is
+held in (its row in the database, its picture a file of the API's own in the hub's photos folder) and is read
+back after the API started again; a backup is taken, put back and that undone; it is tried out, and one that is
+broken inside is found out; the nightly timer starts its unit, and a backup started before the database is up
+waits for it; an API that was left stopped is started again by the watch, which writes it down and leaves the
+note a manager's app shows, which the API reads as it is held in; a way back whose terminal is closed on it ends
+well all the same; the firewall is tried between three machines beside the hub (one on a network that was named,
+one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX opens to a stand-in
+for one and refuses a machine with another host key.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.
 Neither is a restaurant's hub: the first run of a new version there is watched (`hubctl status`).
 
-CI's machines run the newest Ubuntu (26.04 at the end of 2026), which is also what a new mini PC gets, and it
-is not the Ubuntu the scripts were written on. Its `install` is another program than GNU's and writes a file
-it is handed on a pipe only once; and a machine may make new files readable by everybody whatever the umask
-says (a default ACL on the folder does that). Both were found there and not on a developer's machine:
+The machine of a mini PC's kind runs the newest Ubuntu (26.04 at the end of 2026), which is also what a new mini
+PC gets, and the other one the Ubuntu before it (24.04): a hub may have either. The newest is not the Ubuntu the
+scripts were written on. Its `install` is another program than GNU's and writes a file it is handed on a pipe
+only once; and a machine may make new files readable by everybody whatever the umask says (a default ACL on the
+folder does that). Both were found there and not on a developer's machine:
 `backend/tests/hub/test_other_machines.py` holds what was learned, and the check says at its start what the
 machine makes of the umask.

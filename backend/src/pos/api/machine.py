@@ -9,7 +9,9 @@ folder this program may only read (`POS_MACHINE_DIR`). This is that note, read a
   note is written at all; `watched`, whether one was written in the last quarter of an hour. Then how full the
   disk is, when the newest backup was made, when the hub was started again in the last seven days, and
   `trouble`: what somebody should do something about, by name. A hub that was started again once or twice came
-  back by itself and is no trouble; three times in a week is (`often`).
+  back by itself and is no trouble; three times in a week is (`often`). A hub that was away because the computer
+  its virtual machine runs on slept is, the first time (`asleep`): that computer sleeps again tomorrow, and one
+  setting of it ends that.
 
 What is full and what is old is the watch's to say (`DISK_FULL`, `BACKUP_OLD` in `hubctl`), so the app, `hubctl
 status` and the watch's own log never disagree. A note that is not there, is older than that, or cannot be read
@@ -38,6 +40,8 @@ the watch keeps its hands off, takes a few."""
 WEEK = 7 * 24 * 60 * 60
 OFTEN = 3
 """How many starts in a week are trouble."""
+AWAKE = 2 * 24 * 60 * 60
+"""Seconds without a sleep of the computer under the hub after which it is no trouble any more."""
 MOST = 64 * 1024
 """The most of a note that is read: a whole one is under two thousand characters."""
 
@@ -95,8 +99,11 @@ def machine_now(folder: str | None, now: float) -> MachineNow:
         trouble.append("backup_unreadable")
     if disk.get("full") is True:
         trouble.append("disk_full")
-    if len(again) >= OFTEN:
+    sleeps = [start for start in again if start["why"] == "asleep"]
+    if len(again) - len(sleeps) >= OFTEN:
         trouble.append("often")
+    if any(now - start["at_ms"] / 1000 <= AWAKE for start in sleeps):
+        trouble.append("asleep")
     return {
         "known": True,
         "watched": True,

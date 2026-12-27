@@ -40,6 +40,7 @@ STOOD_IN = (
     "usermod",
     "logger",
     "chronyc",
+    "systemd-detect-virt",
     "date",
     "df",
     "systemd-run",
