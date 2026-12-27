@@ -585,6 +585,56 @@ def test_a_dish_the_check_already_holds_opens_nothing(hub: Hub):
     assert hub.order()["status"] == "closed"
 
 
+def test_a_dish_rung_in_and_taken_off_again_before_it_reached_the_hub_opens_nothing(hub: Hub):
+    """Ben's handheld was out of reach. He rang in a roll by mistake and took it off again, and made the
+    two rolls three and then two again. All of it arrives after Amy closed the check. Nothing of it is on
+    the check when it has been read, nothing is owed and nothing is cooked: the check stays closed, and is
+    not back on the floor for nothing."""
+    a4(hub)
+    hub.send(6, dish("rolls", "L2", 5, "Ben", request=ROLL, qty=2))  # two rolls, never sent
+    paid_and_closed(hub)
+    answer = hub.send(
+        30,
+        dish("slip", "L3", 20, "Ben", request=ROLL),
+        step("slip-off", "void_line", 21, "Ben", line_id="L3"),
+        step("three", "set_line", 22, "Ben", line_id="L2", qty=3),
+        step("two", "set_line", 23, "Ben", line_id="L2", qty=2),
+    )
+    assert answer["refused"] == [] and answer["print_jobs"] == []
+    assert answer["accepted"] == ["slip", "slip-off", "three", "two"]  # stored, as everything a screen did
+    assert "reopened" not in answer and hub.reopenings() == []
+    assert hub.order()["status"] == "closed" and hub.check()["due"] == "0.00"
+    assert "o1" not in hub.on_the_floor() | hub.open_checks()
+
+
+def test_what_is_still_on_the_check_of_such_a_batch_opens_it_and_is_named(hub: Hub):
+    """The same handheld, and a beer rung in after the roll that came off: the beer is on the check, and the
+    hub's opening says the beer, not the roll that is gone."""
+    a4(hub)
+    paid_and_closed(hub)
+    answer = hub.send(
+        30,
+        dish("slip", "L3", 20, "Ben", request=ROLL),
+        step("slip-off", "void_line", 21, "Ben", line_id="L3"),
+        dish("beer-2", "L4", 22, "Ben"),
+    )
+    assert [entry["after"] for entry in answer["reopened"]] == ["beer-2"]
+    assert hub.order()["status"] == "open" and float(hub.check()["due"]) > 0
+    assert hub.history()[-1]["after"]["dish"] == "Tsingtao"
+
+
+def test_a_late_close_stands_over_a_dish_another_screen_rang_in_and_took_off_since(hub: Hub):
+    """The other way round. Amy's handheld was out of reach when she closed A4 at 11. Ben rang in a roll at
+    20 and took it off at 22. Her close arrives at 30: nothing is on the check that she could not have
+    seen, and it is closed."""
+    a4(hub)
+    hub.send(21, dish("roll", "L-roll", 20, "Ben", request=ROLL))
+    hub.send(23, step("roll-off", "void_line", 22, "Ben", line_id="L-roll"))
+    answer = hub.send(30, step("close", "close", 11))
+    assert answer["accepted"] == ["close"] and "reopened" not in answer
+    assert hub.order()["status"] == "closed" and hub.reopenings() == []
+
+
 def test_a_voided_check_stays_shut(hub: Hub):
     a4(hub)
     paid_and_closed(hub)

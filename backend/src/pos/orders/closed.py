@@ -21,6 +21,13 @@ a dish is made, a `fire` that sends nothing, a dish the check already holds. The
 and the check stays closed. A check that was voided whole takes none of the first list at all
 (`pos.orders.voids`, `SHUT`) and is never opened.
 
+**Nor what is gone again by the time it arrives.** A handheld out of reach on which a dish was rung in by
+mistake and taken off again, or two of a dish made three and then two again, sends all of it at once when
+it comes back. Those steps are stored like any others, and nothing of them is on the check once they have
+been read: nothing is owed and nothing is cooked, so the check stays closed (`_Landed.stands`). Until this
+was looked at, a paid check came back onto the floor map for them with nothing owed (the review of
+2026-12-25).
+
 **It goes by what the hub holds when the step arrives, not by the step's stamp.** A handheld out of reach
 sends a dish stamped before the close that arrives after it: the log reads that dish ahead of the close,
 and by the stamps alone nothing would be wrong with the check. So the question asked here is "does the hub
@@ -53,6 +60,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..sync.hlc import HLC
@@ -71,6 +79,30 @@ ARRIVED_CLOSED = "This check was closed when this reached the hub. It is open ag
 CLOSED_LATE = "Something was put on this check after it was closed here. It is open again, with what is owed."
 """What the screen that sent the batch is told (`reopened` in the answer): the one whose dish landed on a
 closed check, and the one whose `close` came after a dish it could not have seen."""
+
+
+@dataclass(frozen=True)
+class _Landed:
+    """What one step put on a check to be paid for or cooked: `said`, in the words of a check's history
+    (`what`, and the `dish` and how many where it is one dish), and what on the check shows whether it is
+    still there once the whole batch has been read (`stands`)."""
+
+    said: dict[str, Any]
+    lines: tuple[str, ...] = ()  # the dishes it rang in, made more of, or sent
+    more_than: int | None = None  # of more of a dish: how many the dish held before
+    charge: str | None = None
+
+    def stands(self, state: OrderState) -> bool:
+        """Whether the check as it reads now still holds it: the dish was not taken off or moved away
+        again, the dish still holds more than it did, a dish that was sent is still on the check, the
+        charge was not taken off. A discount that was taken off stays off."""
+        if self.charge is not None:
+            charge = state.charges.get(self.charge)
+            return charge is not None and charge.active
+        if not self.lines:
+            return True
+        held = [state.lines[line_id] for line_id in self.lines if line_id in state.lines]
+        return any(line.active and (self.more_than is None or line.qty > self.more_than) for line in held)
 
 
 def _may_land(op: Op) -> bool:
@@ -121,8 +153,8 @@ def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tu
 
     # The check as the log will read it with this batch, step by step in the order of the stamps.
     state = OrderState(order_id=order_id)
-    arrived: list[tuple[Op, dict[str, Any]]] = []  # what this batch puts on it that no close of the batch comes after
-    since: list[tuple[Op, dict[str, Any]]] = []  # what was put on it after the close that stands, by the stamps
+    arrived: list[tuple[Op, _Landed]] = []  # what this batch puts on it that no close of the batch comes after
+    since: list[tuple[Op, _Landed]] = []  # what was put on it after the close that stands, by the stamps
     last_close: HLC | None = None
     for op in sorted({op.op_id: op for op in [*held, *batch]}.values(), key=lambda op: op.sort_key):
         try:
@@ -142,9 +174,12 @@ def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tu
             arrived.append((op, landed))
     if state.status != "closed" or last_close is None:
         return None
+    # what was taken off again by the end of it (a dish rung in by mistake on a handheld out of reach) is
+    # not on the check: nothing is owed for it, and it opens nothing
+    arrived = [each for each in arrived if each[1].stands(state)]
     # (what the closing screen rang in itself it had before it, whatever its stamps say)
     closers = {op.device for op in batch if op.kind == "close" and op.op_id in new}
-    unseen = [each for each in since if each[0].device not in closers]
+    unseen = [each for each in since if each[0].device not in closers and each[1].stands(state)]
     if arrived:
         (trigger, landed), words = arrived[0], ARRIVED_CLOSED
     elif held_status == "open" and unseen:
@@ -159,15 +194,14 @@ def _reopening(store: OpStore | PgOpStore, order_id: str, batch: list[Op]) -> tu
     # one it holds (`pos.sync.oplog.ahead`): a close it holds vouches for this one, and a close of this very
     # batch is judged by the log before it, so the hub's step is never what a batch is refused for.
     stamp = HLC(now, 0, DEVICE) if now > seen.wall_ms else HLC(seen.wall_ms, seen.counter + 1, DEVICE)
-    after = {"op_id": trigger.op_id, "device": trigger.device, **_who(trigger), **landed}
+    after = {"op_id": trigger.op_id, "device": trigger.device, **_who(trigger), **landed.said}
     op_id = f"{order_id}:hub-reopen-{len(have) + len(new)}"
     return Op(op_id, order_id, stamp, DEVICE, "reopen", {"by": BY, "after": after}), trigger.op_id, words
 
 
-def _lands(state: OrderState, op: Op) -> dict[str, Any] | None:
-    """Apply `op` to the check, and say what it put on it to be paid for or cooked, in the words of a
-    check's history (`what`, and the `dish` and how many where it is one dish): None for an operation that
-    put nothing on it."""
+def _lands(state: OrderState, op: Op) -> _Landed | None:
+    """Apply `op` to the check, and say what it put on it to be paid for or cooked (`_Landed`): None for an
+    operation that put nothing on it."""
     data, kind = op.data, op.kind
     if not _may_land(op):
         apply(state, op)
@@ -181,26 +215,27 @@ def _lands(state: OrderState, op: Op) -> dict[str, Any] | None:
         if not new or added is None or added.added_at is None or not added.active:
             return None  # the same dish twice is one dish, and one a void reached first never came
         what = "moved_in" if added.moved_from is not None else "added"
-        return {"what": what, "dish": dish_name(added), "qty": added.qty}
+        return _Landed({"what": what, "dish": dish_name(added), "qty": added.qty}, (added.line_id,))
     if kind == "set_line":
         was = line.qty if line is not None and line.active else None
         apply(state, op)
         if line is None or was is None or line.qty <= was:
             return None
-        return {"what": "changed", "dish": dish_name(line), "qty": line.qty}
+        return _Landed({"what": "changed", "dish": dish_name(line), "qty": line.qty}, (line.line_id,), was)
     if kind == "fire":
         unsent = [each for each in state.lines.values() if each.active and each.fired_at is None]
         apply(state, op)
-        return {"what": "sent"} if any(each.fired_at is not None for each in unsent) else None
+        went = tuple(each.line_id for each in unsent if each.fired_at is not None)
+        return _Landed({"what": "sent"}, went) if went else None
     if kind == "charge":
         charge_id = data.get("charge_id")
         new = isinstance(charge_id, str) and charge_id not in state.charges
         apply(state, op)
-        return {"what": "charge"} if new and charge_id in state.charges else None
+        return _Landed({"what": "charge"}, charge=charge_id) if new and charge_id in state.charges else None
     discount = state.discounts.get(str(data.get("discount_id")))
     stood = discount is not None and discount.active
     apply(state, op)
-    return {"what": "discount_removed"} if stood else None
+    return _Landed({"what": "discount_removed"}) if stood else None
 
 
 def _who(op: Op) -> dict[str, Any]:

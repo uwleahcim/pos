@@ -210,6 +210,11 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
 - **What does not:** a payment (the check is paid further and stays closed), a discount, a dish taken off
   or voided, fewer of a dish, a charge taken off, a note, the guests, an allergy, a kitchen screen's
   "made", a send that sends nothing, a step the hub already has. These are stored as before.
+- **Nor what is gone again when it arrives.** A handheld out of reach on which a dish was rung in by
+  mistake and taken off again, or two of a dish made three and then two again, sends all of it at once
+  when it is back. It is stored, nothing of it is on the check, and the check stays closed: a paid table
+  does not come back onto the floor map with nothing owed. What is still on the check of such a batch
+  opens it, and the check's history names that dish.
 - **A voided check** takes no dish at all, as before, and is never opened.
 - **It goes by when the step reaches the hub**, not by the time written on it. A dish rung in on a
   handheld before the close, which reaches the hub after it, opens the check all the same.
