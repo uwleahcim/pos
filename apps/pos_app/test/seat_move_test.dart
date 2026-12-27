@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
-import 'package:pos_app/coursing.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/seat_sheet.dart';
 import 'package:pos_app/session.dart';
@@ -112,14 +111,15 @@ void main() {
         'L4': dish('Rice', null),
         'L5': dish('Soup', null),
         'L6': {...dish('Noodles', 1), 'status': 'voided'},
+        'L7': dish('Wings', 1),
       }),
     });
     List<String> with_(List<String> ids) => [
       for (final line in withTheirSeat(order, [for (final id in ids) order.lines.firstWhere((l) => l.lineId == id)]))
         line.lineId,
     ];
-    expect(with_(['L1']), ['L1', 'L2']); // not the one that was voided
-    expect(with_(['L1', 'L2']), ['L1', 'L2']);
+    expect(with_(['L1']), ['L1', 'L2', 'L7']); // not the one that was voided
+    expect(with_(['L1', 'L2', 'L7']), ['L1', 'L2', 'L7']);
     expect(with_(['L3']), ['L3']);
     expect(with_(['L4']), ['L4', 'L5']); // the table's own
     expect(with_(['L1', 'L3']), ['L1', 'L3']); // on two seats: nobody's in particular
@@ -128,7 +128,7 @@ void main() {
     expect((seatWords(null), seatWords(2)), ('the table', 'seat 2'));
   });
 
-  testWidgets('with dishes in hand the foot of the check offers Seat, beside Move, and says how many', (tester) async {
+  testWidgets('with dishes in hand the foot of the check offers Seat, beside Move', (tester) async {
     await pumpTable(tester);
     final (gesture, _) = await pickUp(tester, 'Egg roll');
     expect(find.descendant(of: target('seat'), matching: find.text('Seat')), findsOneWidget);
@@ -138,7 +138,9 @@ void main() {
     expect(places, [...places]..sort());
     await tester.tap(inList('Peking Duck')); // the kitchen has this one: it can change seats all the same
     await settleRows(tester);
-    expect(find.descendant(of: target('seat'), matching: find.text('Seat 2')), findsOneWidget);
+    expect(find.descendant(of: target('move'), matching: find.text('Move 2')), findsOneWidget);
+    // with no number beside it: "Seat 2" would read as the seat the two of them go to
+    expect(find.descendant(of: target('seat'), matching: find.text('Seat')), findsOneWidget);
     await gesture.up();
     await tester.pumpAndSettle();
     await stop(tester);

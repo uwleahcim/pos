@@ -90,8 +90,9 @@ To move a dish to another check of the **same** table, use **Split** ([split.md]
 ## Moving dishes to another seat
 
 A dish was rung in on the wrong seat, two guests trade places, or a plate turns out to be for everyone.
-**Hold the dish** on the check (and tap others to stack them) and let go over **Seat** at its foot. A sheet
-asks "Move Peking Duck to", with a button for:
+**Hold the dish** on the check (and tap others to stack them) and let go over **Seat** at its foot. (The
+places beside it say how many dishes are in hand, "Move 2"; this one does not, since "Seat 2" would read as
+a seat.) A sheet asks "Move Peking Duck to", or "Move 2 dishes to", with a button for:
 
 - **Table**: for everyone, on no guest's seat.
 - **Each seat**, with how many dishes are on it. The one the dishes are on is lit.

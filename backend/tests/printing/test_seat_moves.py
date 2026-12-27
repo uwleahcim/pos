@@ -99,6 +99,7 @@ def test_a_dish_that_leaves_the_seat_or_lands_on_another_prints_nothing():
     everyone = kitchen("wok", "sushi")
     sent(everyone, payload("al", "allergy", 3, allergens=["peanut"]))
     assert move(everyone, 2, "L1") == []
+    assert move(everyone, None, "L1", at=200) == []
 
 
 def test_a_dish_already_on_that_seat_is_not_told_again():
