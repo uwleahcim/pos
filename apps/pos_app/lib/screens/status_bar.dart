@@ -8,6 +8,7 @@ import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import 'one_of_each.dart';
 import 'row_card.dart';
 import 'say.dart';
 import 'theme.dart';
@@ -178,6 +179,7 @@ class _StatusIconState extends State<StatusIcon> {
               children: [
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 200),
+                  layoutBuilder: oneOfEach(),
                   child: Icon(icon, key: ValueKey(icon), color: color),
                 ),
                 if (noPhone)

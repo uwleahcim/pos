@@ -344,6 +344,7 @@ mixin _OrdersView
               duration: const Duration(milliseconds: 220),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
+              layoutBuilder: oneOfEach(), // (the map and the list, back and forth with a quick finger)
               child: _floor
                   ? FloorView(
                       key: _floorKey,

@@ -328,6 +328,7 @@ mixin _MenuView
                             duration: const Duration(milliseconds: 200),
                             switchInCurve: Curves.easeOutCubic,
                             switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: oneOfEach(),
                             child: _grid(
                               tiles: 'items',
                               focus: 'items-${displayHere.sectionId}',

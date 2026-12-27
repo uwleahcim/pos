@@ -31,6 +31,7 @@ import 'ringer.dart';
 import 'screen_light.dart';
 import 'screens/between_the_sides.dart';
 import 'screens/lock_layer.dart';
+import 'screens/one_of_each.dart';
 import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
 import 'screens/phone_bar.dart';
@@ -493,6 +494,7 @@ class _PosAppState extends State<PosApp> {
                     duration: const Duration(milliseconds: 260),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: oneOfEach(),
                     child: screen,
                   ),
                 ),
