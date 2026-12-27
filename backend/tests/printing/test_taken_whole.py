@@ -11,19 +11,34 @@ ends the job when that is nothing. The first half of this file is the wire with 
 hands, under a clock only the test moves. The second half is the wire itself, where the system can say
 (Linux, so every hub and CI): pretend printers on this machine with as little room at their end as a
 printer on the LAN has, a healthy one, one that cuts the connection part way, one that takes the
-connection and reads nothing. Through it all a healthy printer gets every ticket once."""
+connection and reads nothing. Through it all a healthy printer gets every ticket once.
+
+A printer that stands still is one of two (review of 2026-12-25). One that has gone silent leaves what was
+put on the wire unacknowledged, and has failed the try after the four seconds. One that answers and has no
+room (its cover is open for a new roll, it is out of paper, it prints slower than it is sent to) is waited
+for as a slow printer is, and gets its ticket once when it reads on: given up after four seconds, the try
+was cut off with the top of the ticket in the printer and the whole ticket sent again behind it."""
 
 from __future__ import annotations
 
 import socket
 import struct
 import threading
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pytest
 
-from pos.printing.jobs import FALLBACK_AFTER, JobStore, Lines, PgJobStore, PrintJob, send_raw, unacknowledged
+from pos.printing.jobs import (
+    FALLBACK_AFTER,
+    JobStore,
+    Lines,
+    PgJobStore,
+    PrintJob,
+    send_raw,
+    unacknowledged,
+    unsent,
+)
 from pos.printing.log import PgPrintLog, PrintLog
 from pos.printing.printers import Printer
 from pos.printing.service import PrintService
@@ -49,16 +64,28 @@ class Wire:
     hands. Nothing here waits: a wait with nothing to hear moves the test's clock on by as long as the hub
     said it may take. `then` is what the printer does and when, in seconds from the start: `(1.0, "takes",
     2000)` acknowledges that many bytes more, `(2.0, "resets")` cuts the connection, `(2.0, "hangs up")`
-    ends it in order, `(0.5, "says", b"...")` sends status bytes. `did` is what the hub did with the
-    connection, in order: `sent`, `ended` (it said it was done writing), `cut`, `closed`."""
+    ends it in order, `(0.5, "says", b"...")` sends status bytes, `(9.0, "reads on")` is a `full` printer
+    that has room again. `did` is what the hub did with the
+    connection, in order: `sent`, `ended` (it said it was done writing), `cut`, `closed`.
+
+    What the printer has not acknowledged is on the wire, sent and unanswered, unless the printer is
+    `full`: one that answers for all it was sent and has no room for the rest, which this machine then
+    holds back (`held`)."""
 
     def __init__(
-        self, clock: list[float], then: Sequence[tuple[Any, ...]] = (), *, stays: bool = False, deaf: bool = False
+        self,
+        clock: list[float],
+        then: Sequence[tuple[Any, ...]] = (),
+        *,
+        stays: bool = False,
+        deaf: bool = False,
+        full: bool = False,
     ) -> None:
         self.clock, self.began = clock, clock[0]
         self.then = sorted(then, key=lambda step: step[0])
         self.stays = stays  # a printer that keeps the connection open after the job
         self.deaf = deaf  # one whose end takes nothing at all, not even into the wire
+        self.full = full  # one that has no room: what it has not acknowledged is not on the wire
         self.left = 0  # how many bytes the printer has not acknowledged
         self.left_when_ended: int | None = None
         self.did: list[str] = []
@@ -70,6 +97,11 @@ class Wire:
 
     def __exit__(self, *exc: object) -> None:
         self.did.append("closed")
+
+    @property
+    def held(self) -> int:
+        """How many of the unacknowledged bytes this machine has not put on the wire."""
+        return self.left if self.full else 0
 
     def settimeout(self, seconds: float) -> None:
         self.may_wait = seconds
@@ -105,6 +137,8 @@ class Wire:
                 self.reset = True
             elif what == "hangs up":
                 self.hung_up = True
+            elif what == "reads on":
+                self.full = False  # it has room again: what it has not acknowledged is on the wire
         if self.reset:
             raise ConnectionResetError(104, "Connection reset by peer")
         if self.hung_up:
@@ -119,6 +153,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     clock = [1000.0]
     monkeypatch.setattr("pos.printing.jobs.time.monotonic", lambda: clock[0])
     monkeypatch.setattr("pos.printing.jobs.unacknowledged", lambda sock: sock.left)
+    monkeypatch.setattr("pos.printing.jobs.unsent", lambda sock: sock.held, raising=False)
     return clock
 
 
@@ -183,6 +218,44 @@ def test_a_printer_that_talks_and_takes_nothing_has_stood_still_all_the_same(mon
     assert 4.0 <= clock[0] - wire.began < 4.3 and wire.did == ["sent", "cut", "closed"]
 
 
+def test_a_printer_that_answers_and_has_no_room_is_waited_for_and_gets_the_ticket_once(monkeypatch, clock):
+    """A roll change: the cover is open for half a minute. The printer took what its buffer holds,
+    acknowledged it, and has no room for more. Given up after four seconds, the try was cut off and the
+    ticket sent again whole behind the top the printer already had: both on one paper, run together."""
+    rest = len(TICKET) - 4096
+    wire = over(monkeypatch, Wire(clock, [(0.1, "takes", 4096), (30.0, "takes", rest)], full=True))
+    send_raw("10.0.0.1", TICKET, timeout=4.0)
+    assert wire.did == ["sent", "ended", "closed"] and wire.left_when_ended == 0  # never cut off
+    assert 30.0 <= clock[0] - wire.began < 30.1
+
+
+def test_a_printer_that_has_no_room_until_the_job_s_time_is_over_has_failed_it(monkeypatch, clock):
+    """Out of paper and nobody has seen it, or hung with a network box answering for it (kitchen 2): there
+    is an end to the waiting, the one a job that goes in too slowly has."""
+    wire = over(monkeypatch, Wire(clock, [(0.1, "takes", 4096)], full=True))
+    with pytest.raises(OSError, match="too long"):
+        send_raw("10.0.0.1", TICKET, timeout=4.0, write_longest=20.0)
+    assert clock[0] - wire.began == pytest.approx(20.0) and wire.did == ["sent", "cut", "closed"]
+
+
+def test_a_printer_that_goes_silent_after_it_had_no_room_has_the_four_seconds_from_then(monkeypatch, clock):
+    """The cover is closed, the printer reads on, and its cable is pulled: what is on the wire from then
+    on stays unacknowledged."""
+    steps = [(0.1, "takes", 4096), (10.0, "reads on"), (10.0, "takes", 1000)]
+    wire = over(monkeypatch, Wire(clock, steps, full=True))
+    with pytest.raises(OSError, match="timed out"):
+        send_raw("10.0.0.1", TICKET, timeout=4.0)
+    assert 14.0 <= clock[0] - wire.began < 14.1 and wire.did == ["sent", "cut", "closed"]
+
+
+def test_where_the_system_cannot_say_what_is_on_the_wire_standing_still_is_four_seconds(monkeypatch, clock):
+    monkeypatch.setattr("pos.printing.jobs.unsent", lambda sock: None, raising=False)
+    wire = over(monkeypatch, Wire(clock, [(0.1, "takes", 4096)], full=True))
+    with pytest.raises(OSError, match="timed out"):
+        send_raw("10.0.0.1", TICKET, timeout=4.0)
+    assert 4.1 <= clock[0] - wire.began <= 4.2 and wire.did == ["sent", "cut", "closed"]
+
+
 @pytest.mark.parametrize("ending", ["resets", "hangs up"])
 def test_a_connection_that_ends_before_the_printer_took_the_whole_ticket_is_a_failed_try(monkeypatch, clock, ending):
     wire = over(monkeypatch, Wire(clock, [(0.2, "takes", 200), (0.2, ending)]))
@@ -227,10 +300,10 @@ def test_where_the_system_cannot_say_what_the_printer_took_a_job_goes_as_it_alwa
 def test_the_system_is_asked_on_linux_alone_and_an_answer_it_cannot_give_is_none(monkeypatch):
     with socket.socket() as closed:
         pass
-    assert unacknowledged(closed) is None  # no connection to ask about
+    assert unacknowledged(closed) is None and unsent(closed) is None  # no connection to ask about
     monkeypatch.setattr("pos.printing.jobs.sys.platform", "darwin")
     with socket.socket() as fresh:
-        assert unacknowledged(fresh) is None
+        assert unacknowledged(fresh) is None and unsent(fresh) is None
 
 
 # The wire itself -------------------------------------------------------------------------------------------
@@ -253,9 +326,12 @@ class Pretend:
     `how` is what it does with a connection, and can be changed while it runs: `well` reads the ticket to
     its end and hangs up; `rude` reads it to its end and cuts the connection instead; `cuts` reads `after`
     bytes and cuts the connection; `deaf` takes the connection and reads nothing; `off` is a printer that
-    is not there (nothing listens). `tickets` is what came out whole, `torn` what it had of the others."""
+    is not there (nothing listens); `waits` has its cover open: it reads `after` bytes, what its buffer
+    holds, says so (`waiting`), and reads the rest when the test closes the cover (`go`). `tickets` is
+    what came out whole, `torn` what it had of the others."""
 
     def __init__(self, how: str = "well", *, after: int = 0) -> None:
+        self.waiting, self.go = threading.Event(), threading.Event()
         self._server = socket.socket()
         self._server.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1)  # the least there is; set before `listen`
         self._server.bind(("127.0.0.1", 0))
@@ -280,24 +356,30 @@ class Pretend:
             if how == "deaf":
                 self._kept.append(conn)
                 continue
-            got = b""
+            got, whole = b"", how != "cuts"
             try:
                 while how != "cuts" or len(got) < self.after:
-                    chunk = conn.recv(4096 if how != "cuts" else self.after - len(got))
+                    if how == "waits" and len(got) >= self.after:
+                        self.waiting.set()
+                        self.go.wait()
+                        how, whole = "well", False  # whole if the rest is still there to read
+                    chunk = conn.recv(self.after - len(got) if how in ("cuts", "waits") else 4096)
                     if not chunk:
+                        whole = how != "cuts"
                         break
                     got += chunk
             except OSError:
                 pass
             # Written down before the connection ends: the hub waits for that end, so whoever sent the
             # ticket finds it here when `send_raw` returns.
-            (self.torn if how == "cuts" else self.tickets).append(got)
+            (self.tickets if whole else self.torn).append(got)
             if how != "well":
                 conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, CUT)
             conn.close()
 
     def close(self) -> None:
         self._server.close()
+        self.go.set()
         for conn in self._kept:
             conn.close()
 
@@ -315,22 +397,60 @@ def printers():
         printer.close()
 
 
+class Looks:
+    """The clock the hub waits by, counted in looks at it. Calling it says how long every look finds gone
+    from here on. `when` has something done at the first look at which a thing is so, on the thread that
+    looks, and `after` at the first look that many seconds on by this clock: the test says what the
+    printer does and when, and never waits for time to pass."""
+
+    def __init__(self) -> None:
+        self.now, self.step = 1000.0, 0.001
+        self._due: list[tuple[Callable[[], bool], Callable[[], None]]] = []
+
+    def __call__(self, seconds: float) -> None:
+        self.step = seconds
+
+    def tick(self) -> float:
+        self.now += self.step
+        for due in [due for due in self._due if due[0]()]:
+            self._due.remove(due)
+            due[1]()
+        return self.now
+
+    def when(self, so: Callable[[], bool], do: Callable[[], None]) -> None:
+        self._due.append((so, do))
+
+    def after(self, seconds: float, do: Callable[[], None]) -> None:
+        at = self.now + seconds
+        self.when(lambda: self.now >= at, do)
+
+
 @pytest.fixture
-def looks(monkeypatch: pytest.MonkeyPatch):
+def looks(monkeypatch: pytest.MonkeyPatch) -> Looks:
     """The clock the hub waits by, counted in looks at it: `looks(1.0)` makes every look find a second
     gone, so a printer that stands still has had its four seconds after a few looks, and no test waits for
     time to pass. Until it is called a look finds a millisecond gone: a printer that is well has minutes of
     the machine's own time before it is late, and a test that waits for what never comes still ends."""
-    now, step = [1000.0], [0.001]
+    clock = Looks()
+    monkeypatch.setattr("pos.printing.jobs.time.monotonic", clock.tick)
+    return clock
 
-    def tick() -> float:
-        now[0] += step[0]
-        return now[0]
 
-    monkeypatch.setattr("pos.printing.jobs.time.monotonic", tick)
+@pytest.fixture
+def stands_still(monkeypatch: pytest.MonkeyPatch, looks: Looks):
+    """`stands_still(10.0)`: from here a look finds that many seconds gone whenever the printer has
+    answered for all it was sent and takes no more (nothing of the job is on the wire unacknowledged),
+    and a millisecond otherwise. `so` narrows it to when something else holds as well. What is on its way
+    for the system's own few milliseconds is no stand-still, and a clock that ran through those in whole
+    seconds would say it was. `stands_still(0.001)` ends it: the printer is well again."""
 
-    def each(seconds: float) -> None:
-        step[0] = seconds
+    def each(seconds: float, *, so: Callable[[], bool] = lambda: True) -> None:
+        def counted(sock: socket.socket) -> int | None:
+            left = unacknowledged(sock)
+            looks(seconds if left and unsent(sock) == left and so() else 0.001)
+            return left
+
+        monkeypatch.setattr("pos.printing.jobs.unacknowledged", counted)
 
     return each
 
@@ -403,31 +523,57 @@ def test_a_ticket_cut_off_part_way_has_not_printed_and_comes_out_whole_once_the_
 
 @wire_that_says
 def test_a_printer_that_takes_the_connection_and_reads_nothing_has_not_printed_and_is_tried_again(
-    kept_in, printers, looks
+    kept_in, printers, looks, stands_still
 ):
-    """Kitchen 2. Three tickets were "printed" two seconds apart, and the printer had read none."""
+    """Kitchen 2. Three tickets were "printed" two seconds apart, and the printer had read none. Such a
+    printer answers and has no room, as one does whose cover is open: it has failed the try when the
+    job's time is over, a minute and a bit."""
     printer, store = printers("deaf"), job_store()
     told = told_of(store)
     for name in ("t1", "t2", "t3"):
         store.create(printer.address, TICKET + name.encode(), job_id=name)
     lines = Lines(store)
-    looks(1.0)
+    stands_still(10.0)
     assert lines.sweep() == 0
     # the first was tried and the two behind it count the try, as with a printer that is switched off
     for name in ("t1", "t2", "t3"):
         waiting = kept(store, name)
-        assert (waiting.status, waiting.attempts) == ("queued", 1) and "timed out" in (waiting.last_error or "")
+        assert (waiting.status, waiting.attempts) == ("queued", 1) and "too long" in (waiting.last_error or "")
     assert [(job_id, what) for job_id, what, _ in told] == [("t1", "failed"), ("t2", "failed"), ("t3", "failed")]
-    looks(0.001)
+    stands_still(0.001)
     printer.how = "well"
     assert lines.sweep() == 3 and lines.sweep() == 0
     assert printer.tickets == [TICKET + name.encode() for name in ("t1", "t2", "t3")]  # each once, in order
 
 
 @wire_that_says
+def test_a_printer_whose_cover_is_open_for_a_new_roll_gets_its_tickets_once_when_it_is_closed(
+    kept_in, printers, looks, stands_still
+):
+    """A roll change in the rush. The printer keeps the connection, takes what its buffer holds and
+    answers that it has no room; half a minute on the cover is closed and it reads the rest. It was given
+    up after four seconds: the try was cut off with the top of the ticket in the printer, the ticket was
+    sent again every few seconds, and what came out when the cover closed was that top with the whole
+    ticket run into it. (Before the hub waited for a printer to take a ticket at all, such a ticket came
+    out right, once.)"""
+    printer, store = printers("waits", after=4096), job_store()
+    told = told_of(store)
+    papers = [TICKET + name.encode() for name in ("t1", "t2")]
+    for name, paper in zip(("t1", "t2"), papers, strict=True):
+        store.create(printer.address, paper, job_id=name)
+    # every look finds a second gone while the cover is open; thirty of them on, it is closed
+    stands_still(1.0, so=lambda: printer.waiting.is_set() and not printer.go.is_set())
+    looks.when(printer.waiting.is_set, lambda: looks.after(30.0, printer.go.set))
+    assert Lines(store).sweep() == 2
+    assert printer.tickets == papers and printer.torn == []  # each whole, once, and no top of one before it
+    assert [(kept(store, name).status, kept(store, name).attempts) for name in ("t1", "t2")] == [("done", 1)] * 2
+    assert [(job_id, what) for job_id, what, _ in told] == [("t1", "printed"), ("t2", "printed")]
+
+
+@wire_that_says
 @pytest.mark.parametrize("trouble", ["off", "deaf", "cuts"])
 def test_whatever_the_printer_s_trouble_the_print_log_says_it_and_the_fallback_prints(
-    kept_in, printers, looks, trouble
+    kept_in, printers, looks, stands_still, trouble
 ):
     """A printer that hung or lost its connection is one in trouble like one that is switched off: the
     print log's Problems lists the ticket as waiting with its failed try, the screens are told, and after
@@ -441,7 +587,7 @@ def test_whatever_the_printer_s_trouble_the_print_log_says_it_and_the_fallback_p
     said: list[int] = []
     printing.on_log = lambda: said.append(clock[0])
     printing.queue(DEMO, cards[0], job_id="t1")
-    looks(1.0)
+    stands_still(10.0)  # the one that reads nothing answers and has no room: its job's time is a few looks
     for n in range(FALLBACK_AFTER):
         clock[0] = T0 + (n + 1) * 3000
         assert printing.retry_pending() == 0
@@ -452,7 +598,7 @@ def test_whatever_the_printer_s_trouble_the_print_log_says_it_and_the_fallback_p
             assert said == [T0, T0 + 3000]  # the screens heard that it was queued, and that it failed
     entry = printing.log.get("t1")[0]
     assert [e.what for e in entry.events] == ["failed", "moved"] and entry.events[-1].text == "Bar"
-    looks(0.001)
+    stands_still(0.001)
     clock[0] = T0 + 9000
     assert printing.retry_pending() == 1
     entry = printing.log.get("t1")[0]

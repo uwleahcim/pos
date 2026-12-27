@@ -126,11 +126,43 @@ def unacknowledged(sock: socket.socket) -> int | None:
         return None  # no such question here after all, or no connection left to ask about
 
 
+SIOCOUTQNSD = 0x894B
+"""What Linux is asked for the bytes of a connection it has not put on the wire yet (`unsent`)."""
+
+
+def unsent(sock: socket.socket) -> int | None:
+    """How many of the unacknowledged bytes this machine has not put on the wire yet: the other end has
+    said it has no room for them, and this machine holds them back until it says it has. What is left of
+    `unacknowledged` is on the wire, sent and not acknowledged. None where the system cannot say (anything
+    but Linux, as `unacknowledged`).
+
+    This is what tells a printer that has gone silent from one that answers "not now". A printer whose
+    cable is out leaves bytes on the wire unacknowledged for as long as it is out. A printer that is out
+    of paper, or has its cover open, or prints slower than it is sent to, acknowledges what its buffer
+    takes and says it has no room for more: nothing is on the wire, and the rest waits here."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import fcntl
+
+        return int(struct.unpack("i", fcntl.ioctl(sock.fileno(), SIOCOUTQNSD, bytes(4)))[0])
+    except (ImportError, AttributeError, OSError, ValueError):
+        return None
+
+
 def _taken(sock: socket.socket, size: int, *, timeout: float, give_up: float) -> None:
     """Returns when the printer's end has acknowledged every byte of the job, or the system cannot say
-    (`unacknowledged`). Raises OSError when it will not: the printer took no more of the job for `timeout`
-    seconds, the job's time is over (`give_up`, by `time.monotonic`), or the connection ended with bytes
-    the printer never took.
+    (`unacknowledged`). Raises OSError when it will not: the printer left bytes on the wire unacknowledged
+    for `timeout` seconds, the job's time is over (`give_up`, by `time.monotonic`), or the connection
+    ended with bytes the printer never took.
+
+    **Silent, or no room.** The `timeout` seconds are for a printer that does not answer: what was put on
+    the wire stays unacknowledged (its cable is out, it has lost power, it has hung). A printer that has
+    acknowledged everything put on the wire and has no room for the rest (`unsent`) is answering: its
+    cover is open for a new roll, it is out of paper, or it prints slower than it is sent to. It is waited
+    for as a slow printer is, until the job's time is over, and gets the ticket once when it reads on.
+    Counted as failed after `timeout`, the try would be cut off with the top of the ticket in the printer,
+    and the ticket sent again behind it: the top, and the whole ticket run into it, on one paper.
 
     Between two looks the hub listens: what the printer says meanwhile (its status) is read and dropped
     as it is after the job, and a connection that ends is heard at once. A connection that ends when
@@ -143,6 +175,8 @@ def _taken(sock: socket.socket, size: int, *, timeout: float, give_up: float) ->
         now = time.monotonic()
         if left < least:
             least, since = left, now  # it took some more: the time it may stand still starts again
+        elif unsent(sock) == left:
+            since = now  # nothing is on the wire: it has answered for all it was sent, and has no room
         if now >= give_up:
             raise TimeoutError("the printer took too long over the job")
         if now - since >= timeout:
@@ -197,13 +231,15 @@ def send_raw(
 
     **Handed over means the printer has it.** This machine's own end of the wire takes a whole ticket
     whether or not anybody reads it, so that the bytes are written says nothing. The job is handed over
-    when the printer's end has acknowledged every byte (`_taken`): a printer that takes the connection and
-    then nothing, one whose cable is pulled part way, one that cuts the connection with bytes still to
-    come have all failed the job, as one that does not answer has. A job that failed is cut off (`_cut`),
-    so the copy that is sent again is the only whole one. What the hub cannot know stays as it was: once
-    the printer's end has every byte, whatever becomes of the connection, the job counts as printed. A
-    printer that hung with the whole ticket in its own buffer, or lost power while the paper was coming
-    out, looks no different from here; only the printer could say.
+    when the printer's end has acknowledged every byte (`_taken`): a printer whose cable is pulled part
+    way, one that cuts the connection with bytes still to come, one that takes the connection and then
+    never has room for the job have all failed it, as one that does not answer has. A printer that
+    answers that it has no room just now (a new roll is going in) is waited for, for as long as a job
+    may take. A job that failed is cut off (`_cut`), so the copy that is sent again is the only whole
+    one. What the hub cannot know stays as it was: once the printer's end has every byte, whatever
+    becomes of the connection, the job counts as printed. A printer that hung with the whole ticket in
+    its own buffer, or lost power while the paper was coming out, looks no different from here; only the
+    printer could say.
 
     Printers answer on this port with status bytes (Star sends them unasked). Closing a socket that still
     holds unread input makes the kernel send a reset instead of an orderly close, and a printer that sees
