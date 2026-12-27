@@ -21,11 +21,26 @@ class ChoiceTile extends StatelessWidget {
     this.focusNode,
   });
 
-  /// The menu's own tile grid for a width: how many tiles across, and how wide and how tall each is.
   /// The button that takes one off, and the sign in its middle.
   static const _fewer = 44.0;
   static const _fewerSign = 22.0;
 
+  /// Around the words of a tile, and between its label and its name, whose lines are [_nameLine] of its size.
+  static const _around = 9.0;
+  static const _between = 4.0;
+  static const _nameLine = 1.15;
+
+  /// How tall a tile is at least for its label and two lines of its name, at the type of the screen: the
+  /// tiles' shape is made for the usual type, and with a larger one the second line would not be there
+  /// ("Left without paying" would say "Left").
+  static double least(BuildContext context) {
+    final type = MediaQuery.textScalerOf(context);
+    final TextTheme(labelMedium: label, titleSmall: name) = Theme.of(context).textTheme;
+    final words = type.scale(label?.fontSize ?? 12) * (label?.height ?? 4 / 3);
+    return 2 * (_around + 2) + words + _between + 2 * type.scale(name?.fontSize ?? 14) * _nameLine;
+  }
+
+  /// The menu's own tile grid for a width: how many tiles across, and how wide and how tall each is.
   static ({int columns, double width, double height}) grid(double width) {
     final columns = (width / (_maxCrossAxisExtent + _gridSpacing)).ceil().clamp(1, 99);
     final tileWidth = (width - _gridSpacing * (columns - 1)) / columns;
@@ -82,7 +97,7 @@ class ChoiceTile extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(9),
+                  padding: const EdgeInsets.all(_around),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -117,7 +132,7 @@ class ChoiceTile extends StatelessWidget {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: _between),
                       Expanded(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,13 +157,13 @@ class ChoiceTile extends StatelessWidget {
                                       ? scheme.onSurfaceVariant
                                       : (selected ? scheme.onPrimaryContainer : scheme.onSurface),
                                   fontWeight: selected ? FontWeight.w700 : null,
-                                  height: 1.15,
+                                  height: _nameLine,
                                 ),
                               ),
                             ),
                             // the room of the sign that takes one off, which stands in the tile's corner: from
                             // the sign's left edge to the tile's, less the 9 this row is padded by, and 4 between
-                            if (onRemove != null) const SizedBox(width: (_fewer + _fewerSign) / 2 - 9 + 4),
+                            if (onRemove != null) const SizedBox(width: (_fewer + _fewerSign) / 2 - _around + 4),
                           ],
                         ),
                       ),
@@ -179,7 +194,8 @@ class ChoiceTile extends StatelessWidget {
   }
 }
 
-/// Buttons laid out as the menu lays out its tiles: as many across as the width takes, each the tiles' shape.
+/// Buttons laid out as the menu lays out its tiles: as many across as the width takes, each the tiles' shape,
+/// and taller where the type is larger, so a name keeps its second line ([ChoiceTile.least]).
 /// It sizes itself, so it sits in a scrolling sheet.
 class ChoiceGrid extends StatelessWidget {
   const ChoiceGrid({super.key, required this.children});
@@ -198,7 +214,7 @@ class ChoiceGrid extends StatelessWidget {
           crossAxisCount: grid.columns,
           mainAxisSpacing: _gridSpacing,
           crossAxisSpacing: _gridSpacing,
-          mainAxisExtent: grid.height,
+          mainAxisExtent: math.max(grid.height, ChoiceTile.least(context)),
         ),
         children: children,
       );
