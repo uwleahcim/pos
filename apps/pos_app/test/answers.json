@@ -2367,6 +2367,12 @@
      ],
      "type": "string"
     },
+    "charge_table": {
+     "items": {
+      "$ref": "#/components/schemas/OwnCharge"
+     },
+     "type": "array"
+    },
     "charge_total": {
      "pattern": "^-?\\d+\\.\\d\\d$",
      "type": "string"
@@ -2374,12 +2380,6 @@
     "charges": {
      "items": {
       "$ref": "#/components/schemas/CheckCharge"
-     },
-     "type": "array"
-    },
-    "charges_waiting": {
-     "items": {
-      "$ref": "#/components/schemas/WaitingCharge"
      },
      "type": "array"
     },
@@ -14945,6 +14945,62 @@
     "item",
     "name",
     "over_by"
+   ],
+   "type": "object"
+  },
+  "OwnCharge": {
+   "properties": {
+    "charge_id": {
+     "type": "string"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "min_party": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "stands": {
+     "enum": [
+      "on",
+      "off",
+      "waits",
+      "few"
+     ],
+     "type": "string"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "taxed": {
+     "type": "boolean"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "charge_id",
+    "name",
+    "kind",
+    "value",
+    "gratuity",
+    "taxed",
+    "tax_class",
+    "min_party",
+    "stands"
    ],
    "type": "object"
   },
@@ -29400,32 +29456,6 @@
    "required": [
     "suggest",
     "quotes"
-   ],
-   "type": "object"
-  },
-  "WaitingCharge": {
-   "properties": {
-    "charge_id": {
-     "type": "string"
-    },
-    "min_party": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "charge_id",
-    "name",
-    "min_party"
    ],
    "type": "object"
   },

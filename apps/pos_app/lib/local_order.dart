@@ -292,6 +292,24 @@ void _asMany(
   }
 }
 
+/// The guests [order] says it has: none where it says no number.
+int _guests(Order order) => switch (order.fields['guests']) {
+  final int guests => guests,
+  _ => 0,
+};
+
+/// How many of them somebody counted, or its dishes count: as many as there are seats with a dish. The hub goes
+/// by the same (`pos.orders.party`, held to the same examples: test/golden_contract_test.dart).
+int _counted(Order order) {
+  final guests = _guests(order), guessed = guessedGuests(order.fields);
+  if (guessed == 0) return guests;
+  final served = {
+    for (final line in order.activeLines)
+      if ((line.seat ?? 0) > 0) line.seat,
+  };
+  return math.min(guests, math.max(guests - guessed, served.length));
+}
+
 /// The backend's check, worked out again for the lines this screen added or took off since: `estimated`
 /// until the backend has priced them.
 ///
@@ -314,9 +332,14 @@ void _asMany(
 Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   final active = order.activeLines;
   final known = {for (final l in check?.lines ?? const <CheckLine>[]) l.lineId: l};
+  // the charges the location puts on by itself go by the party as this screen has it: somebody has counted
+  // the guests, or one has come or gone
+  final guests = _guests(order), counted = _counted(order);
+  final own = check?.own?.map((c) => c.at(guests: guests, counted: counted)).toList();
   final changed =
       active.any((l) => known[l.lineId]?.qty != l.qty) ||
       known.keys.any((id) => !active.any((l) => l.lineId == id)) ||
+      (own ?? const []).indexed.any((c) => c.$2.stands != check!.own![c.$1].stands) ||
       order.payments.length != (check?.payments.length ?? 0);
   if (check != null && !changed) return check;
 
@@ -399,7 +422,13 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
 
   final charges = <CheckCharge>[];
   var chargeTotal = 0;
-  for (final c in check?.charges ?? const <CheckCharge>[]) {
+  for (final c in [
+    for (final c in own ?? const <OwnCharge>[])
+      if (c.stands == 'on') c.charge,
+    // and the ones that do not go by the list: put on by somebody, or a delivery's fee
+    for (final c in check?.charges ?? const <CheckCharge>[])
+      if (own == null || !own.any((o) => o.chargeId == c.chargeId)) c,
+  ]) {
     final amount = c.kind == 'percent' ? percentOf(discounted, c.value, rule) : cents(c.value, rule);
     chargeTotal += amount;
     charges.add(c.withAmount(money(amount)));
@@ -443,7 +472,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     discountTotal: money(discountTotal),
     charges: charges,
     chargeTotal: money(chargeTotal),
-    waiting: check?.waiting ?? const [],
+    own: own,
     taxLines: taxLines,
     tax: money(tax),
     taxRatePct: ratePct,

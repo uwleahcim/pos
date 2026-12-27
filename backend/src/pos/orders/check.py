@@ -21,6 +21,7 @@ for whatever works on from its amounts: a screen's own estimate, the tips a bill
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -233,6 +234,10 @@ def check_for(
         charge_rows.append(row)
         charge_classes.append(fee_class)
 
+    # While the check is open: which charges go on it by themselves, from how many guests on, and where each
+    # stands. A terminal works its own estimate from these as from the tax table.
+    own = _charge_table(state, rules, order_type, lambda kind: exempt is None and _taxed(taxes, kind, order_type, on))
+
     # An empty check still names its tax lines (at 0.00), so a terminal knows the rates for its own estimate.
     tax_lines = taxes.compute(taxable or [TaxableLine("", "default", ZERO)], order_type, on, rule)
     if exempt is not None:
@@ -267,8 +272,7 @@ def check_for(
         "discount_total": str(cents(discount_total, rule)),
         "charges": charge_rows,
         "charge_total": str(cents(charge_total, rule)),
-        # only while there is one: a charge by the size of the party, which nobody has counted yet
-        **({"charges_waiting": waiting} if (waiting := _waiting(state, rules, order_type)) else {}),
+        **({"charge_table": own} if own is not None else {}),
         "tax_lines": [t.as_json() for t in tax_lines],
         "tax": str(cents(tax, rule)),
         # only on a check a manager marked exempt: organisation, certificate, approved_by, by, at_ms, and
@@ -415,17 +419,42 @@ def _automatic(state: OrderState, rules: PricingRules, order_type: str) -> list[
     return _listed(state, rules, order_type, counted(state))
 
 
-def _waiting(state: OrderState, rules: PricingRules, order_type: str) -> list[dict[str, Any]]:
-    """The charges that would go on this open check by themselves for as many guests as it says it has, and do
-    not because nobody counted them (`pos.orders.party`): what a screen offers. None that was taken off."""
+def _charge_table(
+    state: OrderState, rules: PricingRules, order_type: str, taxed: Callable[[str], bool]
+) -> list[dict[str, Any]] | None:
+    """The automatic charges of the location's list for a check of this kind, and where each stands on this
+    open one: `on`; `off`, taken off; `waits`, for as many guests as the check says it has, and nobody counted
+    them (`pos.orders.party`); or `few`, for a larger party. The list's fixed fee for deliveries is not among
+    them: which fee an order has goes by how it was picked (`_listed`). None on a check that is not open: what
+    it is charged does not change any more."""
     if state.status != "open" or state.settled is not None:
-        return []
-    on = _listed(state, rules, order_type, counted(state))
+        return None
+    party, said = counted(state), whole_number(state.fields, "guests")
     off = {charge.charge_id for charge in state.charges.values() if not charge.active}
+
+    def stands(rule: ChargeRule) -> str:
+        if rule.code in off:
+            return "off"
+        if rule.applies(order_type, party):
+            return "on"
+        return "waits" if rule.applies(order_type, said) else "few"
+
     return [
-        {"charge_id": rule.code, "name": rule.name, "min_party": rule.min_party}
-        for rule in _listed(state, rules, order_type, whole_number(state.fields, "guests"))
-        if rule not in on and rule.code not in off
+        {
+            "charge_id": rule.code,
+            "name": rule.name,
+            "kind": rule.kind,
+            "value": str(rule.value),
+            "gratuity": rule.gratuity,
+            "taxed": taxed(rule.tax_class),
+            "tax_class": rule.tax_class,
+            "min_party": rule.min_party,
+            "stands": stands(rule),
+        }
+        for rule in rules.charges.values()
+        if rule.automatic
+        and (not rule.order_types or order_type in rule.order_types)
+        and set(rule.order_types) != {"delivery"}
     ]
 
 

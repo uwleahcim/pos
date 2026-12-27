@@ -1,16 +1,17 @@
 """A table opened with one tap counts as many guests as it has seats: the screen's guess, and nobody's word
 (docs/order-details.md, "A table"). A charge that goes by the size of the party (the 18% gratuity for six or
 more) is put on by itself only for guests somebody counted, or once as many seats have a dish; until then the
-check says that it waits (`charges_waiting`), and a screen offers it (docs/discounts.md)."""
+check says that it waits (`charge_table`), and a screen offers it (docs/discounts.md)."""
 
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from pos.orders.adjustments import default_rules
+from pos.orders.adjustments import ChargeRule, default_rules
 from pos.orders.check import check_for, closing_charges
 from pos.sync.oplog import replay
 from pos.tax import massachusetts
@@ -18,7 +19,10 @@ from pos.tax import massachusetts
 from ..conftest import T0, make_op, office, own_dishes
 from .test_adjustments import DUCK, TEA, adj, approval, client, payload
 
-WAITS = [{"charge_id": "auto_gratuity", "name": "Gratuity 18% (party of 6 or more)", "min_party": 6}]
+
+def stands(told):
+    """Where the party's gratuity stands on the check: on, off, waiting for a word, or for a larger party."""
+    return {row["charge_id"]: row["stands"] for row in told["charge_table"]}["auto_gratuity"]
 
 
 def opened(guests=6, guessed=6, **fields):
@@ -44,11 +48,40 @@ def charged(ops):
 def test_a_table_for_six_opened_with_a_tap_is_charged_no_gratuity_and_says_that_one_waits():
     told = check(opened())
     assert (told["charges"], told["charge_total"], told["total"]) == ([], "0.00", "10.71")
-    assert told["charges_waiting"] == WAITS
+    # the row it will be, but for what it comes to, and from how many guests on: a screen reckons the rest
+    assert told["charge_table"] == [
+        {
+            "charge_id": "auto_gratuity",
+            "name": "Gratuity 18% (party of 6 or more)",
+            "kind": "percent",
+            "value": "18",
+            "gratuity": True,
+            "taxed": False,
+            "tax_class": "gratuity",
+            "min_party": 6,
+            "stands": "waits",
+        }
+    ]
 
 
-def test_a_table_for_four_has_nothing_waiting_and_its_answer_says_nothing_of_it():
-    assert "charges_waiting" not in check(opened(guests=4, guessed=4))
+def test_a_table_for_four_has_nothing_waiting():
+    assert stands(check(opened(guests=4, guessed=4))) == "few"
+
+
+def test_the_table_of_charges_is_of_the_kind_of_order_and_leaves_out_a_deliverys_fee():
+    # a screen with no hub puts these on a check by itself, and which fee a delivery has goes by how it was picked
+    rules = default_rules()
+    rules.charges["service"] = ChargeRule("service", "Service 3%", "percent", Decimal(3), automatic=True)
+    rules.charges["cake"] = ChargeRule("cake", "Cake fee", "amount", Decimal(15))  # staff put this one on
+    listed = {}
+    for kind in ("dine_in", "takeout", "delivery"):
+        told = check_for(replay([make_op("create", at=0, order_type=kind)], "o1"), massachusetts(), rules)
+        listed[kind] = [(row["charge_id"], row["min_party"], row["stands"]) for row in told["charge_table"]]
+    assert listed == {
+        "dine_in": [("auto_gratuity", 6, "few"), ("service", None, "on")],
+        "takeout": [("service", None, "on")],
+        "delivery": [("service", None, "on")],
+    }
 
 
 @pytest.mark.parametrize("guests", [6, 7, 10])
@@ -56,13 +89,13 @@ def test_somebody_counts_six_or_more_and_the_gratuity_goes_on(guests):
     ops = [*opened(), make_op("set_field", at=2, guests=guests, by="Amy", by_id="s1")]
     told = check(ops)
     assert [(row["charge_id"], row["amount"]) for row in told["charges"]] == [("auto_gratuity", "1.80")]
-    assert "charges_waiting" not in told
+    assert stands(told) == "on"
 
 
 @pytest.mark.parametrize("guests", [0, 2, 5])
 def test_somebody_counts_fewer_and_nothing_goes_on_or_waits(guests):
     told = check([*opened(), make_op("set_field", at=2, guests=guests, by="Amy", by_id="s1")])
-    assert told["charges"] == [] and "charges_waiting" not in told
+    assert told["charges"] == [] and stands(told) == "few"
 
 
 def test_guests_that_come_with_no_word_of_a_guess_were_counted():
@@ -77,7 +110,7 @@ def test_tables_put_together_keep_apart_who_was_counted_and_who_was_not():
     assert charged([*opened(guests=6, guessed=None), joined]) == ["auto_gratuity"]
     # two tables for four, opened with a tap each: nobody said that eight sit there
     eight = check([*opened(guests=4, guessed=4), make_op("set_field", at=2, guests=8, guests_guessed=8)])
-    assert eight["charges"] == [] and eight["charges_waiting"] == WAITS
+    assert eight["charges"] == [] and stands(eight) == "waits"
 
 
 def test_a_tab_that_sits_down_at_a_table_for_six_is_charged_none_either():
@@ -86,7 +119,7 @@ def test_a_tab_that_sits_down_at_a_table_for_six_is_charged_none_either():
         make_op("add_line", at=1, line_id="L1", item="Tea", qty=1, priced=TEA),
         make_op("set_field", at=2, table="B7", guests=6, guests_guessed=6, by="Amy", by_id="s1"),
     ]
-    assert check(ops)["charges"] == [] and check(ops)["charges_waiting"] == WAITS
+    assert check(ops)["charges"] == [] and stands(check(ops)) == "waits"
 
 
 # --- the dishes say it ----------------------------------------------------------------------------------
@@ -122,16 +155,16 @@ def test_a_number_somebody_counted_stands_whatever_seats_have_a_dish():
 def test_a_gratuity_a_manager_took_off_waits_no_more():
     ops = [*opened(), adj("remove_charge", 2, charge_id="auto_gratuity", approved_by={"id": "s3", "name": "Mike"})]
     told = check(ops)
-    assert told["charges"] == [] and "charges_waiting" not in told
+    assert told["charges"] == [] and stands(told) == "off"
 
 
 def test_a_check_closed_while_one_waits_closes_without_it():
     state = replay(opened(), "o1")
     assert closing_charges(state, default_rules()) == []
     closed = check([*opened(), make_op("close", at=2, charges=[])])
-    assert closed["charges"] == [] and closed["total"] == "10.71" and "charges_waiting" not in closed
+    assert closed["charges"] == [] and closed["total"] == "10.71" and "charge_table" not in closed
     again = check([*opened(), make_op("close", at=2, charges=[]), make_op("reopen", at=3)])
-    assert again["charges_waiting"] == WAITS
+    assert stands(again) == "waits"
 
 
 def test_a_check_closed_with_a_gratuity_keeps_it():
@@ -170,12 +203,12 @@ def test_a_service_from_the_tap_to_the_word():
     c = client()
     rung(c, guests=6, guests_guessed=6)
     before = c.get("/orders/o1/check").json()
-    assert (before["charges"], before["total"], before["charges_waiting"]) == ([], "32.11", WAITS)
+    assert (before["charges"], before["total"], stands(before)) == ([], "32.11", "waits")
     yes = c.post("/orders/o1/ops", json=[payload("d", "set_field", 3, guests=6, by="Amy", by_id="s1")]).json()
     assert yes["refused"] == []
     after = c.get("/orders/o1/check").json()
     assert [(row["name"], row["amount"]) for row in after["charges"]] == [("Gratuity 18% (party of 6 or more)", "5.40")]
-    assert after["total"] == "37.51" and "charges_waiting" not in after
+    assert after["total"] == "37.51" and stands(after) == "on"
     # and it comes off as it always did: with a manager, or by counting again
     no = c.post("/orders/o1/ops", json=[payload("e", "remove_charge", 4, charge_id="auto_gratuity")]).json()
     assert no["refused"][0]["problems"][0]["code"] == "needs_approval"

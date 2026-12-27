@@ -46,6 +46,7 @@ Map<String, dynamic> seen(Check check) => {
   'charges': [
     for (final c in check.charges) {'charge_id': c.chargeId, 'amount': c.amount},
   ],
+  'waiting': [for (final c in check.waiting) c.chargeId],
   'tax_lines': [
     for (final t in check.taxLines) {'component': t.component, 'rate_pct': t.ratePct, 'amount': t.amount},
   ],
@@ -322,7 +323,7 @@ void main() {
         final order = Order(
           orderId: 'o1',
           status: 'open',
-          fields: const {},
+          fields: part(held, 'fields'),
           fired: const {},
           lines: [
             for (final l in rows(held['lines']))

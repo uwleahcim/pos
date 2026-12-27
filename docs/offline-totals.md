@@ -24,6 +24,9 @@ What changed for the person at the screen:
   for an open price and for cash on the pay screen; it is no longer rounded one way or the other.
 - **A dish dragged into the same gap again and again always lands where it was let go.** See "Places on
   the check" below.
+- **A big party's gratuity is in a screen's own total** (since 27 December 2026). Before, a screen that
+  reached no hub had only the charges a hub had already put on: a check opened in an outage, or a party that
+  grew to six in one, was told a total without the 18%, and was short by that much once the hub was back.
 
 ## For developers
 
@@ -72,7 +75,8 @@ hub goes by the rule this screen last read (`PosApi.centRounding`, kept with the
    on the check is shared out over the lines in proportion, each share to the nearest cent whatever the
    check's rule, the odd cents on the largest (`_spread`), and one with `not_on` only over the lines whose
    class is not in it.
-3. Charges on the discounted subtotal.
+3. Charges on the discounted subtotal: first the ones of the check's **`charge_table`** that are for a party
+   like the one on the screen, then whatever else the hub had on (put on by somebody, or a delivery's fee).
 4. Tax from the check's **`tax_table`**: each rate on the lines and charges of the classes it falls on,
    summed then rounded, or rounded line by line where the location rounds that way. An exempt check keeps
    its lines at 0.00 and says what was not charged.
@@ -90,12 +94,22 @@ older app ignores them):
 - `not_on` on a discount that leaves classes out.
 - `tax_class` on every entry of `/menu` (`MenuService._section`).
 
+And so that it can do step 3, the answer of an open check says since 27 December 2026:
+
+- `charge_table: [{charge_id, name, kind, value, gratuity, taxed, tax_class, min_party, stands}]`, the charges
+  the location puts on a check of this kind by itself, whether or not they are on this one, and where each
+  stands (`discounts.md`, "A big party's gratuity"). `estimateCheck` works `stands` out again from the guests on
+  the screen: how many the check says it has, and how many of them somebody counted (`_counted`, the hub's
+  `pos.orders.party`). A charge that was taken off stays off. The app keeps the table by kind of order beside
+  the tax table, without `stands`, so a check opened with no hub has its gratuity; a closed check's answer has
+  no table and takes none away.
+
 The discount sheet, the comp menus and the split view are all given this estimate, not the hub's last
 check as it came: a dish the screen just took off is not offered, and a discount that was on it holds
 nothing back.
 
 An app on a hub from before this has no table and falls back to what it did: every rate on everything,
-points as the hub last said. The rate is still read whole.
+points and charges as the hub last said. The rate is still read whole.
 
 ### The worked examples: `backend/tests/contract/golden.json`
 

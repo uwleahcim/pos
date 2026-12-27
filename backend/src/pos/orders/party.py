@@ -15,8 +15,9 @@ What counts as somebody's word:
   them guessed, and at least six sit there;
 - the dishes: six seats with a dish each are six guests, whatever was said.
 
-While a charge waits for that word the check names it (`pos.orders.check`, `charges_waiting`), and a screen
-offers it where it would stand: one tap says that the guests are there."""
+While a charge waits for that word the check says so (`pos.orders.check`, its `charge_table`), and a screen
+offers it where it would stand: one tap says that the guests are there. A screen reckons by the same rule while
+no hub answers (`_counted` in the app's `lib/local_order.dart`)."""
 
 from __future__ import annotations
 

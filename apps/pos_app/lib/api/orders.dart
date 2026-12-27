@@ -83,7 +83,8 @@ mixin _OrdersApi on PosTransport {
   /// that way, each with why. Nothing is added by asking.
   Future<Again> again(String orderId) async => Again.fromJson(await _get('/orders/$orderId/again'));
 
-  /// What the table owes. The tax rates on every new answer are kept for [savedTaxesFor].
+  /// What the table owes. The tax rates on every new answer, and the charges the location puts on by itself,
+  /// are kept for [savedTaxesFor].
   Future<Check> check(String orderId) => _repeated('/orders/$orderId/check', Check.fromJson, fresh: _saveTaxes);
 
   /// [check] as last answered ([_held]), beside [orderHeld].
@@ -105,19 +106,34 @@ mixin _OrdersApi on PosTransport {
     };
     final kind = json['order_type'];
     final before = saved.peek('taxes')?['by_type'];
-    final kinds = {
-      ...?(before is Map ? before.cast<String, dynamic>() : null),
-      if (kind is String && kind != '') kind: rates,
-    };
+    final kinds = <String, dynamic>{...?(before is Map ? before.cast<String, dynamic>() : null)};
+    if (kind is String && kind != '') {
+      // and the charges that go on such a check by themselves: an answer that lists none, a closed check's,
+      // leaves the ones this device has
+      final kept = kinds[kind];
+      final charges = _chargesFor(json) ?? (kept is Map ? kept['charge_table'] : null);
+      kinds[kind] = {...rates, 'charge_table': ?charges};
+    }
     await saved.put('taxes', {...rates, if (kinds.isNotEmpty) 'by_type': kinds});
   }
+
+  /// The charges [json], the answer of an open check, says go on such a check by themselves, without where
+  /// each stands on that one.
+  static List<Map<String, dynamic>>? _chargesFor(Map<String, dynamic> json) => switch (json['charge_table']) {
+    final List rows => [
+      for (final row in rows)
+        if (row is Map) {...row.cast<String, dynamic>()}..remove('stands'),
+    ],
+    _ => null,
+  };
 
   /// The tax rates from the last check any backend priced, as an empty estimated check: what a screen with
   /// no backend works a new check's tax from. Null until a check has been read on this device.
   Check? get savedTaxes => savedTaxesFor(null);
 
   /// The same for an order of one kind ([Order.orderType]): the rates of the last check of that kind read on
-  /// this device, and those of the last check read, whatever its kind, where none of that kind was. It
+  /// this device, and those of the last check read, whatever its kind, where none of that kind was; and the
+  /// charges that go on a check of that kind by themselves, which are nothing to one of another kind. It
   /// rounds to the cent by the location's rule as this device last read it ([centRounding]): a new order is
   /// opened under the rule of the moment, not under the rule of whichever check was read last.
   Check? savedTaxesFor(String? orderType) {
@@ -137,6 +153,7 @@ mixin _OrdersApi on PosTransport {
       total: '0.00',
       estimated: true,
       taxTable: TaxTable.of(json['tax_table']),
+      own: ofKind is Map ? OwnCharge.listOf(ofKind['charge_table']) : null,
       centRule: CentRule.of(cache?.peek('cent_rounding')?['rule']),
     );
   }

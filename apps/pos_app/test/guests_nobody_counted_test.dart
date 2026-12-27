@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
@@ -33,17 +35,30 @@ Map<String, dynamic> gratuityThat({required bool waits}) => {
   ],
   'charge_total': waits ? '0.00' : '0.45',
   'total': waits ? '2.68' : '3.13',
-  if (waits)
-    'charges_waiting': [
-      {'charge_id': 'auto_gratuity', 'name': gratuity, 'min_party': 6},
-    ],
+  'charge_table': [listed(waits ? 'waits' : 'on')],
 };
 
-Order at(String id, {int? guests, int? guessed}) => Order(
+/// The gratuity as the hub lists it for a table's check: from how many guests on, and where it [stands].
+Map<String, dynamic> listed(String stands) => {
+  'charge_id': 'auto_gratuity',
+  'name': gratuity,
+  'kind': 'percent',
+  'value': '18',
+  'gratuity': true,
+  'taxed': false,
+  'tax_class': 'gratuity',
+  'min_party': 6,
+  'stands': stands,
+};
+
+/// The pretend hub's table as it was opened with a tap: six seats, and nobody has counted.
+Map<String, dynamic> sixSeats() => {'table': 'A1', 'guests': 6, 'guests_guessed': 6};
+
+Order at(String id, {int? guests, int? guessed, List<Line> lines = const []}) => Order(
   orderId: id,
   status: 'open',
   fields: {'table': id, 'guests': ?guests, 'guests_guessed': ?guessed},
-  lines: const [],
+  lines: lines,
   fired: const {},
 );
 
@@ -165,17 +180,16 @@ void main() {
 
   group('on the check', () {
     testWidgets('the gratuity that waits is offered where it would stand; one tap counts the guests', (tester) async {
-      final serves = gratuityThat(waits: true);
-      final (sent, pins) = await pump(tester, serves: serves);
+      final serves = gratuityThat(waits: true), fields = sixSeats();
+      final (sent, pins) = await pump(tester, serves: serves, fields: fields);
       expect(find.byKey(waits), findsOneWidget);
       expect(find.descendant(of: find.byKey(waits), matching: find.text(gratuity)), findsOneWidget);
       expect(find.descendant(of: find.byKey(waits), matching: find.text('Add')), findsOneWidget);
       expect(find.text('2.68'), findsOneWidget); // and nothing of it is in the total
       final offered = tester.getRect(find.byKey(waits));
 
-      serves
-        ..remove('charges_waiting')
-        ..addAll(gratuityThat(waits: false));
+      serves.addAll(gratuityThat(waits: false));
+      fields.remove('guests_guessed');
       await tester.tap(find.byKey(waits));
       await tester.pumpAndSettle();
       expect(sent.single['kind'], 'set_field');
@@ -186,15 +200,60 @@ void main() {
       expect(tester.getRect(find.byKey(row)), offered); // it stands where it was offered: nothing moved
     });
 
+    testWidgets('the tap puts it on before the hub has answered, and where it was offered', (tester) async {
+      final slow = Completer<void>();
+      final cake = {
+        ...listed(''),
+        'charge_id': 'C1',
+        'name': 'Cake fee',
+        'kind': 'amount',
+        'value': '15.00',
+        'amount': '15.00',
+        'automatic': false,
+      };
+      final serves = gratuityThat(waits: true)
+        ..['charges'] = [cake]
+        ..['charge_total'] = '15.00'
+        ..['total'] = '17.68';
+      final fields = sixSeats();
+      final (sent, _) = await pump(tester, serves: serves, fields: fields, slow: slow);
+      final offered = tester.getRect(find.byKey(waits));
+      expect(offered.top, lessThan(tester.getRect(find.byKey(const ValueKey('charge-C1'))).top)); // as the hub has them
+
+      await tester.tap(find.byKey(waits));
+      await tester.pump();
+      expect(sent.single['data'], {'guests': 6});
+      expect(find.byKey(waits), findsNothing);
+      expect(find.descendant(of: find.byKey(row), matching: find.text('0.45')), findsOneWidget);
+      expect(tester.getRect(find.byKey(row)), offered);
+      expect(find.text('Total (updating)'), findsOneWidget);
+      expect(find.text('18.13'), findsOneWidget);
+
+      serves
+        ..['charge_table'] = [listed('on')]
+        ..['charges'] = [...(gratuityThat(waits: false)['charges'] as List), cake]
+        ..['charge_total'] = '15.45'
+        ..['total'] = '18.13';
+      fields.remove('guests_guessed');
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(row)), offered);
+      expect(find.text('Total'), findsOneWidget);
+      expect(find.text('18.13'), findsOneWidget);
+    });
+
     testWidgets('a check with none waiting offers none, nor one from a hub that says nothing of it', (tester) async {
       await pump(tester, serves: gratuityThat(waits: false));
       expect(find.byKey(waits), findsNothing);
       expect(find.text('Add'), findsNothing);
     });
 
-    test('it is kept while a change is on its way, and an odd answer offers nothing', () {
-      final read = Check.fromJson(gratuityThat(waits: true));
-      expect([for (final c in read.waiting) (c.chargeId, c.name)], [('auto_gratuity', gratuity)]);
+    test('an odd list offers nothing, and none from a hub from before it', () {
+      expect(
+        [for (final c in Check.fromJson(gratuityThat(waits: true)).waiting) (c.chargeId, c.name)],
+        [('auto_gratuity', gratuity)],
+      );
+      expect(Check.fromJson(check).own, isNull);
       expect(Check.fromJson(check).waiting, isEmpty);
       for (final odd in [
         null,
@@ -202,13 +261,61 @@ void main() {
         [1],
         [<String, dynamic>{}],
         [
-          {'charge_id': 7, 'name': gratuity},
+          {...listed('waits'), 'charge_id': 7},
         ],
+        [listed('no such word')],
+        [listed('waits')..remove('stands')],
       ]) {
-        expect(Check.fromJson({...check, 'charges_waiting': odd}).waiting, isEmpty, reason: '$odd');
+        expect(Check.fromJson({...check, 'charge_table': odd}).waiting, isEmpty, reason: '$odd');
       }
-      final order = at('B5', guests: 6, guessed: 6);
-      expect(estimateCheck(read, order, const {}).waiting, hasLength(1));
+    });
+  });
+
+  group("on this screen's own estimate, while no hub answers", () {
+    /// The check the hub answered with, of two teas for ten dollars, and the gratuity as it [stood] there.
+    Check read(String stood) => Check.fromJson({
+      'lines': [
+        {'line_id': 'L1', 'name': 'Tea', 'qty': 1, 'total': '10.00'},
+      ],
+      'subtotal': '10.00',
+      'charges': [
+        if (stood == 'on') {...listed(''), 'amount': '1.80', 'automatic': true},
+      ],
+      'charge_total': stood == 'on' ? '1.80' : '0.00',
+      'charge_table': [listed(stood)],
+      'total': stood == 'on' ? '11.80' : '10.00',
+    });
+    const tea = Line(lineId: 'L1', item: 'Tea', qty: 1, status: 'active');
+
+    /// What [read] comes to on a screen that says [guests] sit there, [guessed] of them counted by nobody: the
+    /// total, what the gratuity on it comes to, and whether it is offered.
+    String now(Check read, {int? guests, int? guessed}) {
+      final seen = estimateCheck(read, at('B5', guests: guests, guessed: guessed, lines: const [tea]), const {});
+      return [
+        seen.total,
+        for (final c in seen.charges) '${c.chargeId} ${c.amount}',
+        for (final c in seen.waiting) '${c.chargeId} waits',
+      ].join(', ');
+    }
+
+    test('it goes on, off and waits as the number on the screen says', () {
+      for (final stood in ['waits', 'few', 'on']) {
+        expect(now(read(stood), guests: 6), '11.80, auto_gratuity 1.80', reason: stood);
+        expect(now(read(stood), guests: 5), '10.00', reason: stood);
+        expect(now(read(stood)), '10.00', reason: stood);
+        expect(now(read(stood), guests: 6, guessed: 6), '10.00, auto_gratuity waits', reason: stood);
+        expect(now(read(stood), guests: 10, guessed: 4), '11.80, auto_gratuity 1.80', reason: stood);
+      }
+    });
+
+    test('one a manager took off stays off, however many come', () {
+      expect(now(read('off'), guests: 8), '10.00');
+    });
+
+    test('as the hub had it, the check is the hub\'s own and no estimate', () {
+      final order = at('B5', guests: 6, lines: const [tea]);
+      expect(estimateCheck(read('on'), order, const {}).estimated, isFalse);
+      expect(estimateCheck(read('waits'), order, const {}).estimated, isTrue);
     });
   });
 

@@ -444,6 +444,10 @@ EXEMPT = {
 GUEST = {"phone": "781 555 0101"}
 DELIVERY = {"order_type": "delivery", "handover": "delivery"}
 
+NOBODY_COUNTED = "a table opened with a tap"
+THE_PARTY = "the size of the party: "
+SIX_SEATS = {"guests": 6, "guests_guessed": 6}
+
 ESTIMATES: list[dict[str, Any]] = [
     {
         "name": "a beer and a second tea go on where drinks pay a tax of their own",
@@ -611,6 +615,75 @@ ESTIMATES: list[dict[str, Any]] = [
         "before": [],
         "after": [dish("beer", "8.00", "alcohol"), dish("tea", "10.00")],
     },
+    # A table for six that was opened with one tap: its gratuity waits until somebody has counted
+    # (`pos.orders.party`), and the screen that counts puts it on without waiting for the hub.
+    {
+        "name": NOBODY_COUNTED + ", and another dish goes on",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00", seat=1)],
+        "after": [dish("roll", "6.45", seat=1)],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and somebody counts six",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00"), charge("cake", "amount", "15.00", "service_charge")],
+        "after": [("set_field", {"guests": 6})],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and somebody counts two",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 2}), dish("roll", "6.45")],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and a sixth seat has a dish",
+        "taxes": "massachusetts",
+        "fields": {"guests": 8, "guests_guessed": 8},
+        "before": [dish(f"rice{seat}", "2.25", seat=seat) for seat in range(1, 6)],
+        "after": [dish("rice6", "2.25", seat=6)],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and a counted party of six joins it",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 12, "guests_guessed": 6}), dish("roll", "6.45")],
+    },
+    # and one that was counted from the start: the charge follows the number on the screen
+    {
+        "name": THE_PARTY + "five were counted and a sixth comes",
+        "taxes": "massachusetts",
+        "fields": {"guests": 5},
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 6})],
+    },
+    {
+        "name": THE_PARTY + "six were counted and one leaves",
+        "taxes": "massachusetts",
+        "fields": {"guests": 6},
+        "before": [dish("tea", "10.00"), charge("cake", "amount", "15.00", "service_charge")],
+        "after": [("set_field", {"guests": 5})],
+    },
+    {
+        "name": THE_PARTY + "a manager took the gratuity off, and a seventh comes",
+        "taxes": "massachusetts",
+        "fields": {"guests": 6},
+        "before": [
+            dish("tea", "10.00"),
+            ("remove_charge", {"charge_id": "auto_gratuity", "approved_by": {"id": "s3", "name": "Mike"}}),
+        ],
+        "after": [("set_field", {"guests": 7}), dish("roll", "6.45")],
+    },
+    {
+        "name": THE_PARTY + "food to take out for eight",
+        "taxes": "massachusetts",
+        "fields": {"order_type": "takeout", "guests": 8},
+        "before": [dish("tea", "10.00")],
+        "after": [dish("roll", "6.45")],
+    },
 ]
 
 
@@ -705,6 +778,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         {"payment_id": pid, "method": p.method, "amount": p.amount}
                         for pid, p in sorted(state.payments.items())
                     ],
+                    "fields": {k: v for k, v in state.fields.items() if k.startswith("guests") and v is not None},
                 },
                 # what the screen knew of each dish it added: the menu's price and the class it is taxed as
                 "local": {
@@ -726,6 +800,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         {k: row[k] for k in ("discount_id", "line_id", "amount")} for row in after["discounts"]
                     ],
                     "charges": [{k: row[k] for k in ("charge_id", "amount")} for row in after["charges"]],
+                    "waiting": [row["charge_id"] for row in after["charge_table"] if row["stands"] == "waits"],
                     "tax_lines": [
                         {k: row[k] for k in ("component", "rate_pct", "amount")} for row in after["tax_lines"]
                     ],
@@ -847,6 +922,22 @@ def test_the_examples_cover_what_they_are_for():
     assert [c["charge_id"] for c in listed["charges"]] == ["delivery_fee"]
     picked = cases["a delivery with a fee picked for it, taxed"]["expected"]
     assert ([c["charge_id"] for c in picked["charges"]], picked["tax"]) == (["fee:delivery"], "2.24")
+    party = {
+        name: ([(c["charge_id"], c["amount"]) for c in case["expected"]["charges"]], case["expected"]["waiting"])
+        for name, case in cases.items()
+        if name.startswith((NOBODY_COUNTED, THE_PARTY))
+    }
+    assert party == {
+        NOBODY_COUNTED + ", and another dish goes on": ([], ["auto_gratuity"]),
+        NOBODY_COUNTED + ", and somebody counts six": ([("auto_gratuity", "1.80"), ("cake", "15.00")], []),
+        NOBODY_COUNTED + ", and somebody counts two": ([], []),
+        NOBODY_COUNTED + ", and a sixth seat has a dish": ([("auto_gratuity", "2.43")], []),
+        NOBODY_COUNTED + ", and a counted party of six joins it": ([("auto_gratuity", "2.96")], []),
+        THE_PARTY + "five were counted and a sixth comes": ([("auto_gratuity", "1.80")], []),
+        THE_PARTY + "six were counted and one leaves": ([("cake", "15.00")], []),
+        THE_PARTY + "a manager took the gratuity off, and a seventh comes": ([], []),
+        THE_PARTY + "food to take out for eight": ([], []),
+    }
     plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
     assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
     # the seven rules a location may round by: each shows on a check, and they do not all come to the same

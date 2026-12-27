@@ -4003,6 +4003,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -4087,7 +4100,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "ale": {
@@ -4125,6 +4139,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -4166,6 +4181,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": true,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "sales",
@@ -4222,7 +4250,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "rice": {
@@ -4254,6 +4283,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "sales",
@@ -4290,6 +4320,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -4358,7 +4401,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "card": {
@@ -4390,6 +4434,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -4452,6 +4497,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -4552,7 +4610,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -4606,6 +4665,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -4673,6 +4733,19 @@
     "discount_total": "1.80",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -4757,7 +4830,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "wine": {
@@ -4801,6 +4875,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -4893,6 +4968,19 @@
     "discount_total": "22.70",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -4985,7 +5073,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "noodles": {
@@ -5040,6 +5129,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -5120,6 +5210,19 @@
     "discount_total": "1.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -5212,7 +5315,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -5262,6 +5366,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -5333,6 +5438,19 @@
     "discount_total": "4.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -5417,7 +5535,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "ale": {
@@ -5461,6 +5580,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -5532,6 +5652,19 @@
     "discount_total": "4.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -5616,7 +5749,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "rice": {
@@ -5654,6 +5788,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -5737,6 +5872,19 @@
     "discount_total": "14.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -5821,7 +5969,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "soup": {
@@ -5870,6 +6019,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -5939,6 +6089,19 @@
     "discount_total": "6.50",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6037,7 +6200,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -6081,6 +6245,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6159,6 +6324,19 @@
      }
     ],
     "charge_total": "6.90",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "on"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6257,7 +6435,10 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {
+     "guests": 6
+    }
    },
    "local": {
     "beer": {
@@ -6304,6 +6485,7 @@
       "amount": "1.90"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6358,6 +6540,19 @@
      }
     ],
     "charge_total": "15.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -6434,7 +6629,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "duck": {
@@ -6471,6 +6667,7 @@
       "amount": "15.00"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -6524,6 +6721,7 @@
      }
     ],
     "charge_total": "4.00",
+    "charge_table": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6614,7 +6812,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "rice": {
@@ -6651,6 +6850,7 @@
       "amount": "4.00"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6708,6 +6908,7 @@
      }
     ],
     "charge_total": "6.00",
+    "charge_table": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6798,7 +6999,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "rice": {
@@ -6835,6 +7037,7 @@
       "amount": "6.00"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6892,6 +7095,7 @@
      }
     ],
     "charge_total": "6.00",
+    "charge_table": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -6982,7 +7186,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "rice": {
@@ -7019,6 +7224,7 @@
       "amount": "6.00"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7060,6 +7266,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -7137,7 +7356,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -7169,6 +7389,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -7210,6 +7431,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7320,7 +7554,8 @@
       "method": "cash",
       "amount": "5.00"
      }
-    ]
+    ],
+    "fields": {}
    },
    "local": {
     "tea": {
@@ -7352,6 +7587,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7419,6 +7655,19 @@
     "discount_total": "20.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7517,7 +7766,8 @@
       "replaces": "duck"
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "duck2": {
@@ -7555,6 +7805,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7622,6 +7873,19 @@
     "discount_total": "2.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7712,7 +7976,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {},
    "expected": {
@@ -7733,6 +7998,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7800,6 +8066,19 @@
     "discount_total": "15.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7890,7 +8169,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {},
    "expected": {
@@ -7923,6 +8203,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -7950,6 +8231,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -8018,7 +8312,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -8054,6 +8349,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -8064,6 +8360,1736 @@
       "component": "liquor",
       "rate_pct": "2.5",
       "amount": "0.20"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a table opened with a tap, and another dish goes on",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": 1,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "waits"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": 1,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": 1,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 6,
+     "guests_guessed": 6
+    }
+   },
+   "local": {
+    "roll": {
+     "unit_price": "6.45",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "16.45",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.15",
+    "total": "17.60",
+    "paid": "0.00",
+    "due": "17.60",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "6.45",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [
+     "auto_gratuity"
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.03"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.12"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a table opened with a tap, and somebody counts six",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "cake",
+      "name": "cake",
+      "kind": "amount",
+      "value": "15.00",
+      "amount": "15.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": true,
+      "tax_class": "service_charge",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "15.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "waits"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "25.00",
+      "amount": "1.56"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "25.00",
+      "amount": "0.19"
+     }
+    ],
+    "tax": "1.75",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "26.75",
+    "payments": [],
+    "paid": "0.00",
+    "due": "26.75",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 6
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "10.00",
+    "discount_total": "0.00",
+    "charge_total": "16.80",
+    "tax": "1.75",
+    "total": "28.55",
+    "paid": "0.00",
+    "due": "28.55",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "auto_gratuity",
+      "amount": "1.80"
+     },
+     {
+      "charge_id": "cake",
+      "amount": "15.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.56"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.19"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a table opened with a tap, and somebody counts two",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "waits"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 2
+    }
+   },
+   "local": {
+    "roll": {
+     "unit_price": "6.45",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "16.45",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.15",
+    "total": "17.60",
+    "paid": "0.00",
+    "due": "17.60",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "6.45",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.03"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.12"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a table opened with a tap, and a sixth seat has a dish",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "rice1",
+      "name": "rice1",
+      "qty": 1,
+      "seat": 1,
+      "course": null,
+      "unit_price": "2.25",
+      "total": "2.25",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "2.25"
+     },
+     {
+      "line_id": "rice2",
+      "name": "rice2",
+      "qty": 1,
+      "seat": 2,
+      "course": null,
+      "unit_price": "2.25",
+      "total": "2.25",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "2.25"
+     },
+     {
+      "line_id": "rice3",
+      "name": "rice3",
+      "qty": 1,
+      "seat": 3,
+      "course": null,
+      "unit_price": "2.25",
+      "total": "2.25",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "2.25"
+     },
+     {
+      "line_id": "rice4",
+      "name": "rice4",
+      "qty": 1,
+      "seat": 4,
+      "course": null,
+      "unit_price": "2.25",
+      "total": "2.25",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "2.25"
+     },
+     {
+      "line_id": "rice5",
+      "name": "rice5",
+      "qty": 1,
+      "seat": 5,
+      "course": null,
+      "unit_price": "2.25",
+      "total": "2.25",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "2.25"
+     }
+    ],
+    "subtotal": "11.25",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "waits"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "11.25",
+      "amount": "0.70"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "11.25",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.78",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "12.03",
+    "payments": [],
+    "paid": "0.00",
+    "due": "12.03",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "rice1",
+      "item": "rice1",
+      "qty": 1,
+      "status": "active",
+      "seat": 1,
+      "replaces": null
+     },
+     {
+      "line_id": "rice2",
+      "item": "rice2",
+      "qty": 1,
+      "status": "active",
+      "seat": 2,
+      "replaces": null
+     },
+     {
+      "line_id": "rice3",
+      "item": "rice3",
+      "qty": 1,
+      "status": "active",
+      "seat": 3,
+      "replaces": null
+     },
+     {
+      "line_id": "rice4",
+      "item": "rice4",
+      "qty": 1,
+      "status": "active",
+      "seat": 4,
+      "replaces": null
+     },
+     {
+      "line_id": "rice5",
+      "item": "rice5",
+      "qty": 1,
+      "status": "active",
+      "seat": 5,
+      "replaces": null
+     },
+     {
+      "line_id": "rice6",
+      "item": "rice6",
+      "qty": 1,
+      "status": "active",
+      "seat": 6,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 8,
+     "guests_guessed": 8
+    }
+   },
+   "local": {
+    "rice6": {
+     "unit_price": "2.25",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "13.50",
+    "discount_total": "0.00",
+    "charge_total": "2.43",
+    "tax": "0.94",
+    "total": "16.87",
+    "paid": "0.00",
+    "due": "16.87",
+    "lines": [
+     {
+      "line_id": "rice1",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice2",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice3",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice4",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice5",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "rice6",
+      "qty": 1,
+      "total": "2.25",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "auto_gratuity",
+      "amount": "2.43"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "0.84"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.10"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "a table opened with a tap, and a counted party of six joins it",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "waits"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 12,
+     "guests_guessed": 6
+    }
+   },
+   "local": {
+    "roll": {
+     "unit_price": "6.45",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "16.45",
+    "discount_total": "0.00",
+    "charge_total": "2.96",
+    "tax": "1.15",
+    "total": "20.56",
+    "paid": "0.00",
+    "due": "20.56",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "6.45",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "auto_gratuity",
+      "amount": "2.96"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.03"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.12"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "the size of the party: five were counted and a sixth comes",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 6
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "10.00",
+    "discount_total": "0.00",
+    "charge_total": "1.80",
+    "tax": "0.71",
+    "total": "12.51",
+    "paid": "0.00",
+    "due": "12.51",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "auto_gratuity",
+      "amount": "1.80"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.08"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "the size of the party: six were counted and one leaves",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "amount": "1.80",
+      "gratuity": true,
+      "automatic": true,
+      "taxed": false,
+      "tax_class": "gratuity"
+     },
+     {
+      "charge_id": "cake",
+      "name": "cake",
+      "kind": "amount",
+      "value": "15.00",
+      "amount": "15.00",
+      "gratuity": false,
+      "automatic": false,
+      "taxed": true,
+      "tax_class": "service_charge",
+      "applied_by": ""
+     }
+    ],
+    "charge_total": "16.80",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "on"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "25.00",
+      "amount": "1.56"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "25.00",
+      "amount": "0.19"
+     }
+    ],
+    "tax": "1.75",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "28.55",
+    "payments": [],
+    "paid": "0.00",
+    "due": "28.55",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 5
+    }
+   },
+   "local": {},
+   "expected": {
+    "subtotal": "10.00",
+    "discount_total": "0.00",
+    "charge_total": "15.00",
+    "tax": "1.75",
+    "total": "26.75",
+    "paid": "0.00",
+    "due": "26.75",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [
+     {
+      "charge_id": "cake",
+      "amount": "15.00"
+     }
+    ],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.56"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.19"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "the size of the party: a manager took the gratuity off, and a seventh comes",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "dine_in",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "off"
+     }
+    ],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 7
+    }
+   },
+   "local": {
+    "roll": {
+     "unit_price": "6.45",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "16.45",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.15",
+    "total": "17.60",
+    "paid": "0.00",
+    "due": "17.60",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "6.45",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.03"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.12"
+     }
+    ],
+    "exempt_tax": null
+   }
+  },
+  {
+   "name": "the size of the party: food to take out for eight",
+   "check": {
+    "order_id": "o1",
+    "status": "open",
+    "order_type": "takeout",
+    "lines": [
+     {
+      "line_id": "tea",
+      "name": "tea",
+      "qty": 1,
+      "seat": null,
+      "course": null,
+      "unit_price": "10.00",
+      "total": "10.00",
+      "discount": "0.00",
+      "modifiers": [],
+      "tax_class": "prepared_food",
+      "net": "10.00"
+     }
+    ],
+    "subtotal": "10.00",
+    "discounts": [],
+    "discount_total": "0.00",
+    "charges": [],
+    "charge_total": "0.00",
+    "charge_table": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "name": "MA meals tax",
+      "jurisdiction": "Massachusetts",
+      "rate_pct": "6.25",
+      "base": "10.00",
+      "amount": "0.63"
+     },
+     {
+      "component": "ma_local_meals",
+      "name": "Winchester meals tax",
+      "jurisdiction": "Winchester",
+      "rate_pct": "0.75",
+      "base": "10.00",
+      "amount": "0.08"
+     }
+    ],
+    "tax": "0.71",
+    "tax_rate_pct": "7.00",
+    "tax_table": {
+     "rounding": "check",
+     "rates": [
+      {
+       "component": "ma_meals",
+       "name": "MA meals tax",
+       "jurisdiction": "Massachusetts",
+       "rate_pct": "6.25"
+      },
+      {
+       "component": "ma_local_meals",
+       "name": "Winchester meals tax",
+       "jurisdiction": "Winchester",
+       "rate_pct": "0.75"
+      }
+     ],
+     "classes": {
+      "default": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "prepared_food": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "alcohol": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "beverage": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "service_charge": [
+       "ma_meals",
+       "ma_local_meals"
+      ],
+      "gratuity": [],
+      "gift_card": [],
+      "deposit": []
+     }
+    },
+    "cent_rule": "half_away_from_zero",
+    "total": "10.71",
+    "payments": [],
+    "paid": "0.00",
+    "due": "10.71",
+    "unpriced": [],
+    "split": null,
+    "checks": []
+   },
+   "order": {
+    "lines": [
+     {
+      "line_id": "tea",
+      "item": "tea",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     },
+     {
+      "line_id": "roll",
+      "item": "roll",
+      "qty": 1,
+      "status": "active",
+      "seat": null,
+      "replaces": null
+     }
+    ],
+    "payments": [],
+    "fields": {
+     "guests": 8
+    }
+   },
+   "local": {
+    "roll": {
+     "unit_price": "6.45",
+     "tax_class": "prepared_food"
+    }
+   },
+   "expected": {
+    "subtotal": "16.45",
+    "discount_total": "0.00",
+    "charge_total": "0.00",
+    "tax": "1.15",
+    "total": "17.60",
+    "paid": "0.00",
+    "due": "17.60",
+    "lines": [
+     {
+      "line_id": "tea",
+      "qty": 1,
+      "total": "10.00",
+      "discount": "0.00"
+     },
+     {
+      "line_id": "roll",
+      "qty": 1,
+      "total": "6.45",
+      "discount": "0.00"
+     }
+    ],
+    "discounts": [],
+    "charges": [],
+    "waiting": [],
+    "tax_lines": [
+     {
+      "component": "ma_meals",
+      "rate_pct": "6.25",
+      "amount": "1.03"
+     },
+     {
+      "component": "ma_local_meals",
+      "rate_pct": "0.75",
+      "amount": "0.12"
      }
     ],
     "exempt_tax": null
@@ -8134,6 +10160,19 @@
      }
     ],
     "charge_total": "3.17",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8232,7 +10271,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -8281,6 +10321,7 @@
       "amount": "6.01"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8361,6 +10402,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -8477,7 +10531,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -8547,6 +10602,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -8627,6 +10683,19 @@
      }
     ],
     "charge_total": "3.17",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8725,7 +10794,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -8774,6 +10844,7 @@
       "amount": "6.01"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -8854,6 +10925,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -8970,7 +11054,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -9040,6 +11125,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -9120,6 +11206,19 @@
      }
     ],
     "charge_total": "3.17",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9218,7 +11317,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -9267,6 +11367,7 @@
       "amount": "6.01"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9347,6 +11448,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -9463,7 +11577,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -9533,6 +11648,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -9613,6 +11729,19 @@
      }
     ],
     "charge_total": "3.17",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9711,7 +11840,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -9760,6 +11890,7 @@
       "amount": "6.01"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -9840,6 +11971,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -9956,7 +12100,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -10026,6 +12171,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -10106,6 +12252,19 @@
      }
     ],
     "charge_total": "3.16",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10204,7 +12363,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -10253,6 +12413,7 @@
       "amount": "6.02"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10333,6 +12494,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -10449,7 +12623,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -10519,6 +12694,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -10599,6 +12775,19 @@
      }
     ],
     "charge_total": "3.17",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10697,7 +12886,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -10746,6 +12936,7 @@
       "amount": "6.02"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -10826,6 +13017,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -10942,7 +13146,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -11012,6 +13217,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -11092,6 +13298,19 @@
      }
     ],
     "charge_total": "3.16",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -11190,7 +13409,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "roll": {
@@ -11239,6 +13459,7 @@
       "amount": "6.01"
      }
     ],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -11319,6 +13540,19 @@
     "discount_total": "0.00",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "state",
@@ -11435,7 +13669,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "d": {
@@ -11505,6 +13740,7 @@
     ],
     "discounts": [],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "state",
@@ -11586,6 +13822,19 @@
     "discount_total": "7.16",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -11684,7 +13933,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -11733,6 +13983,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -11814,6 +14065,19 @@
     "discount_total": "7.17",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -11912,7 +14176,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -11961,6 +14226,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -12042,6 +14308,19 @@
     "discount_total": "7.17",
     "charges": [],
     "charge_total": "0.00",
+    "charge_table": [
+     {
+      "charge_id": "auto_gratuity",
+      "name": "Gratuity 18% (party of 6 or more)",
+      "kind": "percent",
+      "value": "18",
+      "gratuity": true,
+      "taxed": false,
+      "tax_class": "gratuity",
+      "min_party": 6,
+      "stands": "few"
+     }
+    ],
     "tax_lines": [
      {
       "component": "ma_meals",
@@ -12140,7 +14419,8 @@
       "replaces": null
      }
     ],
-    "payments": []
+    "payments": [],
+    "fields": {}
    },
    "local": {
     "beer": {
@@ -12189,6 +14469,7 @@
      }
     ],
     "charges": [],
+    "waiting": [],
     "tax_lines": [
      {
       "component": "ma_meals",

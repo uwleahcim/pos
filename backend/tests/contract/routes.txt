@@ -115,7 +115,7 @@ POST   /orders/{order_id}/bag-labels  202  print_bag_labels  a8c0aaebeeea
 POST   /orders/{order_id}/bill  202  print_bill  1a3b374f59b5
 GET    /orders/{order_id}/calls  200  read_calls  f88d0fc9f917
 GET    /orders/{order_id}/calls/{call_id}/audio  200  read_call_audio  4954828e3834
-GET    /orders/{order_id}/check  200  read_check  a9a593acd5a4
+GET    /orders/{order_id}/check  200  read_check  b79911ccefec
 GET    /orders/{order_id}/history  200  read_history  9791a1b29d79
 POST   /orders/{order_id}/ops  202  append_ops  3a18f809a5b3
 POST   /orders/{order_id}/pack-sheet  202  print_pack_sheet  2b104d25a6dc

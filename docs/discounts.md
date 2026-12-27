@@ -133,7 +133,8 @@ sitting there as with six.
 
 - **The check offers it.** The gratuity stands in its own row above the tax, where it will be, with **Add** in
   place of the amount. It is in no total and on no bill. One tap says that as many guests are there as the check
-  counts, and it goes on. It asks for no PIN: whoever serves the table knows how many sit there.
+  counts, and it goes on. It asks for no PIN: whoever serves the table knows how many sit there. The amount and
+  the total are there at the tap, with no hub in reach as with one.
 - **It goes on by itself** once somebody has counted: with **−** and **+** on the check, a host who seats the
   party with a number, a party off the waitlist or out of the reservation book. So it does once as many
   different seats have a dish on them as the charge asks for.
@@ -147,10 +148,15 @@ sitting there as with six.
 A device whose app is from before this says nothing of who counted, so its tables are charged from the first
 tap, as they were. A check that was open while the hub was updated keeps what is on it.
 
-For whoever works on the code: `pos/orders/party.py` says how many guests are counted, `check_for` puts the
-charges on for those and lists the ones that wait as `charges_waiting` (the key is there only while there is
-one), and the app shows them in `TicketPanel` (`WaitingCharge`, the row `charge-waits-<id>`). Tests:
-`backend/tests/orders/test_guests_nobody_counted.py`, `apps/pos_app/test/guests_nobody_counted_test.dart`.
+For whoever works on the code: `pos/orders/party.py` says how many guests are counted, and `check_for` puts the
+charges on for those. The answer of an open check lists the charges that go on such a check by themselves in its
+`charge_table`: what each is, from how many guests on (`min_party`), and where it stands on this one (`stands`:
+`on`; `off`, taken off; `waits`, nobody counted the guests; `few`, it is for a larger party). The app reads them
+as `OwnCharge`: `TicketPanel` offers the ones that wait (the row `charge-waits-<id>`), and `estimateCheck` puts
+them on and takes them off as the party on the screen grows and shrinks, with no hub in reach as with one
+(`offline-totals.md`). Tests: `backend/tests/orders/test_guests_nobody_counted.py`,
+`apps/pos_app/test/guests_nobody_counted_test.dart`, and the shared examples about a table nobody counted and
+about a party in `backend/tests/contract/golden.json`.
 
 ## The order of operations
 

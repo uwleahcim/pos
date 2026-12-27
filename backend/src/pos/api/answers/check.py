@@ -74,13 +74,20 @@ class CheckCharge(TypedDict):
     delivery: NotRequired[FeeBand]  # on the delivery fee
 
 
-class WaitingCharge(TypedDict):
-    """A charge by the size of the party that would be on the check if its guests had been counted
-    (`pos.orders.party`): a screen offers it where it would stand."""
+class OwnCharge(TypedDict):
+    """A charge the location's list puts on a check of this kind by itself, and where it stands on this one. A
+    screen works its own estimate from these while no hub answers, as from the tax table, and offers one that
+    waits for somebody to count the party in the place where it will stand (`pos.orders.party`)."""
 
     charge_id: str
     name: str
-    min_party: int | None
+    kind: str  # percent | amount
+    value: str
+    gratuity: bool
+    taxed: bool
+    tax_class: str
+    min_party: int | None  # from how many guests on; null: whatever the party
+    stands: Literal["on", "off", "waits", "few"]  # off: taken off; few: it is for a larger party
 
 
 class TaxLine(TypedDict):
@@ -199,7 +206,7 @@ class Check(TypedDict):
     discount_total: Money
     charges: list[CheckCharge]
     charge_total: Money
-    charges_waiting: NotRequired[list[WaitingCharge]]  # only while there is one
+    charge_table: NotRequired[list[OwnCharge]]  # while the check is open
     tax_lines: list[TaxLine]
     tax: Money
     tax_exempt: NotRequired[TaxExemption]
