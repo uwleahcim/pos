@@ -76,6 +76,10 @@ Orders screen › **Location** › **Voids and comps report**, for today, the la
   They are sales, not something taken off: the list is there because the menu could not check the price.
 - **Comps and discounts**: the same three totals for what is on the checks (see `discounts.md`).
 
+A check voided whole is no sale, here as in the day's report: its comps, discounts and gratuity and its
+typed prices are in none of these totals, so for one day this report and the day's report give the same
+figure for what was taken off. The hub still lists each such row (`status: void`).
+
 A tap on a void, or on a dish taken off, opens the whole history of its check: what else happened to it,
 before and after (see `check-history.md`).
 
@@ -163,7 +167,8 @@ Since the audit of 2026-11-29 the hub judges every road to the same end by the r
   online order cancelled at the restaurant's site) are written by the hub and are not asked.
 - **A closed check opened again** (`reopen`) needs a manager's PIN (`POST /approvals`, purpose `void`)
   where voids do, and the hub writes who it was (`approved_by`) for the check's history. Where the location
-  lets servers void with a reason alone, they open a closed check again without one.
+  lets servers void with a reason alone, they open a closed check again without one. The hub opens one by
+  itself, with nobody asked, when a dish lands on it: see "A closed check that takes a dish" below.
 - **A voided check takes nothing more**: a dish, a change to a dish (`set_line`), a payment, a discount
   or a charge sent to it is refused (`order_voided`).
 
@@ -173,7 +178,86 @@ stamps, and a screen whose clock runs slow can stamp its void before the fire, o
 with the hub's word the line is a void on every later reading all the same, with its dish, its reason and
 who approved it (`backend/tests/test_skewed_void.py`).
 
+Since 2026-12-25 the hub says it the other way round too: `sent: false` in the take-off of a dish that is
+on the check and that the kitchen does not have. A Send for the check, tapped on a tablet whose clock runs
+slow, can reach the hub after the take-off with a stamp before it. Nothing prints for the dish and nothing
+was asked, which is right. But by the stamps alone the dish read as sent and then voided: struck through
+with no reason and no manager, and listed in the Voids report against whoever took it off. With the hub's
+word it reads as it happened, a dish taken off before sending: on the check, in the report ("Taken off
+before sending") and in the check's history, where the Send names only the dishes that went. A take-off
+stored before that day carries no word and reads as it always did, by the stamps; so does the take-off of
+a dish the hub does not know yet.
+
 Several dishes voided together are one batch of `void_line` operations with the same `reason` and the same
 `approval` token. Nothing in the hub is special for it: a token is good for every void on its order until
 it runs out, and the print service makes one void ticket for each station out of a batch
 (`backend/tests/orders/test_lot.py`).
+
+## A closed check that takes a dish
+
+Amy takes the money and closes table A4. Ben still has A4's check on his screen, or his handheld was out of
+reach of the hub, and rings in a dessert and sends it. The hub takes the dessert, as it takes everything a
+screen did, and the kitchen cooks it. Until 2026-12-25 the check then stayed closed with the dessert on it
+and money owed: on no floor map, in no list of open checks, and nobody was told (the shift test of that
+day).
+
+Now **the hub opens the check again by itself.** The owner chose this on 2026-12-25 over refusing the
+dish. The check is back on the floor map and among the open checks, showing what is owed. The kitchen has
+its ticket, and no dish is lost. No manager is asked: nobody chose to open the check, a dish landed on it.
+
+- **What opens it:** a dish rung in, a dish brought over from another check, more of a dish, a send that
+  reaches the kitchen, a charge, a discount taken off.
+- **What does not:** a payment (the check is paid further and stays closed), a discount, a dish taken off
+  or voided, fewer of a dish, a charge taken off, a note, the guests, an allergy, a kitchen screen's
+  "made", a send that sends nothing, a step the hub already has. These are stored as before.
+- **Nor what is gone again when it arrives.** A handheld out of reach on which a dish was rung in by
+  mistake and taken off again, or two of a dish made three and then two again, sends all of it at once
+  when it is back. It is stored, nothing of it is on the check, and the check stays closed: a paid table
+  does not come back onto the floor map with nothing owed. What is still on the check of such a batch
+  opens it, and the check's history names that dish.
+- **A voided check** takes no dish at all, as before, and is never opened.
+- **It goes by when the step reaches the hub**, not by the time written on it. A dish rung in on a
+  handheld before the close, which reaches the hub after it, opens the check all the same.
+- **Whoever closes a check with the dish on it has closed it.** A handheld out of reach on which a dish
+  was rung in and the check then closed leaves the check closed when all of that arrives.
+- **A close that arrives late** is the same the other way round. The handheld that closed the check was
+  the one out of reach, and a dish was rung in meanwhile at another screen, which showed the check open.
+  When the close arrives, the check holds a dish its closer could not have seen, and it opens again.
+- **A bar tab and a to-go order** open again the same way, and are among the open checks again.
+- **A check closed before the hub's clock was put back** opens again too. The hub's step is then stamped
+  right after that close and not by its clock, and the log takes it, as it takes a screen's stamp that is
+  no later than one it holds (`order-log-integrity.md`, "A stamp ahead of the hub's time").
+- **A table that was seated again meanwhile** then has two checks: the new party's, and the one that came
+  back. The floor map shows both (`one-tap-one-check.md`), and nothing of the new party's check changes.
+- **The day's report** is added up from the checks each time it is read (`day-report.md`). A check opened
+  again counts as an open check from then on, and as a closed one when it is closed again. A report that
+  was printed before says what was true when it was printed.
+- **A guest's points** for the check go while it is open and come back when it is closed again, as for a
+  check a manager opened (`points.md`).
+
+The check's history says it: "Reopened the check", by **Hub**, at the moment the dish arrived
+(`check-history.md`). The answer to the screen that sent the dish says it too (`reopened`, below), and
+that screen reads the check again as it does after every step it sent, so it shows the check open.
+
+Two steps for one check that reach the hub in the same instant, the close and the dish, or two dishes, are
+taken one after the other. So the dish is either on the check when the close is judged, or lands on a
+closed check and opens it; and two dishes open it once.
+
+Not covered:
+
+- A close tapped on a screen that had not yet drawn a dish rung in a moment before at another screen.
+  Its close is written after the dish, and reads to the hub like the close of a person who saw the dish.
+  The check is closed with the dish on it. The app's close would have to say what its screen showed.
+- A detail that changes what a closed check comes to without putting a dish or a charge on it: a
+  delivery fee picked, a tax exemption taken off. The check stays closed.
+- What the hub closes by itself (a delivery Shipday says was delivered).
+
+For developers: `backend/src/pos/orders/closed.py`. `reopen_ops` asks, for a batch that could put
+something on a check, whether the hub holds that check closed, and adds a `reopen` of the hub's own to the
+batch: `device` is `hub`, `by` is `Hub`, and `after` says the step it came after (`op_id`, `what`, `by`,
+`by_id`, `device`, and the `dish` and `qty` of a dish). It is stamped by the hub's clock and after every
+`close` the check holds, so every replay opens the check there, on this hub after a restart and on a hub
+that takes over. The replay is not changed, and only the hub writes `after`: from a screen it is dropped.
+`closing` is the lock held from that question until the batch is stored. `POST /orders/{id}/ops` answers
+`reopened` when it happened, a list of `{order_id, op_id, after, message}`; the key is not there
+otherwise. `backend/tests/orders/test_closed_check_reopens.py`.

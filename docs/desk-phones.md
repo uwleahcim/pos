@@ -197,7 +197,7 @@ and asks for the PBX's root password instead, which is as it should be.
 | `hubctl pbx status`: tunnel `restarting`, last words `Permission denied (publickey)` | The hub's key is not on the PBX (a line pasted from an example, `AAAA...`, is not the key) | `hubctl pbx link` again: it puts the key on the PBX; or check `/root/.ssh/authorized_keys` there holds the line `hubctl pbx key` prints |
 | `"connected": false`, `last_error` `pbx does not resolve ...: the tunnel service is probably down` | The tunnel container is not running (as a rule the row above), so its name `pbx` resolves to nothing | `hubctl pbx status` shows the tunnel's log; fix what it says and the watcher connects on its own |
 | `hubctl pbx status` or `link` says the hub's key may still run commands | The key's line on the PBX is from before 27 Nov 2026 | "Limiting the hub's key" above: three lines pasted on the PBX. The tunnel works either way |
-| Log says `Host key verification failed` | The PBX was reinstalled since the first connection | Delete `/opt/pos/pbx/known_hosts` on the hub, `hubctl restart` |
+| Log says `Host key verification failed` | The PBX was reinstalled since the first connection | Delete `/opt/pos/pbx/known_hosts` on the hub, `hubctl restart pbx` |
 | `"connected": false`, `last_error` `Authentication failed` | The AMI secret | `hubctl pbx link` again with the secret from FreePBX |
 | `last_error` `Connection refused` | The tunnel is down, or Asterisk's manager interface is off | `hubctl logs pbx`; on the PBX `asterisk -rx "manager show settings"` |
 | Connected, `hubctl pbx tail` prints nothing on a pick-up | The AMI user lacks the `call` read right, or the phone is not a PJSIP/SIP extension | FreePBX, Settings, Asterisk Manager Users, `pos`, Read: `call` |

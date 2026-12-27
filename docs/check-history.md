@@ -73,6 +73,11 @@ picked up says "Left with Tom Reyes" by **Shipday**, and one delivered there "Ma
 the check" by Shipday. Where Shipday said something and the check stayed as it was (delivered while money
 is still due, failed), a step of its own says so: "Shipday says it was delivered" (`shipday.md`).
 
+What the hub did by itself because a dish landed on a closed check is the hub's: "Reopened the check" by
+**Hub**, at the moment the dish reached it (`voids.md`, "A closed check that takes a dish"). The step
+carries what it came after (`after`: the step, who did it and at which screen, and the dish), for the app
+to say under it; today's app shows the line and who.
+
 What the hub told a service is a step too: "Told Shipday it is ready for pickup", with "By itself, as the
 check was marked Ready" under it and **Shipday** as who, where the hub told Shipday because the check was
 marked Ready; or by whoever tapped Ready for pickup on the delivery's card (`shipday.md`, "Saying it is ready

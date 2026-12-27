@@ -28,9 +28,9 @@ change the menu on your website or a printed menu, and it tells no other company
 
 1. A manager opens the **menu editor** › **All the prices on one page**.
 2. **The new prices go into their boxes** as they would to be saved today: typed one by one, or with
-   "Raise prices by a percent". Do **not** press Save.
-3. **Start on a day**, the button under the note at the top of the page, between "Raise prices by a
-   percent" and "Prices that changed" (on a phone the three stand one under the other). The screen it opens
+   "Raise or lower prices". Do **not** press Save.
+3. **Start on a day**, the button under the note at the top of the page, between "Raise or lower
+   prices" and "Prices that changed" (on a phone the three stand one under the other). The screen it opens
    says at its top how many new prices stand in the boxes: "New price for 2 sizes and 1 option".
 4. **Pick the day**: a calendar opens, on tomorrow. The days it offers run from tomorrow to a year from
    today (before 4 in the morning "today" is still the day of last night's service). The button then

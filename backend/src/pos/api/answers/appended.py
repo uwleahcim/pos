@@ -37,6 +37,16 @@ class SentText(TypedDict):
     kind: str  # ready | delayed | out | ...
 
 
+class ReopenedCheck(TypedDict):
+    """A closed check the hub opened again by itself because of this batch (`pos.orders.closed`): the screen
+    says so, and reads the check again."""
+
+    order_id: str
+    op_id: str  # the hub's own `reopen`, as the check's history lists it
+    after: str  # the operation it came after: one of this batch, or the one a late `close` could not have seen
+    message: str
+
+
 class Appended(TypedDict):
     """What became of a batch: the operations that are new to the log (`accepted`; one sent twice is in the
     log and not in this list), the ones refused, and what the new ones set off."""
@@ -46,6 +56,8 @@ class Appended(TypedDict):
     print_jobs: list[str]
     texts: list[SentText]
     refused: list[RefusedOp]
+    # there only when the batch left a closed check open again: something landed on it that is owed or cooked
+    reopened: NotRequired[list[ReopenedCheck]]
 
 
 __all__ = ["Appended"]

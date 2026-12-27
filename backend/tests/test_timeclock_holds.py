@@ -165,6 +165,63 @@ def test_a_store_writes_nothing_over_a_shift_that_is_not_as_it_was_read():
     assert store.write(out, Entry("e2", "sh1", "s1", "out", at(22)), was=was) is False  # the same punch sent twice
 
 
+# --- one punch, sent twice in the same moment ---------------------------------------------------------------------
+
+
+class TappedAgain(ClockStore):
+    """A store where the other copy of a punch lands just after a look for it: `then` runs once, when the
+    next look for a punch in the log has been answered."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.then = None
+
+    def entry(self, entry_id: str) -> Entry | None:
+        found = super().entry(entry_id)
+        then, self.then = self.then, None
+        if then is not None:
+            then()
+        return found
+
+
+STANDS = {"in": "in", "break_start": "break", "break_end": "in", "out": "out"}
+BEFORE = {"in": [], "break_start": ["in"], "break_end": ["in", "break_start"], "out": ["in"]}
+
+
+@pytest.mark.parametrize("action", ["in", "break_start", "break_end", "out"])
+def test_a_punch_sent_twice_in_the_same_moment_is_answered_as_done_both_times(action):
+    """The hub was slow to answer and the person tapped again: two copies of one punch, by its id. One
+    looked for the punch in the log and found none; by the time it looked at where the person stood, the
+    other had written. It was told "already on the clock" (or not on it, on a break already, on none) for
+    a punch that had just been done (the shift test of 2026-12-25: 21 of 320 copies)."""
+    store, wall = TappedAgain(), Wall(at(16))
+    clock = TimeClock(store, now_ms=wall)
+    for earlier in BEFORE[action]:
+        clock.punch("s1", "Amy", "server", earlier)
+    wall.now = at(17)
+    store.then = lambda: clock.punch("s1", "Amy", "server", action, device="t1", punch_id="p-1")
+    told = clock.punch("s1", "Amy", "server", action, device="t2", punch_id="p-1")  # tapped again
+    assert (told["punched"], told["state"]) == (action, STANDS[action])
+    (shift,) = store.began(0, at(23))
+    made = [e for e in store.log({shift.shift_id}) if e.action == action]
+    assert [(e.entry_id, e.device) for e in made] == [("p-1", "t1")]  # and it counts once
+    assert told["shift"]["shift_id"] == shift.shift_id
+
+
+def test_a_punch_that_does_not_fit_where_the_person_stands_is_still_refused():
+    store, wall = TappedAgain(), Wall(at(16))
+    clock = TimeClock(store, now_ms=wall)
+    clock.punch("s1", "Amy", "server", "in", punch_id="p-1")
+    # another punch, on another screen, lands as this one is made: it is not this punch, and this one does not fit
+    store.then = lambda: clock.punch("s1", "Amy", "server", "out", punch_id="p-2")
+    with pytest.raises(Refused) as err:
+        clock.punch("s1", "Amy", "server", "break_start", punch_id="p-3")
+    assert err.value.code == "not_in"
+    with pytest.raises(Refused) as err:
+        clock.punch("s2", "Ben", "bartender", "out", punch_id="p-1")  # a punch id that is somebody else's
+    assert err.value.code == "bad_punch"
+
+
 # --- the same in PostgreSQL ---------------------------------------------------------------------------------------
 
 

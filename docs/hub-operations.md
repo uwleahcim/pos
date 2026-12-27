@@ -1,7 +1,7 @@
 # Keeping a hub
 
 How a hub's database is backed up and put back, how a hub is updated and how it goes back from an update, what
-it keeps through a restart, where the event photos are, who reaches it, what holds its services in, and how
+starts it again when it stops, what it keeps through a restart, where the event photos are, who reaches it, what holds its services in, and how
 the versions it is built from are moved. Installing one is
 `infra/hub/README.md`; what the hub does when something beside it fails is `docs/hub-reliability.md`.
 
@@ -12,10 +12,14 @@ Every command here is typed on the hub (or over SSH to it). `hubctl` asks for su
 | `hubctl backup` | A backup now |
 | `hubctl backup list` | The backups there are |
 | `hubctl backup nightly on` / `off` / `status` | One every night |
+| `hubctl backup try` / `hubctl backup try <file>` | Whether the newest one (or that one) can be put back: tried out beside the database in use |
 | `hubctl restore latest` / `hubctl restore <file>` | The database put back to a backup |
 | `hubctl restore undo` | What the hub had before that restore, put back |
 | `hubctl update` | The newest version, with a backup first and a way back |
 | `hubctl rollback` | The version from before the last update |
+| `hubctl status` | How the hub stands, and why it does not answer when it does not |
+| `hubctl watch` / `hubctl watch on` / `off` | What the watch did last / whether it looks after the hub |
+| `hubctl restart` / `hubctl restart <service>` | What does not run is started, a setting changed in `/opt/pos/.env` is taken, and the API (or that service) starts again |
 | `hubctl firewall status` / `on <networks>` / `off` | Which networks reach the hub's API |
 
 ## A hub from before this guide
@@ -62,6 +66,21 @@ prints its name.
   A backup the hub missed while it was off starts as soon as the machine is on, which is before the database
   is: the night's backup waits up to three minutes for it (`POS_DB_WAIT` in the unit). `hubctl backup` typed
   at the terminal does not wait: a database that is down is said at once.
+
+### Whether a backup can be put back
+
+A file that is whole can still be one that does not load, and that shows on the day it is needed. So once a
+week the night's backup is **tried out** (`POS_BACKUP_TRY_DAYS=7` in the unit): it is loaded, the way
+`hubctl restore` loads one, into a database of its own beside the hub's (`pos_try`), the steps of orders in it
+are counted, and that database is taken away again. The hub works on meanwhile, and its own database is only
+read. `hubctl backup try` does the same at once, with the newest backup or with the one named.
+
+- `hubctl status` and `hubctl backup nightly status` say which backup was tried out last, when, and whether it
+  could be read back. (It is one line in `/var/backups/pos/tried`.)
+- One that could not be read back makes the night's unit fail, is written down by the watch every day, and
+  the next night's backup is tried again.
+- It takes as much room as the hub's own database while it is looked at. A disk with less than twice that free
+  is not filled for it: that night says so, and the next one tries.
 
 ### A copy somewhere else
 
@@ -210,7 +229,24 @@ sudo hubctl update
 **An update that worked says so on its last lines:** `Updated (1a2b3c4 to 5d6e7f8), and the API is up.`, or
 `Nothing new to build; the API is up.` Any other ending means the hub does not run the new version. An update
 that ends where it does not mean to says `The update STOPPED before the new version was started`, under
-whatever stopped it, and the hub runs on as it was.
+whatever stopped it, and the hub runs on as it was. (That line is only said of the new version's own container:
+where Docker stopped before it came to the API, the old one still answers, and the update says that instead.)
+
+**It goes on when the window is closed.** From the build on, the update is a service of the machine's own (the
+unit `pos-hubctl`), and the terminal only shows what it says; `hubctl rollback` and `hubctl restore` (once its
+question is answered) run the same way. A laptop that is closed, Wi-Fi that drops or a Ctrl-C ends the window
+and not the update. Before, it ended the update, and one that was just waiting for a version that did not start
+never went back: the hub stayed down.
+
+- `hubctl update` typed again while one is at work shows that one, and starts no second.
+- `hubctl status` says what the hub is at, or how the last one ended (`ended well`, `ended with TROUBLE`,
+  `was CUT SHORT` by a machine that was switched off). Everything it said is in `/opt/pos/hubctl.log`.
+- Only one of them is at work at a time, and the watch (below) keeps its hands off meanwhile.
+
+**What earlier updates left on the disk goes** once the new version is up: images that no name carries any more,
+and what Docker kept to build them faster and has not used for two weeks. The version that runs and the one
+before it stay. An update also brings less than it did: the image holds the face models and the packages
+in layers of their own, so one that changes only the hub's code adds a few megabytes, not some hundreds.
 
 It did not always. On a hub whose Docker keeps its images in containerd's store (a new install of Docker
 does), every update built the new version and ended on `Error response from daemon: No such image`, before
@@ -242,6 +278,49 @@ version it left, and `hubctl update` fetches and builds the newest.
 Should the earlier version not work with what the newer one wrote to the database, the backup made before the
 update is in `hubctl backup list`, and `hubctl restore` puts it back: with it goes everything since the update.
 
+## The watch
+
+Docker starts a service again when it ends by itself. It does not start one that never started, one that hangs, or
+one that an interrupted command left stopped, and it tells nobody. So the machine looks after the hub: every
+minute the timer `pos-watch.timer` asks the API whether it is there (`hubctl watch run`).
+
+| The API | What the watch does |
+| --- | --- |
+| does not answer, for a minute or two | Nothing: that is a restart |
+| does not answer for three minutes | Starts every service that should run and does not, with the versions the hub had, and again every five minutes after that. A service that runs is left alone |
+| runs, for ten minutes and more, and says nothing | Starts it again. (One that has just started is given its time: it may be bringing its database up to date) |
+| answers that it cannot work (its database is away) | Starts the database when it does not run; the API itself is left alone |
+| answers | Nothing. Once a day at most it writes down that the disk is 85% full or more, that the newest backup is older than a day and a half on a hub that makes one every night, or that the last one tried out could not be read back |
+
+**It writes down what it did**, with the time, in `/opt/pos/watch.log` (and in the machine's journal, `journalctl
+-t pos-watch`): that the hub did not answer and what Docker said of the API, what it started, and when the hub
+answered again. `hubctl watch` shows the last of it, and `hubctl status` the last line. The API's own last words
+from before anything was started are kept in `/opt/pos/last-words.log`. It tells nobody outside the hub.
+
+It is on from the first update that brings it, and on a new hub from `bootstrap.sh`. **Stopping a service on
+purpose** (the database, to work on it by hand) needs `sudo hubctl watch off` first, or it is started again three
+minutes later; an update leaves it off, until `sudo hubctl watch on`. While an update, a way back or a restore is
+at work the watch does nothing.
+
+What it cannot do is start a machine that is off, or a virtual machine whose host is.
+
+## When the hub does not answer
+
+`sudo hubctl status` says why, on the line `api:`: that it stopped and with which exit code, that it stops again
+each time it starts, that it had run out of memory, that it was never started and what Docker says of it, or
+that it runs and does not answer; and under that the last fifteen lines the API wrote. The lines below say
+what was asked of the hub last and how that ended, whether the hub is watched and what the watch did last, and
+how old the newest backup is. It is never kept waiting by an API that hangs.
+
+`sudo hubctl logs api` shows what the API says as it says it, each line with the hub's own time in front (Docker
+keeps the time; the lines themselves have none). What the hub notes of its own work is among them since December
+2026: a key that was set or taken away and by whom, a call somebody listened to, a migration that was applied, the
+PBX's link up. Before, only its warnings arrived there. No line names a customer or a number that called.
+
+Then `sudo hubctl restart`: it starts what is missing and the API again, and leaves the database alone. (Until
+December 2026 it started everything again, the database too, and did not start what was missing.) After an
+update, `sudo hubctl rollback`.
+
 ## What a restart keeps
 
 Three things the hub kept only in its memory until December 2026 are in its database now (migration 3,
@@ -263,8 +342,9 @@ update), and on a location's second hub when it takes over.
 - **The day's order numbers.** The last number given on each day of service is written down as it is given
   (the table `order_number`), and the first number a hub gives on a day is also held against that day's
   orders. An update, a restart, a backup put back and a hub that takes over all count on from there, and
-  two orders taken in the same moment are given two numbers. A number may be left out (the order it was
-  meant for was refused); none is given twice.
+  two orders taken in the same moment are given two numbers. A number is taken in the same step of the
+  database that stores its order, so none is left out for an order that was refused, sent twice or cut
+  short by the power (`counter-mode.md`, "Order numbers"); none is given twice.
 - **The event photos**: the next section.
 - **A ticket that was still to be made** (since 7 December 2026, migration 8). The log had a fire and the
   hub stopped before the fire's ticket was made, or the call failed there: what is owed for a stored step
@@ -570,8 +650,10 @@ starts on it brings it under the migrations; every service is held in and the ne
 PDF are made playable inside the API as it is held in; the API's port is open on IPv4 and on nothing else; an
 event photo is kept by the API as it is held in (its row in the database, its picture a file of the API's own
 in the hub's photos folder) and is read back after the API started again; a
-backup is taken, put back and that undone; the nightly timer starts its unit, and a backup started before the
-database is up waits for it; the firewall is tried between three machines beside the hub (one on a network
+backup is taken, put back and that undone; it is tried out, and one that is broken inside is
+found out; the nightly timer starts its unit, and a backup started before the
+database is up waits for it; an API that was left stopped is started again by the watch, which writes it down; a
+way back whose terminal is closed on it ends well all the same; the firewall is tried between three machines beside the hub (one on a network
 that was named, one on none, one on a bridge of the owner's own called `br-…`); and the tunnel to the PBX
 opens to a stand-in for one and refuses a machine with another host key.
 `backend/tests/hub` runs `hubctl` and `bootstrap.sh` themselves against stand-ins for Docker, git and systemd.

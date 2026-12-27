@@ -217,6 +217,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     # When somebody last looked at the online orders that need looking at, and who (docs/online-orders.md,
     # "On the screens"): what came up after that is new, on every screen.
     "online_seen": {"at_ms": 0, "by": ""},
+    # Since when the hub is asking GloriaFood, written down before it asks and set back to null once what
+    # GloriaFood answered is written down (docs/online-orders.md, "When something is off"): a hub that
+    # starts and finds a time here was cut off in between, and says so. No screen and no call sets it.
+    "online_asking": {"since_ms": None},
     # The restaurant's accounts with GloriaFood beyond the first, with the name each was given and which
     # one is for testing (`pos.online.accounts`). No key is here: those are sealed in `pos.keys`.
     "online_accounts": {"accounts": []},

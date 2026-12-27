@@ -473,6 +473,11 @@ else
   "$POS_SYSROOT/usr/local/bin/hubctl" firewall apply \
     || echo "warning: the rule that says which networks reach the API is not in place: sudo hubctl firewall apply" >&2
 fi
+# The watch that starts the hub again when it stops: on every hub, unless its owner turned it off.
+if [[ ! -e "$POS_HOME/watch.off" ]]; then
+  "$POS_SYSROOT/usr/local/bin/hubctl" watch on > /dev/null \
+    || echo "warning: nothing starts the hub again when it stops: sudo hubctl watch on" >&2
+fi
 
 ip=$(hostname -I | awk '{print $1}')
 cat << DONE

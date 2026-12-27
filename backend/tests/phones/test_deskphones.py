@@ -423,7 +423,8 @@ async def until(check, *, seconds: float = 5.0) -> None:
     raise AssertionError("gave up waiting")
 
 
-def test_the_watcher_logs_in_turns_the_events_into_answers_and_comes_back_after_a_drop():
+def test_the_watcher_logs_in_turns_the_events_into_answers_and_comes_back_after_a_drop(caplog):
+    caplog.set_level("INFO", logger="pos")
     calls = AnsweredCalls(lambda: {"200": "tab1"})
 
     async def go():
@@ -449,6 +450,9 @@ def test_the_watcher_logs_in_turns_the_events_into_answers_and_comes_back_after_
 
     asyncio.run(go())
     assert calls.for_device("tab1")[0]["extension"] == "200"
+    # the hub's log says which phone answered, and never who called: more people read it than that is for
+    assert "200 answered a call, opened on tab1" in caplog.messages
+    assert not any("5551234" in said or "LINDA" in said for said in caplog.messages)
 
 
 def test_the_watcher_keeps_trying_while_the_pbx_is_unreachable():

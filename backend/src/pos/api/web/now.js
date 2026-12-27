@@ -10,7 +10,7 @@ import { card, lines, minute, redraw, tile, withTable } from './cards.js';
 import { columns, legend, table } from './charts.js';
 import { fill, h, icon, say } from './dom.js';
 import { Refused, Unreachable, post, put, readAll } from './hub.js';
-import { age, ago, channelName, clockTime, count, dayName, dollars, hourName, hubClock, kindName, number, percent, weekday, whole } from './words.js';
+import { age, ago, channelName, clockTime, count, dayName, dollars, hourName, hubClock, kindName, number, percent, printerTrouble, weekday, whole } from './words.js';
 
 const RUSH = [0, 10, 15, 20, 30, 45]; // the app's own choices (lib/screens/rush.dart)
 const STALE_MS = 30 * 60000;
@@ -25,13 +25,19 @@ export function needsOf(read, nowMs) {
   const today = read.today;
   // (a ticket sent a moment ago is on its way; one that has waited a minute is stuck)
   const waiting = (read.prints?.prints || []).filter((paper) => paper.status === 'waiting' && nowMs - paper.at_ms > LATE_PAPER_MS);
+  // The hub hands over the newest papers to look at, as many as were asked for, and says when its log holds
+  // more (`next`). The papers counted here are then not all of them, and the oldest of them is not the
+  // oldest: the line says "50 or more papers", never a part of them as the count.
+  const cut = Boolean(read.prints?.next);
   const byPrinter = new Map();
   for (const paper of waiting) byPrinter.set(paper.name || paper.printer, [...(byPrinter.get(paper.name || paper.printer) || []), paper]);
   for (const [name, papers] of byPrinter) {
     const oldest = papers.reduce((a, b) => (a.at_ms < b.at_ms ? a : b));
     const failed = papers.find((paper) => paper.error);
-    const why = failed ? ` ${failed.error}.` : '';
-    add('bad', 'printer', `${count(papers.length, 'paper has', 'papers have')} not come out at ${name}`, `The oldest was sent ${ago(oldest.at_ms, nowMs)}: ${oldest.title}.${why}`, { label: 'Printers', go: '#system' });
+    const trouble = failed ? printerTrouble(failed.error) : '';
+    const why = trouble ? ` ${trouble.charAt(0).toUpperCase()}${trouble.slice(1)}.` : '';
+    const some = cut ? `${whole(papers.length)} or more papers have` : count(papers.length, 'paper has', 'papers have');
+    add('bad', 'printer', `${some} not come out at ${name}`, `${cut ? 'One of them was sent' : 'The oldest was sent'} ${ago(oldest.at_ms, nowMs)}: ${oldest.title}.${why}`, { label: 'Printers', go: '#system' });
   }
   for (const trouble of read.online?.trouble || []) {
     const title = trouble.code === 'pushes_refused' ? 'Online orders were turned away at the door' : 'The online orders are not coming in';

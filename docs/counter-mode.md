@@ -120,6 +120,18 @@ from 1 each day of service, four in the morning to four the next, so an order ta
 midnight takes the evening's next number), never the terminal, so two counters cannot pick the same number. A table order is
 known by its table. Offline (ADR 6) the check shows `#…` until the create reaches a hub or the cloud.
 
+**No number is left out.** A number is taken by an order that is stored, and by nothing else: the log
+takes it in the same step that stores the order's `create` (on a hub, one transaction of the database).
+Until 2026-12-25 the hub took the number first and stored the order after, and an order that was then not
+stored had taken its number all the same. A new order whose call arrived twice at once (a screen sends
+again after three seconds when the hub is slow) took two numbers and kept one. An order refused for its
+clock took one at every try, and a hub that lost its power took the numbers of the orders on their way.
+The shelf read 41, 42, 44, and somebody looked for a 43 that never was. The shift test of that day saw it
+on a practice hub: one order sent 2, 5 or 20 times at the same moment skipped numbers in 30 rounds of 30;
+ten refusals for the clock skipped ten; twelve power cuts with orders on their way skipped 47. Each of
+the three skips none now. Two orders opened in the same moment still get two numbers, and none is given
+twice. `backend/tests/orders/test_number_stored.py`, `backend/tests/failover/test_order_numbers.py`.
+
 On a hub that takes the old DOS POS's orders (`old-pos-orders.md`, "The numbers"), an order from the old POS
 keeps the old POS's own number, 1 to 900, and the hub's own orders are numbered from 901 each day.
 
@@ -138,8 +150,11 @@ Two rules, and later work keeps both:
 
 1. **At the door, what a step says of `order_no` is dropped** (`number_orders` in
    `backend/src/pos/api/ops.py`): on the `create` of any order, a table's too, and on every `set_field`.
-   The rest of the step is stored. A to-go order's `create` then gets the hub's number, as before. Whoever
-   adds another way for a screen's steps to reach the log passes them through `number_orders` too.
+   The rest of the step is stored. A to-go order's `create` then gets the hub's number from the log, in
+   the step that stores it ("No number is left out", above): `number_orders` hands back the steps without
+   the number, and what the log is handed with them to number a new order (`store.append(ops, number=...)`).
+   Whoever adds another way for a screen's steps to reach the log passes them through `number_orders` too,
+   and hands the log both.
 2. **The look through the day's orders believes only a number a hub could have given**: a whole number,
    99,999 at the most (`MOST` in `backend/src/pos/orders/numbers.py`). Anything else on an order is passed
    over as if the order said nothing. A step that was stored with such a number before this stays in the

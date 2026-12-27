@@ -13,7 +13,8 @@ from pos.api.app import create_app
 from pos.orders.callers import last_order
 from pos.orders.numbers import OrderNumbers
 from pos.sync import oplog
-from pos.sync.oplog import OpStore, OrderEntry
+from pos.sync.oplog import OpStore, OrderEntry, OrderState
+from pos.sync.views import DISH_BYTES, Views
 
 from .conftest import T0, make_op
 
@@ -166,6 +167,78 @@ def test_reading_the_open_orders_does_not_grow_with_the_history(pg, replays):
         again.close()
 
 
+def test_open_checks_are_remembered_however_many_there_are(store, replays):
+    """Checks nobody closes pile up, and every screen reads all of them at every change: more of them than
+    the memory keeps of other orders are still read from the log once and no more (a hub with 3,000 open
+    checks and room for 2,048 read 952 of them again at every asking, for every screen)."""
+    store._views = Views(keep=4)  # room for four orders that are not open
+    day(store, 6, closed=False)
+    first = store.views(store.index(status="open"))
+    replays[0] = 0
+    again = store.views(store.index(status="open"))
+    assert replays[0] == 0
+    assert all(a is b for a, b in zip(first, again, strict=True))  # the very same replays
+
+
+def test_the_list_the_floor_and_the_kitchen_read_no_open_check_twice(store, replays):
+    store._views = Views(keep=4)
+    day(store, 6, closed=False)
+    store.append([make_op("fire", f"o{i}", at=20_000 + i, course="*") for i in range(6)])
+    client = TestClient(create_app(store))
+    reads = [("/orders", {"hours": 24, "brief": True}), ("/floor", {}), ("/kitchen/screen", {"stations": "wok"})]
+    for path, params in reads:
+        assert client.get(path, params=params).status_code == 200
+    assert len(client.get("/orders", params={"status": "open"}).json()["orders"]) == 6
+    replays[0] = 0
+    for path, params in reads * 2:
+        assert client.get(path, params=params).status_code == 200
+    assert replays[0] == 0
+
+
+def test_the_memory_of_open_checks_has_a_ceiling_by_what_they_weigh(pg, replays):
+    """Past the ceiling the least recently read are let go and are read from the log again when asked for:
+    slower, and no more memory. A check weighs by its dishes, so the ceiling is one of bytes, not of checks."""
+    one = Views.weight(oplog.replay(_two_dishes("x")))
+    assert one == Views.weight(OrderState("none")) + 2 * DISH_BYTES
+    pg._views = Views(keep=4, open_bytes=3 * one)  # room for three open checks of two dishes
+    day(pg, 6, closed=False)
+    first = pg.views(pg.index(status="open"))
+    assert len(pg._views) == 3
+    replays[0] = 0
+    again = pg.views(pg.index(status="open"))
+    assert replays[0] == 3 and sum(a is b for a, b in zip(first, again, strict=True)) == 3
+    assert [s.snapshot() for s in again] == [s.snapshot() for s in first]
+    # a bigger check takes the room of more than one small one
+    pg.append([make_op("add_line", "o5", at=30_000 + i, line_id=f"M{i}", item="Tea") for i in range(4)])
+    pg.views(pg.index(status="open"))
+    assert len(pg._views) == 1
+    replays[0] = 0
+    assert [len(s.lines) for s in pg.views(pg.index(status="open"))] == [2, 2, 2, 2, 2, 6]
+    assert replays[0] == 5  # the check of six dishes alone fills the room of three of two
+
+
+def test_a_check_that_was_closed_is_not_remembered_as_an_open_one(pg):
+    """The open checks are kept beside the others and past their number, so what is among them has to leave
+    when it is no longer open, also when nobody asks for it again: the index's list of the open orders says
+    which are."""
+    pg._views = Views(keep=4)
+    day(pg, 6, closed=False)
+    assert len(pg.views(pg.index(status="open"))) == 6 and len(pg._views) == 6
+    pg.append([make_op("close", f"o{i}", at=40_000 + i) for i in range(5)])
+    assert len(pg.views(pg.index(status="open"))) == 1
+    assert len(pg._views) == 1  # the five closed ones are let go, though nobody read them again
+    assert len(pg.views(pg.index())) == 6
+    assert len(pg._views) == 5  # the open one, and four of the others as before
+
+
+def _two_dishes(order_id: str) -> list:
+    return [
+        make_op("create", order_id, table=1),
+        make_op("add_line", order_id, at=1, line_id="L1", item="Tsingtao", qty=2),
+        make_op("add_line", order_id, at=2, line_id="L2", item="Rolls"),
+    ]
+
+
 def test_a_log_written_before_the_index_is_indexed_when_the_hub_starts(pg):
     import psycopg
 
@@ -204,7 +277,7 @@ def test_the_day_s_lookups_read_the_day_only(pg, replays):
     today: date = localtime.day_of(T0 + start)
     for i, phone in enumerate(["781 555 0101", "781 555 0102"]):
         pg.append([make_op("create", f"t{i}", at=start + i, order_no=i + 1, phone=phone, order_type="takeout")])
-    pg._views = oplog.Views()  # as after a restart
+    pg._views = Views()  # as after a restart
     replays[0] = 0
     assert OrderNumbers(pg, now_ms=lambda: T0 + start + 2).next() == 3
     assert replays[0] == 2

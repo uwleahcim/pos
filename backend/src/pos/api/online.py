@@ -45,7 +45,8 @@
   `answered`, `reason` and how many orders `came`) and the `reason` it did not, and the `status` after it.
   It is the button **Ask now** on the
   Online orders screen and `hubctl online fetch`. GloriaFood is not asked again within fifteen seconds of
-  the last asking (`pos.online.service.ASK_GAP_MS`): then nothing is done and `soon` is true. Like the
+  the last asking (`pos.online.service.ASK_GAP_MS`, from when that one ended), nor while it is being asked
+  this moment: then nothing is done, nothing is waited for, and `soon` is true. Like the
   screens' other calls here it takes no token: it does what the hub's own minute does, no oftener than
   that. 409 `no_key` when the hub has no key for asking.
 - `GET /online/orders/{id}`: one order as GloriaFood sent it, by GloriaFood's number, with everything of
@@ -63,6 +64,9 @@ order GloriaFood marked ready is sent the POS's own ready text, as when Ready is
 So is writing a table that was booked on the website into the reservation book (`OnlineOrders.book`): what
 `pos.online.book` reads of it is handed to `Reservations.take`, once, and the screens that show the book are
 told. No call here writes a reservation: a screen cannot make one up as the website's.
+And so is where the hub writes down that it is asking GloriaFood (`OnlineOrders.mark`, `Asking`): the
+setting `online_asking`, which no call reads or writes. A hub that starts and finds it still set was cut off
+before it wrote down what GloriaFood answered, and says so (`pos.online.service.OnlineOrders._look_back`).
 """
 
 from __future__ import annotations
@@ -71,11 +75,13 @@ import logging
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Protocol
 
+import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from .. import db
 from ..money import rule_of
 from ..online.after import After, news, off, ops_after, slip_words, unknown
 from ..online.book import BY as BOOKED_BY
@@ -84,7 +90,7 @@ from ..online.door import body_of
 from ..online.gloriafood import NAME, pushed_by
 from ..online.inbox import Arrival
 from ..online.place import DEVICE, CannotPlace, Placed, ext_id_of, hidden, ops_for, order_id_for
-from ..online.service import SEVERAL, UNREADABLE, OnlineOrders, PushRefused
+from ..online.service import SEVERAL, UNREADABLE, NotKept, OnlineOrders, PushRefused, cut_short
 from ..orders.check import check_for
 from ..orders.counts import count_ops, holds
 from ..reservations import WEBSITE, Refused, Reservations
@@ -112,6 +118,8 @@ log = logging.getLogger("pos.online")
 
 SEEN = "online_seen"
 """The setting that keeps when somebody last looked at the online orders to look at, and who."""
+ASKING = "online_asking"
+"""The setting in which the hub writes down that it is asking GloriaFood, and since when (`Asking`)."""
 TOPIC = "online"
 """What the change feed says when there is something new to look at, or somebody looked."""
 LOOK = "Look at it in GloriaFood's own app."
@@ -125,6 +133,30 @@ class OnlineSeenIn(BaseModel):
     """Who looked at the online orders that need looking at."""
 
     by: str = Field("", max_length=80)
+
+
+class Asking:
+    """Where the hub writes down that it is asking GloriaFood (`pos.online.service.Mark`): the location's
+    setting `online_asking`, `{"since_ms": <when the asking began>}`, and `{"since_ms": null}` once what
+    GloriaFood answered is written down. It is in the database beside the orders, so the hub that starts
+    after a power cut reads it, and so does the location's other hub when it takes over. `settings` gives
+    the store when it is asked: the hub's own, whichever it is by then."""
+
+    def __init__(self, settings: Any) -> None:
+        self._settings = settings
+
+    def since(self) -> int | None:
+        try:
+            at = self._settings().get(ASKING).get("since_ms")
+        except (psycopg.Error, db.Closed) as err:
+            raise NotKept(type(err).__name__) from err
+        return at if isinstance(at, int) and not isinstance(at, bool) and at > 0 else None
+
+    def put(self, since_ms: int | None) -> None:
+        try:
+            self._settings().put(ASKING, {"since_ms": since_ms})
+        except (ReadOnlyError, psycopg.Error, db.Closed) as err:
+            raise NotKept(type(err).__name__) from err
 
 
 class Needs(Signing, Protocol):
@@ -191,7 +223,8 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         owes = (TICKETS, TEXTS) if told else (TICKETS,)
         with menu.counting():
             try:
-                accepted = store.append(number_orders(hub.numbers, list(placed.ops)), owes=owes)
+                ops, number = number_orders(hub.numbers, placed.ops)
+                accepted = store.append(ops, owes=owes, number=number)
             except ReadOnlyError:
                 hub.numbers.forget()  # a standby: the day's numbers are the other hub's to give meanwhile
                 raise
@@ -285,7 +318,15 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
         the book, or came after its time."""
         number = f"Online order {arrival.ext_id}{store_of(arrival)}"
         key = f"online:{arrival.source}:{arrival.ext_id}"
-        if arrival.kind == UNREADABLE:
+        if cut_short(arrival):
+            # the hub before this one was cut off while it asked: `said` is the hub's own sentence for it
+            what, _, why = said.partition(": ")
+            words = [
+                "ONLINE ORDERS: LOOK",
+                f"{what[:1].upper()}{what[1:]}. {why[:1].upper()}{why[1:]}.",
+                "Look at GloriaFood's own app and ring in by hand what is missing.",
+            ]
+        elif arrival.kind == UNREADABLE:
             words = [
                 "ONLINE ORDERS: LOOK",
                 f"GloriaFood{store_of(arrival)} sent the hub something it could not read. There may be online "
@@ -348,6 +389,7 @@ def add_online_orders(app: FastAPI, number_orders: Any) -> None:
     online.change = change
     online.notice = notice
     online.news = lambda: hub.feed.changed(TOPIC)  # the screens hear that there is something to look at
+    online.mark = Asking(lambda: hub.settings)  # that it is asking, written down for the hub that starts next
 
     @app.post("/online/push", responses=gives(OnlinePushTaken))
     async def online_push(request: Request) -> JSONResponse:

@@ -9,7 +9,7 @@ import { card, lines, minute, redraw } from './cards.js';
 import { table } from './charts.js';
 import { fill, h } from './dom.js';
 import { Unreachable, post, readAll } from './hub.js';
-import { ago, clockTime, count, hubClock, roleName, whole } from './words.js';
+import { ago, clockTime, count, hubClock, printerTrouble, roleName, whole } from './words.js';
 
 // The app's own names for the keys (apps/pos_app/lib/hub_keys.dart).
 const KEYS = {
@@ -25,20 +25,24 @@ const KEYS = {
   shipday: 'Shipday (deliveries)',
 };
 const TUNNEL = { off: 'Off', starting: 'Starting', connected: 'Connected', failing: 'Failing' };
+// The most jobs the hub lists at once (`GET /print/jobs`, pos/api/printing.py): a list as long as this may
+// have been cut, and what is counted from it is then said as "or more".
+const LISTED = 200;
 
 function onOff(on) {
   return on ? 'On' : 'Off';
 }
 
-/** How each printer stands, from the queue and the log: `{state, level, last}` by printer id. */
-export function printerStates(printers, jobs, log) {
+/** How each printer stands, from the queue and the log: `{state, level, last}` by printer id. `jobs` are
+ * the jobs that wait; `cut` says that the hub may have more of them than it listed. */
+export function printerStates(printers, jobs, log, cut = false) {
   const out = {};
   for (const printer of printers) {
     const mine = jobs.filter((job) => job.printer === printer.address && (job.status === 'queued' || job.status === 'leased'));
     const stuck = mine.find((job) => job.last_error || job.attempts > 0);
     const last = log.filter((paper) => paper.printer === printer.id && paper.printed_ms).reduce((latest, paper) => Math.max(latest, paper.printed_ms), 0);
-    const waits = count(mine.length, 'paper waits', 'papers wait');
-    if (stuck) out[printer.id] = { level: 'bad', state: 'Not answering', more: waits, why: stuck.last_error || '', last };
+    const waits = cut ? `${whole(mine.length)} or more papers wait` : count(mine.length, 'paper waits', 'papers wait');
+    if (stuck) out[printer.id] = { level: 'bad', state: 'Not answering', more: waits, why: printerTrouble(stuck.last_error), last };
     else if (mine.length > 0) out[printer.id] = { level: 'warn', state: waits, more: '', why: '', last };
     else out[printer.id] = { level: 'good', state: 'Ready', more: '', why: '', last };
   }
@@ -87,9 +91,15 @@ export function open(main, frame) {
 
   function drawPrinters(read, nowMs) {
     const list = read.printers?.printers || [];
-    const states = printerStates(list, read.jobs?.jobs || [], read.log?.prints || []);
-    // a printer is called what its tickets are headed ("Sushi bar"), where a paper of today says so
-    const called = Object.fromEntries((read.log?.prints || []).filter((paper) => paper.name).map((paper) => [paper.printer, paper.name]));
+    // (what waits and what is being handed over are asked for by themselves: of the jobs of any kind the hub
+    // lists the newest, which on a busy night are papers that printed, and a printer whose papers have
+    // waited since before those would read "Ready")
+    const waiting = [...(read.queued?.jobs || []), ...(read.leased?.jobs || [])];
+    const states = printerStates(list, waiting, read.log?.prints || [], (read.queued?.jobs || []).length >= LISTED);
+    // a printer is called what its tickets are headed ("Sushi bar"), where a paper of today says so: one of
+    // the newest, or one of those that did not come out (a printer that prints nothing has none among the
+    // newest, and is the one that is looked for here)
+    const called = Object.fromEntries([...(read.trouble?.prints || []), ...(read.log?.prints || [])].filter((paper) => paper.name).map((paper) => [paper.printer, paper.name]));
     redraw(printers.body, [list, states, called, minute(nowMs), acting, read.printers === null], () => {
       if (read.printers === null) return h('p', { class: 'empty' }, 'The hub has not answered about its printers.');
       if (list.length === 0) return h('p', { class: 'empty' }, 'No printer yet. Printers are added under Location, Printers in the app.');
@@ -118,7 +128,7 @@ export function open(main, frame) {
       return lines(
         list.map((paper) => ({
           name: `${paper.title || 'A paper'} at ${paper.printed_name || paper.name}`,
-          small: [`sent ${clockTime(paper.at_ms)}`, paper.error].filter(Boolean).join(' · '),
+          small: [`sent ${clockTime(paper.at_ms)}`, printerTrouble(paper.error)].filter(Boolean).join(' · '),
           dot: paper.status === 'printed' ? 'warn' : 'bad',
           says: words[paper.status] || paper.status,
           act: paper.status === 'waiting' ? null : h('button', { class: 'btn text small', type: 'button', disabled: acting, onclick: () => act(`${paper.title || 'The paper'} is printing again`, () => post('/print/log/reprint', { job: paper.job_id })) }, 'Print again'),
@@ -197,7 +207,8 @@ export function open(main, frame) {
       me: '/screens/me',
       screens: '/screens',
       printers: '/print/printers',
-      jobs: '/print/jobs',
+      queued: '/print/jobs?status=queued',
+      leased: '/print/jobs?status=leased',
       log: '/print/log?limit=200',
       trouble: '/print/log?only=trouble&limit=40',
       online: '/online/status',

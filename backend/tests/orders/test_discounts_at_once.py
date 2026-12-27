@@ -8,16 +8,22 @@ check its 10% loyalty reward nineteen times over.
 The test does not wait for chance. It lets the second screen's whole call come between the first screen's
 judging and its storing, which is the moment that went wrong, and goes on once that call is either over or
 waiting its turn.
+
+The last test is of the two locks such a batch takes: the one of the numbers left on counted dishes and the
+one of the discounts. Taken in two orders they held the hub up for good (the shift test's second look).
 """
 
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from types import TracebackType
 
+import pytest
 from fastapi.testclient import TestClient
 
 from .test_adjustments import client, payload, tea_and_duck
+from .test_counts import ROLL, ROLL_ID
 
 LOYALTY = {"reason": "loyalty", "kind": "percent", "value": "10"}
 
@@ -108,3 +114,55 @@ def test_a_discount_is_judged_and_stored_as_one_step():
     charge = payload("f", "charge", 5, charge_id="C1", code="auto_gratuity")
     assert c.post("/orders/o1/ops", json=[charge]).json()["refused"] == []
     assert held[-1] is True
+
+
+class Doorstep(Turnstile):
+    """The same lock, and what happens the moment the first screen has it (`then`)."""
+
+    def __init__(self, waits: threading.Event, then: Callable[[], None]) -> None:
+        super().__init__(waits)
+        self._then: Callable[[], None] | None = then
+
+    def __enter__(self) -> None:
+        super().__enter__()
+        then, self._then = self._then, None
+        if then is not None:
+            then()
+
+
+@pytest.mark.parametrize("sells_it", [False, True], ids=["another dish", "the dish that is counted"])
+def test_the_first_number_of_the_night_typed_between_two_discounts_holds_nobody_up(sells_it: bool):
+    """No dish has a number left. Amy's discount comes in, so it holds the lock of the discounts and not the
+    one of the numbers. That moment Mike types "3 left" on a dish, and Ben's discount on another check comes
+    in: a dish has a number now, so Ben's holds that lock and waits for the discounts'. Amy's batch is stored
+    and takes what it sold off the numbers. It did that with the discounts' lock still in hand, and asked for
+    the numbers' whether it had sold a counted dish or not: each then waited for the other, and every screen
+    behind them, until the hub was started again."""
+    c = client()
+    state = c.app.state
+    tea_and_duck(c, "o1")
+    tea_and_duck(c, "o2", table="13")
+    waits = threading.Event()  # Ben's waits for the lock of the discounts
+    answers: dict[str, dict] = {}
+
+    def discount(order_id: str, at: int, *first: dict) -> None:
+        given = payload(f"{order_id}-disc", "discount", at, order_id, discount_id=f"D-{order_id}", **LOYALTY)
+        answers[order_id] = c.post(f"/orders/{order_id}/ops", json=[*first, given]).json()
+
+    # (daemons: where the two do wait for each other this test fails, and the run still ends)
+    ben = threading.Thread(target=discount, args=("o2", 6), daemon=True)
+
+    def typed() -> None:
+        state.menu.set_availability(ROLL_ID, "available", reason=None, by="Mike", remaining=3)
+        ben.start()
+        assert waits.wait(60), "Ben's discount did not come to wait for Amy's"
+
+    state.adjusting = Doorstep(waits, typed)
+    roll = payload("o1-roll", "add_line", 4, "o1", line_id="L3", item="?", request=ROLL)
+    amy = threading.Thread(target=discount, args=("o1", 5, *([roll] if sells_it else [])), daemon=True)
+    amy.start()
+    amy.join(20)
+    ben.join(20)
+    assert not amy.is_alive() and not ben.is_alive(), "the two wait for each other"
+    assert [answers[order_id]["refused"] for order_id in ("o1", "o2")] == [[], []]
+    assert state.menu.counts()[ROLL_ID].remaining == (2 if sells_it else 3)

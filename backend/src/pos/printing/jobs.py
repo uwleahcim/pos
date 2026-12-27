@@ -34,10 +34,12 @@ from __future__ import annotations
 import logging
 import os
 import socket
+import struct
+import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, TypeVar
 
@@ -99,6 +101,114 @@ paper comes out of a printer. One that is still taking the job then is not print
 seconds never stands still for long enough to time out), and holds up every paper behind it."""
 
 
+TAKEN_LOOKS = (0.001, 0.05)
+"""How long the hub waits between two looks at how much of a job its printer has taken (`_taken`): a
+millisecond after the first look, since a printer on the LAN has a ticket in a few, then twice as long each
+time, up to a twentieth of a second."""
+
+
+def unacknowledged(sock: socket.socket) -> int | None:
+    """How many of the bytes written to the connection the other end has not acknowledged yet: what this
+    machine still holds of them, to send or to send again. Nothing left means the printer's end of the
+    wire has every byte. None where the system cannot say.
+
+    Linux says (`SIOCOUTQ`, which is `TIOCOUTQ` asked of a socket), and every hub runs on it. Anywhere else
+    (a laptop that tries the hub out) nothing is asked, and a job counts as handed over when this machine's
+    own end has taken it, as it did everywhere until the shift test of 2026-12-25."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import fcntl
+        import termios
+
+        return int(struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, bytes(4)))[0])
+    except (ImportError, AttributeError, OSError, ValueError):
+        return None  # no such question here after all, or no connection left to ask about
+
+
+SIOCOUTQNSD = 0x894B
+"""What Linux is asked for the bytes of a connection it has not put on the wire yet (`unsent`)."""
+
+
+def unsent(sock: socket.socket) -> int | None:
+    """How many of the unacknowledged bytes this machine has not put on the wire yet: the other end has
+    said it has no room for them, and this machine holds them back until it says it has. What is left of
+    `unacknowledged` is on the wire, sent and not acknowledged. None where the system cannot say (anything
+    but Linux, as `unacknowledged`).
+
+    This is what tells a printer that has gone silent from one that answers "not now". A printer whose
+    cable is out leaves bytes on the wire unacknowledged for as long as it is out. A printer that is out
+    of paper, or has its cover open, or prints slower than it is sent to, acknowledges what its buffer
+    takes and says it has no room for more: nothing is on the wire, and the rest waits here."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        import fcntl
+
+        return int(struct.unpack("i", fcntl.ioctl(sock.fileno(), SIOCOUTQNSD, bytes(4)))[0])
+    except (ImportError, AttributeError, OSError, ValueError):
+        return None
+
+
+def _taken(sock: socket.socket, size: int, *, timeout: float, give_up: float) -> None:
+    """Returns when the printer's end has acknowledged every byte of the job, or the system cannot say
+    (`unacknowledged`). Raises OSError when it will not: the printer left bytes on the wire unacknowledged
+    for `timeout` seconds, the job's time is over (`give_up`, by `time.monotonic`), or the connection
+    ended with bytes the printer never took.
+
+    **Silent, or no room.** The `timeout` seconds are for a printer that does not answer: what was put on
+    the wire stays unacknowledged (its cable is out, it has lost power, it has hung). A printer that has
+    acknowledged everything put on the wire and has no room for the rest (`unsent`) is answering: its
+    cover is open for a new roll, it is out of paper, or it prints slower than it is sent to. It is waited
+    for as a slow printer is, until the job's time is over, and gets the ticket once when it reads on.
+    Counted as failed after `timeout`, the try would be cut off with the top of the ticket in the printer,
+    and the ticket sent again behind it: the top, and the whole ticket run into it, on one paper.
+
+    Between two looks the hub listens: what the printer says meanwhile (its status) is read and dropped
+    as it is after the job, and a connection that ends is heard at once. A connection that ends when
+    nothing was left is no failure here: the printer had the whole job, and the hub knows no more."""
+    left = unacknowledged(sock)
+    if left is None:
+        return
+    least, since, look = left, time.monotonic(), TAKEN_LOOKS[0]
+    while left:
+        now = time.monotonic()
+        if left < least:
+            least, since = left, now  # it took some more: the time it may stand still starts again
+        elif unsent(sock) == left:
+            since = now  # nothing is on the wire: it has answered for all it was sent, and has no room
+        if now >= give_up:
+            raise TimeoutError("the printer took too long over the job")
+        if now - since >= timeout:
+            raise TimeoutError(f"timed out: the printer stopped taking the job, {left} of its {size} bytes short")
+        sock.settimeout(min(look, since + timeout - now, give_up - now))  # no wait runs past either end
+        try:
+            heard = sock.recv(4096)
+        except TimeoutError:
+            look = min(look * 2, TAKEN_LOOKS[1])
+        except OSError:
+            if unacknowledged(sock):
+                raise  # cut off part way
+            return
+        else:
+            if not heard and (short := unacknowledged(sock)):
+                raise ConnectionResetError(
+                    f"connection reset: the printer hung up {short} of the job's {size} bytes short"
+                )
+        left = unacknowledged(sock) or 0
+
+
+def _cut(sock: socket.socket) -> None:
+    """The connection ends at once when it is closed, and what this machine still holds of the job is
+    thrown away. Without this a closed connection goes on handing the printer the rest for a minute or
+    two: a job the hub gave up could still come out whole behind its back, and once more when it is sent
+    again. Where the system will not have it, the connection is closed as it was."""
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+    except OSError:
+        pass
+
+
 def send_raw(
     printer: str,
     data: bytes,
@@ -119,12 +229,24 @@ def send_raw(
     whole job (`WRITE_LONGEST` and its size, unless given). And a printer whose end of the wire takes
     nothing at all has failed the job at once.
 
+    **Handed over means the printer has it.** This machine's own end of the wire takes a whole ticket
+    whether or not anybody reads it, so that the bytes are written says nothing. The job is handed over
+    when the printer's end has acknowledged every byte (`_taken`): a printer whose cable is pulled part
+    way, one that cuts the connection with bytes still to come, one that takes the connection and then
+    never has room for the job have all failed it, as one that does not answer has. A printer that
+    answers that it has no room just now (a new roll is going in) is waited for, for as long as a job
+    may take. A job that failed is cut off (`_cut`), so the copy that is sent again is the only whole
+    one. What the hub cannot know stays as it was: once the printer's end has every byte, whatever
+    becomes of the connection, the job counts as printed. A printer that hung with the whole ticket in
+    its own buffer, or lost power while the paper was coming out, looks no different from here; only the
+    printer could say.
+
     Printers answer on this port with status bytes (Star sends them unasked). Closing a socket that still
     holds unread input makes the kernel send a reset instead of an orderly close, and a printer that sees
-    the reset may drop what it has not printed yet, stuck mid-command. So: send, say we are done writing,
-    then read and discard whatever comes back until the printer hangs up or goes quiet for `linger`
-    seconds; and for `longest` seconds at most, so a printer that never stops talking does not keep the
-    ones behind this job waiting for good.
+    the reset may drop what it has not printed yet, stuck mid-command. So: send, wait until the printer has
+    it, say we are done writing, then read and discard whatever comes back until the printer hangs up or
+    goes quiet for `linger` seconds; and for `longest` seconds at most, so a printer that never stops
+    talking does not keep the ones behind this job waiting for good.
     """
     host, _, port = printer.partition(":")
     with socket.create_connection((host, int(port or PRINTER_PORT)), timeout=timeout) as sock:
@@ -132,19 +254,24 @@ def send_raw(
         if write_longest is None:
             write_longest = WRITE_LONGEST + len(data) / WRITE_SLOWEST
         give_up = time.monotonic() + write_longest
-        while left:
-            wait = min(timeout, give_up - time.monotonic())
-            if wait <= 0:
-                raise TimeoutError("the printer took too long over the job")
-            sock.settimeout(wait)  # never past the end of the job's time: the last wait is what is left of it
-            sent = sock.send(left)  # waits that long for room, then hands over what fits
-            if sent <= 0:
-                raise OSError("the printer took none of the job")
-            left = left[sent:]
+        try:
+            while left:
+                wait = min(timeout, give_up - time.monotonic())
+                if wait <= 0:
+                    raise TimeoutError("the printer took too long over the job")
+                sock.settimeout(wait)  # never past the end of the job's time: the last wait is what is left of it
+                sent = sock.send(left)  # waits that long for room, then hands over what fits
+                if sent <= 0:
+                    raise OSError("the printer took none of the job")
+                left = left[sent:]
+            _taken(sock, len(data), timeout=timeout, give_up=give_up)
+        except OSError:
+            _cut(sock)
+            raise
         try:
             sock.shutdown(socket.SHUT_WR)
         except OSError:
-            return
+            return  # the connection ended after the printer had every byte: see above
         sock.settimeout(linger)
         until = time.monotonic() + longest
         try:
@@ -165,7 +292,8 @@ class JobStore:
         self._done: dict[str, None] = {}  # the jobs that printed, the one that printed first at the front
         self.watch: Callable[[PrintJob, str, str], None] | None = None
         """Told what happens to a job, after it happened: `failed` with what went wrong and `moved` with the
-        address the job left (it is at its next printer by then), `printed` with who printed it. Called
+        address the job left (it is at its next printer by then), `printed` with who printed it, and
+        `readdressed` with the address its printer stood at before (`readdress`). Called
         outside the store's lock, from whichever thread it happened on, with the job as it stood when it
         happened (a copy without its bytes: the job itself may have moved on by then); what it raises is
         dropped, since a job prints whether or not anybody is writing it down."""
@@ -396,6 +524,34 @@ class JobStore:
                     told.append((self._seen_unlocked(job), happened))
         for seen, happened in told:
             self._tell(seen, happened)
+
+    def readdress(self, moves: Mapping[str, str]) -> list[PrintJob]:
+        """The printers that stood at these addresses stand at others now (`moves`: the old address, the
+        new one): a manager typed the spare's address on a dead printer's card. Every job that has not
+        printed waits at its printer's new address from here on, and names it there among its fallbacks;
+        one that printed stays said of where it printed. A job that moved has failed nothing at the
+        printer it is on now. All of them change in one step, so two printers that change places take each
+        other's papers. Gives the jobs that changed, as they stand, without their bytes.
+
+        The bytes stay as they were drawn: whoever calls knows that the printer still speaks the language
+        they are in (`PrintService.follow`)."""
+        changed, told = [], []
+        with self._lock:
+            for job in self._jobs.values():
+                if job.status == "done":
+                    continue
+                was, printer = job.printer, moves.get(job.printer, job.printer)
+                fallbacks = [(moves.get(address, address), data) for address, data in job.fallbacks]
+                if printer == was and fallbacks == job.fallbacks:
+                    continue
+                job.fallbacks = fallbacks
+                if printer != was:
+                    job.printer, job.failures = printer, 0
+                    told.append((self._seen_unlocked(job), was))
+                changed.append(self._seen_unlocked(job))
+        for seen, was in told:
+            self._tell(seen, [("readdressed", was)])
+        return changed
 
     @staticmethod
     def _holds_unlocked(job: PrintJob, by: str) -> bool:
@@ -900,6 +1056,46 @@ class PgJobStore(JobStore):
                 mine.printer,
             )
         return "printed"
+
+    def readdress(self, moves: Mapping[str, str]) -> list[PrintJob]:
+        """As in memory, in one transaction that takes each job it changes for itself first. On a database
+        that takes no writes: `ReadOnlyError` (the hub in charge saves the printers, and moves the jobs)."""
+        left = list(moves)
+        if not left:
+            return []
+
+        def work(conn: Any) -> tuple[list[tuple[Any, ...]], dict[str, str]]:
+            rows = conn.execute(
+                """
+                SELECT job_id, printer, fallback_printers FROM print_job
+                 WHERE status <> 'done' AND (printer = ANY(%s::text[]) OR fallback_printers && %s::text[])
+                 ORDER BY seq FOR UPDATE
+                """,
+                (left, left),
+            ).fetchall()
+            for job_id, printer, fallbacks in rows:
+                now = moves.get(printer, printer)
+                conn.execute(
+                    """
+                    UPDATE print_job
+                       SET printer = %s, fallback_printers = %s::text[],
+                           failures = CASE WHEN printer = %s THEN failures ELSE 0 END
+                     WHERE job_id = %s
+                    """,
+                    (now, [moves.get(address, address) for address in fallbacks or ()], now, job_id),
+                )
+            found: list[tuple[Any, ...]] = conn.execute(
+                f"SELECT {_LIGHT} FROM print_job WHERE job_id = ANY(%s::text[]) ORDER BY seq",
+                ([row[0] for row in rows],),
+            ).fetchall()
+            return found, {str(job_id): str(printer) for job_id, printer, _ in rows if printer in moves}
+
+        found, stood = self._writing(work)
+        changed = [self._job(row) for row in found]
+        for job in changed:
+            if job.job_id in stood:
+                self._tell(self._seen_unlocked(job), [("readdressed", stood[job.job_id])])
+        return changed
 
     def _hold_on(self, job_id: str, mark: str) -> threading.Event:
         """Says every third of `HUB_LEASE` that the hub still holds the job it is writing, until the event

@@ -39,6 +39,15 @@ reservation book (`pos.online.book`). One the book cannot take is told like an o
 One order at a time is written down and put on the POS (`_lock`), whichever way it came, so the two ways
 cannot both place the same order. Asking GloriaFood is done outside that lock: a push never waits for it.
 
+**An asking that is cut short.** GloriaFood hands an order over once, so an answer the hub never wrote down
+is in GloriaFood's app and nowhere on the POS, and nothing here can get it back: a hub that is stopped or
+loses its power between asking and writing down. So a round writes down that it is asking, and since when,
+before it asks (`mark`, which the API sets: one setting of the location), and takes that away once what
+GloriaFood answered is written down. A hub that starts and still finds it (`_look_back`, in its first
+round) tells a person, as it tells of an answer that could not be read: the list to look at, the alert, a
+slip. And a hub that is told to stop waits for the round it is in (`stop`, `STOP_SECONDS`), so that the
+answer it is waiting for is written down and nothing has to be told.
+
 **A restaurant with several accounts** at GloriaFood (`pos.online.accounts`: two websites, one to test with)
 has a source for each, and a round asks them all, one after the other. An order is written down with the
 account that brought it. GloriaFood's own number for an order is still what an order is known by, whichever
@@ -59,6 +68,7 @@ import time
 import traceback
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, Protocol
 
 from .. import localtime
@@ -74,6 +84,10 @@ log = logging.getLogger("pos.online")
 
 UNREADABLE = "unreadable"
 """The kind of an arrival that is no order: an answer of GloriaFood's that could not be read."""
+CUT_SHORT = "cut-"
+"""How the hub's own word that an asking was cut short is numbered: `cut-<when that asking began>`. It is
+written down as an answer of GloriaFood's that could not be read (`UNREADABLE`), which is what it is to the
+screens and to `hubctl online status`; `cut_short` tells it from one that came and made no sense."""
 SEVERAL = "several"
 """The kind of the one slip that stands for many: orders from earlier days that all came in one round."""
 MOST_OLD_SLIPS = 3
@@ -81,10 +95,20 @@ MOST_OLD_SLIPS = 3
 days after the integration was made brings them all at once."""
 INTERVAL_SECONDS = 60.0
 """How often GloriaFood is asked: what its own pages say a POS should do."""
+STOP_SECONDS = 8.0
+"""How long a hub that is told to stop waits for the round it is in (`OnlineOrders.stop`): what GloriaFood
+is answering in that moment is written down and put on the POS before the hub lets go of its database. It
+was two seconds, and an answer that took longer was lost with nobody told. The container is given 25
+seconds to stop (`stop_grace_period` in infra/hub/docker-compose.yml): three go to the server's own
+connections before this; after it, up to four to the papers of the orders this round put on the POS, up to
+two to a text that is on its way and up to three to the photos (docs/hub-reliability.md, "Stopping"); and
+five are left to spare. tests/test_hub_stops.py holds the sum."""
 ASK_GAP_MS = 15_000
 """A person who asks out of turn (`OnlineOrders.ask_now`: the button on a screen, `hubctl online fetch`) is
 not passed on to GloriaFood sooner than this after it was last asked, whoever asked then: its pages want one
-request a minute from a POS, and a button is easy to lean on. The minute's own round is never held back."""
+request a minute from a POS, and a button is easy to lean on. The minute's own round is never held back.
+It is counted from when GloriaFood was last done answering, or the hub gave up waiting for it: counted from
+when the asking began, a press a moment after twenty seconds of waiting asked again, for twenty more."""
 DAY_MS = 24 * 60 * 60_000
 FORGET_EVERY_MS = 60 * 60_000
 UNREAD_SLIP_MS = 15 * 60_000
@@ -133,6 +157,21 @@ class Source(Protocol):
     def pop(self) -> list[dict[str, Any]]: ...
 
 
+class NotKept(Exception):
+    """What the hub writes down of its asking (`Mark`) could not be read or written now: the database is
+    away, or a standby."""
+
+
+class Mark(Protocol):
+    """Where the hub writes down that it is asking GloriaFood, for the hub that starts after it
+    (`OnlineOrders.mark`). `since` gives when the asking that is written down began, None when none is;
+    `put` writes one down, and with None takes it away. `NotKept` from either when it cannot be done."""
+
+    def since(self) -> int | None: ...
+
+    def put(self, since_ms: int | None) -> None: ...
+
+
 @dataclass
 class _Asked:
     """How the asking of one account goes."""
@@ -141,6 +180,12 @@ class _Asked:
     answered_ms: int | None = None
     failure: tuple[int, str] | None = None  # the last time asking failed, and why
     failing_ms: int | None = None  # since when asking has failed every time; None while it works
+
+
+_NOTHING: dict[str, Any] = {"asked": False, "came": 0, "known": 0, "placed": 0, "booked": 0, "kept": 0, "failed": 0}
+"""What a round says it did before it has done anything."""
+_ABOUT: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
+"""What `ask_now` says beside it of a round in which GloriaFood was not asked."""
 
 
 def _account(source: Source) -> str:
@@ -185,8 +230,15 @@ class OnlineOrders:
         self.change: Callable[[Arrival, Mapping[str, Any]], After | None] | None = None
         self.notice: Callable[[Arrival, str], None] | None = None
         self.news: Callable[[], None] | None = None
+        # Set by the API too: where a round writes down that it is asking, and since when, until what
+        # GloriaFood answered is written down. None: nothing is written (a test, a laptop).
+        self.mark: Mark | None = None
+        self._looked_back = False  # whether this hub has looked at what the one before it left (`_look_back`)
         self._now = now
-        self._asking = threading.Lock()  # one round at a time: the minute's own and one a person asked for
+        # One round at a time: the minute's own and one a person asked for. The minute's own waits its
+        # turn; a person's takes the turn only when it is free (`ask_now`), and the round then takes it
+        # again inside, which is why this lock can be taken twice by the thread that holds it.
+        self._asking = threading.RLock()
         self._lock = threading.Lock()  # one order at a time is written down and placed, however it came
         # What a push on the server's thread and the minute's round share beside the orders: the hub's own
         # tries (`_knocks`), what was turned away (`_refused`, `_refusals`) and which restaurant is which
@@ -196,7 +248,8 @@ class OnlineOrders:
         self._minding = threading.Lock()
         self._unwritten: list[Arrival] = []  # given by GloriaFood and not written down yet
         self._asked: dict[str, _Asked] = {}  # how the asking of each account goes
-        self._asked_ms: int | None = None  # when any of them was last asked: what `ASK_GAP_MS` is held against
+        # when any of them was last asked, from when it was done answering: what `ASK_GAP_MS` is held against
+        self._asked_ms: int | None = None
         self._restaurants: dict[str, str] = {}  # GloriaFood's number for a restaurant, and the account it is
         self._forgot_ms = 0
         self._unread_slip_ms: int | None = None
@@ -356,26 +409,43 @@ class OnlineOrders:
         """A round out of turn, because a person asked for one. Gives what `round` gives and, beside it,
         whether GloriaFood `answered` this asking, the `reason` it did not (a few words; None otherwise) and
         `soon`: GloriaFood was asked less than `ASK_GAP_MS` ago, so it was left alone and nothing was done
-        (every figure is nothing then, and `asked` is False). Whoever asks again a moment later is served."""
-        done, about = self._round(gap_ms=ASK_GAP_MS)
+        (every figure is nothing then, and `asked` is False). Whoever asks again a moment later is served.
+
+        It never waits for a round that is under way, the minute's own or another person's: GloriaFood is
+        being asked this very moment, which is `soon` too, and said at once. (It waited, for as long as
+        GloriaFood let that round wait, and then asked again: forty seconds when GloriaFood did not answer,
+        and the screen that asked gives a call thirty.)"""
+        if not self._asking.acquire(blocking=False):
+            return {**_NOTHING, **_ABOUT, "soon": True}
+        try:
+            done, about = self._round(gap_ms=ASK_GAP_MS)
+        finally:
+            self._asking.release()
         return {**done, **about}
 
     def _round(self, gap_ms: int = 0) -> tuple[dict[str, Any], dict[str, Any]]:
         """One round, and what `ask_now` says beside it. With `gap_ms`, a round that would ask GloriaFood
         less than that after it was last asked does nothing at all."""
         with self._asking:
-            done = {"asked": False, "came": 0, "known": 0, "placed": 0, "booked": 0, "kept": 0, "failed": 0}
-            about: dict[str, Any] = {"answered": False, "reason": None, "soon": False}
+            done = dict(_NOTHING)
+            about = dict(_ABOUT)
             if not self.inbox.writable():
                 return done, about
             said: list[dict[str, Any]] = []
             now = self._now()
+            if not self._look_back(now):
+                return done, about  # what the hub before this one left is read first: the next round looks again
             if self.sources:
                 if gap_ms and self._asked_ms is not None and 0 <= now - self._asked_ms < gap_ms:
                     return done, {**about, "soon": True}
+                if not self._marked(now):
+                    return done, about  # it cannot write down that it is asking, so it does not ask
                 done["asked"] = True
                 self._asked_ms = now
+                missed = False  # whether an asking went out and no answer to it was read (`FetchFailed.missed`)
                 for source in self.sources:
+                    if said and self._stopping.is_set():
+                        break  # told to stop: what a further account has to give stays there for the next start
                     account = _account(source)
                     self._asked.setdefault(account, _Asked()).asked_ms = now
                     answer: list[dict[str, Any]] | FetchFailed
@@ -384,10 +454,20 @@ class OnlineOrders:
                         answer = source.pop()
                     except FetchFailed as err:
                         answer = err
+                        missed = missed or err.missed
+                    self._asked_ms = self._now()  # done answering, or given up on: the gap runs from here
                     # GloriaFood hands an order over once: what this account gave is written down before the
                     # next account is asked, so that a hub that stops in between has lost none of it
                     with self._lock:
                         said.append(self._answered(account, answer, now, done))
+                # Every answer is written down: the hub is done with this asking. Not while something
+                # GloriaFood gave is still only in memory, and not for an asking whose answer was missed as
+                # the hub was being stopped: it may have come on the connection that was closed under it.
+                # An account that was never reached, or that answered that it gives nothing, handed
+                # nothing over: the hub is done with that too, stopping or not.
+                cut = self._stopping.is_set() and missed
+                if not cut and not self._unwritten:
+                    self._marked(None)
             with self._lock:
                 # what an earlier round could not write down is tried again by every round, once: an account
                 # that answered has tried it already (`_take`), and a round in which none did (or that has
@@ -408,6 +488,64 @@ class OnlineOrders:
             if len(said) > 1:
                 about["accounts"] = said
             return done, about
+
+    def _marked(self, since_ms: int | None) -> bool:
+        """Writes down that the hub is asking GloriaFood since `since_ms`, or with None that it is done:
+        every answer is written down. False when it could not be written."""
+        if self.mark is None:
+            return True
+        try:
+            self.mark.put(since_ms)
+        except NotKept:
+            return False
+        return True
+
+    def _look_back(self, now: int) -> bool:
+        """Once in a hub's life, in the first round in which it can write: whether the hub that ran before
+        it on this database was cut off in the middle of asking (`mark`: stopped, or without power, before
+        what GloriaFood answered was written down). GloriaFood hands an order over once, so an order in
+        that answer is in GloriaFood's app and nowhere on the POS. A person is told, as of an answer that
+        could not be read: it is listed to look at, a manager's screen is alerted and a slip prints. It is
+        written down first and what was left is taken away after, so a hub that is cut off in the middle
+        of this says it the next time, and once. False when what was left cannot be read, or this cannot be
+        written down now: the round then asks nobody, since asking writes this hub's own word over the one
+        that was left, and the next round looks again."""
+        if self._looked_back or self.mark is None:
+            return True
+        try:
+            since = self.mark.since()
+        except NotKept:
+            return False
+        if since is not None:
+            said = (
+                f"the hub stopped while it was asking GloriaFood {_when(since, now)}: an order accepted just "
+                "before may be only in GloriaFood's app"
+            )
+            left = Arrival(
+                source=self.name,
+                ext_id=f"{CUT_SHORT}{since}",
+                fetched_ms=now,
+                raw={"cut_short_ms": since},
+                kind=UNREADABLE,
+                state="failed",
+                said=said,
+                tries=MOST_TRIES,
+                settled_ms=now,
+            )
+            with self._lock:
+                self._unwritten.append(left)
+                known = self._write_down()
+                if any(held is left for held in self._unwritten):
+                    self._unwritten = [held for held in self._unwritten if held is not left]
+                    return False
+                if not any(here is left for here in known):  # not said yet by a hub that got this far
+                    log.warning("online orders: %s", said)
+                    self._heard()
+                    self._tell(left, said)
+            if not self._marked(None):
+                return False
+        self._looked_back = True
+        return True
 
     def _answered(
         self, account: str, answer: list[dict[str, Any]] | FetchFailed, now: int, done: dict[str, Any]
@@ -942,14 +1080,26 @@ class OnlineOrders:
         self._thread = threading.Thread(target=loop, name="online-orders", daemon=True)
         self._thread.start()
 
-    def stop(self, timeout: float = 2.0) -> None:
+    def stop(self, timeout: float = STOP_SECONDS) -> None:
         """Ends the rounds `start` began, in the middle of the minute, and waits `timeout` seconds at the
-        most for the round it is in: an order GloriaFood handed over in that round is put on the POS before
-        the hub lets go of its database. Nothing where none runs; `start` begins them again."""
+        most for the round that is under way, the minute's own or one a person asked for (`ask_now`): an
+        order GloriaFood handed over in that round is put on the POS before the hub lets go of its
+        database. A round that is not over by then is cut off, and the hub that starts next says so
+        (`_look_back`). Nothing where none runs; `start` begins them again."""
         thread, self._thread = self._thread, None
+        told, until = self._stopping.is_set(), time.monotonic() + timeout
         self._stopping.set()
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout)
+        if told:
+            return  # told before, and waited for then (`close` after `stop`): the seconds are given once
+        # A round a person asked for (`ask_now`) is on the thread of that call, not on the one `start`
+        # began, and what GloriaFood answers it is handed over once all the same: it is waited for in the
+        # same seconds. Whoever has the turn is in a round; the stop takes it and gives it straight back.
+        if self._asking.acquire(timeout=max(0.0, until - time.monotonic())):
+            self._asking.release()
+        else:
+            log.warning("online orders: the hub stops in the middle of a round, after waiting %g s for it", timeout)
 
     def close(self) -> None:
         """The hub is stopping: the rounds end, and the connections GloriaFood was asked through are
@@ -961,6 +1111,20 @@ class OnlineOrders:
 
 def _kind(order: Mapping[str, Any]) -> str:
     return str(order.get("type") or "")[:40]
+
+
+def cut_short(arrival: Arrival) -> bool:
+    """Whether an arrival is the hub's own word that an asking was cut short (`OnlineOrders._look_back`),
+    and no answer of GloriaFood's that came and could not be read."""
+    return arrival.kind == UNREADABLE and arrival.ext_id.startswith(CUT_SHORT)
+
+
+def _when(at_ms: int, now_ms: int) -> str:
+    """A moment on the restaurant's own clock, for a sentence: "at 18:42", and with its day when that is
+    not the day it is said on ("on Thu Dec 24 at 18:42")."""
+    at = datetime.fromtimestamp(at_ms / 1000, localtime.zone())
+    clock = f"at {at:%H:%M}"
+    return clock if at.date() == localtime.day_of(now_ms) else f"on {at:%a %b} {at.day} {clock}"
 
 
 def _since(row: Arrival) -> int:
@@ -991,9 +1155,13 @@ __all__ = [
     "INTERVAL_SECONDS",
     "NAME",
     "SEVERAL",
+    "STOP_SECONDS",
     "UNANSWERED_MS",
     "UNREADABLE",
+    "Mark",
+    "NotKept",
     "OnlineOrders",
     "PushRefused",
     "Source",
+    "cut_short",
 ]

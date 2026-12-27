@@ -85,9 +85,10 @@ A list of checks is of one of three things, and the call says which:
 A call that says none of the three (`GET /orders`, or `status=closed` or `status=void` by itself) is
 refused: 422 `bad_window`, with a sentence that names the three. Before the audit of 2026-12-24 it was
 answered with every check the hub ever took. The audit made up two years of checks (182,500) and
-measured it: 597 ms to look them up, then each one replayed from its steps, and the hub remembers only the
+measured it: 597 ms to look them up, then each one replayed from its steps, and the hub remembered only the
 2,048 checks it replayed last, so the open checks every screen asks for were pushed out and replayed
-again. No screen asks for that. The app has sent one of the three since 12 November 2026 (`listOrders` in
+again (the open ones are kept apart since: `hub-reliability.md`, "Memory"). No screen asks for that. The
+app has sent one of the three since 12 November 2026 (`listOrders` in
 `apps/pos_app/lib/api/orders.dart`); a build older than that is older than the sign-in's token as well
 (30 November) and was to be rebuilt then (`security.md`, "Who is acting"). With "Show closed" on, such a
 build's list of closed checks stops changing.

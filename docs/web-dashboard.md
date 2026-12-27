@@ -40,7 +40,9 @@ gets "Only a manager or an owner opens the dashboard".
 
 The rail on the left (the bar at the bottom of a phone) holds four parts. The top bar names the part, says
 who is signed in, and is where trouble is said: it turns red and names the worst thing ("5 papers have not
-come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
+come out at Sushi, and 2 more"). While the hub does not answer it says so, and of when the figures on the
+page are ("The hub is not answering: figures of 7:41 PM"); over a part that was opened since and has no
+figures yet it says only "The hub is not answering". Nothing drops into the page while you read it.
 
 **Now** is the night as it stands, read again every 20 seconds while the tab is in front:
 
@@ -53,6 +55,11 @@ come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
   (papers that did not come out of a printer, online orders not coming in or waiting to be put on the POS,
   dishes never sent to the kitchen, checks still open from an earlier day, the desk phones not connected, a
   screen that went quiet, what is sold out). None of it is the page's own opinion of the restaurant.
+  The papers are counted from the newest fifty the hub hands over. Where the hub's log holds more than
+  those, the line says "50 or more papers have not come out" and names one of them, since the oldest may
+  not be among them; System's Printers card says how many wait at each printer ("200 or more papers wait"
+  from two hundred on). Why a printer does not print is said as the app says it ("The printer refused the
+  connection"), here and under System.
 - **Today hour by hour**, beside last week's same day, as a chart or as a table.
 - **Open checks**, oldest first.
 - **Kitchen is busy**: the minutes added to every quote. One tap, and it acts at once (it is the rush button
@@ -63,7 +70,10 @@ come out at Sushi, and 2 more"). Nothing drops into the page while you read it.
 **Sales** is one day in full, any day: the six figures of the day's report, the day hour by hour, where the
 orders came from, sales by category, what each person rang in, how it was paid, and what came off. The
 arrows step a day; Today, Yesterday and A week ago are one tap each. The figures are the hub's
-own (`docs/day-report.md`): the dashboard adds nothing up by itself.
+own (`docs/day-report.md`): the dashboard adds nothing up by itself. A day is the restaurant's day, from 4 AM
+to 4 AM, and which day is running is the hub's to say: at one in the morning Today is still the evening that
+is ending, Yesterday is the evening before it and A week ago the same weekday a week earlier, whatever date
+the phone shows and whatever time zone it is in. The day box shows the date of the day on the page.
 
 **System** is whether everything the restaurant runs on is working: the hub (that it answers, whether it is
 the main hub or the standby, how many screens follow it, its encryption and the two rules for screens),
@@ -132,16 +142,31 @@ dark look) were checked with a validator for color-blind readers on both backgro
 - **It adds no call that answers JSON.** The page uses the screens' calls under `POST /admin/session` with
   `power: settings`. A new card reads an existing call; if it needs a new one, that call goes into its own
   part's module like any other.
+- **One language with the app.** What the hub keeps of a printer's trouble is what the network said
+  ("[Errno 111] Connection refused"). The page says it through `printerTrouble` (`words.js`), which has the
+  app's words for each trouble the app has words for (`printerTrouble`, `apps/pos_app/lib/print_log.dart`);
+  a test holds the two lists together. A trouble neither knows is shown as the hub kept it, as in the app.
+  A count is said as a count only when the hub handed over all there is: `GET /print/log` says with `next`
+  that its log holds more, and `GET /print/jobs` lists two hundred jobs at most (`LISTED`, `system.js`); the
+  line then says "or more" (`needsOf` in `now.js`, `printerStates` in `system.js`). System asks for the jobs
+  that wait (`status=queued`, `status=leased`) and not for the jobs of any kind: of those the hub lists the
+  newest, which on a busy night are papers that printed, and a printer whose papers have waited since
+  before them would read "Ready".
 - **The policy sent with every file** allows scripts, styles and pictures from the hub alone and calls to the
   hub alone. So: no script or style written into the page, no `style` attribute, no `innerHTML`, no address
   of another server. Elements are made with `h()` (`dom.js`), which only ever sets text.
 - **What the tests hold** (`backend/tests/test_dashboard.py`): the headers; that an unknown name is not
   found; that the page comes under "Enrolled screens only" and in plain http under "Encrypted calls only"
   while the data stays refused; that the files name no other server and run nothing inline; that the page
-  says by itself when the hour of a PIN is over; that every file named is served and no script is left
-  over; that **every call a script makes is a call of the hub**, and every settings page a setting the hub
-  reads and saves; that no script reads any part of a key; that the push door passes nothing of it on. CI's
+  says by itself when the hour of a PIN is over; that Sales takes the day that is running from the hub and
+  makes none out of the browser's clock; that every file named is served and no script is left over; that
+  **every call a script makes is a call of the hub**, and every settings page a setting the hub reads and
+  saves; that no script reads any part of a key; that the push door passes nothing of it on. CI's
   image job asks the built image for the page.
+- **Which day it is.** `sales.js` asks `GET /reports/day` without a day for the running day and keeps what
+  the hub answers as today (`day`, with `until_ms`, the moment that day ends). Yesterday and A week ago are
+  counted back from that day's name. Once the hub's clock (`hubClock`, `words.js`) is past `until_ms` the
+  page no longer knows the day, and asks the hub before it counts back again.
 - **Trying it.** `POS_DEMO=1` on a development hub, then `http://localhost:8000/dashboard` and PIN 9999. The
   browser checks (signing in, the Save bar, the two rules) were run by hand with Playwright against such a
   hub; they are not part of CI.
