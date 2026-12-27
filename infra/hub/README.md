@@ -129,6 +129,7 @@ names; the address works everywhere. Run the backend's own test suite against th
 | The code the hub runs | `/opt/pos/src`, a link to the clone |
 | PostgreSQL data | Docker volume `pos_pos-db` |
 | What the watch did (`watch.log`), what the API said last before it was started again (`last-words.log`), what the last update, way back or restore said (`hubctl.log`) | `/opt/pos/`, root's alone |
+| How the machine is: the disk, the newest backup, when the hub was started again. The watch writes it every minute, for the app of a manager (`docs/hub-operations.md`, "What a manager sees of it in the app"); the API only reads it | `/opt/pos/machine/state.json` |
 | Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
 | The version from before the last update, for `hubctl rollback` | The image `pos-backend:previous`, and the commit it was built from in `/opt/pos/previous-commit` |
 | Compose file | `infra/hub/docker-compose.yml` in the clone |

@@ -255,7 +255,7 @@ void main() {
   });
 
   group('the home screen\'s readings', () {
-    // Seven things are read when the hub says they changed and now and then while it cannot say: each by
+    // Eight things are read when the hub says they changed and now and then while it cannot say: each by
     // a `Stale` or a `StaleRead` (lib/stale_read.dart), none by a flag and a time of its own again.
     final all = [
       for (final file in partsOf('lib/screens/orders_screen.dart')) ...lines(file),
@@ -267,7 +267,7 @@ void main() {
       expect(all.where(RegExp(r'\bDateTime _\w+Read\b').hasMatch), isEmpty, reason: 'a Stale keeps when it was read');
     });
 
-    test('each of the seven goes by lib/stale_read.dart', () {
+    test('each of the eight goes by lib/stale_read.dart', () {
       final readers = RegExp(r'^\s+(?:late )?final (_\w+Stale) = (StaleRead<[^>]+>|Stale)\(');
       final found = {
         for (final line in all)
@@ -281,11 +281,14 @@ void main() {
         '_onlineStale',
         '_textsStale',
         '_shipdayStale',
+        '_machineStale',
       });
-      // the notes and the texts read by themselves (who is signed in, what is on the screen): the gate alone
+      // the notes and the texts read by themselves (who is signed in, what is on the screen), and how the
+      // hub's machine is goes to the api, for every cloud there is: the gate alone
       expect(found.entries.where((entry) => entry.value == 'Stale').map((entry) => entry.key).toSet(), {
         '_notesStale',
         '_textsStale',
+        '_machineStale',
       });
     });
   });

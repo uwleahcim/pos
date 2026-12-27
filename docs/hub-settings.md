@@ -39,6 +39,7 @@ them. A key that can be typed in the app is, once typed there, the one in force 
 | `POSTGRES_PASSWORD` | The database's password. The compose file puts it into `DATABASE_URL`. | From `/opt/pos/.env`, to `db`; the hub does not start without it. | `bootstrap.sh`; shown in `env.example` | PostgreSQL |
 | `DATABASE_URL` | Where the hub's PostgreSQL is. Without it the backend keeps everything in memory, as a laptop and the tests do. | Set by the compose file for `api`: `postgresql://pos:${POSTGRES_PASSWORD}@db:5432/pos`. | Nobody on a hub | 30 modules of the backend |
 | `POS_NODE` | The hub's name (`pos-hub1`): what `/health` and the screens' feed call it, and a name on its certificate. | From `/opt/pos/.env`, to `api`; `hub` when the file does not say. | `bootstrap.sh`; shown in `env.example` | `pos.api.system`, `pos.tls`, `hubctl` |
+| `POS_MACHINE_DIR` | The folder the hub's watch leaves its note in: how full the disk is, how old the last backup is, when the hub was started again. Without it nobody is told of the machine. | Set by the compose file for `api`: `/machine`. | Nobody on a hub | `pos.api.machine` |
 | `POS_SECRET` | 256 random bits, the same on every hub of a location: sign-in tokens are signed with it, the keys typed in the app are sealed with it, and the location's certificate authority is made from it. Without it a hub makes a secret of its own (`POS_KEYS_FILE`). | From `/opt/pos/.env`, to `api`. | `bootstrap.sh`; shown in `env.example` | `pos.keys` |
 | `POS_KEYS_FILE` | The file a hub keeps its own secret in when it has no `POS_SECRET` (`/keys/vault.key`, on the `pos-keys` volume). | **Not from the hub's file.** | Nobody on a hub | `pos.api.auth`, `pos.keys` |
 | `POS_TIMEZONE` | The restaurant's time zone: the day that order numbers, reports and the time clock count through. | From `/opt/pos/.env`, to `api`; `America/New_York` when the file does not say. | By hand; shown in `env.example` | `pos.localtime` |
@@ -180,6 +181,6 @@ test (`NOT_FROM_THE_FILE`): a new setting has to be handed on in the compose fil
 
 ## What is on this page and what is not
 
-89 names: 75 the backend reads, and 14 more that only the hub's own files take. Not here: the
+90 names: 76 the backend reads, and 14 more that only the hub's own files take. Not here: the
 variables `hubctl` and `bootstrap.sh` keep for themselves while they run (`POS_HOME`, `POS_BACKUPS` and the
 like), which are no setting of a hub's.

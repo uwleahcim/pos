@@ -4014,6 +4014,28 @@ class Hub {
   /// and from then on no row is new; a hub that cannot write ([onlineReadOnly]) refuses that with 503.
   /// [onlineDown] fails every call of these as if no hub answered, while the rest of the hub goes on.
   Map<String, dynamic>? online;
+
+  /// How the hub's machine is (`GET /hub/machine`, docs/hub-operations.md), as [aMachine] makes one; null for a
+  /// hub older than it. [machineAsks] is the sign-in each reading of it came with.
+  Map<String, dynamic>? machine;
+  final machineAsks = <String?>[];
+
+  static Map<String, dynamic> aMachine({
+    List<String> trouble = const [],
+    List<Map<String, dynamic>> again = const [],
+    int? backupMs,
+    int? disk = 34,
+    bool nightly = true,
+    bool watched = true,
+  }) => {
+    'known': true,
+    'watched': watched,
+    'disk_used': disk,
+    'nightly': nightly,
+    'backup_ms': backupMs,
+    'again': again,
+    'trouble': trouble,
+  };
   int onlineAsks = 0;
   final onlineSeenBy = <String>[];
   bool onlineReadOnly = false;
@@ -7589,6 +7611,11 @@ class Hub {
     if (path == '/push/status' || path == '/push/test') return _push(request);
     if (path == '/online/fetch' && onlineFetchHeld != null && !onlineDown) await onlineFetchHeld!.future;
     if (path.startsWith('/online/')) return _online(request);
+    if (path == '/hub/machine') {
+      machineAsks.add(request.headers['authorization']);
+      final now = machine;
+      return now == null ? json({'detail': 'Not Found'}, 404) : json(now);
+    }
     if (path == '/waitlist' || path.startsWith('/waitlist/')) return _waitlist(request);
     if (path == '/reservations' || path.startsWith('/reservations/')) return _reservations(request);
     if (path == '/logbook' || path.startsWith('/logbook/')) return _logbook(request);

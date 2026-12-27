@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../hub_machine.dart';
 import '../live.dart';
 import '../not_added.dart';
 import '../outbox.dart';
@@ -15,6 +18,8 @@ import 'theme.dart';
 /// are up, and keeps a red mark here until somebody has read it in the card and dismissed it
 /// (docs/outbox.md, "What a hub did not add"). With a [phone], a red phone mark stands on the icon's
 /// corner only while the phone is on but cannot register; the details list the phone whenever it is on.
+/// While a manager is signed in a red dot stands there for a hub that wants something done (an old backup, a
+/// full disk: docs/hub-operations.md), where nothing of this screen's own is marked, and the details say what.
 class StatusIcon extends StatefulWidget {
   const StatusIcon({super.key, required this.api, required this.outbox, this.phone});
 
@@ -111,6 +116,8 @@ class _StatusIconState extends State<StatusIcon> {
   /// the line is not left standing behind the card, nor after it with what was dismissed there.
   void _details() {
     if (_Line.up > 0) ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+    // what the card says to a manager of the hub's machine is as it is now, not as it was five minutes ago
+    if (widget.api.hubMachine.value != null) unawaited(widget.api.readHubMachine());
     showStatusDetails(context, api: widget.api, outbox: widget.outbox, phone: widget.phone);
   }
 
@@ -120,7 +127,7 @@ class _StatusIconState extends State<StatusIcon> {
     final posColors = PosColors.of(context);
     final phone = widget.phone;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.api.connection, widget.outbox, ?phone]),
+      listenable: Listenable.merge([widget.api.connection, widget.api.hubMachine, widget.outbox, ?phone]),
       builder: (context, _) {
         final conn = widget.api.connection.value;
         final level = conn.levelWith(widget.api.settings.endpoints);
@@ -145,14 +152,22 @@ class _StatusIconState extends State<StatusIcon> {
         // of the home screen or of a check when a phone drops (docs/nothing-shifts.md). It stands at the
         // other corner from the count, so an outage that takes the hub and the PBX together shows both.
         final noPhone = phone != null && phone.inTrouble;
+        // Something about the hub's machine, for a manager: a dot without a sign, as on every button behind
+        // which something wants a look. What is this screen's own to say (the count, the sign) goes before it.
+        final look = conn.isOnline && (widget.api.hubMachine.value?.wantsALook ?? false);
         return IconButton(
           key: const ValueKey('status'),
-          tooltip: noPhone ? '${statusTitle(level)}. Phone: ${phoneStatusLine(phone)}' : statusTitle(level),
+          tooltip: [
+            statusTitle(level),
+            if (noPhone) 'Phone: ${phoneStatusLine(phone)}',
+            if (look) 'The hub wants a look',
+          ].join('. '),
           onPressed: _details,
           icon: Badge(
-            isLabelVisible: refused || pending > 0,
-            backgroundColor: refused ? scheme.error : scheme.secondary,
-            label: Text(refused ? '!' : '$pending'),
+            isLabelVisible: refused || pending > 0 || look,
+            backgroundColor: refused || pending == 0 ? scheme.error : scheme.secondary,
+            smallSize: 9,
+            label: refused || pending > 0 ? Text(refused ? '!' : '$pending') : null,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -230,7 +245,7 @@ Future<void> showStatusDetails(
   showDragHandle: true,
   isScrollControlled: true,
   builder: (context) => ListenableBuilder(
-    listenable: Listenable.merge([api.connection, api.live, outbox, ?phone]),
+    listenable: Listenable.merge([api.connection, api.live, api.hubMachine, outbox, ?phone]),
     builder: (context, _) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
@@ -422,6 +437,21 @@ Future<void> showStatusDetails(
                         subtitle: Text(phoneStatusLine(phone)),
                       ),
                     ],
+                    // The hub's machine, for a manager alone: what somebody should do something about, and
+                    // the last backup, the disk and the last start (docs/hub-operations.md).
+                    if (conn.isOnline)
+                      for (final row in machineRows(api.hubMachine.value, now)) ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          key: ValueKey('hub-machine:${row.of}'),
+                          leading: Icon(
+                            row.wrong ? Icons.warning_amber_rounded : Icons.dns_outlined,
+                            color: row.wrong ? scheme.error : null,
+                          ),
+                          title: Text(row.title),
+                          subtitle: Text(row.words),
+                        ),
+                      ],
                     if (endpoints.length > 1) ...[
                       const Divider(height: 1),
                       ListTile(
@@ -438,6 +468,7 @@ Future<void> showStatusDetails(
                 endpoint: conn.endpoint,
                 clock: clock,
                 waits: outbox.held.isNotEmpty || (outbox.pending > 0 && outbox.holdup != null),
+                look: api.hubMachine.value?.wantsALook ?? false,
               ),
             ],
           ),
@@ -451,7 +482,14 @@ Future<void> showStatusDetails(
 /// to do, and who to call (architecture section 15; the capture-only card from ADR 6). The printed card at
 /// every station says the same.
 class RunbookCard extends StatelessWidget {
-  const RunbookCard({super.key, required this.level, this.endpoint, this.clock = false, this.waits = false});
+  const RunbookCard({
+    super.key,
+    required this.level,
+    this.endpoint,
+    this.clock = false,
+    this.waits = false,
+    this.look = false,
+  });
 
   final ConnectionLevel level;
   final String? endpoint;
@@ -464,6 +502,10 @@ class RunbookCard extends StatelessWidget {
   /// write in, a clock that is ahead): the card says that ([waitsCard]) where it would say that everything
   /// works. The kitchen has not got it, and no other screen knows.
   final bool waits;
+
+  /// The hub's machine wants something done, and the rows above say what, to a manager: the card says that the
+  /// screens work ([lookCard]) and not, under those rows, that everything does.
+  final bool look;
 
   /// The cards, by state: a title and its lines. Plain data so the printed version can be made from it.
   static const cards = <ConnectionLevel, (String, List<String>)>{
@@ -513,6 +555,16 @@ class RunbookCard extends StatelessWidget {
     ],
   );
 
+  /// The card of a screen that is connected, for a manager whose hub wants something done ([look]).
+  static const lookCard = (
+    'The screens work, and the hub wants a look',
+    [
+      'Orders, the kitchen and the papers go on as usual.',
+      'See to what is marked above on the hub, in a quiet moment. The red dot then goes by itself.',
+      'If the icon turns amber or red, tap it: this card then says what still works.',
+    ],
+  );
+
   /// The cards of a device whose own date or time is wrong, by state. The hub is there and the other
   /// screens work: what still works on this one is the same as in any outage, the cure is not to wait.
   static const clockCards = <ConnectionLevel, (String, List<String>)>{
@@ -543,11 +595,14 @@ class RunbookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final held = waits && level == ConnectionLevel.usual;
-    final (title, lines) = held ? waitsCard : (clock ? clockCards[level] : null) ?? cards[level]!;
+    final (of, (title, lines)) = switch (level) {
+      ConnectionLevel.usual when waits => ('waits', waitsCard),
+      ConnectionLevel.usual when look => ('look', lookCard),
+      _ => (level.name, (clock ? clockCards[level] : null) ?? cards[level]!),
+    };
     final red = level == ConnectionLevel.capturing || level == ConnectionLevel.lost;
     return Card(
-      key: ValueKey('runbook:${held ? 'waits' : level.name}'),
+      key: ValueKey('runbook:$of'),
       color: red ? scheme.errorContainer : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

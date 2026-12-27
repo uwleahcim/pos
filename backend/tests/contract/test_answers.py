@@ -1376,6 +1376,29 @@ def the_contests_kept() -> None:
     assert h.c.get("/settings/contests", headers=h.manager()).json() == answer.json()
 
 
+def the_machine_under_the_hub() -> None:
+    """A hub whose disk fills up, whose last backup is old and could not be read back, and which was started
+    again three times since Monday. Then one that nobody watches."""
+    now = int(time.time())
+    note = {
+        "v": 1,
+        "at": now,
+        "disk": {"used": 91, "full": True},
+        "backup": {"nightly": True, "at": now - 50 * 3600, "old": True, "read_back": False},
+        "again": [
+            {"at": now - n * 86400, "away": 4 + n, "why": why} for n, why in enumerate(("mute", "machine", "stopped"))
+        ],
+    }
+    with tempfile.TemporaryDirectory() as folder, pytest.MonkeyPatch.context() as env:
+        env.setenv("POS_MACHINE_DIR", folder)
+        api = TestClient(create_app(OpStore()))
+        assert api.get("/hub/machine", headers=office(api)).json()["watched"] is False
+        (Path(folder) / "state.json").write_text(json.dumps(note))
+        said = api.get("/hub/machine", headers=office(api)).json()
+    assert said["trouble"] == ["backup_old", "backup_unreadable", "disk_full", "often"]
+    assert [once["why"] for once in said["again"]] == ["mute", "machine", "stopped"]
+
+
 def the_keys_and_connections() -> None:
     """Keys and connections: a key typed and taken away again, and a second account of GloriaFood's added,
     named and removed. Every call of the page answers the whole page."""
@@ -2246,6 +2269,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /guest-display/showing": a_guest_display,
     "POST /guest-display/tip": a_guest_display,
     "GET /health": the_hub_itself,
+    "GET /hub/machine": the_machine_under_the_hub,
     "GET /hub/keys": the_keys_and_connections,
     "DELETE /hub/keys/{name}": the_keys_and_connections,
     "PUT /hub/keys/{name}": the_keys_and_connections,

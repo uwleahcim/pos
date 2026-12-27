@@ -28,6 +28,7 @@
   "GET /guest-display/displays": "Displays",
   "GET /health": "Health",
   "GET /hub/keys": "HubKeysNow",
+  "GET /hub/machine": "MachineNow",
   "GET /hub/staff": "StaffListNow",
   "GET /kitchen/pass": "KitchenPass",
   "GET /kitchen/screen": "KitchenScreen",
@@ -11797,6 +11798,61 @@
     "daily_most",
     "left",
     "last_failure"
+   ],
+   "type": "object"
+  },
+  "MachineNow": {
+   "properties": {
+    "again": {
+     "items": {
+      "$ref": "#/components/schemas/StartedAgain"
+     },
+     "type": "array"
+    },
+    "backup_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "disk_used": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "known": {
+     "type": "boolean"
+    },
+    "nightly": {
+     "type": "boolean"
+    },
+    "trouble": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "watched": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "known",
+    "watched",
+    "disk_used",
+    "nightly",
+    "backup_ms",
+    "again",
+    "trouble"
    ],
    "type": "object"
   },
@@ -23935,6 +23991,25 @@
     "you",
     "pin",
     "can"
+   ],
+   "type": "object"
+  },
+  "StartedAgain": {
+   "properties": {
+    "at_ms": {
+     "type": "integer"
+    },
+    "away_min": {
+     "type": "integer"
+    },
+    "why": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "at_ms",
+    "away_min",
+    "why"
    ],
    "type": "object"
   },
