@@ -3,9 +3,11 @@
 ///
 /// A dish that changes checks is never voided and rung in again. The check that takes it gets an `add_line`
 /// naming where the dish comes from, and the hub fills the dish in from there (what it is, its price, whether
-/// the kitchen has it); the check that lets it go gets a `move_line`. The taking check's operations are
-/// queued first, so a dish is on both checks for a moment and never on neither, and the hub stores the
-/// second only when the first arrived (`pos.orders.moves` on the hub).
+/// the kitchen has it); the check that lets it go gets a `move_line`. The hub takes the dish off the old check
+/// itself, in the step that puts it on the new one (`pos.orders.moves` on the hub), and passes over the
+/// `move_line` where it has: that one is what this device draws until the hub answered, and what a hub from
+/// before 2026-12-28 goes by. The taking check's operations are queued first, so that on such a hub a dish is
+/// on both checks for a moment and never on neither.
 library;
 
 import 'dart:math' as math;

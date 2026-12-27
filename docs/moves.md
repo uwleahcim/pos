@@ -7,7 +7,8 @@ nothing rung in twice.
 **A dish that changes checks is never voided and added again.** It goes over as it is: what it is, its
 choices, the price it was sold at, who rang it in, its comp if it has one, and whether the kitchen has it.
 The kitchen cooks nothing twice, the Voids and comps report lists nothing, and no sale can drop out of the
-books by moving it: the hub lets a dish leave a check only once it stands on the other one.
+books by moving it: the hub takes the dish off one check in the same step that puts it on the other, so it is
+on one check at every moment, never on both and never on neither.
 
 ## Moving a table
 
@@ -87,6 +88,32 @@ the dishes are on that check: "2 dishes moved to table B5".
 
 To move a dish to another check of the **same** table, use **Split** ([split.md](split.md)).
 
+## When two screens are on it at once
+
+Ben moves the roll from A4 to B2 while Amy has A4 open. Her screen shows the roll until it has read the check
+again: a moment as a rule, longer on a handheld that is out of reach. What happens to a roll she taps in that
+time:
+
+- **She sends the check.** What is still on A4 goes to the kitchen. The roll is sent from B2, once.
+- **She takes it off, changes it, comps it or moves it somewhere else.** It is no longer A4's to change, and
+  her screen says so and where it is: "That dish went to table B2. Change it there." (Of a second move it
+  says that the dish is no longer there.) Nothing happens to the roll on B2.
+- **She takes the money and closes A4.** Whichever comes first stands. Closed first, the roll was paid for and
+  stays on A4; Ben is told that the check is closed.
+
+**Two people move the same dish to two checks**: the first gets it.
+
+**Mike comps the roll on A4 a moment before Ben moves it**, and Ben's screen still shows its price: the comp
+goes along, like everything else that is on the dish.
+
+**A dish is rung in at a table that is just being emptied into another**, or two servers put the same two
+tables together, each onto their own: a check with a dish left on it stays open and on the map, and the screen
+says which dish: "Tsingtao is still on this check, so it stays open. Put them together again."
+
+Until the end of 2026 a dish was on both checks for a moment in the middle of a move, and each of these went
+wrong in that moment: the roll was cooked twice, or taken off A4 and charged on B2 with nobody told, and two
+tables that were each put onto the other were both closed with nobody charged (the shift test of 2026-12-25).
+
 ## Giving all of a server's tables to another
 
 A host, manager or owner holds down **any one** of the server's tables. When that server has more than one
@@ -141,9 +168,10 @@ it left (`bar-tabs.md`).
 
 - Moving dishes to a table that has no check yet.
 - Moving one of a line of two: the line moves as one.
-- Two screens moving the same dish to two different checks in the same moment can leave it on both, and
-  someone then has to take the extra one off. (A dish is never lost this way: it is on both, not on neither.)
 - Undo. Move it back the same way.
+- A payment for more than a check owes. Ben moves the roll to B2, and Amy, who still sees it on A4, takes the
+  money for it there and closes A4. The hub writes both down as they were done: A4 is paid for a roll it no
+  longer has, and B2 is asked for it too. Nobody is told.
 
 ## For developers
 
@@ -151,23 +179,38 @@ it left (`bar-tabs.md`).
   `from: {order_id, line_id}`; the hub (`pos.orders.moves.carry_ops`) fills in `item`, `qty`, `note`,
   `course`, `request`, `priced`, `by`, `by_id` from the source line, adds the source's `table` to `from` and
   sets `sent` to the source line's fire stamp. On the check that lets it go, `move_line`
-  `{line_id, to: {order_id, line_id}, by?, by_id?}`, which the hub stores only when the other check holds a
-  line whose `moved_from` is this very line (else `invalid_move` / `not_arrived`). Other refusals:
-  `invalid_line` / `unknown_source`, `gone`. The terminal queues the taking check first.
-- A dish goes to one check. Between the two operations it is on both, so the hub refuses a second
-  `add_line` that names the same source while some check that is not voided still holds an active line
-  that came from it (`invalid_line` / `taken`); the copy taken off again frees it. The hub holds one lock
-  from that question until the batch is stored, so two screens asking in the same moment get it once. A
-  check that is closed or voided gives up no dish (`invalid_line` / `not_open`)
-  (`backend/tests/orders/test_moves_once.py`). And a dish that stands in the place of a sent one, not sent
-  itself yet, is sent before it goes (`invalid_line` / `not_sent`, `voids.md`, "What counts as a void").
+  `{line_id, to: {order_id, line_id}, by?, by_id?}`.
+- **The hub writes the `move_line` itself** (`let_go`), in the transaction that stores the `add_line`: the
+  same stamp, the id of the first with `:let-go` behind it, by whoever moved the dish (`moved_by`, which is
+  the sign-in's word like every other name: `security.md`, "Who is acting"). It asks once more, right before,
+  under the lock every close takes: the check the dish leaves was closed since (`not_open`), or the dish does
+  not get on the new check after all (its id is taken there: `not_arrived`), and then neither half is stored.
+  A terminal still sends its own `move_line`, with the letting check's operations queued after the taking
+  check's: a hub from before needs it, and it draws the terminal's own check meanwhile. Where the dish has
+  left already there is nothing to store, and the answer names it neither accepted nor refused.
+- What a terminal says of a dish that has left (`set_line`, `void_line`, `discount`, `remove_discount`, an
+  `add_line` that `replaces` it) is refused by `left_ops` with `moved_away` and where the dish is now, through
+  as many moves as it made. A `set_line` of its `rank` alone is let be.
+- `emptied_ops` refuses the end of a merge (`merged_into` and the `close` beside it) with `dishes_left` while
+  a dish is left on the check, under the lock every dish that lands on a check takes. An app from before
+  2026-12-27 sends that close without `nothing_due`, and is told the same.
+- Other refusals of a dish that is to change checks: `unknown_source`, `gone`, `not_open` (a check that is
+  closed or voided gives up no dish), and `not_sent`: a dish that stands in the place of a sent one, not sent
+  itself yet, is sent before it goes (`voids.md`, "What counts as a void"). The hub holds one lock from these
+  questions until the batch is stored (`moving`), so two screens asking in the same moment get a dish once.
+- **A log from before** can hold a dish on both checks, half way through a move. A second check that asks for
+  it is told it is `taken` until the copy is taken off again, and the terminal's own `move_line` is stored as
+  it always was, when the other check holds a line whose `moved_from` is this very line (else `invalid_move` /
+  `not_arrived`).
 - Replay (`pos.sync.oplog`): a moved-away line has status `removed` and `moved_to`; a line that came has
   `moved_from`, and `arrived_sent` when it came already sent (so `kitchen_changes` prints nothing for it).
   `Line.moved` tells a moved line from one taken off; `taken_off` and the number left of a counted dish
   (`counts.py`) leave moved lines alone. A carried `add_line` is not priced again.
 - A discount goes along as `discount` with `from: {order_id, discount_id}`; the hub copies the reason, kind,
   value and approval from the source, once, and only onto the line that came from the discounted dish
-  (`_came_along` in `api/ops.py`). A discount of the reason `points` is not carried: the hub refuses it
+  (`_came_along` in `api/ops.py`). The hub adds one itself for each comp or discount on the dish that the
+  terminal did not name (`_what_is_on_it` in `orders/moves.py`), and one the terminal names later, in a call of
+  its own, is then passed over. A discount of the reason `points` is not carried: the hub refuses it
   with the code `stays`. The app sends none (a trade is not among `Order.discounts`) and says so
   (`staysBehind` and `hasTrade` in `lib/moves.dart`).
 - Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,
@@ -184,5 +227,6 @@ it left (`bar-tabs.md`).
   `OrdersScreen._onTableHeld` and
   `_moveTo`, `OrderScreen._moveLot`; a move still in the outbox is laid over the map by `queuedTables` and
   `FloorPlan.withTables`.
-- Tests: `backend/tests/orders/test_moves.py`, `backend/tests/printing/test_moved_slip.py`,
+- Tests: `backend/tests/orders/test_moves.py`, `test_moves_in_one_step.py` (two screens at once) and
+  `test_moves_once.py` beside it, `backend/tests/printing/test_moved_slip.py`,
   `apps/pos_app/test/table_moves_test.dart`. The sync simulation moves dishes between orders too.

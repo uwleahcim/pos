@@ -112,20 +112,21 @@ def test_a_sent_dish_goes_over_as_it_is_whatever_the_terminal_says_of_it():
     c = client()
     table(c)  # o1 at table 12: tea (L1) and a duck (L2), both sent, rung in by Amy
     other_table(c)
-    before = total(c, "o1")
+    assert total(c, "o1") == "32.11"
     # the terminal says where it goes; what it says of the dish itself is not believed
-    answer = take(c, "t1", 20, "M1", FROM_DUCK, qty=5, priced=TEA, seat=2, by="Ben", sent="0-0-x", course="x")
+    said = {"qty": 5, "priced": TEA, "seat": 2, "by": "Ben", "sent": "0-0-x", "course": "x", "moved_by": "Amy"}
+    answer = take(c, "t1", 20, "M1", FROM_DUCK, **said)
     assert answer["refused"] == [] and answer["print_jobs"] == []
     dish = lines(c, "o2")["M1"]
     assert (dish["item"], dish["qty"], dish["seat"], dish["by"], dish["fired"]) == ("Duck", 1, 2, "Amy", True)
     assert dish["moved_from"] == {"order_id": "o1", "line_id": "L2", "table": "12"}
     stored = [op for op in c.get("/ops", headers=office(c)).json()["ops"] if op["op_id"] == "t1"][0]["data"]
     assert stored["priced"] == DUCK and stored["sent"] == str(HLC(T0 + 3, 0, "t1"))
-    # for a moment the dish is on both checks, never on neither
-    assert total(c, "o1") == before
-    answer = let_go(c, "m1", 21, "L2", {"order_id": "o2", "line_id": "M1"})
-    assert answer["refused"] == [] and answer["print_jobs"] == []
+    # it is never on both checks and never on neither (test_moves_in_one_step.py): the terminal's own word for
+    # its leaving finds it gone
     gone = lines(c, "o1")["L2"]
+    answer = let_go(c, "m1", 21, "L2", {"order_id": "o2", "line_id": "M1"})
+    assert answer["refused"] == [] and answer["print_jobs"] == [] and lines(c, "o1")["L2"] == gone
     assert gone["status"] == "removed" and gone["moved_to"]["order_id"] == "o2" and gone["moved_to"]["by"] == "Amy"
     assert (total(c, "o1"), total(c, "o2")) == ("10.71", "21.40")
     # it is in neither report: nothing was voided and nothing was taken off

@@ -49,7 +49,7 @@ from ..orders.delivery_fee import fee_ops
 from ..orders.exempt import exempt_ops
 from ..orders.free_table import free_ops, seating
 from ..orders.more import more_ops
-from ..orders.moves import carried, carry_ops, moving
+from ..orders.moves import brought_over, carried, carry_ops, emptied_ops, left_ops, let_go, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.on_hold import hold_ops, holding
 from ..orders.points import Points
@@ -102,7 +102,9 @@ def signed_words(ops: list[Op], person: Staff | None) -> list[Op]:
     """The operations as they are written down: who did each is whoever signed in at the screen, where
     somebody did (`person`, the sign-in's token), and not what the operation says of itself (`by`, `by_id`,
     a discount's `applied_by`), which anybody on the network could write (docs/security.md, "Who is
-    acting"). An operation of a kind that names its doer and came without a name gets theirs.
+    acting"). An operation of a kind that names its doer and came without a name gets theirs. A dish from
+    another check keeps who rang it in there as its `by` (`pos.orders.moves`): who brought it over is its
+    `moved_by`, which the check it leaves says too.
 
     Two are left as the screen wrote them. One stamped while no backend answered (`offline`, ADR 6): the
     hub was not there to ask who was signed in then, and whoever is signed in when the outbox drains may be
@@ -121,7 +123,10 @@ def signed_words(ops: list[Op], person: Staff | None) -> list[Op]:
         elif op.kind == "discount":
             out.append(replace(op, data={**op.data, "applied_by": person.name}) if "applied_by" in op.data else op)
         elif _named(op) or op.kind in NAMED_KINDS:
-            out.append(replace(op, data={**op.data, "by": person.name, "by_id": person.staff_id}))
+            who = {"by": person.name, "by_id": person.staff_id}
+            if op.kind == "add_line" and isinstance(op.data.get("from"), dict):
+                who |= {"moved_by": person.name, "moved_by_id": person.staff_id}
+            out.append(replace(op, data={**op.data, **who}))
         else:
             out.append(op)
     return out
@@ -524,6 +529,8 @@ def adjust_ops(
         elif op.kind == "discount" and "from" in op.data:
             # the discount of a dish that came from another check: it was judged when it was given there, and
             # comes along as it is (its reason, what it takes off, who approved it), on that dish alone
+            if _brought(state, data):
+                continue  # the hub brought it over itself, with the dish, before this call came (pos.orders.moves)
             source = _came_along(store, state, data)
             if source is None or source["reason"] == POINTS:
                 # a guest's points traded for the dish stay behind: on the check it came from they were that
@@ -584,6 +591,13 @@ def _came_along(store: OpStore | PgOpStore, state: OrderState, data: dict[str, A
         "applied_by": there.applied_by,
         "approved_by": there.approved_by,
     }
+
+
+def _brought(state: OrderState, data: dict[str, Any]) -> bool:
+    """Whether the hub has brought the discount this operation says it continues over with its dish already."""
+    came, line_id = data.get("from"), data.get("line_id")
+    given = came.get("discount_id") if isinstance(came, dict) else None
+    return isinstance(given, str) and isinstance(line_id, str) and brought_over(line_id, given) in state.discounts
 
 
 def _current(state: OrderState, line_id: Any) -> str | None:
@@ -681,6 +695,9 @@ def add_order_log(app: FastAPI) -> None:
             fresh, refused_tables = free_ops(store, fresh)
             unread += refused_tables
             fresh, refused_moves = carry_ops(store, fresh)
+            # and a screen that has not seen a dish go is told where it is now (pos.orders.moves)
+            fresh, refused_left = left_ops(store, fresh)
+            unread += refused_left
             # more of a dish the kitchen has, from a screen that had not seen it sent: the extra ones are a dish
             # rung in, as on a screen that knew, and every rule below judges them as one (pos.orders.more)
             fresh, refused_more = more_ops(store, fresh)
@@ -739,6 +756,11 @@ def add_order_log(app: FastAPI) -> None:
                     # hub holds the check closed is asked and the batch stored as one step, with the hub's own
                     # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
                     with closing(hub.closing, fresh):
+                        # A dish brought over leaves the check it comes from in this very step, so it is never on
+                        # two; and a check is emptied into another only with nothing left on it (pos.orders.moves)
+                        fresh, refused_late = let_go(store, fresh)
+                        fresh, refused_merges = emptied_ops(store, fresh)
+                        refused += refused_late + refused_merges
                         # a check closes with the automatic charges of this day, written down: the hub's word
                         fresh = settle_ops(hub.pricing, store, fresh)
                         # And one with money owed closes only with a manager's PIN and a reason (the owner,
@@ -775,16 +797,16 @@ def add_order_log(app: FastAPI) -> None:
         readied, also = ready_by_itself(app, finishing, [*accepted, *(op.to_op() for op in ops if op.op_id in known)])
         # a delivery marked Ready: Shipday is told now where the hub tells it
         mark_ready(app, [*accepted, *readied])
-        # the hub's own step is not one the screen sent: it is said by itself, and only where there is one
-        stored = {op.op_id for op in accepted}
+        # a step of the hub's own is not one the screen sent (a check opened again is said by itself, and only
+        # where there is one; the other half of a move, and a comp that went along with its dish, need no word)
+        stored, sent = {op.op_id for op in accepted}, {op.op_id for op in ops}
         reopened = [each for each in reopened if each["op_id"] in stored]
-        own = {each["op_id"] for each in reopened}
         return {
-            "accepted": [op.op_id for op in accepted if op.op_id not in own],
+            "accepted": [op.op_id for op in accepted if op.op_id in sent],
             "cursor": store.cursor,
             "print_jobs": [j.job_id for j in (*followed.jobs, *also.jobs)],
             "texts": [m.as_json() for m in (*followed.texts, *also.texts)],
-            "refused": refused,
+            "refused": [each for each in refused if each["op_id"] in sent],
             **({"reopened": reopened} if reopened else {}),
         }
 

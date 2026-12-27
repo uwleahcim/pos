@@ -118,15 +118,13 @@ def waiting(c: TestClient, kind: str, o: str) -> dict[str, Any]:
     if kind != "create":
         went = c.post(f"/orders/{o}/ops", json=seated + ahead.get(kind, []))
         assert went.status_code == 202 and went.json()["refused"] == [], went.text
-    if kind == "move_line":  # the other check takes the dish first, as the app sends a move
-        other = f"{o}-to"
-        came = {"from": {"order_id": o, "line_id": "L1"}}
-        took = [
-            payload(f"{o}-y", "create", 2, other, table="14"),
-            payload(f"{o}-z", "add_line", 3, other, line_id="M1", item="?", **came),
-        ]
-        went = c.post(f"/orders/{other}/ops", json=took)
-        assert went.status_code == 202 and went.json()["refused"] == [], went.text
+    if kind == "move_line":
+        # The other check has the dish and this one has not let it go: how a log from before 2026-12-28 may hold
+        # it. Since then the hub does both in one step, and has nothing to store of a screen's own word for the
+        # second (docs/moves.md).
+        other, came = f"{o}-to", {"from": {"order_id": o, "line_id": "L1"}}
+        tea = {"line_id": "M1", "item": "Tea", "priced": {"name": "Tea", "unit_price": "2.00"}}
+        c.app.state.store.append([op(other, 2, "create", table="14"), op(other, 3, "add_line", **tea, **came)])
     return {**asked[kind], **(managers_pin(c, o) if kind == "reopen" else {})}
 
 

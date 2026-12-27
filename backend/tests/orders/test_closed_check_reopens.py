@@ -366,7 +366,9 @@ def in_the_same_instant(hub: Hub, monkeypatch, first: list[dict], second: list[d
     whole. What each was answered."""
     moved = threading.Event()  # the second call is over, or it waits for the first
     hub.c.app.state.closing = Turnstile(moved)
-    hub.c.app.state.holding = Turnstile(moved)  # (two batches that both send wait for each other earlier)
+    # (two batches that both send wait for each other earlier, and a move and a word on its dish earlier still)
+    hub.c.app.state.holding = Turnstile(moved)
+    hub.c.app.state.moving = Turnstile(moved)
     answers: dict[str, dict] = {}
     calls: list[threading.Thread] = []
 
