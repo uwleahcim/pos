@@ -13,7 +13,7 @@ import 'menu_editor_test.dart' show row;
 /// The hub goes by both as it did; these tests are about what the editor shows of them, what it writes back
 /// and that nothing moves while a day or a price is picked.
 
-/// Lunch as the menu's spreadsheet ships it: Monday to Saturday, 11 to 3.
+/// Lunch as a hub starts with it: Monday to Saturday, 11 to 3.
 Map<String, dynamic> lunchHours() => {
   'weekly': [
     {
@@ -180,7 +180,7 @@ void main() {
         expect(closesAt(opening(null, from, timeSent(midnight))), midnight);
       }
       expect(closesAt(opening(null, '17:00', '23:59')), 1439);
-      // hours from the spreadsheet that end at "00:00" run until midnight, unless they started then too
+      // hours typed on the hub that end at "00:00" run until midnight, unless they started then too
       expect(closesAt(opening(null, '22:00', '00:00')), midnight);
       expect(closesAt(opening(null, '00:00', '00:00')), 0);
     });
@@ -254,7 +254,7 @@ void main() {
         ],
       };
       expect(menusLine(menuOf(hours: one)), 'Lunch: Sat, 12 PM to 4 PM. Food and Drinks: always.');
-      // a menu the spreadsheet turned off is no tab at any hour, and nothing is said of it
+      // a menu turned off on the hub is no tab at any hour, and nothing is said of it
       expect(menusLine(menuOf(drinksOff: true)), 'Lunch: Mon to Sat, 11 AM to 3 PM. Food: always.');
       expect([for (final menu in tabs(menuOf(drinksOff: true))) menu['code']], ['lunch', 'dinner']);
     });
@@ -298,16 +298,16 @@ void main() {
       expect(days([opening(null, '11:00', '15:00')]), everyDay);
     });
 
-    test('the days a spreadsheet gives a menu are said', () {
+    test('the first and the last day of a menu are said', () {
       String? dates(Map<String, dynamic> schedule) => datesWords({'schedule': schedule});
       expect(dates({}), isNull);
       expect(dates(lunchHours()), isNull);
       expect(dates({'from': '', 'to': null}), isNull);
-      expect(dates({'from': '2026-11-21'}), "Only from 2026-11-21, as the menu's spreadsheet says.");
-      expect(dates({'to': '2026-12-31'}), "Only until 2026-12-31, as the menu's spreadsheet says.");
+      expect(dates({'from': '2026-11-21'}), "Only from 2026-11-21: that is set on the hub.");
+      expect(dates({'to': '2026-12-31'}), "Only until 2026-12-31: that is set on the hub.");
       expect(
         dates({'from': '2026-11-21', 'to': '2026-12-31'}),
-        "Only from 2026-11-21 until 2026-12-31, as the menu's spreadsheet says.",
+        "Only from 2026-11-21 until 2026-12-31: that is set on the hub.",
       );
     });
   });
@@ -592,10 +592,10 @@ void main() {
       });
     }
 
-    testWidgets('a menu that is off is not listed, and the days a spreadsheet gives one are said', (tester) async {
+    testWidgets('a menu that is off is not listed, and the first and last day of one are said', (tester) async {
       await pumpMenus(tester, hubOf(drinksOff: true, hours: {'to': '2026-12-31', ...lunchHours()}));
       expect(key('part:menu:drinks'), findsNothing);
-      expect(said(tester, 'menu-dates:lunch'), "Only until 2026-12-31, as the menu's spreadsheet says.");
+      expect(said(tester, 'menu-dates:lunch'), "Only until 2026-12-31: that is set on the hub.");
       expect(key('menu-dates:dinner'), findsNothing);
     });
 

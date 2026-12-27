@@ -164,8 +164,8 @@ The hours are for the order screen. The website's menu has its own and is not to
 comes in at any hour. A hub's update and `hubctl menu import` leave the hours typed here as they are.
 
 Not here: hours that run past midnight into the next day as one evening, a menu for a day of the year (a
-menu's spreadsheet can give it a first and a last day, which the page then says and keeps), a new menu, and a
-menu's name.
+first and a last day given to a menu on the hub are said on the page and kept), a new menu, and a menu's
+name.
 
 ### A price of its own on a menu
 

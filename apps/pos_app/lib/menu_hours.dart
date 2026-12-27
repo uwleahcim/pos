@@ -16,8 +16,8 @@ const midnight = 24 * 60;
 /// "00:00" is the day's start: "00:00 to 00:00" would open nothing where all day is meant.
 const _endOfDay = '23:59:59.999999';
 
-/// The menus the page says the hours of, in the order of the tabs. One the spreadsheet turned off is no tab at
-/// any hour, so there is nothing to say of it.
+/// The menus the page says the hours of, in the order of the tabs. One that is turned off on the hub is no tab
+/// at any hour, so there is nothing to say of it.
 List<Map<String, dynamic>> tabs(MenuCatalog catalog) => [
   for (final menu in catalog.menus())
     if (menu['active'] != false) menu,
@@ -51,7 +51,7 @@ int _minutes(Object? time) {
 int opensAt(Map<String, dynamic> opening) => _minutes(opening['from']);
 
 /// When [opening] ends. The end of the day is its last second, or "00:00" after hours that began later than
-/// that (from the menu's spreadsheet): the hub reads both as open until midnight.
+/// that (typed on the hub): the hub reads both as open until midnight.
 int closesAt(Map<String, dynamic> opening) {
   final to = '${opening['to']}', at = _minutes(to);
   return to.startsWith('23:59:59') || (at == 0 && opensAt(opening) > 0) ? midnight : at;
@@ -151,14 +151,14 @@ String menusLine(MenuCatalog catalog) {
   ].join(' ');
 }
 
-/// The days [menu] is for besides its hours, "From 2026-11-21 until 2026-12-31.", which only its spreadsheet
-/// gives it: the page says them, as they hold too; null for a menu that has none.
+/// The first and the last day [menu] is there at all, which only the hub's own files and calls can give it: the
+/// page says them, as they hold beside its hours, and leaves them; null for a menu that has none.
 String? datesWords(Map<String, dynamic> menu) {
   final schedule = menu['schedule'] as Map? ?? const {};
   final from = '${schedule['from'] ?? ''}', to = '${schedule['to'] ?? ''}';
   if (from.isEmpty && to.isEmpty) return null;
   final days = [if (from.isNotEmpty) 'from $from', if (to.isNotEmpty) 'until $to'].join(' ');
-  return 'Only $days, as the menu\'s spreadsheet says.';
+  return 'Only $days: that is set on the hub.';
 }
 
 /// What a new opening time starts as beside those a menu has ([others]): lunch, on the days that have no hours
@@ -177,7 +177,7 @@ Map<String, dynamic> newOpening([List<Map<String, dynamic>> others = const []]) 
 }
 
 /// Gives [menu] the opening times [all], or none, which is always open. What else its schedule says (the
-/// days it starts and ends on, from the spreadsheet) stays.
+/// days it starts and ends on) stays.
 void setOpenings(Map<String, dynamic> menu, List<Map<String, dynamic>> all) {
   final schedule = Map<String, dynamic>.from(menu['schedule'] as Map? ?? const {});
   if (all.isEmpty) {
