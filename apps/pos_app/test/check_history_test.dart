@@ -313,6 +313,10 @@ void main() {
       );
       expect(words('sent', {'course': 'Entrees', 'dishes': <Object>[]}), ['Sent Entrees to the kitchen']);
       expect(words('closed'), ['Closed the check']);
+      expect(words('closed', {'owed': '45.01', 'reason': 'Left without paying'}), [
+        r'Closed the check with $45.01 owed',
+        'Left without paying',
+      ]);
       expect(words('reopened'), ['Reopened the check']);
       expect(words('voided_check', {'reason': 'Walked out'}), ['Voided the whole check', 'Walked out']);
     });

@@ -41,7 +41,11 @@ class PowerGroup {
 /// not know is kept as it is and not shown.
 const powerGroups = [
   PowerGroup('A PIN on a check', [
-    Power('void', 'Approve a void', 'Their PIN takes a dish the kitchen already has off a check.'),
+    Power(
+      'void',
+      'Approve a void',
+      'Their PIN takes a dish the kitchen already has off a check, and closes one nobody paid.',
+    ),
     Power(
       'adjust',
       'Approve a discount or a comp',

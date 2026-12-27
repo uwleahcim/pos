@@ -35,8 +35,12 @@ Op createOp(Changed opened, {String? server, String? serverId, String? by, Strin
   {...opened.carried, 'server': ?server, 'server_id': ?serverId, ..._who(by, byId), if (free) 'free': true},
 );
 
-/// The check is closed.
-Op closeOp() => ('close', <String, dynamic>{});
+/// The check is closed (docs/voids.md, "Closing a check with money owed"). [nothingDue] is what this screen
+/// shows, a payment sent with the close counted: the hub keeps the check open where it knows of money owed.
+/// One nobody paid says why instead, by a [reason] of the location's, who closed it and the manager's
+/// [approval]. A to-go order handed over, whose money was asked about then, says neither.
+Op closeOp({bool nothingDue = false, String? reason, String? by, String? byId, String? approval}) =>
+    ('close', {if (nothingDue) 'nothing_due': true, 'reason': ?reason, ..._who(by, byId), 'approval': ?approval});
 
 /// A closed check is opened again, with the manager's [approval] where the hub asks for one.
 Op reopenOp({String? by, String? byId, String? approval}) =>

@@ -106,6 +106,8 @@ class DayCheck {
     this.unsent = 0,
     this.openedMs,
     this.day = '',
+    this.closedWhy = '',
+    this.closedApprovedBy = '',
   });
 
   factory DayCheck.fromJson(Map<String, dynamic> json) => DayCheck(
@@ -122,7 +124,11 @@ class DayCheck {
     unsent: _i(json['unsent']),
     openedMs: json['opened_ms'] is num ? (json['opened_ms'] as num).toInt() : null,
     day: _s(json['day']),
+    closedWhy: _s(_said(json['closed_with'])['reason']),
+    closedApprovedBy: _s(_said(json['closed_with'])['approved_by']),
   );
+
+  static Map<String, dynamic> _said(Object? value) => value is Map ? value.cast<String, dynamic>() : const {};
 
   final String orderId;
   final String total;
@@ -143,6 +149,11 @@ class DayCheck {
 
   /// For a check from an earlier day: that day, as the hub writes it ("2026-11-15").
   final String day;
+
+  /// For one closed with money owed: why, and the manager who approved it (docs/voids.md). Empty where nobody
+  /// was asked: a to-go order handed over to be paid later, a check closed by an app from before that.
+  final String closedWhy;
+  final String closedApprovedBy;
 
   /// "Table 12", "#7 · Lee", "Tab · Linda", or what kind of order it is when it has none of these.
   String get where {

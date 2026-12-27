@@ -17,6 +17,7 @@ mixin _OrderView
         _OrderPapers,
         _OrderCheck,
         _OrderToGo,
+        _OrderClosing,
         _OrderDetails,
         _OrderExit,
         _OrderReading {
@@ -362,7 +363,7 @@ mixin _OrderView
                     ? _Action('Pay & send', Icons.point_of_sale, () => _payAndSend(order, check))
                     : _Action('Send', Icons.send, () => _sendToGo(order)),
               if (order != null && open) _Action('Discount', Icons.percent, _discount),
-              if (order != null && open) _Action('Close', Icons.check, () => _append(closeOp())),
+              if (order != null && open) _Action('Close', Icons.check, () => _close(order, check)),
               if (order != null && order.status == 'closed') _Action('Reopen', Icons.undo, _reopen),
               // Where the bar has room for it: narrow screens (< 720dp) hold the title instead.
               if (order != null && MediaQuery.sizeOf(context).width >= 720) _Action('History', Icons.history, _history),

@@ -92,8 +92,10 @@ def test_what_a_screen_sends_is_what_the_log_holds_but_for_three_things_said_in_
         more[kind] = sent.keys() - kept.keys()
         other[kind] = {key for key in kept if sent[key] != kept[key]}
     # the token a manager's PIN gave, with every kind a server may not do alone
-    approved = {"set_field", "void_line", "reopen", "void_order", "discount", "charge", "remove_charge"}
-    assert all(more[kind] == {"approval"} for kind in approved)
+    approved = {"set_field", "void_line", "close", "reopen", "void_order", "discount", "charge", "remove_charge"}
+    assert all(more[kind] == {"approval"} for kind in approved - {"close"})
+    # and what a screen showed as owed when Close was tapped: read by the hub, kept by no log
+    assert more["close"] == {"approval", "nothing_due"}
     # what a screen's map showed of the table a tap opened a check at: read by the hub, kept by no log
     assert more["create"] == {"free"} and {kind for kind in KINDS if more[kind]} == approved | {"create"}
     assert {kind for kind in KINDS if "approved_by" in keys(DECLARED[kind])} == approved
@@ -278,7 +280,7 @@ def an_evening() -> TestClient:
     """Two tables and all that a screen can do to a check, each kind of operation once at least: table 12
     orders for two, tells of an allergy, holds a dish, sends the rest, gets a discount and a gratuity, splits
     the check and pays some of it; a dish rung in wrong is voided with a manager's PIN and one goes to table
-    14; the check is closed, opened again and voided whole. The hub they did it at."""
+    14; the check is closed with money still owed, opened again and voided whole. The hub they did it at."""
     c = client()
     amy = {"by": "Amy", "by_id": "s1"}
 
@@ -309,7 +311,7 @@ def an_evening() -> TestClient:
     came = {"from": {"order_id": "o1", "line_id": "L1"}}
     send(c, "o2", payload("q", "add_line", 17, "o2", line_id="M1", item="?", **came, **amy))
     send(c, "o1", payload("r", "move_line", 18, line_id="L1", to={"order_id": "o2", "line_id": "M1"}, **amy))
-    send(c, "o1", payload("s", "close", 19, **amy))
+    send(c, "o1", payload("s", "close", 19, reason="left", **amy, **pin()))
     send(c, "o1", payload("t", "reopen", 20, **amy, **pin()))
     send(c, "o1", payload("u", "void_order", 21, reason="rung-in-wrong", **amy, **pin()))
     return c
@@ -327,12 +329,14 @@ def test_every_kind_is_stored_here_as_the_hub_stores_it():
     assert stored["q"]["done"].keys() == {"wok"} and stored["q"]["priced"] == stored["b"]["priced"]
     assert stored["k"]["name"].startswith("Gratuity 18%") and stored["k"]["gratuity"] is True
     assert stored["p"]["reason_name"] and stored["p"]["sent"] is True
+    assert stored["s"]["reason_name"] and float(stored["s"]["owed"]) > 0
 
 
 def test_what_a_manager_approved_is_stored_with_who_and_never_with_the_token():
     c = an_evening()
     stored = {op.op_id: op for order_id in ("o1", "o2") for op in c.app.state.store.for_order(order_id)}
-    for op_id in ("p", "t", "u"):  # the void of a sent dish, the check opened again, the check voided whole
+    # the void of a sent dish, the check closed with money owed, opened again, and voided whole
+    for op_id in ("p", "s", "t", "u"):
         data = stored[op_id].data
         assert data["approved_by"] == {"staff_id": "s3", "name": "Mike"}, stored[op_id]
     assert not any("approval" in op.data for op in stored.values())

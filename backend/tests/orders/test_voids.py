@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from pos.identity.tokens import Tokens
 from pos.orders.adjustments import APPROVAL_TTL
-from pos.orders.voids import clean_voids, void_rows
+from pos.orders.voids import STANDARD_UNPAID_REASONS, clean_voids, void_rows
 from pos.settings import DEFAULTS, SettingStore
 from pos.sync.hlc import HLC
 from pos.sync.oplog import Op, OpStore
@@ -86,6 +86,7 @@ def test_a_new_reason_gets_its_id_from_its_name_and_never_one_an_edit_uses():
             {"id": "changed-2", "name": "Changed"},
             {"id": "void-2", "name": "Void"},
         ],
+        "unpaid_reasons": STANDARD_UNPAID_REASONS,  # nothing was said of them: the ones to start with
     }
 
 

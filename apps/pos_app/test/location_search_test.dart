@@ -642,6 +642,10 @@ void everything(Hub hub) {
         {'id': 'guest-changed-mind', 'name': 'Guest changed mind'},
         {'id': 'rung-in-wrong', 'name': 'Rung in wrong'},
       ],
+      'unpaid_reasons': [
+        {'id': 'left', 'name': 'Left without paying'},
+        {'id': 'pays-later', 'name': 'Pays later'},
+      ],
     }
     ..online = Hub.onlineStatus()
     ..printers = {

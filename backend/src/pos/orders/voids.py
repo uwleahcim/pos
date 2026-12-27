@@ -199,7 +199,7 @@ def void_ops(
             if state.status == "closed":
                 if current is None:
                     current = rules()
-                grant = _grant(tokens, op, may)
+                grant = grant_of(tokens, op, may)
                 if current.get("approval", "manager") != "none" and grant is None:
                     message = "Opening a closed check again needs a manager's PIN."
                     refuse(op, "invalid_reopen", [{"code": "needs_approval", "message": message}])
@@ -271,9 +271,10 @@ def _worth(priced: Any, qty: int) -> Decimal:
     return read(priced.get("unit_price", "0")) * qty if isinstance(priced, Mapping) else ZERO
 
 
-def _grant(tokens: Tokens, op: Op, may: May) -> Any:
+def grant_of(tokens: Tokens, op: Op, may: May) -> Any:
     """The approval an operation carries, when it is one for a void on this very check by somebody who may
-    approve one; None for anything else."""
+    approve one; None for anything else. (A check closed with money owed asks for the same one:
+    `pos.orders.unpaid`.)"""
     token = op.data.get("approval")
     grant = tokens.verify(token) if isinstance(token, str) else None
     approved = grant is not None and grant.scope == f"void:{op.order_id}" and may(grant.role, "void")
@@ -294,7 +295,7 @@ def _problems(
     reason = next((r for r in rules.get("reasons", ()) if r.get("id") == data.get("reason")), None)
     if reason is None:
         problems.append({"code": "unknown_reason", "message": f"a void of {what} needs a reason from the list"})
-    grant = _grant(tokens, op, may)
+    grant = grant_of(tokens, op, may)
     if rules.get("approval", "manager") != "none" and grant is None:
         problems.append({"code": "needs_approval", "message": f"a void of {what} needs a manager's PIN"})
     if problems:
@@ -362,6 +363,13 @@ STANDARD_VOID_REASONS = [
     {"id": "kitchen-error", "name": "Kitchen error"},
     {"id": "out-of-stock", "name": "Out of stock"},
 ]
+STANDARD_UNPAID_REASONS = [
+    {"id": "left", "name": "Left without paying"},
+    {"id": "pays-later", "name": "Pays later"},
+    {"id": "other", "name": "Other"},
+]
+"""Why a check is closed with money owed (`pos.orders.unpaid`), to start with. One that was paid at another
+machine is no such check: that is a payment (`pay`, `elsewhere`), and dishes on the house are a comp."""
 VOID_APPROVALS = ("manager", "none")
 """Who stands behind a void of a sent dish: a manager's PIN on the spot, or nobody beyond the reason."""
 VOID_REASON_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -371,23 +379,39 @@ VOID_REASONS_MAX = 12
 VOID_WORDS = frozenset({"void", "fewer", "changed"})
 """What a `void_line` said in place of a reason before reasons were asked, and what the void half of an edit
 still says (`changed`): never a reason's id, so the reports can tell them apart."""
-DEFAULT_VOIDS: dict[str, Any] = {"approval": "manager", "reasons": STANDARD_VOID_REASONS}
+DEFAULT_VOIDS: dict[str, Any] = {
+    "approval": "manager",
+    "reasons": STANDARD_VOID_REASONS,
+    "unpaid_reasons": STANDARD_UNPAID_REASONS,
+}
 """The `voids` setting to start with."""
 
 
 def clean_voids(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The void rules as the app may set them, checked: `approval` (`manager` or `none`) and `reasons`, a list
-    of `{id, name}` in the order the screen shows them, at least one. A reason without an id is new on the
-    screen and gets one from its name; ids never change after that, since voids in the order log carry
-    them. Raises ValueError on a bad value."""
+    """The void rules as the app may set them, checked: `approval` (`manager` or `none`), `reasons`, what the
+    person voiding picks from, and `unpaid_reasons`, what a manager picks from when a check is closed with
+    money owed (the ones to start with where nothing is said of them). Raises ValueError on a bad value."""
     approval = data.get("approval", "manager")
     if approval not in VOID_APPROVALS:
         raise ValueError("approval must be manager or none")
-    raw = data.get("reasons") or []
+    unpaid = data.get("unpaid_reasons")
+    return {
+        "approval": approval,
+        "reasons": _reasons(data.get("reasons") or [], "voids need"),
+        "unpaid_reasons": _reasons(
+            STANDARD_UNPAID_REASONS if unpaid is None else unpaid, "closing a check with money owed needs"
+        ),
+    }
+
+
+def _reasons(raw: Any, needs: str) -> list[dict[str, str]]:
+    """One of the lists, checked: `{id, name}` in the order the screen shows them, at least one (`needs` is who
+    needs it). A reason without an id is new on the screen and gets one from its name; ids never change
+    after that, since the order log carries them."""
     if not isinstance(raw, list | tuple) or not all(isinstance(entry, Mapping) for entry in raw):
         raise ValueError("reasons must be a list of {id, name}")
     if not raw:
-        raise ValueError("voids need at least one reason to pick from")
+        raise ValueError(f"{needs} at least one reason to pick from")
     if len(raw) > VOID_REASONS_MAX:
         raise ValueError(f"at most {VOID_REASONS_MAX} reasons, so they fit one screen")
     names: set[str] = set()
@@ -417,4 +441,4 @@ def clean_voids(data: Mapping[str, Any]) -> dict[str, Any]:
             ident = new_id(str(entry["name"]), taken, "reason")
             taken.add(ident)
         reasons.append({"id": str(ident), "name": str(entry["name"]).strip()})
-    return {"approval": approval, "reasons": reasons}
+    return reasons

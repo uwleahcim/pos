@@ -51,6 +51,7 @@ RULED: dict[str, frozenset[str]] = {
     "move_line": frozenset({"to"}),
     "set_line": frozenset({"qty", "on_hold"}),
     "void_line": frozenset({"approval"}),
+    "close": frozenset({"approval", "nothing_due", "reason"}),
     "reopen": frozenset({"approval"}),
     "void_order": frozenset({"approval"}),
     "discount": frozenset({"discount_id", "reason", "kind", "value", "from", "approval"}),
@@ -61,7 +62,7 @@ RULED: dict[str, frozenset[str]] = {
 }
 """For each kind, the keys a rule of the hub judges by itself and refuses in its own words, whether they are
 odd or not there at all. They are passed on as they came: `pos.api.ops` (`price_lines`, `adjust_ops`,
-`pay_ops`) and `pos.orders` (`voids`, `moves`, `on_hold`, `exempt`, `bag`, `bags`, `delivery_fee`, `spend`).
+`pay_ops`) and `pos.orders` (`voids`, `moves`, `on_hold`, `exempt`, `bag`, `bags`, `delivery_fee`, `spend`, `unpaid`).
 A discount, a charge and a payment are refused by theirs for want of an id (`bad_request`), a dish that
 goes nowhere by the rule of moves (`not_arrived`)."""
 

@@ -190,10 +190,14 @@ class BagIn(BaseModel):
 
 
 class VoidsIn(BaseModel):
-    """What voiding a dish the kitchen already has takes: a manager's PIN or not, and the reasons to pick from."""
+    """What voiding a dish the kitchen already has takes: a manager's PIN or not, and the reasons to pick from.
+    And the reasons a manager picks from when a check is closed with money owed."""
 
     approval: str = Field("manager", description="manager: a manager's PIN on the spot; none: the reason alone")
     reasons: list[VoidReasonIn] = Field(default_factory=list, max_length=100)
+    unpaid_reasons: list[VoidReasonIn] | None = Field(
+        None, max_length=100, description="left out by an app from before them: they stay as they are"
+    )
 
 
 class StageTimesIn(BaseModel):
@@ -430,7 +434,8 @@ def add_settings(app: FastAPI) -> None:
     @app.get("/settings/voids", responses=gives(VoidsKept))
     def read_voids() -> dict[str, Any]:
         """What voiding a dish the kitchen already has takes: `approval` (`manager` for a manager's PIN on the
-        spot, `none` for the reason alone) and `reasons`, the list the person voiding picks from."""
+        spot, `none` for the reason alone) and `reasons`, the list the person voiding picks from. And
+        `unpaid_reasons`, the list for a check closed with money owed (docs/voids.md)."""
         settings: SettingStore = hub.settings
         return settings.get("voids")
 
@@ -439,7 +444,10 @@ def add_settings(app: FastAPI) -> None:
         """A manager says whether a void of a sent dish needs a manager, and names the reasons. A reason sent
         without an id is new and gets one from its name; the rest keep theirs, since voids in the order log
         carry them. The hub holds every void to this from the next one on."""
-        return write_setting(app, "voids", body.model_dump(), clean_voids)
+        said = body.model_dump()
+        if said["unpaid_reasons"] is None:
+            said["unpaid_reasons"] = hub.settings.get("voids")["unpaid_reasons"]
+        return write_setting(app, "voids", said, clean_voids)
 
     @app.get("/settings/time_clock", responses=gives(TimeClockKept))
     def read_time_clock() -> dict[str, Any]:

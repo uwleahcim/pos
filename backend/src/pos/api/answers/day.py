@@ -110,6 +110,21 @@ class DayCheck(TypedDict):
     opened_ms: int | None
 
 
+class ClosedWith(TypedDict):
+    """What stands behind a check that was closed with money owed (pos.orders.unpaid)."""
+
+    owed: Money  # when it was closed
+    reason: str
+    by: str  # "" where nobody was signed in
+    approved_by: str
+
+
+class UnpaidCheck(DayCheck):
+    """A closed check with something still due."""
+
+    closed_with: ClosedWith | None  # null where the hub asked nobody
+
+
 class EarlierCheck(DayCheck):
     """A check still open from a day before this one."""
 
@@ -177,7 +192,7 @@ class DayFigures(TypedDict):
     money: DayMoney
     tax_exempt: DayExempt
     open: list[DayCheck]  # the oldest first, like the two lists after it
-    unpaid: list[DayCheck]  # closed with something still due
+    unpaid: list[UnpaidCheck]  # closed with something still due
     earlier: list[EarlierCheck]  # only for the day that is running
     unsent: int
 

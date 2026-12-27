@@ -93,11 +93,15 @@ class ClosingCharge(TypedDict):
     gratuity: bool
 
 
-class Close(Said, total=False):
+class Close(Said, Approved, total=False):
     """The check is closed. The hub writes the automatic charges that applied then, so that a rule changed
-    afterwards changes no closed check."""
+    afterwards changes no closed check. Of a check closed with money owed it writes how much, why and which
+    manager approved it (`pos.orders.unpaid`); of any other, none of the four."""
 
     charges: list[ClosingCharge]
+    owed: str  # how much, in dollars and cents
+    reason: str  # a reason from the location's list for this, by its code
+    reason_name: str  # what that reason was called then
 
 
 class ReopenedAfter(TypedDict, total=False):
@@ -339,6 +343,14 @@ class AddLineSent(AddLine):
     item: NotRequired[str]  # type: ignore[misc]
 
 
+class CloseSent(Close, Asked):
+    """`close` as a screen sends it. `nothing_due` is what it showed when Close was tapped: the hub, which
+    knows, takes no close on that word while money is owed (`pos.orders.unpaid`); the log does not keep it.
+    With money owed it carries a reason and a manager's approval instead."""
+
+    nothing_due: NotRequired[bool]
+
+
 class ReopenSent(Reopen, Asked):
     """`reopen` as a screen sends it."""
 
@@ -390,6 +402,7 @@ SENT: dict[str, Any] = {
     "set_field": SetFieldSent,
     "add_line": AddLineSent,
     "void_line": VoidLineSent,
+    "close": CloseSent,
     "reopen": ReopenSent,
     "void_order": VoidOrderSent,
     "discount": DiscountSent,

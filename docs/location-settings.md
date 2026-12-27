@@ -116,7 +116,7 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
   a "No tip" button or without; for every display, or for one display its own (see `guest-display.md`).
   Which device is a guest display is set on that device, in its own Settings.
 - **Voids**: whether voiding a dish the kitchen already has takes a manager's PIN, and the reasons to pick
-  from; under it, the **Voids and comps report**, which also lists the dishes taken off a check before they
+  from; the reasons for closing a check nobody paid, which always takes a manager's PIN; under it, the **Voids and comps report**, which also lists the dishes taken off a check before they
   were sent (see `voids.md`).
 - **Rounding to the cent**: which cent an amount becomes when it falls between two (a percentage off, a
   percentage charged, the sales tax, the tips a bill suggests): one of seven rules, each shown on examples
@@ -397,7 +397,7 @@ With it **on**, a PIN is taken the moment its fourth digit is typed, with nothin
   before the switch.
 - **The time clock**, on the pad and from inside the POS: the fourth digit opens the person's card.
 - **A manager's approval on a check** (a void of a sent dish, a discount or a comp that asks for one, a
-  tax-exempt check): the fourth digit approves.
+  tax-exempt check, a check closed with money owed): the fourth digit approves.
 - **A PIN for the back office** (Location, the menu editor, Today, the reports, the rush, the notes for
   the shift, the contests, a guest's tags, the recorded calls): the fourth digit opens it.
 

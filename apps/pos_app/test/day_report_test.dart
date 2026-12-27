@@ -108,7 +108,9 @@ Map<String, dynamic> evening() => {
     'over': '0.00',
   },
   'open': [openCheck('o3', table: '5', server: 'Amy', due: '3.48', unsent: 1, openedMs: ms(20, 40))],
-  'unpaid': [openCheck('o4', table: '7', due: '17.06', status: 'closed', openedMs: ms(20))],
+  'unpaid': [
+    {...openCheck('o4', table: '7', due: '17.06', status: 'closed', openedMs: ms(20)), 'closed_with': null},
+  ],
   'earlier': [openCheck('y1', table: '3', due: '2.68', unsent: 1, openedMs: ms(19, 0, 15), day: '2026-11-15')],
   'unsent': 2,
   'clock': null,
@@ -325,6 +327,28 @@ void main() {
       expect(row(tester, 'day-check:y1'), ['Table 3', 'Nov 15 · opened 7:00 PM · 1 dish not sent', r'$2.68']);
       expect(find.text('2 dishes were never sent to the kitchen.'), findsOneWidget);
       expect(find.byKey(const ValueKey('day-all-closed')), findsNothing);
+    });
+
+    testWidgets('a check closed with money owed says why and which manager let it', (tester) async {
+      await pumpDay(
+        tester,
+        days: {
+          '': {
+            ...evening(),
+            'unpaid': [
+              {
+                ...openCheck('o4', table: '7', due: '17.06', status: 'closed', openedMs: ms(20)),
+                'closed_with': {'owed': '17.06', 'reason': 'Left without paying', 'by': 'Amy', 'approved_by': 'Mike'},
+              },
+            ],
+          },
+        },
+      );
+      expect(row(tester, 'day-check:o4'), [
+        'Table 7',
+        'opened 8:00 PM · Left without paying · approved by Mike',
+        r'$17.06',
+      ]);
     });
 
     testWidgets('the sales, and what the day\'s checks come to', (tester) async {

@@ -499,6 +499,19 @@ const _admin = 'tok-admin';
 /// On a phone the check is behind its tab; on a wide screen it stands beside the menu already.
 Future<void> _checkTab(WidgetTester tester) => _tap(tester, find.textContaining(RegExp(r'^Check ')));
 
+/// The question as a check with money owed is closed.
+const _closing = PayDialog(
+  due: '1250.35',
+  channel: 'counter',
+  partial: true,
+  sends: false,
+  unpaid: [
+    VoidReason(id: 'left', name: 'Left without paying'),
+    VoidReason(id: 'pays-later', name: 'Pays later'),
+    VoidReason(id: 'other', name: 'Other'),
+  ],
+);
+
 final scenes = <Scene>[
   // what the floor works on all evening
   Scene('the floor', _orders, fill: evening, service: true),
@@ -524,6 +537,17 @@ final scenes = <Scene>[
     (t) => _opens((_) => const PayDialog(due: '1250.35', channel: 'phone', payAtPickup: true, delivery: true)),
     service: true,
     then: _open,
+  ),
+  Scene('how a check was paid, as it closes', (t) => _opens((_) => _closing), service: true, then: _open),
+  Scene(
+    'a check nobody paid',
+    (t) => _opens((_) => _closing),
+    service: true,
+    then: (tester) async {
+      await _open(tester);
+      await _tap(tester, find.text('Not paid').first);
+      await _tap(tester, find.text('Left without paying'));
+    },
   ),
   Scene(
     'the waitlist',

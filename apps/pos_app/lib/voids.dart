@@ -1,6 +1,7 @@
 /// Voids of dishes the kitchen already has, as the location sets them (`GET /settings/voids`): whether a
 /// manager's PIN is needed, and the short list of reasons the person voiding picks from. A manager edits both
 /// under Location settings. A dish the kitchen has not seen simply comes off the check: none of this applies.
+/// Beside them, the reasons a check nobody paid is closed with, which always takes a manager.
 ///
 /// A void in the order log carries its reason's id and the name it had then, so a reason can be renamed or
 /// dropped freely. The hub holds every void to these rules itself; the app only asks first.
@@ -43,19 +44,29 @@ class VoidWord {
 }
 
 class VoidRules {
-  const VoidRules({this.needsManager = true, this.reasons = const []});
+  const VoidRules({this.needsManager = true, this.reasons = const [], this.unpaidReasons});
   factory VoidRules.fromJson(Map<String, dynamic> json) => VoidRules(
     needsManager: json['approval'] != 'none',
-    reasons: [for (final r in json['reasons'] as List? ?? const []) VoidReason.fromJson(r as Map<String, dynamic>)],
+    reasons: _read(json['reasons'] as List? ?? const []),
+    unpaidReasons: json['unpaid_reasons'] is List ? _read(json['unpaid_reasons'] as List) : null,
   );
+
+  static List<VoidReason> _read(List<dynamic> reasons) => [
+    for (final r in reasons) VoidReason.fromJson(r as Map<String, dynamic>),
+  ];
 
   /// A manager types their PIN for every void of a sent dish; off, the reason alone will do.
   final bool needsManager;
   final List<VoidReason> reasons;
 
+  /// Why a check closes with money owed on it, for the manager who approves that (docs/voids.md, "Closing a
+  /// check with money owed"). Null on a hub from before it asked: a check closes there at the tap.
+  final List<VoidReason>? unpaidReasons;
+
   Map<String, dynamic> toJson() => {
     'approval': needsManager ? 'manager' : 'none',
     'reasons': [for (final r in reasons) r.toJson()],
+    if (unpaidReasons case final unpaid?) 'unpaid_reasons': [for (final r in unpaid) r.toJson()],
   };
 }
 

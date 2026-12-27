@@ -3131,6 +3131,30 @@
    ],
    "type": "object"
   },
+  "ClosedWith": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string"
+    },
+    "owed": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "owed",
+    "reason",
+    "by",
+    "approved_by"
+   ],
+   "type": "object"
+  },
   "ContestAbout": {
    "properties": {
     "board": {
@@ -4302,7 +4326,7 @@
     },
     "unpaid": {
      "items": {
-      "$ref": "#/components/schemas/DayCheck"
+      "$ref": "#/components/schemas/UnpaidCheck"
      },
      "type": "array"
     },
@@ -8839,7 +8863,7 @@
         "changed": "#/components/schemas/StepChanged",
         "charge": "#/components/schemas/StepCharge",
         "charge_removed": "#/components/schemas/StepChargeRemoved",
-        "closed": "#/components/schemas/StepPlain",
+        "closed": "#/components/schemas/StepClosed",
         "delivery_fee": "#/components/schemas/StepDeliveryFee",
         "discount": "#/components/schemas/StepDiscount",
         "discount_removed": "#/components/schemas/StepDiscountRemoved",
@@ -8932,7 +8956,7 @@
         "$ref": "#/components/schemas/StepSent"
        },
        {
-        "$ref": "#/components/schemas/StepPlain"
+        "$ref": "#/components/schemas/StepClosed"
        },
        {
         "$ref": "#/components/schemas/StepReopened"
@@ -24827,6 +24851,71 @@
    ],
    "type": "object"
   },
+  "StepClosed": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "owed": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reason": {
+     "type": "string"
+    },
+    "what": {
+     "const": "closed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what"
+   ],
+   "type": "object"
+  },
   "StepDeliveryFee": {
    "properties": {
     "approved_by": {
@@ -25638,64 +25727,6 @@
     "tendered",
     "check",
     "note"
-   ],
-   "type": "object"
-  },
-  "StepPlain": {
-   "properties": {
-    "approved_by": {
-     "type": "string"
-    },
-    "at_ms": {
-     "type": "integer"
-    },
-    "by": {
-     "type": "string"
-    },
-    "by_id": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "device": {
-     "type": "string"
-    },
-    "offline": {
-     "type": "boolean"
-    },
-    "op_id": {
-     "type": "string"
-    },
-    "photo": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "what": {
-     "const": "closed",
-     "type": "string"
-    }
-   },
-   "required": [
-    "op_id",
-    "at_ms",
-    "device",
-    "by",
-    "by_id",
-    "approved_by",
-    "offline",
-    "photo",
-    "what"
    ],
    "type": "object"
   },
@@ -28549,7 +28580,7 @@
     },
     "unpaid": {
      "items": {
-      "$ref": "#/components/schemas/DayCheck"
+      "$ref": "#/components/schemas/UnpaidCheck"
      },
      "type": "array"
     },
@@ -28902,6 +28933,118 @@
    ],
    "type": "object"
   },
+  "UnpaidCheck": {
+   "properties": {
+    "closed_with": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ClosedWith"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms",
+    "closed_with"
+   ],
+   "type": "object"
+  },
   "VoidedDish": {
    "properties": {
     "amount": {
@@ -29019,11 +29162,18 @@
       "$ref": "#/components/schemas/NamedById"
      },
      "type": "array"
+    },
+    "unpaid_reasons": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
     }
    },
    "required": [
     "approval",
-    "reasons"
+    "reasons",
+    "unpaid_reasons"
    ],
    "type": "object"
   },

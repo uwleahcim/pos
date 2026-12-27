@@ -1108,7 +1108,10 @@ def the_settings_of_no_one_part() -> None:
     assert timers["enabled"] and timers["stages"]["sat"] == {"warn": 3, "late": 8}
     assert timers["stages"]["fired"] == {"warn": 25, "late": 0}  # a stage left out keeps its minutes
     voids = saved_by_a_manager(c, "voids", approval="none", reasons=[{"name": "Spilled"}])
-    assert voids == {"approval": "none", "reasons": [{"id": "spilled", "name": "Spilled"}]}
+    unpaid = [{"id": "left", "name": "Left without paying"}]
+    assert voids["unpaid_reasons"][0] == unpaid[0] and voids["reasons"] == [{"id": "spilled", "name": "Spilled"}]
+    voids = saved_by_a_manager(c, "voids", approval="none", reasons=[{"name": "Spilled"}], unpaid_reasons=unpaid)
+    assert voids == {"approval": "none", "reasons": [{"id": "spilled", "name": "Spilled"}], "unpaid_reasons": unpaid}
     clock = saved_by_a_manager(c, "time_clock", enabled=True, week_starts="sun")
     assert clock == {"enabled": True, "breaks_paid": False, "week_starts": "sun"}
     bag = saved_by_a_manager(c, "bag", question="Chopsticks, forks or sauce?", choices=[{"name": "Duck sauce"}])

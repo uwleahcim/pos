@@ -38,6 +38,7 @@ from .adjustments import PricingRules
 from .check import check_for, day_of
 from .taken_off import taken_off_rows
 from .typed import typed_rows
+from .unpaid import closed_with
 from .voids import void_rows
 
 ZERO = Decimal("0.00")
@@ -295,7 +296,7 @@ def day_report(
         if state.status == "open":
             open_now.append(_about(state, check))
         elif Decimal(check["due"]) > ZERO:
-            unpaid.append(_about(state, check))
+            unpaid.append({**_about(state, check), "closed_with": closed_with(state.closed_with)})
 
     methods = {name: i for i, name in enumerate(METHODS)}
     net = sums["gross"] - sums["discounts"]

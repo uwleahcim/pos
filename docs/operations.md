@@ -87,6 +87,11 @@ discount's `value`) is taken by its rule as it always was, and is now stored as 
   the log. A detail that goes missing on a check is found there.
 - **A manager's token is never stored.** The rule it was for swaps `approval` for who approved. One sent
   with an operation no rule asked it of (a note changed, a token beside it) is dropped before the log.
+- **What a `close` says of money is the hub's to write.** A screen says `nothing_due` (what it showed), or a
+  `reason` and a manager's token. The rule for a check with money owed reads them (`pos.orders.unpaid`;
+  [voids.md](voids.md), "Closing a check with money owed"). The log keeps `owed`, `reason`, `reason_name`
+  and `approved_by` only where money was owed, and `nothing_due` never. A screen that says any of the four
+  itself is not believed.
 - **An order's number of the day is never a screen's.** `order_no` on a `create` or a `set_field` is dropped
   before the log, and the hub writes its own on a to-go order's `create`: the day's count goes on from the
   numbers the orders carry ([counter-mode.md](counter-mode.md), "A screen never says the number").

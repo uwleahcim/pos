@@ -43,7 +43,7 @@ class Power:
 
 
 POWERS: tuple[Power, ...] = (
-    Power("void", "their PIN approves the void of a dish the kitchen already has", session=False),
+    Power("void", "their PIN approves the void of a sent dish, and closing a check with money owed", session=False),
     Power("adjust", "their PIN approves a discount, a comp, or taking a service charge off", session=False),
     Power("exempt", "their PIN approves marking a check tax exempt", session=False),
     Power("history", "read a check's whole history: every step, who did it and when"),

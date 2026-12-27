@@ -15,8 +15,8 @@ is a box on a line across the top of the tab (24 letters; on a phone a slim line
 It may stay empty: the tab is then "A tab" until somebody types its name. A tab that is left with no drink
 on it and no name typed leaves nothing behind. It
 is rung in like a table's check: dishes and drinks from the same menu, **Fire** to send a round and stay
-on the tab or to send and leave, discounts, the bill, a split, and **Close** when it is paid. It is eaten
-in, so it is taxed as a table's check is.
+on the tab or to send and leave, discounts, the bill, a split, and **Close**, which asks how it was paid
+(`voids.md`, "Closing a check with money owed"). It is eaten in, so it is taxed as a table's check is.
 
 What a tab does not have is seats or courses. Where a table's check has its seats, a tab has **Seat at a
 table**, and no dish of a tab says a seat, on its check, where it is split, on its ticket or on a kitchen
@@ -106,7 +106,8 @@ day's sales by person, whoever has the check at the end.
 
 ## Not built
 
-- A card held for the tab. Payments are parked, so a tab is paid like any check, when it is closed.
+- A card held for the tab. Payments are parked, so a tab is paid like any check, when it is closed: in cash,
+  or at the card machine ("Paid elsewhere").
 - A short menu of the most-poured drinks for the bar's screens.
 - A device that opens on the tabs.
 - Going back from a table to the bar: a tab that sat down stays that table's check.

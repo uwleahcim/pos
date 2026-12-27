@@ -197,6 +197,7 @@ REFUSED_OPERATIONS: frozenset[str] = frozenset(
         "invalid_adjustment",
         "invalid_bag",
         "invalid_bag_names",
+        "invalid_close",
         "invalid_delivery_fee",
         "invalid_exemption",
         "invalid_line",

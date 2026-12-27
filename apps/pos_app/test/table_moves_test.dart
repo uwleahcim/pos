@@ -296,7 +296,7 @@ void main() {
     // the emptied check says where its dishes went and is closed
     expect(let.map((op) => op[1]), ['move_line', 'move_line', 'move_line', 'set_field', 'close']);
     expect(let[3][2], {'merged_into': 'o2', ...byHolly});
-    expect(let[4][2], byHolly);
+    expect(let[4][2], {...byHolly, 'nothing_due': true}); // every dish went over: the hub holds it to that
   });
 
   test('a check with money on it is not emptied into another', () {
