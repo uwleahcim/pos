@@ -165,7 +165,13 @@ the name and the number as they stand, or faintly "Name" and "Phone" while they 
 
 (The owner, 29 November 2026: "for mobile displays that don't have a lot of room, have relevant fields be
 hidden or just barely readable/visible and expand and editable when clicked on".) A screen 600 points wide
-or wider, a tablet or a Mac, always shows the boxes.
+or wider and 480 high or higher, a tablet or a Mac, always shows the boxes.
+
+**A phone held sideways is a phone still** (since 27 December 2026). It is 667 to 956 wide there and 375 to
+440 high. By its width it had a tablet's boxes with the buttons and the day under them, some 150 of that
+height, and an order for later with an allergy had half a row of the menu left. It has the slim row now, and
+what comes out under the row lies over the menu as on an upright phone. The row is as wide there as what it
+opens (520), so the arrow stands at the end of it.
 
 ## An email address
 

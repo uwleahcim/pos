@@ -858,7 +858,7 @@ class OrderDetailsState extends State<OrderDetails> {
     if (typing) FocusManager.instance.primaryFocus?.unfocus();
     if (_open) {
       _close();
-    } else if (_timing && compact(context)) {
+    } else if (_timing && phoneSized(context)) {
       setState(() => _timing = false);
     }
   }
@@ -1164,14 +1164,14 @@ class OrderDetailsState extends State<OrderDetails> {
   /// boxes, whose arrow is 44 by 44 itself, on a bar tab, which has no arrow, and with type so large that
   /// the line is 44 high.
   double _reach(ThemeData theme) {
-    if (_tab || !compact(context) || _open || _editing) return 0;
+    if (_tab || !phoneSized(context) || _open || _editing) return 0;
     final line = slimLineTall(context, theme) + 1; // with the rule under it
     return line >= _finger ? 0 : _finger - line;
   }
 
   /// Whether the buttons of when it is for are out: always where there is the room, on a phone while
   /// somebody is at them or at the rest of the details.
-  bool get _whenOut => !_tab && (!compact(context) || _timing || _open);
+  bool get _whenOut => !_tab && (!phoneSized(context) || _timing || _open);
 
   /// Whether the day and the time of an order for Later are out under the buttons.
   bool get _pickerOut => _whenOut && !_isCatering && _later && (_picking || _time == null || _past);
@@ -1180,7 +1180,7 @@ class OrderDetailsState extends State<OrderDetails> {
   Widget _line(ThemeData theme) {
     final scheme = theme.colorScheme;
     final tab = _tab;
-    final phone = compact(context);
+    final phone = phoneSized(context);
     // a phone shows the boxes only while somebody is at them, or at the rest of the details
     final slim = phone && !_open && !_editing;
     // When it is for is always in view where there is the room. A phone says it in a word on its slim
@@ -1202,17 +1202,18 @@ class OrderDetailsState extends State<OrderDetails> {
           builder: (context, room) {
             // beside the boxes on a screen as wide as a tablet lying down, under them on a narrower one
             final beside = when && !phone && room.maxWidth >= 900;
+            final wide = phone ? detailsWide(room.maxWidth) : room.maxWidth;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (slim)
-                  _slim(theme)
+                  SizedBox(width: wide, child: _slim(theme))
                 else
                   Padding(
                     // (the boxes keep 5 over and under them, and the arrow has the row's whole height: it
                     // takes a finger on 44 by 44 and the row is no taller for it)
-                    padding: EdgeInsets.only(left: 12, right: tab ? 12 : 4),
+                    padding: EdgeInsets.only(left: 12, right: room.maxWidth - wide + (tab ? 12 : 4)),
                     // what is typed is kept when the boxes are left for something else on the screen
                     child: Focus(
                       skipTraversal: true,
@@ -1633,7 +1634,7 @@ class OrderDetailsState extends State<OrderDetails> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     // a phone's buttons of when it is for: over the screen like the rest, and above it when both are out
-    final over = compact(context) && _whenOut;
+    final over = phoneSized(context) && _whenOut;
     final more = _open && !_tab;
     final reach = _reach(theme);
     return Column(
@@ -1650,7 +1651,7 @@ class OrderDetailsState extends State<OrderDetails> {
                 if (reach > 0)
                   Positioned(
                     top: 0,
-                    right: 0,
+                    left: detailsWide(room.maxWidth) - _finger,
                     width: _finger,
                     height: reach,
                     child: TapRegion(
@@ -1673,8 +1674,8 @@ class OrderDetailsState extends State<OrderDetails> {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: room.maxHeight,
-                      maxWidth: room.maxWidth < 560 ? room.maxWidth : 520,
-                      minWidth: room.maxWidth < 560 ? room.maxWidth : 520,
+                      maxWidth: detailsWide(room.maxWidth),
+                      minWidth: detailsWide(room.maxWidth),
                     ),
                     child: TapRegion(
                       groupId: OrderDetails.taps,

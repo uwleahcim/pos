@@ -125,6 +125,25 @@ on lists the check's dishes): the list is then as wide as the box and a long nam
 it the list is as wide as its longest name, and spilled over the box's edge on any phone. A name in such a
 list is one line, cut with dots (`overflow: TextOverflow.ellipsis`): a second line has no room to show.
 
+## A sheet from the bottom edge
+
+A list to pick from comes up from the bottom edge: the checks of a table that has several, the printers a
+sample can go to, where a text takes a picture from, the tables that need a look. Unless it is told
+otherwise the toolkit gives such a sheet nine sixteenths of the screen's height and cuts off what is under
+that. An iPhone held sideways is 390 high, so that is 219, and the two checks of a table need about 280 with
+**New check at this table** under them: until 2026-12-27 that row could not be seen whole there, and no
+finger could bring it up.
+
+- **A sheet is as tall as what it holds**, up to the whole height of the screen (`isScrollControlled: true`),
+  and stays under the clock at the top and clear of a phone's camera (`useSafeArea: true`).
+- **What does not fit then scrolls**: its rows stand in a `SingleChildScrollView` or a list.
+- **One that can be long leaves some of the screen over it**, so that a tap there puts it away: the tables
+  that need a look and the checks a dish can move to take seven tenths of the height at the most. Three
+  tables that need a look are all in sight on a phone held sideways, where it was two of them.
+
+`apps/pos_app/test/sheet_fits_test.dart` opens the four on a phone of 844 by 390 and on the smallest one held
+sideways (568 by 320), and reads that every sheet in `lib/` says both words of the first rule.
+
 ## What a finger needs
 
 A finger needs 44 by 44, whatever is drawn in the button. The sign that takes one off an option

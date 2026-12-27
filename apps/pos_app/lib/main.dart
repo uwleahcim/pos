@@ -29,6 +29,7 @@ import 'push.dart';
 import 'queue_store.dart';
 import 'ringer.dart';
 import 'screen_light.dart';
+import 'screens/between_the_sides.dart';
 import 'screens/lock_layer.dart';
 import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
@@ -484,13 +485,16 @@ class _PosAppState extends State<PosApp> {
                   finder: widget.finder,
                 );
               }
-              // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it)
-              return WheelBesideAList(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: screen,
+              // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it,
+              // and a phone's camera cuts nothing off it)
+              return BetweenTheSides(
+                child: WheelBesideAList(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: screen,
+                  ),
                 ),
               );
             },

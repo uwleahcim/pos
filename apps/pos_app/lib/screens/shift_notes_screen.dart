@@ -193,6 +193,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;

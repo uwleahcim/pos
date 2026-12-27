@@ -28,6 +28,11 @@ WindowSizeClass windowClassOf(BuildContext context) {
 /// stack on a tablet share one line.
 bool compact(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
 
+/// A phone held either way: [compact], or as low as a phone is on its side (`< 480dp`, Material's compact
+/// height; an iPhone is 375 to 440 high there and the lowest tablet 600). It is wide enough for what a
+/// tablet stacks over the menu, and has not the height for it.
+bool phoneSized(BuildContext context) => compact(context) || MediaQuery.sizeOf(context).height < 480;
+
 /// Medium or wider viewport (`>= 600dp`): tablets and Macs.
 bool mediumOrUp(BuildContext context) => MediaQuery.sizeOf(context).width >= 600;
 

@@ -249,6 +249,7 @@ Future<void> showStatusDetails(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
+  useSafeArea: true,
   builder: (context) => ListenableBuilder(
     listenable: Listenable.merge([api.connection, api.live, api.hubMachine, outbox, ?phone]),
     builder: (context, _) {

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/screens/between_the_sides.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/opened_from.dart';
 import 'package:pos_app/screens/reports_hub_screen.dart';
@@ -43,7 +44,7 @@ Widget app(Widget home) => MaterialApp(
   theme: PosTheme.light(),
   scrollBehavior: const PosScrollBehavior(),
   builder: (context, child) => OpenedFrom(child: TapTakesFocus(child: child!)),
-  home: WheelBesideAList(child: home),
+  home: BetweenTheSides(child: WheelBesideAList(child: home)),
 );
 
 /// A home screen with one button, which opens [screen] the way the app opens every screen.

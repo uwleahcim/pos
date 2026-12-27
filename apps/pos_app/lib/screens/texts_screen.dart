@@ -346,31 +346,35 @@ class _TextsScreenState extends State<TextsScreen> {
       final chosen = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
+        isScrollControlled: true, // as tall as its rows, on a phone held sideways too
+        useSafeArea: true,
         builder: (context) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const ValueKey('text-attach-library'),
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Choose from the photos'),
-                onTap: () => Navigator.of(context).pop('library'),
-              ),
-              ListTile(
-                key: const ValueKey('text-attach-camera'),
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: const Text('Take a photo'),
-                onTap: () => Navigator.of(context).pop('camera'),
-              ),
-              if (sends.filesKnown)
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 ListTile(
-                  key: const ValueKey('text-attach-file'),
-                  leading: const Icon(Icons.attach_file),
-                  title: const Text('Choose a file'),
-                  subtitle: const Text('A PDF, a spreadsheet, a document, a contact'),
-                  onTap: () => Navigator.of(context).pop('file'),
+                  key: const ValueKey('text-attach-library'),
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Choose from the photos'),
+                  onTap: () => Navigator.of(context).pop('library'),
                 ),
-            ],
+                ListTile(
+                  key: const ValueKey('text-attach-camera'),
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Take a photo'),
+                  onTap: () => Navigator.of(context).pop('camera'),
+                ),
+                if (sends.filesKnown)
+                  ListTile(
+                    key: const ValueKey('text-attach-file'),
+                    leading: const Icon(Icons.attach_file),
+                    title: const Text('Choose a file'),
+                    subtitle: const Text('A PDF, a spreadsheet, a document, a contact'),
+                    onTap: () => Navigator.of(context).pop('file'),
+                  ),
+              ],
+            ),
           ),
         ),
       );
