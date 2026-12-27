@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../points.dart';
+import 'compact.dart';
 
 /// Spending a guest's points on the check (docs/points.md, "Spending points"): the points of the guest
 /// whose number is on the check take money off it, as a discount. The box says whose points, how many they
@@ -70,7 +71,9 @@ class _SpendPointsDialogState extends State<SpendPointsDialog> {
     final problem = _problem;
     return AlertDialog(
       title: const Text('Spend points'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(

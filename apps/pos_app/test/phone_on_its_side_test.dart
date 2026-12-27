@@ -48,6 +48,24 @@ void lay(WidgetTester tester, {bool down = true}) {
   addTearDown(tester.view.reset);
 }
 
+/// The app itself on the terminal [t], at its home screen.
+Future<void> pumpWholeApp(WidgetTester tester, Terminal t) async {
+  await tester.pumpWidget(
+    PosApp(
+      settings: t.settings,
+      api: t.api,
+      outbox: t.outbox,
+      session: t.session,
+      camera: NoCamera(),
+      photos: t.photos,
+      relay: PrintRelay(t.api, t.settings),
+      phone: PhoneClient(FakeStack()),
+      deskPhones: DeskPhoneWatcher(t.api, t.settings),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 /// A screen that counts its taps, to see whether it is the same one after the phone was turned.
 class Counting extends StatefulWidget {
   const Counting({super.key});
@@ -102,20 +120,7 @@ void main() {
       final t = await terminal(tester);
       lay(tester);
       t.hub.orders.add(table('o1', {'L1': line('Chicken Chow Fun')}));
-      await tester.pumpWidget(
-        PosApp(
-          settings: t.settings,
-          api: t.api,
-          outbox: t.outbox,
-          session: t.session,
-          camera: NoCamera(),
-          photos: t.photos,
-          relay: PrintRelay(t.api, t.settings),
-          phone: PhoneClient(FakeStack()),
-          deskPhones: DeskPhoneWatcher(t.api, t.settings),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await pumpWholeApp(tester, t);
       expect(tester.getRect(find.byType(OrdersScreen)), room);
       await tester.tap(find.text('A7'));
       await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../live.dart';
 import '../price_changes.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
@@ -219,7 +220,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('price-changes-refused'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: Text(title),
       // (as wide as the app's boxes are, on a desk too: left to themselves the words take the window's width)
       content: SizedBox(

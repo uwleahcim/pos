@@ -68,8 +68,9 @@ class _CentRoundingDialogState extends State<CentRoundingDialog> {
     final tried = triedAmount(typed);
     return AlertDialog(
       title: const Text('Rounding to the cent'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 520, expandedWidth: 600),
         child: SingleChildScrollView(

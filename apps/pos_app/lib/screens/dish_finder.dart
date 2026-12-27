@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../menu.dart';
 import '../menu_search.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
@@ -97,31 +98,25 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
     return '${left.first} left';
   }
 
-  /// Words in the room of the dishes: in its middle, and where a narrow phone with large type makes them
-  /// taller than the room, the room scrolls instead of spilling.
-  static Widget _said(Widget words) =>
-      CustomScrollView(slivers: [SliverFillRemaining(hasScrollBody: false, child: words)]);
-
-  /// What stands under the box: the dishes found, or why there are none (docs/one-look.md).
+  /// What stands under the box: the dishes found, or why there are none (docs/one-look.md). Words that a
+  /// narrow phone with large type makes taller than the room scroll in it ([MiddleWords]).
   Widget _under(List<MenuEntry> found) {
     if (_notRead != null) {
-      return _said(NotRead(words: _notRead!, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu));
+      return NotRead(words: _notRead!, wordsKey: const ValueKey('dish-finder-not-read'), onAgain: _readMenu);
     }
     if (_menu == null) return const Center(child: ExpressiveLoadingIndicator());
     if (found.isEmpty) {
-      return _said(
-        _typed.text.trim().isEmpty
-            ? const MiddleWords(
-                icon: Icons.restaurant_menu,
-                words: 'The dishes that match show here.',
-                wordsKey: ValueKey('dish-finder-hint'),
-              )
-            : const MiddleWords(
-                icon: Icons.search_off,
-                words: 'No dish on the menu is called that.',
-                wordsKey: ValueKey('dish-finder-none'),
-              ),
-      );
+      return _typed.text.trim().isEmpty
+          ? const MiddleWords(
+              icon: Icons.restaurant_menu,
+              words: 'The dishes that match show here.',
+              wordsKey: ValueKey('dish-finder-hint'),
+            )
+          : const MiddleWords(
+              icon: Icons.search_off,
+              words: 'No dish on the menu is called that.',
+              wordsKey: ValueKey('dish-finder-none'),
+            );
     }
     return ListView(
       padding: EdgeInsets.zero,
@@ -143,6 +138,7 @@ class _DishFinderDialogState extends State<DishFinderDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      scrollable: onItsSide(context),
       title: Text(widget.title),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       content: SizedBox(

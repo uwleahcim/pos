@@ -111,7 +111,7 @@ class _TableTimersDialogState extends State<TableTimersDialog> {
     );
     return AlertDialog(
       title: const Text('Table timers'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),

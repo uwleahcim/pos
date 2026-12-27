@@ -26,6 +26,8 @@ class _NumberDialogState extends State<_NumberDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text('Try it with a text'),
       content: SizedBox(
         width: 360,

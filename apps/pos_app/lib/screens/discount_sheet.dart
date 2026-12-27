@@ -4,6 +4,7 @@ import '../api.dart';
 import '../face_signin.dart';
 import '../menu.dart';
 import '../pricing.dart';
+import 'compact.dart';
 import 'pin_prompt.dart';
 
 /// A discount on the check or on one dish, from the location's fixed list of reasons (architecture section
@@ -110,7 +111,8 @@ class _DiscountSheetState extends State<DiscountSheet> {
     final stacking = _stacking;
     return Dialog(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
+        // (a phone held sideways is wide and low: more reasons to a row there, and the buttons under them)
+        constraints: BoxConstraints(maxWidth: onItsSide(context) ? 680 : 460),
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
           child: Column(

@@ -338,7 +338,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
     final drags = _drags;
     final any = _on.values.any((on) => on);
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: const Text('Address list'),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 520, expandedWidth: 620),

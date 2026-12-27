@@ -519,7 +519,7 @@ class _GuestDisplayDialogState extends State<GuestDisplayDialog> {
 
     return AlertDialog(
       title: const Text('Guest display'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 540, expandedWidth: 640),
         child: SingleChildScrollView(

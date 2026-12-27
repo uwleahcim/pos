@@ -66,6 +66,7 @@ import 'order_details.dart' show BookForCaller;
 import 'order_screen.dart';
 import 'orders_ahead_screen.dart';
 import 'reports_hub_screen.dart';
+import 'room_to_type.dart';
 import 'row_card.dart';
 import 'rush.dart';
 import 'say.dart';

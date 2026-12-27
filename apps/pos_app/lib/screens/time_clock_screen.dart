@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../roster.dart';
 import '../timeclock.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'not_read.dart';
 import 'report_cards.dart';
@@ -864,6 +865,8 @@ class _ShiftEditDialogState extends State<ShiftEditDialog> {
       ),
     );
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(shift == null ? 'Add a shift' : "Correct ${shift.name}'s shift"),
       content: SizedBox(
         width: 380,

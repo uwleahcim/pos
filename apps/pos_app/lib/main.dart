@@ -30,6 +30,7 @@ import 'queue_store.dart';
 import 'ringer.dart';
 import 'screen_light.dart';
 import 'screens/between_the_sides.dart';
+import 'screens/compact.dart';
 import 'screens/lock_layer.dart';
 import 'screens/one_of_each.dart';
 import 'screens/opened_from.dart';
@@ -42,6 +43,7 @@ import 'screens/standing_gate.dart';
 import 'screens/tap_focus.dart';
 import 'screens/text_arrows.dart';
 import 'screens/theme.dart';
+import 'screens/typed_in_sight.dart';
 import 'screens/wheel.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -410,7 +412,9 @@ class _PosAppState extends State<PosApp> {
                                 onBoard: toBoard,
                               ),
                             ),
-                            child: child ?? const SizedBox.shrink(),
+                            // Every box over a screen takes less for itself on a phone held sideways, and what
+                            // is typed in one stays in sight as the keyboard comes up under it.
+                            child: SlimBoxes(child: TypedInSight(child: child ?? const SizedBox.shrink())),
                           ),
                         ),
                       ),

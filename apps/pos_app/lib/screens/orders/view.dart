@@ -15,7 +15,9 @@ mixin _OrdersView
         _OrdersWaysOut,
         _OrdersCheckRow {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RoomToType(builder: (typed) => _drawn(context, typed));
+
+  Widget _drawn(BuildContext context, Typed typed) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final posColors = PosColors.of(context);
@@ -203,6 +205,7 @@ mixin _OrdersView
       HomeEntry('settings', 'Settings', Icons.settings_outlined, _openSettings, section: HomeSection.device),
     ];
     return Scaffold(
+      resizeToAvoidBottomInset: typed != Typed.nothing,
       // (the bar is built again by itself when the hub drops out or comes back: nothing else on the screen
       // changes for it)
       appBar: WhileCapturing(

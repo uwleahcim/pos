@@ -291,7 +291,9 @@ class _ItemSheetState extends State<ItemSheet> {
       },
     );
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: boxInset(context, vertical: 20),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(second == null ? name : '$name  $second'),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 540),

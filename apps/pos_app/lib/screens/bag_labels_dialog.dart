@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import 'compact.dart';
 import 'theme.dart';
 
 /// "How many bags?" (docs/bag-labels.md): asked when somebody taps Labels on a to-go order. The answer is a
@@ -60,7 +61,7 @@ class _BagLabelsDialogState extends State<BagLabelsDialog> {
     return AlertDialog(
       key: const ValueKey('bag-labels-dialog'),
       // a narrow phone keeps four numbers across, each wide enough for a finger
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       scrollable: true,
       title: const Text('How many bags?'),
       content: SizedBox(

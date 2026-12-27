@@ -120,6 +120,14 @@ figure could not be read.
 The box a dish is found in (`DishFinderDialog`) is the one that does neither: its room under the typed-in
 line gives way to the keyboard and scrolls by itself (`docs/nothing-shifts.md`, "Under a box").
 
+**The line that is typed in stays in sight to the end of the keyboard's way** (since 2026-12-27). The
+toolkit scrolls it into sight at each step the phone tells of its keyboard, and a box follows the keyboard a
+tenth of a second behind. The last of its way came after the last step, so a line at the foot of a box ended
+with up to 23 of its height under the box's buttons, and on a phone that tells of the whole keyboard in one
+step all of it did. `TypedInSight` (`lib/screens/typed_in_sight.dart`, once around the app) goes by the room
+the line scrolls in: when that gets less tall it scrolls on until the line is in sight again. A line that
+somebody scrolled away by hand stays where it is.
+
 A list to pick from inside a box says `isExpanded: true` where a name in it can be long (what a discount is
 on lists the check's dishes): the list is then as wide as the box and a long name is cut with dots. Without
 it the list is as wide as its longest name, and spilled over the box's edge on any phone. A name in such a
@@ -143,6 +151,37 @@ finger could bring it up.
 
 `apps/pos_app/test/sheet_fits_test.dart` opens the four on a phone of 844 by 390 and on the smallest one held
 sideways (568 by 320), and reads that every sheet in `lib/` says both words of the first rule.
+
+## Typing on a phone held sideways
+
+An iPhone held sideways is 390 high and its keyboard takes 209 of that, so 181 are left. Until 2026-12-27
+nothing there was made for that. On a check the bar takes 56, and the allergies, the seats and the courses
+took the rest: the box a dish is looked for in lay under the keyboard, and so did every dish it found. A
+box over the screen kept 180 for itself (what it keeps clear of the screen, its title, its padding, its
+buttons), and nothing was left of the line that is typed in: a guest's number, a PIN, a note to the kitchen,
+the cash taken and who is tax exempt were typed without being seen.
+
+- **What is typed on a check has the room** (`RoomToType`, `lib/screens/room_to_type.dart`). While a dish is
+  looked for on such a phone the ticket, the line of checks, the seats and the courses step aside, and the
+  box and what it finds have the whole width. They are back as they were once the keyboard has gone: a dish
+  that is tapped takes the keyboard away. It is so on a phone held sideways with its keyboard up and nowhere
+  else.
+- **A box takes next to nothing for itself there** (`lib/screens/compact.dart`). It stands 6 from the screen's
+  top and from the keyboard (`boxInset`, and `SlimBoxes` for a box that says no inset), and its title is one
+  slim line. What a box keeps around its title and around what it holds no theme can say for it, so **a box
+  that is typed in says `titlePadding: boxTitle(context)` and `contentPadding: boxInside(context)`**, with
+  the padding it has everywhere else as the second word where that is its own. The line has 80 then, and the
+  buttons are in sight under it. Upright, on a tablet and on a Mac each box is as it was.
+- **A box with a list under its line scrolls as a whole there** (`scrollable: onItsSide(context)`): the dish
+  finder, the menu editor's pick from every dish, the ticket a print layout is looked at with. A box that
+  holds a grid of choices (`ChoiceGrid`) cannot say so: the toolkit has no way to measure one.
+- **The keys of a PIN box stand beside its line** (`PinPrompt`), 44 high, all twelve in sight. Upright they
+  are under the line as before. It is the same box when the phone is turned, with what was typed in it.
+- **Every reason is in sight with the buttons**: why a dish comes off, why a check was not paid. Those boxes
+  are wider there, so four reasons stand in one row, and a choice's tile is as low as a finger allows
+  (`ChoiceTile.least`).
+- **What an empty place says scrolls** where it has less room than its words need (`MiddleWords`). It spilled
+  over the edge.
 
 ## What a finger needs
 
@@ -254,6 +293,18 @@ words wrap sooner there than on a phone, so the tests are the harder case.) Two 
 holds a line to type in scrolls one of the two ways (the dish finder is the one named exception), and every
 `IconButton` has a name.
 
+
+`apps/pos_app/test/typed_on_its_side_test.dart`: on a phone of 844 by 390 and on the lowest there is, 812 by
+375, with 216 of keyboard. A dish is typed and found over the keyboard, and the check is back once it has
+gone; a to-go order's name and number are typed in sight, on an order with dishes too; a guest's number, the
+cash taken and how else it was paid are typed in sight with their buttons, and a discount's amount in sight;
+every key of a PIN box and every reason of the two boxes that ask why is in sight; the PIN box keeps what was
+typed when the phone is turned. A box leaves the check and the map of tables behind it as they stand, on that
+phone, on an upright one and on a tablet (`nothing-shifts.md`). A line at the foot of a box is in sight where
+the phone tells of its keyboard in one step, and one that was scrolled away by hand stays away; what an empty
+list says scrolls in too little room. A scan reads that every `AlertDialog` that holds a line to type in says
+both paddings, or scrolls as a whole. `menu_tabs_test.dart` holds that the box a dish is looked for in takes
+no tap from the moment a category opens: a phone's keyboard came up for a box on its way out.
 
 `apps/pos_app/test/to_go_details_look_test.dart` taps the arrow of a to-go order's details at the middle
 and at each corner of the 44 by 44 a finger gets, on a phone, on a small phone with large type (where the

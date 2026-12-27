@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../day_report.dart' show dollars, kindLabel;
 import '../paid_checks.dart';
+import 'compact.dart';
 import 'span_report.dart';
 
 /// Who paid a check, said afterwards from the guest list (docs/guest-list.md, "Who paid, said afterwards").
@@ -262,7 +263,7 @@ Future<bool> showWhoPaid(
       key: const ValueKey('who-paid-dialog'),
       title: const Text('Who paid?'),
       // a phone keeps its width for the names
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: 420,

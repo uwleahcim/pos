@@ -11,6 +11,7 @@ import '../powers.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart' show whenWords;
 import 'bar_note.dart';
+import 'compact.dart';
 import 'dish_finder.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
@@ -266,7 +267,7 @@ class _ContestsScreenState extends State<ContestsScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        insetPadding: boxInset(context),
         title: Text('Take "${contest.name}" away?'),
         content: const Text('It is gone from every screen, with its board. No sale is touched.'),
         actions: [
@@ -792,7 +793,9 @@ class _ContestFormDialogState extends State<ContestFormDialog> {
       ),
     );
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(changing ? 'Change the contest' : 'Set up a contest'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),

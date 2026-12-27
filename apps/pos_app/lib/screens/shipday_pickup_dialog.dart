@@ -66,8 +66,9 @@ class _ShipdayPickupDialogState extends State<ShipdayPickupDialog> {
     String empty(String has, String from, String none) => has.isEmpty ? none : 'Left empty: $has ($from)';
     return AlertDialog(
       title: const Text('Shipday pickup'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../voids.dart';
+import 'compact.dart';
 import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
 
 /// Why a dish the kitchen already has is coming off: the location's reasons as buttons, laid out like a
@@ -18,10 +19,11 @@ class VoidDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      titlePadding: boxTitle(context),
       title: Text(title),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
       content: SizedBox(
-        width: 380,
+        width: onItsSide(context) ? 640 : 380, // the reasons side by side, where a phone is wide and low
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

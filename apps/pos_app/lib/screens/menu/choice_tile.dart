@@ -195,7 +195,8 @@ class ChoiceTile extends StatelessWidget {
 }
 
 /// Buttons laid out as the menu lays out its tiles: as many across as the width takes, each the tiles' shape,
-/// and taller where the type is larger, so a name keeps its second line ([ChoiceTile.least]).
+/// and taller where the type is larger, so a name keeps its second line ([ChoiceTile.least]). On a phone held
+/// sideways they are no taller than that anywhere: more of them are in sight at once.
 /// It sizes itself, so it sits in a scrolling sheet.
 class ChoiceGrid extends StatelessWidget {
   const ChoiceGrid({super.key, required this.children});
@@ -214,7 +215,9 @@ class ChoiceGrid extends StatelessWidget {
           crossAxisCount: grid.columns,
           mainAxisSpacing: _gridSpacing,
           crossAxisSpacing: _gridSpacing,
-          mainAxisExtent: math.max(grid.height, ChoiceTile.least(context)),
+          mainAxisExtent: onItsSide(context)
+              ? ChoiceTile.least(context)
+              : math.max(grid.height, ChoiceTile.least(context)),
         ),
         children: children,
       );

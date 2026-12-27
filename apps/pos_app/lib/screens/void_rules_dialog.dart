@@ -175,7 +175,7 @@ class _VoidRulesDialogState extends State<VoidRulesDialog> {
     final scheme = theme.colorScheme;
     return AlertDialog(
       title: const Text('Voids'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 480, expandedWidth: 540),

@@ -248,7 +248,7 @@ abstract class DishSizesBoxState<W extends DishSizesBox> extends State<W> {
     );
     return AlertDialog(
       title: Text(title),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: wide,

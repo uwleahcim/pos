@@ -693,7 +693,9 @@ class _PointsDialogState extends State<PointsDialog> {
 
     return AlertDialog(
       title: const Text('Points'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 560, expandedWidth: 680),
         child: SingleChildScrollView(

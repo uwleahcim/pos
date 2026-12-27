@@ -270,6 +270,8 @@ class _DishChoicesSheetState extends State<DishChoicesSheet> {
   Widget build(BuildContext context) {
     final option = widget.option;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(option.name),
       content: SizedBox(
         width: 490,
