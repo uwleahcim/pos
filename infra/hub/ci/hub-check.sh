@@ -2,8 +2,9 @@
 # A hub on a throwaway machine (CI's runner), from the image just built, asked what a hub in a restaurant is
 # asked (docs/hub-operations.md): its services held in and kept apart, a database from before this layout
 # still read, the face models and a text's files run for real, an event photo kept through a restart, a backup
-# taken, put back and undone, the nightly timer, who reaches the API, and the tunnel to a PBX that this
-# machine's own sshd plays.
+# taken, tried out, put back and undone, the nightly timer, the watch that starts a stopped API again, a way
+# back that goes on when its terminal is gone, who reaches the API, and the tunnel to a PBX that this machine's
+# own sshd plays.
 #
 #   docker build -t pos-backend:local backend && sudo infra/hub/ci/hub-check.sh
 #
@@ -234,6 +235,17 @@ echo "$said"
 grep -Eq '^schema: [0-9]+ \(' <<< "$said" || fail "hubctl status does not say which migration the database has"
 grep -Eq '^photos: 1 kept in ' <<< "$said" || fail "hubctl status does not say how many event photos the hub keeps"
 
+step "A backup tried out: put into a database of its own, read, and taken away again; and one that is broken inside"
+hubctl backup try || fail "the newest backup could not be read back"
+grep -q ' ok$' "$backups/tried" || fail "it is not written down that the backup was tried out"
+broken=$backups/pos-19990101-000000.sql.gz
+gzip -dc "$file" | sed 's/^CREATE TABLE public.before_the_update/CREATE TABEL public.before_the_update/' | gzip > "$broken"
+if hubctl backup try "$(basename "$broken")" > /dev/null 2>&1; then fail "a broken backup was taken for a good one"; fi
+grep -q ' failed$' "$backups/tried" || fail "it is not written down that the backup could not be read back"
+rm -f "$broken" "$backups/tried"
+[[ -z "$(sql "SELECT 1 FROM pg_database WHERE datname = 'pos_try'")" ]] || fail "the database of the try was left behind"
+[[ "$(notes)" == 2 ]] || fail "trying a backup out changed the hub's own database"
+
 step "A backup every night: the timer, and the unit it starts"
 if [[ -z "$root" && -d /run/systemd/system ]]; then
   hubctl backup nightly on
@@ -242,6 +254,7 @@ if [[ -z "$root" && -d /run/systemd/system ]]; then
   had=$(find "$backups" -name 'pos-*.sql.gz' | wc -l)
   systemctl start pos-backup.service || fail "the nightly unit failed: $(journalctl -u pos-backup -n 20 --no-pager)"
   [[ "$(find "$backups" -name 'pos-*.sql.gz' | wc -l)" -gt "$had" ]] || fail "the nightly unit made no backup"
+  grep -q ' ok$' "$backups/tried" || fail "the nightly unit did not try its backup out: $(journalctl -u pos-backup -n 20 --no-pager)"
   hubctl backup nightly status
   hubctl backup nightly off
 else
@@ -259,6 +272,67 @@ wait
 compose up -d
 up || fail "the API did not come up again"
 echo "waited, and backed up"
+
+step "The watch: an API that was left stopped is started again after three minutes, and it is written down"
+compose stop api > /dev/null 2>&1
+hubctl watch run
+hubctl watch run
+if curl -fsS -m 3 -o /dev/null http://127.0.0.1:8000/health 2> /dev/null; then fail "the API was started before three minutes were over"; fi
+said=$(hubctl status 2> /dev/null) || fail "hubctl status failed on a hub that is down"
+grep -A 4 '^api:' <<< "$said"
+grep -q 'down: the API stopped (exit code' <<< "$said" || fail "hubctl status does not say why the API is down"
+hubctl watch run
+up || fail "the watch did not start the API again: $(cat "$hub/watch.log")"
+hubctl watch run
+hubctl watch status
+grep -q 'has not answered for 3 minutes: the API stopped (exit code' "$hub/watch.log" || fail "what the watch did is not written down"
+grep -q 'answers again, after 3 minutes' "$hub/watch.log" || fail "that the hub answers again is not written down"
+# and what a manager's app is told of it (docs/hub-operations.md, "What a manager sees of it in the app"): the API
+# reads the watch's note as it is held in, and tells it to nobody who is not signed in
+note=$(compose exec -T api python -c 'import json, os, time
+from pos.api.machine import machine_now
+print(json.dumps(machine_now(os.environ.get("POS_MACHINE_DIR"), time.time())))') || fail "the API cannot read its machine's note"
+jq . <<< "$note"
+jq -e '.known and .watched and .disk_used > 0 and .backup_ms > 0 and .again[0].why == "stopped" and .again[0].away_min == 3' \
+  <<< "$note" > /dev/null || fail "the watch's note does not say how the machine is"
+if compose exec -T api sh -c ': > /machine/state.json' 2> /dev/null; then fail "the API can write its machine's note"; fi
+code=$(curl -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/hub/machine)
+[[ "$code" == 401 ]] || fail "how the machine is was told to somebody not signed in ($code)"
+if [[ -z "$root" && -d /run/systemd/system ]]; then
+  hubctl watch on
+  hubctl watch on > /dev/null || fail "asked a second time, with its units there already, the watch stopped"
+  systemctl is-enabled --quiet pos-watch.timer || fail "the watch's timer is not on"
+  systemctl start pos-watch.service || fail "the watch's unit failed: $(journalctl -u pos-watch -n 20 --no-pager)"
+  hubctl watch off
+  if systemctl is-enabled --quiet pos-watch.timer 2> /dev/null; then fail "the watch's timer is still on"; fi
+else
+  skip "no systemd here, so no timer"
+fi
+
+step "A way back goes on when its terminal is gone, as an update and a restore do"
+if [[ -z "$root" && -d /run/systemd/system ]]; then
+  docker tag pos-backend:local pos-backend:previous
+  compose stop api > /dev/null 2>&1 # so that it has something to wait for
+  setsid "$root/usr/local/bin/hubctl" rollback > /dev/null 2>&1 &
+  terminal=$!
+  for _ in $(seq 1 100); do
+    if systemctl is-active --quiet pos-hubctl.service; then break; fi
+    sleep 0.1
+  done
+  systemctl is-active --quiet pos-hubctl.service || fail "the way back does not run as a service of its own"
+  kill -HUP -- "-$terminal" # what a closed laptop sends
+  wait "$terminal" 2> /dev/null || true
+  for _ in $(seq 1 120); do
+    if [[ -s "$hub/hubctl.ended" ]]; then break; fi
+    sleep 1
+  done
+  cat "$hub/hubctl.log"
+  [[ "$(cat "$hub/hubctl.ended" 2> /dev/null)" == 0 ]] || fail "the way back did not end well without its terminal"
+  up || fail "the API did not come up"
+  hubctl status 2> /dev/null | grep '^last: hubctl rollback ended well' || fail "hubctl status does not say how the last one ended"
+else
+  skip "no systemd here"
+fi
 
 step "Who reaches the API: hubctl firewall, between machines beside the hub"
 if command -v ip > /dev/null && ip netns list > /dev/null 2>&1; then

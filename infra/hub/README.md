@@ -128,6 +128,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | The papers that wait for a printer, and the day's order numbers | The database (tables `print_job`, `order_number`), so a restart keeps them (`docs/hub-operations.md`, "What a restart keeps") |
 | The code the hub runs | `/opt/pos/src`, a link to the clone |
 | PostgreSQL data | Docker volume `pos_pos-db` |
+| What the watch did (`watch.log`), what the API said last before it was started again (`last-words.log`), what the last update, way back or restore said (`hubctl.log`) | `/opt/pos/`, root's alone |
+| How the machine is: the disk, the newest backup, when the hub was started again. The watch writes it every minute, for the app of a manager (`docs/hub-operations.md`, "What a manager sees of it in the app"); the API only reads it | `/opt/pos/machine/state.json` |
 | Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
 | The version from before the last update, for `hubctl rollback` | The image `pos-backend:previous`, and the commit it was built from in `/opt/pos/previous-commit` |
 | Compose file | `infra/hub/docker-compose.yml` in the clone |
@@ -136,12 +138,13 @@ names; the address works everywhere. Run the backend's own test suite against th
 
 | Command | Does |
 | --- | --- |
-| `hubctl status` | Services, API health, which migration the database has (`docs/migrations.md`), how many event photos the hub keeps, whether the change-over line `POS_UNSIGNED_SCREENS` is in (`docs/security.md`), time, disk, temperature |
-| `hubctl logs api` | Follow the API log (`db` for PostgreSQL) |
-| `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
+| `hubctl status` | Services, API health and why it is down when it is, how the last update ended, what the watch did last, which migration the database has (`docs/migrations.md`), how many event photos the hub keeps, whether the change-over line `POS_UNSIGNED_SCREENS` is in (`docs/security.md`), time, disk, the newest backup and whether it could be read back, temperature |
+| `hubctl logs api` | Follow the API log (`db` for PostgreSQL), each line with the hub's own time |
+| `hubctl update` | Back the database up, pull the clone, rebuild the image, restart what changed and wait for the API; when it does not come up, go back to the version before (`docs/hub-operations.md`, "Updating"). It goes on when the window it was typed in is closed. The first build with face sign-in downloads its two models, about 290 MB, once (`docs/face-signin.md`) |
 | `hubctl rollback` | Back to the version from before the last update; the database stays as it is |
-| `hubctl restart` | Restart the services |
-| `hubctl backup` | A compressed SQL dump of the database, whole or not there; `list` shows them, `nightly on` makes one every night |
+| `hubctl restart` / `hubctl restart tunnel` | Start what does not run, take what was changed by hand in `/opt/pos/.env`, and start the API (or the service named) again; the database is left alone |
+| `hubctl watch` / `off` / `on` | What the watch did last: it looks at the hub every minute and starts again what stopped (`docs/hub-operations.md`, "The watch") / turn it off, to stop a service on purpose / on again |
+| `hubctl backup` | A compressed SQL dump of the database, whole or not there; `list` shows them, `nightly on` makes one every night, `try` says whether the newest can be put back |
 | `hubctl restore latest` | Put the database back to a backup, after asking; `hubctl restore undo` takes that back |
 | `hubctl firewall status` / `on 172.19.1.0/24` / `off` | Which networks reach the API's port, and which addresses did in the last day / only these from now on / everybody who reaches the hub, as before |
 | `hubctl psql` | A database shell |
@@ -220,7 +223,7 @@ and the witness vote. Nothing in this guide depends on it.
 | A screen cannot reach the hub right after `hubctl firewall on` | It is on a network that was not named | `sudo hubctl firewall off`, then `on` again with its network too |
 | `hubctl update` says the hub went back to the version before | The new version's API did not come up | Nothing is lost: the hub runs as before. The new version's last words are above that line; send them to the thread |
 | `docker compose build` fails downloading packages | No internet on the hub, or a proxy | Check `curl -I https://pypi.org` on the hub; run the script again once it works |
-| The API never becomes healthy | The container crashed | `hubctl logs api`; send the last lines to the thread |
+| The API never becomes healthy | The container crashed | `hubctl status` says why and shows its last lines; send them to the thread |
 | `pos-hub1.local` does not resolve | The laptop lacks mDNS (Windows without Bonjour) | Use the address from `hubctl status` |
 | Time is not syncing | The hub has no internet and no other time source | Expected offline: the hub keeps its own clock and still serves the network; it corrects itself when the line is back |
 

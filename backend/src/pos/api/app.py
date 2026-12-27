@@ -153,6 +153,7 @@ from .keys import (
 )
 from .kitchen import add_kitchen
 from .limits import BodyCap
+from .machine import add_machine
 from .menu import add_menu
 from .menu_admin import add_menu_admin
 from .notes import add_shift_notes
@@ -835,6 +836,7 @@ def create_app(
     # order they are added, so a module that has `/orders/ahead` beside `/orders/{order_id}` adds the word
     # first; tests/contract/test_routes.py tries every call against the whole list.
     add_system(app)
+    add_machine(app)
     add_screens(app)
     add_order_log(app)
     add_orders(app)

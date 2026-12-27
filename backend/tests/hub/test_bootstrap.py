@@ -374,6 +374,7 @@ def test_a_new_hub_is_set_up_from_the_first_line_to_the_last(hub):
     assert any("--ctorigdstport 8000" in line and line.endswith("-j DROP") for line in hub.asked("iptables"))
     # a backup every night, a restart for updates at this hub's own time, logs that end
     assert "systemctl enable --now pos-backup.timer" in hub.asked("systemctl")
+    assert "systemctl enable --now pos-watch.timer" in hub.asked("systemctl")  # started again when it stops
     assert 'Automatic-Reboot-Time "04:50"' in apt_conf(hub)
     assert json.loads(daemon_json(hub).read_text())["log-opts"] == {"max-size": "20m", "max-file": "5"}
     assert "allow 172.19.1.0/24" in (hub.root / "etc/chrony/conf.d/pos-hub.conf").read_text()
@@ -403,6 +404,15 @@ def test_run_again_on_a_hub_in_use_it_leaves_what_is_its_owners(hub):
     assert "systemctl restart docker" not in hub.asked("systemctl")
     assert not any("pos-backup" in line for line in hub.asked("systemctl"))
     assert "hubctl firewall status" in done.stdout and "hubctl backup nightly on" in done.stdout
+    assert "systemctl enable --now pos-watch.timer" in hub.asked("systemctl")
+
+
+def test_run_again_a_watch_that_its_owner_turned_off_stays_off(hub):
+    a_machine(hub, new=False)
+    hub.rule("ufw", has=["status"], out="Status: active\n")
+    (hub.home / "watch.off").write_text("")
+    assert hub.run("bootstrap.sh", "--name", "pos-hub1", "--lan", "172.19.1.0/24").returncode == 0
+    assert not any("pos-watch" in line for line in hub.asked("systemctl"))
 
 
 def test_run_again_where_the_owner_named_networks_the_rule_is_put_in_place_again(hub):

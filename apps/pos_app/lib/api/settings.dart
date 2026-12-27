@@ -217,6 +217,27 @@ mixin _SettingsApi on PosTransport {
     return powers.value;
   }
 
+  /// How the machine under the hub is (docs/hub-operations.md, "What a manager sees of it in the app"), as it
+  /// was last read for the manager who is signed in here ([readHubMachine]): what the cloud is marked for and
+  /// its card says. Null while no manager is ([Session] clears it at every change of person), before the first
+  /// answer, and from a hub older than it.
+  final ValueNotifier<HubMachine?> hubMachine = ValueNotifier(null);
+
+  /// Reads [hubMachine] with the sign-in of the manager at this screen; for anybody else the hub has no
+  /// answer, so nobody else is asked for. With nothing answering it stays as it was. An answer that comes
+  /// when that manager is gone from the screen is dropped.
+  Future<void> readHubMachine() async {
+    final manager = signedInToken;
+    if (manager == null) return;
+    HubMachine? machine;
+    try {
+      machine = await _repeated('/hub/machine', HubMachine.fromJson);
+    } on ApiException catch (err) {
+      if (err.status != 403 && err.status != 404) return;
+    }
+    if (!_disposed && manager == signedInToken) hubMachine.value = machine;
+  }
+
   /// A manager or an owner (token from [adminSession]) hands powers out, or takes them back.
   Future<Powers> savePowers(String token, Powers next) async {
     final saved = Powers.fromJson(

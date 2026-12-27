@@ -33,6 +33,7 @@ class Session extends ChangeNotifier {
     lockedFrom = was;
     staff = null;
     api.signedInToken = null;
+    api.hubMachine.value = null; // a manager's to see, not the next person's
     notifyListeners();
   }
 
@@ -82,6 +83,7 @@ class Session extends ChangeNotifier {
   void applySignIn(Map<String, dynamic> json) {
     staff = Staff.fromJson(json);
     api.signedInToken = json['token'] as String?; // none from a hub older than the token
+    api.hubMachine.value = null;
     prefs = DisplayPrefs.fromJson(json['preferences'] as Map<String, dynamic>?);
     lockedFrom = null;
     notifyListeners();
@@ -105,6 +107,7 @@ class Session extends ChangeNotifier {
   void signOut() {
     staff = null;
     api.signedInToken = null;
+    api.hubMachine.value = null;
     lockedFrom = null;
     prefs = const DisplayPrefs();
     notifyListeners();

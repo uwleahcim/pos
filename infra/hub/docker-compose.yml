@@ -133,6 +133,7 @@ services:
       # POS_PHOTOS_DAYS days (30 unless set, 90 at the most), POS_PHOTOS_KEEP photos at the most (100000 unless
       # set), the oldest going first (docs/hub-operations.md, "Event photos").
       POS_PHOTOS_DIR: /photos
+      POS_MACHINE_DIR: /machine
       POS_PHOTOS_DAYS: ${POS_PHOTOS_DAYS:-}
       POS_PHOTOS_KEEP: ${POS_PHOTOS_KEEP:-}
       # Apple's push key (docs/push-relay.md), for waking a locked iPhone or iPad: `hubctl push apple` puts the
@@ -207,6 +208,8 @@ services:
       # and bootstrap.sh make it before Docker can), so it is there to look into, to copy away and to keep
       # when the containers are made again. Not part of `hubctl backup`, which is the database.
       - ./photos:/photos
+      # what the hub's watch says of this machine (hubctl watch, `GET /hub/machine`): the API only reads it
+      - ./machine:/machine:ro
       # The secret that opens the keys a manager typed in the app (Location, Keys and connections;
       # docs/hub-keys.md). The keys themselves are in the database, sealed; this is kept apart from it, so a
       # backup of the database opens nothing. A hub with POS_SECRET seals with that instead.

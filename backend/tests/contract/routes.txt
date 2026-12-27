@@ -58,6 +58,7 @@ GET    /health  200  health  78ae9eec615b
 GET    /hub/keys  200  read_hub_keys  077b9d9ce052
 DELETE /hub/keys/{name}  200  remove_hub_key  f37c92c31068
 PUT    /hub/keys/{name}  200  write_hub_key  65390c714fd0
+GET    /hub/machine  200  read_machine  e0e5c2c6bde4
 POST   /hub/online/accounts  200  add_online_account  817785be12e1
 DELETE /hub/online/accounts/{account}  200  remove_online_account  2348da165598
 PUT    /hub/online/accounts/{account}  200  change_online_account  89ed4013dd80

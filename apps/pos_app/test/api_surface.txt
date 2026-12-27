@@ -215,6 +215,7 @@ PosApi.guestsReport: Future<GuestsReport> guestsReport(String token)
 PosApi.handsFree: Future<HandsFree> handsFree()
 PosApi.health: Future<Map<String, dynamic>> health()
 PosApi.hubKeys: Future<HubKeys?> hubKeys(String token)
+PosApi.hubMachine: final ValueNotifier<HubMachine?> hubMachine
 PosApi.identifyPrinter: Future<FoundPrinter> identifyPrinter(String token, String address)
 PosApi.item: Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'})
 PosApi.keepGuest: Future<GuestKept> keepGuest(String token, String phone, {String? note, List<String>? tags, String? name, Map<String, String>? details})
@@ -301,6 +302,7 @@ PosApi.putPricesBack: Future<PutBack> putPricesBack(String token, int save, {req
 PosApi.quotes: Future<Quotes> quotes()
 PosApi.quotesHeld: Quotes? get quotesHeld
 PosApi.random: final Random? random
+PosApi.readHubMachine: Future<void> readHubMachine()
 PosApi.readPinAuto: Future<bool> readPinAuto()
 PosApi.readPowers: Future<Powers> readPowers()
 PosApi.recordsCalls: bool recordsCalls

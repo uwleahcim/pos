@@ -65,6 +65,11 @@ SAID: dict[str, tuple[str, str]] = {
         HUB_ITSELF,
         "The hub's name (`pos-hub1`): what `/health` and the screens' feed call it, and a name on its certificate.",
     ),
+    "POS_MACHINE_DIR": (
+        HUB_ITSELF,
+        "The folder the hub's watch leaves its note in: how full the disk is, how old the last backup is, when the "
+        "hub was started again. Without it nobody is told of the machine.",
+    ),
     "POS_SECRET": (
         HUB_ITSELF,
         "256 random bits, the same on every hub of a location: sign-in tokens are signed with it, the keys typed "

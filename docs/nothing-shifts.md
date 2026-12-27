@@ -93,6 +93,9 @@ getting the address boxes) may make room for it: that is the person's own doing,
     name ("Table A1" became "A1") for as long as the PBX was away, and gave both back when it returned. A
     tap on the cloud says what is wrong with the phone, as the button did; the badge has a ring of the
     bar's colour so that it stands clear of a cloud that is red itself.
+  - **The hub's machine wants something done** (an old backup, a full disk): a red dot where the count of
+    what waits stands on the same cloud, for a manager alone and only while there is no count
+    (`hub-operations.md`, "What a manager sees of it in the app").
   On a check, **a dish on hold** (`hold.md`) is marked on its quantity box, which every dish has: the box
   turns amber and carries a pause mark over its corner. Where the dish said "not sent yet" it says "on
   hold" in the same place. Another screen's fire ends a hold, so a line of its own under the dish would

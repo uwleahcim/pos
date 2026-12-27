@@ -70,6 +70,16 @@ def test_the_image_installs_the_lock_and_nothing_pip_would_choose_itself():
     assert re.search(r"^COPY src/pos \S*site-packages/pos$", dockerfile, re.M)
 
 
+def test_an_update_of_the_code_alone_makes_only_the_codes_layer_anew():
+    """Every layer after one that changed is made anew, and the hub's disk holds it once more for the version
+    before. The code came with the packages, before the face models: every update was 500 MB again."""
+    dockerfile = (BACKEND / "Dockerfile").read_text()
+    runs = dockerfile[dockerfile.rindex("\nFROM ") :]
+    fetched = [line for line in runs.splitlines() if re.match(r"(COPY|ADD) ", line)]
+    assert [line.split()[-2] for line in fetched[-3:]] == ["/models", "/install", "src/pos"]
+    assert dockerfile.count("COPY src/pos ") == 1
+
+
 def test_the_models_are_still_checked_against_their_checksums():
     dockerfile = (BACKEND / "Dockerfile").read_text()
     assert dockerfile.count("sha256sum -c -") == 2
