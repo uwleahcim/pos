@@ -1556,6 +1556,9 @@
   },
   "ReopenSent": {
    "properties": {
+    "after": {
+     "$ref": "#/schemas/ReopenedAfter"
+    },
     "approval": {
      "type": "string"
     },
@@ -1586,6 +1589,43 @@
      "type": "boolean"
     }
    },
+   "type": "object"
+  },
+  "ReopenedAfter": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "what"
+   ],
    "type": "object"
   },
   "RequestComponent": {

@@ -325,7 +325,8 @@ def test_each_list_is_cut_at_the_moment_asked_for_and_the_discounts_are_not_cut(
         said = {"line_id": f"L{at_ms}", "at_ms": at_ms, "qty": 1, "amount": "5.00", "by": "Amy", "voided": False}
         return {**check, **said, "reason": "kitchen-error", "reason_name": "Kitchen error", "approved_by": None}
 
-    off = {"order_id": "o1", "amount": "2.00", "reason": "loyalty", "applied_by": "Amy", "approved_by": None}
+    of = {"order_id": "o1", "status": "closed"}
+    off = {**of, "amount": "2.00", "reason": "loyalty", "applied_by": "Amy", "approved_by": None}
     rows = (row(100), row(200))
     said = Adjusted("o1", (off,), (off,), 1, rows, rows, rows)
     for since, left in ((0, 2), (100, 2), (101, 1), (200, 1), (201, 0)):
@@ -356,7 +357,8 @@ def test_an_answer_is_the_readers_own():
     assert read() == plain
     # and so is who approved a row: nobody did in that fortnight, so a comp Mike approved, said by hand
     mike = {"id": "s3", "name": "Mike"}
-    comp = {"order_id": "o1", "amount": "8.95", "reason": "comp", "applied_by": "Amy", "approved_by": mike}
+    of = {"order_id": "o1", "status": "closed"}
+    comp = {**of, "amount": "8.95", "reason": "comp", "applied_by": "Amy", "approved_by": mike}
     said = Adjusted("o1", (comp,), (comp,), 0, (), (), ())
     once = added_up([said])
     once["discounts"][0]["approved_by"]["name"] = once["charges"][0]["approved_by"]["name"] = "Somebody else"

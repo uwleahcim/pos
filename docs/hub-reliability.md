@@ -79,8 +79,9 @@ updated (`sudo hubctl update`) and that is all.
   change puts a new board where the old one was, so whoever reads it reads one that holds still.
 - **Order numbers on a hub that was a standby**: the day's last number is a row of the database
   (`order_number`, migration 3), which a standby has as its primary wrote it, and each number is taken
-  from that row in one statement. A hub that takes over goes on from it; no hub counts in its own memory
-  any more. (Before, it counted the day again from the orders when it was in charge.)
+  from that row in one statement, inside the transaction that stores its order. A hub that takes over
+  goes on from it; no hub counts in its own memory any more. (Before, it counted the day again from the
+  orders when it was in charge.)
 - **An older day's orders are read by that day alone** (`index(opened_until=)`).
 - **A change to a shift on the time clock is written over the shift as it was read, or not at all**
   (a row lock): a punch made over a manager's correction is made again on the shift as it is now, and a
@@ -140,14 +141,11 @@ steps taken before and 2,242 and 2,155 now, half of them within about 0.19 s bef
 
 What this does not cure:
 
-- **A disk that really stalls** holds up every write of the hub that has to be put on the disk (a number
-  of the day, the print log, when a screen was last heard), each on a connection, and not the order log
+- **A disk that really stalls** holds up every write of the hub that has to be put on the disk (the
+  print log, when a screen was last heard), each on a connection, and not the order log
   alone. Only the lock was tried here; no disk was stalled.
 - **A lock that keeps readers out as well** (`ACCESS EXCLUSIVE` on the log's table, which nothing in the
   hub takes while it serves) holds up what is read inside PostgreSQL, as before.
-- **The write that tries** has taken its number of the day when it is given up, like any step the
-  database then refuses, so a to-go order can skip a number (the shift test's finding 3). The ones told
-  at once take none.
 
 ## Memory
 
@@ -160,11 +158,29 @@ What this does not cure:
   started a thread of its own: a service that hangs holds that many and no more.
 - **The day's count of what the map services were asked is kept in the database** (`map_asked`), so a hub
   that is started again goes on counting where it stopped.
+- **Every open check is remembered, however many there are** (`pos.sync.views`). The hub keeps each order
+  as its log replays it until the order changes, so that the list of checks, the floor and the kitchen's
+  screens, which read every open check at every change, read nothing from the log while nothing changed. It
+  kept 2,048 orders, open or not, and let the least recently read go. Checks that nobody closes stay open
+  for good (a tab, a test, a to-go order never handed over; and nothing closes a check by card until
+  payments are built), and with more of them than that every such read replayed the ones that did not fit,
+  for every screen, at every change: 952 checks a read with 3,000 open and 3,952 with 6,000, which made a
+  read cost the hub twice and three times what it costs without (shift test of 2026-12-25). The open
+  checks are now kept apart and are not counted. What is not open is kept as before, 2,048 orders.
+- **What the open checks may take has a ceiling by memory**, not by number: 512 MB as the hub reckons it
+  (6 kB a check and 10 kB a dish, a little over what was measured: 46 kB for a check of five dishes, 85 kB
+  for a dinner's check of eight with choices and payments), which is some 9,000 checks of five dishes and a
+  quarter of what the API may take (`POS_API_MEMORY`). Past it the least recently read are let go and
+  replayed when asked for, as all of them were past 2,048: slower, and no more memory. A check that is
+  closed or voided leaves the open ones when it is next read, and at the latest when the open checks are
+  next listed.
 
 ## The services the hub asks
 
 - **GloriaFood** hands an order over once: each account's orders are written down before the next account
-  is asked (`online-orders.md`).
+  is asked, and the hub writes down that it is asking before it asks, so that a hub cut off before it wrote
+  the answer down is found out by the one that starts next, which tells a person (`online-orders.md`, "A
+  hub that is cut off while it asks").
 - **The PBX** is asked whether it is still there after 30 seconds without a word, and taken for gone when
   it does not answer within 5; the hub then connects again (`desk-phones.md`).
 - **Apple** (`push-relay.md`): a push refused for the hub's own expired token goes once more with a fresh
@@ -185,10 +201,13 @@ What this does not cure:
 
 ## Stopping
 
-Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute,
-Shipday's round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`:
-it ends in the middle of its wait, waits two seconds at the most for the round it is in, and can be
-started again. As the hub stops (`lifespan` in `pos.api.app`):
+Five loops run beside the API: the asking of Twilio for the texts that came, GloriaFood's minute, Shipday's
+round, the look at the PBX's recordings, and the printers' second chance. Each has `stop()`: it ends in the
+middle of its wait, waits two seconds at the most for the round it is in, and can be started again.
+GloriaFood's minute alone waits longer, eight seconds (`pos.online.service.STOP_SECONDS`): what GloriaFood
+is answering in that moment it will not give again, so the answer is waited for, written down and put on the
+POS, also when it was a person who asked (Ask now), in the same eight seconds. As the hub stops (`lifespan`
+in `pos.api.app`):
 
 1. the screens' streams end; the watchers of keys and staff, and the look for what is still owed for a
    stored step (`after-a-step.md`), are cancelled and waited for, so none is still on its way to the PBX
@@ -197,7 +216,9 @@ started again. As the hub stops (`lifespan` in `pos.api.app`):
    look at the database is on a thread, and is over before the database is given up). With the printers'
    second chance the printers' lines are told too (`Lines.stop`): none is started any more, each ends after
    the paper its printer is taking, and that paper is waited for, four seconds at the most, so that it is
-   written down as printed before the database is given up (it would come out again after the start);
+   written down as printed before the database is given up (it would come out again after the start).
+   The lines are waited for once more when GloriaFood's minute is over: an order it put on the POS in its
+   last moment was sent to the kitchen after the lines were told;
 3. the push relay, the way in and the texts' line are closed; the texts' line waits two seconds at the
    most for a text that is on its way to Twilio;
 4. the connections the hub opened to GloriaFood, Shipday and the map services are closed;
@@ -205,13 +226,21 @@ started again. As the hub stops (`lifespan` in `pos.api.app`):
    a look for what is too old end, if one is under way (`PgPhotoStore.close`, three seconds at the most).
 
 All of it together can take longer than the ten seconds Docker gives a container to stop, so the API's
-service has `stop_grace_period: 25s` in `infra/hub/docker-compose.yml`.
+service has `stop_grace_period: 25s` in `infra/hub/docker-compose.yml`. The eight seconds for GloriaFood
+are what those 25 leave: three are the server's own before step 1; four are the papers of the orders that
+round put on the POS, two the text and three the photos' look after it (steps 2, 3 and 5); and five are
+kept to spare. `tests/test_hub_stops.py` holds that sum, so whoever changes one of the figures is shown
+the others.
 
 Every part is stopped by itself (`_end`, `_ended` in `pos.api.app`): one that raises is written to the
 log and keeps none of the others from being stopped. A loop that will not stop keeps none of the others
 running. A key typed after the hub stopped starts nothing. A paper that is being handed to a printer
-still is; one that waits prints after the next start if its order asks for it again. At the worst the
-hub needs about four seconds after the server's own three, inside the ten Docker gives a container.
+still is; one that waits prints after the next start if its order asks for it again. As a rule the hub
+is gone a second or two after it was told. At the worst (GloriaFood slow to answer in that very moment, a
+slow printer taking that order's ticket, a text on its way and the photos' look under way) it needs
+about twenty seconds, the server's own three among them, inside the 25 its container is given. A round of
+GloriaFood's that is still not over after its eight seconds is cut off, and the hub that starts next says
+so.
 
 ## Small files
 
@@ -263,7 +292,8 @@ loses power in the middle has the old file or the new one, never half of one.
   a loop that asks the database catches what it raises and comes round again: no part of the hub keeps a
   connection of its own that would have to be opened again by hand.
 - A hub that stops waits a moment for what would otherwise be done twice after the start (a paper a
-  printer is taking: `Lines.stop`), and the container is given the time for it (`stop_grace_period`).
+  printer is taking: `Lines.stop`) or be lost (an answer GloriaFood is giving: `OnlineOrders.stop`), and
+  the container is given the time for it (`stop_grace_period`).
 - An `INSERT ... ON CONFLICT (one column) DO NOTHING` is safe against the same row arriving twice in one
   instant only where that column's index is the table's one unique index. PostgreSQL waits out a row
   that is arriving on the index the statement names, and raises `UniqueViolation` from any other. A

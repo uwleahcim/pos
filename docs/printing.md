@@ -229,7 +229,16 @@ ticket lists what is picked in the group; tap it off and the dish prints there w
   prints for already when another card has it; an office printer is listed and cannot be picked. **Look
   again** in the list has the hub look once more; **Other** turns the field back into one to type in.
   Picking a printer that has a card already moves this card's stations onto that one: one printer, one
-  card.
+  card. **A printer that died is replaced on its own card**: type the spare's address there and save. The
+  papers that waited for the dead printer wait for the spare from then on and come out there at once, in
+  the order they were queued, each once (`PrintService.follow`, `JobStore.readdress`); a paper that names
+  the printer as its fallback goes to the new address too. This holds while the card keeps its language:
+  the waiting papers were drawn in it, so a card given another language together with its address (a Star
+  put in an Epson's place) leaves them in the print log's Problems, to be printed again from there with
+  **Reprint**. So does a card that is taken away, with its stations given to another printer. (Until the
+  shift test of 2026-12-25 a waiting paper stayed with the address it was queued for, whatever became of
+  the card: the spare printed the new tickets, and the ones that had waited never came out. The tests are
+  in `tests/printing/test_printer_moved.py`.)
 - **Language**: **Auto** (what a new printer starts on), **ESC/POS** (an Epson, and most others) or **Star**
   (StarPRNT). Auto prints in the language the printer itself answered with and shows it ("Auto: Star"); a
   tap on Auto asks the printer again (see **How a printer is told apart**). A printer on Auto that has not
@@ -280,13 +289,61 @@ until the printer has taken it, and hands it the next:
 - **A long paper takes as long as it takes.** The four seconds a printer is given are for standing still
   (to answer, or to take some more of the job), not for the whole job: a catering order's pack sheet goes
   in at the speed of the paper.
+- **Printed means the printer took all of it.** The hub writes a paper down as printed when the printer's
+  end of the wire has acknowledged every byte of it (`send_raw` and `unacknowledged` in
+  `pos.printing.jobs`). A printer whose cable is pulled part way through a ticket, one that takes the
+  connection and then nothing (it has hung, or a network box still answers for it), one that cuts the
+  connection with part of the ticket still to come: each has failed the paper as a printer that is
+  switched off has. The print log lists it under Problems ("Not printed yet … Still trying"), it goes to
+  the fallback after two tries or waits and is tried every three seconds, and it comes out whole when the
+  printer is back.
+- **A printer that answers "not now" is waited for.** The four seconds are for a printer that has gone
+  silent: what was sent to it stays unacknowledged. A printer whose cover is open for a new roll, one that
+  is out of paper, one that prints slower than it is sent to, acknowledges what its buffer takes and says
+  it has no room for more (`unsent` in `pos.printing.jobs`: nothing of the ticket is on the wire, the rest
+  waits in the hub). That is an answer. The hub keeps the connection and waits as it does for a long
+  paper, and the ticket comes out once, whole, when the printer reads on. The wait ends with the job's
+  time (a minute, and a second more for every two kilobytes): a printer that still has no room then has
+  failed the paper like any other, which is how one that is out of paper and that nobody has seen, or one
+  that has hung behind a network box that answers for it, gets into the print log's Problems and on to its
+  fallback, after one to two minutes. This is for a paper the hub's own end of the wire took whole, which
+  a kitchen ticket is up to some fifty kilobytes (about seven dishes with Chinese lines). A longer paper
+  is still being written when its printer stops taking it, and there four seconds without room are a
+  failed try, as they always were.
 
 While the hub is writing a job, the job is the hub's (`leased`, to `hub`, in `GET /print/jobs`): nothing
 else sends it, neither the hub's second look every three seconds nor a terminal printing in relay mode. A
 job with more than one of `attempts` says in `last_error` what kept the earlier ones from going out; it was
-tried again, which is no second copy. One case is left where a paper can come out twice, and it is on
-purpose: a printer that fails halfway through a job (the cable, the power). The hub cannot know how much of
-it came out, so it sends the whole job again; a ticket too many is the safe side of a ticket missing.
+tried again, which is no second copy. A healthy printer gets every paper once. What a printer that failed
+part way through a job (the cable, the power) has on paper is the top of the ticket at the most: the hub
+ends that connection at once, so that the rest does not trickle in later, and sends the whole job again.
+One case is left where a paper can come out whole twice, and it is on purpose: the printer had every
+byte, and its word that it had them was lost on the way back (a cable pulled in that instant). The hub
+cannot tell that from a ticket that stopped short, so it sends the job again; a ticket too many is the
+safe side of a ticket missing.
+
+**What the hub cannot know.** Once the printer's end has every byte, the paper counts as printed whatever
+happens next, as it always did. A printer that hangs with a whole ticket in its own buffer, or loses power
+while that ticket is coming out, looks the same from the hub as one that printed; a short ticket (drinks,
+no Chinese) fits in a printer's buffer whole. Only the printer itself could say, and the hub does not ask
+it yet. A printer that is out of paper, or has its cover open, takes what fits in its buffer and no more.
+A ticket that fits is printed when the roll is in, as before. One that does not fit is waited for (above)
+and comes out once when the roll is in. Only when the roll is not in by the end of the job's time has it
+failed: it is in the print log's Problems, goes to the fallback, or is sent again whole when the printer
+takes it, and what the printer already had of it (the top) may then come out before it, run together with
+whatever is printed next.
+Where the hub is tried out on something other than Linux, the system cannot say what the other end has
+taken, and a paper counts as printed when it was written, as below.
+
+(Until the shift test of 2026-12-25 a paper counted as printed once its bytes were in the hub's own end of
+the wire, which takes a whole ticket whether or not a printer reads it. A printer that lost its connection
+half way through a ticket, or took the connection and read nothing, got the top of the ticket or none of
+it; the hub wrote "Printed", tried nothing again and no screen said so. As first built, the wait gave a
+printer that answered "not now" the same four seconds as a silent one: a roll change of half a minute cut
+the ticket in hand off, sent it again every few seconds, and what came out when the cover closed was the
+top of the ticket with the whole ticket run into it, or, at a printer with a fallback, with the next
+table's ticket run into it under the first table's name. The tests are in
+`tests/printing/test_taken_whole.py`.)
 
 (Until 2026-11-27 the hub wrote every job the moment it was queued, on a connection each, and a job being
 written still counted as not gone out. A printer with a ticket for each station got all of an order's at
@@ -476,6 +533,7 @@ or bar from the stations its printer prints for now, which is as near as an old 
 - `GET /settings/printers`, `PUT /settings/printers` (manager): `printers` as `{id, stations, address,
   dialect, detected, fallbacks, tickets, groups}` in order, `takeout_station`; `source` says `settings`,
   `env` or `none`. A `PUT` whose fallbacks go round in a loop is refused with 422 and the loop in words.
+  A `PUT` that gives a printer another address moves the jobs that wait for it there (above).
   `tickets` is `one` (a send on one ticket for all the printer's stations) or `each` (a ticket for each
   station); `groups` is a list of lists of station codes, the stations that share a ticket when it is
   `each`. A group keeps the stations still on the printer and is dropped under two; a station in two

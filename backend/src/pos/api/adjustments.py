@@ -5,7 +5,9 @@ why. The rules are `pos.orders.adjustments`; the hub holds every discount and ch
 - `GET /pricing/rules`: the discount reasons and service charges this location allows.
 - `GET /reports/adjustments?since=` (whoever holds `reports`): every discount and charge on the orders, the
   voids of sent dishes, the dishes taken off before they were sent and the ones sold at a typed price, each
-  added up by reason and by who did it.
+  added up by reason and by who did it. A check voided whole is no sale, so nothing was given away on it:
+  its discounts, its charges and its typed prices are listed, each row saying `status: void`, and are in
+  no total, as in the day's report (`pos.orders.day`).
 
 What the report answers is written down in `pos.api.answers.adjustments`, and every test that reads it holds
 it to that (docs/answers.md). It is built by `adjustments_of`, from the orders alone, and says of a check
@@ -132,7 +134,9 @@ def adjustments_of(
 
 def added_up(orders: Iterable[Adjusted], since: int = 0) -> dict[str, Any]:
     """The report of what these orders say, in the order they come in: the lists of discounts and charges
-    follow it, and so does which reason or person comes first among equals."""
+    follow it, and so does which reason or person comes first among equals. The discounts, charges and
+    typed prices of a check voided whole are in the lists and in none of their totals: the day's report
+    counts such a check as no sale, and the two reports give one figure for what was taken off."""
     discounts: list[dict[str, Any]] = []
     charges: list[dict[str, Any]] = []
     voids: list[dict[str, Any]] = []
@@ -145,6 +149,8 @@ def added_up(orders: Iterable[Adjusted], since: int = 0) -> dict[str, Any]:
     for said in orders:
         for row in said.discounts:
             discounts.append(_own(row))
+            if row["status"] == "void":
+                continue  # no sale: listed, and nothing given away
             amount = Decimal(row["amount"])
             _tally(by_reason, row["reason"], amount)
             _tally(by_staff, row["applied_by"] or "", amount)
@@ -159,7 +165,7 @@ def added_up(orders: Iterable[Adjusted], since: int = 0) -> dict[str, Any]:
     voids.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
     taken_off.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
     typed.sort(key=lambda row: (row["at_ms"], row["order_id"], row["line_id"]))
-    sold = [row for row in typed if not row["voided"]]
+    sold = [row for row in typed if not row["voided"] and row["status"] != "void"]
     return {
         "typed": typed,
         "typed_total": str(sum((Decimal(t["amount"]) for t in sold), Decimal("0.00"))),
@@ -179,7 +185,7 @@ def added_up(orders: Iterable[Adjusted], since: int = 0) -> dict[str, Any]:
         "discounts": discounts,
         "charges": charges,
         "discount_total": str(sum(by_reason.values(), Decimal(0))),
-        "charge_total": str(sum((Decimal(c["amount"]) for c in charges), Decimal(0))),
+        "charge_total": str(sum((Decimal(c["amount"]) for c in charges if c["status"] != "void"), Decimal(0))),
         "by_reason": _totals(by_reason),
         "by_staff": _totals(by_staff),
         "by_approver": _totals(by_approver),
@@ -243,9 +249,11 @@ def add_adjustments(app: FastAPI) -> None:
         """Every discount and charge on the orders, with totals by reason, by who applied it and by who
         approved it: the manager's look at what came off the register and why (architecture section 9).
         Read with the session of whoever holds `reports` (401 `sign_in`, 403 `not_allowed`).
-        Discounts taken off again are counted, not valued. `voids` lists every dish voided after the kitchen
-        had it (since `since`, whatever the age of its order), oldest first, with the same three totals:
-        by reason, by who voided and by who approved. `taken_off` lists every dish taken off a check before
+        Discounts taken off again are counted, not valued. The discounts, charges and typed prices of a
+        check voided whole are listed (`status` says `void`) and are in no total: such a check is no sale,
+        here as in the day's report. `voids` lists every dish voided after the kitchen had it (since
+        `since`, whatever the age of its order), oldest first, with the same three totals: by reason, by
+        who voided and by who approved. `taken_off` lists every dish taken off a check before
         it was sent, and every time fewer of an unsent dish were kept (since `since`, oldest first): what it
         was worth, who took it off (`by`; empty from an app that did not say) and who rang it in
         (`rung_by`), on which screen, and how long it had been on the check (`on_check_ms`); added up by

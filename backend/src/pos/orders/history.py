@@ -38,7 +38,11 @@ Each step is a dict:
 - `sent`: `course` (by its name; None for the whole check) and `dishes`, each `{dish, qty}`; and
   `held_back`, the same for the dishes it would have sent and left on the check because they were on hold
   (none on most). Their hold, and every other on the check, was over with it;
-- `closed`, `reopened`, `voided_check` (`reason`);
+- `closed`, `voided_check` (`reason`);
+- `reopened`: a manager opened a closed check again (`approved_by`), or the hub did by itself because
+  something landed on it (pos.orders.closed): then `by` is "Hub" and `after` says what landed: `op_id`,
+  `what` (added, moved_in, changed, sent, charge or discount_removed, as the steps here), `by`, `by_id`,
+  `device`, and the `dish` and its `qty` where it is one dish;
 - `discount`: `name`, `kind`, `value`, `dish` (None for the whole check), `note`, and `carried` when it
   came over with its dish from another check; `discount_removed`: `name`, `dish`;
 - `charge`: `name`, `kind`, `value`; `charge_removed`: `name`;
@@ -182,6 +186,11 @@ def history(
             unique.setdefault(op.op_id, op)
     state = OrderState(order_id=order_id)
     steps: list[dict[str, Any]] = []
+    # the dishes taken off that the hub said the kitchen did not have (`sent: false`, `pos.orders.voids`): a
+    # fire stamped before the take-off and stored after it did not send them, and no step says it did
+    never_sent = {
+        op.data.get("line_id") for op in unique.values() if op.kind == "void_line" and op.data.get("sent") is False
+    }
 
     def other_table(other: str | None) -> Any:
         return table_of(other) if table_of is not None and other else None
@@ -229,7 +238,6 @@ def history(
         first = state.first is None
         was_line = _line_said(line) if line is not None else None
         was_active = line is not None and line.active
-        was_sent = line is not None and line.fired_at is not None
         unsent = {each.line_id for each in state.lines.values() if each.active and each.fired_at is None}
         on_hold = {each.line_id for each in state.lines.values() if each.active and each.on_hold}
         discount = state.discounts.get(str(data.get("discount_id"))) if kind == "remove_discount" else None
@@ -368,9 +376,10 @@ def history(
         elif kind == "void_line":
             if line is None or not was_active:
                 continue  # never on the check, or already off it
-            if was_sent or line.status == "void":
+            if line.status == "void":
                 # sent, or a void on the hub's word: a slow clock's void of a sent dish, or a dish that
-                # stood in a sent one's place (`pos.orders.voids`)
+                # stood in a sent one's place (`pos.orders.voids`). And no void on the hub's word that the
+                # kitchen did not have it, whatever fire a slow clock stamped before it
                 voided = line.voided or {}
                 reason = str(voided.get("reason_name") or voided.get("reason") or "")
                 step("voided", line_id=line.line_id, dish=dish_name(line), qty=line.qty, reason=reason)
@@ -391,7 +400,11 @@ def history(
             )
 
         elif kind == "fire":
-            went = [each for each in state.ordered_lines() if each.line_id in unsent and each.fired_at is not None]
+            went = [
+                each
+                for each in state.ordered_lines()
+                if each.line_id in unsent and each.fired_at is not None and each.line_id not in never_sent
+            ]
             if went:
                 course = data.get("course", "*")
                 # the dishes on hold that this fire was for and left on the check (docs/hold.md)
@@ -413,7 +426,9 @@ def history(
 
         elif kind == "reopen":
             if before_status == "closed" and state.status == "open":
-                step("reopened")
+                # the hub's own says what landed on the closed check (pos.orders.closed)
+                after = _after(data.get("after"))
+                step("reopened", **({"after": after} if after is not None else {}))
 
         elif kind == "void_order":
             if before_status != "void":
@@ -487,6 +502,23 @@ def history(
                 step("allergy", **where, allergens=names, note=now_allergy["note"])
 
     return steps
+
+
+def _after(said: Any) -> dict[str, Any] | None:
+    """What a `reopen` of the hub's own says it came after, as a step says it: None for a manager's, which
+    says none."""
+    if not isinstance(said, Mapping) or not isinstance(said.get("op_id"), str):
+        return None
+    by_id, dish, qty = said.get("by_id"), said.get("dish"), said.get("qty")
+    return {
+        "op_id": said["op_id"],
+        "what": str(said.get("what") or ""),
+        "by": str(said.get("by") or ""),
+        "by_id": by_id if isinstance(by_id, str) and by_id else None,
+        "device": str(said.get("device") or ""),
+        **({"dish": dish} if isinstance(dish, str) else {}),
+        **({"qty": qty} if isinstance(qty, int) and not isinstance(qty, bool) else {}),
+    }
 
 
 def _discount_name(rules: PricingRules | None, reason: str) -> str:

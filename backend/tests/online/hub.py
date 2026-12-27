@@ -77,6 +77,7 @@ class Hub:
         accounts: tuple[Account, ...] = (),
         keys: HubKeys | None = None,
         wayin: WayIn | None = None,
+        settings: SettingStore | None = None,
     ) -> None:
         self.clock = NOW
         self.food = source if source is not None else FakeFood()
@@ -93,6 +94,8 @@ class Hub:
         )
         self.menu = MenuService(load_restaurant_menu()[0])
         self.book = Reservations(now_ms=lambda: self.clock)
+        # the location's settings: a hub that starts again on the same inbox is handed the same ones
+        self.settings = settings if settings is not None else SettingStore()
         # `more` are the restaurant's further accounts with GloriaFood, and `accounts` what it calls them all
         self.online = OnlineOrders(
             [*([self.food] if key else []), *more],
@@ -110,7 +113,7 @@ class Hub:
                 printing=self.printing,
                 numbers=OrderNumbers(self.store, now_ms=lambda: self.clock),
                 today=lambda: localtime.day_of(self.clock),
-                settings=SettingStore(),
+                settings=self.settings,
                 online=self.online,
                 reservations=self.book,
                 location="The Restaurant",

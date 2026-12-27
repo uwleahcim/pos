@@ -213,7 +213,27 @@ class StepSent(_Step):
 class StepPlain(_Step):
     """A step that says nothing more than that it happened."""
 
-    what: Literal["closed", "reopened"]
+    what: Literal["closed"]
+
+
+class StepAfter(TypedDict):
+    """The step that landed on a closed check, of a check the hub opened again by itself."""
+
+    op_id: str
+    what: str  # added | moved_in | changed | sent | charge | discount_removed, as the steps above
+    by: str  # "" where nobody is named
+    by_id: str | None
+    device: str
+    dish: NotRequired[str]  # of a dish rung in, brought over or made more of
+    qty: NotRequired[int]
+
+
+class StepReopened(_Step):
+    """A closed check was opened again: by a manager (`approved_by`), or by the hub itself (`by` is "Hub")
+    because something landed on it, which is then said (`after`; pos.orders.closed)."""
+
+    what: Literal["reopened"]
+    after: NotRequired[StepAfter]
 
 
 class StepVoidedCheck(_Step):
@@ -296,6 +316,7 @@ HistoryStep = Annotated[
     | StepMovedOut
     | StepSent
     | StepPlain
+    | StepReopened
     | StepVoidedCheck
     | StepDiscount
     | StepDiscountRemoved

@@ -122,7 +122,8 @@ class AdjustedCount(TypedDict):
 
 class Adjustments(TypedDict):
     typed: list[TypedDish]  # oldest first, as the two lists below
-    typed_total: Money  # without the ones voided since, as the count and the totals by who rang them in
+    # without the ones voided since or on a check voided whole, as the count and the totals by who rang them in
+    typed_total: Money
     typed_count: int
     typed_by_staff: list[AdjustedCount]
     taken_off: list[TakenOffDish]
@@ -138,6 +139,7 @@ class Adjustments(TypedDict):
     voids_by_approver: list[AdjustedCount]
     discounts: list[AdjustedDiscount]
     charges: list[AdjustedCharge]
+    # the five totals below leave out the rows of a check voided whole (`status`): no sale, nothing given away
     discount_total: Number  # "0" where there is no discount
     charge_total: Number
     by_reason: list[AdjustedTotal]

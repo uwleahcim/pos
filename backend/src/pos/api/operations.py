@@ -100,8 +100,24 @@ class Close(Said, total=False):
     charges: list[ClosingCharge]
 
 
-class Reopen(Said, Approved):
-    """A closed check is opened again."""
+class ReopenedAfter(TypedDict, total=False):
+    """What landed on a closed check, of a `reopen` the hub wrote by itself (`pos.orders.closed`): the step,
+    the screen it came from and who did it, and what it put on the check, in the words of a check's history."""
+
+    op_id: Required[str]
+    what: Required[str]  # added | moved_in | changed | sent | charge | discount_removed
+    device: str
+    by: str
+    by_id: str | None
+    dish: str  # of a dish rung in or brought over, or made more of: its name, and how many it holds now
+    qty: int
+
+
+class Reopen(Said, Approved, total=False):
+    """A closed check is opened again: by a manager, or by the hub itself when a dish landed on it, which
+    then says what it came after (the hub's word: a screen's is dropped)."""
+
+    after: ReopenedAfter
 
 
 class VoidOrder(Said, Approved, total=False):
@@ -182,7 +198,7 @@ class VoidLine(Said, Approved, total=False):
     line_id: Required[str]
     reason: str  # a reason from the location's list, by its code
     reason_name: str
-    sent: bool  # the kitchen had the dish: the hub's word
+    sent: bool  # whether the kitchen had the dish: the hub's word, either way
     stood_in: bool  # it had not, and the dish had waited on hold: the hub's word
 
 

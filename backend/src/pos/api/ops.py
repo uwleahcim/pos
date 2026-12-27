@@ -42,6 +42,7 @@ from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.cent_rule import rule_ops
 from ..orders.check import POINTS, charge_snapshot, closing_charges
+from ..orders.closed import closing, reopen_ops
 from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
 from ..orders.delivery_fee import fee_ops
@@ -183,8 +184,8 @@ NUMBER = "order_no"
 """The order field that holds an order's number of the day. Only a hub writes it."""
 
 
-def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
-    """A takeout, counter or delivery order gets its number of the day when its `create` arrives (a table
+def number_orders(numbers: OrderNumbers, ops: Sequence[Op]) -> tuple[list[Op], Callable[[Op, Any], Op] | None]:
+    """A takeout, counter or delivery order gets its number of the day when its `create` is stored (a table
     order is known by its table). The hub gives the number, never the terminal, so two counters cannot pick
     the same one.
 
@@ -196,15 +197,35 @@ def number_orders(numbers: OrderNumbers, ops: list[Op]) -> list[Op]:
     Only what comes in through here is cleared: a screen's steps (`POST /orders/{id}/ops`) and an online
     order, which the hub wrote itself and which says no number. An order of the old POS keeps the old
     POS's number and is not passed through (`pos.oldpos.place`); what a standby holds of its primary's
-    orders came with the database."""
+    orders came with the database.
+
+    The number is taken by the order that is stored, and by nothing else. So two things come back: the
+    steps without what they said of the number, and what the log is handed with them
+    (`store.append(ops, number=...)`). The log asks that about each operation that is new, inside the step
+    that stores it. Taken beforehand, a number went to a `create` the log then did not store: the same call
+    arriving twice at once, and one refused for its clock, each left the day a number short
+    (docs/counter-mode.md, "Order numbers"). It is None when the batch opens no such order: the log is asked
+    for nothing then. What the count has to read first, it reads now (`OrderNumbers.taking`)."""
     out = []
     for op in ops:
         if op.kind in ("create", "set_field") and NUMBER in op.data:
             op = replace(op, data={name: value for name, value in op.data.items() if name != NUMBER})
-        if op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in":
-            op = replace(op, data={**op.data, NUMBER: numbers.next(), "stage": op.data.get("stage") or "new"})
         out.append(op)
-    return out
+    if not any(_numbered(op) for op in out):
+        return out, None
+    take = numbers.taking()
+
+    def number(op: Op, conn: Any) -> Op:
+        if _numbered(op):
+            op = replace(op, data={**op.data, NUMBER: take(conn), "stage": op.data.get("stage") or "new"})
+        return op
+
+    return out, number
+
+
+def _numbered(op: Op) -> bool:
+    """Whether an operation opens an order that goes by a number of the day."""
+    return op.kind == "create" and op.data.get("order_type", "dine_in") != "dine_in"
 
 
 def settle_ops(rules: PricingRules, store: OpStore | PgOpStore, ops: list[Op]) -> list[Op]:
@@ -367,6 +388,43 @@ def _replaced(
     if not good_qty(held) or op.data.get("qty", 1) > held:
         return None
     return {"item": priced.get("name") or item, "priced": priced}
+
+
+def rung_in(ops: list[Op]) -> set[tuple[str, str]]:
+    """The dishes a batch rings in, by check and line, as it came: before any rule has judged it."""
+    return {
+        (op.order_id, op.data["line_id"])
+        for op in ops
+        if op.kind == "add_line" and isinstance(op.data.get("line_id"), str)
+    }
+
+
+def with_their_dish(
+    store: OpStore | PgOpStore, rung: Set[tuple[str, str]], ops: list[Op]
+) -> tuple[list[Op], list[dict[str, Any]]]:
+    """What a batch says of a dish it rang in itself (`rung`) and a rule refused: refused with the dish, so
+    nothing stays in the log of a dish that did not come. `ops` is the batch as every rule has left it. A
+    change to the dish (`set_line`) and its being taken off again (`void_line`) are left out, each reported
+    with why; before 2026-12-25 they were stored, a change the replay passes over and a take-off that left a
+    dish with no name on the check's log. A dish the check holds under that id already is no dish of this
+    batch, and what is said of it stands. Nothing is read where every dish of the batch came."""
+    never = rung - rung_in(ops)
+    if not never:
+        return ops, []
+    kept: list[Op] = []
+    refused: list[dict[str, Any]] = []
+    for op in ops:
+        named = (op.order_id, op.data.get("line_id"))
+        if op.kind in ("set_line", "void_line") and named in never:
+            view = store.view(op.order_id)
+            if view is None or named[1] not in view.lines:
+                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [dict(_DISH_REFUSED)]})
+                continue
+        kept.append(op)
+    return kept, refused
+
+
+_DISH_REFUSED = {"code": "dish_refused", "message": "That dish was not added to the check."}
 
 
 WARNINGS: frozenset[str] = frozenset()
@@ -542,6 +600,7 @@ class Needs(Signing, Protocol):
     """What these routes read of the hub (`app.state`), and all they read: tests/test_route_needs.py."""
 
     adjusting: Lock
+    closing: Lock
     holding: Lock
     menu: MenuService
     moving: Lock
@@ -591,6 +650,7 @@ def add_order_log(app: FastAPI) -> None:
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        rung = rung_in(fresh)  # the dishes this batch rings in: what it says of one a rule refuses goes with it
         # each is read against what its kind declares before any rule judges it: a detail nobody can read is
         # left out, an operation whose point cannot be read is refused (pos.api.door)
         fresh, unread = fit_ops(fresh)
@@ -641,46 +701,69 @@ def add_order_log(app: FastAPI) -> None:
             # A guest's points are read and spent as one step too, so two screens cannot both spend them.
             # And a discount is judged against the check and stored as one step, so two screens cannot both
             # give a check the discount that goes on it once.
-            with hub.menu.counting(), spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
-                fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
-                # a guest's points on a check: the hub says what they take off, by the rules of the points
-                fresh, refused_points = spend_ops(
-                    lambda: Points.of(hub.settings.get("points")),
-                    lambda phone: hub.points_of(phone),
-                    hub.taxes,
-                    hub.pricing,
-                    hub.tokens,
-                    store,
-                    fresh,
-                    may,
-                )
-                fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
-                fresh, refused_payments = pay_ops(fresh)
-                # a check closes with the automatic charges of this day, written down: the hub's word
-                fresh = settle_ops(hub.pricing, store, fresh)
-                refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
-                try:
-                    # (the number is taken in the database, so a standby refuses that already)
-                    fresh = number_orders(hub.numbers, fresh)
-                    accepted = store.append(screens_words_off(fresh), owes=FOLLOWS)
-                except ClockDriftError as err:
-                    raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
-                except ReadOnlyError as err:
-                    # A standby hub: the terminal moves to the next address and comes back when this one is promoted.
-                    hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
-                    raise HTTPException(503, {"error": "read_only"}) from err
-                hub.menu.take(taken)
+            # They are let go of before what was taken is taken off, which asks for the lock of the numbers whatever
+            # was held here: a batch that came in while no dish had a number, and waited for that lock with these
+            # in hand, would wait for ever for one that came in after the first number was typed and waits for these.
+            with hub.menu.counting():
+                with spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
+                    fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
+                    # a guest's points on a check: the hub says what they take off, by the rules of the points
+                    fresh, refused_points = spend_ops(
+                        lambda: Points.of(hub.settings.get("points")),
+                        lambda phone: hub.points_of(phone),
+                        hub.taxes,
+                        hub.pricing,
+                        hub.tokens,
+                        store,
+                        fresh,
+                        may,
+                    )
+                    fresh, refused_adjustments = adjust_ops(hub.pricing, hub.tokens, store, fresh, may)
+                    fresh, refused_payments = pay_ops(fresh)
+                    # and nothing is stored of a dish of this batch that a rule above refused: what the batch
+                    # said of it is refused with it, and said last, after the dish's own refusal
+                    fresh, refused_with = with_their_dish(store, rung, fresh)
+                    refused_payments += refused_with
+                    # a check closes with the automatic charges of this day, written down: the hub's word
+                    fresh = settle_ops(hub.pricing, store, fresh)
+                    refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
+                    # A closed check that takes a dish opens again by itself (the owner, 2026-12-25): whether the
+                    # hub holds the check closed is asked and the batch stored as one step, with the hub's own
+                    # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
+                    with closing(hub.closing, fresh):
+                        fresh, reopened = reopen_ops(store, fresh)
+                        try:
+                            # A to-go order's number is the log's to take, in the step that stores the order:
+                            # after every rule above and the hub's own `reopen`, and not at all for a batch the
+                            # log refuses. (What the count has to read first it reads here; in the database, so
+                            # a standby refuses the asking already.)
+                            fresh, number = number_orders(hub.numbers, fresh)
+                            accepted = store.append(screens_words_off(fresh), owes=FOLLOWS, number=number)
+                        except ClockDriftError as err:
+                            raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
+                        except ReadOnlyError as err:
+                            # A standby hub: the terminal moves to the next address and comes back when this one
+                            # is promoted.
+                            hub.numbers.forget()  # and the day's numbers are the other hub's to give meanwhile
+                            raise HTTPException(503, {"error": "read_only"}) from err
+                if taken:
+                    hub.menu.take(taken)
         # What follows the step (pos.api.owed): two tables put together, and the party seated on the emptied
         # check sits on the one that was kept; the other screens hear of it, before the tickets print; the
         # kitchen's tickets; the text to a customer whose order is ready.
         followed = follow(app, accepted, FOLLOWS)
         mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
+        # the hub's own step is not one the screen sent: it is said by itself, and only where there is one
+        stored = {op.op_id for op in accepted}
+        reopened = [each for each in reopened if each["op_id"] in stored]
+        own = {each["op_id"] for each in reopened}
         return {
-            "accepted": [op.op_id for op in accepted],
+            "accepted": [op.op_id for op in accepted if op.op_id not in own],
             "cursor": store.cursor,
             "print_jobs": [j.job_id for j in followed.jobs],
             "texts": [m.as_json() for m in followed.texts],
             "refused": refused,
+            **({"reopened": reopened} if reopened else {}),
         }
 
     @app.get("/ops", dependencies=[Depends(a_manager)], responses=gives(OpsSince))

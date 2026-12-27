@@ -25,7 +25,7 @@ const EVERY_MS = 20000;
 
 const el = (id) => document.getElementById(id);
 const NOTE_MS = 6000;
-const state = { me: null, over: false, silent: false, readMs: 0, trouble: null, note: null, restaurant: '', open: null, hash: '', reading: false, gating: null };
+const state = { me: null, over: false, silent: false, readMs: 0, figures: false, trouble: null, note: null, restaurant: '', open: null, hash: '', reading: false, gating: null };
 
 // --- the top bar's one line ----------------------------------------------------------------------------------
 
@@ -35,7 +35,9 @@ function line() {
   let level = '';
   if (state.trouble) [words, level] = [state.trouble.words, state.trouble.level];
   if (state.note) [words, level] = [state.note.words, state.note.level];
-  if (state.silent) [words, level] = [`The hub is not answering${state.readMs ? `: figures of ${clockTime(state.readMs)}` : ''}`, 'bad'];
+  // (`figures`: the part on the page was read since it was opened. One opened while the hub is quiet has
+  // none, only dashes, and the time of the part before is not theirs.)
+  if (state.silent) [words, level] = [`The hub is not answering${state.figures ? `: figures of ${clockTime(state.readMs)}` : ''}`, 'bad'];
   if (state.over) [words, level] = ['The hour of this PIN is over. Type a PIN to read on.', 'bad'];
   says.className = `bar-says ${level}`;
   say(says, words);
@@ -68,6 +70,7 @@ const frame = {
   },
   read() {
     state.readMs = Date.now();
+    state.figures = true;
     line();
   },
   go(hash) {
@@ -148,6 +151,7 @@ async function go() {
   frame.needs(Number(needs) || 0);
   titles(part);
   state.trouble = null;
+  state.figures = false;
   line();
   window.scrollTo(0, 0);
   state.hash = location.hash;

@@ -10,6 +10,7 @@ Every call here goes out as written (`as_sent`): what matters is which headers a
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -17,14 +18,21 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
+from pos import localtime
 from pos.api.app import create_app
 from pos.api.dashboard import HOME, KINDS, PAGE, POLICY, files
 from pos.api.screens import ENROLL, SCREEN, TLS
 from pos.online.door import Door
+from pos.printing.jobs import JobStore
+from pos.printing.log import PrintLog
+from pos.printing.printers import Printer
+from pos.printing.service import PrintService
+from pos.printing.ticket import DEMO
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
-from .conftest import office
+from .conftest import T0, office
+from .hub.rig import REPO
 from .test_plain_http import TlsHub
 from .test_screens import Hub, key
 
@@ -267,6 +275,47 @@ def test_the_page_says_by_itself_when_the_hour_of_a_pin_is_over():
     assert re.search(r"\bsignedOut: over\b", app), "the hub's 401 and the page's own clock say it differently"
 
 
+def test_sales_takes_the_day_that_is_running_from_the_hub():
+    """The restaurant's day runs from four in the morning to four the next (`pos.localtime`), so at one in
+    the morning the day that is running is still last evening's, while a browser's calendar says the next
+    day. Sales used to reckon Today, Yesterday and A week ago from the browser's date: between midnight and
+    four "Yesterday" showed tonight again under that name and "A week ago" the wrong weekday, which is when
+    an owner looks at last night on a phone; and a browser in another time zone was a day out at any hour.
+    Held: sales.js makes no day out of a clock (the one date it builds steps a day the hub named), asks for
+    the running day without naming one, so that the hub names it, and keeps the day the hub answers as
+    `today` with the moment the hub says it ends."""
+    sales = re.sub(r"^\s*(//|\*|/\*).*$", "", text("sales.js"), flags=re.MULTILINE)
+    built = re.findall(r"new Date\((.*?)\)[;,)]", sales)
+    assert built == ["y, m - 1, d + by"], f"sales.js makes a day out of this device's clock: {built}"
+    assert "Date.now" not in sales and "getDate" not in sales
+    asked = re.search(r"get\((\w+) === null \? '/reports/day' : `/reports/day\?day=\$\{\1\}`\)", sales)
+    assert asked, "the running day is no longer asked for without a name"
+    kept = re.search(r"if \((\w+)\.today\) running = \{ day: \1\.day, until: \1\.until_ms \};", sales)
+    assert kept, "the day the hub calls today is not kept as the running day"
+    # Yesterday and A week ago count back from that day, and an arrow steps from the day that is shown
+    assert re.search(r"shifted\(running\.day, -days\)", sales)
+    assert "chip('Yesterday', () => back(1))" in sales and "chip('A week ago', () => back(7))" in sales
+    # and the day the page knows stops being today when the hub's own clock passes the end the hub gave it
+    assert re.search(r"hubClock\.now\(\) < running\.until\b", sales)
+
+
+def test_the_hub_names_the_day_that_is_running_as_sales_reads_it():
+    """What Sales goes by (above), at twenty past one in the morning of December 25: asked for no day, the
+    hub answers the evening before as the running day, with when that day ends; asked for that day by its
+    name it says the same; the day before it is not today, and neither is the calendar's own date."""
+    at = datetime(2026, 12, 25, 1, 20, tzinfo=localtime.zone())
+    c = TestClient(create_app(OpStore(physical=lambda: int(at.timestamp() * 1000)), settings=SettingStore()))
+    manager = office(c)
+    running = c.get("/reports/day", headers=manager).json()
+    assert running["day"] == "2026-12-24" and running["today"] is True
+    assert running["now_ms"] < running["until_ms"] == int(at.replace(hour=4, minute=0).timestamp() * 1000)
+    named = c.get("/reports/day?day=2026-12-24", headers=manager).json()
+    assert named["today"] is True and named["until_ms"] == running["until_ms"]
+    for other in ("2026-12-23", "2026-12-17", "2026-12-25"):
+        told = c.get(f"/reports/day?day={other}", headers=manager).json()
+        assert told["day"] == other and told["today"] is False, other
+
+
 def test_a_row_of_boxes_gives_way_on_a_phone():
     """`.pair` is the row of number boxes beside a setting's words; Quote times has five in one row. A row
     that never shrinks (`flex: 0 0 auto`) is as wide as its boxes whatever the screen: 418 px in the 340 px
@@ -279,6 +328,134 @@ def test_a_row_of_boxes_gives_way_on_a_phone():
     assert "flex-wrap: wrap" in declared
     assert "min-width: 0" in declared, "the row is never narrower than its boxes"
     assert not re.search(r"\bflex: \d+ 0 ", declared), "the row does not shrink"
+
+
+# --- what the page says ---------------------------------------------------------------------------------------
+
+
+def test_a_printer_s_trouble_is_said_in_the_app_s_words():
+    """The hub keeps what the network said of a printer ("[Errno 111] Connection refused"), and Now and System
+    put that on the owner's page as it came. The app says it in a restaurant's words (`printerTrouble`,
+    apps/pos_app/lib/print_log.dart): "the printer refused the connection". Held: the page has the app's
+    words for each trouble the app has words for, and nothing a paper or a job says went wrong reaches the
+    page any other way."""
+    app = (REPO / "apps" / "pos_app" / "lib" / "print_log.dart").read_text()
+    theirs = re.search(r"\nString printerTrouble\(String error\) \{\n(.*?)\n\}\n", app, flags=re.DOTALL)
+    ours = re.search(r"\nexport function printerTrouble\(error\) \{\n(.*?)\n\}\n", text("words.js"), flags=re.DOTALL)
+    assert theirs, "the app no longer says a printer's trouble in `printerTrouble` (lib/print_log.dart)"
+    assert ours, "words.js has no printerTrouble()"
+
+    def said(body: str, looks: str) -> list[tuple[list[str], str]]:
+        """Each trouble: the words looked for in what the hub kept, and what is said for them."""
+        rows = re.findall(r"if \((.*?)\) return '((?:[^'\\]|\\.)*)';", body)
+        return [
+            (re.findall(rf"said\.{looks}\('([^']+)'\)", when), says.replace("\\'", "'").replace("’", "'"))
+            for when, says in rows
+        ]
+
+    assert len(said(theirs.group(1), "contains")) >= 5
+    assert said(ours.group(1), "includes") == said(theirs.group(1), "contains")
+    seen = {  # read to tell whether anything went wrong, or whether a card is to be drawn again: not shown
+        "papers.find((paper) => paper.error)",
+        "mine.find((job) => job.last_error || job.attempts > 0)",
+        "[paper.job_id, paper.status, paper.error, paper.printed_ms]",
+    }
+    for name in ("now.js", "system.js"):
+        body = text(name)
+        assert "printerTrouble(" in body, f"{name} says a printer's trouble as the hub kept it"
+        rest = re.sub(r"printerTrouble\([^()]*\)", "", body)
+        for known in seen:
+            rest = rest.replace(known, "")
+        raw = re.findall(r"[^\n]*\b\w+\.(?:error|last_error)\b[^\n]*", rest)
+        assert not raw, f"{name} puts what the hub kept of a printer's trouble on the page: {raw}"
+
+
+def test_now_does_not_say_a_part_of_the_papers_as_all_of_them():
+    """Now asks the hub for the newest papers to look at, fifty of them, and said how many it got as how
+    many had not come out: "50 papers have not come out" when 70 had not, and when 200 had not. The hub says
+    when its log holds more than it handed over (`next`). Held: asked Now's own question with one paper more
+    waiting than Now asks for, the hub hands over as many as were asked for and says that there are more; and
+    Now then says "or more", and no longer calls the oldest paper it was handed the oldest."""
+    asked = re.search(r"prints: '(/print/log\?only=trouble&limit=(\d+))',", text("now.js"))
+    assert asked, "now.js no longer asks for the papers to look at as it did"
+    path, most = asked.group(1), int(asked.group(2))
+
+    def refuse(address: str, data: bytes) -> None:
+        raise OSError("[Errno 111] Connection refused")
+
+    printing = PrintService([Printer("wok", "10.0.0.1", id="wok")], now=lambda: T0, log=PrintLog(), send=refuse)
+    printing._start = lambda job: None  # nothing is written to a printer as it is queued: `retry_pending` does it
+    c = TestClient(create_app(OpStore(physical=lambda: T0 + 100), settings=SettingStore(), printing=printing))
+    for n in range(most + 1):
+        printing.queue(DEMO, printing.printers[0], job_id=f"t{n}")
+    printing.retry_pending()
+    read = c.get(path, headers=office(c)).json()
+    assert len(read["prints"]) == most and read["next"] is not None
+    assert {(paper["status"], paper["error"]) for paper in read["prints"]} == {
+        ("waiting", "[Errno 111] Connection refused")
+    }
+    now = text("now.js")
+    assert "const cut = Boolean(read.prints?.next);" in now, "Now does not read whether the hub has more papers"
+    assert re.search(r"cut \? `\$\{whole\(papers\.length\)\} or more papers have` : count\(papers\.length, ", now)
+    assert re.search(r"cut \? 'One of them was sent' : 'The oldest was sent'", now)
+
+
+def test_system_counts_the_papers_that_wait_and_not_the_newest_of_all():
+    """System says how each printer stands from the hub's print jobs. It asked for the jobs of any kind, of
+    which the hub lists the newest two hundred: on a busy night those are papers that printed, and a printer
+    whose three papers had waited since before them read "Ready" while Now said that three had not come out
+    there. Held: with two hundred papers printed after three that wait, the jobs of any kind hold none of
+    the three, and the jobs System now asks for (what waits, and what is being handed over) hold all three;
+    and where the hub's list is full System says "or more", by the same number the hub cuts its list at."""
+    at = [1000.0]
+
+    def wire(address: str, data: bytes) -> None:
+        if address == "10.0.0.2":
+            raise OSError("[Errno 111] Connection refused")
+
+    printers = [Printer("wok", "10.0.0.1", id="wok"), Printer("sushi", "10.0.0.2", id="sushi")]
+    printing = PrintService(printers, store=JobStore(clock=lambda: at[0]), now=lambda: T0, log=PrintLog(), send=wire)
+    printing._start = lambda job: None  # nothing is written to a printer as it is queued: `retry_pending` does it
+    c = TestClient(create_app(OpStore(physical=lambda: T0 + 100), settings=SettingStore(), printing=printing))
+    manager = office(c)
+    system = text("system.js")
+    listed = re.search(r"^const LISTED = (\d+);", system, flags=re.MULTILINE)
+    assert listed, "system.js no longer says how many jobs the hub lists at most"
+    most = int(listed.group(1))
+    assert f"jobs[:{most}]" in (HOME.parent / "printing.py").read_text(), "the hub cuts its list of jobs elsewhere"
+    for n in range(3 + most):
+        at[0] += 1
+        printing.queue(DEMO, printers[1 if n < 3 else 0], job_id=f"t{n}")
+    printing.retry_pending()
+    any_kind = c.get("/print/jobs", headers=manager).json()["jobs"]
+    assert len(any_kind) == most and {job["status"] for job in any_kind} == {"done"}
+    asked = re.findall(r"(\w+): '(/print/jobs\?status=(\w+))',", system)
+    assert sorted(kind for _, _, kind in asked) == ["leased", "queued"], "System asks for the jobs of any kind"
+    waits = [job for _, path, _ in asked for job in c.get(path, headers=manager).json()["jobs"]]
+    assert sorted(job["job_id"] for job in waits) == ["t0", "t1", "t2"]
+    assert {(job["printer"], job["last_error"]) for job in waits} == {("10.0.0.2", "[Errno 111] Connection refused")}
+    assert "'/print/jobs'" not in system
+    assert re.search(r"cut \? `\$\{whole\(mine\.length\)\} or more papers wait` : count\(mine\.length, ", system)
+    assert re.search(r"\(read\.queued\?\.jobs \|\| \[\]\)\.length >= LISTED", system)
+
+
+def test_the_top_bar_names_a_time_for_the_figures_only_where_the_part_has_figures():
+    """While the hub does not answer the top bar says of when the figures on the page are ("The hub is not
+    answering: figures of 4:13 AM"), as the app's Today does. It said so over a part opened after the hub
+    went quiet as well, which has no figures at all, only dashes: the time was the part's before. Held:
+    opening a part forgets that anything on the page was read, a part's own reading remembers it, and the
+    bar names a time only then."""
+    app = text("app.js")
+    quiet = "`The hub is not answering${state.figures ? `: figures of ${clockTime(state.readMs)}` : ''}`"
+    assert quiet in app, "the top bar names a time whatever the part on the page has"
+    go = re.search(r"\nasync function go\(\) \{\n(.*?)\n\}\n", app, flags=re.DOTALL)
+    assert go, "app.js has no go() to read"
+    opened = re.search(
+        r"state\.figures = false;.*?state\.open = \{ part, page: part\.module\.open\(", go.group(1), flags=re.DOTALL
+    )
+    assert opened, "a part is opened without forgetting what the part before had read"
+    read = re.search(r"\n  read\(\) \{\n(.*?)\n  \},\n", app, flags=re.DOTALL)
+    assert read and "state.figures = true;" in read.group(1)
 
 
 def test_every_file_the_page_and_its_scripts_name_is_served():

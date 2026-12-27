@@ -1281,6 +1281,12 @@
      },
      "type": "array"
     },
+    "reopened": {
+     "items": {
+      "$ref": "#/components/schemas/ReopenedCheck"
+     },
+     "type": "array"
+    },
     "texts": {
      "items": {
       "$ref": "#/components/schemas/SentText"
@@ -8846,7 +8852,7 @@
         "paid": "#/components/schemas/StepPaid",
         "promised": "#/components/schemas/StepMoved",
         "quoted": "#/components/schemas/StepMoved",
-        "reopened": "#/components/schemas/StepPlain",
+        "reopened": "#/components/schemas/StepReopened",
         "sent": "#/components/schemas/StepSent",
         "server": "#/components/schemas/StepMoved",
         "shipday": "#/components/schemas/StepShipday",
@@ -8926,6 +8932,9 @@
        },
        {
         "$ref": "#/components/schemas/StepPlain"
+       },
+       {
+        "$ref": "#/components/schemas/StepReopened"
        },
        {
         "$ref": "#/components/schemas/StepVoidedCheck"
@@ -19987,6 +19996,29 @@
    ],
    "type": "object"
   },
+  "ReopenedCheck": {
+   "properties": {
+    "after": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "op_id",
+    "after",
+    "message"
+   ],
+   "type": "object"
+  },
   "Reprinted": {
    "properties": {
     "print": {
@@ -24150,6 +24182,46 @@
    ],
    "type": "object"
   },
+  "StepAfter": {
+   "properties": {
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "dish": {
+     "type": "string"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "qty": {
+     "type": "integer"
+    },
+    "what": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "what",
+    "by",
+    "by_id",
+    "device"
+   ],
+   "type": "object"
+  },
   "StepAllergy": {
    "properties": {
     "allergens": {
@@ -25535,10 +25607,68 @@
      ]
     },
     "what": {
-     "enum": [
-      "closed",
-      "reopened"
-     ],
+     "const": "closed",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what"
+   ],
+   "type": "object"
+  },
+  "StepReopened": {
+   "properties": {
+    "after": {
+     "$ref": "#/components/schemas/StepAfter"
+    },
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "reopened",
      "type": "string"
     }
    },

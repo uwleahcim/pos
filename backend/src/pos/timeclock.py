@@ -490,6 +490,12 @@ class TimeClock:
         self, staff_id: str, name: str, role: str, action: str, device: str, entry_id: str, breaks_paid: bool
     ) -> dict[str, Any]:
         self.sweep()
+        # Where the person stands is read before the punch is looked for. The same punch sent twice in the
+        # same moment (the hub was slow, the person tapped again) is then done once and answered as done
+        # twice: a copy written before the look below is found there, and one written after it is the line
+        # the store already has (`write` answers False). Looked for first, the punch was not found, and by
+        # the time this read where the person stood the other copy had put them there: "already on the clock".
+        current = self.store.open_of(staff_id)
         seen = self.store.entry(entry_id)
         if seen is not None:
             if seen.staff_id != staff_id or seen.action != action:
@@ -499,7 +505,6 @@ class TimeClock:
                 "punched": action,
             }
         now = self.now_ms()
-        current = self.store.open_of(staff_id)
         if action == "in":
             if current is not None:
                 raise Refused("already_in", f"{name} is already on the clock")

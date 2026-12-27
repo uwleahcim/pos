@@ -27,6 +27,11 @@ SCOPES = ("line", "check")
 APPROVAL_TTL = 10 * 60
 """Seconds a manager's approval stays good for: long enough to finish the discount, not a whole shift."""
 
+_PERCENT_WORDS = "a percentage above 0 and up to 100, with at most two decimals, is needed"
+_AMOUNT_WORDS = "an amount above zero, in dollars and cents, is needed"
+"""What a discount's value has to be, said whole when one is refused (`bad_value`): `pos.money` reads a
+percentage like an amount, to two places, so 33.3333% is refused, and "between 0 and 100" told nobody why."""
+
 
 def _listed(data: Mapping[str, Any], name: str, default: Any = None) -> Decimal | None:
     """An amount or a percentage of a rule in the location's list, as it is written there ("18" stays 18).
@@ -199,14 +204,14 @@ class PricingRules:
         value = money(data.get("value"))  # dollars and cents, or a percentage to two places: nothing else
         if kind == "percent":
             if value is None or value <= 0 or value > 100:
-                out.append({"code": "bad_value", "message": "a percentage between 0 and 100 is needed"})
+                out.append({"code": "bad_value", "message": _PERCENT_WORDS})
             elif rule.fixed_percent is not None and value != rule.fixed_percent:
                 out.append({"code": "bad_value", "message": f"{rule.name} is always {rule.fixed_percent}%"})
             elif rule.max_percent is not None and value > rule.max_percent:
                 out.append({"code": "over_cap", "message": f"{rule.name} is at most {rule.max_percent}%"})
         elif kind == "amount":
             if value is None or value <= 0:
-                out.append({"code": "bad_value", "message": "an amount above zero is needed"})
+                out.append({"code": "bad_value", "message": _AMOUNT_WORDS})
             elif rule.max_amount is not None and value > rule.max_amount:
                 out.append({"code": "over_cap", "message": f"{rule.name} is at most {rule.max_amount}"})
         # Two comps on two different dishes are fine; two discounts taking from the same dish, or a check

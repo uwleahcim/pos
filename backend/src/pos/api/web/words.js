@@ -95,6 +95,19 @@ export function isoDay(date) {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** What a printer said went wrong, in a restaurant's words: the app's own for each (`printerTrouble`,
+ * apps/pos_app/lib/print_log.dart), and the hub's words where the trouble is not one of these. The hub
+ * keeps what the network said ("[Errno 111] Connection refused"), which tells a manager nothing. */
+export function printerTrouble(error) {
+  const said = String(error || '').toLowerCase();
+  if (said.includes('timed out')) return 'the printer did not answer';
+  if (said.includes('refused')) return 'the printer refused the connection';
+  if (said.includes('no route') || said.includes('unreachable')) return 'the printer cannot be reached on the network';
+  if (said.includes('reset') || said.includes('broken pipe')) return 'the printer hung up part way';
+  if (said.includes('name or service') || said.includes('getaddrinfo')) return 'the printer’s address is not known';
+  return String(error || '');
+}
+
 /** "13.6%" */
 export function percent(share) {
   const n = Math.abs(share) * 100;

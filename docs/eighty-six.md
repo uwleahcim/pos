@@ -98,7 +98,11 @@ day with no number. A dish marked **Sold out** by hand does not clear by itself.
 - `pos.orders.counts.count_ops` weighs each batch before it is stored, by the difference it makes to what
   its order holds, under `MenuService.counting()` so two requests cannot both take the last one; then
   `MenuService.take` moves the numbers and tells the screens the menu changed. With no dish counted nothing
-  is locked and no order is read.
+  is locked and no order is read. That lock is asked for ahead of the ones of the guests' points and of the
+  discounts (`spending`, `adjusting`) and never with either in hand: `take` comes after they are let go of,
+  and only for a batch that took something. (It came before, and for every batch: the first number of the
+  night typed between two discounts left the two waiting for each other, and every screen behind them, until
+  the hub was started again.)
 - The menu's problem code for a counted dish at zero is `none_left` (a hand 86 stays `sold_out`). The price
   preview (`POST /menu/price`) leaves it out, since the dish being previewed may be the last one, already
   on the check.

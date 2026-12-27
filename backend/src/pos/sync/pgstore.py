@@ -46,11 +46,12 @@ from .oplog import (
     OrderEntry,
     OrderState,
     Owed,
-    Views,
+    ahead,
     numbers_of,
     owed_for,
     replay,
 )
+from .views import Views
 
 log = logging.getLogger(__name__)
 
@@ -234,6 +235,9 @@ class PgOpStore:
         self._owing = False  # the database has the table `ops_owed` (migration 8)
         self._looked_owed = float("-inf")  # when that was last looked for
         self._turn = Turn()  # one write of this hub at the log at a time, and none behind one that is stuck
+        self._newest = 0  # the wall-clock part of the newest stamp the log was seen to hold (`_newest_stored`)
+        self._newest_to = 0  # how far into the log that was read: the cursor then
+        self._newest_lock = threading.Lock()  # the two move together
         if self.role == "primary":
             self._ensure_index()
 
@@ -308,17 +312,26 @@ class PgOpStore:
         (`Turn.admit`): asked first by a call that holds something for its step while it is stored."""
         self._turn.admit()
 
-    def append(self, ops: Iterable[Op], owes: Sequence[str] = ()) -> list[Op]:
+    def append(
+        self, ops: Iterable[Op], owes: Sequence[str] = (), number: Callable[[Op, Any], Op] | None = None
+    ) -> list[Op]:
         """Store new operations; duplicates are ignored. Returns the ones that were new. What the caller
         `owes` for them is written down in the same transaction (`Owed`): there is no moment at which the
         log has the batch and nothing says what is still to follow it.
 
         The write has its turn before it asks for a connection, and waits `db.WAIT` seconds for a lock in
-        the database (`Turn`): `StuckError` for one that is given up, with nothing of it stored."""
+        the database (`Turn`): `StuckError` for one that is given up, with nothing of it stored.
+
+        `number` gives an operation what only a stored one may take (a to-go order's number of the day,
+        `pos.api.ops.number_orders`): asked about each operation that is new, in the same transaction and
+        on its connection, so what it takes there is taken if the operation is stored and not otherwise.
+        What it hands back is what is stored and returned."""
         now = self._physical()
         batch = list(ops)
         for op in batch:
-            if op.hlc.wall_ms > now + MAX_DRIFT_MS:
+            wall = op.hlc.wall_ms
+            # the log is asked only about a stamp the clock alone would refuse
+            if wall > now + MAX_DRIFT_MS and ahead(wall, now, self._newest_stored(wall)):
                 raise ClockDriftError(op, now)
             if op.kind not in KINDS:
                 raise ValueError(f"unknown op kind {op.kind!r}")
@@ -333,7 +346,7 @@ class PgOpStore:
             with self._turn.taken(), self._pool.connection() as conn, conn.transaction():
                 # for this transaction alone: the connection goes back to the pool without it
                 conn.execute("SELECT set_config('lock_timeout', %s, true)", (f"{max(1, int(db.WAIT * 1000))}ms",))
-                self._insert(conn, batch, accepted)
+                self._insert(conn, batch, accepted, number)
                 if accepted and owes and self._has_owed(conn):
                     owed = owed_for(accepted, owes, now)
                     conn.execute(
@@ -343,6 +356,24 @@ class PgOpStore:
         except errors.ReadOnlySqlTransaction as err:
             raise ReadOnlyError("standby database") from err
         return accepted
+
+    def _newest_stored(self, wall_ms: int) -> int:
+        """The wall-clock part of the newest stamp the log holds, as far as it takes to say whether it holds
+        one as late as `wall_ms` (`ahead`): what was seen before says yes without asking. Before it says
+        no, what arrived since is read, since another hub on this database stores stamps too: the whole
+        log once after a start (0.3 s for a year of orders, measured 2026-12-25), and from then on only
+        its new end, by the cursor. Nothing is read for a stamp within the clock's five minutes: `append`
+        does not ask."""
+        if wall_ms <= self._newest:
+            return self._newest
+        read_to = self._newest_to
+        with self._pool.connection() as conn:
+            row = conn.execute("SELECT MAX(hlc_wall), MAX(seq) FROM ops WHERE seq > %s", (read_to,)).fetchone()
+        with self._newest_lock:
+            # two calls may read at once: the one that read further is kept, and it began no later
+            if row is not None and row[1] is not None and int(row[1]) > self._newest_to:
+                self._newest, self._newest_to = max(self._newest, int(row[0])), int(row[1])
+            return self._newest
 
     def settled(self, batch: str) -> None:
         """What was owed for a batch is done: it is struck out. Nothing for one that is not written down.
@@ -384,8 +415,22 @@ class PgOpStore:
             return None
         return None if row is None else _row_to_owed(row)
 
-    def _insert(self, conn: Any, batch: list[Op], accepted: list[Op]) -> None:
+    def _insert(
+        self, conn: Any, batch: list[Op], accepted: list[Op], number: Callable[[Op, Any], Op] | None = None
+    ) -> None:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_APPEND_LOCK,))
+        if number is not None:
+            # Asked with the lock held, so nobody stores one of these in between: an operation the log
+            # holds already (the same call arriving twice) is not asked about, and takes nothing.
+            ids = [op.op_id for op in batch]
+            held = {row[0] for row in conn.execute("SELECT op_id FROM ops WHERE op_id = ANY(%s)", (ids,))}
+            asked: list[Op] = []
+            for op in batch:
+                if op.op_id not in held:
+                    held.add(op.op_id)
+                    op = number(op, conn)
+                asked.append(op)
+            batch = asked
         row = conn.execute("SELECT COALESCE(MAX(seq), 0) FROM ops").fetchone()
         seq = int(row[0]) if row else 0
         # a log without the column `v` (a database promoted before its migration reached it) holds
@@ -490,7 +535,10 @@ class PgOpStore:
         sql = f"SELECT {_ENTRY} FROM orders" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY order_id"
         try:
             with self._pool.connection() as conn:
-                return [OrderEntry(*row) for row in conn.execute(sql, params)]
+                found = [OrderEntry(*row) for row in conn.execute(sql, params)]
+            if status == "open" and len(where) == 1:
+                self._views.still_open({entry.order_id for entry in found})  # every open order: no other is
+            return found
         except (errors.UndefinedTable, errors.UndefinedColumn):
             if self._ensure_index():
                 return self.index(

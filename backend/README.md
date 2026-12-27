@@ -22,6 +22,7 @@ Merge rules proven by the tests:
 - Order fields are last-writer-wins by clock; a void always wins over a concurrent edit; a voided order stays void.
 - A line changed after its course was fired is flagged, so the kitchen gets a modify ticket.
 - An operation stamped more than five minutes in the future is rejected: the device must resync its clock.
+  One stamped no later than the newest the log holds is not in the future, wherever the hub's clock stands.
 
 The screens do not ask whether something changed; the hub tells them (ADR 7, `pos/api/feed.py`). A screen
 holds `GET /live` open, a stream of server-sent events, and gets a line naming the orders that changed, or
@@ -47,6 +48,9 @@ from a terminal without the feed) must cost the same on the hub's thousandth day
   its orders with `store.index(...)` and gets them with `store.views(...)`, which replays an order only when
   it changed since it was last read. Never loop over `store.order_ids()` calling `store.state()`: that
   replays every order ever taken, and took eight seconds after a month of service.
+- The replays are remembered in `pos/sync/views.py`: every open order, up to a ceiling by memory, and the
+  2,048 others read last (`docs/hub-reliability.md`, "Memory"). A read of more orders that are not open
+  than that replays the rest at every asking.
 - What `view` and `views` return is shared between requests: read it, never change it. `store.state()` is
   the caller's own copy.
 - Every JSON answer to a GET carries an `ETag`, and a client that sends it back gets `304` with no body while

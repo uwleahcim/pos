@@ -1,7 +1,9 @@
 """Voids of dishes the kitchen already has: checked by the hub before they are stored, and reported.
 
 A dish the kitchen has not seen simply comes off the check (the log keeps it as `removed`); nothing here
-touches that. Once a dish has been sent, taking it off is money leaving the register after the food was
+asks anything for that. The hub only writes into the take-off that the kitchen did not have the dish
+(`sent: false`), so that a fire a slow clock stamped before it makes no void of it on a later reading.
+Once a dish has been sent, taking it off is money leaving the register after the food was
 made, so the location's void rules (`settings.voids`) apply, like the pricing rules apply to a comp:
 
 - the void names a reason from the location's list;
@@ -31,7 +33,9 @@ The same rules judge every other road to a sent dish leaving a check for nothing
   nothing paid, is voided with nothing asked. The hub's own (a cancelled online order, `pos.online.after`)
   never comes this way.
 - **A closed check opened again.** A `reopen` of a closed check is approved the same way (a manager's PIN,
-  purpose `void`, unless the location lets servers void); it names no reason.
+  purpose `void`, unless the location lets servers void); it names no reason. The hub opens a closed check
+  again by itself, and asks nobody, when a dish lands on it (`pos.orders.closed`): that `reopen` is the
+  hub's own and comes through no screen.
 
 And a check that was voided whole takes no dish, change to a dish, payment, discount or charge after that
 (`SHUT`): those are refused (`voided`), so no ticket prints and no money is recorded against a check that is
@@ -57,9 +61,9 @@ if TYPE_CHECKING:
     from ..sync.pgstore import PgOpStore
 
 ZERO = Decimal(0)
-HUB_ONLY = ("approval", "approved_by", "reason_name", "sent", "stood_in")
+HUB_ONLY = ("approval", "approved_by", "reason_name", "sent", "stood_in", "after")
 """What a terminal's `void_line`, `void_order` or `reopen` never brings into the log itself: the token, and
-what the hub writes."""
+what the hub writes (`after` is in the `reopen` the hub writes by itself, `pos.orders.closed`)."""
 JUDGED = frozenset({"void_line", "void_order", "reopen"})
 """The kinds the void rules judge; a `set_line` that says how many is judged too."""
 SHUT = frozenset({"add_line", "set_line", "pay", "discount", "charge"})
@@ -169,6 +173,10 @@ def void_ops(
                 # A dish that stands in a sent one's place and was never sent itself is said to be that:
                 # a void for the register and the reports, and nothing the kitchen ever had
                 data["sent" if line.fired_at is not None else "stood_in"] = True
+            elif line is not None and line.active:
+                # and it does not have this one: said too, so a fire that a slow clock stamped before this
+                # and that is stored after it does not make of a dish taken off the void of a sent one
+                data["sent"] = False
             op = replace(op, data=data)
         elif op.kind == "set_line" and "qty" in op.data:
             line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None

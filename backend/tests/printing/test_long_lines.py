@@ -107,6 +107,9 @@ class Stuck:
     def settimeout(self, seconds: float) -> None:
         return None
 
+    def setsockopt(self, *how: object) -> None:
+        return None  # a job that failed is cut off (tests/printing/test_taken_whole.py)
+
 
 def test_a_printer_that_takes_no_bytes_is_a_failure_not_a_spin(monkeypatch):
     stuck = Stuck()

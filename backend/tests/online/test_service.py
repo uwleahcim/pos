@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from decimal import Decimal
 
 from pos.online.gloriafood import FetchFailed
@@ -13,7 +14,7 @@ from pos.online.service import ASK_GAP_MS, UNREAD_SLIP_MS, OnlineOrders
 
 from ..conftest import server
 from ..printing.fake_printer import decode
-from .hub import MINUTE, NOW, Hub
+from .hub import MINUTE, NOW, FakeFood, Hub
 from .orders import extra, order, reservation, row
 
 HOUR = 60 * MINUTE
@@ -511,6 +512,74 @@ def test_somebody_leaning_on_the_button_does_not_ask_gloriafood_again_and_again(
     # and a press soon after the minute's round waits its turn like any other
     hub.clock += 1_000
     assert ask_now(hub)["soon"] and hub.food.asked == 3
+
+
+PATIENCE = 10.0
+"""How long a test waits for a press of the button to be answered. Never run out where it is answered at once."""
+
+
+class Slow(FakeFood):
+    """A GloriaFood that takes `takes` milliseconds over its answer, during which somebody presses "Ask
+    now" on a screen `presses` times. `pressed` is what each press was answered, None for one that was
+    still waiting when the test gave up on it."""
+
+    def __init__(self, takes: int = 0, presses: int = 0) -> None:
+        super().__init__()
+        self.takes = takes
+        self.presses = presses
+        self.hub: Hub | None = None
+        self.pressed: list[dict | None] = []
+
+    def pop(self) -> list[dict]:
+        assert self.hub is not None
+        answers: list[dict] = []
+        for at in range(self.presses):
+            press = threading.Thread(target=lambda: answers.append(ask_now(self.hub)))  # a screen's call
+            press.start()
+            press.join(PATIENCE)
+            self.pressed.append(answers[at] if len(answers) > at else None)
+        self.presses = 0
+        self.hub.clock += self.takes
+        return super().pop()
+
+
+def slow_hub(**how) -> Hub:
+    food = Slow(**how)
+    hub = Hub(source=food)
+    food.hub = hub
+    return hub
+
+
+def test_a_press_while_gloriafood_is_being_asked_is_answered_at_once_and_asks_nobody():
+    hub = slow_hub(presses=2)
+    hub.food.queue.append(lunch())
+    # the hub's own minute comes round, and while GloriaFood is answering it the button is pressed, twice
+    assert hub.online.round() == {**NONE, "came": 1, "placed": 1}
+    assert None not in hub.food.pressed, "the button waited for the asking that was under way"
+    for answered in hub.food.pressed:
+        # the answer today's screens word as "GloriaFood was asked a few seconds ago"
+        assert {name: answered[name] for name in NONE} == {**NONE, "asked": False}
+        assert (answered["soon"], answered["answered"], answered["reason"]) == (True, False, None)
+        assert answered["status"]["asked_ms"] == NOW
+    assert hub.food.asked == 1 and on_the_pos(hub, 301)  # GloriaFood was asked once, by the minute's own round
+    hub.clock += ASK_GAP_MS
+    assert ask_now(hub)["asked"] and hub.food.asked == 2  # and a press when it is over asks, as before
+
+
+def test_the_fifteen_seconds_are_counted_from_when_gloriafood_was_last_done_answering():
+    hub = slow_hub(takes=20_000)
+    hub.food.fail = FetchFailed("GloriaFood did not answer in time")
+    assert hub.online.round() == NONE  # the minute's own asking, which GloriaFood let wait for twenty seconds
+    hub.clock += 1_000
+    # a second after the hub gave up waiting: asking again now would be twenty seconds more of the same
+    again = ask_now(hub)
+    assert (again["soon"], again["asked"], hub.food.asked) == (True, False, 1)
+    hub.clock += ASK_GAP_MS - 1_001
+    assert ask_now(hub)["soon"] and hub.food.asked == 1
+    hub.clock += 1
+    then = ask_now(hub)
+    assert (then["soon"], then["asked"], then["reason"]) == (False, True, "GloriaFood did not answer in time")
+    assert hub.food.asked == 2
 
 
 def test_asking_now_on_a_hub_that_cannot_write_asks_nobody_and_is_not_too_soon():

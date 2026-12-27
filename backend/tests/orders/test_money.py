@@ -114,6 +114,22 @@ def test_the_rules_refuse_what_is_no_amount_whoever_asks():
     assert codes({"reason": "loyalty", "kind": "percent", "value": "12.5"}) == []
 
 
+def test_a_discount_refused_for_a_third_decimal_is_told_about_the_decimals():
+    """33.3333% was refused with "a percentage between 0 and 100 is needed", and 2.005 dollars with "an
+    amount above zero is needed": both already are (the shift test of 2026-12-25). The words say what a
+    value has to be, all of it."""
+    said = lambda data: [p["message"] for p in default_rules().problems("discount", data, approved=True)]  # noqa: E731
+    percent = "a percentage above 0 and up to 100, with at most two decimals, is needed"
+    amount = "an amount above zero, in dollars and cents, is needed"
+    for value in ("33.3333", "0", "100.01", "abc", None):
+        assert said({"reason": "loyalty", "kind": "percent", "value": value}) == [percent], value
+    for value in ("2.005", "0", "-1", "abc", None):
+        assert said({"reason": "service_recovery", "kind": "amount", "value": value}) == [amount], value
+    assert said({"reason": "loyalty", "kind": "percent", "value": "12.34"}) == []
+    assert said({"reason": "loyalty", "kind": "percent", "value": "33.33"}) == ["Loyalty reward is at most 20%"]
+    assert said({"reason": "service_recovery", "kind": "amount", "value": "2.01"}) == []
+
+
 def test_a_stamp_that_is_none_is_refused_as_one():
     c = client()
     for stamp in ("soon-0-t1", "1-x-t1", "-t1", "12-t1", "1.5-0-t1", "nan-0-t1"):
