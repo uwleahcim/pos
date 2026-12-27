@@ -4,8 +4,10 @@ Docker, git or systemd is read back from the calls; what it wrote is read from t
 
 from __future__ import annotations
 
+import ast
 import gzip
 import json
+import marshal
 import os
 import shutil
 import struct
@@ -111,7 +113,7 @@ class Hub:
             (self.root / folder).mkdir(parents=True)
         self._rules: list[dict] = []
         self._ids = 0
-        (self.rig / "calls.jsonl").write_text("")
+        (self.rig / "calls").write_text("")
         # as on a hub that is well: the database gives a whole dump, the API says it is up, the clone is root's
         self.rule("runuser", after="--")
         self.rule("docker", has=["exec", "pg_dump"], out=DUMP)
@@ -127,13 +129,13 @@ class Hub:
         """A rule for a stand-in; the one given last is tried first."""
         self._ids += 1
         self._rules.insert(0, {"prog": prog, "id": self._ids, **what})
-        (self.rig / "rules.json").write_text(json.dumps(self._rules))
+        (self.rig / "rules").write_bytes(marshal.dumps(self._rules, 4))
 
     def calls(self, prog: str | None = None, *has: str) -> list[dict]:
         """What was asked of the stand-ins, in order: all of it, one program's, or its calls with these words."""
         # whole lines only: with a script still at work the last one may be half written
-        written = (self.rig / "calls.jsonl").read_text().rpartition("\n")[0]
-        calls = [json.loads(line) for line in written.splitlines()]
+        written = (self.rig / "calls").read_text().rpartition("\n")[0]
+        calls = [ast.literal_eval(line) for line in written.split("\n") if line]
         return [c for c in calls if (prog is None or c["prog"] == prog) and all(word in c["argv"] for word in has)]
 
     def asked(self, prog: str | None = None, *has: str) -> list[str]:
@@ -141,7 +143,7 @@ class Hub:
         return [" ".join([c["prog"], *c["argv"]]) for c in self.calls(prog, *has)]
 
     def forget(self) -> None:
-        (self.rig / "calls.jsonl").write_text("")
+        (self.rig / "calls").write_text("")
 
     # --- running a script --------------------------------------------------------------------------------
 
