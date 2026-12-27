@@ -3,10 +3,11 @@ part of '../menu_panel.dart';
 /// A dish tapped or held: rung in at once, asked its choices in the tray, or opened in its sheet; and its
 /// 86 sheet.
 mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _MenuLoading, _MenuChoosing {
-  /// The 86 board from the order screen: mark a size sold out or back, or type how many are left.
-  Future<void> _eightySix(MenuEntry entry) async {
+  /// The 86 board from the order screen: mark a size sold out or back, or type how many are left. [over] is
+  /// where it opens when it is asked for in a dish's box, which can outlive this menu ([_longPress]).
+  Future<void> _eightySix(MenuEntry entry, {BuildContext? over}) async {
     await showDialog<void>(
-      context: context,
+      context: over ?? context,
       builder: (context) => EightySixDialog(api: widget.api, entry: entry, by: widget.by),
     );
     await _load();
@@ -96,6 +97,10 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
   }
 
   /// Long-pressing an item opens the popup [ItemSheet] to customize modifiers, size, quantity, or note.
+  ///
+  /// The box can outlive this menu: a check closed at another screen meanwhile takes the menu away from
+  /// under it. What is tapped in the box still does what it says. The dish goes on the check, which opens
+  /// again (docs/outbox.md, "A check that opened again"), and 86 opens the dish's board.
   Future<void> _longPress(MenuEntry entry, {FocusNode? from, bool offered = false}) async {
     if (!entry.available) {
       await _eightySix(entry);
@@ -103,9 +108,14 @@ mixin _MenuRinging on _MenuPanelCore, _MenuFocus, _MenuTrays, _MenuGoesWith, _Me
     }
     if (_pending != null) _closePending();
     final wentWith = _offeredWith(offered);
+    final over = Navigator.of(context, rootNavigator: true).context; // (there as long as the box is)
     final chosen = await showDialog<ChosenLine>(
       context: context,
-      builder: (_) => ItemSheet(api: widget.api, entry: entry, onEightySix: () => _eightySix(entry)),
+      builder: (_) => ItemSheet(
+        api: widget.api,
+        entry: entry,
+        onEightySix: () => _eightySix(entry, over: over),
+      ),
     );
     if (chosen == null) return;
     _choose(wentWith == null ? chosen : chosen.suggestedWith(wentWith));

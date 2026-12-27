@@ -142,6 +142,12 @@ and the hub's words:
   screen meanwhile. This check is open again, with what is owed."
 - **Several at once**, after an outage, are one line: "2 checks were closed and are open again, with what is
   owed: Table A4, #12 Linda".
+- **A dish whose box is open just then goes on it all the same.** The check closes at another screen, the menu
+  under the box gives way to "This check is closed. Reopen it to add items.", and the box stays: nothing
+  closes by itself under a finger. Add puts the dish on the check as it did a moment before, and the line above
+  says that the check is open again. 86 in that box opens the dish's board. (Until 2026-12-27 both did nothing:
+  the dish somebody had just picked the choices of was on no check, and nobody was told.
+  `test/menu_gone_test.dart`.)
 - **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
   is among the open checks, and its history says when it opened and after what.
 
