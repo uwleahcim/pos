@@ -32,10 +32,13 @@ MenuCatalog menu([void Function(Map<String, dynamic>) also = menusOfTheirOwn]) {
   return MenuCatalog.fromJson(json);
 }
 
-/// A hub with that menu, which keeps the own prices that are saved as it keeps the usual ones: the menu read
-/// after a save says them.
-CostsHub ownHub({int? aim, bool older = false, void Function(Map<String, dynamic>) also = menusOfTheirOwn}) {
-  final hub = CostsHub(costs: costs, aim: aim, older: older);
+/// A hub with that menu, which keeps the own prices that are saved ([keepingOwn]).
+CostsHub ownHub({int? aim, bool older = false, void Function(Map<String, dynamic>) also = menusOfTheirOwn}) =>
+    keepingOwn(CostsHub(costs: costs, aim: aim, older: older), also);
+
+/// [hub] with what [also] puts on its menus. It keeps the own prices that are saved as it keeps the usual ones:
+/// the menu read after a save says them.
+T keepingOwn<T extends CostsHub>(T hub, [void Function(Map<String, dynamic>) also = menusOfTheirOwn]) {
   hub.also = (catalog) {
     also(catalog);
     final entries = (catalog['entry'] as List).cast<Map<String, dynamic>>();

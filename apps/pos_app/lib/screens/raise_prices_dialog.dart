@@ -242,8 +242,9 @@ List<({CostDish dish, Map<String, dynamic> size, OwnPrice own})> raisableOwn(
 }
 
 /// What the same raise would do to the prices menus have of their own, as [raisePlan] says it of the usual
-/// ones: each reckoned from the price that menu has, by what the price is called ([OwnPrice.id]). Where they
-/// are more menus' than one, the example says which menu's it is.
+/// ones: each reckoned from the price that menu has, by what the price is called ([OwnPrice.id]). Where more
+/// menus than one have any, the example says which menu's it is, also of a category where one menu alone has:
+/// the sentence it stands in calls them "Other menus' own prices" ([raiseOwnSays]).
 RaisePlan raiseOwnPlan(
   MenuCatalog catalog,
   Iterable<CostCategory> categories, {
@@ -254,7 +255,7 @@ RaisePlan raiseOwnPlan(
   Map<String, String> raised = const {},
 }) {
   final all = raisableOwn(catalog, categories, category: category, menu: menu);
-  final several = all.map((one) => one.own.menu).toSet().length > 1;
+  final several = raisableOwn(catalog, categories, menu: menu).map((one) => one.own.menu).toSet().length > 1;
   return _planOf(
     [
       for (final (:dish, :size, :own) in all)
