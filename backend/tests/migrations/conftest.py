@@ -212,6 +212,12 @@ def has_followed(standby: Scratch) -> bool:
     return bool(until(there))
 
 
+THE_LOCK = """locktype = 'advisory' AND classid = 0 AND objid = %s
+    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"""
+"""The migrations' lock among every lock on the server. It is one of its database, and so are its waiters:
+the tests that run beside these have databases of their own (tests/workers.py)."""
+
+
 def waiting_for_the_lock() -> int:
     """How many sessions wait for the migrations' lock right now, as PostgreSQL itself sees it."""
     import psycopg
@@ -219,8 +225,7 @@ def waiting_for_the_lock() -> int:
     assert DSN is not None
     with psycopg.connect(DSN, autocommit=True) as conn:
         return conn.execute(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = %s AND NOT granted",
-            (migrations.LOCK,),
+            f"SELECT count(*) FROM pg_locks WHERE {THE_LOCK} AND NOT granted", (migrations.LOCK,)
         ).fetchone()[0]
 
 
@@ -231,8 +236,7 @@ def holding_the_lock() -> int:
     assert DSN is not None
     with psycopg.connect(DSN, autocommit=True) as conn:
         return conn.execute(
-            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = %s AND granted",
-            (migrations.LOCK,),
+            f"SELECT count(*) FROM pg_locks WHERE {THE_LOCK} AND granted", (migrations.LOCK,)
         ).fetchone()[0]
 
 

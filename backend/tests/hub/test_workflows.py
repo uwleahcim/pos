@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import subprocess
+import sys
 import tomllib
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -30,10 +33,13 @@ def test_every_action_is_named_by_its_commit(path):
 @pytest.mark.parametrize("path", WORKFLOWS, ids=lambda path: path.name)
 def test_the_token_reads_the_repository_and_does_nothing_else(path):
     """Without the line, a job's token is whatever the repository's settings say, which may be: write
-    everything."""
+    everything. One job reads one thing more: what an earlier run of the tests came to (.github/tested.py)."""
     told = yaml.safe_load(path.read_text())
     assert told["permissions"] == {"contents": "read"}
     for name, job in told["jobs"].items():
+        if (path.name, name) == ("ci.yml", "changes"):
+            assert job["permissions"] == {"contents": "read", "actions": "read"}
+            continue
         assert "permissions" not in job, f"{path.name}: the job {name} asks for more than the workflow has"
 
 
@@ -166,6 +172,42 @@ def test_the_scan_passes_over_nothing_without_a_reason():
         assert set(rule) == {"vulnerability", "package", "reason"}, rule
         assert re.fullmatch(r"(CVE|GHSA|PYSEC)-[\w-]+", rule["vulnerability"]) and rule["package"], rule
         assert re.match(r"20\d\d-\d\d-\d\d: \S", rule["reason"]), f"{rule} does not say why, or when"
+
+
+def shard(*asked: str | int, cwd: Path) -> subprocess.CompletedProcess[str]:
+    """.github/shard.py, as a job runs it."""
+    command = [sys.executable, str(REPO / ".github" / "shard.py"), *map(str, asked)]
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize(
+    ("part", "folder", "tests"), [("backend", "backend", "test_*.py"), ("app", "apps/pos_app", "*_test.dart")]
+)
+def test_every_file_of_tests_runs_on_one_of_the_machines_and_on_no_other(part, folder, tests):
+    """The tests of the hub and those of the app are each dealt out over a few machines, by file. A file nobody
+    runs would be found out by nobody."""
+    job = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())["jobs"][part]
+    machines = job["strategy"]["matrix"]["shard"]
+    assert machines == list(range(1, len(machines) + 1))
+    [step] = [step for step in job["steps"] if "shard.py" in step.get("run", "")]
+    asked = re.search(r"python3 (?:\.\./)+\.github/shard\.py (.*)\)\"", step["run"])
+    assert asked and step["env"] == {"SHARD": "${{ matrix.shard }}"}
+    where, pattern = asked[1].replace(f'"$SHARD" {len(machines)} ', "").replace("'", "").split()
+    assert pattern == tests
+    dealt = [shard(n, len(machines), where, pattern, cwd=REPO / folder).stdout.split() for n in machines]
+    every = [str(path.relative_to(REPO / folder)) for path in (REPO / folder / where).rglob(tests)]
+    assert sorted(file for files in dealt for file in files) == sorted(every)
+    assert all(dealt), "a machine with nothing to do"
+
+
+def test_a_machine_with_nothing_to_run_is_red_and_does_not_run_everything(tmp_path):
+    """`pytest` with no file named runs them all, and a job that was dealt nothing would look green."""
+    nothing = shard(1, 2, "tests", "test_*.py", cwd=tmp_path)
+    assert nothing.returncode != 0 and nothing.stdout == ""
+    (tmp_path / "test_one.py").write_text("")
+    assert shard(2, 2, ".", "test_*.py", cwd=tmp_path).returncode != 0
+    assert shard(3, 2, ".", "test_*.py", cwd=tmp_path).returncode != 0
+    assert shard(1, 2, ".", "test_*.py", cwd=tmp_path).stdout == "test_one.py\n"
 
 
 READER = REPO / ".github" / "pip_audit.py"
@@ -303,8 +345,6 @@ def test_the_reader_is_red_when_it_is_run_and_says_what_it_found(tmp_path):
     """As the job runs it: the lock, the answer written down, the list beside the reader. Red is an ending
     other than 0; no answer at all (pip-audit never wrote one) is red too."""
     import json
-    import subprocess
-    import sys
 
     (tmp_path / "requirements.lock").write_text(LOCK)
 
