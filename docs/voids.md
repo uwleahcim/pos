@@ -408,3 +408,40 @@ to wait, since nobody can check a PIN, and the box says so.
   (`lib/voids.dart`: null on a hub from before this, which closes a check as it always did),
   `lib/screens/void_rules_dialog.dart`.
 - Tests: `backend/tests/orders/test_unpaid_close.py`, `apps/pos_app/test/close_check_test.dart`.
+
+## A check that is paid already
+
+Two people can take the money for one table. Amy closes A4 as paid in cash, and Ben, whose screen shows A4
+as it was for a moment more, writes the same $6.96 down again. The hub took both until December 2026 (the
+shift test of 2026-12-25): the check read as paid twice, **Money taken** counted twice what was in the
+drawer, and both screens said it was done.
+
+**A check that owes nothing takes no more money.** The hub refuses the second payment and Ben's screen says
+so: "Not added to Table A4: This check is paid already: $6.96 in cash, taken by Amy." It names the payment
+that was written down last, so whoever is holding the other money knows whom to ask. The rest of what his
+screen sent is kept: a close that came with it finds the check closed, and a to-go order still goes to the
+kitchen.
+
+**The change box says it too.** It comes at the tap on Pay and waits for no hub. When the hub says that the
+check was paid already, "Change $13.04" turns into **"Give back $20.00"**, with the hub's words under it: the
+guest has paid Amy, so all of it goes back. The box stands still as its words change (`nothing-shifts.md`).
+
+**The hub still takes** the money that was really handed over:
+
+- **What was taken while no hub answered.** The guest may have paid two people, and what each of them wrote
+  down is all there is to say so.
+- **More than is left, where something is owed**: a dish went to another table as the money was taken, or
+  each of two people took a part.
+- **A payment on a check it cannot reckon**: a dish on it has no price yet.
+
+### For developers
+
+- The hub: `backend/src/pos/orders/paid_once.py` (`paid_ops`), called inside `closing` in
+  `backend/src/pos/api/ops.py`. A batch with a `pay` holds that lock from reading what is owed until the
+  batch is stored, so two screens in the same instant are judged one after the other. The operations before a
+  payment in its batch count.
+- It is answered as `invalid_payment` with the problem `paid_already`, or `nothing_owed` where nobody paid
+  and the check comes to nothing. A `payment_id` the check holds is that payment sent again.
+- The app: `showChange` in `lib/screens/change_box.dart`, wherever cash is taken. It listens to the
+  outbox's `notAdded` for its own `payment_id` (`paymentNotAdded` in `lib/not_added.dart`).
+- Tests: `backend/tests/orders/test_paid_once.py`, `apps/pos_app/test/change_box_test.dart`.

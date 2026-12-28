@@ -111,10 +111,11 @@ def _may_land(op: Op) -> bool:
 
 
 def closing(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractContextManager[Any]:
-    """`lock` where these operations close a check or could open a closed one again, and nothing otherwise:
-    it is held from reading whether the check is closed until the batch is stored, so a dish cannot land in
-    between on a check that is being closed, and two dishes for one closed check open it once."""
-    return lock if any(op.kind == "close" or _may_land(op) for op in ops) else nullcontext()
+    """`lock` where these operations pay a check, close it or could open a closed one again, and nothing
+    otherwise: it is held from reading how the check stands until the batch is stored, so a dish cannot land
+    in between on a check that is being closed, two dishes for one closed check open it once, and two screens
+    cannot both take the money for one check (`pos.orders.paid_once`)."""
+    return lock if any(op.kind in ("close", "pay") or _may_land(op) for op in ops) else nullcontext()
 
 
 def reopen_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:

@@ -444,9 +444,9 @@ def test_two_sends_for_one_closed_check_in_the_same_instant_open_it_once(hub: Hu
 
 
 def test_what_can_close_or_open_a_check_is_judged_and_stored_as_one_step(hub: Hub):
-    """From reading whether the check is closed until the store has the batch, the hub holds one lock, for a
-    batch that closes a check or could open one again. A payment, a note and a station's word wait for
-    nothing."""
+    """From reading how the check stands until the store has the batch, the hub holds one lock, for a batch
+    that closes a check, could open one again or pays it (test_paid_once.py). A note and a station's word
+    wait for nothing."""
     state = hub.c.app.state
     held: list[bool] = []
     append = state.store.append
@@ -462,7 +462,7 @@ def test_what_can_close_or_open_a_check_is_judged_and_stored_as_one_step(hub: Hu
     hub.send(10, step("pay", "pay", 10, payment_id="P1", method="cash", amount=due))
     hub.send(11, step("note", "set_field", 11, note="by the window"))
     hub.send(12, step("made", "done", 12, station="bar", line_ids=["L1"]))
-    assert held[1:] == [False, False, False]
+    assert held[1:] == [True, False, False]
     hub.send(13, step("close", "close", 13))
     assert held[-1] is True
     assert not state.closing.locked()

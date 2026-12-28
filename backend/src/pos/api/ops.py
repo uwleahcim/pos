@@ -52,6 +52,7 @@ from ..orders.more import more_ops
 from ..orders.moves import brought_over, carried, carry_ops, emptied_ops, left_ops, let_go, moving
 from ..orders.numbers import OrderNumbers
 from ..orders.on_hold import hold_ops, holding
+from ..orders.paid_once import paid_ops
 from ..orders.points import Points
 from ..orders.rewards import MOVED as REWARD_STAYS
 from ..orders.rewards import WORDS as REWARD_WORDS
@@ -761,6 +762,10 @@ def add_order_log(app: FastAPI) -> None:
                         fresh, refused_late = let_go(store, fresh)
                         fresh, refused_merges = emptied_ops(store, fresh)
                         refused += refused_late + refused_merges
+                        # and one that owes nothing takes no second payment: two screens that take the money for
+                        # one check are judged here one after the other (pos.orders.paid_once)
+                        fresh, refused_paid = paid_ops(hub.taxes, hub.pricing, store, fresh)
+                        refused += refused_paid
                         # a check closes with the automatic charges of this day, written down: the hub's word
                         fresh = settle_ops(hub.pricing, store, fresh)
                         # And one with money owed closes only with a manager's PIN and a reason (the owner,

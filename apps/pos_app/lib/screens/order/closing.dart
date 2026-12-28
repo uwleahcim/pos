@@ -41,8 +41,9 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo {
     if (choice == null || !mounted) return;
     if (choice.takesMoney) {
       final whole = cents(choice.amount ?? due) >= cents(due);
-      await _appendAll([_payOp(choice, due), if (whole) closeOp(nothingDue: true)]);
-      if (mounted) await _showChange(choice, due);
+      final paid = _payOp(choice, due);
+      await _appendAll([paid, if (whole) closeOp(nothingDue: true)]);
+      if (mounted) await showChange(context, outbox: widget.outbox, paid: paid);
       return;
     }
     final reason = choice.unpaid;

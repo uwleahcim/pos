@@ -4921,6 +4921,11 @@ class Hub {
 
   /// A reason the hub refuses the marks it is sent with, while this is set.
   String? refuseMarks;
+
+  /// What the hub says of a payment on a check that owes nothing any more, while this is set (docs/voids.md,
+  /// "A check that is paid already"): it writes down none. [stepsHeld] is what its answer to any step waits for.
+  String? paidAlready;
+  Completer<void>? stepsHeld;
   Map<String, dynamic> kitchenMinutes = {'warn': 10, 'late': 20, 'marks_ready': false};
   String? kitchenMinutesAuth;
   String? refuseKitchenMinutes;
@@ -7773,9 +7778,15 @@ class Hub {
       readOperations(ops); // each against what its kind declares (test/operations.dart)
       sent.addAll(ops.map((op) => (id, op)));
       batches.add(ops);
+      if (stepsHeld != null) await stepsHeld!.future;
       final taken = _tableTaken(ops);
+      final again = [
+        if (paidAlready != null)
+          for (final op in ops)
+            if (op['kind'] == 'pay') op,
+      ];
       if (taken.isEmpty) {
-        _apply(id, ops);
+        _apply(id, [...ops]..removeWhere(again.contains));
         if (refuseMarks == null) _made(id, ops);
         _moveOnFloor(id, ops);
       }
@@ -7783,6 +7794,14 @@ class Hub {
         ...taken,
         ..._exempt(id, ops),
         ..._spend(id, ops),
+        for (final op in again)
+          {
+            'op_id': op['op_id'],
+            'error': 'invalid_payment',
+            'problems': [
+              {'code': 'paid_already', 'message': paidAlready},
+            ],
+          },
         if (refuseMarks != null)
           for (final op in ops)
             if (op['kind'] == 'done')
