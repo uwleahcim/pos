@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart';
+import '../own_prices.dart';
 import 'fold_away.dart';
 import 'menu_editor.dart'
     show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
@@ -247,19 +248,28 @@ class CostsPage extends SizesPage {
   State<CostsPage> createState() => _CostsPageState();
 }
 
-/// A line of the page's list: a category's heading, one size of a dish, the words that begin the options,
-/// an option group's heading, or one option.
+/// A line of the page's list: a category's heading, one size of a dish, a price a menu has of its own for the
+/// size over it, the words that begin the options, an option group's heading, or one option.
 class _Line {
   const _Line.head(CostCategory this.category, {required this.open})
     : dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       option = null,
       options = false;
   const _Line.size(CostDish this.dish, Map<String, dynamic> this.size, {required this.first})
     : category = null,
       open = false,
+      own = null,
+      group = null,
+      option = null,
+      options = false;
+  const _Line.own(CostDish this.dish, Map<String, dynamic> this.size, OwnPrice this.own)
+    : category = null,
+      open = false,
+      first = false,
       group = null,
       option = null,
       options = false;
@@ -269,6 +279,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       option = null,
       options = true;
@@ -277,6 +288,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       option = null,
       options = false;
   const _Line.option(Map<String, dynamic> this.option)
@@ -285,6 +297,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       options = false;
 
@@ -295,6 +308,9 @@ class _Line {
 
   /// The first line of its dish, which says the dish's name.
   final bool first;
+
+  /// The price a menu has of its own for the [size], where the line is that price's.
+  final OwnPrice? own;
 
   final CostGroup? group;
   final Map<String, dynamic>? option;
@@ -311,6 +327,8 @@ class _Line {
       ? ValueKey('$keys-group:${group!.code}')
       : option != null
       ? ValueKey('$keys-option-row/${option!['id']}')
+      : own != null
+      ? ValueKey('$keys-own-row/${own!.id}')
       : ValueKey('$keys-row/${size!['id']}');
 }
 
@@ -318,9 +336,9 @@ class _Line {
 /// rest: what its keys begin with ([keys]), the option groups it lists after the dishes ([groupsOf]), the
 /// line at its top ([line], [longestLine]), its filter ([filter], [filtered]), what it says where it has
 /// nothing to list ([none], [noneIcon]), the note over its lines ([note]), what a category's heading counts
-/// ([headCount], [longestHeadCount]), the line of one size ([sizeRow]), and of the options: the words that
-/// begin them ([optionsTitle], [optionsNote]), what a group's heading counts ([groupCount]) and the line of
-/// one option ([optionRow]).
+/// ([headCount], [longestHeadCount]), the line of one size ([sizeRow]) and of the prices menus have of their
+/// own for it ([ownOf], [ownRow]), and of the options: the words that begin them ([optionsTitle],
+/// [optionsNote]), what a group's heading counts ([groupCount]) and the line of one option ([optionRow]).
 abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String get keys;
   List<CostGroup> groupsOf(MenuCatalog catalog);
@@ -377,6 +395,19 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
     required int? held,
   });
 
+  /// The prices menus have of their own for a [size], each a line under the size's ([ownRow]): none on a page
+  /// that has no box for them.
+  List<OwnPrice> ownOf(Map<String, dynamic> size) => const [];
+
+  /// The line of one of them ([own]), for a [size] of a [dish].
+  Widget ownRow({
+    required Key key,
+    required CostDish dish,
+    required Map<String, dynamic> size,
+    required OwnPrice own,
+    required bool wide,
+  }) => SizedBox.shrink(key: key);
+
   // The categories opened, by code, and the option groups, as "group:" and their code: the page begins
   // with the categories and the groups alone.
   final _open = <String>{};
@@ -407,7 +438,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
       if (!open) continue;
       for (final dish in dishes) {
         for (final (n, size) in dish.sizes.indexed) {
-          lines.add(_Line.size(dish, size, first: n == 0));
+          lines
+            ..add(_Line.size(dish, size, first: n == 0))
+            ..addAll(asksPrice(dish.item) ? const [] : ownOf(size).map((own) => _Line.own(dish, size, own)));
         }
       }
     }
@@ -632,6 +665,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                         }
                         final option = line.option;
                         if (option != null) return optionRow(key: line.key(keys), option: option, wide: wide);
+                        if (line.own case final own?) {
+                          return ownRow(key: line.key(keys), dish: line.dish!, size: line.size!, own: own, wide: wide);
+                        }
                         final item = line.dish!.item;
                         // what it is held to: the dish's own number, else what its category is (its own, the
                         // one above it, or the location's)

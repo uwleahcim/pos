@@ -11,6 +11,7 @@ class ItemEditor extends StatelessWidget {
     this.stations,
     this.aim,
     this.waits = const {},
+    this.ownWaits = const {},
     this.courses,
   });
 
@@ -30,6 +31,10 @@ class ItemEditor extends StatelessWidget {
   /// them when the menu was read and since on "Start on a day" (docs/prices-ahead.md). A size among them
   /// says so under its price.
   final Map<String, WaitingFor> waits;
+
+  /// The same of the prices menus have of their own, by what each is called ([ownPriceId]): said under the box
+  /// of that price.
+  final Map<String, WaitingFor> ownWaits;
 
   /// The location's courses, where it serves in courses and the hub keeps a dish's own (docs/own-course.md);
   /// null where the dish has no course to name.
@@ -345,14 +350,26 @@ class ItemEditor extends StatelessWidget {
                   for (final v in ownPriceSizes(catalog, e))
                     SizedBox(
                       width: 200,
-                      child: _ownPrice(
-                        catalog,
-                        e,
-                        v,
-                        label: sizes.length == 1
-                            ? 'Price on ${nameOf(catalog.get('menu', e['menu'] as String))}'
-                            : '${nameOf(v)} on ${nameOf(catalog.get('menu', e['menu'] as String))}',
-                        onChanged: onChanged,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _ownPrice(
+                            catalog,
+                            e,
+                            v,
+                            label: sizes.length == 1
+                                ? 'Price on ${nameOf(catalog.get('menu', e['menu'] as String))}'
+                                : '${nameOf(v)} on ${nameOf(catalog.get('menu', e['menu'] as String))}',
+                            onChanged: onChanged,
+                          ),
+                          // one that waits for its day says so under its box, as a size's does
+                          if (ownWaits[ownPriceId(e['id'] as String, v['id'] as String)] case final waiting?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: waitsLine(context, waiting, key: ValueKey('${e['id']}/${v['id']}/own/waits')),
+                            ),
+                        ],
                       ),
                     ),
                 ],

@@ -251,10 +251,15 @@ void main() {
     });
 
     test('how many new prices stand in the boxes', () {
-      expect(newPricesWords(3, 2), 'New price for 3 sizes and 2 options');
-      expect(newPricesWords(1, 1), 'New price for 1 size and 1 option');
-      expect(newPricesWords(1, 0), 'New price for 1 size');
-      expect(newPricesWords(0, 4), 'New price for 4 options');
+      // (those of a menu's own among them are in `own_prices_ahead_test.dart`)
+      String of(int sizes, int options) => newPricesWords([
+        for (var n = 0; n < sizes; n++) PriceToKeep.size('GTC:$n', '9.95'),
+        for (var n = 0; n < options; n++) PriceToKeep.option('rice:$n', '1.50'),
+      ]);
+      expect(of(3, 2), 'New price for 3 sizes and 2 options');
+      expect(of(1, 1), 'New price for 1 size and 1 option');
+      expect(of(1, 0), 'New price for 1 size');
+      expect(of(0, 4), 'New price for 4 options');
     });
 
     test('the day prices start is said in full, with its year where that is another', () {

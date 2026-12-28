@@ -1,4 +1,6 @@
 import 'day_report.dart' show dollars;
+import 'menu_hours.dart' show listed;
+import 'own_prices.dart' show menusCounted, ownPricesCounted;
 import 'price_changes.dart';
 
 /// New prices that start on a day (docs/prices-ahead.md), as the hub lists them
@@ -121,7 +123,7 @@ class PricesAheadSet {
   /// name is none of them.
   List<PriceToKeep> get shown => [
     for (final size in sizes)
-      if (size.id.isNotEmpty) PriceToKeep.size(size.id, size.now),
+      if (size.id.isNotEmpty) size.at(size.now),
     for (final option in options)
       if (option.id.isNotEmpty) PriceToKeep.option(option.id, option.now),
   ];
@@ -175,7 +177,7 @@ int daysBetween(DateTime first, DateTime last) =>
 /// The hub's list of the sets that wait, the soonest day first, and with it the sets that ran for a
 /// stretch of days that is over, the latest first.
 class PricesAhead {
-  const PricesAhead([this.waiting = const [], this.ran, this.revision]);
+  const PricesAhead([this.waiting = const [], this.ran, this.revision, this.kinds = const {}]);
 
   factory PricesAhead.fromJson(Map<String, dynamic> json) {
     // What ran is listed with the revision of the menu it was reckoned against, or not at all: without
@@ -186,6 +188,7 @@ class PricesAhead {
       [for (final row in _rows(json['waiting'])) PricesAheadSet.fromJson(row)],
       said ? [for (final row in _rows(json['ran'])) PricesThatRan.fromJson(row)] : null,
       said ? revision : null,
+      {if (json['kinds'] case final List kinds) ...kinds.whereType<String>()},
     );
   }
 
@@ -200,11 +203,18 @@ class PricesAhead {
   /// kept again, so that prices shown against a menu that was saved since are not kept. None with no [ran].
   final int? revision;
 
+  /// What the hub can keep a price of, as it says with what ran ([PriceToKeep.kind]). None from a hub that
+  /// says no word of it, which is from before it kept the prices menus have of their own.
+  final Set<String> kinds;
+
+  /// Whether the hub can keep a price a menu has of its own for a day.
+  bool get keepsMenus => kinds.contains(PriceToKeep.ofMenu);
+
   /// This answer to keeping, changing or taking back a set, with what [read] (the list as it was read
   /// before) says ran: none of the three changes the menu, so what ran reads the same after it. (An end at
   /// a press does change it, and the hub answers that with what ran, as it reads then.)
   PricesAhead after(PricesAhead? read) =>
-      ran != null || read == null ? this : PricesAhead(waiting, read.ran, read.revision);
+      ran != null || read == null ? this : PricesAhead(waiting, read.ran, read.revision, read.kinds);
 }
 
 /// The most letters a name for prices may have, as the hub keeps one (`MOST_NAME`).
@@ -218,25 +228,37 @@ String nameTyped(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 /// no name, the words as they are.
 String namedWords(String name, String words) => name.isEmpty ? words : '$name · $words';
 
-/// A new price as the hub is asked to keep it for a day: of a size ("size", "WINGS:6pc") or of an option
-/// ("option", "addons:shrimp"), and what it sells for, or adds, from that day.
+/// A new price as the hub is asked to keep it for a day: of a size ("size", "WINGS:6pc"), of a menu's own for
+/// a size ("menu", "lunch:WINGS@WINGS:6pc", as [ownPriceId] names it), or of an option ("option",
+/// "addons:shrimp"), and what it sells for, or adds, from that day.
 class PriceToKeep {
-  const PriceToKeep.size(this.id, this.price) : kind = 'size';
-  const PriceToKeep.option(this.id, this.price) : kind = 'option';
+  const PriceToKeep.size(this.id, this.price) : kind = 'size', menu = '';
+  const PriceToKeep.menu(this.id, this.price, {required this.menu}) : kind = ofMenu;
+  const PriceToKeep.option(this.id, this.price) : kind = 'option', menu = '';
+
+  /// The kind of a menu's own price for a size.
+  static const ofMenu = 'menu';
 
   final String kind;
   final String id;
   final String price;
 
+  /// The name of the menu whose own price it is, for the words that count it; empty for any other.
+  final String menu;
+
   Map<String, String> toJson() => {'kind': kind, 'id': id, 'price': price};
 }
 
-/// A price of a set that waits as the hub is asked to change it: the size ("size", "WINGS:6pc") or the
-/// option ("option", "addons:shrimp") as the list names it ([PriceOfSize.id]), and the price that is to wait
-/// for it from now on; with no price it is taken out of the set, and stays as the menu has it.
+/// A price of a set that waits as the hub is asked to change it: the size ("size", "WINGS:6pc"), the menu's
+/// own price for one ("menu", "lunch:WINGS@WINGS:6pc") or the option ("option", "addons:shrimp") as the list
+/// names it ([PriceOfSize.id]), and the price that is to wait for it from now on; with no price it is taken
+/// out of the set, and stays as the menu has it.
 class WaitingPrice {
   const WaitingPrice.size(this.id, this.price) : kind = 'size';
   const WaitingPrice.option(this.id, this.price) : kind = 'option';
+
+  /// Another price for [line], one that waits ([PricesAheadSet.shown]).
+  WaitingPrice.of(PriceToKeep line, this.price) : kind = line.kind, id = line.id;
 
   final String kind;
   final String id;
@@ -265,24 +287,31 @@ class WaitingFor {
   final bool back;
 }
 
-/// The prices that wait, by what each is the price of.
-typedef WaitingByName = ({Map<String, WaitingFor> sizes, Map<String, WaitingFor> options});
+/// The prices that wait, by what each is the price of: the sizes, the menus' own prices for them
+/// ([PriceOfSize.menu]), and the options.
+typedef WaitingByName = ({
+  Map<String, WaitingFor> sizes,
+  Map<String, WaitingFor> menus,
+  Map<String, WaitingFor> options,
+});
 
-/// What waits for each size and for each option of [list], by the name the hub has for it, which is the
-/// menu's own ("WINGS:6pc", "addons:shrimp"). The hub lets one price wait for a size at a time; where a list
-/// names one twice all the same, the first is said, which is the soonest. A price the hub did not name (a
-/// hub from before a set could be changed) is in neither, and no list (a hub that said nothing) has none.
+/// What waits for each size, each price a menu has of its own and each option of [list], by the name the hub
+/// has for it, which is the menu's own ("WINGS:6pc", "lunch:WINGS@WINGS:6pc", "addons:shrimp"). The hub lets
+/// one price wait for a size at a time; where a list names one twice all the same, the first is said, which
+/// is the soonest. A price the hub did not name (a hub from before a set could be changed) is in none of
+/// them, and no list (a hub that said nothing) has none.
 WaitingByName waitingByName(PricesAhead? list) {
-  final sizes = <String, WaitingFor>{}, options = <String, WaitingFor>{};
+  final sizes = <String, WaitingFor>{}, menus = <String, WaitingFor>{}, options = <String, WaitingFor>{};
   for (final set in list?.waiting ?? const <PricesAheadSet>[]) {
     for (final size in set.sizes) {
-      if (size.id.isNotEmpty) sizes.putIfAbsent(size.id, () => WaitingFor.of(set, size.now));
+      final of = size.menu == null ? sizes : menus;
+      if (size.id.isNotEmpty) of.putIfAbsent(size.id, () => WaitingFor.of(set, size.now));
     }
     for (final option in set.options) {
       if (option.id.isNotEmpty) options.putIfAbsent(option.id, () => WaitingFor.of(set, option.now));
     }
   }
-  return (sizes: sizes, options: options);
+  return (sizes: sizes, menus: menus, options: options);
 }
 
 /// "$10.95 waits for Fri, Jan 1, 2027": what the line beside a box says of the price that waits for it,
@@ -304,7 +333,8 @@ const noLastDay = 'none';
 
 /// How many sizes of the dish called [dish] on the menu (its code, "WINGS") the list says a price waits for:
 /// a size is named by its dish, "WINGS:6pc". What the price box of Dishes sold keeps the room of before it
-/// has read the menu's sizes; what it then says goes by each size's own name ([waitingByName]).
+/// has read the menu's sizes; what it then says goes by each size's own name ([waitingByName]). A price that
+/// waits for a menu's own is not one of them: that box does not hold it.
 List<WaitingFor> waitingOfDish(PricesAhead? list, String dish) => [
   for (final MapEntry(key: size, value: waits) in waitingByName(list).sizes.entries)
     if (size.startsWith('$dish:')) waits,
@@ -333,14 +363,19 @@ String willWords(int up, int down) {
   return 'No price changes: the menu has these prices already';
 }
 
-/// "New price for 3 sizes and 2 options", "New price for 1 size", "New price for 1 option": how many new
-/// prices stand in the boxes of the page of every price, to be kept for a day.
-String newPricesWords(int sizes, int options) {
-  final parts = [
-    if (sizes > 0) '$sizes ${sizes == 1 ? 'size' : 'sizes'}',
-    if (options > 0) '$options ${options == 1 ? 'option' : 'options'}',
+/// "New price for 3 sizes and 2 options", "New price for 1 size", "New price for 1 option": what the new
+/// prices of a list are of, as they stand in the boxes of the page of every price, to be kept for a day. With
+/// prices of a menu's own among them, "New price for 3 sizes, 2 Lunch prices and 1 option", and with no size
+/// beside those, "New price for 2 sizes on Lunch".
+String newPricesWords(Iterable<PriceToKeep> prices) {
+  final sizes = prices.where((price) => price.kind == 'size').length;
+  final options = prices.where((price) => price.kind == 'option').length;
+  final own = [
+    for (final price in prices)
+      if (price.kind == PriceToKeep.ofMenu) price.menu,
   ];
-  return 'New price for ${parts.join(' and ')}';
+  String many(int count, String one) => '$count ${count == 1 ? one : '${one}s'}';
+  return 'New price for ${listed([if (sizes > 0) many(sizes, 'size'), if (own.isNotEmpty) sizes > 0 ? ownPricesCounted(own) : '${many(own.length, 'size')} on ${menusCounted(own)}', if (options > 0) many(options, 'option')])}';
 }
 
 const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

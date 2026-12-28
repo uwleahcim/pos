@@ -131,7 +131,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       '${save.save}',
       save.by,
       '${save.ends}',
-      for (final size in save.sizes) '${size.category}/${size.what}/${size.prices}/${size.has}/${size.back}',
+      for (final size in save.sizes) '${size.category}/${size.whole}/${size.prices}/${size.has}/${size.back}',
       for (final option in save.options)
         '${option.group}/${option.option}/${option.prices}/${option.has}/${option.back}',
     ],
@@ -285,7 +285,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       var n = 0;
       for (final (category, sizes) in save.byCategory) {
         lines.add(_Title(save, n++, category ?? 'No longer on the menu'));
-        lines.addAll([for (final size in sizes) _Price(save, n++, size.what, size.prices)]);
+        lines.addAll([for (final size in sizes) _Price(save, n++, size.listed, size.prices)]);
       }
       for (final (group, options) in save.byGroup) {
         lines.add(_Title(save, n++, group == null ? 'Options no longer on the menu' : 'Options: $group'));

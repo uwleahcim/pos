@@ -129,6 +129,9 @@ const pricesAheadOldHub = 'This hub cannot keep prices for a day yet. Update the
 /// What a hub from before a set that waits could be changed is said to need.
 const pricesAheadOldHubChange = 'This hub cannot change prices that wait yet. Update the hub.';
 
+/// What a hub from before it kept the prices menus have of their own for a day is said to need.
+const pricesAheadOldHubMenus = "This hub cannot keep a menu's own prices for a day yet. Update the hub.";
+
 /// What the line under the box of a price says of what is none, as a price box of the menu editor does.
 const pricesAheadNoPrice = 'Not a price';
 
@@ -218,28 +221,22 @@ class _Title extends _Line {
 }
 
 class _Price extends _Line {
-  const _Price(
-    super.set,
-    this.n,
-    this.what,
-    this.prices, {
-    required this.kind,
-    required this.id,
-    this.was = '',
-    this.now = '',
-  });
+  const _Price(super.set, this.n, this.what, this.prices, {required this.waits, required this.was, String? whole})
+    : whole = whole ?? what;
   final int n;
   final String what;
   final String prices;
 
-  /// What the hub is asked for it by where its price is changed: "size" or "option", and the hub's name
-  /// for it. A hub from before a set could be changed names none ([id] is empty), and the line is read only.
-  final String kind;
-  final String id;
+  /// What it is the price of where no heading says whose it is: a menu's own names the menu.
+  final String whole;
 
-  /// What the menu has for it now, and what waits for it, as the hub wrote the amounts.
+  /// What the hub is asked for it by where its price is changed (what it is, and the hub's name for it), and
+  /// the price that waits. A hub from before a set could be changed names none (the id is empty), and the
+  /// line is read only.
+  final PriceToKeep waits;
+
+  /// What the menu has for it now, as the hub wrote the amount.
   final String was;
-  final String now;
 }
 
 /// What the box of a price was closed with: the price that is to wait from now on, or none to take it out.
@@ -299,7 +296,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       '${set.last}',
       '${set.backFrom}',
       set.name,
-      for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
+      for (final size in set.sizes) '${size.category}/${size.whole}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
     // (and what ran, which reads otherwise once the menu is saved or another stretch is over)
@@ -307,7 +304,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
       'ran ${set.id}',
       '$of',
       set.name,
-      for (final size in set.sizes) '${size.category}/${size.what}/${size.prices}',
+      for (final size in set.sizes) '${size.category}/${size.whole}/${size.prices}',
       for (final option in set.options) '${option.group}/${option.option}/${option.prices}',
     ],
   ].join('|');
@@ -459,6 +456,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   Future<void> _keep() async {
     final day = _day, last = _last;
     if (day == null || _fresh.isEmpty || _keeping) return;
+    // (a hub from before it kept the prices menus have of their own is asked for nothing: all stay in their boxes)
+    final own = _fresh.any((price) => price.kind == PriceToKeep.ofMenu);
+    if (own && _list?.keepsMenus != true) return _refused('Not kept', pricesAheadOldHubMenus);
     final before = {for (final set in _list?.waiting ?? const <PricesAheadSet>[]) set.id};
     final name = nameTyped(_name.text), count = _fresh.length;
     // Where prices wait for that day already, a box asks whether these join them (prices_ahead_add.dart).
@@ -833,26 +833,22 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   /// the set, so that it stays as the menu has it.
   Future<void> _changePrice(PricesAheadSet set, _Price line) async {
     final day = set.day == null ? 'their day' : startDayWords(set.day!, _now);
+    final PriceToKeep(:kind, :id, price: waits) = line.waits;
     final asked = await showDialog<_Asked>(
       context: context,
-      builder: (context) => _PriceBox(what: line.what, has: line.was, waits: line.now, day: day, only: set.count == 1),
+      builder: (context) => _PriceBox(what: line.whole, has: line.was, waits: waits, day: day, only: set.count == 1),
     );
     if (asked == null || !mounted) return;
-    final price = asked.price;
     await _change(
       set.id,
-      '${line.kind}/${line.id}',
-      price: line.kind == 'size' ? WaitingPrice.size(line.id, price) : WaitingPrice.option(line.id, price),
+      '$kind/$id',
+      price: WaitingPrice.of(line.waits, asked.price),
       done: (after) {
         // What the hub's list says of it now: a price the menu has already is out of the set, typed or not.
-        final waits = after == null
-            ? null
-            : line.kind == 'size'
-            ? after.sizes.where((size) => size.id == line.id).firstOrNull?.now
-            : after.options.where((option) => option.id == line.id).firstOrNull?.now;
-        return waits == null
-            ? priceOutSaid(line.what, line.was)
-            : priceChangedSaid(line.what, waits, after?.day == null ? day : startDayWords(after!.day!, _now));
+        final now = after?.shown.where((one) => one.kind == kind && one.id == id).firstOrNull;
+        return now == null
+            ? priceOutSaid(line.whole, line.was)
+            : priceChangedSaid(line.whole, now.price, after?.day == null ? day : startDayWords(after!.day!, _now));
       },
     );
   }
@@ -891,7 +887,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         lines.add(_Title(set, n++, category ?? 'Dishes'));
         lines.addAll([
           for (final size in sizes)
-            _Price(set, n++, size.what, size.prices, kind: 'size', id: size.id, was: size.was, now: size.now),
+            _Price(set, n++, size.what, size.prices, waits: size.at(size.now), was: size.was, whole: size.whole),
         ]);
       }
       for (final (group, options) in set.byGroup) {
@@ -903,10 +899,8 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
               n++,
               option.option,
               option.prices,
-              kind: 'option',
-              id: option.id,
+              waits: PriceToKeep.option(option.id, option.now),
               was: option.was,
-              now: option.now,
             ),
         ]);
       }
@@ -930,14 +924,12 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
   Widget _keepBox(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final sizes = _fresh.where((price) => price.kind == 'size').length;
     final none = _fresh.isEmpty;
     final title = theme.textTheme.titleMedium;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final day = _day, last = _last;
     // (once they are kept the words are the ones for none: room for either from the start)
     final had = widget.fresh.isNotEmpty;
-    final hadSizes = widget.fresh.where((price) => price.kind == 'size').length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Card(
@@ -951,12 +943,12 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
               _RoomOf(
                 also: [
                   if (had) ...[
-                    Text(newPricesWords(hadSizes, widget.fresh.length - hadSizes), style: title),
+                    Text(newPricesWords(widget.fresh), style: title),
                     Text(pricesAheadNoneFresh, style: title),
                   ],
                 ],
                 child: Text(
-                  none ? pricesAheadNoneFresh : newPricesWords(sizes, _fresh.length - sizes),
+                  none ? pricesAheadNoneFresh : newPricesWords(_fresh),
                   key: const ValueKey('prices-ahead-fresh'),
                   style: title,
                 ),
@@ -1202,9 +1194,9 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
             style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, letterSpacing: 0.6),
           ),
         );
-      case _Price(:final n, :final what, :final prices, :final kind, id: final name):
+      case _Price(:final n, :final what, :final prices, :final waits):
         // (a hub from before a set could be changed names no price: its lines are read, as they were)
-        if (name.isEmpty) {
+        if (waits.id.isEmpty) {
           return Padding(
             key: ValueKey('prices-ahead-line:$id:$n'),
             padding: const EdgeInsets.fromLTRB(_in, 0, 16, 0),
@@ -1214,7 +1206,7 @@ class _PricesAheadScreenState extends State<PricesAheadScreen> {
         // A row to press, with the pencil the app's other rows that can be changed have. While the hub is
         // asked, the wheel turns where the pencil was: the row is as wide and as tall.
         final changing = _changing[id];
-        final sign = changing == '$kind/$name'
+        final sign = changing == '${waits.kind}/${waits.id}'
             ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
             : Icon(Icons.edit_outlined, size: 16, color: scheme.onSurfaceVariant, semanticLabel: 'Change');
         return InkWell(

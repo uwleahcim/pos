@@ -694,10 +694,17 @@ void main() {
       expect(said(tester, 'prices-count'), startsWith('New price for 10 of 10 sizes'));
     });
 
-    testWidgets('only the sizes are sent: a price a menu has of its own stays', (tester) async {
+    testWidgets('only the sizes are sent where the prices menus have of their own are left out', (tester) async {
+      // (they go with the raise unless somebody turns that off: `raise_own_test.dart`)
       final hub = CostsHub(costs: costs)..also = menusOfTheirOwn;
       await pumpPrices(tester, hub);
-      await raise(tester, '10', category: "Chef's Specials");
+      await openRaise(tester);
+      await percent(tester, '10');
+      await of(tester, "Chef's Specials");
+      await tester.ensureVisible(key('raise-own'));
+      await tester.tap(key('raise-own'));
+      await tester.pumpAndSettle();
+      await show(tester);
       await save(tester);
       final changes = (hub.sent.single['changes'] as List).cast<Map<String, dynamic>>();
       expect({for (final change in changes) change['kind']}, {'variant'});

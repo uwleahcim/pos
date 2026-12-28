@@ -877,6 +877,12 @@ class Hub {
   /// menu that was saved since.
   List<Map<String, dynamic>>? pricesRan;
   int pricesRevision = 7;
+
+  /// What this hub can keep a price of, as it says with what ran (docs/prices-ahead.md, "The prices a menu has
+  /// of its own"): sizes, options, and the prices menus have of their own ("menu", whose lines stand among the
+  /// sizes and say their `menu`; [_kindOf]). Null is a hub from before those, which says no word of it. A set
+  /// kept or added to with one lists it under "On Lunch", the menu its id begins with.
+  List<String>? pricesKinds = ['size', 'option', 'menu'];
   bool pricesStaleChecked = false;
 
   /// A name for prices kept for a day (docs/prices-ahead.md, "A name for a holiday's prices"). A set is
@@ -7057,9 +7063,10 @@ class Hub {
       }, 409);
     }
     final lines = {
-      for (final kind in ['size', 'option'])
-        for (final line in (save['${kind}s'] as List? ?? const []).cast<Map<String, dynamic>>())
-          if (line['back'] != null) '$kind ${line['id']}': line,
+      for (final line in (save['sizes'] as List? ?? const []).cast<Map<String, dynamic>>())
+        if (line['back'] != null) '${_kindOf(line)} ${line['id']}': line,
+      for (final line in (save['options'] as List? ?? const []).cast<Map<String, dynamic>>())
+        if (line['back'] != null) 'option ${line['id']}': line,
     };
     if (lines.isEmpty) {
       return json({
@@ -7089,7 +7096,7 @@ class Hub {
     };
     final sizes = [
       for (final MapEntry(:key, value: line) in lines.entries)
-        if (key.startsWith('size ')) again(line),
+        if (!key.startsWith('option ')) again(line),
     ];
     final options = [
       for (final MapEntry(:key, value: line) in lines.entries)
@@ -7115,6 +7122,41 @@ class Hub {
     return json({'put_back': id, 'prices': all.length, 'saves': listed, 'revision': priceRevision});
   }
 
+  /// What a line among the sizes is called in what a screen sends of it: a size, and a menu's own price for one
+  /// where the line says the menu.
+  static String _kindOf(Map<String, dynamic> line) => line['menu'] == null ? 'size' : 'menu';
+
+  /// What a read of the prices that wait says beside them: what ran, the menu's revision, and what this hub can
+  /// keep a price of. (Nothing of a hub from before it listed what ran.)
+  Map<String, dynamic> get _aheadSays => {
+    if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision, 'kinds': ?pricesKinds},
+  };
+
+  /// The lines of a set for the [prices] a screen sent to be kept, each named by its id.
+  static List<Map<String, dynamic>> _keptSizes(List<Map<String, dynamic>> prices) => [
+    for (final price in prices)
+      if (price['kind'] != 'option')
+        {
+          'id': price['id'],
+          'category': price['kind'] == 'size' ? 'Kept' : 'On ${_menuOf(price)}',
+          if (price['kind'] == 'menu') 'menu': _menuOf(price),
+          'dish': price['id'],
+          'size': null,
+          'was': '1.00',
+          'now': price['price'],
+        },
+  ];
+  static String _menuOf(Map<String, dynamic> price) {
+    final code = '${price['id']}'.split(':').first;
+    return code[0].toUpperCase() + code.substring(1);
+  }
+
+  static List<Map<String, dynamic>> _keptOptions(List<Map<String, dynamic>> prices) => [
+    for (final price in prices)
+      if (price['kind'] == 'option')
+        {'id': price['id'], 'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
+  ];
+
   static final _aheadSet = RegExp(r'^/admin/menu/prices-ahead/(\d+)$');
   static final _aheadName = RegExp(r'^/admin/menu/prices-ahead/(\d+)/name$');
   static final _aheadNow = RegExp(r'^/admin/menu/prices-ahead/(\d+)/(now|start)$');
@@ -7138,10 +7180,7 @@ class Hub {
       pricesAheadAuths.add(auth);
       if (pricesAheadHeld != null) await pricesAheadHeld!.future;
       if (_noManager(auth) case final refused?) return refused;
-      return json({
-        'waiting': pricesAhead,
-        if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
-      });
+      return json({'waiting': pricesAhead, ..._aheadSays});
     }
     if (path == '/admin/menu/prices-ahead' && request.method == 'POST') {
       pricesKeptAuths.add(auth);
@@ -7167,23 +7206,8 @@ class Hub {
         'by': 'Mike',
         'up': prices.length,
         'down': 0,
-        'sizes': [
-          for (final price in prices)
-            if (price['kind'] == 'size')
-              {
-                'id': price['id'],
-                'category': 'Kept',
-                'dish': price['id'],
-                'size': null,
-                'was': '1.00',
-                'now': price['price'],
-              },
-        ],
-        'options': [
-          for (final price in prices)
-            if (price['kind'] == 'option')
-              {'id': price['id'], 'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
-        ],
+        'sizes': _keptSizes(prices),
+        'options': _keptOptions(prices),
       };
       listed
         ..add(set)
@@ -7242,12 +7266,7 @@ class Hub {
           'detail': {'error': 'no_such_set', 'message': 'Those prices are not kept here.'},
         }, 404);
       }
-      return json({
-        'named': id,
-        'name': name,
-        'waiting': listed,
-        if (pricesRan != null) ...{'ran': pricesRan, 'revision': pricesRevision},
-      });
+      return json({'named': id, 'name': name, 'waiting': listed, ..._aheadSays});
     }
     final toAdd = _aheadAdd.firstMatch(path);
     if (toAdd != null && request.method == 'POST') {
@@ -7296,7 +7315,7 @@ class Hub {
       }
       final prices = (sent['prices'] as List).cast<Map<String, dynamic>>();
       Set<String> has(Map<String, dynamic> one) => {
-        for (final size in (one['sizes'] as List).cast<Map<String, dynamic>>()) 'size ${size['id']}',
+        for (final size in (one['sizes'] as List).cast<Map<String, dynamic>>()) '${_kindOf(size)} ${size['id']}',
         for (final option in (one['options'] as List).cast<Map<String, dynamic>>()) 'option ${option['id']}',
       };
       for (final price in prices) {
@@ -7323,25 +7342,8 @@ class Hub {
         'up': (set['up'] as int? ?? 0) + prices.length,
         'changed_at': '2026-12-20T16:30:00',
         'changed_by': pricesChangedBy,
-        'sizes': [
-          ...set['sizes'] as List,
-          for (final price in prices)
-            if (price['kind'] == 'size')
-              {
-                'id': price['id'],
-                'category': 'Kept',
-                'dish': price['id'],
-                'size': null,
-                'was': '1.00',
-                'now': price['price'],
-              },
-        ],
-        'options': [
-          ...set['options'] as List,
-          for (final price in prices)
-            if (price['kind'] == 'option')
-              {'id': price['id'], 'group': 'Kept options', 'option': price['id'], 'was': '1.00', 'now': price['price']},
-        ],
+        'sizes': [...set['sizes'] as List, ..._keptSizes(prices)],
+        'options': [...set['options'] as List, ..._keptOptions(prices)],
       };
       listed[at] = after;
       if (pricesAddDeaf) throw http.ClientException('no answer came back', request.url);
@@ -7399,7 +7401,8 @@ class Hub {
           '${price['kind']} ${price['id']}': price['price'],
       };
       final lists = {
-        for (final size in (set['sizes'] as List).cast<Map<String, dynamic>>()) 'size ${size['id']}': size['now'],
+        for (final size in (set['sizes'] as List).cast<Map<String, dynamic>>())
+          '${_kindOf(size)} ${size['id']}': size['now'],
         for (final option in (set['options'] as List).cast<Map<String, dynamic>>())
           'option ${option['id']}': option['now'],
       };
@@ -7427,6 +7430,7 @@ class Hub {
         'waiting': listed,
         'ran': pricesRan ?? const <Object>[],
         'revision': pricesRevision,
+        'kinds': ?pricesKinds,
       });
     }
     final one = _aheadSet.firstMatch(path);
@@ -7508,8 +7512,9 @@ class Hub {
         }
       }
       for (final price in ((sent['prices'] as List?) ?? const []).cast<Map<String, dynamic>>()) {
-        final lines = (set[price['kind'] == 'size' ? 'sizes' : 'options']! as List).cast<Map<String, dynamic>>();
-        final n = lines.indexWhere((line) => line['id'] == price['id']);
+        final option = price['kind'] == 'option';
+        final lines = (set[option ? 'options' : 'sizes']! as List).cast<Map<String, dynamic>>();
+        final n = lines.indexWhere((line) => line['id'] == price['id'] && (option || _kindOf(line) == price['kind']));
         if (n < 0) {
           return json({
             'detail': {

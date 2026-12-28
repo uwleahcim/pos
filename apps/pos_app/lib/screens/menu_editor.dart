@@ -6,6 +6,7 @@ import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../menu_hours.dart';
 import '../money.dart' as m;
+import '../own_prices.dart' show ownPriceId;
 import '../prices_ahead.dart' show PricesAhead, WaitingFor, waitingByName, waitsWords;
 import '../printers.dart';
 import '../settings.dart';
