@@ -1009,7 +1009,7 @@ void main() {
       ('a phone', const Size(390, 1800), 1.0, false),
       ('a phone in the dark', const Size(390, 1800), 1.0, true),
       ('a wider phone', const Size(402, 1800), 1.0, false),
-      ('a small phone', const Size(320, 2000), 1.0, false),
+      ('a small phone', const Size(320, 2400), 1.0, false),
       // (in the test's type, as wide as it is tall, a line of this page is a screen high there)
       ('a small phone with large type', const Size(320, 9000), 1.6, false),
     ]) {

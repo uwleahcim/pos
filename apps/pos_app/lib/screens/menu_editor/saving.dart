@@ -16,7 +16,7 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
   Future<void> _save({bool dryRun = false}) async {
     final catalog = _catalog;
     if (!mounted || catalog == null || _busy) return; // (not mounted: signed in again for a screen that is gone)
-    final changes = catalog.changes();
+    final changes = catalog.changes(), count = catalog.changed;
     if (changes.isEmpty && !dryRun) return;
     setState(() => _busy = true);
     try {
@@ -31,7 +31,7 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
       ScaffoldMessenger.of(context).say(
         SnackBar(
           content: Text(
-            'Saved ${changes.length} ${changes.length == 1 ? 'change' : 'changes'}. '
+            'Saved $count ${count == 1 ? 'change' : 'changes'}. '
             'Every terminal has the new menu within seconds.',
           ),
         ),

@@ -647,6 +647,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
       },
       bad: notAPriceWords,
       selects: true, // (never empty, as the box of a size's price)
+      under: true,
     );
   }
 

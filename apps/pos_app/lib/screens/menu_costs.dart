@@ -332,6 +332,9 @@ class _Line {
       : ValueKey('$keys-row/${size!['id']}');
 }
 
+/// The most lines the line at the top of those pages takes, on a small phone with large type.
+const _countLines = 4;
+
 /// What the page of every cost and the page of every price do alike. A page is the state that says the
 /// rest: what its keys begin with ([keys]), the option groups it lists after the dishes ([groupsOf]), the
 /// line at its top ([line], [longestLine]), its filter ([filter], [filtered]), what it says where it has
@@ -528,20 +531,21 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                   Expanded(
                     // The room the longest thing it can say takes, from the start: the line grows as costs
                     // are typed ("and 1 option"), and where that takes it on to another line on a phone,
-                    // what is under it must not move. Three lines at the most, which hold it in the app's
-                    // type on the smallest phone with large type; the page is not given over to it.
+                    // what is under it must not move. Four lines at the most, which hold it in the app's
+                    // type on a small phone with large type, every price of a large menu another and the
+                    // prices of its other menus with them; the page is not given over to it.
                     child: _Room(
                       style: count,
                       lines: 1,
                       longest: longestLine(categories, groups),
-                      longestLines: 3,
+                      longestLines: _countLines,
                       alignment: Alignment.centerRight,
                       textAlign: TextAlign.end,
                       child: Text(
                         line(categories, groups),
                         key: ValueKey('$keys-count'),
                         textAlign: TextAlign.end,
-                        maxLines: 3,
+                        maxLines: _countLines,
                         overflow: TextOverflow.ellipsis,
                         style: count,
                       ),
@@ -1003,6 +1007,7 @@ class CostRow extends StatefulWidget {
     this.selects = false,
     this.saved,
     this.locked = false,
+    this.under = false,
   });
 
   /// The size or the option: its [field] is what the box holds.
@@ -1082,6 +1087,10 @@ class CostRow extends StatefulWidget {
   /// What the box holds is selected whenever the box is entered other than by a tap in it, so that typing
   /// takes its place: for a box that is never empty. Otherwise it is as the device does it.
   final bool selects;
+
+  /// The row is a part of the one over it, a price a menu has of its own under the size it is a price of: its
+  /// words stand in from that one's, and its box under that one's box.
+  final bool under;
 
   @override
   State<CostRow> createState() => _CostRowState();
@@ -1235,6 +1244,7 @@ class _CostRowState extends State<CostRow> {
             ],
           );
 
+    final stands = EdgeInsets.only(left: widget.under ? 16 : 0);
     if (widget.wide) {
       return Padding(
         padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 2, widget.inset, 2),
@@ -1250,7 +1260,13 @@ class _CostRowState extends State<CostRow> {
                 child: Text(price, textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis),
               )
             else ...[
-              SizedBox(width: 120, child: Text(sizeName, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              SizedBox(
+                width: 120,
+                child: Padding(
+                  padding: stands,
+                  child: Text(sizeName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+              ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 84,
@@ -1274,12 +1290,19 @@ class _CostRowState extends State<CostRow> {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sizeName.isEmpty ? price : '$sizeName · $price', maxLines: 2, overflow: TextOverflow.ellipsis),
-                    said,
-                  ],
+                child: Padding(
+                  padding: stands,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sizeName.isEmpty ? price : '$sizeName · $price',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      said,
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),

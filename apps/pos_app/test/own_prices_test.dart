@@ -190,6 +190,50 @@ void main() {
       expect((own(catalog, price.id).price, own(catalog, price.id).isNew), ('19.00', false));
     });
 
+    test('each one that is new is a change of its own, and the rest of the dish\'s place on the menu is one more', () {
+      final catalog = menu();
+      final late = catalog.get('entry', 'late:GTC')!, lunch = catalog.get('entry', 'lunch:GTC')!;
+      expect(catalog.changed, 0);
+      own(catalog, latePint).set('12.45');
+      expect((catalog.changed, catalog.changes().length), (1, 1));
+      own(catalog, lateQuart).set('15.00'); // in the same place on that menu, which is sent whole
+      expect((catalog.changed, catalog.changes().length), (2, 1));
+      late['visible'] = false;
+      expect((catalog.changed, catalog.changes().length), (3, 1));
+      own(catalog, lunchPint).set('10.00');
+      expect((catalog.changed, catalog.changes().length), (4, 2));
+      // one typed since, and one emptied, are each a change as well
+      setOwnPrice(lunch, 'GTC:quart', '18.00');
+      setOwnPrice(lunch, 'GTC:pint', null);
+      expect((catalog.changed, catalog.changes().length), (5, 2));
+      // back to what the menu has, there is none
+      own(catalog, latePint).set('11.95');
+      own(catalog, lateQuart).set('14.00');
+      expect(catalog.changed, 3); // (the dish shown there no more, and the two on Lunch)
+      late.remove('visible'); // (as the hub sent it)
+      setOwnPrice(lunch, 'GTC:quart', null);
+      setOwnPrice(lunch, 'GTC:pint', '9.95');
+      expect((catalog.changed, catalog.dirty), (0, false));
+    });
+
+    test('a dish put on a menu or taken off one is one change, whatever it sells for there', () {
+      final catalog = menu();
+      catalog.put('entry', {
+        'id': 'late:WINGS',
+        'menu': 'late',
+        'item': 'WINGS',
+        'visible': true,
+        'price_overrides': {'WINGS:6pc': '9.00', 'WINGS:12pc': '15.00'},
+      });
+      expect(catalog.changed, 1);
+      catalog.delete('entry', 'late:GTC'); // (which had two prices there)
+      expect(catalog.changed, 2);
+      // and everything else is one for each, as it was
+      catalog.get('variant', 'GTC:pint')!['base_price'] = '14.95';
+      catalog.get('item', 'GTC')!['printed_name'] = 'GTSO';
+      expect((catalog.changed, catalog.changes().length), (4, 4));
+    });
+
     test('a menu can have one where a dish stands on two, or where one has a price of its own', () {
       expect(ownPricesCanBe(MenuCatalog.fromJson(costsCatalog())), isFalse);
       expect(ownPricesCanBe(menu()), isTrue);
@@ -296,6 +340,47 @@ void main() {
       // its box stands under the size's box, and is as wide
       final size = tester.getRect(key('prices/GTC:pint')), lunch = tester.getRect(key('prices-own/$lunchPint'));
       expect((lunch.left, lunch.width, lunch.height), (size.left, size.width, size.height));
+    });
+
+    for (final (name, screen, words) in [
+      ('a desk screen', const Size(1400, 1000), 'On Late night'),
+      ('a phone', const Size(390, 1800), r'On Late night · $14.00'),
+    ]) {
+      testWidgets('its name stands in from the size\'s, whose price it is on that menu, on $name', (tester) async {
+        await pumpPrices(tester, ownHub(aim: 30), size: screen);
+        await open(tester, 'mains');
+        final wide = screen.width > 700;
+        final size = find.descendant(
+          of: key('prices-row/GTC:quart'),
+          matching: find.text(wide ? 'Quart' : r'Quart · $24.95'),
+        );
+        expect(tester.getTopLeft(inRow(lateQuart, words)).dx - tester.getTopLeft(size).dx, 16);
+        // what it leaves is under its name on a phone, and in the column of what the sizes leave elsewhere
+        final said = tester.getTopLeft(key('prices-own-leaves/$lateQuart')).dx;
+        expect(said - tester.getTopLeft(key('prices-leaves/GTC:quart')).dx, wide ? 0 : 16);
+        // the boxes stand one under the other all the same, and so do the ends of the prices
+        final box = tester.getRect(key('prices/GTC:quart')), own = tester.getRect(key('prices-own/$lateQuart'));
+        expect((own.left, own.right), (box.left, box.right));
+      });
+    }
+
+    testWidgets('two of one dish on one menu are two changes on the Save button, and in what it says after', (
+      tester,
+    ) async {
+      final hub = ownHub();
+      await pumpPrices(tester, hub);
+      await open(tester, 'mains');
+      await typeOwn(tester, latePint, '12.45');
+      expect(find.text('Save 1'), findsOneWidget);
+      await typeOwn(tester, lateQuart, '15');
+      expect(find.text('Save 2'), findsOneWidget);
+      expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes and 2 Late night prices');
+      await save(tester);
+      expect(placesSent(hub.sent.single), {
+        'late:GTC': {'GTC:pint': '12.45', 'GTC:quart': '15.00'},
+      });
+      expect(find.text('Saved 2 changes. Every terminal has the new menu within seconds.'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
     });
 
     testWidgets('typed, it says what it leaves and is counted, and Save sends the dish\'s place on that menu alone', (
@@ -554,7 +639,7 @@ void main() {
       ('a phone', const Size(390, 1800), 1.0, false),
       ('a phone in the dark', const Size(390, 1800), 1.0, true),
       ('a wider phone', const Size(402, 1800), 1.0, false),
-      ('a small phone', const Size(320, 2000), 1.0, false),
+      ('a small phone', const Size(320, 2400), 1.0, false),
       ('a small phone with large type', const Size(320, 12000), 1.6, false),
     ]) {
       testWidgets('while the price of a menu\'s own is typed, on $name', (tester) async {
