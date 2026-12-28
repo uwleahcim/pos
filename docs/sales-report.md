@@ -163,6 +163,11 @@ finished.
 | Checks voided whole, and its amount | checks voided whole. They are no sale and are in no other column |
 | Cash, Card, Paid online, Paid elsewhere | the money taken that day, by how it was paid. Paid online is what the restaurant's website took for its orders; the column is on every sheet, zeroes where there was none |
 | Money taken | all of it together |
+| Still owed | what that day's checks still owe, open or closed |
+| Paid over | what guests paid beyond what the day's checks come to, as "Paid over" on **The day** |
+| Paid on other days | the part of that day's checks that was paid before or after it |
+| Taken for other days | the part of Money taken that was for checks of other days |
+| Taken on voided checks | the part of Money taken that was for checks voided whole since |
 
 - Every day of the span has its line, a day with nothing sold too (a line of zeroes), so a month is always
   as many lines as it has days.
@@ -172,6 +177,10 @@ finished.
 - Amounts are plain figures (1234.56, no $ and no comma), so the spreadsheet can add them.
 - The money counts on the day it was taken and a sale on the day of its check, so on a day when a check was
   paid later, or an order was paid ahead, Money taken and Total differ. That is how The day reads too.
+- **The last five columns say what is between the two** (since December 2026), so every line can be checked by
+  itself: Money taken, less what was taken for other days and on voided checks, plus what was paid on other
+  days and what is still owed, less what was paid over, is the Total. They stand at the end, so the columns
+  of a sheet you already have keep their places.
 - It needs the same manager PIN as the rest of Location, and whoever may see the reports
   (`roles.md`) may copy it.
 - The table is copied, not saved: nothing is written on the device or on the hub, and nothing is sent

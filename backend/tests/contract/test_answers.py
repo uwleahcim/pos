@@ -780,10 +780,14 @@ def the_sales_sheet() -> None:
     assert (answer["first"], answer["last"], answer["running"]) == ("2026-11-09", "2026-11-16", True)
     # a line for each of the eight days and one of totals, each as wide as the names of the columns
     assert len(answer["rows"]) == 8
-    assert {len(line) for line in (answer["columns"], answer["total"], *answer["rows"])} == {24}
+    assert {len(line) for line in (answer["columns"], answer["total"], *answer["rows"])} == {29}
     monday = dict(zip(answer["columns"], answer["rows"][-1], strict=True))
     assert (monday["Day"], monday["Checks"], monday["Net sales"]) == ("2026-11-16", "5", "77.05")
     assert (monday["Cash"], monday["Card"], monday["Money taken"]) == ("21.61", "10.00", "31.61")
+    # and what stands between the day's total and that money: here only what is still owed
+    between = ["Still owed", "Paid over", "Paid on other days", "Taken for other days", "Taken on voided checks"]
+    assert answer["columns"][-5:] == between
+    assert [monday[name] for name in between] == ["50.84", "0.00", "0.00", "0.00", "0.00"]
     assert answer["total"][:3] == ["Total", "6", "11"]
 
 
