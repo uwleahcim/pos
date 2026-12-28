@@ -524,6 +524,7 @@ class OrderState:
     # `close` (pos.orders.check): the check keeps them whatever the location's list says later. None while it
     # is open, and for a check closed before they were written, which reads the list as it is.
     settled: tuple[dict[str, Any], ...] | None = None
+    closed_with: dict[str, Any] | None = None  # the `close` of a check closed with money owed (pos.orders.unpaid)
 
     @property
     def is_tab(self) -> bool:
@@ -880,6 +881,7 @@ def apply(state: OrderState, op: Op) -> None:
                 state.settled = tuple(
                     dict(c) for c in charges if isinstance(c, Mapping) and isinstance(c.get("code"), str)
                 )
+            state.closed_with = dict(data) if "owed" in data else None
         if state.status != "void":
             state.status = "closed"
 
@@ -887,6 +889,7 @@ def apply(state: OrderState, op: Op) -> None:
         if state.status == "closed":
             state.status = "open"
             state.settled = None  # it is a check like any other again, charged by the list as it is now
+            state.closed_with = None
 
     elif kind == "void_order":
         state.status = "void"

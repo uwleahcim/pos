@@ -4,6 +4,7 @@ library;
 
 import 'delivery_fee.dart';
 import 'order_fields.dart';
+import 'voids.dart' show VoidReason;
 
 /// The kitchen is behind tonight: [minutes] more on every quote made until [until] (the end of the night, as
 /// the hub works it out), set by the manager [by]. Orders already promised keep their time.
@@ -291,16 +292,20 @@ typedef Leaving = ({EventDetails event, String? fee, Measured? measured, DriveNo
 String oneLine(Object? text) => (text?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
 
 /// What the pay-first dialog hands back: cash with what was tendered, paid elsewhere with a note, or
-/// nothing taken yet (pay at pickup, where the location allows it for the channel).
+/// nothing taken yet (pay at pickup, where the location allows it for the channel). Of a check that is to
+/// close it may say that nobody paid, and why ([unpaid]).
 class PayChoice {
-  const PayChoice({this.method, this.amount, this.tendered, this.note = ''});
+  const PayChoice({this.method, this.amount, this.tendered, this.note = '', this.unpaid});
 
-  final String? method; // cash | elsewhere | null: pay at pickup
+  final String? method; // cash | elsewhere | null: pay at pickup, or not paid at all
 
   /// What is taken: the whole of what is due, or a part of it (a deposit). Null when nothing is.
   final String? amount;
   final String? tendered;
   final String note;
+
+  /// Why the check closes with the money owed, one of the location's reasons for it (docs/voids.md).
+  final VoidReason? unpaid;
 
   bool get takesMoney => method != null;
 }

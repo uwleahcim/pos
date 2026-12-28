@@ -116,7 +116,7 @@ POST   /orders/{order_id}/bill  202  print_bill  1a3b374f59b5
 GET    /orders/{order_id}/calls  200  read_calls  f88d0fc9f917
 GET    /orders/{order_id}/calls/{call_id}/audio  200  read_call_audio  4954828e3834
 GET    /orders/{order_id}/check  200  read_check  ac987fac89eb
-GET    /orders/{order_id}/history  200  read_history  652115714a1c
+GET    /orders/{order_id}/history  200  read_history  be694d09033b
 POST   /orders/{order_id}/ops  202  append_ops  3a18f809a5b3
 POST   /orders/{order_id}/pack-sheet  202  print_pack_sheet  2b104d25a6dc
 POST   /orders/{order_id}/payer  200  say_payer  ae113b46deee
@@ -153,7 +153,7 @@ GET    /redoc  -  redoc_html  -
 HEAD   /redoc  -  redoc_html  -
 GET    /reports/adjustments  200  report_adjustments  9764e3abf249
 GET    /reports/contests/{contest_id}  200  read_contest  5386105c03af
-GET    /reports/day  200  read_day  05ee297bdcb9
+GET    /reports/day  200  read_day  509f97445441
 POST   /reports/day/print  202  print_day  c4e729b80edf
 GET    /reports/dishes  200  read_dishes  c70b3e1ebb8b
 GET    /reports/dishes/weeks  200  read_dish_weeks  1c3932b04a42
@@ -170,7 +170,7 @@ GET    /reports/kitchen  200  read_kitchen_times  d81679b876ff
 GET    /reports/sales  200  read_sales  65a11f6f6854
 GET    /reports/sales/sheet  200  read_sales_sheet  b39afdaa7fa3
 GET    /reports/suggestions  200  read_suggestions  d23209546811
-GET    /reports/today  200  read_today  7384e922ba30
+GET    /reports/today  200  read_today  ebeb46a95c7f
 GET    /reports/waste  200  read_waste_report  51f356e2a150
 GET    /reservations  200  read_reservations  8eb0bdaa39c3
 POST   /reservations  200  add_booking  89f32e515fbd
@@ -254,8 +254,8 @@ GET    /settings/tickets  200  read_tickets  e1d62cda1604
 PUT    /settings/tickets  200  write_tickets  41d6f998692a
 GET    /settings/time_clock  200  read_time_clock  5c43f21f66b8
 PUT    /settings/time_clock  200  write_time_clock  836c770e4337
-GET    /settings/voids  200  read_voids  4f072446288a
-PUT    /settings/voids  200  write_voids  685d554ce5ec
+GET    /settings/voids  200  read_voids  64dea4fbc0bc
+PUT    /settings/voids  200  write_voids  7e20ac5398fc
 GET    /settings/waste  200  read_waste_reasons  79afaec87580
 PUT    /settings/waste  200  write_waste_reasons  f8110998c297
 GET    /shipday  200  read_shipday  02d818957753

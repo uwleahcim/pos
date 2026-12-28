@@ -171,7 +171,8 @@ it left (`bar-tabs.md`).
   with the code `stays`. The app sends none (a trade is not among `Order.discounts`) and says so
   (`staysBehind` and `hasTrade` in `lib/moves.dart`).
 - Merging is those operations for every dish, then `set_field {guests}` and `allergy` on the taking check,
-  and `set_field {merged_into}` and `close` on the emptied one. `merged_into` is an order field. When the
+  and `set_field {merged_into}` and `close` on the emptied one (with `nothing_due`; the hub asks nothing of
+  a check whose dishes all went elsewhere, `voids.md`). `merged_into` is an order field. When the
   hub takes that `set_field`, the parties seated on the emptied check are put on the check the log says
   was kept, in the book and on the waitlist (`follow_merges` in `backend/src/pos/api/seated.py`).
 - Moving a table is `set_field {table}` on each of its checks.

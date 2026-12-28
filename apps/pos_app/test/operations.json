@@ -3,7 +3,7 @@
   "add_line": "AddLineSent",
   "allergy": "Allergy",
   "charge": "ChargeSent",
-  "close": "Close",
+  "close": "CloseSent",
   "create": "CreateSent",
   "discount": "DiscountSent",
   "done": "Done",
@@ -330,8 +330,21 @@
    ],
    "type": "object"
   },
-  "Close": {
+  "CloseSent": {
    "properties": {
+    "approval": {
+     "type": "string"
+    },
+    "approved_by": {
+     "anyOf": [
+      {
+       "$ref": "#/schemas/Approver"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "by": {
      "type": "string"
     },
@@ -351,8 +364,20 @@
      },
      "type": "array"
     },
+    "nothing_due": {
+     "type": "boolean"
+    },
     "offline": {
      "type": "boolean"
+    },
+    "owed": {
+     "type": "string"
+    },
+    "reason": {
+     "type": "string"
+    },
+    "reason_name": {
+     "type": "string"
     }
    },
    "type": "object"

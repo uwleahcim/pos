@@ -68,6 +68,10 @@ Where the order may go with money still to collect (a phone order, a catering or
 taken instead of the whole: a deposit. And once the kitchen has an order, **Pay** beside what is due takes
 the rest, so an order that pays at pickup can be paid at pickup (`catering.md`, "A deposit, and the rest").
 
+**Close** on an order nobody has handed over yet asks how it was paid, as it asks for a table; one that was
+handed over closes with nothing asked, since its money was asked about then (`voids.md`, "Closing a check
+with money owed").
+
 Either button first asks, once an order, **what goes in the bag** besides the food (chopsticks, forks,
 napkins, or nothing), unless the location turned the question off. The answer stands on the check over the
 totals and prints on the takeout counter's ticket (see `to-go-question.md`).

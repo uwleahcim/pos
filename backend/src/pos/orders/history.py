@@ -38,7 +38,7 @@ Each step is a dict:
 - `sent`: `course` (by its name; None for the whole check) and `dishes`, each `{dish, qty}`; and
   `held_back`, the same for the dishes it would have sent and left on the check because they were on hold
   (none on most). Their hold, and every other on the check, was over with it;
-- `closed`, `voided_check` (`reason`);
+- `closed` (with money owed: `owed`, how much, and `reason`; pos.orders.unpaid), `voided_check` (`reason`);
 - `reopened`: a manager opened a closed check again (`approved_by`), or the hub did by itself because
   something landed on it (pos.orders.closed): then `by` is "Hub" and `after` says what landed: `op_id`,
   `what` (added, moved_in, changed, sent, charge or discount_removed, as the steps here), `by`, `by_id`,
@@ -101,6 +101,7 @@ from .delivery_fee import FIELD as FEE
 from .delivery_fee import fee_of
 from .exempt import FIELD as EXEMPT
 from .exempt import exemption_of
+from .unpaid import closed_with
 
 OPENED_WITH = (
     "table",
@@ -422,7 +423,9 @@ def history(
 
         elif kind == "close":
             if before_status == "open" and state.status == "closed":
-                step("closed")
+                # one closed with money owed says how much and why; the manager is beside it (pos.orders.unpaid)
+                unpaid = closed_with(data)
+                step("closed", **({"owed": unpaid["owed"], "reason": unpaid["reason"]} if unpaid else {}))
 
         elif kind == "reopen":
             if before_status == "closed" and state.status == "open":

@@ -57,6 +57,7 @@ from ..orders.rewards import WORDS as REWARD_WORDS
 from ..orders.seated import seat_ops
 from ..orders.spend import held as spending
 from ..orders.spend import is_spend, spend_ops
+from ..orders.unpaid import unpaid_ops
 from ..orders.voids import void_ops
 from ..shipday.follow import own_word as shipday_word
 from ..sync.hlc import HLC
@@ -727,13 +728,20 @@ def add_order_log(app: FastAPI) -> None:
                     # said of it is refused with it, and said last, after the dish's own refusal
                     fresh, refused_with = with_their_dish(store, rung, fresh)
                     refused_payments += refused_with
-                    # a check closes with the automatic charges of this day, written down: the hub's word
-                    fresh = settle_ops(hub.pricing, store, fresh)
                     refused += refused_voids + refused_counts + refused_points + refused_adjustments + refused_payments
                     # A closed check that takes a dish opens again by itself (the owner, 2026-12-25): whether the
                     # hub holds the check closed is asked and the batch stored as one step, with the hub's own
                     # `reopen` in it, so no dish is left on a closed check with money owed (pos.orders.closed)
                     with closing(hub.closing, fresh):
+                        # a check closes with the automatic charges of this day, written down: the hub's word
+                        fresh = settle_ops(hub.pricing, store, fresh)
+                        # And one with money owed closes only with a manager's PIN and a reason (the owner,
+                        # 2026-12-27): asked in the same step, so no dish the closing screen had not seen
+                        # leaves the floor unpaid (pos.orders.unpaid)
+                        fresh, refused_unpaid = unpaid_ops(
+                            lambda: hub.settings.get("voids"), hub.tokens, hub.taxes, hub.pricing, store, fresh, may
+                        )
+                        refused += refused_unpaid
                         fresh, reopened = reopen_ops(store, fresh)
                         try:
                             # A to-go order's number is the log's to take, in the step that stores the order:

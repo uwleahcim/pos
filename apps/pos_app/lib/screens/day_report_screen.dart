@@ -154,6 +154,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
         if (check.server.isNotEmpty) check.server,
         if (check.openedMs != null) 'opened ${_time(check.openedMs)}',
         if (check.unsent > 0) '${check.unsent} ${check.unsent == 1 ? 'dish' : 'dishes'} not sent',
+        if (check.closedWhy.isNotEmpty) check.closedWhy,
+        if (check.closedApprovedBy.isNotEmpty) 'approved by ${check.closedApprovedBy}',
       ].join(' · '),
     ),
   );

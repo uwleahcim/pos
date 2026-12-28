@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import Field
 
+from . import Money
 from .order import DeliveryFee
 
 
@@ -210,10 +211,13 @@ class StepSent(_Step):
     held_back: list[StepSentDish]
 
 
-class StepPlain(_Step):
-    """A step that says nothing more than that it happened."""
+class StepClosed(_Step):
+    """The check was closed. With money owed it says how much and why, and `approved_by` is the manager
+    (pos.orders.unpaid)."""
 
     what: Literal["closed"]
+    owed: NotRequired[Money]
+    reason: NotRequired[str]
 
 
 class StepAfter(TypedDict):
@@ -315,7 +319,7 @@ HistoryStep = Annotated[
     | StepTakenOff
     | StepMovedOut
     | StepSent
-    | StepPlain
+    | StepClosed
     | StepReopened
     | StepVoidedCheck
     | StepDiscount

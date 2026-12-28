@@ -488,7 +488,12 @@ StepWords wordsOf(HistoryStep step, {required String Function(int ms) time}) {
         ],
       );
     case 'closed':
-      return (title: 'Closed the check', under: const []);
+      // one closed with money owed says how much and why; who approved it is said beside who closed it
+      final owed = _text(said['owed']), reason = _text(said['reason']);
+      return (
+        title: owed.isEmpty ? 'Closed the check' : 'Closed the check with \$$owed owed',
+        under: [if (reason.isNotEmpty) reason],
+      );
     case 'reopened':
       return (title: 'Reopened the check', under: const []);
     case 'voided_check':

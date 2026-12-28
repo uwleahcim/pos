@@ -28,7 +28,8 @@ there is any. Under them the parts are cards, in two columns on a tablet.
 
 - the checks of the day that are still open, each with what it owes and any dish on it that was never sent
   to the kitchen;
-- checks that were closed without being paid in full;
+- checks that were closed without being paid in full, each with why and the manager who approved it, where
+  a manager was asked (`voids.md`, "Closing a check with money owed");
 - for the running day, checks from earlier days that are still open;
 - where the time clock is used, who is still on the clock, and shifts nobody clocked out of.
 
@@ -48,7 +49,9 @@ step (see `check-history.md`).
 | Total | what the day's checks come to |
 
 **Money taken** is every payment recorded during the day, by how it was paid: cash, card, paid online, and
-paid elsewhere (a phone order settled through another system). It counts a payment on the day it was taken,
+paid elsewhere (a table at the card machine, a phone order settled through another system). A table's
+payment is written down as its check is closed (since 2026-12-27; `voids.md`, "Closing a check with money
+owed"). It counts a payment on the day it was taken,
 whatever check it was for, so it is what should be in the drawer and on the card slips that night. When
 some of it was for a check of another day (a deposit on Saturday's catering, last night's tab), a line says
 how much.
@@ -182,6 +185,8 @@ The first line of the bill's own heading, when the location has one, prints abov
   there, or the first test that reads it fails. A list calls a check by its table, its number, the
   customer's name and the server only where the log holds words, or a whole number, for it
   (`operations.md`, "The day's report").
+- A check of the list `unpaid` carries `closed_with`: `{owed, reason, by, approved_by}` as its `close` says
+  (`closed_with` in `backend/src/pos/orders/unpaid.py`), or null where nobody was asked.
 - Paper: `backend/src/pos/printing/day.py` (`DayPaper`, `day_paper`, `render_day`); `PrintService.queue`
   takes it like a bill.
 - App: `lib/day_report.dart` (`DayReport`, `dollars`, `serviceDay`), `lib/screens/day_report_screen.dart`

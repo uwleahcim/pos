@@ -5,6 +5,7 @@ import 'package:pos_app/roster.dart';
 import 'package:pos_app/screens/bar_note.dart';
 import 'package:pos_app/screens/deliveries_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/menu_panel.dart' show ChoiceGrid, ChoiceTile;
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/printers_screen.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
@@ -466,6 +467,56 @@ void main() {
       expect(tester.widget(runs), isA<TextButton>());
       expect(find.descendant(of: runs, matching: find.text('Runs')), findsOneWidget);
       await stop(tester);
+    });
+  });
+
+  group('The buttons of a box that asks why, or which', () {
+    // (as wide as such a box is inside on a small phone: two buttons side by side)
+    const inside = 240.0;
+
+    Future<(Size, double)> grid(WidgetTester tester, double type) async {
+      phone(tester, small, type: type);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          home: Scaffold(
+            body: SizedBox(
+              width: inside,
+              child: ChoiceGrid(
+                children: [
+                  for (final name in ['Left without paying', 'Other'])
+                    ChoiceTile(
+                      key: ValueKey(name),
+                      groupLabel: 'Not paid',
+                      name: name,
+                      available: true,
+                      selected: false,
+                      onTap: () {},
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final size = tester.getSize(key('Left without paying'));
+      expect(tester.getSize(key('Other')), size); // every button of a box is the same size
+      return (size, tester.getSize(find.text('Left without paying')).height);
+    }
+
+    testWidgets('are the menu\'s own tiles with the usual type', (tester) async {
+      final (:columns, :width, :height) = ChoiceTile.grid(inside);
+      expect(columns, 2);
+      final (size, words) = await grid(tester, 1);
+      expect(size.width, width);
+      expect(size.height, closeTo(height, 0.5));
+      expect(words, closeTo(2 * 14 * 1.15, 0.5)); // two lines
+    });
+
+    testWidgets('hold two lines of a name with large type: "Left without paying" does not say "Left"', (tester) async {
+      final (size, words) = await grid(tester, large);
+      expect(size.width, ChoiceTile.grid(inside).width);
+      expect(words, closeTo(2 * 14 * 1.15 * large, 0.5));
     });
   });
 

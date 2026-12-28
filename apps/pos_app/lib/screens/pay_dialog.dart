@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../local_order.dart';
 import '../takeout.dart';
+import '../voids.dart' show VoidReason;
 import 'compact.dart';
+import 'menu_panel.dart' show ChoiceGrid, ChoiceTile;
 import 'theme.dart';
 
 /// Counter mode pays before the kitchen sees the order (architecture section 12, "Fast tender"): exact
@@ -11,7 +13,8 @@ import 'theme.dart';
 ///
 /// With [partial], less than the whole may be taken (docs/catering.md): a deposit on an order for a later
 /// day, with the rest still due. The same dialog takes money alone on an order ([sends] false), and asks
-/// for what is still due as an order is handed over ([handover]).
+/// for what is still due as an order is handed over ([handover]), and how a check was paid that somebody
+/// closes ([unpaid]; docs/voids.md, "Closing a check with money owed").
 class PayDialog extends StatefulWidget {
   const PayDialog({
     super.key,
@@ -22,6 +25,7 @@ class PayDialog extends StatefulWidget {
     this.sends = true,
     this.handover = false,
     this.delivery = false,
+    this.unpaid,
   });
 
   final String due;
@@ -43,12 +47,20 @@ class PayDialog extends StatefulWidget {
   /// ready text says so.
   final bool delivery;
 
+  /// Asked as a check is closed with money owed: the third way is that nobody paid, with one of these
+  /// reasons, and a manager's PIN after it. Empty while no hub answers that could check the PIN. No way is
+  /// picked to start with: a table mostly pays at the card machine, and a box that began at Cash would write
+  /// cash into the day's money for every hasty tap. Null everywhere else.
+  final List<VoidReason>? unpaid;
+
   @override
   State<PayDialog> createState() => _PayDialogState();
 }
 
 class _PayDialogState extends State<PayDialog> {
-  String _method = 'cash';
+  /// How it is paid; null while a check is closed and nobody has said how yet.
+  late String? _method = widget.unpaid == null ? 'cash' : null;
+  VoidReason? _why; // why nobody paid
   final _tendered = TextEditingController();
   final _note = TextEditingController();
   final _amount = TextEditingController();
@@ -100,7 +112,9 @@ class _PayDialogState extends State<PayDialog> {
   bool get _ready => switch (_method) {
     'cash' => _change != null,
     'elsewhere' => _taking != null,
-    _ => true,
+    'unpaid' => _why != null,
+    'later' => true,
+    _ => false,
   };
 
   void _done() {
@@ -108,6 +122,7 @@ class _PayDialogState extends State<PayDialog> {
     Navigator.of(context).pop(switch (_method) {
       'cash' => PayChoice(method: 'cash', amount: amount, tendered: money(typedCents(_tendered.text) ?? 0)),
       'elsewhere' => PayChoice(method: 'elsewhere', amount: amount, note: _note.text.trim()),
+      'unpaid' => PayChoice(unpaid: _why),
       _ => const PayChoice(),
     });
   }
@@ -133,7 +148,45 @@ class _PayDialogState extends State<PayDialog> {
         : 'Nothing taken now; the ready text says to pay at pickup.';
   }
 
+  /// What the amount typed leaves, under its box; a blank line where there is nothing to say, so what is
+  /// under the box stays where it is as the amount is typed.
+  String _leaves(int? taking, int whole) {
+    if (taking == null) return ' ';
+    final left = money(whole - taking);
+    if (widget.unpaid == null) return taking < whole ? 'A deposit: \$$left stays due' : ' ';
+    return taking < whole ? '\$$left due: the check stays open' : 'Paid in full: the check closes';
+  }
+
+  /// Nobody paid: why, as the location's own reasons, laid out like those of a void.
+  List<Widget> _whyUnpaid(ThemeData theme, List<VoidReason> reasons) => [
+    Text(
+      reasons.isEmpty
+          ? "Closing a check nobody paid takes a manager's PIN, and no hub or cloud answers to check it."
+          : "Nothing taken: closing it takes a reason and a manager's PIN.",
+      style: theme.textTheme.bodyMedium,
+    ),
+    if (reasons.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      Text('Why?', style: theme.textTheme.titleSmall),
+      const SizedBox(height: 8),
+      ChoiceGrid(
+        children: [
+          for (final reason in reasons)
+            ChoiceTile(
+              key: ValueKey('unpaid-reason:${reason.id}'),
+              groupLabel: 'Not paid',
+              name: reason.name,
+              available: true,
+              selected: _why?.id == reason.id,
+              onTap: () => setState(() => _why = reason),
+            ),
+        ],
+      ),
+    ],
+  ];
+
   String get _doLabel {
+    if (_method == 'unpaid') return 'Ask a manager';
     if (_method == 'later') return widget.handover ? 'Hand over' : 'Send';
     if (widget.sends) return 'Pay & send';
     return widget.handover ? 'Pay & hand over' : 'Pay';
@@ -159,6 +212,10 @@ class _PayDialogState extends State<PayDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.unpaid != null) ...[
+                Text('How was it paid?', style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+              ],
               // chips that wrap: three ways side by side do not fit a phone as one bar
               Wrap(
                 spacing: 8,
@@ -168,6 +225,7 @@ class _PayDialogState extends State<PayDialog> {
                     ('cash', 'Cash'),
                     ('elsewhere', 'Paid elsewhere'),
                     if (widget.payAtPickup) ('later', _laterLabel),
+                    if (widget.unpaid != null) ('unpaid', 'Not paid'),
                   ])
                     ChoiceChip(
                       label: Text(label, key: ValueKey('pay:$method')),
@@ -179,7 +237,7 @@ class _PayDialogState extends State<PayDialog> {
               ),
               const SizedBox(height: 14),
               // A deposit: the part taken now, with what stays due said under it.
-              if (widget.partial && _method != 'later') ...[
+              if (widget.partial && (_method == 'cash' || _method == 'elsewhere')) ...[
                 TextField(
                   key: const ValueKey('pay-amount'),
                   controller: _amount,
@@ -191,10 +249,7 @@ class _PayDialogState extends State<PayDialog> {
                     helperMaxLines: 2,
                     errorMaxLines: 2,
                     errorText: taking == null ? 'From 0.01 to ${widget.due}' : null,
-                    // (a blank line otherwise: what is under the box stays where it is as the amount is typed)
-                    helperText: taking != null && taking < whole
-                        ? 'A deposit: \$${money(whole - taking)} stays due'
-                        : ' ',
+                    helperText: _leaves(taking, whole),
                   ),
                   onChanged: _amountChanged,
                 ),
@@ -263,9 +318,13 @@ class _PayDialogState extends State<PayDialog> {
                 TextField(
                   key: const ValueKey('pay-note'),
                   controller: _note,
-                  decoration: const InputDecoration(labelText: 'Paid how? (optional)', hintText: 'e.g. by phone'),
+                  decoration: InputDecoration(
+                    labelText: 'Paid how? (optional)',
+                    hintText: widget.unpaid == null ? 'e.g. by phone' : 'e.g. card machine',
+                  ),
                 ),
               if (_method == 'later') Text(_laterWords, style: theme.textTheme.bodyMedium),
+              if (_method == 'unpaid') ..._whyUnpaid(theme, widget.unpaid!),
             ],
           ),
         ),

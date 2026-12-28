@@ -39,7 +39,7 @@ A change holds on every screen from the moment it is saved.
 
 | Power | What it lets a person do | Who has it to start, besides managers and owners |
 | --- | --- | --- |
-| **Approve a void** | Their PIN takes a dish the kitchen already has off a check (`voids.md`) | Nobody |
+| **Approve a void** | Their PIN takes a dish the kitchen already has off a check, and closes a check with money owed (`voids.md`) | Nobody |
 | **Approve a discount or a comp** | Their PIN gives a discount or a comp that asks for one, and takes a service charge off (`discounts.md`) | Nobody |
 | **Approve a tax-exempt check** | Their PIN marks a check exempt from sales tax (`tax-exempt.md`) | Nobody |
 | **Read a check's history** | Every step of a check: who did it, on which screen and when (`check-history.md`) | Nobody |

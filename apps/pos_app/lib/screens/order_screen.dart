@@ -88,6 +88,7 @@ part 'order/lot.dart';
 part 'order/papers.dart';
 part 'order/check.dart';
 part 'order/to_go.dart';
+part 'order/closing.dart';
 part 'order/details.dart';
 part 'order/exit.dart';
 part 'order/reading.dart';
@@ -216,6 +217,7 @@ class _OrderScreenState extends _OrderCore
         _OrderPapers,
         _OrderCheck,
         _OrderToGo,
+        _OrderClosing,
         _OrderDetails,
         _OrderExit,
         _OrderReading,

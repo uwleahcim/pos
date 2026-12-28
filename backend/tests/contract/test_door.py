@@ -248,6 +248,8 @@ def test_one_that_does_not_say_what_it_is_about_is_refused_and_the_screen_told(h
         ("charge", {"charge_id": GONE}, ("invalid_adjustment", "bad_request")),
         ("move_line", {"to": "the bar"}, ("invalid_move", "not_arrived")),
         ("reopen", {"approval": ["a-token"]}, ("invalid_reopen", "needs_approval")),
+        ("close", {"approval": ["a-token"]}, ("invalid_close", "needs_approval")),
+        ("close", {"nothing_due": "yes"}, ("invalid_close", "needs_approval")),
     ],
 )
 def test_what_a_rule_judges_is_refused_by_the_rule_in_its_own_words(hub, kind, odd, said):

@@ -54,7 +54,10 @@ where a dish's is as tall as its width asks (a dish's tile is 1.55 times as wide
 
 - **As wide as a dish's tile, on every screen.** The grid has as many tiles across as before, on a phone,
   an iPad and a Mac, so a category stands where it stood. Only its height changed.
-- **The dish tiles keep their size**, and so do the tiles of a dish's sizes and choices.
+- **The dish tiles keep their size**, and so do the tiles of a dish's sizes and choices. Where such buttons
+  stand in a box or a sheet of their own (the reasons of a void or of an unpaid check, a dish's sizes and
+  choices, what goes in the bag, the delivery fees), they grow with larger type as far as two lines of a
+  name need (`ChoiceTile.least`, since 2026-12-27): "Left without paying" said "Left" there.
 - **A grid that holds dishes as well keeps a dish's height for every tile**: a menu of one category, which
   shows that category's dishes at the top (`docs/menus.md`), and a category that holds categories and
   dishes of its own. Tiles of two heights never stand in one grid.
@@ -218,7 +221,8 @@ inside their boxes with stations of long names, a name in them is one line, the 
 wider than its names where they fit, and the hands-free list is under its words on a small phone and
 beside them on a phone. Runs is a sign with its name under 600 across and a word from there. And the four
 boxes that hold: the chips of the days and of the rooms are whole in their strips, and a party's size is
-one line in its square.
+one line in its square. The buttons of a box that asks why, or which, are the menu's own tiles with the usual
+type and hold two lines of a name with large type.
 
 `apps/pos_app/test/under_the_keyboard_test.dart`: on a phone of 320 by 568 with type at 1.3, in the app's
 own look, a line is tapped and the keyboard rises frame by frame as a device's does. In five boxes nothing

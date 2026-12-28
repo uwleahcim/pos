@@ -630,6 +630,12 @@ final List<SettingEntry> locationSettings = List.unmodifiable([
   ),
   const SettingEntry('voids', 'Reasons', spot: Spot.words('Reasons'), also: 'void reason why add reason'),
   const SettingEntry(
+    'voids',
+    'Closing a check nobody paid',
+    spot: Spot.words('Closing a check nobody paid'),
+    also: 'unpaid owed money left without paying walked out pays later close reason manager pin',
+  ),
+  const SettingEntry(
     'cent-rounding',
     'Rounding to the cent',
     about: 'Which cent a tax, a percentage off or a suggested tip becomes when it falls between two',

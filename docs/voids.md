@@ -53,10 +53,14 @@ Orders screen › **Location** › **Voids** (manager PIN).
 - **A manager approves each void**: on to start. Off, whoever is on the check voids a sent dish with a
   reason alone.
 - **Reasons**: rename, remove, add, up to twelve (a screenful of buttons on a phone), at least one.
+- **Closing a check nobody paid**: the reasons a manager picks from there, a list of its own edited the same
+  way. To start with: Left without paying, Pays later, Other. See "Closing a check with money owed".
 
-The hub keeps them as the `voids` setting (`GET`/`PUT /settings/voids`) and holds every void to them from
-the next one on. A void in the order log carries its reason's id and the name it had then, so renaming or
-removing a reason changes nothing already recorded.
+The hub keeps them as the `voids` setting (`GET`/`PUT /settings/voids`: `approval`, `reasons`,
+`unpaid_reasons`) and holds every void and every close to them from the next one on. A void or a close in
+the order log carries its reason's id and the name it had then, so renaming or removing a reason changes
+nothing already recorded. An app from before the second list saves the first one alone, and the hub keeps
+the second as it stands.
 
 ## The report
 
@@ -245,9 +249,10 @@ closed check and opens it; and two dishes open it once.
 
 Not covered:
 
-- A close tapped on a screen that had not yet drawn a dish rung in a moment before at another screen.
-  Its close is written after the dish, and reads to the hub like the close of a person who saw the dish.
-  The check is closed with the dish on it. The app's close would have to say what its screen showed.
+- A close tapped on a screen that had not yet drawn a dish rung in a moment before at another screen, where
+  the app on that screen is from before 2026-12-27. Its close is written after the dish, and reads to the
+  hub like the close of a person who saw the dish: the check is closed with the dish on it. A newer app's
+  close says what its screen showed, and the check stays open (the next section).
 - A detail that changes what a closed check comes to without putting a dish or a charge on it: a
   delivery fee picked, a tax exemption taken off. The check stays closed.
 - What the hub closes by itself (a delivery Shipday says was delivered).
@@ -261,3 +266,98 @@ that takes over. The replay is not changed, and only the hub writes `after`: fro
 `closing` is the lock held from that question until the batch is stored. `POST /orders/{id}/ops` answers
 `reopened` when it happened, a list of `{order_id, op_id, after, message}`; the key is not there
 otherwise. `backend/tests/orders/test_closed_check_reopens.py`.
+
+## Closing a check with money owed
+
+**Close** was one tap for anybody, whatever the check still owed. The check left the floor map, nobody was
+told, and only the day's report counted it that night as closed and not paid in full. The shift test of
+2026-12-25 found the everyday way there. Ben's dessert for A4 reaches the hub, and Amy, whose screen has
+not drawn it yet, taps Close: of 60 such moments 28 left a dish unpaid. And a table could not be marked as
+paid at all, because **Pay** stands on to-go orders only (`counter-mode.md`).
+
+The owner chose on 2026-12-27 that such a check takes **a manager's PIN**. For the PIN to be asked only
+where nobody paid, Close asks first how the check was paid.
+
+### On the order screen
+
+- **A check that owes nothing** closes at the tap, with nothing asked, as before.
+- **One that owes money** opens a box: "Due $45.01", "How was it paid?" and three buttons. None is lit to
+  start with. A table mostly pays at the card machine, and a box that began at Cash would write cash into
+  the day's money for every hasty tap.
+  - **Cash**: exact, the next bill up, or a typed amount, with the change worked out. **Pay** writes the
+    payment on the check, closes it and says the change once more.
+  - **Paid elsewhere**: the card machine, or anything else that is not this drawer, with a note if you
+    like.
+  - **Not paid**: pick why, then **Ask a manager**, and the manager types their PIN. The box that asks
+    for it says what it is for: "Closing with $45.01 owed (Left without paying) needs a manager."
+- **A part of it.** Type less into **Amount taken now** and that much is taken; the check stays open for
+  the rest, and the box says so before you tap ("$25.01 due: the check stays open"). A table that pays
+  half in cash and half by card is two taps on Close.
+- **Cancel**, here or at the PIN, leaves the check as it was.
+
+A dish on the house is no unpaid check: take it off with a comp (`discounts.md`), and the check that owes
+nothing after it closes at the tap. **Pays later** keeps no account. The check is in that day's report as
+closed and not paid in full; when the money comes, a manager opens it again and Close takes the payment.
+
+### What is asked nothing
+
+- **A to-go order that was handed over.** It was asked for its money as it left, and "Not now" there means
+  it is paid later (`counter-mode.md`). One still on the shelf is asked about like a table.
+- **A check whose dishes all went to another one**, when two tables are made one or a tab sits down
+  (`moves.md`, `bar-tabs.md`): what is owed is owed there.
+- **An app that is not rebuilt yet.** It closes with one tap as it always did, because it has nowhere to
+  say that a table paid. Turned away, it could close no table between the hub's update and its own
+  rebuild. So on such a screen a check with money owed still closes, and the day's report lists it.
+
+### The hub decides, not the screen
+
+- **It goes by what it holds.** The app says with the close what its screen showed. Where the hub knows of
+  a dish that screen had not drawn yet, the check stays open and the screen says "$8.56 is still owed on
+  this check. Take the payment, or close it with a manager's PIN." The payment that came with the close is
+  kept, the dish shows, and Close asks about the rest.
+- **What it judges and what it stores are one step.** A dish and a close that arrive in the same instant
+  are taken one after the other: the dish is on the check when the close is judged, or it lands on a closed
+  check and opens it again (the section before this one).
+- **A manager is asked even where servers void on their own word** ("A manager approves each void", off).
+  That switch is about dishes, and the owner's choice was about this by itself. Whoever holds the power
+  "Approve a void" counts as a manager here (`roles.md`).
+
+**With no hub or cloud answering**, a check that was paid closes as ever: the payment and the close wait on
+the device and go when a hub is back. If a dish came from another screen meanwhile, the hub keeps the check
+open with the payment on it, and the device says what was not done (`outbox.md`). A check nobody paid has
+to wait, since nobody can check a PIN, and the box says so.
+
+### Where it shows
+
+- **The check's history**: "Closed the check with $45.01 owed", the reason under it, who closed it and
+  "approved by Mike" (`check-history.md`).
+- **The day's report**, under **Still open**: a check closed and not paid in full says its reason and who
+  approved it. One with neither was a to-go order handed over to be paid later, or was closed by an app
+  from before this (`day-report.md`).
+- **Money taken** in the same report counts what a table paid like any payment. So the cash that should be
+  in the drawer, and what went through the card machine, are there for the tables too.
+
+### Not in this
+
+- Taking the payment for one of the checks a table is split into: Close asks about the table as a whole
+  (`split.md`).
+- Charging a card. "Paid elsewhere" writes down what the card machine took.
+- What the hub closes by itself (a delivery Shipday says was delivered).
+
+### For developers
+
+- The hub: `backend/src/pos/orders/unpaid.py` (`unpaid_ops`, called for every batch after the closing
+  charges are written in; `closed_with` reads it back for the history and the report). A `close` says
+  `nothing_due: true`, what the screen showed when Close was tapped, a payment in the same batch counted.
+  Or it says `reason`, the id of one of `unpaid_reasons`, and `approval`, a token from `POST /approvals`
+  with purpose `void` for that check. A close with any of the three is held to the rule; one with none of
+  them is taken as it comes.
+- What the log holds of it: `owed`, `reason`, `reason_name` and `approved_by`, all written by the hub and
+  only where money was owed. `nothing_due` and the token are never stored (`operations.md`).
+- A close the rule turns away is left out and answered as `invalid_close` with the problem
+  `needs_approval` or `unknown_reason` and a sentence that names the amount. The rest of its batch is kept.
+- The app: `lib/screens/order/closing.dart` (what a tap on Close asks), `PayDialog` with `unpaid`
+  (`lib/screens/pay_dialog.dart`), `closeOp` (`lib/order_ops.dart`), `VoidRules.unpaidReasons`
+  (`lib/voids.dart`: null on a hub from before this, which closes a check as it always did),
+  `lib/screens/void_rules_dialog.dart`.
+- Tests: `backend/tests/orders/test_unpaid_close.py`, `apps/pos_app/test/close_check_test.dart`.

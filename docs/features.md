@@ -35,6 +35,9 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Voids of sent dishes (a reason, a manager's PIN unless the location lets servers void, several dishes
   voided together with one reason and one PIN, the report of who voided what and why, and of every dish
   taken off a check before it was sent): `docs/voids.md`
+- Closing a check asks how it was paid (cash with the change, or paid elsewhere, a part of it or the whole),
+  and one nobody paid closes only with a reason and a manager's PIN; the hub keeps a check open where it
+  knows of a dish the closing screen had not seen: `docs/voids.md`, "Closing a check with money owed"
 - Allergies told at the table (the Allergy chip for a seat or the whole table, the block on every station's
   ticket, the notice when one is told after dishes were sent, what the mark on the check does and does not
   know): `docs/allergies.md`

@@ -79,9 +79,13 @@ Bills go to the printer as in [bill.md](bill.md): the screen's own, else the loc
 
 ## Paying
 
-Payments at the table are not built yet. The hub is ready for them: a payment can name the check it is for,
-and each check then says what was paid on it and what it still owes (on its bill too). A payment that
-names no check counts for the table and fills the checks in order.
+**Close** asks how the table paid and writes it down, for the table as a whole (`voids.md`, "Closing a check
+with money owed"). A table whose checks are paid in different ways says so one part after the other: type
+what the first one paid, then Close again for the rest. Such a payment names no check: it counts for the
+table and fills the checks in order.
+
+Taking the payment for one of the checks is not built yet. The hub is ready for it: a payment can name the
+check it is for, and each check then says what was paid on it and what it still owes (on its bill too).
 
 ## Not in this yet
 

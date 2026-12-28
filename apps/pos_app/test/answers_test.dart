@@ -572,6 +572,7 @@ final Map<String, String> unnamed = {
     for (final split in _notOfEverySplit.entries)
       for (final key in split.value) '$day.${split.key}[].$key': _alsoEverySplit,
     for (final list in ['open', 'unpaid', 'tax_exempt.checks']) '$day.$list[].day': _alsoEarlier,
+    for (final list in ['open', 'earlier', 'tax_exempt.checks']) '$day.$list[].closed_with': _alsoUnpaid,
   },
   'DayReport.clock.net_per_hour': _alsoTodaysClock,
   // a span of sales: the two the sales report holds, and the week-ago one of Today
@@ -923,6 +924,10 @@ const _alsoTheDaysExempt =
 const _alsoEarlier =
     'DayCheck.fromJson reads a check left open from an earlier day too, and only that list says which day; '
     'the model takes a check without it';
+
+const _alsoUnpaid =
+    'DayCheck.fromJson reads a check of every list of the report; only one that was closed with money still '
+    'due says why and who approved it, and the model takes none for the others';
 
 const _alsoTodaysClock =
     'DayClock.fromJson reads the time clock\'s part of Today too, which says the net sales for each hour '

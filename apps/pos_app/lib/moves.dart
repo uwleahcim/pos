@@ -178,6 +178,6 @@ List<OrderOps> mergeOps({required Order from, required Order onto, required Stri
     }
   }
   letting.add(('set_field', {'merged_into': onto.orderId, ...who}));
-  letting.add(('close', who));
+  letting.add(('close', {...who, 'nothing_due': true}));
   return [if (taking.isNotEmpty) (onto.orderId, taking), (from.orderId, letting)];
 }

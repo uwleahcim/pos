@@ -97,6 +97,7 @@ class VoidsKept(TypedDict):
 
     approval: str  # manager | none
     reasons: list[NamedById]
+    unpaid_reasons: list[NamedById]  # for a check closed with money owed
 
 
 class TimeClockKept(TypedDict):

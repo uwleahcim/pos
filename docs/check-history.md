@@ -38,6 +38,9 @@ Each step is one row:
   asked;
 - the small **picture** taken at that moment, where there is one. A tap shows it large.
 
+A check **closed with money owed** says how much and why: "Closed the check with $45.01 owed", "Left without
+paying", and the manager who approved it (`voids.md`, "Closing a check with money owed").
+
 What takes something off a check is written in red: a void, a dish taken off before it was sent, a comp or
 a discount, a check voided whole, and a check marked tax exempt ("Marked tax exempt", with the organisation
 and its certificate number; `tax-exempt.md`).
