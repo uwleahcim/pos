@@ -67,6 +67,7 @@ from .answers.appended import Appended
 from .answers.system import OpsSince
 from .auth import Signing, a_manager, powers_of, signed_in, unsigned_screens
 from .door import fit_ops, screens_words_off
+from .kitchen import Finishing, ready_by_itself
 from .limits import few_enough
 from .owed import MERGES, TEXTS, TICKETS, follow
 from .shipday import mark_ready
@@ -617,6 +618,7 @@ class Needs(Signing, Protocol):
 def add_order_log(app: FastAPI) -> None:
     """`POST /orders/{order_id}/ops` and `GET /ops`."""
     hub: Needs = app.state
+    finishing = Finishing(app)  # stamps the Ready the hub writes where the kitchen finished a to-go order
 
     def may(role: str, power: str) -> bool:
         """Whether a role holds a power at this location now (`pos/identity/powers.py`)."""
@@ -649,7 +651,8 @@ def add_order_log(app: FastAPI) -> None:
         # a dish changing checks first: it is filled in from the check it comes from, and keeps its price
         # where an order came from online is the hub's to say (pos.online.place), and so is what Shipday
         # said of it (pos.shipday.follow): a screen's word for either is dropped
-        fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in store]
+        known = {op.op_id for op in ops if op.op_id in store}  # sent again: the log has them already
+        fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in known]
         rung = rung_in(fresh)  # the dishes this batch rings in: what it says of one a rule refuses goes with it
         # each is read against what its kind declares before any rule judges it: a detail nobody can read is
         # left out, an operation whose point cannot be read is refused (pos.api.door)
@@ -752,7 +755,12 @@ def add_order_log(app: FastAPI) -> None:
         # check sits on the one that was kept; the other screens hear of it, before the tickets print; the
         # kitchen's tickets; the text to a customer whose order is ready.
         followed = follow(app, accepted, FOLLOWS)
-        mark_ready(app, list(accepted))  # a delivery marked Ready: Shipday is told now where the hub tells it
+        # the kitchen's word that finished a to-go order marks it Ready, where the location says so: the hub's
+        # own operation, stored and followed after the screen's (docs/kitchen-screens.md, "Ready by itself").
+        # Asked of a mark sent again too: the call that brought it first may have failed at the Ready
+        readied, also = ready_by_itself(app, finishing, [*accepted, *(op.to_op() for op in ops if op.op_id in known)])
+        # a delivery marked Ready: Shipday is told now where the hub tells it
+        mark_ready(app, [*accepted, *readied])
         # the hub's own step is not one the screen sent: it is said by itself, and only where there is one
         stored = {op.op_id for op in accepted}
         reopened = [each for each in reopened if each["op_id"] in stored]
@@ -760,8 +768,8 @@ def add_order_log(app: FastAPI) -> None:
         return {
             "accepted": [op.op_id for op in accepted if op.op_id not in own],
             "cursor": store.cursor,
-            "print_jobs": [j.job_id for j in followed.jobs],
-            "texts": [m.as_json() for m in followed.texts],
+            "print_jobs": [j.job_id for j in (*followed.jobs, *also.jobs)],
+            "texts": [m.as_json() for m in (*followed.texts, *also.texts)],
             "refused": refused,
             **({"reopened": reopened} if reopened else {}),
         }

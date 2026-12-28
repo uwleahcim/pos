@@ -73,8 +73,8 @@ POST   /hub/texts/try  200  try_texts  a8b2f793e556
 DELETE /hub/texts/way  200  turn_off_texts_way  4bd7674ad696
 POST   /hub/texts/way  200  turn_on_texts_way  54fa960aa787
 POST   /hub/texts/way/try  200  try_texts_way  616a12c389de
-GET    /kitchen/pass  200  read_kitchen_pass  5dea9fb0a45b
-GET    /kitchen/screen  200  read_kitchen_screen  f012b05b4bad
+GET    /kitchen/pass  200  read_kitchen_pass  8c9cce5ed775
+GET    /kitchen/screen  200  read_kitchen_screen  abb9d923cb39
 GET    /live  200  live  1cc7f3821abd
 GET    /logbook  200  read_log  1491e984f77a
 POST   /logbook  200  write_entry  652be175e5cc
@@ -219,8 +219,8 @@ GET    /settings/guest_display  200  read_guest_display_setting  10145d8aa034
 PUT    /settings/guest_display  200  write_guest_display_setting  5fecbb898fa3
 GET    /settings/kitchen_notes  200  read_kitchen_notes  b9da12b37b8e
 PUT    /settings/kitchen_notes  200  write_kitchen_notes  df6c7e33964d
-GET    /settings/kitchen_screens  200  read_kitchen_screens  2d989758d0e6
-PUT    /settings/kitchen_screens  200  write_kitchen_screens  2a0b45798fe0
+GET    /settings/kitchen_screens  200  read_kitchen_screens  9460890b97f4
+PUT    /settings/kitchen_screens  200  write_kitchen_screens  6eddc6b01ba6
 GET    /settings/live_drive  200  read_live_drive  7adb7cfb2ac2
 PUT    /settings/live_drive  200  write_live_drive  72f8c1d7e014
 GET    /settings/pin_entry  200  read_pin_entry  54b5a23b2260

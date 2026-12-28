@@ -1104,7 +1104,17 @@ class _TicketCard extends StatelessWidget {
                       textStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     icon: Icon(Icons.done_all_rounded, size: 18 * larger),
-                    label: Text(pass ? 'Sent out' : 'Done'),
+                    // where the tap marks the order Ready, and so texts the customer, the button says so
+                    // (docs/kitchen-screens.md, "Ready by itself"): on its one line, in the room the button
+                    // has, and drawn smaller before a word of it is cut on a narrow ticket with large text
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${pass ? 'Sent out' : 'Done'}${ticket.readies ? ' · Ready' : ''}',
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
                     onPressed: onAll,
                   ),
           ),

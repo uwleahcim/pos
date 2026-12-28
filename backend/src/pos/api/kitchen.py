@@ -9,7 +9,8 @@ the calls.
   those stations (none named: of every station) whole on one ticket, each with where it is cooked and whether
   that station has made it. Its own `done` names `PASS`: the dish went out.
 - `GET /settings/kitchen_screens`, `PUT /settings/kitchen_screens` (manager token): the minutes after which a
-  ticket turns amber (`warn`) and red (`late`); 0 for never.
+  ticket turns amber (`warn`) and red (`late`); 0 for never. And `marks_ready`, whether the kitchen's last
+  mark on a to-go order marks it Ready (`pos.printing.finished`); off to start.
 - `GET /reports/kitchen?from=YYYY-MM-DD&to=YYYY-MM-DD` (the `reports` power): how long the kitchen took on
   those days of service, read off the marks (`pos.printing.took`): every station's tickets together, the
   sends that went out, each station, each hour, each day, the slowest dishes and the longest tickets, with
@@ -18,7 +19,9 @@ the calls.
   it was, so a long span is slow only the first time.
 
 A cook marks a dish made with a `done` operation on the order, through `POST /orders/{id}/ops` like every
-other change to an order (`pos.sync.oplog`): there is no call of its own for it.
+other change to an order (`pos.sync.oplog`): there is no call of its own for it. `ready_by_itself` is what
+that call asks once such a mark is stored: whether the mark finished a to-go order, and the location has the
+kitchen mark those Ready.
 
 **A look reads through the checks that changed, and no other** (`Looks`; docs/kitchen-screens.md, "What a
 look costs the hub"). A screen looks once a second in the rush, and every look read through every check of
@@ -35,9 +38,11 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import threading
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Any, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -46,24 +51,31 @@ from pydantic import BaseModel
 
 from ..orders.memo import OrderMemo
 from ..orders.sales import KEEP, MAX_DAYS, comparison, span_ms
+from ..printing.finished import DEVICE, finished, op_ready, readies
 from ..printing.printers import STATION
+from ..printing.reading import lead_delay
 from ..printing.screen import KEEP_MS, RECENT, Look, clean_kitchen_screens, order_tickets, place, screen_head
 from ..printing.service import PrintService
 from ..printing.took import kitchen_of, kitchen_times
 from ..settings import SettingStore
+from ..sync.hlc import Clock
+from ..sync.oplog import ClockDriftError, Op, OrderState
 from ..sync.pgstore import ReadOnlyError
 from .answers import gives
 from .answers.kitchen import KitchenPass, KitchenScreen, KitchenScreensKept, KitchenTimes
 from .auth import a_manager, holder
 from .conditional import PACKED, Written, answered, etag_of
+from .owed import TEXTS, TICKETS, Followed, follow
 from .sales import DAY, orders_between, the_span
 
 if TYPE_CHECKING:
     from ..orders.adjustments import PricingRules
-    from ..sync.oplog import OpStore, OrderEntry, OrderState
+    from ..sync.oplog import OpStore, OrderEntry
     from ..sync.pgstore import PgOpStore
     from ..tax.model import TaxProfile
     from .feed import ChangeFeed
+
+log = logging.getLogger(__name__)
 
 STATIONS_MAX = 8
 """The most stations one screen stands for: two woks and a fryer, not the whole kitchen (that is the pass)."""
@@ -76,6 +88,9 @@ SCREENS_KEPT = 24
 """How many screens' answers are kept at once: a kitchen has a handful of screens and a pass. Past this the
 one nobody asked for the longest is let go, and worked out whole when it is asked for again: whoever asks for
 screens nobody has cannot grow the hub."""
+READY_FOLLOWS = (TICKETS, TEXTS)
+"""What follows the Ready the hub writes for the kitchen: what follows a screen's own Ready on an order that
+is nobody's table, so the customer gets the same text."""
 
 
 def in_json(content: Any) -> bytes:
@@ -118,8 +133,9 @@ class OfOrder:
 class OfScreen:
     """What one screen was last answered: each order's part of it (`orders`, as they were read through,
     `read`), what the answer began with (`head`), and the answer as it travels (`answer`). `under` is what
-    every order of it was worked out with besides itself: where the bags are packed, and what the menu and
-    the manager call the stations, the courses and the allergens. Its `lock` is held by the one look that
+    every order of it was worked out with besides itself: where the bags are packed, what the menu and the
+    manager call the stations, the courses and the allergens, and whether the kitchen marks a to-go order
+    Ready. Its `lock` is held by the one look that
     reads it and brings it up to date."""
 
     __slots__ = ("answer", "head", "lock", "orders", "read", "under")
@@ -146,8 +162,9 @@ class Looks:
     tells), a ticket of it that waited for its time printed or was put on hold, the clock passed a moment
     that moves one of its tickets (its time has come, or it is `KEEP_MS` old: `Look`), or the screen that
     sent a dish of it was told to print elsewhere. All parts of a screen go when the takeout station or a
-    name of the menu's changes. Every look reads all of that for itself, as it always did, and holds every
-    part to it: nothing is taken as still good for a while, and a cook's tap is in the next look.
+    name of the menu's changes, and when a manager has the kitchen mark to-go orders Ready, or no longer.
+    Every look reads all of that for itself, as it always did, and holds every part to it: nothing is taken
+    as still good for a while, and a cook's tap is in the next look.
 
     **Asked by several at once.** Each screen has a lock, held by the one look that brings it up to date.
     Screens that ask for the same stations in the same moment wait for that one and find its work done. The
@@ -191,9 +208,11 @@ class Looks:
         courses: Mapping[str, str],
         allergens: Mapping[str, str],
         minutes: Mapping[str, int],
+        marks_ready: bool,
     ) -> Written:
         """The answer to the screen of `own` (the pass when `passing`) for these orders as the caller just
-        read them (`entries`, and their `states` in the same order), as `kitchen_screen` gives it."""
+        read them (`entries`, and their `states` in the same order), as `kitchen_screen` gives it. With
+        `marks_ready` a to-go order's ticket says where its button marks the order Ready."""
         screen = self._screen((own, passing))
         asked: dict[str, frozenset[str]] = {}
 
@@ -203,7 +222,10 @@ class Looks:
                 asked[device] = skips(device)
             return asked[device]
 
-        under = (takeout, dict(names), dict(courses), dict(allergens))
+        # (what the rule hangs on is among what a part is kept under: the order's log, the skips of the
+        # screens that sent its dishes, the clock by way of the look, and here the station and the switch)
+        finishes = partial(readies, takeout=takeout, skips=skip_of) if marks_ready else None
+        under = (takeout, dict(names), dict(courses), dict(allergens), marks_ready)
         head = in_json(screen_head(own, names, minutes, passing))
         with screen.lock:
             if screen.under != under:
@@ -225,6 +247,7 @@ class Looks:
                         courses=courses,
                         allergens=allergens,
                         passing=passing,
+                        readies=finishes,
                     )
                     # (every screen that sent a dish of it: more than were asked about is no harm)
                     senders = {line.fired_at.node for line in state.lines.values() if line.fired_at is not None}
@@ -259,10 +282,12 @@ class Looks:
 
 
 class KitchenScreensIn(BaseModel):
-    """After how many minutes in the kitchen a ticket turns amber and red; one left out keeps its value."""
+    """After how many minutes in the kitchen a ticket turns amber and red, and whether the kitchen's last mark
+    on a to-go order marks it Ready; one left out keeps its value."""
 
     warn: int | None = None
     late: int | None = None
+    marks_ready: bool | None = None
 
 
 class Needs(Protocol):
@@ -276,6 +301,65 @@ class Needs(Protocol):
     settings: SettingStore
     store: OpStore | PgOpStore
     taxes: TaxProfile
+
+
+class Finishing:
+    """The stamps of the Readies the hub writes for the kitchen (`pos.printing.finished`): one clock for the
+    hub, which stamps for one call at a time."""
+
+    def __init__(self, app: FastAPI) -> None:
+        hub: Needs = app.state
+        self._clock = Clock(DEVICE, lambda: hub.store.now_ms())
+        self._stamping = threading.Lock()
+
+    def ready(self, said: Op, state: OrderState) -> Op:
+        """The Ready for the mark `said`, stamped after everything a screen wrote on the order, whatever
+        that screen's clock says."""
+        with self._stamping:
+            if state.last is not None:
+                self._clock.observe(state.last)
+            return op_ready(said, self._clock.now())
+
+
+def ready_by_itself(app: FastAPI, finishing: Finishing, ops: Sequence[Op]) -> tuple[list[Op], Followed]:
+    """A screen's operations that the log has: where one of them is the kitchen's word that a dish is made,
+    and nothing of a to-go order is left to mark where its bag is packed, the hub marks the order Ready
+    (`pos.printing.finished`). Only where the location has the kitchen do so (`marks_ready` of the
+    `kitchen_screens` setting, off to start), and only an order the POS's own Ready button is offered for.
+
+    The Ready is stored and followed as a screen's own is: the screens hear of it, the customer gets the
+    ready text, and whoever asked hands it on to Shipday with the rest. Gives the operation it wrote (none,
+    as a rule) and what was made for it.
+
+    **It is a write after the mark's own.** A hub that stands by by then writes nothing, and the order waits
+    for somebody's Ready. One whose database does not take it just now (`StuckError`, or a database that is
+    away) fails the call, and the screen sends its mark again: so this is asked for a mark the log had
+    already too, and the Ready is written then. A mark sent again after its Ready was written finds the
+    order no longer cooking, and an order that went back to cooking since has that Ready in its log."""
+    hub: Needs = app.state
+    said = [op for op in ops if op.kind == "done" and op.data.get("done") is not False]
+    settings: SettingStore = hub.settings
+    if not said or settings.get("kitchen_screens")["marks_ready"] is not True:
+        return [], Followed()
+    store = hub.store
+    printing: PrintService = hub.printing
+    last = max(said, key=lambda op: op.sort_key)
+    state = store.view(last.order_id)
+    if state is None or not finished(
+        state,
+        takeout=printing.takeout_station(),
+        skips=printing.skips,
+        # (by the clock, as the POS's own Ready button and Shipday's Ready for pickup go: `pos.api.shipday`)
+        ticket_waits=lead_delay(state, store.now_ms()) > 0,
+    ):
+        return [], Followed()
+    try:
+        accepted = store.append([finishing.ready(last, state)], owes=READY_FOLLOWS)
+    except (ReadOnlyError, ClockDriftError) as err:
+        # the mark is stored and stands; the order waits for somebody's Ready, as it did before
+        log.warning("kitchen: an order the kitchen finished could not be marked Ready (%s)", type(err).__name__)
+        return [], Followed()
+    return list(accepted), follow(app, accepted, READY_FOLLOWS)
 
 
 def add_kitchen(app: FastAPI) -> None:
@@ -310,6 +394,7 @@ def add_kitchen(app: FastAPI) -> None:
         printing: PrintService = hub.printing
         settings: SettingStore = hub.settings
         picked = list(entries.values())
+        screens = settings.get("kitchen_screens")
         # every look reads how things stand for itself, as it always did; what is kept is held to that
         kept = looks.answer(
             frozenset(codes),
@@ -323,7 +408,8 @@ def add_kitchen(app: FastAPI) -> None:
             names=printing.station_names() if printing.station_names is not None else {},
             courses=printing.course_names() if printing.course_names is not None else {},
             allergens=printing.allergen_names(),
-            minutes=settings.get("kitchen_screens"),
+            minutes=screens,
+            marks_ready=screens["marks_ready"] is True,
         )
         return answered(request, kept)
 
@@ -334,7 +420,8 @@ def add_kitchen(app: FastAPI) -> None:
     ) -> Response:
         """What the screen of these stations has to make: `tickets`, the longest in the kitchen first, each
         with whose it is, since when, and its `lines` as the paper ticket words them; `recent`, the last ones
-        it finished; and `warn` and `late`, the minutes after which a ticket turns amber and red."""
+        it finished; and `warn` and `late`, the minutes after which a ticket turns amber and red. A to-go
+        order's ticket says `readies` where marking the rest of it here marks the order Ready."""
         codes = listed(stations, STATIONS_MAX, "Name one to eight stations by their codes.")
         return answer(request, codes, passing=False)
 
@@ -380,13 +467,15 @@ def add_kitchen(app: FastAPI) -> None:
     @app.get("/settings/kitchen_screens", responses=gives(KitchenScreensKept))
     def read_kitchen_screens() -> dict[str, Any]:
         """The colours of a ticket on a station's screen: the minutes it has been in the kitchen when it turns
-        amber (`warn`) and red (`late`); 0 for never."""
+        amber (`warn`) and red (`late`); 0 for never. And `marks_ready`: whether the kitchen's last mark on
+        a to-go order marks it Ready, as a tap on Ready does."""
         settings: SettingStore = hub.settings
         return settings.get("kitchen_screens")
 
     @app.put("/settings/kitchen_screens", dependencies=[Depends(a_manager)], responses=gives(KitchenScreensKept))
     def write_kitchen_screens(body: KitchenScreensIn) -> dict[str, Any]:
-        """A manager sets when a ticket turns amber and red. Every station's screen follows at once."""
+        """A manager sets when a ticket turns amber and red, and whether the kitchen's last mark on a to-go
+        order marks it Ready. Every station's screen follows at once."""
         settings: SettingStore = hub.settings
         try:
             cleaned = clean_kitchen_screens({**settings.get("kitchen_screens"), **body.model_dump(exclude_none=True)})

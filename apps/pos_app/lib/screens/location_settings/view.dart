@@ -506,7 +506,8 @@ mixin _LocationView
                       subtitle: Text(
                         _kitchenMinutes == null
                             ? 'The hub has not answered about kitchen screens (an older hub: update it)'
-                            : '${_kitchenMinutes!.summary}. A device becomes a station\'s screen in its own Settings.',
+                            : '${_kitchenMinutes!.summary}.${_kitchenMinutes!.readyWords} A device becomes a '
+                                  'station\'s screen in its own Settings.',
                       ),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _kitchenMinutes == null ? null : _kitchenScreens,

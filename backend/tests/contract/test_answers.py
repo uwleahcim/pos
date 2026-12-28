@@ -493,7 +493,17 @@ def a_stations_screen() -> None:
         (["sushi"], False, None),
     ]
     assert "done_ms" not in waiting and "bag_names" not in waiting and "bag" not in waiting["lines"][0]
+    assert "readies" not in waiting
     assert [line["stations"] for line in two["recent"][0]["lines"]] == [["takeout"], ["sushi", "takeout"]]
+    # where the location has the kitchen mark to-go orders Ready, the ticket whose last marks do it says so
+    saved_by_a_manager(c, "kitchen_screens", marks_ready=True)
+    roll = {"line_id": "L1", "item": "?", "request": ROLL}
+    steps = [("create", PHONE), ("add_line", roll), ("fire", {"course": "*"})]
+    ops = [{**rung("t1", f"o3-{n}", kind, n, **data), "order_id": "o3"} for n, (kind, data) in enumerate(steps)]
+    assert c.post("/orders/o3/ops", json=ops).json()["refused"] == []
+    bags = c.get("/kitchen/screen", params={"stations": "takeout"}).json()["tickets"]
+    # (table 12's chicken was asked for to go: on the packer's screen too, and no table's ticket ever says it)
+    assert [(bag["order_id"], bag.get("readies")) for bag in bags] == [("o3", True), ("o1", None)]
 
 
 def the_pass() -> None:
@@ -1141,8 +1151,8 @@ def the_restaurant_and_who_signs_in() -> None:
     assert saved_by_a_manager(c, "presence", away_seconds=90) == {"switch": True, "away_seconds": 90}
     phones = saved_by_a_manager(c, "desk_phones", links=[{"extension": "200", "device": "tab1"}])
     assert phones == {"links": [{"extension": "200", "device": "tab1"}]}
-    minutes = saved_by_a_manager(c, "kitchen_screens", warn=8, late=15)
-    assert minutes == {"warn": 8, "late": 15}
+    minutes = saved_by_a_manager(c, "kitchen_screens", warn=8, late=15, marks_ready=True)
+    assert minutes == {"warn": 8, "late": 15, "marks_ready": True}
     waste = saved_by_a_manager(c, "waste", reasons=["Dropped", "Fell off the pass"])
     assert waste["reasons"] == ["Dropped", "Fell off the pass"] and waste["limits"] == {"reasons": 12, "reason": 24}
 

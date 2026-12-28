@@ -12,7 +12,7 @@ text". So an order marked ready in GloriaFood's app gets the POS's ready text to
 
 | Text | When | The words |
 | --- | --- | --- |
-| **Ready** | A pickup order becomes Ready: somebody presses Ready on the POS, or the order is marked ready in GloriaFood's app | "Hi Linda, order #42 is ready for pickup at China Sky. Please pay at pickup." The last sentence only while something is still due |
+| **Ready** | A pickup order becomes Ready: somebody presses Ready on the POS, the kitchen's last mark where a manager has the kitchen mark to-go orders Ready (`kitchen-screens.md`, off to start), or the order is marked ready in GloriaFood's app | "Hi Linda, order #42 is ready for pickup at China Sky. Please pay at pickup." The last sentence only while something is still due |
 | **On its way** | A delivery is handed to its driver (Out), the first time only | "Hi Linda, order #42 from China Sky is on its way." |
 | **A new time** | The time of an order the kitchen has not finished is moved later | "Hi Linda, order #42 at China Sky will be ready at 18:40. Sorry for the wait." For a delivery: "will be with you around 18:40" |
 

@@ -1491,7 +1491,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('kitchen-minutes-save')));
       await tester.pumpAndSettle();
       expect(t.hub.kitchenMinutesAuth, 'Bearer tok-admin');
-      expect(t.hub.kitchenMinutes, {'warn': 8, 'late': 15});
+      expect(t.hub.kitchenMinutes, {'warn': 8, 'late': 15, 'marks_ready': false});
       expect(find.text('Kitchen screens saved'), findsOneWidget);
       expect(rowWords(tester), startsWith('Amber after 8 min, red after 15 min.'));
     });

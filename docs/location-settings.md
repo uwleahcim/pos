@@ -109,7 +109,8 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Table timers**: the countdown ring on each table of the floor map, on or off, and the minutes each thing
   a table can be waiting on is given (see "Table timers" below).
 - **Kitchen screens**: the minutes a ticket has been in the kitchen when a station's screen turns it amber,
-  and red (see `kitchen-screens.md`).
+  and red, and whether the kitchen's last mark on a to-go order marks it Ready, off to start (see
+  `kitchen-screens.md`).
 - **Guest display**: whether the screens turned to the guests suggest a tip under the total (off to start),
   up to six percentages, whether they are percentages of the check before tax or of the total, the dollar
   amounts a small check suggests instead, and whether guests tap a suggestion to put it on the check, with
@@ -548,8 +549,8 @@ there first, or the test that reads it fails.
   Bearer token for the last two): the floor as the floor editor reads and saves it; details in
   `floor-editor.md`.
 - `GET /settings/kitchen_screens` and `PUT /settings/kitchen_screens` (the manager Bearer token): `{"warn":
-  10, "late": 20}`, the minutes after which a ticket on a station's screen turns amber and red; details in
-  `kitchen-screens.md`.
+  10, "late": 20, "marks_ready": false}`, the minutes after which a ticket on a station's screen turns
+  amber and red, and whether the kitchen marks to-go orders Ready; details in `kitchen-screens.md`.
 - `GET /settings/guest_display` and `PUT /settings/guest_display` (the manager Bearer token): `{"tips":
   false, "tip_percents": [18, 20, 25], "tip_base": "before_tax", "tip_tap": false, "no_tip": false,
   "small_under": "10.00", "small_amounts": ["1.00", "2.00", "3.00"], "devices": {}}`: whether the guest

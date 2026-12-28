@@ -20,6 +20,7 @@ import os
 import threading
 import time
 from collections import Counter
+from functools import partial
 from hashlib import blake2b
 from typing import Any
 
@@ -30,6 +31,7 @@ from fastapi.testclient import TestClient
 from pos.api.conditional import etag_of
 from pos.api.kitchen import AHEAD_MS
 from pos.printing import screen as screen_module
+from pos.printing.finished import readies
 from pos.printing.printers import clean_ticket_skips
 from pos.printing.reading import SOON_MS
 from pos.printing.screen import KEEP_MS, kitchen_screen
@@ -68,6 +70,8 @@ def as_before(c: TestClient, stations: str, *, passing: bool) -> bytes:
         for entry in more:
             entries.setdefault(entry.order_id, entry)
     printing = hub.printing
+    settings = hub.settings.get("kitchen_screens")
+    ready = partial(readies, takeout=printing.takeout_station(), skips=printing.skips)
     screen = kitchen_screen(
         store.views(list(entries.values())),
         [code for code in stations.split(",") if code],
@@ -78,8 +82,9 @@ def as_before(c: TestClient, stations: str, *, passing: bool) -> bytes:
         station_names=printing.station_names(),
         course_names=printing.course_names(),
         allergens=printing.allergen_names(),
-        minutes=hub.settings.get("kitchen_screens"),
+        minutes=settings,
         passing=passing,
+        readies=ready if settings["marks_ready"] else None,
     )
     body = json.dumps(screen, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
     return body.encode("utf-8")
@@ -168,6 +173,20 @@ def test_a_shorter_evening_kept_in_postgres_is_answered_as_it_was_before_too():
         store.close()
         held.close()
         settings.close()
+
+
+def test_where_the_kitchen_marks_orders_ready_the_kept_answers_say_so_as_the_whole_ones_do():
+    """The same evening with "The kitchen marks to-go orders Ready" on (docs/kitchen-screens.md): the orders
+    leave the screens with their last mark, and until then a ticket's `readies` hangs on the other tickets
+    of its order, on the takeout station, the skips and the clock."""
+    clock = [T0]
+    settings = SettingStore()
+    settings.put("kitchen_screens", {**DEFAULTS["kitchen_screens"], "marks_ready": True})
+    c = hub_in_memory(clock, settings=settings)
+    said, listed, _ = through_the_evening(c, clock, 90)
+    assert listed > 2000 and said != AS_IT_WAS[90]
+    log = c.app.state.store.since(0)  # type: ignore[attr-defined]
+    assert len([op for op in log if op.device == "kitchen"]) > 5  # an evening in which the kitchen did so
 
 
 # --- a look reads through the checks that changed, and no other ------------------------------------------------
@@ -517,6 +536,13 @@ def test_a_setting_saved_is_in_the_next_look(monkeypatch: pytest.MonkeyPatch):
     said = look(c).json()
     assert (said["warn"], said["late"]) == (7, 12) and worked.since() == []
     assert looked_again() == list(ev.SCREENS)
+    # the kitchen marks to-go orders Ready from now on: the buttons that would do it say so, and no longer
+    # once a manager turns it off
+    assert c.put("/settings/kitchen_screens", json={"marks_ready": True}, headers=boss).status_code == 200
+    assert {("/kitchen/screen", "takeout"), ("/kitchen/pass", "")} <= set(looked_again())
+    assert "s3" in [one["order_id"] for one in look(c, stations="takeout").json()["tickets"] if one.get("readies")]
+    assert c.put("/settings/kitchen_screens", json={"marks_ready": False}, headers=boss).status_code == 200
+    assert {("/kitchen/screen", "takeout"), ("/kitchen/pass", "")} <= set(looked_again())
     # the bar's own screen prints at the bar after all: what it rang in is on the bar's screen now
     settings.put("ticket_skips", clean_ticket_skips({"screens": []}))
     assert ("/kitchen/screen", "bar") in looked_again()

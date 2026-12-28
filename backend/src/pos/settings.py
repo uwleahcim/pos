@@ -133,7 +133,9 @@ Phase 1 holds these sets:
   (`half_away_from_zero`). An order keeps the rule it began under (`pos/orders/cent_rule.py`), so changing
   this moves no check that is already open and no day that is already closed.
 - `kitchen_screens`: the colours of a ticket on a station's screen (`pos/printing/screen.py`): the minutes it
-  has been in the kitchen when it turns amber (`warn`) and red (`late`); 0 for never.
+  has been in the kitchen when it turns amber (`warn`) and red (`late`); 0 for never. And `marks_ready`:
+  whether the kitchen's last mark on a to-go order marks it Ready, as a tap on Ready does
+  (`pos/printing/finished.py`); off until a manager turns it on.
 - `guest_display`: what the screens turned to the guests show besides the order (`pos/guest_display.py`):
   `tips`, whether they suggest a tip under the total (off until a manager turns it on), `tip_percents`, the
   one to three percentages suggested, and `tip_base`, what they are percentages of: `before_tax`, the food

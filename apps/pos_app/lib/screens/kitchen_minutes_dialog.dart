@@ -6,8 +6,9 @@ import 'compact.dart';
 import 'theme.dart';
 
 /// The colours of a ticket on the stations' screens, as a manager sets them for the location: the minutes a
-/// ticket has been in the kitchen when it turns amber, and when it turns red. Saved on the hub; every
-/// station's screen follows at once.
+/// ticket has been in the kitchen when it turns amber, and when it turns red. And whether the kitchen's last
+/// mark on a to-go order marks it Ready (docs/kitchen-screens.md, "Ready by itself"): off to start, and not
+/// offered where the hub is older than the switch. Saved on the hub; every station's screen follows at once.
 class KitchenMinutesDialog extends StatefulWidget {
   const KitchenMinutesDialog({super.key, required this.api, required this.token, required this.minutes});
 
@@ -22,6 +23,7 @@ class KitchenMinutesDialog extends StatefulWidget {
 class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
   late final _warn = TextEditingController(text: '${widget.minutes.warn}');
   late final _late = TextEditingController(text: '${widget.minutes.late}');
+  late bool? _marksReady = widget.minutes.marksReady; // null: a hub older than the switch, which shows none
   String? _message;
   bool _busy = false;
 
@@ -47,7 +49,10 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
       _message = null;
     });
     try {
-      final saved = await widget.api.saveKitchenMinutes(widget.token, KitchenMinutes(warn: warn, late: late));
+      final saved = await widget.api.saveKitchenMinutes(
+        widget.token,
+        KitchenMinutes(warn: warn, late: late, marksReady: _marksReady),
+      );
       if (mounted) Navigator.of(context).pop(saved);
     } on ApiException catch (err) {
       if (mounted) {
@@ -114,6 +119,22 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
               const SizedBox(height: 8),
               row('kitchen-warn', 'Amber', 'Minutes until amber', _warn, colors.timerWarn, colors.timerWarnText),
               row('kitchen-late', 'Red', 'Minutes until red', _late, colors.timerLate, colors.timerLateText),
+              if (_marksReady case final marks?)
+                SwitchListTile(
+                  key: const ValueKey('kitchen-marks-ready'),
+                  contentPadding: EdgeInsets.zero,
+                  value: marks,
+                  onChanged: _busy ? null : (on) => setState(() => _marksReady = on),
+                  title: const Text('The kitchen marks to-go orders Ready'),
+                  // (the two say about as much, so the box is as tall either way)
+                  subtitle: Text(
+                    marks
+                        ? 'A to-go order is marked Ready when its last dish is marked at the takeout station, '
+                              'or sent out at the pass: the customer gets the ready text'
+                        : 'The staff tap Ready on a to-go order: a mark on a kitchen screen marks no order '
+                              'Ready and texts no customer',
+                  ),
+                ),
               if (_message != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),

@@ -159,6 +159,7 @@ class KitchenTicket {
     this.alsoAt = const [],
     this.lines = const [],
     this.doneMs,
+    this.readies = false,
   });
 
   factory KitchenTicket.fromJson(Map<String, dynamic> json) => KitchenTicket(
@@ -191,6 +192,7 @@ class KitchenTicket {
         ),
     ],
     doneMs: (json['done_ms'] as num?)?.toInt(),
+    readies: json['readies'] == true,
   );
 
   /// The order and the moment its dishes reached the kitchen: the same from one read to the next.
@@ -231,6 +233,11 @@ class KitchenTicket {
 
   /// When its last dish was marked; null while one is still to make.
   final int? doneMs;
+
+  /// Marking the rest of this ticket here marks its order Ready, as a tap on Ready at a POS screen does: the
+  /// customer gets the ready text (docs/kitchen-screens.md, "Ready by itself"). Only a to-go order's ticket,
+  /// and only where the location has the kitchen do so; the hub says it, and an older hub never does.
+  final bool readies;
 
   bool get done => lines.isNotEmpty && lines.every((line) => line.done);
 
@@ -292,22 +299,29 @@ class KitchenTicket {
       alsoAt: alsoAt,
       lines: now,
       doneMs: all ? (doneMs ?? atMs) : null,
+      readies: readies,
     );
   }
 }
 
 /// After how many minutes in the kitchen a ticket turns amber ([warn]) and red ([late]) on every station's
-/// screen, as the location has it; 0 for never.
+/// screen, as the location has it; 0 for never. And [marksReady]: whether the kitchen's last mark on a to-go
+/// order marks it Ready (docs/kitchen-screens.md, "Ready by itself"); null from a hub older than that.
 class KitchenMinutes {
-  const KitchenMinutes({this.warn = 10, this.late = 20});
+  const KitchenMinutes({this.warn = 10, this.late = 20, this.marksReady});
 
-  factory KitchenMinutes.fromJson(Map<String, dynamic> json) =>
-      KitchenMinutes(warn: (json['warn'] as num?)?.toInt() ?? 10, late: (json['late'] as num?)?.toInt() ?? 20);
+  factory KitchenMinutes.fromJson(Map<String, dynamic> json) => KitchenMinutes(
+    warn: (json['warn'] as num?)?.toInt() ?? 10,
+    late: (json['late'] as num?)?.toInt() ?? 20,
+    marksReady: json['marks_ready'] is bool ? json['marks_ready'] as bool : null,
+  );
 
   final int warn;
   final int late;
+  final bool? marksReady;
 
-  Map<String, dynamic> toJson() => {'warn': warn, 'late': late};
+  /// What a save sends: the switch only where the hub has one, so an older hub is told nothing it cannot read.
+  Map<String, dynamic> toJson() => {'warn': warn, 'late': late, 'marks_ready': ?marksReady};
 
   /// "Amber after 10 min, red after 20 min"
   String get summary {
@@ -315,6 +329,9 @@ class KitchenMinutes {
     final parts = [if (warn > 0) 'amber after $warn min', if (late > 0) 'red after $late min'].join(', ');
     return '${parts[0].toUpperCase()}${parts.substring(1)}';
   }
+
+  /// What the row under Location adds while the kitchen marks to-go orders Ready; nothing while it does not.
+  String get readyWords => marksReady == true ? ' The kitchen marks to-go orders Ready.' : '';
 }
 
 /// How a ticket stands against the location's minutes ([KitchenBoard.warn], [KitchenBoard.late]).

@@ -654,22 +654,25 @@ def test_a_screen_that_asks_again_gets_nothing_new_when_nothing_changed():
 
 def test_a_manager_sets_when_a_ticket_turns_amber_and_red():
     c = kitchen("wok")
-    assert c.get("/settings/kitchen_screens").json() == {"warn": 10, "late": 20} == DEFAULTS["kitchen_screens"]
+    start = {"warn": 10, "late": 20, "marks_ready": False}  # (the switch: tests/printing/test_finished.py)
+    assert c.get("/settings/kitchen_screens").json() == start == DEFAULTS["kitchen_screens"]
     assert (screen(c, "wok")["warn"], screen(c, "wok")["late"]) == (10, 20)
     assert c.put("/settings/kitchen_screens", json={"warn": 5}).status_code == 401
     boss = manager(c)
-    assert c.put("/settings/kitchen_screens", json={"warn": 5}, headers=boss).json() == {"warn": 5, "late": 20}
-    assert c.put("/settings/kitchen_screens", json={"late": 12}, headers=boss).json() == {"warn": 5, "late": 12}
+    assert c.put("/settings/kitchen_screens", json={"warn": 5}, headers=boss).json() == {**start, "warn": 5}
+    kept = c.put("/settings/kitchen_screens", json={"late": 12}, headers=boss).json()
+    assert kept == {**start, "warn": 5, "late": 12}
     assert (screen(c, "wok")["warn"], screen(c, "wok")["late"]) == (5, 12)
     # red comes after amber; either can be turned off
     refused = c.put("/settings/kitchen_screens", json={"warn": 12}, headers=boss)
     assert refused.status_code == 422 and refused.json()["detail"]["message"] == "red must come after amber"
     assert c.put("/settings/kitchen_screens", json={"warn": 30, "late": 0}, headers=boss).json() == {
+        **start,
         "warn": 30,
         "late": 0,
     }
     assert c.put("/settings/kitchen_screens", json={"warn": -1}, headers=boss).status_code == 422
-    assert c.get("/settings/kitchen_screens").json() == {"warn": 30, "late": 0}
+    assert c.get("/settings/kitchen_screens").json() == {**start, "warn": 30, "late": 0}
 
 
 def test_the_screen_is_worked_out_from_the_orders_alone():

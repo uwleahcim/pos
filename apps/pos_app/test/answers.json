@@ -9577,13 +9577,17 @@
     "late": {
      "type": "integer"
     },
+    "marks_ready": {
+     "type": "boolean"
+    },
     "warn": {
      "type": "integer"
     }
    },
    "required": [
     "warn",
-    "late"
+    "late",
+    "marks_ready"
    ],
    "type": "object"
   },
@@ -9755,6 +9759,10 @@
        "type": "null"
       }
      ]
+    },
+    "readies": {
+     "const": true,
+     "type": "boolean"
     },
     "server": {
      "type": "string"
@@ -15936,6 +15944,10 @@
        "type": "null"
       }
      ]
+    },
+    "readies": {
+     "const": true,
+     "type": "boolean"
     },
     "server": {
      "type": "string"

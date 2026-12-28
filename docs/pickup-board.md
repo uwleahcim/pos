@@ -43,7 +43,8 @@ The board follows the stages the staff already use on the list of checks (`count
 | Marked **Ready** | **Ready** |
 | **Picked up** | Off it |
 
-- It changes by itself, a moment after the staff tap **Ready** or **Picked up** on any screen.
+- It changes by itself, a moment after the staff tap **Ready** or **Picked up** on any screen, or after
+  the kitchen's last mark where the kitchen marks to-go orders Ready (`kitchen-screens.md`).
 - An order sent ahead for 6:30 comes onto the board when its ticket prints in the kitchen, with nobody
   touching anything.
 - A table's check and a bar tab are never on it. Nor is an order that is delivered (`delivery.md`):
