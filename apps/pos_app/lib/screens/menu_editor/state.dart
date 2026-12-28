@@ -29,6 +29,9 @@ enum _Pane { dishes, options }
 
 class _Selection {
   const _Selection(this.kind, this.key);
-  final String kind; // item | category | group | words (what Extra, On the side and Light charge: no key)
+  final String kind; // item | category | group | words (what Extra, On the side and Light charge) | menus
   final String key;
+
+  /// A page of its own and no one definition of the menu: it has no key, and it is there after any reload.
+  bool get isPage => kind == 'words' || kind == 'menus';
 }

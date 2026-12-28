@@ -864,6 +864,9 @@ void main() {
         page.CostsHub(costs: one.aimed, aim: 30, aims: {'drinks': 15}, dishAims: {'TSINGTAO': 25}),
         page: false,
       );
+      // (the pages ahead of the dishes put the drinks under the button that adds a dish: scrolled clear of it)
+      await tester.ensureVisible(find.text('DRINKS'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('DRINKS'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tsingtao'));

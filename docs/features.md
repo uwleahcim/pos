@@ -18,7 +18,8 @@ this page is where a feature is described in a breath. Paths are from the top of
   sign-in; signing in redraws nothing; the guest list is read by a worker; pictures in tiles are decoded
   for the tile): `docs/taps-do-not-wait.md`
 - Menus (Food, Drinks and Lunch as tabs on the order screen, what is on which, where a drink prints, moving a
-  running hub's drinks to their menu): `docs/menus.md`
+  running hub's drinks to their menu; since 27 December 2026 the days and hours of each menu are typed in the
+  menu editor, and so is the price a dish has on one menu alone, such as its lunch price): `docs/menus.md`
 - Choices that are dishes (the soup with a lunch special, the rolls of a maki combination; a group that offers a
   whole category; a chosen dish's own choices asked under it; the check and the tickets): `docs/modifiers.md`
 - What Extra, On the side and Light cost (Extra charges a paid option twice, a free one stays free; the

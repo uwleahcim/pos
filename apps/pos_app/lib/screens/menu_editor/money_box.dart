@@ -25,6 +25,43 @@ Widget _price(
   onChanged: onChanged,
 );
 
+/// A box for the price the menu of [entry] has of its own for [size] (docs/menus.md): empty is none, and the
+/// size rings there at its usual price, which the empty box shows in the grey of what is not typed. What is
+/// typed is kept only while it is empty or a price.
+Widget _ownPrice(
+  MenuCatalog catalog,
+  Map<String, dynamic> entry,
+  Map<String, dynamic> size, {
+  required String label,
+  required VoidCallback onChanged,
+}) {
+  final id = size['id'] as String;
+  final name = '${entry['id']}/$id/own';
+  final saved = catalog.saved('entry', entry['id'] as String);
+  // the box writes a row of one price; what it leaves there goes into the entry's own prices
+  final row = <String, dynamic>{'price': ownPrice(entry, id)};
+  return _MoneyBox(
+    key: ValueKey('money/$name'),
+    name: name,
+    label: label,
+    row: row,
+    field: 'price',
+    saved: saved == null ? null : {'price': ownPrice(saved, id)},
+    value: ownPrice(entry, id) ?? '',
+    wrong: 'Not a price',
+    hint: '${size['base_price']} as usual',
+    reads: (text) => text.isEmpty
+        ? null
+        : _money.hasMatch(text)
+        ? normalizePrice(text)
+        : notAnAmount,
+    onChanged: () {
+      setOwnPrice(entry, id, row['price'] as String?);
+      onChanged();
+    },
+  );
+}
+
 /// A box for what a size costs to make, the `cost` of [row]: empty is "nobody said", and what is typed is
 /// kept only while it is empty or an amount, as dollars and cents.
 Widget _cost(
@@ -91,6 +128,7 @@ class _MoneyBox extends StatefulWidget {
     required this.wrong,
     required this.reads,
     required this.onChanged,
+    this.hint,
   });
 
   /// The key of the box that is typed in.
@@ -112,6 +150,9 @@ class _MoneyBox extends StatefulWidget {
 
   /// What is typed, less the spaces around it, as the menu keeps it; [notAnAmount] for what is not kept.
   final Object? Function(String text) reads;
+
+  /// What an empty box means, said in it from the start; null where the box says nothing.
+  final String? hint;
 
   /// Called each time the row was given another amount.
   final VoidCallback onChanged;
@@ -155,6 +196,9 @@ class _MoneyBoxState extends State<_MoneyBox> {
     initialValue: widget.value,
     decoration: InputDecoration(
       labelText: widget.label,
+      hintText: widget.hint,
+      // (its label stays on the edge of an empty box, so that the hint can be read)
+      floatingLabelBehavior: widget.hint == null ? null : FloatingLabelBehavior.always,
       prefixText: '\$',
       isDense: true,
       border: const OutlineInputBorder(),

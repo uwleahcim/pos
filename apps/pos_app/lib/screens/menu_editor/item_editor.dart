@@ -281,7 +281,7 @@ class ItemEditor extends StatelessWidget {
       children: [
         const ReportHeading('On the menu'),
         const SizedBox(height: 6),
-        for (final e in entries)
+        for (final e in entries) ...[
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Wrap(
@@ -332,6 +332,41 @@ class ItemEditor extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          if (!asksPrice(item) && ownPriceSizes(catalog, e).isNotEmpty)
+            // the price this menu has of its own for each size (docs/menus.md): empty is the size's price,
+            // which stands in the box in the grey of what is not typed
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 12),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 14,
+                children: [
+                  for (final v in ownPriceSizes(catalog, e))
+                    SizedBox(
+                      width: 200,
+                      child: _ownPrice(
+                        catalog,
+                        e,
+                        v,
+                        label: sizes.length == 1
+                            ? 'Price on ${nameOf(catalog.get('menu', e['menu'] as String))}'
+                            : '${nameOf(v)} on ${nameOf(catalog.get('menu', e['menu'] as String))}',
+                        onChanged: onChanged,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+        if (!asksPrice(item))
+          _note(
+            context,
+            entries.any((e) => ownPriceSizes(catalog, e).isNotEmpty)
+                ? 'Leave a price here empty for the usual one. What you type rings only from that menu\'s tab.'
+                : 'On a second menu, such as Lunch, a dish can have another price.',
+            key: const ValueKey('own-price-note'),
+            top: 0,
           ),
         _left(
           TextButton.icon(

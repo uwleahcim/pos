@@ -25,7 +25,7 @@ mixin _MenuEditorView
     final hasDetail =
         catalog != null &&
         _selected != null &&
-        (_selected!.kind == 'words' || catalog.get(_selected!.kind, _selected!.key) != null);
+        (_selected!.isPage || catalog.get(_selected!.kind, _selected!.key) != null);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     // Saved a moment ago and nothing changed since: the button says so with the mark of what was just done.
