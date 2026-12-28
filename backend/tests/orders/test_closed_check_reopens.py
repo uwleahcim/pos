@@ -86,7 +86,7 @@ class Hub:
                 self.store,
                 menu=menu_with_takeout(),
                 taxes=massachusetts(),
-                printing=PrintService([Printer("kitchen", "10.0.0.9")], direct=False),
+                printing=PrintService([Printer("kitchen", "10.0.0.9")], direct=False, now=self.clock),
                 settings=SettingStore(),
             )
         )
@@ -782,3 +782,109 @@ def test_a_check_closed_before_the_hubs_clock_was_put_back_opens_again_all_the_s
     answer = hub.send(put_back + 2, *dessert(31, "more"))
     assert [each["after"] for each in answer["reopened"]] == ["more"] and hub.order()["status"] == "open"
     assert hub.reopenings()[-1].hlc == HLC(T0 + 30, 1, DEVICE)
+
+
+# --- a check closed on an earlier day ---------------------------------------------------------------------
+
+HOUR = 60 * 60_000
+DAY = 24 * HOUR
+FOUR = HOUR
+"""`T0` is three in the morning at the restaurant, on the night of Thursday, January 14: the night, and with it
+the day the check was closed on, ends an hour later (`pos.localtime.NIGHT_ENDS`)."""
+STAYS = (
+    "This check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day's "
+    "report. Nothing went to the kitchen."
+)
+
+
+def test_a_dish_that_arrives_days_later_leaves_the_check_closed_and_is_not_cooked(hub: Hub):
+    """Ben's handheld was switched off with a roll not sent, and is switched on three days later. The check
+    stays off tonight's floor map, where another party sits at its table."""
+    a4(hub)
+    paid_and_closed(hub)
+    answer = hub.send(3 * DAY, *dessert(20))
+    assert (answer["accepted"], answer["refused"]) == (["roll", "roll-send"], [])  # nothing rung in is lost
+    assert "reopened" not in answer and hub.reopenings() == []
+    assert answer["stays_closed"] == [{"order_id": "o1", "after": "roll", "message": STAYS}]
+    assert answer["print_jobs"] == []  # its guests went home on Thursday
+    assert hub.order()["status"] == "closed" and hub.order()["lines"]["L-roll"]["status"] == "active"
+    assert "o1" not in hub.on_the_floor() | hub.open_checks()
+
+
+def test_what_is_owed_for_it_stands_in_its_own_days_report(hub: Hub):
+    a4(hub)
+    paid_and_closed(hub)
+    before = hub.check()["total"]
+    hub.send(3 * DAY, *dessert(20))
+    report = hub.c.get("/reports/day", params={"day": "2027-01-14"}, headers=hub.manager()).json()
+    ((order_id, due),) = [(check["order_id"], check["due"]) for check in report["unpaid"]]
+    assert (order_id, due) == ("o1", hub.check()["due"])
+    assert float(due) == round(float(hub.check()["total"]) - float(before), 2) > 0
+
+
+@pytest.mark.parametrize(("arrives", "opens"), [(FOUR - 1, True), (FOUR, False)])
+def test_the_day_a_check_was_closed_on_lasts_until_four_in_the_morning(hub: Hub, arrives: int, opens: bool):
+    """A bar that pours past midnight closes a check at ten to twelve and rings a dish in on it at ten past:
+    that is one evening."""
+    a4(hub)
+    paid_and_closed(hub)
+    answer = hub.send(arrives, *dessert(20))
+    assert ("reopened" in answer, "stays_closed" in answer) == (opens, not opens)
+    assert (hub.order()["status"], len(answer["print_jobs"])) == (("open", 1) if opens else ("closed", 0))
+
+
+def test_a_manager_opens_it_like_any_closed_check(hub: Hub):
+    a4(hub)
+    paid_and_closed(hub)
+    hub.send(3 * DAY, *dessert(20))
+    again = step("again", "reopen", 3 * DAY + 5, "Mike", **managers_pin(hub.c))
+    assert hub.send(3 * DAY + 5, again)["refused"] == []
+    assert hub.order()["status"] == "open" and "o1" in hub.open_checks()
+
+
+def test_more_of_a_dish_opens_nothing_days_later_either_and_what_is_gone_again_is_not_said(hub: Hub):
+    a4(hub)
+    paid_and_closed(hub)
+    gone = [dish("roll", "L-roll", 20, "Ben", request=ROLL), step("off", "void_line", 21, "Ben", line_id="L-roll")]
+    answer = hub.send(3 * DAY, *gone)
+    assert "stays_closed" not in answer and "reopened" not in answer
+    more = hub.send(3 * DAY + 1, step("two", "set_line", 22, "Ben", line_id="L1", qty=2))
+    assert [entry["after"] for entry in more["stays_closed"]] == ["two"]
+    assert hub.order()["status"] == "closed" and hub.reopenings() == []
+
+
+def test_a_close_from_days_ago_does_not_shut_in_a_dish_rung_in_today(hub: Hub):
+    """The handheld that closed the check was the one switched off, so the hub held the check open all the
+    while, and today somebody rang a dish in on it. That dish is today's."""
+    a4(hub)
+    hub.send(3 * DAY, dish("roll", "L-roll", 3 * DAY, "Ben", request=ROLL))
+    answer = hub.send(3 * DAY + 10, step("close", "close", 10))
+    assert [entry["after"] for entry in answer["reopened"]] == ["roll"] and "stays_closed" not in answer
+    assert hub.order()["status"] == "open" and "o1" in hub.on_the_floor()
+
+
+def test_an_order_for_a_day_to_come_opens_again_however_long_ago_it_was_closed(hub: Hub):
+    """Paid and closed on Thursday, wanted on Wednesday: the kitchen has not made it yet."""
+    wanted = {"promised_at": T0 + 5 * DAY + 15 * HOUR, "quoted_minutes": 30}
+    opened = step("open", "create", 1, order_type="takeout", customer_name="Lee", channel="phone", **wanted)
+    hub.send(3, opened, dish("beer", "L1", 2), step("send", "fire", 3, course="*"))
+    paid_and_closed(hub)
+    answer = hub.send(3 * DAY, *dessert(20))
+    assert [entry["after"] for entry in answer["reopened"]] == ["roll"] and "stays_closed" not in answer
+    assert hub.order()["status"] == "open"
+
+
+@pytest.mark.parametrize(("arrives", "tickets"), [(FOUR - 1, 1), (9 * HOUR, 0)])
+def test_a_night_that_was_rung_in_without_a_hub_prints_no_tickets_the_next_day(hub: Hub, arrives: int, tickets: int):
+    """The hub was off all evening: the cooks worked from handwritten notes, the guests paid and left. What the
+    screens send when it is on again at noon is a heap of tickets for food that was eaten last night."""
+    a4_whole = [
+        step("open", "create", 1, table="A4", guests=2, order_type="dine_in", offline=True),
+        dish("beer", "L1", 2, offline=True),
+        step("send", "fire", 3, course="*", offline=True),
+        step("pay", "pay", 10, payment_id="P1", method="cash", amount="6.96", offline=True),
+        step("close", "close", 11, offline=True),
+    ]
+    answer = hub.send(arrives, *a4_whole)
+    assert answer["refused"] == [] and len(answer["print_jobs"]) == tickets
+    assert hub.order()["status"] == "closed" and "stays_closed" not in answer

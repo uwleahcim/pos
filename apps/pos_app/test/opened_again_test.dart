@@ -3,7 +3,7 @@
 //
 // The hub said it in its answer from the first day (`reopened`), and the app read past it: the check stood on
 // the floor map again with money owed, and whoever had rung in the dish was told nothing (the shift test of
-// 2026-12-25).
+// 2026-12-25). A check that was closed on an earlier day stays closed (`stays_closed`): said the same way.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +16,14 @@ const late = 'This check was already closed. It is open again, with what is owed
 
 List<Map<String, dynamic>> opened(String orderId) => [
   {'order_id': orderId, 'op_id': '$orderId:hub-reopen-3', 'after': 'x', 'message': late},
+];
+
+const ofThursday =
+    'This check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day\'s '
+    'report. Nothing went to the kitchen.';
+
+List<Map<String, dynamic>> shut(String orderId) => [
+  {'order_id': orderId, 'after': 'x', 'message': ofThursday},
 ];
 
 /// What the line says of the news there is.
@@ -95,6 +103,69 @@ void main() {
       expect(outbox.takeNews(), isEmpty, reason: '$odd');
       outbox.dispose();
     }
+  });
+
+  test('a check of an earlier day that stays closed is said by its name too', () async {
+    final d = await desk();
+    d.back.shut['a1'] = shut('a1');
+    final outbox = d.outbox();
+    await d.api.order('a1');
+    await outbox.add('a1', 'add_line', dish('Tiramisu'));
+    await outbox.flush();
+    expect(
+      line(outbox),
+      'Table A1: this check was closed on Thursday, January 14, and stays closed. What was added is on it and in '
+      'that day\'s report. Nothing went to the kitchen.',
+    );
+    expect(outbox.takeNews(), isEmpty);
+    expect(outbox.notAdded, isEmpty, reason: 'nothing was refused: the dish is on that check');
+    outbox.dispose();
+  });
+
+  test('several of them are one line, beside the ones that opened again', () async {
+    final d = await desk();
+    d.back.shut.addAll({'a1': shut('a1'), 'b4': shut('b4')});
+    final outbox = d.outbox();
+    await d.api.listOrders(status: 'open');
+    await outbox.add('a1', 'add_line', dish('Tiramisu'));
+    await outbox.add('b4', 'add_line', dish('Hot tea'));
+    await outbox.flush();
+    const both =
+        '2 checks were closed on an earlier day and stay closed: Table A1, Table B4. What was added is on them, and '
+        'nothing went to the kitchen';
+    expect(line(outbox), both);
+    d.back.shut.remove('a1');
+    d.back.again['a1'] = opened('a1');
+    await outbox.add('a1', 'add_line', dish('Tiramisu'));
+    await outbox.add('b4', 'add_line', dish('Hot tea'));
+    await outbox.flush();
+    expect(
+      line(outbox),
+      'Table A1: this check was already closed. It is open again, with what is owed. Table B4: this check was closed '
+      'on Thursday, January 14, and stays closed. What was added is on it and in that day\'s report. Nothing went '
+      'to the kitchen.',
+    );
+    outbox.dispose();
+  });
+
+  testWidgets('that line stays until Dismiss is tapped as well', (tester) async {
+    final d = await desk();
+    d.back.shut['a1'] = shut('a1');
+    final outbox = d.outbox();
+    await d.api.order('a1');
+    await tester.pumpWidget(MaterialApp(home: screen(d, outbox)));
+    await outbox.add('a1', 'add_line', dish('Tiramisu'));
+    await outbox.flush();
+    await tester.pump();
+    final said = find.textContaining('Table A1: this check was closed on Thursday, January 14, and stays closed.');
+    expect(said, findsOneWidget);
+    expect(mark, findsNothing);
+    await tester.pump(const Duration(seconds: 30));
+    expect(said, findsOneWidget);
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    outbox.dispose();
   });
 
   testWidgets('the line stays until Dismiss is tapped, and leaves no mark on the cloud', (tester) async {

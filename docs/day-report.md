@@ -29,7 +29,8 @@ there is any. Under them the parts are cards, in two columns on a tablet.
 - the checks of the day that are still open, each with what it owes and any dish on it that was never sent
   to the kitchen;
 - checks that were closed without being paid in full, each with why and the manager who approved it, where
-  a manager was asked (`voids.md`, "Closing a check with money owed");
+  a manager was asked (`voids.md`, "Closing a check with money owed"). A dish that reaches the hub days late
+  puts its check here, in the report of its own day (`voids.md`, "A check of an earlier day stays closed");
 - checks more was paid on than they come to, each with how much over: a dish came off after the guest had
   paid, or two people took the money while no hub answered (`voids.md`, "A check paid over");
 - for the running day, checks from earlier days that are still open;

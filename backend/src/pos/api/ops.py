@@ -6,7 +6,8 @@
   rest of the batch goes through. 413 `too_many` past `pos.api.limits.OPS_MOST` operations, 422 for an
   operation that is not one (`unknown_kind`, `bad_stamp`, `clock_drift`), 409 `newer_op` for one of a shape
   newer than this hub reads (docs/op-versions.md), 503 `read_only` on a standby hub, 503 `not_written`
-  while the log takes no write (docs/hub-reliability.md, "A write that is held up").
+  while the log takes no write (docs/hub-reliability.md, "A write that is held up"). A closed check the
+  batch put something on is named: `reopened`, or `stays_closed` for one of an earlier day (docs/voids.md).
 - `GET /ops?since=&limit=` (manager token): the log operation by operation, for a person looking into a fault.
 
 Before a batch is stored the hub judges it, in the order the log will read it, and every judge is the hub's
@@ -779,7 +780,7 @@ def add_order_log(app: FastAPI) -> None:
                             lambda: hub.settings.get("voids"), hub.tokens, hub.taxes, hub.pricing, store, fresh, may
                         )
                         refused += refused_unpaid
-                        fresh, reopened = reopen_ops(store, fresh)
+                        fresh, reopened, shut = reopen_ops(store, fresh)
                         try:
                             # A to-go order's number is the log's to take, in the step that stores the order:
                             # after every rule above and the hub's own `reopen`, and not at all for a batch the
@@ -817,6 +818,7 @@ def add_order_log(app: FastAPI) -> None:
             "texts": [m.as_json() for m in (*followed.texts, *also.texts)],
             "refused": [each for each in refused if each["op_id"] in sent],
             **({"reopened": reopened} if reopened else {}),
+            **({"stays_closed": shut} if shut else {}),
         }
 
     @app.get("/ops", dependencies=[Depends(a_manager)], responses=gives(OpsSince))

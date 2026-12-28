@@ -265,6 +265,7 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
   does not come back onto the floor map with nothing owed. What is still on the check of such a batch
   opens it, and the check's history names that dish.
 - **A voided check** takes no dish at all, as before, and is never opened.
+- **A check that was closed on an earlier day stays closed** (the next heading).
 - **It goes by when the step reaches the hub**, not by the time written on it. A dish rung in on a
   handheld before the close, which reaches the hub after it, opens the check all the same.
 - **Whoever closes a check with the dish on it has closed it.** A handheld out of reach on which a dish
@@ -283,6 +284,35 @@ its ticket, and no dish is lost. No manager is asked: nobody chose to open the c
   was printed before says what was true when it was printed.
 - **A guest's points** for the check go while it is open and come back when it is closed again, as for a
   check a manager opened (`points.md`).
+
+### A check of an earlier day stays closed
+
+A handheld was switched off on Thursday with a roll for table A4 not sent, and somebody switches it on again
+on Sunday. Thursday's check used to come back onto Sunday's floor map, at a table where another party sits,
+and the kitchen had a ticket for guests who went home on Thursday. Now:
+
+- **The roll is on Thursday's check**, as everything a screen did is, and the check stays closed. It is on no
+  floor map and in no list of open checks.
+- **Thursday's report shows what is owed for it**, among the checks closed and not paid in full
+  (`day-report.md`).
+- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day. So the screens
+  of an evening without a hub, which send it all the next morning, print no heap of tickets for food that was
+  eaten either. What was not closed yet prints, headed LATE, as before.
+- **The screen that sent it says so**, in the line that stays until somebody dismisses it: "Table A4: this
+  check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day's
+  report. Nothing went to the kitchen."
+- **A manager opens it** like any closed check, to take the roll off or the money for it.
+- **A day ends at four in the morning**, as in the reports: a check closed at ten to twelve that takes a dish
+  at ten past opens again.
+- **An order for today or a day to come** opens again however long ago somebody closed it: the kitchen has not
+  made it yet.
+- **A check the hub still held open** is another thing: there it is the close that comes days late, and a dish
+  rung in since keeps the check open, as above.
+
+This way round is the recommendation of the shift test of 2026-12-25, and it is a choice: `over` in
+`backend/src/pos/orders/closed.py` is the one place that says which checks are done with.
+
+### What says so
 
 The check's history says it: "Reopened the check", by **Hub**, at the moment the dish arrived
 (`check-history.md`). The answer to the screen that sent the dish says it too (`reopened`, below), and
@@ -311,8 +341,9 @@ batch: `device` is `hub`, `by` is `Hub`, and `after` says the step it came after
 `close` the check holds, so every replay opens the check there, on this hub after a restart and on a hub
 that takes over. The replay is not changed, and only the hub writes `after`: from a screen it is dropped.
 `closing` is the lock held from that question until the batch is stored. `POST /orders/{id}/ops` answers
-`reopened` when it happened, a list of `{order_id, op_id, after, message}`; the key is not there
-otherwise. `backend/tests/orders/test_closed_check_reopens.py`.
+`reopened` when it happened, a list of `{order_id, op_id, after, message}`, and `stays_closed` for a check of
+an earlier day, a list of `{order_id, after, message}`; neither key is there otherwise. `PrintService.on_ops`
+asks `over` too. `backend/tests/orders/test_closed_check_reopens.py`, `apps/pos_app/test/opened_again_test.dart`.
 
 ## Closing a check with money owed
 

@@ -150,11 +150,15 @@ and the hub's words:
   `test/menu_gone_test.dart`.)
 - **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
   is among the open checks, and its history says when it opened and after what.
+- **A check of an earlier day stays closed**, and the line says that: "Table A4: this check was closed on
+  Thursday, January 14, and stays closed. What was added is on it and in that day's report. Nothing went to the
+  kitchen." Several of them: "2 checks were closed on an earlier day and stay closed: Table A4, #12 Linda. What
+  was added is on them, and nothing went to the kitchen" (`voids.md`, "A check of an earlier day stays closed").
 
 The hub has said it in its answer since 2026-12-25 (`reopened`, in `voids.md`), and the app read past it: an
 app that was not rebuilt since shows the check open and says nothing.
 
-(`AppendResult.reopened` in `lib/api/order.dart`; `newsWords` in `lib/not_added.dart`;
+(`AppendResult.reopened` and `staysClosed` in `lib/api/order.dart`; `newsWords` in `lib/not_added.dart`;
 `test/opened_again_test.dart`.)
 
 ## A check the hub fails on

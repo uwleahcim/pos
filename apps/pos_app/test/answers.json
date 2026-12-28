@@ -1288,6 +1288,12 @@
      },
      "type": "array"
     },
+    "stays_closed": {
+     "items": {
+      "$ref": "#/components/schemas/ShutCheck"
+     },
+     "type": "array"
+    },
     "texts": {
      "items": {
       "$ref": "#/components/schemas/SentText"
@@ -23306,6 +23312,25 @@
    "required": [
     "label",
     "amount"
+   ],
+   "type": "object"
+  },
+  "ShutCheck": {
+   "properties": {
+    "after": {
+     "type": "string"
+    },
+    "message": {
+     "type": "string"
+    },
+    "order_id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "order_id",
+    "after",
+    "message"
    ],
    "type": "object"
   },
