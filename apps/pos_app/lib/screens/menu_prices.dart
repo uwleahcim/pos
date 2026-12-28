@@ -611,10 +611,9 @@ class _PricesPageState extends SizesPageState<PricesPage> {
     required OwnPrice own,
     required bool wide,
   }) {
-    // (what the size leaves is not known without a cost, or on a hub that keeps none: the size's own line says
-    // so where there is a word to say)
-    final known = widget.catalog.keepsCosts && hasCost(size);
-    final long = known ? longestPriceWords(cents('${size['cost']}'), null) : const [''];
+    // (what it leaves is not known without a cost, and a hub that keeps none sends none: it says nothing then,
+    // and keeps no room for it. The size's own line says so where there is a word to say.)
+    final long = hasCost(size) ? longestPriceWords(cents('${size['cost']}'), null) : const [''];
     return CostRow(
       key: key,
       // the menu's own prices for the dish, of which the box holds this size's
@@ -629,7 +628,7 @@ class _PricesPageState extends SizesPageState<PricesPage> {
       what: onMenu(own.menu) + (own.sold ? '' : ' (off sale)'),
       // the price the menu has, which stays there while another is typed
       price: own.was == null ? 'new price' : '\$${money(cents(own.was))}',
-      leaves: (_) => known ? priceLeavesWords({...size, 'base_price': own.price}) : '',
+      leaves: (_) => priceLeavesWords({...size, 'base_price': own.price}),
       waits: switch (_waits.menus[own.id]) {
         final waits? => waitsWords(waits, _now),
         null => '',

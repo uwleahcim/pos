@@ -12,7 +12,7 @@ import 'costs_page_test.dart' show key, said, stand;
 import 'menu_editor_test.dart' show row;
 import 'option_cost_test.dart' show optionsCatalog;
 import 'option_prices_test.dart' show AddsHub, changesOf;
-import 'own_prices_test.dart' show keepingOwn, latePint, lateQuart, lunchPint, ownBoxOf, ownHub, typeOwn;
+import 'own_prices_test.dart' show keepingOwn, latePint, lateQuart, lunchPint, manyOwn, ownBoxOf, ownHub, typeOwn;
 import 'prices_page_test.dart' show boxOf, bring, costs, menusOfTheirOwn, open, pumpPrices;
 import 'raise_options_test.dart' as adds show options, toggle;
 import 'raise_prices_test.dart' show canShow, of, openRaise, percent, raise, round, save, show;
@@ -44,6 +44,14 @@ void lunchAlone(Map<String, dynamic> catalog) {
   fourOwn(catalog);
   for (final entry in (catalog['entry'] as List).cast<Map<String, dynamic>>()) {
     if (entry['menu'] == 'late') entry['price_overrides'] = <String, dynamic>{};
+  }
+}
+
+/// The four of [fourOwn], the egg roll on Lunch for a few cents.
+void centsForOne(Map<String, dynamic> catalog) {
+  fourOwn(catalog);
+  for (final entry in (catalog['entry'] as List).cast<Map<String, dynamic>>()) {
+    if (entry['id'] == 'lunch:EGGROLL') entry['price_overrides'] = {'EGGROLL:regular': '0.20'};
   }
 }
 
@@ -340,24 +348,44 @@ void main() {
       );
     });
 
-    // The room is kept before anything is typed, so it has to be the room of whatever can come to be said.
-    for (final (which, also) in [('of two menus', fourOwn), ('of one menu', lunchAlone)]) {
+    test('the longest it can say: every count as long as that of them all, the longest name and the longest price', () {
+      final catalog = menu(manyOwn);
+      expect(
+        raiseOwnRoom(raisableOwn(catalog, costCategories(catalog))).first,
+        "Other menus' own prices: 00 of 00 goes up, like General Tso's Chicken, Quart, on Late night: "
+        r'$00.00 becomes $000.00. 00 stay as they are after rounding. 00 you typed yourself stays as typed.',
+      );
+    });
+
+    // The room is kept before anything is typed, so it has to be the room of whatever can come to be said. The
+    // names are of a dish or a menu, by its code: a long word, where a sentence shorter than the longest breaks
+    // into a line more, and a menu's name longer than any has, for the example says whose price it is.
+    const longWord = 'Pneumonoultramicroscopic', short = 'a b c d e f g h i j k l m n o p q';
+    for (final (which, also, names) in [
+      ('of two menus', fourOwn, {'EGGROLL': longWord, 'GTC': short}),
+      ('of one menu', lunchAlone, {'EGGROLL': longWord, 'GTC': short}),
+      (
+        'of two menus, one with a long name',
+        fourOwn,
+        {'EGGROLL': longWord, 'GTC': short, 'late': 'Late night, after the show, Fridays and Saturdays only'},
+      ),
+      // (one goes down, one stays, one would go to nothing and one was typed: all it can say at once)
+      ('of two menus, one of them of cents', centsForOne, {'EGGROLL': short.substring(0, 29), 'GTC': longWord}),
+    ]) {
       test('its room holds every sentence it can come to say, at any width: own prices $which', () {
         final catalog = menu((catalog) {
           also(catalog);
-          // (a long word first, where a sentence shorter than the longest breaks into a line more)
-          for (final item in (catalog['item'] as List).cast<Map<String, dynamic>>()) {
-            if (item['id'] == 'EGGROLL') item['names'] = {'en': 'Pneumonoultramicroscopic'};
-            if (item['id'] == 'GTC') item['names'] = {'en': 'a b c d e f g h i j k l m n o p q'};
+          for (final one in [...catalog['item'] as List, ...catalog['menu'] as List].cast<Map<String, dynamic>>()) {
+            if (names[one['code']] case final name?) one['names'] = {'en': name};
           }
         });
         final categories = costCategories(catalog), owned = raisableOwn(catalog, costCategories(catalog));
-        final names = {for (final one in owned) one.own.menuCode: one.own.menu};
+        final menus = {for (final one in owned) one.own.menuCode: one.own.menu};
         final room = raiseOwnRoom(owned);
         final says = <String>{};
         void sayAll() {
-          for (final menu in [null, ...names.keys]) {
-            final whose = menu == null ? names.values : [names[menu]!];
+          for (final menu in [null, ...menus.keys]) {
+            final whose = menu == null ? menus.values : [menus[menu]!];
             for (var standing = 0; standing <= owned.length; standing++) {
               for (final lowered in const [false, true]) {
                 says.add(raiseOwnStay(whose, standing, lowered: lowered));

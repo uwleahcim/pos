@@ -455,35 +455,28 @@ List<String> _longestComesTo(String of, int n, String name, String price) => [
 ];
 
 /// The sentences whose room the box keeps for what it says of the prices menus have of their own ([owned],
-/// [raisableOwn]), each with a line to spare as those of the options have ([raiseOptionsRoom]): what a raise
-/// comes to at its longest, and that they stay; of all of them together, and where more menus than one have
-/// any, of each menu's alone.
+/// [raisableOwn]): what a raise comes to at its longest, and that they stay. Where more menus than one have
+/// any, those of all of them together: one menu's alone are shorter, with its name where these say "Other
+/// menus'" and none after it in the example. (None has a line to spare, as those of the options have: the
+/// longest says at once that some stay after rounding and that some would go to nothing, which it takes prices
+/// of a few cents to come to, so it has the one of the two to spare.)
 List<String> raiseOwnRoom(List<({CostDish dish, Map<String, dynamic> size, OwnPrice own})> owned) {
-  final all = {for (final one in owned) one.own.menu};
+  final menus = {for (final one in owned) one.own.menu};
   String longest(Iterable<String> words) => words.reduce((a, b) => b.length > a.length ? b : a);
   return [
-    for (final menus in [
-      all,
-      if (all.length > 1)
-        for (final menu in all) {menu},
-    ])
-      for (final words in [
-        ..._longestComesTo(
-          ownPricesCalled(menus),
-          owned.length,
-          longest([
-            for (final (:dish, :size, :own) in owned)
-              if (menus.contains(own.menu))
-                '${nameOf(dish.item)}, ${nameOf(size)}${menus.length > 1 ? ', on ${own.menu}' : ''}',
-          ]),
-          longest([for (final one in owned) money(cents(one.own.was))]),
-        ),
-        for (final lowered in const [false, true])
-          _wide(raiseOwnStay(menus, owned.length < 2 ? 2 : owned.length, lowered: lowered)),
-        for (final down in const [false, true])
-          raiseOwnSays(RaisePlan(prices: const {}, up: 0, same: 1, typed: 0, down: down), menus),
-      ])
-        '$words\n',
+    ..._longestComesTo(
+      ownPricesCalled(menus),
+      owned.length,
+      longest([
+        for (final (:dish, :size, :own) in owned)
+          '${nameOf(dish.item)}, ${nameOf(size)}${menus.length > 1 ? ', on ${own.menu}' : ''}',
+      ]),
+      longest([for (final one in owned) money(cents(one.own.was))]),
+    ),
+    for (final lowered in const [false, true])
+      _wide(raiseOwnStay(menus, owned.length < 2 ? 2 : owned.length, lowered: lowered)),
+    for (final down in const [false, true])
+      raiseOwnSays(RaisePlan(prices: const {}, up: 0, same: 1, typed: 0, down: down), menus),
   ];
 }
 

@@ -201,6 +201,16 @@ def test_on_the_day_lunch_has_its_new_prices_and_nothing_else_is_another():
     assert (usual_only.variants["GTC:quart"].base_price, prices_of(usual_only)) == (D("30.00"), prices_of(tabs()))
 
 
+def test_a_price_lunch_has_at_that_amount_already_is_the_same_price_still():
+    """As the workbook wrote it, too ("19" and "9.5"): there is nothing to change, and nothing is written."""
+    before = tabs()
+    same = ahead.applied(before, [own(LUNCH_QUART, "19.00"), own(LUNCH_WINGS, "9.50")])
+    assert all(new is old for new, old in zip(same.entries, before.entries, strict=True))
+    # beside one that is another, only that one's place on the menu is
+    one = ahead.applied(before, [own(LUNCH_QUART, "19.00"), own(LATE_PINT, "12.45")])
+    assert [new.id for new, old in zip(one.entries, before.entries, strict=True) if new is not old] == ["late:GTC"]
+
+
 def test_a_size_lunch_rings_at_its_usual_price_again_by_that_day_stays_so():
     """Whoever emptied the box on the dish's page meant the usual price: a set kept before does not bring the
     price of Lunch's own back."""
@@ -311,6 +321,12 @@ def test_the_words_of_a_change_that_is_refused_name_the_menu():
     assert err.value.message == (
         "General Tso's Chicken, Quart, on Lunch is not on the menu any more: its price can only be taken out."
     )
+    # a menu that is called something else by now is said as it is called now, not as it was when it was kept
+    renamed = tabs()
+    renamed.menus["lunch"] = replace(renamed.menus["lunch"], names={"en": "Midday"})
+    with refused("bad_price") as err:
+        ahead.changed(one, renamed, TODAY, prices=[own(LUNCH_QUART, "x")])
+    assert err.value.message == "General Tso's Chicken, Quart, on Midday: 'x' is not a price."
     # an app from before asks for it as a size: there is none of that name in the set, and nothing is changed
     with refused("bad_price") as err:
         ahead.changed(one, tabs(), TODAY, prices=[usual(LUNCH_QUART, "21")])

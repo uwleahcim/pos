@@ -10,6 +10,7 @@ import 'package:pos_app/screens/menu_prices.dart';
 
 import 'costs_page_test.dart' as cost show open;
 import 'costs_page_test.dart' show CostsHub, costsCatalog, key, pumpCosts, said, stand;
+import 'menu_editor_test.dart' show row;
 import 'menu_hours_test.dart' show pumpDish, tapOn, threeMenus;
 import 'prices_page_test.dart';
 
@@ -30,6 +31,28 @@ MenuCatalog menu([void Function(Map<String, dynamic>) also = menusOfTheirOwn]) {
   final json = costsCatalog(costs: costs);
   also((json['catalog'] as Map).cast<String, dynamic>());
   return MenuCatalog.fromJson(json);
+}
+
+/// The small menu's own prices, and those of four more menus for the same two sizes: with its four sizes that
+/// category has more than nine prices.
+void manyOwn(Map<String, dynamic> catalog) {
+  menusOfTheirOwn(catalog);
+  for (final code in ['brunch', 'party', 'staff', 'sunday']) {
+    (catalog['menu'] as List).add(
+      row(code, {
+        'code': code,
+        'names': {'en': code},
+      }),
+    );
+    (catalog['entry'] as List).add(
+      row('$code:GTC', {
+        'id': '$code:GTC',
+        'menu': code,
+        'item': 'GTC',
+        'price_overrides': {'GTC:pint': '11.00', 'GTC:quart': '15.00'},
+      }),
+    );
+  }
 }
 
 /// A hub with that menu, which keeps the own prices that are saved ([keepingOwn]).
@@ -171,6 +194,9 @@ void main() {
       expect(own(catalog, lunchPint).was, '9.5');
       price.set('9.5');
       expect((own(catalog, lunchPint).isNew, catalog.dirty), (false, false));
+      // the dish's own page keeps it as it was typed there, and it is no other price here either
+      setOwnPrice(catalog.get('entry', 'lunch:GTC')!, 'GTC:pint', '9.50');
+      expect((own(catalog, lunchPint).price, own(catalog, lunchPint).isNew), ('9.5', false));
     });
 
     test('changing one touches no other price of that dish there, nor on another menu', () {
@@ -342,6 +368,11 @@ void main() {
       expect((lunch.left, lunch.width, lunch.height), (size.left, size.width, size.height));
     });
 
+    testWidgets('where no menu can have one, the note at the top says nothing of them', (tester) async {
+      await pumpPrices(tester, CostsHub(costs: costs));
+      expect(said(tester, 'prices-page-note'), pricesNote);
+    });
+
     for (final (name, screen, words) in [
       ('a desk screen', const Size(1400, 1000), 'On Late night'),
       ('a phone', const Size(390, 1800), r'On Late night · $14.00'),
@@ -363,6 +394,15 @@ void main() {
         expect((own.left, own.right), (box.left, box.right));
       });
     }
+
+    testWidgets('one of a size nobody typed a cost for keeps no room for what it would leave, on a phone', (
+      tester,
+    ) async {
+      await pumpPrices(tester, ownHub(), size: const Size(390, 1800));
+      await open(tester, 'mains');
+      double tall(String id) => tester.getSize(key('prices-own-row/$id')).height;
+      expect(tall(lunchPint), lessThan(tall(lateQuart)));
+    });
 
     testWidgets('two of one dish on one menu are two changes on the Save button, and in what it says after', (
       tester,
@@ -440,6 +480,24 @@ void main() {
       expect(placesSent(hub.sent.single), {
         'late:GTC': {'GTC:pint': '11.95', 'GTC:quart': '15.12'},
       });
+    });
+
+    testWidgets('no price typed over a new one, its category closed and opened between: back to the menu\'s', (
+      tester,
+    ) async {
+      await pumpPrices(tester, ownHub());
+      await open(tester, 'mains');
+      await typeOwn(tester, lateQuart, '15');
+      await open(tester, 'mains'); // (closed)
+      expect(key('prices-own/$lateQuart'), findsNothing);
+      await open(tester, 'mains');
+      await bring(tester, 'prices-own/$lateQuart');
+      expect(ownBoxOf(tester, lateQuart), '15.00');
+      expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes and 1 Late night price');
+      await typeOwn(tester, lateQuart, '15.125');
+      expect(ownLeaves(tester, lateQuart), notAPriceWords);
+      expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes');
+      expect(find.textContaining(RegExp(r'^Save [1-9]')), findsNothing);
     });
 
     testWidgets('an amount the spreadsheet wrote short is said in dollars and cents, and typed whole is no change', (
@@ -679,10 +737,14 @@ void main() {
       });
     }
 
-    for (final (name, size, scale) in [
-      ('a phone', const Size(390, 3200), 1.0),
-      ('a small phone', const Size(320, 3600), 1.0),
-      ('a small phone with large type', const Size(320, 14000), 1.6),
+    // (The tests' type is twice as wide as the app's, so that a phone cuts the line at its fourth line here and not
+    // in the app. Half of a tablet's screen has it in four lines, and a small tablet in three.)
+    for (final (name, size, scale, whole) in [
+      ('a phone', const Size(390, 3200), 1.0, false),
+      ('a small phone', const Size(320, 3600), 1.0, false),
+      ('a small phone with large type', const Size(320, 14000), 1.6, false),
+      ('half of a tablet', const Size(535, 3000), 1.0, true),
+      ('a small tablet held upright', const Size(744, 2400), 1.0, true),
     ]) {
       testWidgets('the line at the top grows to its longest and pushes nothing down, on $name', (tester) async {
         await pumpPrices(tester, ownHub(aim: 30), size: size, scale: scale);
@@ -709,8 +771,40 @@ void main() {
           said(tester, 'prices-count'),
           'New price for 10 of 10 sizes, 3 prices on other menus and 1 option · 7 over your 30%',
         );
+        if (whole) {
+          // in no more lines than it may take, and in the room it has
+          final words = tester.renderObject<RenderParagraph>(key('prices-count'));
+          expect(words.didExceedMaxLines, isFalse);
+          expect(words.getMaxIntrinsicHeight(words.size.width), lessThanOrEqualTo(words.size.height));
+        }
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a heading that says its food cost keeps the room of the most it can count, theirs with it', (
+      tester,
+    ) async {
+      // (four sizes and eleven prices of menus' own, on half of a small tablet: with a second figure the count
+      // goes on to another line)
+      final hub = keepingOwn(CostsHub(costs: costs, aims: {'mains': 25}), manyOwn);
+      await pumpPrices(tester, hub, size: const Size(507, 3000));
+      await open(tester, 'mains');
+      expect(said(tester, 'prices-category-count:mains'), 'new price for 0 of 15 · aims for 25%');
+      const lines = [
+        'prices-category:mains',
+        'prices-row/GTC:lunch',
+        'prices-own/$lateQuart',
+        'prices-category:drinks',
+      ];
+      final where = stand(tester, lines);
+      for (final code in ['late', 'brunch', 'party', 'staff', 'sunday']) {
+        for (final size in ['pint', 'quart']) {
+          await tester.enterText(key('prices-own/$code:GTC@GTC:$size'), '1');
+          await tester.pumpAndSettle();
+          expect(stand(tester, lines), where, reason: '$size on $code');
+        }
+      }
+      expect(said(tester, 'prices-category-count:mains'), 'new price for 10 of 15 · aims for 25%');
+    });
   });
 }
