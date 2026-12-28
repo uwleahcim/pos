@@ -469,7 +469,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final local = MaterialLocalizations.of(context);
     final checks = report.openChecks;
     final shown = _allOpen ? checks : checks.take(_listed).toList();
-    final unsent = report.day.unsent, unpaid = report.day.unpaid.length;
+    final unsent = report.day.unsent, unpaid = report.day.unpaid.length, over = report.day.paidOver.length;
     final history = _may('history');
     return _card('open', [
       _title(context, 'Open checks', '${report.openCount}'),
@@ -516,6 +516,13 @@ class _TodayScreenState extends State<TodayScreen> {
         Text(
           '$unpaid ${unpaid == 1 ? 'check was' : 'checks were'} closed without being paid in full: see The day.',
           key: const ValueKey('today-unpaid'),
+          style: small,
+        ),
+      if (over > 0)
+        Text(
+          '${over == 1 ? '1 check was paid more than it comes' : '$over checks were paid more than they come'} to: '
+          'see The day.',
+          key: const ValueKey('today-paid-over'),
           style: small,
         ),
       if (history && checks.isNotEmpty) Text('Tap a check to read its history.', style: small),

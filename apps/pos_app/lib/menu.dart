@@ -1365,6 +1365,10 @@ class Check {
   final String paid;
   final String due;
 
+  /// How much more was paid than the check comes to, or null: a dish that came off after it was paid for,
+  /// or a payment two people took (docs/voids.md, "A check that is paid already").
+  String? get over => cents(paid) > cents(total) ? money(cents(paid) - cents(total)) : null;
+
   /// Worked out on this device for lines the backend has not priced yet; replaced by its next answer.
   final bool estimated;
 

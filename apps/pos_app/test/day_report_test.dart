@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/day_report.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
+import 'package:pos_app/screens/check_history_screen.dart';
 import 'package:pos_app/screens/day_report_screen.dart';
 import 'package:pos_app/screens/span_report.dart' show movedInk;
 import 'package:pos_app/screens/location_settings_screen.dart';
@@ -417,6 +418,28 @@ void main() {
       expect(row(tester, 'day-on-voided').last, r'$3.00');
       expect(row(tester, 'day-over'), ['Paid over', 'More was paid than the check comes to', r'$10.00']);
       expect(row(tester, 'day-paid-other'), ['Paid on other days', r'$5.00']);
+    });
+
+    testWidgets('a check paid over is named, with how much, and leads to its history', (tester) async {
+      // the day said "Paid over 13.33" and not on which check: nobody could find whose money it was
+      final open = openCheck('o3', table: '5', server: 'Amy', openedMs: ms(20, 40));
+      final report = {
+        ...closedUp(),
+        'open': [open], // a check can be on both lists: nobody closed it either
+        'paid_over': [
+          {...openCheck('o4', table: '7', status: 'closed', openedMs: ms(20)), 'over': '3.33'},
+          {...open, 'over': '10.00'},
+        ],
+      };
+      await pumpDay(tester, days: {'': report});
+      expect(find.byKey(const ValueKey('day-all-closed')), findsNothing); // there is something to see to
+      expect(find.text('Paid more than they come to'), findsOneWidget);
+      expect(row(tester, 'day-paid-over:o4'), ['Table 7', 'opened 8:00 PM', r'$3.33 over']);
+      expect(row(tester, 'day-paid-over:o3'), ['Table 5', 'Amy · opened 8:40 PM', r'$10.00 over']);
+      expect(row(tester, 'day-check:o3'), ['Table 5', 'Amy · opened 8:40 PM', r'$0.00']);
+      expect(find.text('Tap a check to read its history.'), findsOneWidget);
+      await tapKey(tester, 'day-paid-over:o3');
+      expect(find.byType(CheckHistoryScreen), findsOneWidget);
     });
 
     testWidgets('the sales by category, by kind of order, by who rang them in and by hour', (tester) async {

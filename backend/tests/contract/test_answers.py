@@ -578,9 +578,10 @@ def the_prep_list() -> None:
 
 
 def the_days_report() -> None:
-    """Monday's evening as `tests/orders/test_day.py` rings it, with a table for the PTA charged no tax and
-    Amy on the clock since nine."""
+    """Monday's evening as `tests/orders/test_day.py` rings it, with a table for the PTA charged no tax, a
+    dollar taken for Lee's order once more while no hub answered, and Amy on the clock since nine."""
     h = evening(Hub(now=at(19, day=15), clock_on=True))
+    h.op("o2", "pay", at(21, 1), payment_id="again", method="cash", amount="1.00", by="Ben", offline=True)
     supper(h, "o7", table="9")
     assert exempt(h, "o7", at(21, 5))["refused"] == []
     assert h.c.post("/timeclock/punch", json={"device": "t1", "pin": "1111", "action": "in"}).status_code == 200
@@ -594,7 +595,7 @@ def the_days_report() -> None:
     assert [report[name]["count"] for name in ("voids", "voided_checks", "later")] == [1, 1, 1]
     # the money by how it was paid, and what of it was for a check of another day
     assert [(row["method"], row["amount"]) for row in report["money"]["taken"]] == [
-        ("cash", "25.00"),
+        ("cash", "26.00"),
         ("card", "8.84"),
         ("elsewhere", "18.14"),
     ]
@@ -605,6 +606,10 @@ def the_days_report() -> None:
         ["o4"],
         ["y1"],
     ]
+    # and the one with money to give back
+    (lee,) = report["paid_over"]
+    assert (lee["order_id"], lee["customer_name"], lee["due"], lee["over"]) == ("o2", "Lee", "0.00", "1.00")
+    assert report["money"]["over"] == "1.00"
     assert (report["earlier"][0]["day"], report["unsent"]) == ("2026-11-15", 2)
     # the check charged no tax, with for whom and the tax that was not charged
     (pta,) = report["tax_exempt"]["checks"]

@@ -153,7 +153,7 @@ GET    /redoc  -  redoc_html  -
 HEAD   /redoc  -  redoc_html  -
 GET    /reports/adjustments  200  report_adjustments  9764e3abf249
 GET    /reports/contests/{contest_id}  200  read_contest  5386105c03af
-GET    /reports/day  200  read_day  509f97445441
+GET    /reports/day  200  read_day  1ae1433c854b
 POST   /reports/day/print  202  print_day  c4e729b80edf
 GET    /reports/dishes  200  read_dishes  c70b3e1ebb8b
 GET    /reports/dishes/weeks  200  read_dish_weeks  1c3932b04a42
@@ -170,7 +170,7 @@ GET    /reports/kitchen  200  read_kitchen_times  d81679b876ff
 GET    /reports/sales  200  read_sales  65a11f6f6854
 GET    /reports/sales/sheet  200  read_sales_sheet  b39afdaa7fa3
 GET    /reports/suggestions  200  read_suggestions  d23209546811
-GET    /reports/today  200  read_today  ebeb46a95c7f
+GET    /reports/today  200  read_today  380885e94e1c
 GET    /reports/waste  200  read_waste_report  51f356e2a150
 GET    /reservations  200  read_reservations  8eb0bdaa39c3
 POST   /reservations  200  add_booking  89f32e515fbd

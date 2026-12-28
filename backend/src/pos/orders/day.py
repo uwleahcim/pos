@@ -18,6 +18,7 @@ The figures add up, and the report is laid out so that anybody can check them:
   what should be in the drawer and on the card slips that night, and under `online` what the restaurant's
   website took for its orders. Every payment is in it, cash like any other.
 - `money` then settles the day's own checks: total = `paid_this_day` + `paid_other_days` + `due` - `over`.
+  `unpaid` names the closed checks behind `due`, and `paid_over` those behind `over`.
 
 What the report cannot know is said rather than guessed: the money counted in the drawer (nobody types it in
 yet, so there is no over or short), and what a card company paid out.
@@ -204,6 +205,7 @@ def day_report(
     )
     open_now: list[dict[str, Any]] = []
     unpaid: list[dict[str, Any]] = []
+    paid_over: list[dict[str, Any]] = []  # more was paid than they come to, whether open or closed
     earlier: list[dict[str, Any]] = []
     exempt: list[dict[str, Any]] = []  # the checks a manager marked tax exempt, each with for whom
 
@@ -268,7 +270,9 @@ def day_report(
         money["paid_this_day"] += paid_then
         money["paid_other_days"] += paid - paid_then
         money["due"] += Decimal(check["due"])
-        money["over"] += max(paid - total, ZERO)
+        if paid > total:
+            money["over"] += paid - total
+            paid_over.append({**_about(state, check), "over": str(paid - total)})
         if check.get("tax_exempt"):
             said = check["tax_exempt"]
             who = {name: said[name] for name in ("organisation", "certificate", "approved_by", "by", "tax")}
@@ -341,6 +345,7 @@ def day_report(
         },
         "open": sorted(open_now, key=_oldest_first),
         "unpaid": sorted(unpaid, key=_oldest_first),
+        "paid_over": sorted(paid_over, key=_oldest_first),
         "earlier": sorted(earlier, key=_oldest_first),
         "unsent": sum(row["unsent"] for row in open_now) + sum(row["unsent"] for row in earlier),
     }

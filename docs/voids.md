@@ -434,6 +434,20 @@ guest has paid Amy, so all of it goes back. The box stands still as its words ch
   each of two people took a part.
 - **A payment on a check it cannot reckon**: a dish on it has no price yet.
 
+### A check paid over
+
+So a check can still have more paid on it than it comes to. The common way there is a dish that comes off
+after the guest has paid. Its foot read "Due 0.00", like that of any paid check, and the day's report said
+"Paid over $10.00" and not on which check, so nobody could find whose money it was.
+
+- **The check** says **"Paid over"** and how much, in red, where it says what is due (since December 2026).
+- **The day's report** names each such check with how much, under **Still open**, whether it is open or
+  closed, on the screen and on paper; a tap opens its history (`day-report.md`). **Today** says how many
+  there are and points to it (`today.md`).
+
+Nothing gives the money back by itself, and there is no refund to write down yet: payments at the table are
+parked. The check stays on the list, so the line says what happened that night.
+
 ### For developers
 
 - The hub: `backend/src/pos/orders/paid_once.py` (`paid_ops`), called inside `closing` in
@@ -444,4 +458,7 @@ guest has paid Amy, so all of it goes back. The box stands still as its words ch
   and the check comes to nothing. A `payment_id` the check holds is that payment sent again.
 - The app: `showChange` in `lib/screens/change_box.dart`, wherever cash is taken. It listens to the
   outbox's `notAdded` for its own `payment_id` (`paymentNotAdded` in `lib/not_added.dart`).
-- Tests: `backend/tests/orders/test_paid_once.py`, `apps/pos_app/test/change_box_test.dart`.
+- Paid over: `paid_over` in `backend/src/pos/orders/day.py`, `Check.over` in `lib/menu.dart` (worked out on
+  the screen from what the check comes to and what was paid, so it is there while no hub answers too).
+- Tests: `backend/tests/orders/test_paid_once.py`, `apps/pos_app/test/change_box_test.dart`,
+  `apps/pos_app/test/paid_over_test.dart`.

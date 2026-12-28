@@ -4306,6 +4306,12 @@
      },
      "type": "array"
     },
+    "paid_over": {
+     "items": {
+      "$ref": "#/components/schemas/PaidOverCheck"
+     },
+     "type": "array"
+    },
     "sales": {
      "$ref": "#/components/schemas/DaySales"
     },
@@ -4373,6 +4379,7 @@
     "tax_exempt",
     "open",
     "unpaid",
+    "paid_over",
     "earlier",
     "unsent",
     "clock"
@@ -15059,6 +15066,112 @@
    "required": [
     "job_id",
     "printed_at"
+   ],
+   "type": "object"
+  },
+  "PaidOverCheck": {
+   "properties": {
+    "customer_name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "opened_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_id": {
+     "type": "string"
+    },
+    "order_no": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "order_type": {
+     "type": "string"
+    },
+    "over": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "paid": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "server": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "open",
+      "closed"
+     ],
+     "type": "string"
+    },
+    "tab": {
+     "const": true,
+     "type": "boolean"
+    },
+    "table": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "total": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "unsent": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "order_id",
+    "table",
+    "order_no",
+    "customer_name",
+    "server",
+    "order_type",
+    "status",
+    "total",
+    "paid",
+    "due",
+    "unsent",
+    "opened_ms",
+    "over"
    ],
    "type": "object"
   },
@@ -28783,6 +28896,12 @@
      },
      "type": "array"
     },
+    "paid_over": {
+     "items": {
+      "$ref": "#/components/schemas/PaidOverCheck"
+     },
+     "type": "array"
+    },
     "sales": {
      "$ref": "#/components/schemas/DaySales"
     },
@@ -28850,6 +28969,7 @@
     "tax_exempt",
     "open",
     "unpaid",
+    "paid_over",
     "earlier",
     "unsent",
     "clock"

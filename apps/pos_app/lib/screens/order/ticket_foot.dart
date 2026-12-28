@@ -241,11 +241,15 @@ class _TotalRow extends StatelessWidget {
     this.onTap,
     this.action,
     this.offered = false,
+    this.warn = false,
   });
 
   final String label;
   final String amount;
   final bool strong;
+
+  /// Somebody has to see to it: the row in the colour of trouble.
+  final bool warn;
 
   /// A button between the label and the amount (the Bill button on the total).
   final Widget? action;
@@ -260,7 +264,10 @@ class _TotalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final baseStyle = strong
-        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)
+        ? theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            color: warn ? theme.colorScheme.error : null,
+          )
         : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final row = Row(
       children: [
