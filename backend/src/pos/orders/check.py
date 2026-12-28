@@ -419,18 +419,36 @@ def _automatic(state: OrderState, rules: PricingRules, order_type: str) -> list[
     return _listed(state, rules, order_type, counted(state))
 
 
+def _taken_off(state: OrderState) -> set[str]:
+    """The charges taken off this check, an automatic one by its rule's code."""
+    return {charge.charge_id for charge in state.charges.values() if not charge.active}
+
+
+def _by_hand(state: OrderState) -> set[str]:
+    """The charges of the location's list that somebody put on this check, by their rule's code: the hub adds
+    none of them by itself as well."""
+    return {charge.code for charge in state.charges.values() if charge.active and charge.charge_id != charge.code}
+
+
+def charges_on(state: OrderState, rules: PricingRules) -> set[str]:
+    """The charges of the location's list that are on this check now, by their rule's code, whoever put them
+    on."""
+    order_type = str(state.fields.get("order_type") or "dine_in")
+    return _by_hand(state) | ({rule.code for rule in _automatic(state, rules, order_type)} - _taken_off(state))
+
+
 def _charge_table(
     state: OrderState, rules: PricingRules, order_type: str, taxed: Callable[[str], bool]
 ) -> list[dict[str, Any]] | None:
     """The automatic charges of the location's list for a check of this kind, and where each stands on this
-    open one: `on`; `off`, taken off; `waits`, for as many guests as the check says it has, and nobody counted
-    them (`pos.orders.party`); or `few`, for a larger party. The list's fixed fee for deliveries is not among
-    them: which fee an order has goes by how it was picked (`_listed`). None on a check that is not open: what
-    it is charged does not change any more."""
+    open one: `on`; `off`, taken off, or put on by hand, so the hub adds none; `waits`, for as many guests as
+    the check says it has, and nobody counted them (`pos.orders.party`); or `few`, for a larger party. The
+    list's fixed fee for deliveries is not among them: which fee an order has goes by how it was picked
+    (`_listed`). None on a check that is not open: what it is charged does not change any more."""
     if state.status != "open" or state.settled is not None:
         return None
     party, said = counted(state), whole_number(state.fields, "guests")
-    off = {charge.charge_id for charge in state.charges.values() if not charge.active}
+    off = _taken_off(state) | _by_hand(state)
 
     def stands(rule: ChargeRule) -> str:
         if rule.code in off:
@@ -465,12 +483,14 @@ def _listed(state: OrderState, rules: PricingRules, order_type: str, party: int 
     The list's own fixed fee for deliveries (a charge for deliveries alone) is from before the fee went by
     how far it is: an order that carries the fee picked for it is charged that one, once, so the fixed one
     is not among these. It is left out here, where the check is read and where its close is written down
-    (`closing_charges`), so a closed check never gets it back."""
-    picked = fee_charged(state.fields) is not None
+    (`closing_charges`), so a closed check never gets it back. Nor is one that somebody put on by hand: a
+    gratuity a small party agreed to does not come a second time when two more sit down."""
+    picked, by_hand = fee_charged(state.fields) is not None, _by_hand(state)
     return [
         rule
         for rule in rules.charges.values()
         if rule.applies(order_type, party)
+        and rule.code not in by_hand
         and not (picked and rule.order_types and set(rule.order_types) <= {"delivery"})
     ]
 
@@ -495,4 +515,13 @@ def charge_snapshot(rule: ChargeRule) -> dict[str, Any]:
     }
 
 
-__all__ = ["POINTS", "POINTS_NAME", "UNTAXED", "charge_snapshot", "check_for", "closing_charges", "day_of"]
+__all__ = [
+    "POINTS",
+    "POINTS_NAME",
+    "UNTAXED",
+    "charge_snapshot",
+    "charges_on",
+    "check_for",
+    "closing_charges",
+    "day_of",
+]

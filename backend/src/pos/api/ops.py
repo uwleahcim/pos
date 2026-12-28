@@ -41,7 +41,7 @@ from ..orders.adjustments import PricingRules
 from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.cent_rule import rule_ops
-from ..orders.check import POINTS, charge_snapshot, closing_charges
+from ..orders.check import POINTS, charge_snapshot, charges_on, closing_charges
 from ..orders.closed import closing, reopen_ops
 from ..orders.counts import count_ops
 from ..orders.coursed import course_ops
@@ -482,9 +482,9 @@ def adjust_ops(
     approval on its own is kept. `may` says whether a role holds the power to approve one (`adjust`) at this
     location: a manager and an owner always, and whoever the location handed it to. An adjustment the rules
     refuse (an unknown reason, over its cap, no manager when one is needed, a second discount on a dish that
-    does not stack) is left out and reported with its problems, like a refused line; the rest of the batch
-    goes through. The line operations earlier in the same batch count (a terminal back from an outage sends
-    a void and a later discount together)."""
+    does not stack, a percentage charged twice) is left out and reported with its problems, like a refused
+    line; the rest of the batch goes through. The line operations and the charges earlier in the same batch
+    count (a terminal back from an outage sends a void and a later discount together)."""
     out: list[Op] = []
     refused: list[dict[str, Any]] = []
     active: dict[str, dict[str, dict[str, Any]]] = {}  # order -> live discounts by id, as this batch leaves them
@@ -551,6 +551,8 @@ def adjust_ops(
             judged = {**data, "line_id": _current(state, data.get("line_id"))}
             # a dish voided earlier in this batch takes its discount out of the stacking too
             existing = [d for d in live.values() if _standing(state, d["line_id"])]
+            if op.kind == "charge":  # (one that was sent again is on the check, and stays the one it is)
+                existing = [{"code": code} for code in charges_on(state, rules)] if ident not in state.charges else []
             problems = rules.problems(op.kind, judged, approved=approved, existing=existing)
             if problems:
                 refused.append({"op_id": op.op_id, "error": "invalid_adjustment", "problems": problems})
@@ -560,6 +562,8 @@ def adjust_ops(
             elif op.kind == "charge":
                 data.update(charge_snapshot(rules.charges[str(data["code"])]))
         out.append(in_text(replace(op, data=data), "value"))
+        if op.kind.endswith("charge"):
+            apply(state, out[-1])  # a charge later in this batch is judged with this one on, or off
     return out, refused
 
 
