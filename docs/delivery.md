@@ -1250,7 +1250,8 @@ leaving to its last one being marked. To read how long the drives take, have Del
 **What is in no run.** A delivery marked delivered with nobody named as its driver (straight from Ready to
 Delivered, or its check closed at the counter) is counted in a line under the totals: "2 deliveries were
 marked delivered with no driver named." A check closed while its bag was out counts as delivered at the
-moment it was closed.
+moment it was closed. But not one that a manager closes days later with the others nobody had closed
+(`left-open.md`): nobody said what became of that bag, and its evening goes on saying so.
 
 **Shipday's drivers.** A bag Shipday sent out is in a run of its driver's, under the name Shipday has for
 them with "(Shipday)" behind it. It left when Shipday says it was picked up, where the hub could take its

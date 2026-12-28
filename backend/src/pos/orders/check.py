@@ -55,13 +55,14 @@ def day_of(state: OrderState) -> date | None:
     that is later. None for an order with nothing in its log."""
     if state.first is None:
         return None
-    opened = localtime.service_day_of(state.first.wall_ms)
-    promised = promised_ms(state.fields.get("promised_at"))
-    if promised is not None:
-        wanted = localtime.service_day_of(promised)
-        if wanted > opened:
-            return wanted
-    return opened
+    return counted_on(state.first.wall_ms, promised_ms(state.fields.get("promised_at")))
+
+
+def counted_on(opened_ms: int, for_ms: int | None) -> date:
+    """`day_of`, for a check opened at this moment and promised for that one (None: for none), as the index's
+    row of it says both."""
+    opened = localtime.service_day_of(opened_ms)
+    return opened if for_ms is None else max(opened, localtime.service_day_of(for_ms))
 
 
 def check_for(

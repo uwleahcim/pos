@@ -84,6 +84,7 @@ REFUSALS: dict[str, tuple[int, ...]] = {
     "lookup_failed": (424,),
     "menu_problems": (422,),
     "name_taken": (409,),
+    "needs_approval": (403,),
     "needs_out": (409,),
     "newer_op": (409,),
     "no_change": (409,),

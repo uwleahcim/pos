@@ -839,7 +839,7 @@ void main() {
       final t = await pumpAhead(tester, week());
       await openHome(tester, 'ahead');
       await tester.pumpAndSettle();
-      int reads() => t.hub.requests.where((r) => r == 'GET /orders/ahead').length;
+      int reads() => t.hub.requests.where((r) => r == 'GET /orders/ahead?recent=true').length;
       final before = reads();
       await tester.tap(find.byKey(const ValueKey('ahead:c1')));
       await tester.pumpAndSettle();

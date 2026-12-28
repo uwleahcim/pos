@@ -20,6 +20,8 @@ import 'day_report_screen.dart';
 import 'dish_finder.dart';
 import 'dishes_screen.dart';
 import 'expressive.dart';
+import 'left_open_line.dart';
+import 'left_open_screen.dart';
 import 'one_line.dart';
 import 'report_cards.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
@@ -509,7 +511,11 @@ class _TodayScreenState extends State<TodayScreen> {
     return _card('open', [
       _title(context, 'Open checks', '${report.openCount}'),
       Text(
-        report.openCount == 0 ? 'No check is open.' : '${dollars(report.openDue)} not paid yet',
+        report.openCount > 0
+            ? '${dollars(report.openDue)} not paid yet'
+            : report.day.leftOpen > 0
+            ? 'No checks are open from the last three days.'
+            : 'No check is open.',
         key: const ValueKey('today-open-due'),
         style: small,
       ),
@@ -548,6 +554,14 @@ class _TodayScreenState extends State<TodayScreen> {
               onPressed: () => setState(() => _allOpen = !_allOpen),
               child: Text(_allOpen ? 'Show the oldest $_listed' : 'Show all ${checks.length}'),
             ),
+          ),
+        ),
+      if (report.day.leftOpen > 0)
+        LeftOpenLine(
+          count: report.day.leftOpen,
+          alignment: Alignment.centerLeft,
+          onTap: () => unawaited(
+            LeftOpenScreen.fromReport(context, api: widget.api, token: _token, device: widget.device, history: history),
           ),
         ),
       if (unpaid > 0)

@@ -180,6 +180,7 @@ PosApi.clockDoubted: final ValueNotifier<DateTime?> clockDoubted
 PosApi.clockPunch: Future<ClockStand> clockPunch({required String device, required String pin, String action = 'state', String? punchId})
 PosApi.clockReport: Future<ClockReport> clockReport(String token, {required int sinceMs, required int untilMs})
 PosApi.clockSetting: Future<ClockSetting?> clockSetting()
+PosApi.closeLeftOpen: Future<LeftOpenClosed> closeLeftOpen({required String approval, String? day})
 PosApi.connection: final ValueNotifier<Connection> connection
 PosApi.contestBoard: Future<Contest> contestBoard(String token, String contestId)
 PosApi.contestList: Future<ContestList?> contestList()
@@ -239,7 +240,8 @@ PosApi.kitchenScreen: Future<KitchenBoard?> kitchenScreen(List<String> stations,
 PosApi.kitchenTimes: Future<KitchenTimes> kitchenTimes(String token, {String? from, String? to})
 PosApi.lastOrder: Future<Order?> lastOrder({required String phone})
 PosApi.learnAuthority: final bool learnAuthority
-PosApi.listOrders: Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day})
+PosApi.leftOpen: Future<LeftOpen?> leftOpen()
+PosApi.listOrders: Future<OrderList> listOrders({String? status, Duration? within, DateTime? day, bool everything = false})
 PosApi.live: LiveFeed get live
 PosApi.liveDrive: Future<LiveDrive?> liveDrive()
 PosApi.logWaste: Future<WasteEntry> logWaste({required String staffId, String? variantId, String? entryId, String name = '', required int qty, required String reason, String note = '', String? device, String? id})
@@ -271,8 +273,8 @@ PosApi.orderCalls: Future<OrderCalls?> orderCalls(String orderId)
 PosApi.orderHeld: Order? orderHeld(String orderId)
 PosApi.orderHeldAt: DateTime? orderHeldAt(String orderId)
 PosApi.ordersAhead: Future<OrdersAhead?> ordersAhead()
-PosApi.ordersHeld: List<Order>? ordersHeld({String? status, Duration? within, DateTime? day})
-PosApi.ordersHeldAt: DateTime? ordersHeldAt({String? status, Duration? within, DateTime? day})
+PosApi.ordersHeld: OrderList? ordersHeld({String? status, Duration? within, DateTime? day, bool everything = false})
+PosApi.ordersHeldAt: DateTime? ordersHeldAt({String? status, Duration? within, DateTime? day, bool everything = false})
 PosApi.paidCheck: Future<PaidCheck> paidCheck(String token, String orderId)
 PosApi.partyBack: Future<Waitlist> partyBack(String staffId, String partyId)
 PosApi.partyCalled: Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true})

@@ -15,9 +15,10 @@ mixin _ReportsApi on PosTransport {
   // The day's report (docs/day-report.md). ------------------------------------------------------------------
 
   /// The day's report (manager token) for [day], named as the hub names a day ("2026-11-16"); without one,
-  /// the day of service that is running. 404 from a hub older than the report.
+  /// the day of service that is running, which counts the open checks nobody touched for days and names none of
+  /// them (`recent`, docs/left-open.md). 404 from a hub older than the report.
   Future<DayReport> dayReport(String token, {String? day}) =>
-      _get('/reports/day', query: {'day': ?day}, headers: _bearer(token)).read(DayReport.fromJson);
+      _get('/reports/day', query: {'day': ?day, 'recent': 'true'}, headers: _bearer(token)).read(DayReport.fromJson);
 
   /// Prints the day's report (manager token) at [printer] (the one this screen keeps for its bills, by id)
   /// or, without one, where the location's bills print. Returns the name of the printer it was sent to.
@@ -31,8 +32,10 @@ mixin _ReportsApi on PosTransport {
   ).read(_printedAt);
 
   /// Today so far beside the same weekday a week ago (docs/today.md), with the token of somebody who may
-  /// see the reports. 404 from a hub older than it.
-  Future<TodayReport> today(String token) => _get('/reports/today', headers: _bearer(token)).read(TodayReport.fromJson);
+  /// see the reports. It counts the open checks nobody touched for days, as [dayReport] does. 404 from a hub
+  /// older than it.
+  Future<TodayReport> today(String token) =>
+      _get('/reports/today', query: const {'recent': 'true'}, headers: _bearer(token)).read(TodayReport.fromJson);
 
   /// The sales of the days [from] to [to] (manager token), each named as the hub names a day
   /// ("2026-11-16"), and of as many days whole weeks earlier to hold beside them (docs/sales-report.md);

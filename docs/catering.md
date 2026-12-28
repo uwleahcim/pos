@@ -100,8 +100,9 @@ Tap an order to open it.
 What stays on the list, and how long:
 
 - An order paid in full and closed stays until its time has passed: it is still Saturday's food.
-- An order that is late and still open stays under the day it was for, marked **not closed**, until
-  somebody closes it.
+- An order that is late and still open stays under the day it was for, marked **not closed**, for two days
+  more or until somebody closes it. The list ends with how many open checks are older than that, and a tap
+  there lists them (`left-open.md`).
 - **Picked up** takes an order off it. So does voiding it.
 - A time after midnight and before four in the morning belongs to the evening before, as in the reports.
 
@@ -216,7 +217,8 @@ charge goes by it.
   and the automatic charges go by.
 - `GET /orders/ahead` (`backend/src/pos/orders/ahead.py`): `{today, days: [{day, orders, count, guests,
   unsent, total, paid, due}]}`. No token, like the list of orders. Nothing is stored for it: every figure
-  is the check as the hub reckons it.
+  is the check as the hub reckons it. With `recent=true` (the app asks so) the late ones are those of the last
+  three days, and `left_open` says how many open checks are older (`left-open.md`).
 - `GET /orders?brief=true` adds `due` to a to-go order that took money (`Dues` in `api/orders.py`, a memo by
   the state of the order's log).
 - Quote times: `minutes.catering`, 60 by default; a location that saved its quote times before keeps the

@@ -13,6 +13,7 @@ import 'package:pos_app/camera.dart';
 import 'package:pos_app/customers.dart' show customerDigits, phoneDigits;
 import 'package:pos_app/device_keys.dart';
 import 'package:pos_app/menu_admin.dart' show keyOf;
+import 'package:pos_app/money.dart' show cents, money;
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/photos.dart';
@@ -4907,6 +4908,85 @@ class Hub {
   /// which takes "ahead" for the id of an order it does not have.
   Map<String, dynamic>? ahead;
 
+  /// The checks that were left open (docs/left-open.md): open, and nobody has touched them for three days of
+  /// service. Each is as the day's report names an open check, under the day it counts on. It lists them
+  /// (`GET /orders/left-open`), leaves them out of a list that asks for the `recent` checks and counts them
+  /// there (`left_open`), and closes them on a manager's word (`POST /orders/left-open/close`), the oldest
+  /// first and [closesAtOnce] a call; [leftClosings] are the bodies of those calls. [holdLeftClosing] is
+  /// waited for before each is answered, and with [wordsRunOut] the manager's word is too old by then. Null is
+  /// a hub older than that: it takes "left-open" for the id of an order it does not have, and its lists hold
+  /// every open check and count none.
+  Map<String, List<Map<String, dynamic>>>? leftOpen;
+  final leftClosings = <Map<String, dynamic>>[];
+  int closesAtOnce = 100;
+  Future<void> Function()? holdLeftClosing;
+  bool wordsRunOut = false;
+
+  int get _leftCount => leftOpen!.values.fold(0, (n, rows) => n + rows.length);
+
+  /// The [report] of a day as the real hub gives it to a screen that asked for the recent checks: the running
+  /// day's says how many are older.
+  Map<String, dynamic> _countsLeft(http.Request request, Map<String, dynamic> report) => {
+    ...report,
+    if (leftOpen != null && request.url.queryParameters['recent'] == 'true' && report['today'] == true)
+      'left_open': _leftCount,
+  };
+
+  /// How many [rows] are, how many of them owe money, and how much together, as the real hub says it.
+  static Map<String, dynamic> _leftSums(Iterable<Map<String, dynamic>> rows) {
+    final due = [for (final row in rows) cents(row['due'] as String)];
+    return {
+      'count': rows.length,
+      'unpaid': due.where((owed) => owed > 0).length,
+      'due': money(due.fold(0, (sum, owed) => sum + owed)),
+    };
+  }
+
+  /// The left-open checks as `GET /orders/left-open` answers them: the newest day first.
+  Map<String, dynamic> _leftList() => {
+    'since': '2026-12-26',
+    ..._leftSums(leftOpen!.values.expand((rows) => rows)),
+    'days': [
+      for (final day in leftOpen!.keys.toList()..sort((a, b) => b.compareTo(a)))
+        if (leftOpen![day]!.isNotEmpty) {'day': day, ..._leftSums(leftOpen![day]!), 'orders': leftOpen![day]},
+    ],
+  };
+
+  /// One of them as a list of every check has it.
+  static Map<String, dynamic> _leftListed(Map<String, dynamic> row) => answeredOrder({
+    'order_id': row['order_id'],
+    'status': 'open',
+    'opened_ms': row['opened_ms'],
+    'fields': {
+      for (final key in ['table', 'order_no', 'customer_name', 'server', 'order_type']) key: ?row[key],
+    },
+    if (row['order_type'] == 'takeout') 'due': row['due'],
+  });
+
+  Future<http.Response> _closeLeft(http.Request request) async {
+    final body = jsonDecode(request.body) as Map<String, dynamic>;
+    leftClosings.add(body);
+    await holdLeftClosing?.call();
+    if (wordsRunOut || body['approval'] != 'tok-left-open') {
+      return json({
+        'detail': {
+          'error': 'needs_approval',
+          'message': "A manager's PIN is needed to close the checks that were left open.",
+        },
+      }, 403);
+    }
+    final days = leftOpen!.keys.where((day) => body['day'] == null || body['day'] == day).toList()..sort();
+    var closed = 0;
+    for (final day in days) {
+      final rows = leftOpen![day]!;
+      while (rows.isNotEmpty && closed < closesAtOnce) {
+        rows.removeAt(0);
+        closed++;
+      }
+    }
+    return json({'closed': closed, 'left': days.fold<int>(0, (n, day) => n + leftOpen![day]!.length)});
+  }
+
   /// The prep lists it makes, by day of service (`GET /orders/ahead/prep?day=`, docs/catering.md); a day it
   /// has none for is a day with no dish ahead. Null is a hub older than the prep list (404). [prepPrints] are
   /// the lists printed (the day, the printer asked for) and [refusePrep] a reason to refuse the next with.
@@ -7821,7 +7901,17 @@ class Hub {
 
   Future<http.Response> answer(http.Request request) async {
     final path = request.url.path;
-    if (path == '/orders') return json({'orders': orders.map(answeredOrder).toList()});
+    if (path == '/orders') {
+      final listed = orders.map(answeredOrder).toList();
+      if (leftOpen == null) return json({'orders': listed});
+      return request.url.queryParameters['recent'] == 'true'
+          ? json({'orders': listed, 'left_open': _leftCount})
+          : json({
+              'orders': [...listed, ...leftOpen!.values.expand((rows) => rows).map(_leftListed)],
+            });
+    }
+    if (path == '/orders/left-open' && leftOpen != null) return json(_leftList());
+    if (path == '/orders/left-open/close' && leftOpen != null) return _closeLeft(request);
     if (path.startsWith('/admin/menu/prices-ahead')) return _pricesAhead(request);
     if (_priceBack.firstMatch(path) case final back? when request.method == 'POST') {
       return _putPricesBack(request, int.parse(back.group(1)!));
@@ -8114,7 +8204,9 @@ class Hub {
       return json({'staff_id': id, 'preferences': saved});
     }
     if (path == '/orders/ahead') {
-      return ahead == null ? json({'detail': 'no such order'}, 404) : json(ahead!);
+      if (ahead == null) return json({'detail': 'no such order'}, 404);
+      final counts = leftOpen != null && request.url.queryParameters['recent'] == 'true';
+      return json({...ahead!, if (counts) 'left_open': _leftCount});
     }
     if (path == '/guest-display/showing') {
       if (!guestDisplays) return json({'detail': 'Not Found'}, 404);
@@ -8343,7 +8435,7 @@ class Hub {
       dayAsks.add(asked);
       final day = asked.isEmpty ? dayRunning : asked;
       final none = {'day': day, 'today': day == dayRunning, 'now_ms': clockNow, 'sales': const {}, 'money': const {}};
-      return json(days![asked] ?? none);
+      return json(_countsLeft(request, days![asked] ?? none));
     }
     if (path == '/reports/guests') {
       if (guests == null) return json({'detail': 'Not Found'}, 404);
@@ -8502,7 +8594,8 @@ class Hub {
               : {'error': 'sign_in', 'message': 'sign in with a manager PIN'},
         }, refuseToday!);
       }
-      return json(today!);
+      final day = today!['day'];
+      return json(day is Map<String, dynamic> ? {...today!, 'day': _countsLeft(request, day)} : today!);
     }
     if (path == '/reports/sales/sheet') {
       if (sheets == null) return json({'detail': 'Not Found'}, 404);

@@ -52,6 +52,7 @@
   "GET /orders/ahead": "OrdersAhead",
   "GET /orders/ahead/prep": "PrepList",
   "GET /orders/last": "LastOrder",
+  "GET /orders/left-open": "LeftOpen",
   "GET /orders/{order_id}": "Order",
   "GET /orders/{order_id}/again": "SameAgain",
   "GET /orders/{order_id}/calls": "OrderCalls",
@@ -177,6 +178,7 @@
   "POST /online/push": "OnlinePushTaken",
   "POST /online/seen": "OnlineStatus",
   "POST /orders/ahead/prep/print": "DayPaperPrinted",
+  "POST /orders/left-open/close": "LeftOpenClosed",
   "POST /orders/{order_id}/bag-labels": "BagLabelsPrinted",
   "POST /orders/{order_id}/bill": "BillPrinted",
   "POST /orders/{order_id}/ops": "Appended",
@@ -4295,6 +4297,9 @@
     },
     "later": {
      "$ref": "#/components/schemas/DayCount"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "menus": {
      "items": {
@@ -11178,6 +11183,83 @@
    ],
    "type": "object"
   },
+  "LeftOpen": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "days": {
+     "items": {
+      "$ref": "#/components/schemas/LeftOpenDay"
+     },
+     "type": "array"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "since": {
+     "type": "string"
+    },
+    "unpaid": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "since",
+    "count",
+    "unpaid",
+    "due",
+    "days"
+   ],
+   "type": "object"
+  },
+  "LeftOpenClosed": {
+   "properties": {
+    "closed": {
+     "type": "integer"
+    },
+    "left": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "closed",
+    "left"
+   ],
+   "type": "object"
+  },
+  "LeftOpenDay": {
+   "properties": {
+    "count": {
+     "type": "integer"
+    },
+    "day": {
+     "type": "string"
+    },
+    "due": {
+     "pattern": "^-?\\d+\\.\\d\\d$",
+     "type": "string"
+    },
+    "orders": {
+     "items": {
+      "$ref": "#/components/schemas/DayCheck"
+     },
+     "type": "array"
+    },
+    "unpaid": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "day",
+    "count",
+    "unpaid",
+    "due",
+    "orders"
+   ],
+   "type": "object"
+  },
   "LineCook": {
    "properties": {
     "code": {
@@ -15020,6 +15102,9 @@
     "cursor": {
      "type": "integer"
     },
+    "left_open": {
+     "type": "integer"
+    },
     "orders": {
      "anyOf": [
       {
@@ -15050,6 +15135,9 @@
       "$ref": "#/components/schemas/AheadDay"
      },
      "type": "array"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "today": {
      "type": "string"
@@ -29181,6 +29269,9 @@
     },
     "later": {
      "$ref": "#/components/schemas/DayCount"
+    },
+    "left_open": {
+     "type": "integer"
     },
     "menus": {
      "items": {

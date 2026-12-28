@@ -317,12 +317,12 @@ things off it. Past either number the checks read longest ago are let go and rea
   held beside the one before.
 
 For developers: `orders_between` (`backend/src/pos/api/sales.py`) and `report_for`
-(`backend/src/pos/api/day.py`) ask the store for `active_since` and `opened_until` together. `SaleMemo`
-holds `KEEP` orders (`backend/src/pos/orders/sales.py`), and `_sold` and `_written` keep one copy of a line
-or an amount for all the checks that write it the very same way (12.50 and 12.500 are two). `AdjustedMemo`,
-`adjusted_of`, `added_up` and `adjustments_remembered` are in `backend/src/pos/api/adjustments.py`; the
-report is put together in the order the store lists the checks, whatever was remembered. Tests:
-`backend/tests/orders/test_a_year_of_history.py`.
+(`backend/src/pos/api/day.py`) ask the store for `active_since` and `opened_until` together, through `lately`
+(`left-open.md`). `SaleMemo` holds `KEEP` orders (`backend/src/pos/orders/sales.py`), and `_sold` and
+`_written` keep one copy of a line or an amount for all the checks that write it the very same way (12.50 and
+12.500 are two). `AdjustedMemo`, `adjusted_of`, `added_up` and `adjustments_remembered` are in
+`backend/src/pos/api/adjustments.py`; the report is put together in the order the store lists the checks,
+whatever was remembered. Tests: `backend/tests/orders/test_a_year_of_history.py`.
 
 ## Not built
 
@@ -363,7 +363,8 @@ report is put together in the order the store lists the checks, whatever was rem
   is kept after `done`, a failure included; (4) the answer is shared between callers: read it, never
   change it. Tests: `tests/orders/test_sales_worked_out_once.py`.
 - `OrderState.closed_at` (`pos/sync/oplog.py`) is the stamp of the close that closed an open check, for
-  the time a table stood.
+  the time a table stood. A check a manager closed with the other older ones (`left-open.md`) has the hub's
+  own close and is left out of that: it says when somebody tidied up, not when the guests went.
 - The accountant's table: `day_sheet(sales, first, last, defs=, now_ms=)` in the same module, from the same
   `Sale`s (`_Span.sheet`). A `Sale` keeps each void of a sent dish (`voids`: when, how much) and, for a
   check voided whole, what its dishes came to (`voided`); `_Span` adds each day up with its tax, charges,

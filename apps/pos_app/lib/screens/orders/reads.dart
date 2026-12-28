@@ -90,7 +90,12 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
     final closedToo = finding || _showClosed;
     final status = closedToo ? null : 'open', within = closedToo ? _closedWithin : null;
     try {
-      final orders = await widget.api.listOrders(status: status, within: within, day: day);
+      final orders = await widget.api.listOrders(
+        status: status,
+        within: within,
+        day: day,
+        everything: finding, // the ones left open for days too, which the list otherwise only counts
+      );
       _notGiven = 0;
       _behind.value = null;
       // An answer to what the screen no longer asks (the search was closed, another day picked) is dropped.
@@ -99,6 +104,7 @@ mixin _OrdersReads on _OrdersCore, _OrdersRoster {
       if (mounted && (!identical(orders, _orders) || !_ordersRead)) {
         setState(() {
           _orders = orders;
+          if (!finding) _leftOpen = orders.leftOpen ?? 0; // (a search has them on it, and counts none)
           _ordersRead = true;
           _ordersNotRead = null;
         });

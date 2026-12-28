@@ -47,6 +47,7 @@ import 'package:pos_app/hub_machine.dart';
 import 'package:pos_app/kitchen_notes.dart';
 import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
+import 'package:pos_app/left_open.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/menu_admin.dart';
 import 'package:pos_app/menu_history.dart';
@@ -149,6 +150,8 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'KitchenTimes': KitchenTimes.fromJson,
   'LayoutLogoKept': LayoutLogo.fromJson,
   'LayoutPreviewed': _paperPages,
+  'LeftOpen': LeftOpen.fromJson,
+  'LeftOpenClosed': LeftOpenClosed.fromJson,
   'ListedOrder': Order.fromJson,
   'LiveDriveKept': LiveDrive.fromJson,
   'LogEntry': LogEntry.fromJson,
@@ -166,6 +169,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'OpenMenu': Menu.fromJson,
   'Order': Order.fromJson,
   'OrderCalls': OrderCalls.fromJson,
+  'Orders': OrderList.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
   'PartyChanged': Waitlist.fromJson,
   'PartyTexted': PartyTexted.fromJson,
@@ -300,6 +304,7 @@ const Map<String, List<String>> own = {
   'KitchenScreen': ['tickets'],
   'KitchenTimes': ['span'],
   'LayoutPreviewed': ['pages'],
+  'LeftOpen': ['days'],
   'ListedOrder': ['fields', 'lines', 'payments'],
   'Logbook': ['entries'],
   'MachineNow': ['trouble'],
@@ -507,11 +512,13 @@ const Map<String, List<String>> reads = {
   'POST /online/seen': ['OnlineStatus'],
   'GET /online/status': ['OnlineStatus'],
   'GET /ops': [], // the app never asks: for a person looking into a fault
-  'GET /orders': ['ListedOrder'], // the app asks for the brief list
+  'GET /orders': ['Orders', 'ListedOrder'], // the app asks for the brief list
   'GET /orders/ahead': ['OrdersAhead'],
   'GET /orders/ahead/prep': ['PrepList'],
   'POST /orders/ahead/prep/print': [], // read where it is asked: the printer that took it
   'GET /orders/last': ['Order'],
+  'GET /orders/left-open': ['LeftOpen'],
+  'POST /orders/left-open/close': ['LeftOpenClosed'],
   'GET /orders/{order_id}': ['Order'],
   'GET /orders/{order_id}/again': ['SameAgain'],
   'POST /orders/{order_id}/bag-labels': [], // read where it is asked: the printer that took them
@@ -718,6 +725,11 @@ final Map<String, String> unnamed = {
     for (final list in ['open', 'earlier', 'paid_over', 'tax_exempt.checks']) '$day.$list[].closed_with': _alsoUnpaid,
     for (final list in ['open', 'unpaid', 'earlier', 'tax_exempt.checks']) '$day.$list[].over': _alsoPaidOver,
   },
+  // a check that was left open is read as one of the day's report
+  'LeftOpen.days[].orders[].day': _alsoEarlier,
+  'LeftOpen.days[].orders[].closed_with': _alsoUnpaid,
+  'LeftOpen.days[].orders[].over': _alsoPaidOver,
+  for (final key in ['opened_ms', 'due', 'seated']) 'Orders.orders[].$key': _alsoBrief,
   'DayReport.clock.net_per_hour': _alsoTodaysClock,
   // a span of sales: the two the sales report holds, and the week-ago one of Today
   for (final span in ['Sales.span', 'Sales.before', 'Today.before']) ...{

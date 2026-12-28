@@ -53,6 +53,10 @@ export function needsOf(read, nowMs) {
     const first = today.day.earlier[0];
     add('warn', 'clock', `${count(today.day.earlier.length, 'check is', 'checks are')} still open from an earlier day`, `The oldest is from ${dayName(first.day)}. They head the list of open checks.`);
   }
+  // What nobody touched for days is on no list, here or in the app (docs/left-open.md): the hub counts it.
+  if (today && today.day.left_open > 0) {
+    add('info', 'clock', `${count(today.day.left_open, 'older check is', 'older checks are')} still open`, 'Nobody has touched them for days. A manager closes them all in one go in the app: Older checks, in its menu.');
+  }
   if (read.phones && read.phones.configured && !read.phones.connected) add('warn', 'link', 'The desk phones are not connected', 'The hub is set up for the phone system and has no line to it now.', { label: 'System', go: '#system' });
   for (const screen of read.screens?.screens || []) {
     const quiet = nowMs - (screen.seen_ms || 0);
@@ -139,11 +143,11 @@ export function open(main, frame) {
 
   function drawTiles(today) {
     const then = weekday(today.before.first);
-    redraw(tiles, [today.day.checks, today.day.guests, today.per_check, today.open, today.before.checks, today.before.guests, today.before.per_check], () => [
+    redraw(tiles, [today.day.checks, today.day.guests, today.per_check, today.open, today.day.left_open, today.before.checks, today.before.guests, today.before.per_check], () => [
       tile('Checks', whole(today.day.checks), `${whole(today.before.checks)} all of last ${then}`),
       tile('Guests', whole(today.day.guests), `${whole(today.before.guests)} last ${then}`),
       tile('For each check', dollars(today.per_check), today.before.per_check ? `${dollars(today.before.per_check)} last ${then}` : ''),
-      tile('Open checks', whole(today.open.count), today.open.count === 0 ? 'No check is open' : `${dollars(today.open.due)} not paid yet`),
+      tile('Open checks', whole(today.open.count), today.open.count > 0 ? `${dollars(today.open.due)} not paid yet` : today.day.left_open > 0 ? 'None from the last three days' : 'No check is open'),
     ]);
   }
 
@@ -190,8 +194,8 @@ export function open(main, frame) {
 
   function drawChecks(today, nowMs) {
     const rows = [...today.day.earlier, ...today.day.open];
-    redraw(checks.body, [rows, minute(nowMs)], () => {
-      if (rows.length === 0) return h('p', { class: 'empty' }, 'No check is open.');
+    redraw(checks.body, [rows, today.day.left_open, minute(nowMs)], () => {
+      if (rows.length === 0) return h('p', { class: 'empty' }, today.day.left_open > 0 ? 'No checks are open from the last three days.' : 'No check is open.');
       return table(
         [{ name: 'Check', wraps: true }, { name: 'Server', wide: true }, { name: 'Open for', num: true }, { name: 'Total', num: true, wide: true }, { name: 'Not paid', num: true }, ''],
         rows.map((check) => [
@@ -318,7 +322,7 @@ export function open(main, frame) {
 
   async function refresh() {
     const read = await readAll({
-      today: '/reports/today',
+      today: '/reports/today?recent=true',
       quotes: '/settings/quotes',
       board: '/menu/86',
       prints: '/print/log?only=trouble&limit=50',

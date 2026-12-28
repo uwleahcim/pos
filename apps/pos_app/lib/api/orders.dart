@@ -8,31 +8,53 @@ mixin _OrdersApi on PosTransport {
   /// not the restaurant's whole history. Each line comes without its choices and price (`brief`): a list
   /// shows neither, and they are nine tenths of the answer; [order] reads one order whole.
   ///
+  /// The open ones are those of the last three days, or for one of them, and [OrderList.leftOpen] is how many
+  /// are older (docs/left-open.md): a month of orders nobody closed is no part of tonight, and [leftOpen] lists
+  /// them. With [everything] they are on the list, whatever their age: that is a search.
+  ///
   /// With [day], the checks opened during that day's service instead (four in the morning to four the
   /// next, the location's time), open or not: what a manager looks through for an older check. [within]
   /// still goes along, though the day says it all: a hub from before days would otherwise answer with
   /// every order it ever took. Such a hub's orders carry no [Order.openedMs], which is how a screen tells.
-  Future<List<Order>> listOrders({String? status, Duration? within, DateTime? day}) => _repeated(
-    '/orders',
-    query: _listAsked(status, within, day),
-    (json) => (json['orders'] as List).map((o) => Order.fromJson(o as Map<String, dynamic>)).toList(),
-  );
+  Future<OrderList> listOrders({String? status, Duration? within, DateTime? day, bool everything = false}) =>
+      _repeated('/orders', query: _listAsked(status, within, day, everything), OrderList.fromJson);
 
   /// [listOrders] as last answered ([_held]): what the list of checks shows from its first frame as somebody
   /// signs in, while the hub is asked whether it still stands. The open checks are everybody's to list.
-  List<Order>? ordersHeld({String? status, Duration? within, DateTime? day}) =>
-      _held('/orders?${Uri(queryParameters: _listAsked(status, within, day)).query}');
+  OrderList? ordersHeld({String? status, Duration? within, DateTime? day, bool everything = false}) =>
+      _held('/orders?${Uri(queryParameters: _listAsked(status, within, day, everything)).query}');
 
   /// When [listOrders] was last answered ([_heldAt]); null where this device keeps no answer to that list.
-  DateTime? ordersHeldAt({String? status, Duration? within, DateTime? day}) =>
-      _heldAt('/orders?${Uri(queryParameters: _listAsked(status, within, day)).query}');
+  DateTime? ordersHeldAt({String? status, Duration? within, DateTime? day, bool everything = false}) =>
+      _heldAt('/orders?${Uri(queryParameters: _listAsked(status, within, day, everything)).query}');
 
-  static Map<String, String> _listAsked(String? status, Duration? within, DateTime? day) => {
+  static Map<String, String> _listAsked(String? status, Duration? within, DateTime? day, bool everything) => {
     'status': ?status,
     if (day != null) 'day': isoDay(day),
     if (within != null) 'hours': (within.inMinutes / 60).toString(),
+    if (!everything && day == null) 'recent': 'true',
     'brief': 'true',
   };
+
+  /// The checks that were left open (docs/left-open.md), which the lists leave out: open, with nobody near them
+  /// for three days, by the day each counts on. Null from a hub older than that.
+  Future<LeftOpen?> leftOpen() async {
+    try {
+      return await _repeated('/orders/left-open', LeftOpen.fromJson);
+    } on ApiException catch (err) {
+      if (err.status == 404 || err.status == 405) return null;
+      rethrow;
+    }
+  }
+
+  /// Closes the checks that were left open, or those of one [day] as the hub names it, on the word of whoever
+  /// may approve a void: [approval] is what their PIN bought ([approve], for `leftOpenId`). The hub closes some
+  /// of them a call, the oldest first, and says how many are left: a screen asks again until that is none.
+  /// Asked twice for the same it closes no check twice.
+  Future<LeftOpenClosed> closeLeftOpen({required String approval, String? day}) => _post('/orders/left-open/close', {
+    'approval': approval,
+    'day': ?day,
+  }, timeout: const Duration(seconds: 15)).read(LeftOpenClosed.fromJson);
 
   Future<Order> order(String orderId) => _repeated('/orders/$orderId', Order.fromJson);
 
@@ -43,10 +65,12 @@ mixin _OrdersApi on PosTransport {
   DateTime? orderHeldAt(String orderId) => _heldAt('/orders/$orderId');
 
   /// The orders ahead (docs/catering.md): every to-go order a customer named a time for that has not been
-  /// handed over, by the day it is for, with the money on each. Null from a hub older than the list.
+  /// handed over, by the day it is for, with the money on each. The late ones are those of the last three
+  /// days, as in the list of checks, and [OrdersAhead.leftOpen] is how many checks are older. Null from a hub
+  /// older than the list.
   Future<OrdersAhead?> ordersAhead() async {
     try {
-      return await _repeated('/orders/ahead', OrdersAhead.fromJson);
+      return await _repeated('/orders/ahead', query: const {'recent': 'true'}, OrdersAhead.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;

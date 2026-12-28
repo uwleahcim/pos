@@ -201,7 +201,9 @@ class DayFigures(TypedDict):
     unpaid: list[UnpaidCheck]  # closed with something still due
     paid_over: list[PaidOverCheck]
     earlier: list[EarlierCheck]  # only for the day that is running
-    unsent: int
+    # the running day, `recent`: how many open checks are older than those (`pos.orders.left_open`)
+    left_open: NotRequired[int]
+    unsent: int  # dishes nobody sent to the kitchen, on the open checks named here
 
 
 class DayReport(DayFigures):

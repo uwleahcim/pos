@@ -476,6 +476,8 @@ class Orders(TypedDict):
     """`GET /orders`: the orders, newest activity first, and where the log stands."""
 
     orders: list[Order] | list[ListedOrder]  # `brief`: the second
+    # `recent`: how many open checks nobody touched for days, which are not among them (`pos.orders.left_open`)
+    left_open: NotRequired[int]
     cursor: int
 
 

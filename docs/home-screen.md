@@ -63,7 +63,7 @@ there only where the thing is in use and the person signed in may open it, as th
 | --- | --- |
 | **Guests & orders** | Waitlist, Reservations, Orders ahead, Deliveries, Online orders, Texts, Kitchen rush |
 | **Shift** | Time clock, Notes, Contests, Waste |
-| **Manager** | Today, Guests, Location, Menu editor |
+| **Manager** | Today, Older checks (while there are any: `left-open.md`), Guests, Location, Menu editor |
 | **This device** | Closed checks, Display, Settings |
 
 **Guests** (since 3 December 2026) opens the guest list after a manager's PIN, for whoever may see it

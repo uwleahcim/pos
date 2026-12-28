@@ -124,15 +124,19 @@ class AheadDay {
 
 /// The whole list, with the hub's own day, so "today" is the restaurant's and not the device's.
 class OrdersAhead {
-  const OrdersAhead({this.today = '', this.days = const []});
+  const OrdersAhead({this.today = '', this.days = const [], this.leftOpen = 0});
 
   factory OrdersAhead.fromJson(Map<String, dynamic> json) => OrdersAhead(
     today: json['today'] as String? ?? '',
     days: [for (final day in json['days'] as List) AheadDay.fromJson(day as Map<String, dynamic>)],
+    leftOpen: (json['left_open'] as num? ?? 0).toInt(),
   );
 
   final String today;
   final List<AheadDay> days;
+
+  /// How many open checks, of any kind, are older than this list goes back (docs/left-open.md).
+  final int leftOpen;
 
   int get count => days.fold(0, (n, day) => n + day.orders.length);
 

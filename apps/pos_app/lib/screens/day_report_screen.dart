@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
@@ -9,6 +11,8 @@ import 'adjustments_screen.dart';
 import 'check_history_screen.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
+import 'left_open_line.dart';
+import 'left_open_screen.dart';
 import 'not_read.dart';
 import 'read_bar.dart';
 import 'report_cards.dart';
@@ -132,6 +136,12 @@ class _DayReportScreenState extends State<DayReportScreen> {
     messenger.say(SnackBar(key: const ValueKey('day-printed'), content: Text(said)));
   }
 
+  /// The checks older than the report names (docs/left-open.md). What was closed there is gone from it.
+  Future<void> _olderChecks() async {
+    await LeftOpenScreen.fromReport(context, api: widget.api, token: widget.token, device: widget.device ?? '');
+    if (mounted) unawaited(_load());
+  }
+
   /// A check that still needs something: a tap opens its whole history (docs/check-history.md). One that is
   /// [over] says by how much it was paid over, and what it owes on any other list.
   Widget _check(DayCheck check, {String? note, bool over = false}) => InkWell(
@@ -201,6 +211,8 @@ class _DayReportScreenState extends State<DayReportScreen> {
           for (final check in report.earlier)
             _check(check, note: local.formatShortMonthDay(DateTime.tryParse(check.day) ?? report.day)),
         ],
+        if (report.leftOpen > 0)
+          LeftOpenLine(count: report.leftOpen, alignment: Alignment.centerLeft, onTap: _olderChecks),
         if ([report.open, report.unpaid, report.paidOver, report.earlier].any((list) => list.isNotEmpty))
           Padding(
             padding: const EdgeInsets.only(top: 2),

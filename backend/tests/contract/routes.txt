@@ -105,11 +105,13 @@ GET    /online/status  200  online_status  2a0da96ad4c1
 GET    /openapi.json  -  openapi  -
 HEAD   /openapi.json  -  openapi  -
 GET    /ops  200  pull_ops  bb5e19f73cfd
-GET    /orders  200  list_orders  4ba4fe8d746e
-GET    /orders/ahead  200  read_orders_ahead  f53a648e067f
+GET    /orders  200  list_orders  0fea6eb5ab9d
+GET    /orders/ahead  200  read_orders_ahead  9fb6cfbc50db
 GET    /orders/ahead/prep  200  read_prep  7b2b4e1c5579
 POST   /orders/ahead/prep/print  202  print_prep  b4cf8857d9ba
 GET    /orders/last  200  read_last_order  534b0cf3f2bb
+GET    /orders/left-open  200  read_left_open  1014db69a199
+POST   /orders/left-open/close  200  close_left_open  f2f41713860e
 GET    /orders/{order_id}  200  read_order  ddc9aedfcab1
 GET    /orders/{order_id}/again  200  read_same_again  449444c8ce4b
 POST   /orders/{order_id}/bag-labels  202  print_bag_labels  a8c0aaebeeea
@@ -154,7 +156,7 @@ GET    /redoc  -  redoc_html  -
 HEAD   /redoc  -  redoc_html  -
 GET    /reports/adjustments  200  report_adjustments  9764e3abf249
 GET    /reports/contests/{contest_id}  200  read_contest  5386105c03af
-GET    /reports/day  200  read_day  1ae1433c854b
+GET    /reports/day  200  read_day  dc9b9a7e6682
 POST   /reports/day/print  202  print_day  c4e729b80edf
 GET    /reports/dishes  200  read_dishes  c70b3e1ebb8b
 GET    /reports/dishes/weeks  200  read_dish_weeks  1c3932b04a42
@@ -171,7 +173,7 @@ GET    /reports/kitchen  200  read_kitchen_times  d81679b876ff
 GET    /reports/sales  200  read_sales  65a11f6f6854
 GET    /reports/sales/sheet  200  read_sales_sheet  b39afdaa7fa3
 GET    /reports/suggestions  200  read_suggestions  d23209546811
-GET    /reports/today  200  read_today  380885e94e1c
+GET    /reports/today  200  read_today  c4159c990177
 GET    /reports/waste  200  read_waste_report  51f356e2a150
 GET    /reservations  200  read_reservations  8eb0bdaa39c3
 POST   /reservations  200  add_booking  89f32e515fbd

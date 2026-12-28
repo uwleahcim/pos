@@ -43,7 +43,10 @@ void main() {
     expect(identical(first, again), isTrue);
     expect(hub.unchanged, 1);
     // a list asks for the orders without each line's choices and price
-    expect(hub.requests, ['GET /orders?status=open&brief=true', 'GET /orders?status=open&brief=true']);
+    expect(hub.requests, [
+      'GET /orders?status=open&recent=true&brief=true',
+      'GET /orders?status=open&recent=true&brief=true',
+    ]);
 
     final order = await api.order('o1');
     final check = await api.check('o1');
@@ -71,7 +74,7 @@ void main() {
   test('a list of every order asks for a day of them, not the whole history', () async {
     final (hub, api, _) = await device();
     await api.listOrders(within: const Duration(hours: 24));
-    expect(hub.requests.single, 'GET /orders?hours=24.0&brief=true');
+    expect(hub.requests.single, 'GET /orders?hours=24.0&recent=true&brief=true');
   });
 
   test('a hub that does not name its answers is read in full every time, as before', () async {

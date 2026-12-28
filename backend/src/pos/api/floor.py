@@ -125,8 +125,11 @@ def add_floor(app: FastAPI) -> None:
         reservation book, the waitlist, a guest's tags or who is on the time clock changes (and when a new
         day of service begins)."""
         store: OpStore | PgOpStore = hub.store
-        open_states = store.views(store.index(status="open"))
-        totals = {s.order_id: Decimal(check_for(s, hub.taxes, hub.pricing)["total"]) for s in open_states}
+        entries = store.index(status="open")
+        # What has no table is on none of the map's, and its sum is not worked out for it: a to-go order, a bar
+        # tab. (Every order the website sent and nobody closed was: 2,000 of them, at every change.)
+        at_tables = [state for state in store.views(entries) if state.fields.get("table") not in (None, "")]
+        totals = {s.order_id: Decimal(check_for(s, hub.taxes, hub.pricing)["total"]) for s in at_tables}
         plan = plan_of(hub)
         coursing = hub.settings.get("coursing")
         return polled(
@@ -135,7 +138,7 @@ def add_floor(app: FastAPI) -> None:
                 "courses": coursing["courses"] if coursing["enabled"] else [],  # what a line can be coursed by now
                 "timers": hub.settings.get("table_timers"),
                 "status": table_status(
-                    open_states,
+                    at_tables,
                     totals,
                     [c["id"] for c in coursing["courses"]],
                     ready=lambda state: ready_of(state, skips=hub.printing.skips),
@@ -143,7 +146,7 @@ def add_floor(app: FastAPI) -> None:
                 "moves": True,  # a table's check can move and merge here (pos.orders.moves)
                 "holds": hub.reservations.holds(),
                 "turn": turn_now(),
-                "seated": seated_by_check(hub, (state.order_id for state in open_states)),
+                "seated": seated_by_check(hub, (entry.order_id for entry in entries)),
                 "cursor": store.cursor,
             }
         )

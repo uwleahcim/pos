@@ -66,6 +66,7 @@ from ..sync.oplog import COST, OPTION_COSTS, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, check_for
+from .closed import seen_closed
 from .day import (
     METHODS,
     PAID_AS,
@@ -330,8 +331,9 @@ def sale_of(
     # a tab emptied onto a table's check sat nowhere, and neither did a table's check emptied onto another's:
     # that party's time is the joined check's
     at_table = kind == "dine_in" and not is_tab(state.fields) and not state.fields.get("merged_into")
-    if at_table and state.status == "closed" and state.closed_at is not None and state.first is not None:
-        stood = state.closed_at.wall_ms - state.first.wall_ms
+    closed = seen_closed(state)
+    if at_table and closed is not None and state.first is not None:
+        stood = closed.wall_ms - state.first.wall_ms
     return Sale(
         its_day,
         False,

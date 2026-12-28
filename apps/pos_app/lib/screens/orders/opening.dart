@@ -23,6 +23,7 @@ mixin _OrdersOpening on _OrdersCore, _OrdersRoster, _OrdersReads {
     // answered, and the rows then took the place of those words at every sign-in.
     if (api.ordersHeld(status: 'open') case final held?) {
       _orders = held;
+      _leftOpen = held.leftOpen ?? 0;
       _ordersRead = true;
     }
     _wait = api.waitlistHeld;

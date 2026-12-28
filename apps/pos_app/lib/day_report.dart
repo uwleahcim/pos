@@ -282,6 +282,7 @@ class DayReport {
     this.unpaid = const [],
     this.paidOver = const [],
     this.earlier = const [],
+    this.leftOpen = 0,
     this.unsent = 0,
     this.clock,
   });
@@ -327,6 +328,7 @@ class DayReport {
       unpaid: [for (final row in _rows(json['unpaid'])) DayCheck.fromJson(row)],
       paidOver: [for (final row in _rows(json['paid_over'])) DayCheck.fromJson(row)],
       earlier: [for (final row in _rows(json['earlier'])) DayCheck.fromJson(row)],
+      leftOpen: _i(json['left_open']),
       unsent: _i(json['unsent']),
       clock: json['clock'] is Map ? DayClock.fromJson((json['clock'] as Map).cast<String, dynamic>()) : null,
     );
@@ -385,7 +387,13 @@ class DayReport {
   /// The checks behind [over], open or closed, each with its own ([DayCheck.over]): money to give back. None
   /// from a hub older than the list, which says the sum alone.
   final List<DayCheck> paidOver;
+
+  /// For the day that is running: the checks still open from the two days before it.
   final List<DayCheck> earlier;
+
+  /// How many open checks are older than those (docs/left-open.md): the report counts them, and a screen of
+  /// their own lists them. None for another day, or from a hub older than that, which has them in [earlier].
+  final int leftOpen;
 
   /// Dishes on open checks the kitchen was never sent.
   final int unsent;
@@ -404,16 +412,18 @@ class DayReport {
       unpaid.isEmpty &&
       paidOver.isEmpty &&
       earlier.isEmpty &&
+      leftOpen == 0 &&
       unsent == 0 &&
       (clock == null || (clock!.onNow.isEmpty && clock!.unended == 0));
 }
 
 /// The day of service a moment on this device falls in, as the hub names it ("2026-11-16"): the calendar
 /// day, or the one before for the small hours before the night ends at 4 AM.
-String serviceDay(DateTime at) {
-  final day = at.hour < 4 ? DateTime(at.year, at.month, at.day - 1) : at;
-  return dayName(day);
-}
+String serviceDay(DateTime at) => dayName(dayBegan(at));
+
+/// When the day of service a moment falls in began: four that morning, or the morning before for the small
+/// hours.
+DateTime dayBegan(DateTime at) => DateTime(at.year, at.month, at.hour < 4 ? at.day - 1 : at.day, 4);
 
 /// A calendar day as the hub names one: "2026-11-16".
 String dayName(DateTime day) =>

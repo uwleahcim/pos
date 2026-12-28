@@ -106,6 +106,14 @@ def over(state: OrderState, now_ms: int) -> bool:
     return max(state.closed_at.wall_ms, promised_ms(state.fields.get("promised_at")) or 0) < today
 
 
+def seen_closed(state: OrderState) -> HLC | None:
+    """When somebody closed this check: a party got up from its table, a bag was handed over. None for one that is
+    not closed, and for one the hub closed on a manager's word with the others nobody had closed for days
+    (`pos.orders.left_open`), which says nothing of either."""
+    closed = state.closed_at if state.status == "closed" else None
+    return closed if closed is not None and closed.node != DEVICE else None
+
+
 @dataclass(frozen=True)
 class _Landed:
     """What one step put on a check to be paid for or cooked: `said`, in the words of a check's history
@@ -286,4 +294,4 @@ def _who(op: Op) -> dict[str, Any]:
     return {"by": str(by or ""), "by_id": by_id if isinstance(by_id, str) and by_id else None}
 
 
-__all__ = ["BY", "DEVICE", "closing", "over", "reopen_ops"]
+__all__ = ["BY", "DEVICE", "closing", "over", "reopen_ops", "seen_closed"]

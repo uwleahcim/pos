@@ -429,15 +429,19 @@ final allSetScenes = <Scene>[
     },
     fill: (hub) {
       allSet(hub);
+      fewOlder(hub);
       hub.today = bigNight();
     },
   ),
   Scene(
     'the day report, a full evening',
     (t) => DayReportScreen(api: t.api, token: adminToken, device: 't1', now: theNight),
-    fill: (hub) => hub
-      ..timeClock = {'enabled': true}
-      ..days = {'': bigDay()},
+    fill: (hub) {
+      fewOlder(hub);
+      hub
+        ..timeClock = {'enabled': true}
+        ..days = {'': bigDay()};
+    },
   ),
   Scene(
     'the waitlist, who was seated and who left',

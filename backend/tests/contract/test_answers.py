@@ -64,7 +64,7 @@ from .. import test_texts as texts
 from .. import test_timeclock as time_clock
 from .. import test_wait_suggest as wait_list
 from ..answers import READ, wrong
-from ..conftest import T0, office, own_dishes, server
+from ..conftest import T0, managers_pin, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
 from ..menu import test_history as history
@@ -547,6 +547,33 @@ def the_orders_ahead() -> None:
     # and tonight's phone order, which nobody sent yet and no event goes with
     (lee,) = tonight["orders"]
     assert (lee["order_no"], lee["guests"], lee["handover"], lee["unsent"], tonight["unsent"]) == (3, None, None, 1, 1)
+
+
+def what_was_left_open() -> None:
+    """The same hub nine days later: nobody closed Chen's order, Lee's, Ann's or the table. The lists leave them
+    out and say how many they are, a list of their own says which, and a manager closes them."""
+    h = week()
+    h.now = at(21, day=25)
+    for ask in ("status=open&brief=true", "status=open"):
+        answer = h.c.get(f"/orders?{ask}&recent=true").json()
+        assert (answer["orders"], answer["left_open"]) == ([], 4)
+    ahead = h.c.get("/orders/ahead", params={"recent": True}).json()
+    assert (ahead["days"], ahead["left_open"]) == ([], 4)
+    day = h.c.get("/reports/day", params={"recent": True}, headers=h.manager()).json()
+    today = h.c.get("/reports/today", params={"recent": True}, headers=h.manager()).json()
+    assert (day["earlier"], day["left_open"], today["open"]["count"], today["day"]["left_open"]) == ([], 4, 0, 4)
+    answer = h.c.get("/orders/left-open").json()
+    assert (answer["since"], answer["count"], answer["unpaid"]) == ("2026-11-23", 4, 4)
+    saturday, monday = answer["days"]
+    (chen,), (lee, ann, table) = saturday["orders"], monday["orders"]
+    assert (saturday["day"], chen["customer_name"], chen["due"], chen["unsent"]) == ("2026-11-21", "Chen", "45.01", 0)
+    assert (monday["day"], monday["count"], lee["order_no"], lee["unsent"]) == ("2026-11-16", 3, 3, 1)
+    assert (ann["customer_name"], table["table"], table["order_type"]) == ("Ann", "12", "dine_in")
+    approval = managers_pin(h.c, "left-open")
+    closing = "/orders/left-open/close"
+    assert h.c.post(closing, json={**approval, "day": "2026-11-16"}).json() == {"closed": 3, "left": 0}
+    assert h.c.post(closing, json=approval).json() == {"closed": 1, "left": 0}
+    assert h.c.get("/orders/left-open").json()["days"] == []
 
 
 def the_prep_list() -> None:
@@ -2374,6 +2401,8 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "GET /orders/ahead/prep": the_prep_list,
     "POST /orders/ahead/prep/print": the_prep_list,
     "GET /orders/last": the_last_order,
+    "GET /orders/left-open": what_was_left_open,
+    "POST /orders/left-open/close": what_was_left_open,
     "GET /orders/{order_id}": an_order,
     "GET /orders/{order_id}/again": the_same_again,
     "POST /orders/{order_id}/bag-labels": the_papers_of_an_order,

@@ -31,7 +31,7 @@ from pos.printing.ticket import DEMO
 from pos.settings import SettingStore
 from pos.sync.oplog import OpStore
 
-from .conftest import T0, office
+from .conftest import T0, make_op, office
 from .hub.rig import REPO
 from .test_plain_http import TlsHub
 from .test_screens import Hub, key
@@ -399,6 +399,22 @@ def test_now_does_not_say_a_part_of_the_papers_as_all_of_them():
     assert "const cut = Boolean(read.prints?.next);" in now, "Now does not read whether the hub has more papers"
     assert re.search(r"cut \? `\$\{whole\(papers\.length\)\} or more papers have` : count\(papers\.length, ", now)
     assert re.search(r"cut \? 'One of them was sent' : 'The oldest was sent'", now)
+
+
+def test_now_draws_the_open_checks_of_these_days_and_counts_the_older_ones():
+    """Now draws a row for every open check, the ones of earlier days at the head, and reads them all again every
+    twenty seconds. With nobody closing the website's orders that was 2,662 rows on a practice hub, 658 kB a
+    reading, tonight's checks at the foot (docs/left-open.md). Held: it asks for the checks of these three days,
+    the hub then says how many are older, and Now says that number and where a manager closes them."""
+    now = text("now.js")
+    asked = re.search(r"today: '(/reports/today\?recent=true)',", now)
+    assert asked, "now.js asks for every open check, however old"
+    nine_days = 9 * 24 * 3_600_000
+    c = TestClient(create_app(OpStore(physical=lambda: T0 + nine_days), settings=SettingStore()))
+    c.app.state.store.append([make_op("create", "old", order_type="takeout")])
+    today = c.get(asked.group(1), headers=office(c)).json()
+    assert (today["day"]["earlier"], today["open"]["count"], today["day"]["left_open"]) == ([], 0, 1)
+    assert "today.day.left_open" in now, "now.js says nothing of the checks the hub left out"
 
 
 def test_system_counts_the_papers_that_wait_and_not_the_newest_of_all():

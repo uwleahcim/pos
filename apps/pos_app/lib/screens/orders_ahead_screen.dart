@@ -11,6 +11,7 @@ import '../takeout.dart';
 import '../words.dart' show together;
 import 'bar_note.dart';
 import 'expressive.dart';
+import 'left_open_line.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'prep_list_screen.dart';
@@ -21,17 +22,21 @@ import 'theme.dart';
 /// over, by the day it is for. Each says when and for whom, what its event needs, its dishes, and the
 /// money: what it comes to, what was paid on it (a deposit) and what is still to collect. An order nobody
 /// sent says so, since no ticket prints for it when its time comes. Each day adds its orders up. A tap on
-/// an order opens it.
+/// an order opens it. Under the last day stands how many open checks are older than the list goes back
+/// (docs/left-open.md).
 ///
 /// It reads the list when the hub says an order changed, and now and then while the hub cannot say. With
 /// the hub away it keeps its last picture and says it may be behind.
 class OrdersAheadScreen extends StatefulWidget {
-  const OrdersAheadScreen({super.key, required this.api, required this.onOpen});
+  const OrdersAheadScreen({super.key, required this.api, required this.onOpen, this.onOlder});
 
   final PosApi api;
 
   /// Opens the order tapped; the list is read again when it comes back.
   final Future<void> Function(String orderId) onOpen;
+
+  /// Lists the checks that are older than this list goes back; the list is read again on the way back.
+  final Future<void> Function()? onOlder;
 
   @override
   State<OrdersAheadScreen> createState() => _OrdersAheadScreenState();
@@ -93,6 +98,11 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
     if (mounted) unawaited(_reader.now());
   }
 
+  Future<void> _older() async {
+    await widget.onOlder?.call();
+    if (mounted) unawaited(_reader.now());
+  }
+
   /// The day's prep list: its dishes added up for each station.
   Future<void> _prep(AheadDay day, String heading) async {
     await Navigator.of(context).push(
@@ -106,6 +116,9 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _list;
+    final older = list == null || list.leftOpen == 0 || widget.onOlder == null
+        ? null
+        : LeftOpenLine(count: list.leftOpen, onTap: _older);
     final Widget body;
     if (_old) {
       body = const NotRead.because(Unread('This hub does not list the orders ahead yet. Update the hub.', older: true));
@@ -120,10 +133,11 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
               },
             );
     } else if (list.days.isEmpty) {
-      body = const MiddleWords(
-        key: ValueKey('ahead-none'),
+      body = MiddleWords(
+        key: const ValueKey('ahead-none'),
         icon: Icons.event_available_outlined,
         words: 'No orders are waiting for a later time.',
+        under: older,
       );
     } else {
       body = ListView(
@@ -140,6 +154,7 @@ class _OrdersAheadScreenState extends State<OrdersAheadScreen> {
             for (final order in day.orders)
               _AheadCard(key: ValueKey('ahead:${order.orderId}'), order: order, onTap: () => _open(order)),
           ],
+          if (older != null) Padding(padding: const EdgeInsets.only(top: 12), child: older),
         ],
       );
     }

@@ -142,7 +142,18 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
   Future<void> _ahead() async {
     await Navigator.of(context).push(
       PosPageRoute(
-        builder: (_) => OrdersAheadScreen(api: widget.api, onOpen: _open),
+        builder: (_) => OrdersAheadScreen(api: widget.api, onOpen: _open, onOlder: _olderChecks),
+      ),
+    );
+    if (mounted) unawaited(_refresh());
+  }
+
+  /// The checks nobody closed for days (docs/left-open.md), which the lists only count: to look through, to
+  /// open, and for a manager to close in one go. The list is read again on the way back.
+  Future<void> _olderChecks() async {
+    await Navigator.of(context).push(
+      PosPageRoute<void>(
+        builder: (_) => LeftOpenScreen(api: widget.api, device: widget.settings.device, onOpen: _open),
       ),
     );
     if (mounted) unawaited(_refresh());

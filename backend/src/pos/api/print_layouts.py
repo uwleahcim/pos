@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 from ..menu.service import MenuService
 from ..orders.bags import bags_of
 from ..orders.check import check_for
+from ..orders.left_open import lately, parted
 from ..printing import barcodes
 from ..printing.barcodes import LOGO_MAX_HEIGHT, LOGO_MAX_WIDTH
 from ..printing.bill import Bill, bill_for
@@ -230,9 +231,10 @@ def add_print_layouts(app: FastAPI) -> None:
     def existing_tickets_out() -> list[dict[str, Any]]:
         store = hub.store
         try:
-            entries = {e.order_id: e for e in store.index(status="open")}
-            since = store.now_ms() - 72 * 3_600_000
-            for e in store.index(active_since=since):
+            now_ms = store.now_ms()
+            # (none of the ones nobody touched for days, open still or closed by a manager since)
+            entries = {e.order_id: e for e in parted(store.index(status="open"), now_ms)[0]}
+            for e in lately(store, now_ms - 72 * 3_600_000):
                 entries.setdefault(e.order_id, e)
             states = sorted(
                 store.views(list(entries.values())),

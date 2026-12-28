@@ -64,6 +64,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from .. import localtime
 from ..orders.dishes import WEEKS, dishes_report, food_cost_weeks, sizes_said, weeks_before
 from ..orders.food_cost import food_cost_aims, food_cost_dishes
+from ..orders.left_open import lately
 from ..orders.sales import MAX_DAYS, Sale, SaleMemo, comparison, day_sheet, sales_reports, span_ms
 from ..orders.suggested import suggestions_report
 from ..sync.oplog import OrderEntry
@@ -133,7 +134,7 @@ def orders_between(app: FastAPI, since: int, until: int) -> list[OrderEntry]:
     history")."""
     hub: Needs = app.state
     store = hub.store
-    entries = {e.order_id: e for e in store.index(active_since=since, opened_until=until)}
+    entries = {e.order_id: e for e in lately(store, since, until)}
     for entry in store.index(promised=(since, until)):
         entries.setdefault(entry.order_id, entry)
     return [e for e in entries.values() if e.first_ms is not None and e.first_ms < until]

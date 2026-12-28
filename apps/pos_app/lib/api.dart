@@ -37,6 +37,7 @@ import 'kitchen_notes.dart';
 import 'kitchen_screen.dart';
 import 'kitchen_times.dart';
 import 'kitchen_word.dart';
+import 'left_open.dart';
 import 'live.dart';
 import 'local_network.dart';
 import 'menu.dart';

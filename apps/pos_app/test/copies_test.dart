@@ -327,11 +327,10 @@ void main() {
 
   group('every screen that was opened with no hub there', () {
     // What a screen has from a copy and does not ask for again, and why that is right.
-    const kept = {
-      'the list of checks': {
-        'floor': 'the floor plan was in front as the screen opened, and is read anew as it is again',
-      },
+    const behindTheList = {
+      'floor': 'the floor plan was in front as the screen opened, and is read anew as it is again',
     };
+    const kept = {'the list of checks': behindTheList, 'the list of checks, only older checks open': behindTheList};
 
     for (final scene in scenes.where((scene) => !scene.chinese)) {
       testWidgets('has nothing left from a copy once one answers: ${scene.name}', (tester) async {

@@ -1,9 +1,10 @@
 """Orders as the screens read them. They are written through the order log (`pos.api.ops`); these are the reads.
 
-- `GET /orders?status=&hours=&day=&brief=`: the orders, newest activity first; what the screens list. It is
-  asked for the open ones (`status=open`), the last hours (`hours`) or one day (`day`): 422 `bad_window`
-  for a list of every order the hub ever took.
-- `GET /orders/ahead`: the orders still to come, by the day each is for (`pos.orders.ahead`).
+- `GET /orders?status=&hours=&day=&brief=&recent=`: the orders, newest activity first; what the screens list.
+  It is asked for the open ones (`status=open`), the last hours (`hours`) or one day (`day`): 422 `bad_window`
+  for a list of every order the hub ever took. With `recent`, without the checks that were left open
+  (`pos.orders.left_open`), and with how many those are.
+- `GET /orders/ahead?recent=`: the orders still to come, by the day each is for (`pos.orders.ahead`).
 - `GET /orders/last?phone=`: the order a number opened last today, for the screen that picks up its call.
 - `GET /orders/{order_id}`: one order as the log replays it, with the kitchen's word on each dish.
 - `GET /orders/{order_id}/again`: a past order's dishes for a new one to start from ("same again").
@@ -35,6 +36,7 @@ from ..orders.adjustments import PricingRules
 from ..orders.ahead import orders_ahead
 from ..orders.callers import last_order, phone_digits
 from ..orders.check import check_for
+from ..orders.left_open import closed_late, parted
 from ..printing.made import kitchen_words, with_kitchen
 from ..printing.service import PrintService
 from ..sync.hlc import HLC
@@ -133,12 +135,13 @@ and nothing of it stays in the hub's memory."""
 class Stands:
     """How everything a `brief` list of checks is made of stood when somebody asked: which checks the index
     picked and how far the history of each goes (`version` and `tip`, which move whenever a check changes
-    and never otherwise), the names of the parties seated on them, the log's cursor, and the taxes and the
+    and never otherwise), the names of the parties seated on them, how many checks were left open and are
+    not among them (`left`; None for a list that holds those too), the log's cursor, and the taxes and the
     rules a to-go order's `due` is reckoned by. Two are the same when a list written of the one is, to the
-    byte, the list of the other: the same checks in the same order, the same names, the same cursor, and
-    the very same taxes and rules (as `Dues` tells them apart)."""
+    byte, the list of the other: the same checks in the same order, the same names, the same number, the
+    same cursor, and the very same taxes and rules (as `Dues` tells them apart)."""
 
-    __slots__ = ("checks", "cursor", "entries", "names", "rules", "taxes")
+    __slots__ = ("checks", "cursor", "entries", "left", "names", "rules", "taxes")
 
     def __init__(
         self,
@@ -147,8 +150,9 @@ class Stands:
         cursor: int,
         taxes: TaxProfile,
         rules: PricingRules | None,
+        left: int | None = None,
     ) -> None:
-        self.entries = entries
+        self.entries, self.left = entries, left
         self.checks = tuple((entry.order_id, entry.version, entry.tip) for entry in entries)
         self.names, self.cursor, self.taxes, self.rules = names, cursor, taxes, rules
 
@@ -159,6 +163,7 @@ class Stands:
             and self.taxes is other.taxes
             and self.rules is other.rules
             and self.checks == other.checks
+            and self.left == other.left
             and self.names == other.names
         )
 
@@ -238,8 +243,9 @@ class Lists:
             return kept.answer
         parts = write(found, kept.parts if kept is not None else {})
         checks = b",".join(part.body for part in parts.values())
-        # the list as `polled` wrote it whole: {"orders": [...], "cursor": ...}
-        answer = written_from(b'{"orders":[' + checks + b'],"cursor":' + as_json(found.cursor) + b"}")
+        # the list as `polled` wrote it whole: {"orders": [...], "cursor": ...}, and `left_open` where it was asked
+        left = b"" if found.left is None else b'"left_open":' + as_json(found.left) + b","
+        answer = written_from(b'{"orders":[' + checks + b"]," + left + b'"cursor":' + as_json(found.cursor) + b"}")
         if len(parts) <= KEPT_CHECKS:
             with self._lock:
                 self._kept[asked_for] = Kept(found, answer, parts)
@@ -274,6 +280,7 @@ def add_orders(app: FastAPI) -> None:
         hours: float | None = Query(None, gt=0, le=24 * 366, description="only orders changed this recently"),
         day: str | None = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="only that day's service"),
         brief: bool = Query(False, description="lines without `request` and `priced`, with `opened_ms`"),
+        recent: bool = Query(False, description="without the checks left open for days: `left_open` counts them"),
     ) -> Response:
         """The orders, newest activity first; `status` filters. With `hours`, the orders that changed
         within that many hours and, whatever their age, the ones still open: what a screen lists, the same
@@ -292,6 +299,11 @@ def add_orders(app: FastAPI) -> None:
         are on no order; the number and the note are not told. The orders come from the log's index and are
         replayed only when they changed, so a screen asking every two seconds costs a query.
 
+        With `recent`, an open check that was left open (nobody touched it for three days of service, and it is
+        for none of them: `pos.orders.left_open`) is not on the list, and is not read; `left_open` says how
+        many those are, and `GET /orders/left-open` lists them. An app from before 2026-12-28 does not ask and
+        gets them all, as it did. On a day's list it does nothing: that is a day's checks, whatever became of them.
+
         A `brief` list is answered from the one kept while nothing it is made of changed, and one check
         changed is one check written (`Lists`): the bytes and the `ETag` are the ones a list written whole
         has. A list that is not `brief` is written whole each time; no screen asks for one."""
@@ -306,30 +318,39 @@ def add_orders(app: FastAPI) -> None:
             # every order there ever was, or every closed or voided one: nothing here is read for that
             raise HTTPException(422, {"error": "bad_window", "message": WHICH_ORDERS})
 
-        def picked() -> list[OrderEntry]:
-            """The checks the list is of, as the index has them now."""
+        def picked() -> tuple[list[OrderEntry], int | None]:
+            """The checks the list is of, as the index has them now, and how many were left open and are not
+            on it (None where nobody asked)."""
             if opened is not None:
                 # that day's and no other's: not every order opened since, to throw the later days away
-                return store.index(status=status, opened_since=opened[0], opened_until=opened[1])
+                return store.index(status=status, opened_since=opened[0], opened_until=opened[1]), None
             if hours is None:
-                return store.index(status="open")
-            entries = store.index(status=status, active_since=store.now_ms() - int(hours * 3_600_000))
-            if status in (None, "open"):
-                recent = {entry.order_id for entry in entries}
-                entries += [entry for entry in store.index(status="open") if entry.order_id not in recent]
-            return entries
+                entries = store.index(status="open")
+            else:
+                entries = store.index(status=status, active_since=store.now_ms() - int(hours * 3_600_000))
+                if status in (None, "open"):
+                    lately = {entry.order_id for entry in entries}
+                    entries += [entry for entry in store.index(status="open") if entry.order_id not in lately]
+            if not recent:
+                return entries, None
+            # (nor what a manager closed with the others that were left open: it is no news of these hours)
+            entries, left = parted((entry for entry in entries if not closed_late(entry)), store.now_ms())
+            return entries, len(left)
 
         def newest_first(entries: Sequence[OrderEntry]) -> list[OrderState]:
             return sorted(store.views(entries), key=lambda state: state.last or _NEVER, reverse=True)
 
         if not brief:
-            return polled({"orders": [order_answer(state) for state in newest_first(picked())], "cursor": store.cursor})
+            entries, left = picked()
+            said = {} if left is None else {"left_open": left}
+            orders = [order_answer(state) for state in newest_first(entries)]
+            return polled({"orders": orders, **said, "cursor": store.cursor})
 
         def read() -> Stands:
-            entries = picked()
+            entries, left = picked()
             # whose table it is, where the host seated a party from the book or the waitlist: read, not kept
             named = names_by_check(hub, (entry.order_id for entry in entries))
-            return Stands(entries, named, store.cursor, hub.taxes, hub.pricing)
+            return Stands(entries, named, store.cursor, hub.taxes, hub.pricing, left)
 
         def write(found: Stands, before: Mapping[str, Part]) -> dict[str, Part]:
             parts: dict[str, Part] = {}
@@ -348,27 +369,34 @@ def add_orders(app: FastAPI) -> None:
                 parts[state.order_id] = part
             return parts
 
-        # `hours` adds nothing to a day, so a day's list is one list whatever hours came along
-        asked_for = (status, None if opened is not None else hours, day)
+        # neither `hours` nor `recent` adds anything to a day, so a day's list is one list whatever came along
+        asked_for = (status, None if opened is not None else hours, day, recent and opened is None)
         return answered(request, lists.answer(asked_for, read, write))
 
     # before /orders/{order_id}, which would take "ahead" for an id
     @app.get("/orders/ahead", responses=gives(OrdersAhead))
-    def read_orders_ahead() -> Response:
+    def read_orders_ahead(
+        recent: bool = Query(False, description="without the orders left open for days: `left_open` counts them"),
+    ) -> Response:
         """The orders still to come, by the day each is for (`pos.orders.ahead`): every to-go order the
         customer named a time for that was not voided or handed over, an open one however late it is, a
         closed one while its time is still ahead. `days` is `[{day, orders, count, guests, unsent, total,
         paid, due}]`, the earliest first; an order says who and when, how it leaves (`handover`, `address`,
         `event_note`, `guests`), its `dishes` and how many of them nobody sent (`unsent`), `items` by name,
-        and `total`, `paid` and `due` as its check reckons them. Anyone at a terminal may read it, like the
-        list of orders."""
+        and `total`, `paid` and `due` as its check reckons them. With `recent`, the late ones are those of
+        these three days, and `left_open` is how many open checks are older (`pos.orders.left_open`): of any
+        kind, the number the list of checks says. Anyone at a terminal may read it, like the list of orders."""
         store: OpStore | PgOpStore = hub.store
         now_ms = store.now_ms()
-        entries = {entry.order_id: entry for entry in store.index(status="open")}
+        still_open, said = store.index(status="open"), {}
+        if recent:
+            still_open, left = parted(still_open, now_ms)
+            said = {"left_open": len(left)}
+        entries = {entry.order_id: entry for entry in still_open}
         for entry in store.index(promised=(now_ms, NO_LATER)):
             entries.setdefault(entry.order_id, entry)
         states = store.views(list(entries.values()))
-        return polled(orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing))
+        return polled({**orders_ahead(states, now_ms=now_ms, taxes=hub.taxes, rules=hub.pricing), **said})
 
     # before /orders/{order_id}, which would take "last" for an id
     @app.get("/orders/last", responses=gives(LastOrder))

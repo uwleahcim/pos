@@ -7,7 +7,7 @@ shows: the list says the money and how to reach the customer, the prep list neit
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from . import Money
 
@@ -63,6 +63,7 @@ class AheadDay(TypedDict):
 class OrdersAhead(TypedDict):
     today: str  # the day of service that is running, YYYY-MM-DD
     days: list[AheadDay]  # the earliest first; a day nothing is for is not there
+    left_open: NotRequired[int]  # `recent`: how many open checks of any kind are older (`pos.orders.left_open`)
 
 
 class PrepWay(TypedDict):

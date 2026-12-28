@@ -566,11 +566,12 @@ most.
 **Which checks are looked at.** Today's deliveries on the POS (the day of service that is running, which
 ends at 4 in the morning), voided ones too: a delivery still out in Shipday whose check was voided is worth
 seeing. And **every delivery check that is still open from another day**. The Deliveries screen lists every
-open delivery, so one that nobody ended in Shipday and nobody closed on the POS is still there the morning
-after, and it is still the same delivery. (Until 2026-11-30 only today's were looked at, and from 4 in the
-morning each such delivery was on the screen twice: as its check, "Not in Shipday", and as Shipday's own
-card, "Not on the POS". The owner saw it at 5:59 that morning: "under deliveries, I'm getting two deliveries
-for each delivery order.")
+open delivery of the last three days, so one that nobody ended in Shipday and nobody closed on the POS is
+still there the morning after, and it is still the same delivery. (One older than that is off the POS's
+lists, `left-open.md`: where Shipday still has it going, it stands as Shipday's own card, which names its
+check. Until 2026-11-30 only today's were looked at, and from 4 in the morning each such delivery was on the
+screen twice: as its check, "Not in Shipday", and as Shipday's own card, "Not on the POS". The owner saw it
+at 5:59 that morning: "under deliveries, I'm getting two deliveries for each delivery order.")
 
 A check of another day is treated with more care than today's:
 

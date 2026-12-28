@@ -222,15 +222,17 @@ mixin _OrdersCheckRow on _OrdersCore, _OrdersRoster, _OrdersChecks {
 
   /// The list of checks: one under the other on a phone, and two side by side where the screen is wide, read
   /// across and then down, so that a tablet shows twice as many. Two rows side by side are one height, the
-  /// taller one's.
-  Widget _checkRows(List<(Order, bool)> listed, {required DateTime now, required bool finding}) {
+  /// taller one's. Under them stands [older], where the list has something to say of the checks it leaves out.
+  Widget _checkRows(List<(Order, bool)> listed, {required DateTime now, required bool finding, Widget? older}) {
     final two = expandedOrUp(context);
+    final rows = two ? (listed.length + 1) ~/ 2 : listed.length;
     return ListView.separated(
       key: const ValueKey('orders-list'),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 88),
-      itemCount: two ? (listed.length + 1) ~/ 2 : listed.length,
+      itemCount: rows + (older == null ? 0 : 1),
       separatorBuilder: (_, _) => const SizedBox(height: RowCard.gap),
       itemBuilder: (context, i) {
+        if (i == rows) return older;
         if (!two) return _checkRow(listed[i], now: now, finding: finding);
         final second = 2 * i + 1 < listed.length ? listed[2 * i + 1] : null;
         return IntrinsicHeight(

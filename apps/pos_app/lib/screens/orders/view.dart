@@ -55,6 +55,11 @@ mixin _OrdersView
         : chip == null
         ? checks
         : dueFirst(checks.where((row) => inChip(chip, row.$1, now)), (row) => row.$1);
+    // The whole list ends with how many checks are older than it goes back (docs/left-open.md). A search has
+    // those on it, and a list of some checks only (a chip's, the tabs) is about those.
+    final older = finding || tabsOnly || chip != null || _leftOpen == 0
+        ? null
+        : LeftOpenLine(count: _leftOpen, onTap: _olderChecks);
     final sorts = chip != null || checks.any((row) => row.$1.isTakeout && row.$1.isOpen);
     final showsTabs = tabsOnly || tabs.isNotEmpty;
     // What the menu offers follows what the person signed in may do (docs/roles.md).
@@ -175,6 +180,16 @@ mixin _OrdersView
         HomeEntry('today', 'Today', Icons.today_outlined, _today, section: HomeSection.manage),
         HomeEntry('reports', 'Reports', Icons.analytics_outlined, _reportsHub, section: HomeSection.manage),
       ],
+      // the checks nobody closed for days, while there are any: a manager closes them there (docs/left-open.md)
+      if (manages && _leftOpen > 0)
+        HomeEntry(
+          'left-open',
+          'Older checks',
+          Icons.history,
+          _olderChecks,
+          section: HomeSection.manage,
+          note: '${counted(_leftOpen)} still open',
+        ),
       // the guest list, one tap from here for whoever may read it (it is a row of Location too)
       if (powers.holds(role, 'guests'))
         HomeEntry('guests', 'Guests', Icons.people_outline, _guests, section: HomeSection.manage),
@@ -390,7 +405,7 @@ mixin _OrdersView
                       // Each way the list can be empty says so as every screen does (docs/one-look.md): a sign of
                       // what would be there over its words, in the middle.
                       child: listed.isNotEmpty
-                          ? _checkRows(listed, now: now, finding: finding)
+                          ? _checkRows(listed, now: now, finding: finding, older: older)
                           : finding
                           ? MiddleWords(
                               key: const ValueKey('empty-find'),
@@ -411,12 +426,15 @@ mixin _OrdersView
                               icon: Icons.shopping_bag_outlined,
                               words: chip.none,
                             )
-                          : const MiddleWords(
-                              key: ValueKey('empty-orders'),
+                          : MiddleWords(
+                              key: const ValueKey('empty-orders'),
                               icon: Icons.receipt_long_outlined,
                               // It told people to "Tap + to start one" long after the + had become the two buttons
                               // under the list, which say what they start themselves.
-                              words: 'No checks are open.',
+                              words: older == null
+                                  ? 'No checks are open.'
+                                  : 'No checks are open from the last three days.',
+                              under: older,
                             ),
                     ),
             ),

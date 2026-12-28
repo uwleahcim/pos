@@ -27,6 +27,7 @@ import 'package:pos_app/screens/guest_display_screen.dart';
 import 'package:pos_app/screens/guests_screen.dart';
 import 'package:pos_app/screens/kitchen_screen.dart';
 import 'package:pos_app/screens/kitchen_times_screen.dart';
+import 'package:pos_app/screens/left_open_screen.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/logbook_screen.dart';
 import 'package:pos_app/screens/menu_editor.dart';
@@ -82,6 +83,7 @@ import 'hub.dart';
 import 'kitchen_ready_test.dart' as ready show bags;
 import 'kitchen_screen_test.dart' as kitchen show dish, names, six, ticket;
 import 'kitchen_times_test.dart' as times show theWeek, today, week;
+import 'left_open_test.dart' as older show five, left, many;
 import 'location_search_test.dart' show everything;
 import 'menu_in_use.dart' show menuScenes;
 import 'option_cost_test.dart' show optionsCatalog;
@@ -838,6 +840,16 @@ Widget _byHand(Terminal t) => PointsByHandScreen(
   last: theNight(),
 );
 
+Widget _olderChecks(Terminal t) => LeftOpenScreen(api: t.api, device: 't1', onOpen: (_) async {});
+
+/// A few checks nobody closed for days, one of them with all that its row can say.
+void fewOlder(Hub hub) => hub.leftOpen = {
+  ...older.five(),
+  '2026-12-18': [
+    older.left('w5', no: 1204, name: longGuest, server: 'Maximiliana', total: '1245.10', due: '1245.10', unsent: 12),
+  ],
+};
+
 Widget _pricesAhead(Terminal t) => PricesAheadScreen(api: t.api, token: () => adminToken, now: ahead.now);
 
 Widget _priceChanges(Terminal t) => PriceChangesScreen(api: t.api, token: adminToken, now: changed.now);
@@ -855,6 +867,13 @@ final scenes = <Scene>[
     'the list of checks',
     theOrders,
     fill: evening,
+    service: true,
+    then: (tester) => tapFirst(tester, find.byTooltip('List of checks')),
+  ),
+  Scene(
+    'the list of checks, only older checks open',
+    theOrders,
+    fill: fewOlder,
     service: true,
     then: (tester) => tapFirst(tester, find.byTooltip('List of checks')),
   ),
@@ -1260,9 +1279,14 @@ final scenes = <Scene>[
   ),
   Scene(
     'orders ahead',
-    (t) => OrdersAheadScreen(api: t.api, onOpen: (_) async {}),
-    fill: (hub) => hub.ahead = catering.week(),
+    (t) => OrdersAheadScreen(api: t.api, onOpen: (_) async {}, onOlder: () async {}),
+    fill: (hub) {
+      hub.ahead = catering.week();
+      fewOlder(hub);
+    },
   ),
+  Scene('older checks', _olderChecks, fill: fewOlder),
+  Scene('older checks of a month', _olderChecks, fill: (hub) => hub.leftOpen = older.many(31, 65)),
   Scene(
     'a prep list',
     (t) => PrepListScreen(api: t.api, day: '2026-11-21', heading: 'Sat, Nov 21'),
@@ -1317,6 +1341,7 @@ final scenes = <Scene>[
   Scene('points by hand, none yet', _byHand, fill: (hub) => hub.handChanges = []),
   const Scene('prices ahead, none yet', _pricesAhead),
   const Scene('price changes, none yet', _priceChanges),
+  Scene('older checks, none left', _olderChecks, fill: (hub) => hub.leftOpen = {}),
   const Scene('notes for the shift, none yet', _shiftNotes),
   const Scene("the manager's log, nothing in it yet", _log),
   const Scene('the waste log, nothing in it yet', _waste),

@@ -4,6 +4,7 @@
 library;
 
 import 'api.dart';
+import 'day_report.dart' show dayBegan;
 import 'takeout.dart';
 import 'to_go_stages.dart';
 
@@ -31,12 +32,17 @@ String firstName(String name) {
 /// time has come) and the ones marked ready ([ready]), each by its number, lowest first, so a customer
 /// finds theirs where they expect it. An order still being rung up, or sent ahead for a later time whose
 /// ticket has not printed, is on neither list; nor is a table's check or a bar tab. Nor is an order that is
-/// brought to the customer (docs/delivery.md): nobody stands at the shelf waiting for it.
+/// brought to the customer (docs/delivery.md): nobody stands at the shelf waiting for it. Nor is one of
+/// another day, opened and promised before this one began at four in the morning: it was eaten, or never
+/// fetched, and only its check was not closed. (An order that does not say when it was opened, from a hub
+/// older than that, is taken for today's.)
 ({List<BoardOrder> made, List<BoardOrder> ready}) boardOf(Iterable<Order> orders, DateTime now) {
+  final today = dayBegan(now).millisecondsSinceEpoch;
+  bool ofToday(Order order) => order.openedMs == null || order.openedMs! >= today || (order.promisedAt ?? 0) >= today;
   List<BoardOrder> listed(ToGoChip chip) {
     final rows = [
       for (final order in orders)
-        if (inChip(chip, order, now) && !order.isDelivery)
+        if (inChip(chip, order, now) && !order.isDelivery && ofToday(order))
           BoardOrder(orderId: order.orderId, number: order.orderNo, name: firstName(order.customerName)),
     ];
     // (a stable sort: two with no number keep the order they came in)
