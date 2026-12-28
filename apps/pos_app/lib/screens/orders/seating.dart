@@ -16,15 +16,17 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
   /// The party being seated was given a place: [to]. A free table takes it like a party walking in, with
   /// its size as its guests: whoever takes tables has its check open at once, and a host says whose table
   /// it is ([_askSeating]; [give] has a manager say so too). A table that is seated asks whether the party
-  /// joins it: its guests are added to that table's check, and no new check is opened. Either way the list
-  /// is told where the party sat.
+  /// joins it: its guests are added to that table's check, and no new check is opened ([_joins]). Either way
+  /// the list is told where the party sat.
+  ///
+  /// A table that somebody was seated at since this screen read its map asks the same ([_seatedMeanwhile]):
+  /// the hub opens no second check for it (docs/one-tap-one-check.md, "A party from the list").
   ///
   /// A free table that is booked for somebody else asks first ([_bookedOk]); with [warned], it has asked
   /// already.
   Future<void> _seatPartyAt(FloorPlan plan, TableSpot to, {bool warned = false, bool give = false}) async {
     final party = _seatingParty;
     if (party == null) return;
-    final staff = widget.session.staff;
     final there = plan.checksAt(to.id);
     if (there.isEmpty) {
       if (!warned) {
@@ -41,7 +43,6 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
       if (asked == null || !mounted) return; // still seating: another table can be tapped
       final orderId = widget.outbox.newId();
       setState(() => _seatingParty = null);
-      unawaited(_partySeated(party, to, orderId));
       await _create(
         Changed([
           Fields.table(to.id),
@@ -51,21 +52,68 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
         for_: asked.server,
         label: to.label,
         orderId: orderId,
+        free: true,
+        taken: (theirs) => _seatedMeanwhile(party, to, theirs, guests: asked.guests),
+        queued: () => unawaited(_tellOnceOpen(party, to, orderId)),
       );
       return;
     }
     final first = there.first;
-    // Where the location counts no guests the check counts none, and the question says nothing of them.
-    final counted = await _seatsNow();
+    await _joins(party, to, first.orderId, title: '${to.label} is seated', theirs: (first.guests ?? 0, first.guessed));
+  }
+
+  /// Tells the list where [party] sat once the hub has taken their check [orderId], or nothing answers. Not
+  /// before: the hub may say that somebody was seated there meanwhile, and then they sit nowhere yet.
+  Future<void> _tellOnceOpen(ArrivingParty party, TableSpot to, String orderId) async {
+    await widget.outbox.flush();
+    if (mounted && widget.outbox.tableHas(orderId) == null) await _partySeated(party, to, orderId);
+  }
+
+  /// Another screen seated somebody at [to] since this one read its map, on the check [theirs]: [party] is
+  /// still being seated, and whoever seats them is asked what a seated table asks. [guests] is how many they
+  /// turned out to be at the door.
+  Future<void> _seatedMeanwhile(ArrivingParty party, TableSpot to, String theirs, {int? guests}) async {
+    setState(() => _seatingParty = party);
+    unawaited(_floorKey.currentState?.refresh());
+    Order? there;
+    try {
+      there = await widget.api.order(theirs);
+    } on ApiException {
+      // asked all the same, without how many guests its check would count
+    }
     if (!mounted) return;
-    final guests = (first.guests ?? 0) + party.size;
+    final sitting = switch (there?.fields) {
+      final fields? => (fields['guests'] is int ? fields['guests'] as int : 0, guessedGuests(fields)),
+      null => null,
+    };
+    await _joins(party, to, theirs, title: '${to.label} was just seated', theirs: sitting, guests: guests);
+  }
+
+  /// Asks whether [party] joins whoever sits at [to], on the check [orderId]. Then its guests ([guests], or
+  /// as many as the list says) are added to that check's, [theirs]: how many it counts, and how many of
+  /// those nobody counted (`Fields.guestsGuessed`), null when nobody knows. Otherwise the party is still
+  /// being seated, and another table can be tapped.
+  Future<void> _joins(
+    ArrivingParty party,
+    TableSpot to,
+    String orderId, {
+    required String title,
+    required (int, int)? theirs,
+    int? guests,
+  }) async {
+    final staff = widget.session.staff;
+    // Where the location counts no guests the check counts none, and the question says nothing of them.
+    final counted = await _seatsNow() && theirs != null;
+    if (!mounted) return;
+    final size = guests ?? party.size;
+    final together = (theirs?.$1 ?? 0) + size;
     final join = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('${to.label} is seated'),
+        title: Text(title),
         content: Text(
           counted
-              ? 'Does ${party.label} join the table? Its check then counts ${guestWords(guests)}. '
+              ? 'Does ${party.label} join the table? Its check then counts ${guestWords(together)}. '
                     'For a table of their own, tap a free one.'
               : 'Does ${party.name} join the table? For a table of their own, tap a free one.',
         ),
@@ -81,14 +129,14 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     );
     if (join != true || !mounted) return; // still seating: another table can be tapped
     if (counted) {
-      await widget.outbox.addAll(first.orderId, [
-        guestsOp(guests, guessed: first.guessed, by: staff?.name, byId: staff?.staffId),
+      await widget.outbox.addAll(orderId, [
+        guestsOp(together, guessed: theirs.$2, by: staff?.name, byId: staff?.staffId),
       ]);
       if (!mounted) return;
     }
     setState(() => _seatingParty = null);
     unawaited(_floorKey.currentState?.refresh());
-    await _partySeated(party, to, first.orderId, done: '${party.name} joined ${to.label}');
+    await _partySeated(party, to, orderId, done: '${party.name} joined ${to.label}');
   }
 
   /// A free table that is booked asks before somebody sits down there or a check is moved to it

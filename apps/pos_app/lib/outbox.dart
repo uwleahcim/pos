@@ -967,6 +967,10 @@ class Outbox extends ChangeNotifier {
   /// nothing is said of a refusal. Said before the check's `create` is queued.
   void willOpen(String orderId) => _opening.add(orderId);
 
+  /// The screen that said so ([willOpen]) no longer waits for the hub's word on [orderId]: a hub that says
+  /// later that the table has a check says it to nobody's face, so it is said like any refusal.
+  void wontOpen(String orderId) => _opening.remove(orderId);
+
   /// The check the hub says is at the table the new check [orderId] was opened for, or null: the hub did
   /// not open [orderId], and whoever tapped the table is shown this one in its place. Null again once
   /// something is rung in on [orderId] all the same: it is the table's second check then.

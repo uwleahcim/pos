@@ -1,5 +1,8 @@
 part of '../orders_screen.dart';
 
+/// What is done when the hub says that the table of a new check has one already, by that check's id.
+typedef TableIsTaken = Future<void> Function(String theirs);
+
 /// Opening a check from the home screen: one that is there, a new to-go order, a new bar tab, a new table's
 /// check; and the steps of a to-go order that the list offers on its row.
 mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking {
@@ -118,14 +121,27 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
   /// Opens a new check with these fields, stamped with its server, and shows it. The server is whoever is
   /// signed in, unless a host or manager sat the party [for_] someone else: then the check is that person's,
   /// the log keeps who sat it, and the screen stays on the floor for the next party. [free] says the check
-  /// is opened by a tap on a table this screen's map showed free (docs/one-tap-one-check.md).
-  Future<void> _create(Changed fields, {StaffMember? for_, String? label, String? orderId, bool free = false}) async {
+  /// is opened by a tap on a table this screen's map showed free (docs/one-tap-one-check.md): should the
+  /// hub say that the table has a check already, that one is shown, or, for a party off a list, [taken] is
+  /// told which one it is and asks. [queued] is called once the check is on its way to the hub.
+  Future<void> _create(
+    Changed fields, {
+    StaffMember? for_,
+    String? label,
+    String? orderId,
+    bool free = false,
+    TableIsTaken? taken,
+    VoidCallback? queued,
+  }) async {
     final staff = widget.session.staff;
     final given = for_ != null && for_.staffId != staff?.staffId;
     orderId ??= widget.outbox.newId();
+    // Whoever stays on the floor hears whose table it is once the hub has taken the check, where there is a
+    // question to ask if it does not. With no hub in reach nothing is waited for.
+    final asks = given && taken != null && !widget.api.connection.value.capturing;
     // opened by a tap on a table the map showed free, and shown next: should the hub say the table has a
     // check already, that one is shown ([_open]) and nothing is said of a refusal
-    if (free && !given) widget.outbox.willOpen(orderId);
+    if (free && (!given || asks)) widget.outbox.willOpen(orderId);
     final [opId] = await widget.outbox.addAll(orderId, [
       given
           ? createOp(
@@ -139,8 +155,15 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
           : createOp(fields, server: staff?.name, serverId: staff?.staffId, free: free),
     ]);
     unawaited(widget.photos.capture('create', opId: opId));
+    queued?.call();
     if (!mounted) return;
-    if (!given) return _open(orderId);
+    if (!given) return _open(orderId, taken: taken);
+    if (asks) {
+      await widget.outbox.flush();
+      if (!mounted) return;
+      if (widget.outbox.tableHas(orderId) case final theirs?) return taken(theirs);
+      widget.outbox.wontOpen(orderId); // (nothing answered: what a hub says of it later is said in words)
+    }
     unawaited(_floorKey.currentState?.refresh());
     ScaffoldMessenger.of(context)
         .say(SnackBar(content: Text('${label ?? fields.of(Fields.table) ?? 'The table'} is ${for_.name}\'s')));
@@ -195,8 +218,15 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
 
   /// Shows a check. With [opening] it is a new to-go order or bar tab that nothing is written of yet: the
   /// fields it opens with once something is put on it ([OrderScreen.opening]), quoted by [quotes];
-  /// [onStarted] says when that happened.
-  Future<void> _open(String orderId, {Changed? opening, Future<Quotes>? quotes, VoidCallback? onStarted}) async {
+  /// [onStarted] says when that happened. A new check whose table turns out to have one gives way to that
+  /// one, or to what [taken] asks about it.
+  Future<void> _open(
+    String orderId, {
+    Changed? opening,
+    Future<Quotes>? quotes,
+    VoidCallback? onStarted,
+    TableIsTaken? taken,
+  }) async {
     // How the location takes a table's order (its courses, and whether it has seats), asked together: a
     // manager's change reaches every terminal on the next order it opens.
     final (coursing, seats) = await (_coursingNow(), _seatsNow()).wait;
@@ -205,6 +235,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     // The hub answered meanwhile that the table of this new check has one already, opened by another
     // screen since the map was read: that check is the one to show (docs/one-tap-one-check.md).
     if (widget.outbox.tableHas(orderId) case final theirs?) {
+      if (taken != null) return taken(theirs);
       orderId = theirs;
       opening = null;
       onStarted = null;
@@ -247,7 +278,7 @@ mixin _OrdersChecks on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking 
     switch (left) {
       case TableTaken(orderId: final theirs):
         // told once the new check was on the screen: the table's own check takes its place, as one tap
-        await _oneTap(() => _open(theirs));
+        await _oneTap(() => taken == null ? _open(theirs) : taken(theirs));
       case BookForCaller wanted:
         await _bookForCaller(wanted);
       case Booking theirs:

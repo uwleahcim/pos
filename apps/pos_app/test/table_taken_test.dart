@@ -94,6 +94,18 @@ void main() {
       expect(outbox.pending, 0);
     });
 
+    test('a hub that went away as it was asked, and says so later: said like any other refusal', () async {
+      // whoever seated the party stayed at the map, asked the hub, and went on when nothing answered
+      final (outbox, hub, _) = await outboxAt();
+      hub.seatedSince['A8'] = theirs;
+      outbox.willOpen('n1');
+      outbox.wontOpen('n1');
+      await outbox.add('n1', 'create', tapped);
+      await outbox.flush();
+      expect(outbox.lastRefusal, 'This table already has an open check.');
+      expect(outbox.tableHas('n1'), isNull);
+    });
+
     test('something rung in on it before the hub answered: it is a check after all, asked for', () async {
       final (outbox, hub, open) = await outboxAt(held: true);
       hub.seatedSince['A8'] = theirs;

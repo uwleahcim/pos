@@ -182,7 +182,8 @@ It then goes as for a party off the waitlist (`waitlist.md`):
 - **A free table** is theirs at the tap when a server, a bartender or a manager seats them: the check opens
   counting the party as the book has it, and nothing is asked (`order-details.md`). A host picks the server,
   with the guests already filled in, and stays on the floor map.
-- **A table that is seated** asks whether the party joins it, and adds their guests to that table's check.
+- **A table that is seated** asks whether the party joins it, and adds their guests to that table's check. So
+  does one that somebody else seated a moment ago (`one-tap-one-check.md`, "A party from the list").
 
 The table tapped need not be the one held. The book keeps both: the table that was held and the table they
 sat at, with who seated them.

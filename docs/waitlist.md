@@ -157,6 +157,9 @@ strip, or going to the list of checks, calls it off: the party is still waiting.
 - **A table that is seated** asks whether the party joins it: "Does Chen, party of 4 join the table? Its
   check then counts 8 guests." **Join A7** adds their guests to that table's check; no second check is
   opened. For a table of their own, tap a free one.
+- **A table that somebody else seated a moment ago**, before this screen's map could show it, asks the same
+  ("A7 was just seated"), and the party stays on the list until it is answered (`one-tap-one-check.md`, "A
+  party from the list").
 - Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the
   check counts no guests, so neither question speaks of them: a free table tapped is the party's at once
   (a host or a manager is asked whose table it is), and a seated one asks only "Does Chen join the
