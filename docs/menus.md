@@ -183,10 +183,13 @@ for each size sold there: **Price on Lunch**, or with several sizes **Pint on Lu
   (the lunch specials) has none either.
 - **Put on a menu** puts a dish on Lunch, and its box is there at once.
 - What is no price is said in the box ("Not a price") and is not kept.
+- **A new price that waits for its day** says so under the box: "$10.45 waits for Fri, Jan 1, 2027".
 
-Raising or lowering prices in one go, new prices that start on a day, and **Prices that changed** are about the
-sizes' own prices: a price typed here is left as it is by them and not listed (`prices-page.md`,
-`price-changes.md`).
+**Once a menu has a price of its own, it moves with the others** (since 28 December 2026). It has a box on **All
+the prices on one page**, under the size it is a price of ("On Lunch"), a raise or a lowering of all prices
+takes it along unless you say not to, or takes Lunch's alone, it can wait for a day, and **Prices that changed**
+lists it and puts it back (`prices-page.md`, `prices-ahead.md`, `price-changes.md`). Here is where the first
+one is typed, and where one is emptied so that the menu charges the usual price again.
 
 ### For developers
 

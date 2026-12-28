@@ -18,7 +18,8 @@ new days ("Use holiday prices again" below): the hub first (no migration), then 
 press, and prices that wait can be started early ("End holiday prices early" and "Start prices early"
 below): the hub first (no migration), then the apps. Since 24 December 2026 new prices kept for a day on
 which prices already wait can be added to those ("Add to prices that wait" below): the hub first (no
-migration), then the apps.
+migration), then the apps. Since 28 December 2026 the prices a menu has of its own (Lunch's) can wait for a
+day with the rest ("The prices a menu has of its own" below): the hub first (no migration), then the apps.
 
 **Nothing starts that you did not keep for that day**, what waits is listed with its day and can be changed
 or taken back before it, and what is rung already keeps its price. **Nothing is sent anywhere**: the POS does not
@@ -31,7 +32,8 @@ change the menu on your website or a printed menu, and it tells no other company
    "Raise or lower prices". Do **not** press Save.
 3. **Start on a day**, the button under the note at the top of the page, between "Raise or lower
    prices" and "Prices that changed" (on a phone the three stand one under the other). The screen it opens
-   says at its top how many new prices stand in the boxes: "New price for 2 sizes and 1 option".
+   says at its top how many new prices stand in the boxes: "New price for 2 sizes and 1 option", or "New
+   price for 2 sizes, 2 Lunch prices and 1 option".
 4. **Pick the day**: a calendar opens, on tomorrow. The days it offers run from tomorrow to a year from
    today (before 4 in the morning "today" is still the day of last night's service). The button then
    says the day, "Fri, Jan 1, 2027".
@@ -51,7 +53,8 @@ The same screen lists **what waits for its day**, the soonest day first. A line 
 who kept the prices, when, and how many go up and down: "Starts Friday, January 1, 2027", "Kept today by
 Mike · 10 prices go up, 1 goes down". A tap opens a set to every price in it, in the order of your menu,
 with **the price the menu has now and the price from that day**: "Chicken Wings, 6 pieces" and "$9.95 to
-$10.50". The options follow the dishes, by their group.
+$10.50". The prices a menu has of its own follow the dishes, under "ON LUNCH", and the options come last, by
+their group.
 
 - **Take back** takes the whole set back after asking once: it never starts, and the menu keeps the prices
   it has. A set that has started cannot be taken back; a price it brought is changed like any price, in
@@ -77,7 +80,8 @@ new price waiting for January: you do not have to open the list to find out.
   what the price leaves; on a phone under the size and its price. What an option adds says it the same way.
   A price kept with a last day says that day too, "$12.95 waits for Thu, Dec 31, until Fri, Jan 1, 2027",
   and once such prices have started, the price from before says when it is back: "$9.95 comes back Sat, Jan
-  2, 2027".
+  2, 2027". A menu's own price says it in its own line ("On Lunch"), for itself: a new price that waits for the
+  size is not one for Lunch.
 - **A heading says how many of its prices wait**, under its count: "2 wait for a day". The page opens with
   its categories closed, so this is where you see which to open.
 - **The box still holds the price the menu has today**, and you can type another and Save it. It rings
@@ -102,6 +106,8 @@ tells you that $10.95 already waits for January.
   same words as the page of every price: "$10.95 waits for Fri, Jan 1, 2027". On a desk it stands close
   under the price box, over what the size costs to make; on a phone it has its place in the row of the
   size, right after the price and before "On sale".
+- **Further down that page, under "On the menu"**, a price a menu has of its own says it under its box, in
+  the same words.
 - **On an option group's page**, an option of which a new amount waits says it in its own row, right after
   what it adds and what it costs you, before "Default".
 - **In the price box of Dishes sold** (the Price button of a dish), a size whose price waits says it under
@@ -425,6 +431,34 @@ the same day: the POS offers to put it with the others, in place of a second lot
   before the apps, and with two hubs update both.**
 - Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
 
+## The prices a menu has of its own
+
+Lunch rings General Tso's at $9.95 where the dish sells for $13.95 (`menus.md`, "A price of its own on a
+menu"). Those prices have their boxes on the page of every price too, and go up with a raise
+(`prices-page.md`), so since 28 December 2026 they wait for a day like any other: a raise kept for January
+1 leaves no menu at its old prices that morning.
+
+- **They are kept with the rest.** Nothing is pressed for them: whatever stands in the boxes of the page
+  when you press "Keep for that day" is kept, a menu's own prices among it.
+- **In the list they stand under their menu**, "ON LUNCH", after the dishes and before the options, on the
+  paper too. The heading of a set counts them with the others: "12 prices go up".
+- **Everything on this page is for them as well.** One that waits is changed or taken out by pressing it (the
+  box says whose it is, "General Tso's Chicken, Pint, on Lunch"); they have a last day and come back after
+  it; they are started or ended early, kept again for new days, added to prices that wait, and taken back.
+- **A size and Lunch's price for it are two prices.** Each waits for one new price at a time, so the size
+  may wait for one while Lunch's waits for another, for the same day or not.
+- **The first price a menu is given for a size cannot wait.** Until it has one, that menu charges the usual
+  price and there is no price of its own to change on the day. Type it on the dish's own page and press
+  Save. "Start on a day" does not count it among the new prices, and it stays in its box.
+- **A price Lunch no longer has on the day is passed over.** If somebody empties its box and saves before
+  that day, Lunch charges the usual price, and goes on doing so: the day gives it none back. The list
+  leaves it out from then on.
+- **A hub older than this** cannot keep them, and "Keep for that day" says "This hub cannot keep a menu's own
+  prices for a day yet. Update the hub." Nothing is kept then, the other new prices neither: all of them stay
+  in their boxes. Sizes and options alone are kept as before. **Update the hub before the apps, and with two
+  hubs update both before you keep such prices**: a hub from before this would pass over them on the day.
+- Nothing of this changes the menu on your website or a printed menu, and nothing is sent anywhere.
+
 ## On the day
 
 - **A day starts when its service does, at 4:00 in the morning.** A check rung at 1:30 AM on New Year's
@@ -435,8 +469,9 @@ the same day: the POS offers to put it with the others, in place of a second lot
   Mike on Dec 11". It can be printed from there too, as "PRICES CHANGED".
 - **A hub that was off that morning** starts the prices when it is back on. With two hubs, the one in
   charge starts them, once.
-- A dish, a size or an option **deleted before the day** is passed over, and the rest of the set starts.
-  A price the menu has already by then (it was typed and saved in the meantime) changes nothing.
+- A dish, a size or an option **deleted before the day** is passed over, and the rest of the set starts. So
+  is a price a menu had of its own and has no more. A price the menu has already by then (it was typed and
+  saved in the meantime) changes nothing.
 
 ## Good to know
 
@@ -448,8 +483,8 @@ the same day: the POS offers to put it with the others, in place of a second lot
 - **The day must be after today.** Prices for today are saved with Save, and prices that wait already are
   started today with "Start now" ("Start prices early"). A day more than a year off is refused.
 - **A kept price is the amount you saw**, to the cent, not a percent to work out on the day.
-- **Only prices are kept**: what a size sells for and what an option adds. A name, a cost or a new dish is
-  saved as always.
+- **Only prices are kept**: what a size sells for, what a menu charges for it in place of that, and what an
+  option adds. A name, a cost or a new dish is saved as always.
 - **If the menu was saved at another terminal** since you opened the editor, the keep is refused and
   nothing is kept: go back, reload the menu and type the prices again.
 - **The hour of the manager's PIN** running out while you keep asks for the PIN once and keeps the same
@@ -487,8 +522,9 @@ the same day: the POS offers to put it with the others, in place of a second lot
   there says the amount and the day. **Who named a set, and what it was called before**: the hub keeps the
   name a set has. **A name on anything a guest sees.**
 - **A last day for the prices that come back.** They stay until you change them.
-- **Prices by the clock** (lunch prices) and **a menu's own prices** kept for a day.
-- **Anything but prices** kept for a day: a new dish, a name, what is sold out.
+- **The first price a menu is given for a size** kept for a day, or one taken off again on a day: both are
+  saved, on the dish's own page.
+- **Anything but prices** kept for a day: a new dish, a name, what is sold out, the hours of a menu.
 - **Telling anyone**: no e-mail or text on the day, and nothing to the website. The paper is yours to print.
 
 ## For developers
@@ -538,6 +574,17 @@ the same day: the POS offers to put it with the others, in place of a second lot
   giving each set `last` and `back_from`. `MenuStore.ahead_backs()` maps the save of each back set that
   started to its `back_from`, for "Prices that changed" (`ahead_back_from` on a save). The paper of a back
   set is headed `BACK_TITLE` ("PRICES TO COME BACK") in `pos.printing.prices.ahead_paper`.
+- **A menu's own prices** have no table and no step: a row of a set's `prices` says what it is the price of
+  by `kind` and `id`, and `menu` is a third `kind` beside `size` and `option`, with the `id`
+  "lunch:WINGS@WINGS:6pc", the dish's place on that menu (the entry) and the size. The three are named in
+  `backend/src/pos/menu/priced.py` (`KINDS`, `own_key`), and its `Priced` reads what a menu has for a row
+  (`has`; none for what is gone, and for a price that menu has no more of its own), whether it lists it, and
+  what a sentence calls it ("Chicken Wings, 6 pieces, on Lunch"). Every rule above asks it, so all of them
+  hold for the three alike: `asked` refuses a price of a menu that has none of its own for that size
+  (`bad_price`), so the first one is a save's to make; `applied` writes the key of `Entry.price_overrides`,
+  only where it is there; `before` keeps the one that menu had. `GET` says what the hub can keep a price of,
+  `kinds`. A hub from before says none and refuses the third with `bad_price` ("neither a size nor an
+  option"); one kept by the hub in charge is passed over by such a standby, should it take over.
 - **The store** (`MenuStore`, `backend/src/pos/menu/store.py`): `ahead_keep`, `ahead_waiting`, `ahead_due`,
   `ahead_start`, `ahead_back`, `ahead_starts`. `ahead_start` starts **one** set in one transaction under
   the menu's lock: it reads the menu, applies the set, writes it as `_save` writes a save (so the audit
@@ -551,8 +598,9 @@ the same day: the POS offers to put it with the others, in place of a second lot
   minute later; the menu is sold from as it stands. `take_ahead_back` starts what is due first, so a set
   cannot be taken back at dawn of its day.
 - **The calls** (`backend/src/pos/api/prices_ahead.py`, power `menu`): `GET /admin/menu/prices-ahead`
-  answers `PricesAhead` (`{waiting, ran, revision}`, the last two since "Use holiday prices again"); `POST` `{day, last, name, prices, revision}` (`last` and `name` may be left out)
-  answers 201 `PricesKeptAhead`
+  answers `PricesAhead` (`{waiting, ran, revision, kinds}`: `ran` and `revision` since "Use holiday prices
+  again", `kinds` since the prices a menu has of its own can wait); `POST` `{day, last, name, prices,
+  revision}` (`last` and `name` may be left out) answers 201 `PricesKeptAhead`
   (`{kept, waiting}`), 422 `bad_day`, `bad_price`, `bad_name`, `nothing_new`, 409 `already_waits`, and 409 where
   `revision` is stale; `DELETE /admin/menu/prices-ahead/{id}` answers `PricesTakenBack`, 404
   `no_such_set`, 409 `started`; `POST /admin/menu/prices-ahead/print {id, printer}` answers 202
@@ -563,8 +611,9 @@ the same day: the POS offers to put it with the others, in place of a second lot
   `no_such_set`, 409 `started`: no word that was not there; `PUT /admin/menu/prices-ahead/{id}/name`
   `{name}` answers `PricesAheadNamed` (`{named, name, waiting, ran, revision}`), 422 `bad_name`, 404
   `no_such_set` ("A name" below). A set is `{id, day, saved_at, by, changed_at,
-  changed_by, last, back_from, name, up, down, sizes, options}`, its lines shaped as a save's in "Prices that changed" with an
-  `id` each, the size or the option as the menu engine names it.
+  changed_by, last, back_from, name, up, down, sizes, options}`, its lines shaped as a save's in "Prices
+  that changed" with an `id` each, the size or the option as the menu engine names it. A menu's own price is
+  a line of `sizes` with a `menu`, and is asked for as the kind `menu`.
 - **"Prices that changed"**: `price_changes.saves(..., ahead=, changed=)` gives each save `ahead`, when the
   set it started was kept, or null, and `ahead_changed`, `ahead_changed_by` where that set was changed
   while it waited. The paper is `pos.printing.prices.ahead_paper`.
@@ -577,6 +626,14 @@ the same day: the POS offers to put it with the others, in place of a second lot
   (`lib/screens/menu_prices.dart`) gives it the new prices of its boxes (`pricesToKeep`), puts the boxes
   back once they are kept (`pricesPutBack`) and counts the sets for the mark; the editor hands the page
   its session as an `AheadDoor` (`menu_editor/view.dart`).
+- **A menu's own prices in the app**: `PriceToKeep.menu` is the third kind (`PriceToKeep.ofMenu`; its
+  `menu` is only for the words that count it, `newPricesWords`), and `PriceOfSize.at` makes a line of the
+  list one of the three, so whatever is sent back to the hub (a change, "Start now", "End now", "Keep
+  again") names a line as what it is. `WaitingByName` has `menus` beside `sizes` and `options`: the line of
+  that menu's price on the page of every price looks there, and `ItemEditor.ownWaits` is it, said under the
+  box of the price in "On the menu". `PricesAhead.kinds` is what the hub said and `keepsMenus` asks it: with
+  such a price among the new ones and a hub that does not say `menu`, Keep sends nothing and says
+  `pricesAheadOldHubMenus`, before the box that offers to add.
 - **What waits, beside each box** is the app's alone; the hub's list is what it was. The editor reads the
   list with the menu (`_readAhead` in `menu_editor/loading.dart`, beside `_readAim`) and holds it
   (`_ahead`); `PricesPage.waiting` is that list, and `PricesAheadScreen.onWaiting` hands the list back each
@@ -997,3 +1054,11 @@ hub that does not answer, the hour over); Keep (what is sent, the day's limits, 
 stale menu, an answer that never comes, the PIN asked once); Take back and Print; nothing moving while the
 hub is asked; small phones and large type; a set kept at another terminal as a mark; the button and its
 mark on the page of every price; and the line of "Prices that changed".
+The prices a menu has of its own: `backend/tests/menu/test_own_prices.py` has them kept, held against the
+menu, started, passed over, brought back, changed, taken out and added by the same rules, a size and its
+price on Lunch waiting apart, the words of each refusal, a hub in memory that rings the new price from
+Lunch's tab alone from its day, and against PostgreSQL one raise of both kinds started as one save.
+`apps/pos_app/test/own_prices_ahead_test.dart`: which of them are kept and how they are put back in their
+boxes; what is read and what is sent; three kinds of older hub, asked for nothing; the list, the box of one
+that waits, "Start now", "End now" and "Keep again" with them; and what is said beside each box and under the
+one on the dish's own page.
