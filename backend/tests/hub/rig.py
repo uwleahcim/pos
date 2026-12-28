@@ -250,16 +250,17 @@ class Hub:
         """The images that Docker has: each name, and the id it carries."""
         return {file.name: file.read_text().strip() for file in sorted((self.rig / "images").iterdir())}
 
-    def open_by_default(self) -> None:
+    def open_by_default(self, *more: Path) -> None:
         """A machine that makes a new file readable by everybody whatever the umask says: its folders carry a
         default ACL (`setfacl -d`), which a new file takes its mode from, and a new folder hands on. The umask
-        counts for nothing there, so a secret is only its owner's when its mode is said."""
+        counts for nothing there, so a secret is only its owner's when its mode is said. `more`: folders of
+        another computer that does so."""
         # the ACL as the kernel keeps it: version 2, then who (owner, group, others), what they may, and no id
         may = {1: 0o7, 4: 0o5, 32: 0o5}
         acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", who, what, 0xFFFFFFFF) for who, what in may.items())
         (self.root / "var" / "backups").mkdir(parents=True, exist_ok=True)
         folders = [path for path in self.root.rglob("*") if path.is_dir() and not path.is_symlink()]
-        for folder in [self.root, *folders]:
+        for folder in [self.root, *folders, *more]:
             os.setxattr(folder, "system.posix_acl_default", acl)
         probe = self.home / "probe"
         subprocess.run(["bash", "-c", 'umask 077; : > "$1"', "probe", str(probe)], check=True)

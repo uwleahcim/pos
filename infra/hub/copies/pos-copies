@@ -127,7 +127,8 @@ if [ "$1" = put ]; then
   esac
 fi
 if [ "$1" = put ] && [ ! -d "$DIR" ]; then
-  mkdir -p "$DIR" || exit 3
+  # shellcheck disable=SC2174 # the deepest folder is the one that holds the copies: it is that person's alone
+  mkdir -p -m 700 "$DIR" || exit 3
   cat > "$DIR/What is in this folder.txt" << 'WORDS'
 Copies of the restaurant's POS hub, the last one of each day: every order, the guests, the menu, the settings
 and the keys. If the hub's own computer dies, a new one becomes that hub again from the newest of them.
@@ -167,9 +168,10 @@ case $1 in
       echo "pos-copies: there is not the room for it on this computer's disk" >&2
       exit 6
     fi
-    coming=$(mktemp ./.coming.XXXXXX) || exit 3
-    trap 'rm -f "$coming"' EXIT
+    # (what is cut off leaves nothing: that is said first, and the file has this program's number, which it goes by)
+    trap 'set +f && rm -f "./.coming.$$."*' EXIT
     trap 'exit 1' INT TERM HUP
+    coming=$(mktemp "./.coming.$$.XXXXXX") || exit 3
     cat > "$coming" || exit 3
     if [ "$(sum "$coming")" != "$said" ]; then
       echo "pos-copies: it did not get here whole" >&2

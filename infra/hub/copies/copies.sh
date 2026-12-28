@@ -277,14 +277,16 @@ copies_put_there() { # what is run on the Mac, once, by the person whose passwor
   cat << 'THERE'
 set -eu
 umask 077
-mkdir -p ~/.pos-copies ~/.ssh
+mkdir -p ~/.pos-copies
+chmod 700 ~/.pos-copies
+[ -d ~/.ssh ] || mkdir -m 700 ~/.ssh
 cat > ~/.pos-copies/new << 'THAT_IS_ALL_OF_IT'
 THERE
   cat "$POS_HOME/src/infra/hub/copies/pos-copies"
   cat << THERE
 THAT_IS_ALL_OF_IT
 mv -f ~/.pos-copies/new ~/.pos-copies/pos-copies
-touch ~/.ssh/authorized_keys
+[ -e ~/.ssh/authorized_keys ] || { : > ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys; }
 { grep -vF '$(cut -d ' ' -f 2 "$COPIES/id_ed25519.pub")' ~/.ssh/authorized_keys || true; echo '$line'; } > ~/.pos-copies/keys
 cat ~/.pos-copies/keys > ~/.ssh/authorized_keys
 rm -f ~/.pos-copies/keys
@@ -312,7 +314,8 @@ copies_met() { # TO: puts the hub's part on that computer and sees that the hub'
   code=0
   said=$(copies_ssh "$to" about 2>&1 < /dev/null) || code=$?
   if ((code != 0)); then
-    echo "$to has what it needs, and does not take the hub's key: $(copies_wrong "$code" "$said")" >&2
+    echo "$to has what it needs, and does not let the hub in with the hub's own key. What was said:" >&2
+    tail -n 4 <<< "$said" | sed 's/^/  /' >&2
     return 1
   fi
 }
@@ -354,10 +357,14 @@ copies_begin() { # TO
     [[ "$hub" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || hub=hub
     printf '%s\n' "$hub" > "$COPIES/as"
   fi
+  # (whose they are is said, and not left to the umask: where a folder has a default ACL that counts for nothing,
+  # ssh-keygen makes a key that others may read, and ssh does not use such a one)
   [[ -f "$COPIES/id_ed25519" ]] \
     || ssh-keygen -q -t ed25519 -N '' -C "pos-copies-$(copies_hub)" -f "$COPIES/id_ed25519" || return 1
+  chmod 0600 "$COPIES/id_ed25519"
   if [[ ! -s "$COPIES/key" ]]; then
-    copies_lock key < /dev/null > "$COPIES/key.new" && mv -f "$COPIES/key.new" "$COPIES/key" || return 1
+    copies_lock key < /dev/null > "$COPIES/key.new" && chmod 0600 "$COPIES/key.new" \
+      && mv -f "$COPIES/key.new" "$COPIES/key" || return 1
   fi
   echo "What takes the copies is put on $to: a small program, and a line that lets this hub's key run it and"
   echo "nothing else there. It asks for the password of $to, this once."

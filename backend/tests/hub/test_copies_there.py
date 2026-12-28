@@ -149,6 +149,20 @@ def test_a_sending_that_is_cut_off_leaves_nothing_behind(mac):
     assert sending.returncode == 1 and not list(mac.folder.glob(".coming.*")) and mac.copies() == []
 
 
+def test_nor_does_one_that_is_cut_off_in_its_first_moment(mac):
+    """While the file that it goes into is being made, before the program has its name."""
+    mktemp = shutil.which("mktemp")
+    mac.has("mktemp", f'{mktemp} "$@"\nwhile [ ! -e "$HOME/gone" ]; do sleep 0.02; done')
+    asked = f"put pos-hub-mac-20261227-034012.age {len(LOCKED)} {hashlib.sha256(LOCKED).hexdigest()}"
+    env = {"HOME": str(mac.home), "PATH": mac.path, "SSH_ORIGINAL_COMMAND": asked}
+    with subprocess.Popen([mac.sh, str(PROGRAM), "for", "pos-hub-mac"], env=env, stdin=subprocess.PIPE) as sending:
+        while not list(mac.folder.glob(".coming.*")):
+            time.sleep(0.02)
+        sending.send_signal(signal.SIGHUP)
+        (mac.home / "gone").touch()
+    assert sending.returncode == 1 and not list(mac.folder.glob(".coming.*")) and mac.copies() == []
+
+
 @pytest.mark.parametrize("sums", ["shasum", "sha256sum"])
 def test_it_uses_no_program_that_a_mac_has_not(mac, sums):
     """A Mac makes a SHA-256 with `shasum`, and only a new one has `sha256sum`; its `wc` puts blanks before a number."""

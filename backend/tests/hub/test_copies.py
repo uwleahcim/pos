@@ -54,6 +54,10 @@ runs() { # what somebody has their shell say at every start and every end stands
   exit "$code"
 }
 if [[ -n "$key" ]]; then
+  if [[ "$(stat -c %a "$key")" != 600 ]]; then # a key that others may read is not used
+    printf 'Load key "%s": bad permissions\n%s: Permission denied (publickey).\n' "$key" "$to" >&2
+    exit 255
+  fi
   body=$(cut -d ' ' -f 2 "$key.pub")
   line=$(grep -sF "$body" .ssh/authorized_keys) || { echo "$to: Permission denied (publickey)." >&2; exit 255; }
   [[ "$line" == 'restrict,command="'* ]] || { echo "a key that opens a shell" >&2; exit 99; }
@@ -325,7 +329,8 @@ def test_a_mac_that_lets_a_person_in_and_not_the_hub_s_key_is_said(copies):
     """Remote Login can be told to take passwords alone. Every copy would come to nothing there."""
     copies.hub.rule("ssh", has=["-i"], err=f"{TO}: Permission denied (publickey).\n", code=255)
     done = copies.hub.hubctl("copies", "to", TO)
-    assert done.returncode == 1 and "does not take the hub's key" in done.stderr
+    assert done.returncode == 1 and "does not let the hub in with the hub's own key" in done.stderr
+    assert f"  {TO}: Permission denied (publickey)." in done.stderr  # and what ssh itself says of it
     assert not (copies.state / "to").exists() and not copies.hub.asked("systemctl", "enable")
 
 

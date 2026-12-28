@@ -163,6 +163,7 @@ hub's name.
 | it did not answer | The Mac is off, asleep, or on another network. If it sleeps while the restaurant is open: System Settings, Energy (on a laptop Battery, Options), **Wake for network access** |
 | another computer answers there than before | The Mac was set up anew, or another one has its name now. `sudo ssh-keygen -R mikes-mac.local -f /opt/pos/copies/known_hosts`, then `sudo hubctl copies to` once more |
 | it does not take the hub's key any more | The line is gone from that Mac: `sudo hubctl copies to` once more |
+| (as it is set up) ... has what it needs, and does not let the hub in with the hub's own key | Your password got in and the hub's key did not. Under it is what ssh says of it. On that Mac: may others write to your home folder? `chmod go-w ~ ~/.ssh` there, then once more |
 | there is not the room for it on that computer's disk | Make room there |
 | there is a newer one here already (is the hub's clock right?) | The hub's clock is behind, or was ahead: the line `time:` of `sudo hubctl status`. (For one hour in November, when the clocks go back, it may say so with nothing wrong) |
 | it did not get there whole | The network broke off. The next hour sends it again |
