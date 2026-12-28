@@ -4,20 +4,29 @@ part of '../order_screen.dart';
 /// tap. One that owes money is asked about: cash, or paid elsewhere, is written down and closes it, and one
 /// nobody paid takes a reason and a manager's PIN. The hub holds every close to that by what it knows of the
 /// check itself: a dish this screen had not seen yet keeps the check open, and the payment stays on it.
-mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo {
+///
+/// A table that pays on several checks (docs/split.md, "Paying") pays them one after the other, and the last
+/// one closes it.
+mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo, _OrderCheck, _OrderReading {
+  /// How long the question about the next check waits for the hub's word on the money for this one. A box that
+  /// came later than that would come under a finger that has gone on.
+  static const _nextWaits = Duration(seconds: 1);
+
   bool _closing = false; // the question stands, or is on its way: a second tap asks nothing more
 
-  Future<void> _close(Order order, Check? check) async {
+  /// Close, or Pay on one of a split table's checks ([only]).
+  Future<void> _close(Order order, Check? check, {int? only}) async {
     if (_closing) return;
     _closing = true;
     try {
-      await _closeAsPaid(order, check?.due);
+      await _closeAsPaid(order, check, only: only);
     } finally {
       _closing = false;
     }
   }
 
-  Future<void> _closeAsPaid(Order order, String? due) async {
+  Future<void> _closeAsPaid(Order order, Check? check, {int? only}) async {
+    final due = check?.due;
     // a to-go order that was handed over was asked for its money then (setToGoStage): it may be paid later
     final handedOver = order.isTakeout && order.fields['stage'] == 'picked_up';
     if (handedOver) return _append(closeOp());
@@ -33,23 +42,86 @@ mixin _OrderClosing on _OrderCore, _OrderSending, _OrderQuote, _OrderToGo {
         // it answered a moment ago and does not now
       }
     }
-    if (!mounted) return;
-    final choice = await showDialog<PayChoice>(
-      context: context,
-      builder: (_) => PayDialog(due: due, channel: order.channel, partial: true, sends: false, unpaid: reasons),
-    );
-    if (choice == null || !mounted) return;
-    if (choice.takesMoney) {
-      final whole = cents(choice.amount ?? due) >= cents(due);
-      final paid = _payOp(choice, due);
+    var (owed, checks) = (due, checksOwing(check, order));
+    int? next = only;
+    while (true) {
+      if (!mounted) return;
+      final choice = await showDialog<PayChoice>(
+        context: context,
+        builder: (_) => PayDialog(
+          due: owed,
+          channel: order.channel,
+          partial: true,
+          sends: false,
+          unpaid: reasons,
+          checks: checks,
+          check: next,
+          whole: wholeName(order),
+        ),
+      );
+      if (choice == null || !mounted) return;
+      if (!choice.takesMoney) return _closeUnpaid(choice.unpaid, owed);
+      final whole = cents(choice.amount ?? owed) >= cents(owed);
+      final paid = _payOp(choice, owed);
       await _appendAll([paid, if (whole) closeOp(nothingDue: true)]);
       if (mounted) await showChange(context, outbox: widget.outbox, paid: paid);
-      return;
+      // Close at a split table goes on to the next check that owes; the one just paid in part stays the one
+      if (whole || only != null || choice.check == null || !await _goesOn(paid)) return;
+      final now = _view();
+      if (now == null || !now.order.isOpen) return;
+      (owed, checks, next) = (now.check?.due ?? '0.00', checksOwing(now.check, now.order), choice.check);
+      if (cents(owed) <= 0) return _append(closeOp(nothingDue: true)); // the others were paid at another screen
+      if (checks.isEmpty) return; // a dish changed checks meanwhile: the hub is reckoning them
     }
-    final reason = choice.unpaid;
+  }
+
+  /// Whether the next check is asked about, now that [paid] was rung in for one: once the hub has written it
+  /// down and the table is read as it stands after it, or at once while none answers. Not where somebody else
+  /// took that guest's money: the words that say so stand at the foot of the screen, with no box over them (the
+  /// one with the change says it itself, and has been read by now). And not where the hub is slow to say, or
+  /// something was opened meanwhile: a tap on Close asks about the rest.
+  Future<bool> _goesOn(Op paid) async {
+    if (widget.api.connection.value.isOnline) {
+      await widget.outbox.flush().then((_) => _refresh()).timeout(_nextWaits, onTimeout: () {});
+    }
+    if (!mounted || !(ModalRoute.isCurrentOf(context) ?? true)) return false;
+    final id = paid.$2['payment_id'];
+    if (paymentNotAdded(widget.outbox.notAdded, id) != null) return false;
+    final waits = widget.outbox.pendingOps.any((op) => (op['data'] as Map?)?['payment_id'] == id);
+    return !waits || !widget.api.connection.value.isOnline;
+  }
+
+  /// Nobody paid what is [owed]: the reason that was picked, and a manager's PIN for it.
+  Future<void> _closeUnpaid(VoidReason? reason, String owed) async {
     if (reason == null) return;
-    final approval = await _approve('Closing with \$$due owed (${reason.name})', purpose: 'void');
+    final approval = await _approve('Closing with \$$owed owed (${reason.name})', purpose: 'void');
     if (approval == null) return;
     await _append(closeOp(reason: reason.id, by: _staffName, byId: _staffId, approval: approval));
+  }
+
+  /// The Split button beside the total: how the table pays. The screen that opens works on this order
+  /// through this one, so what it changes goes out and is photographed like anything else done here.
+  Future<void> _openSplit() => Navigator.of(context).push(
+    PosPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => SplitScreen(
+        changes: Listenable.merge([widget.outbox, _changes]),
+        read: _view,
+        onOps: _appendAll,
+        onBill: (check) => _printBill(check: check),
+        onPay: _payCheck,
+        bySeat: _bySeat,
+      ),
+    ),
+  );
+
+  /// Pay on one of the checks of the split screen: a table's as Close asks, so the last one closes it, and
+  /// a to-go order's as its own Pay does. That one closes as it is handed over.
+  Future<void> _payCheck(int number) async {
+    final view = _view();
+    if (view == null || !view.order.isOpen) return;
+    final check = view.check;
+    if (check == null) return;
+    return view.order.isTakeout ? _pay(view.order, check, only: number) : _close(view.order, check, only: number);
   }
 }

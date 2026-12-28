@@ -291,11 +291,15 @@ typedef Leaving = ({EventDetails event, String? fee, Measured? measured, DriveNo
 /// A text on one line, as the hub keeps it.
 String oneLine(Object? text) => (text?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
 
+/// One of a split table's checks that still owes something, as the box that takes the money lists it: its
+/// number, what it is called ("Check 2", "Bag 2 · Office") and how much it owes (docs/split.md, "Paying").
+typedef ToPay = ({int check, String name, String due});
+
 /// What the pay-first dialog hands back: cash with what was tendered, paid elsewhere with a note, or
 /// nothing taken yet (pay at pickup, where the location allows it for the channel). Of a check that is to
 /// close it may say that nobody paid, and why ([unpaid]).
 class PayChoice {
-  const PayChoice({this.method, this.amount, this.tendered, this.note = '', this.unpaid});
+  const PayChoice({this.method, this.amount, this.tendered, this.note = '', this.check, this.unpaid});
 
   final String? method; // cash | elsewhere | null: pay at pickup, or not paid at all
 
@@ -303,6 +307,9 @@ class PayChoice {
   final String? amount;
   final String? tendered;
   final String note;
+
+  /// The one of a split table's checks the money is for; null where it is the table's.
+  final int? check;
 
   /// Why the check closes with the money owed, one of the location's reasons for it (docs/voids.md).
   final VoidReason? unpaid;

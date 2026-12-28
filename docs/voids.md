@@ -371,6 +371,8 @@ where nobody paid, Close asks first how the check was paid.
 - **A part of it.** Type less into **Amount taken now** and that much is taken; the check stays open for
   the rest, and the box says so before you tap ("$25.01 due: the check stays open"). A table that pays
   half in cash and half by card is two taps on Close.
+- **A table that pays on several checks** lists them first. Each guest pays their own, one after the other, and
+  the last one closes the table (`split.md`, "Paying").
 - **Cancel**, here or at the PIN, leaves the check as it was.
 
 A dish on the house is no unpaid check: take it off with a comp (`discounts.md`), and the check that owes
@@ -417,8 +419,6 @@ to wait, since nobody can check a PIN, and the box says so.
 
 ### Not in this
 
-- Taking the payment for one of the checks a table is split into: Close asks about the table as a whole
-  (`split.md`).
 - Charging a card. "Paid elsewhere" writes down what the card machine took.
 - What the hub closes by itself (a delivery Shipday says was delivered).
 
@@ -452,6 +452,11 @@ so: "Not added to Table A4: This check is paid already: $6.96 in cash, taken by 
 that was written down last, so whoever is holding the other money knows whom to ask. The rest of what his
 screen sent is kept: a close that came with it finds the check closed, and a to-go order still goes to the
 kitchen.
+
+**One of the checks a table is split into** (`split.md`, "Paying") is held to the same while the table still
+owes for the others: "Check 2 is paid already: $15.00 in cash, taken by Amy." That goes by the money that names
+the check. What somebody wrote down for the table as a whole fills its first checks and makes room when one of
+those is paid by itself.
 
 **The change box says it too.** It comes at the tap on Pay and waits for no hub. When the hub says that the
 check was paid already, "Change $13.04" turns into **"Give back $20.00"**, with the hub's words under it: the

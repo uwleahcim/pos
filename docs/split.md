@@ -79,19 +79,48 @@ Bills go to the printer as in [bill.md](bill.md): the screen's own, else the loc
 
 ## Paying
 
-**Close** asks how the table paid and writes it down, for the table as a whole (`voids.md`, "Closing a check
-with money owed"). A table whose checks are paid in different ways says so one part after the other: type
-what the first one paid, then Close again for the rest. Such a payment names no check: it counts for the
-table and fills the checks in order.
+Each guest pays their own check, and the last one closes the table. Until December 2026 Close asked about the
+table as a whole, so whoever closed it typed each guest's amount by hand.
 
-Taking the payment for one of the checks is not built yet. The hub is ready for it: a payment can name the
-check it is for, and each check then says what was paid on it and what it still owes (on its bill too).
+- **Close** on a split table lists the checks that still owe, each with what it owes: "Check 1  $19.63", "Check
+  2  $30.31". It begins at the first; tap another to take that one now. Say how it was paid (`voids.md`,
+  "Closing a check with money owed"), tap Pay, and the box comes back for the next. The last one closes the
+  table, and the box says so before you tap. **Cancel** leaves the rest for later: who paid has paid.
+- **The whole table** stands last in that list, for the guest who pays for everybody, or for everybody who has
+  not paid yet.
+- **Pay** on the split screen, beside what a check comes to, takes the money for that one and comes back. The
+  button reads **Paid** from then on. That is the way for a guest who leaves early, and where the checks are
+  on the screen anyway. The last one closes the table there too, and the split screen with it.
+- **A part of a check** is taken like a part of any other: type less into **Amount taken now**. The check says
+  "due 10.31", and the box asks for that next.
+- **Not paid** is said of all that is still owed and never of one check, because it closes the table.
+- **A to-go order** on several checks, a bag each for instance, is paid the same way: **Pay** on the check or
+  on the split screen. The last payment does not close it. It closes as it is handed over.
+
+A payment on the check says which one it was for ("Paid cash · check 2", "bag 2", "part 2"), and that check's
+bill says what was paid on it and what is due. With no hub or cloud answering, the money for a check is taken
+like any other and goes out when one is back.
+
+**Two people at one split table** can take the money at the same time, each for another guest. For the same
+guest only the first payment counts: the second one is told who took it, and gives the money back (`voids.md`,
+"A check that is paid already"). Close does not go on to the next check there, so those words can be read; tap
+it again for the rest.
+
+**What the checks owe always adds up to what the table owes.** Money written down for the table as a whole
+fills the checks in order. So does what is over on one of them: a guest has paid for check 2, and then one of
+its dishes goes to check 3. The money stays on the table, and what check 2 no longer needs counts for the
+others.
+
+While the hub is still reckoning a dish that was rung in or has changed checks, what each one owes is not
+known. For that moment Pay on the split screen waits, and Close asks about the table as a whole.
 
 ## Not in this yet
 
 - Splitting one line of two into two lines. Share it between two checks instead.
 - Unequal shares of a dish (two thirds and one third).
-- Paying or closing the checks of a table one by one: that comes with payments.
+- Charging a card, for one check or for the table: that comes with payments. "Paid elsewhere" writes down what
+  the card machine took.
+- Closing one check of a table by itself. The table stays on the floor map until its last check is paid.
 - The bill of an unsplit table grouped by seat.
 
 ## For developers
@@ -107,14 +136,24 @@ check it is for, and each check then says what was paid on it and what it still 
   `check`, `lines` (`line_id`, `shared`, `of`, `total`, `discount`, ...), `subtotal`, `discounts`,
   `discount_total`, `charges`, `charge_total`, `tax`, `total`, `payments`, `paid`, `due`. `checks` is empty
   while the table is one check. The top-level totals are unchanged by a split.
+- Which check has paid what: `_paid` in `split.py`, and `paidParts` in the app by the same rule, so a payment
+  taken on this screen counts at the tap. A payment that names a check is that check's, up to what it comes to;
+  what is over, and money that names none, goes to the checks in order. More than the whole table comes to
+  stays with the check it was paid on, or the first. Both sides are held to the same examples (`split.paid` in
+  `backend/tests/contract/golden.json`). A second payment for a check that is covered by the money that names
+  it is refused (`_paid_for_one` in `backend/src/pos/orders/paid_once.py`).
 - `bill_for(..., number=n)` makes one check's bill; `POST /orders/{id}/bill` takes `{printer?, check?}`,
   prints every check's bill without `check`, and answers `bills` and `jobs` beside the first job's fields;
   409 `no_such_check`.
 - The app: `lib/split.dart` (`placedOn`, the hub's rule again so a tap shows at once; `putOps`, `bySeatOps`,
-  `evenOps`, `oneCheckOps`), `lib/screens/split_screen.dart`, `SplitMode`, `CheckPart` and `Check.parts` in
+  `evenOps`, `oneCheckOps`; `partsNow`, the checks as they stand on this screen, empty while the hub reckons;
+  `checksOwing`, what the box that takes the money lists; `partName`), `lib/screens/split_screen.dart`
+  (`onPay`), `PayDialog.checks` in `lib/screens/pay_dialog.dart`, `lib/screens/order/closing.dart` (from one
+  check to the next), `SplitMode`, `CheckPart` and `Check.parts` in
   `lib/menu.dart`, `Line.checks` in `lib/api/order.dart`, the `_TotalFoot` on the order screen (its buttons reflow
   by measured width: icons and words, words alone, or the row above the total, where they wrap; a to-go
   order has Labels between Split and Bill, `bag-labels.md`). The Split button shows only
   when the hub's check carries `checks`, so an app ahead of its hub offers nothing that would not work.
 - Tests: `backend/tests/orders/test_split.py`, `backend/tests/printing/test_split_bill.py`,
-  `apps/pos_app/test/split_test.dart`. The sync simulation also splits and moves dishes between checks.
+  `apps/pos_app/test/split_test.dart`, `apps/pos_app/test/split_pay_test.dart`. The sync simulation
+  also splits and moves dishes between checks.

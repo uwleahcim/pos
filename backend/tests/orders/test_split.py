@@ -360,6 +360,47 @@ def test_each_part_of_an_even_split_can_be_paid():
     assert money(check, "due") == ["20.07", "20.06", "0.00", "20.06"]
 
 
+def two_checks(*more):
+    """The tea and the duck on check 1, two teas and the lobster on check 2."""
+    return three_seats(
+        make_op("set_field", at=8, split=DISH),
+        make_op("set_line", at=9, line_id="L3", checks=[2]),
+        make_op("set_line", at=9, line_id="L4", checks=[2]),
+        *more,
+    )
+
+
+def test_what_is_over_on_one_check_counts_for_the_others():
+    """Check 2 paid for its two teas, and then they go to check 1: the table owes what it owed before, so
+    that is what check 1 is asked for, and not the teas a second time."""
+    before = two_checks()
+    assert money(before, "total") == ["32.10", "48.15"]
+    paid = make_op("pay", at=10, payment_id="P1", method="cash", amount="48.15", tendered="50.00", check=2)
+    after = two_checks(paid, make_op("set_line", at=11, line_id="L3", checks=[1]))
+    assert money(after, "total") == ["53.50", "26.75"]
+    assert money(after, "paid") == ["21.40", "26.75"]
+    assert money(after, "due") == ["32.10", "0.00"] and after["due"] == "32.10"
+    # each check lists its part, and a part says nothing of what was handed over
+    assert [[(p["amount"], p["tendered"], p["check"]) for p in part["payments"]] for part in after["checks"]] == [
+        [("21.40", None, 2)],
+        [("26.75", None, 2)],
+    ]
+
+
+def test_what_is_over_on_the_table_stays_with_the_check_it_was_paid_on():
+    check = two_checks(make_op("pay", at=10, payment_id="P1", method="cash", amount="100.00", check=2))
+    assert money(check, "paid") == ["32.10", "67.90"] and money(check, "due") == ["0.00", "0.00"]
+    assert (check["total"], check["paid"], check["due"]) == ("80.25", "100.00", "0.00")
+
+
+def test_a_check_is_paid_by_the_money_that_names_it_before_the_tables():
+    """Somebody wrote down 48.15 for the table, and then check 1 pays: the table's money goes on to check 2."""
+    table = make_op("pay", at=10, payment_id="P1", method="elsewhere", amount="48.15")
+    assert money(two_checks(table), "due") == ["0.00", "32.10"]
+    both = two_checks(table, make_op("pay", at=11, payment_id="P2", method="cash", amount="32.10", check=1))
+    assert money(both, "paid") == ["32.10", "48.15"] and money(both, "due") == ["0.00", "0.00"]
+
+
 # --- whatever the split, it adds up ----------------------------------------------------------------------
 
 
@@ -384,15 +425,19 @@ def test_however_a_table_is_split_its_checks_add_up_to_the_table():
             ops.append(
                 adj("discount", 20 + n, discount_id=f"X{n}", reason="promotion", kind=how[0], value=how[1], line_id=on)
             )
-        if rng.random() < 0.5:
-            ops.append(make_op("pay", at=30, payment_id="P", method="cash", amount=f"{rng.randint(1, 9000) / 100:.2f}"))
+        for n in range(rng.choice([0, 0, 1, 1, 2, 3])):
+            on = rng.choice([None, 1, 2, 3, 4])  # the table's, or one of its checks', there or not
+            named = {} if on is None else {"check": on}
+            amount = f"{rng.randint(1, 6000) / 100:.2f}"
+            ops.append(make_op("pay", at=30 + n, payment_id=f"P{n}", method="cash", amount=amount, **named))
         ops.append(
             make_op("set_field", at=40, split=rng.choice([SEAT, DISH, {"by": "even", "ways": rng.randint(2, 7)}]))
         )
         check = check_of(*ops)
         if not check["checks"]:
             continue
-        for name in ("total", "paid"):
+        # what is still owed on each adds up as well: whoever pays check after check pays the table, no more
+        for name in ("total", "paid", "due"):
             assert sum(map(D, money(check, name))) == D(check[name]), (round_no, name)
         if check["split"]["by"] == "even":
             continue

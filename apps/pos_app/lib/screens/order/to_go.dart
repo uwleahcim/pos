@@ -124,11 +124,20 @@ mixin _OrderToGo on _OrderCore, _OrderSending, _OrderQuote {
 
   /// Money taken on a to-go order and nothing else (docs/catering.md): a deposit on an order for a later
   /// day before it is sent, or what is still due on one the kitchen already has. Any part of what is due
-  /// can be taken; the screen stays on the order.
-  Future<void> _pay(Order order, Check check) async {
+  /// can be taken; the screen stays on the order. One that is paid a check a bag asks for one of them at a
+  /// time, [only] first (docs/split.md, "Paying").
+  Future<void> _pay(Order order, Check check, {int? only}) async {
     final choice = await showDialog<PayChoice>(
       context: context,
-      builder: (_) => PayDialog(due: check.due, channel: order.channel, partial: true, sends: false),
+      builder: (_) => PayDialog(
+        due: check.due,
+        channel: order.channel,
+        partial: true,
+        sends: false,
+        checks: checksOwing(check, order),
+        check: only,
+        whole: wholeName(order),
+      ),
     );
     if (choice == null || !choice.takesMoney || !mounted) return;
     final paid = _payOp(choice, check.due);

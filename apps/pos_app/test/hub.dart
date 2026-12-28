@@ -9612,6 +9612,12 @@ class Hub {
             'moved_from': ?from,
             'rank': data['rank'] ?? (ranks.isEmpty ? 1.0 : ranks.reduce(max) + 1),
           };
+        case 'pay':
+          // money taken is on the order from then on, the check it names with it
+          order['payments'] = <String, dynamic>{
+            ...?(order['payments'] as Map?)?.cast<String, dynamic>(),
+            data['payment_id'] as String: {...data}..remove('payment_id'),
+          };
         case 'move_line':
           // gone to another check: off this one with no void, sent or not
           final line = lines[data['line_id']] as Map?;

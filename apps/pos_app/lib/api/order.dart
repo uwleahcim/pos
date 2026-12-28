@@ -451,6 +451,7 @@ class Payment {
     this.tendered,
     this.note = '',
     this.by = '',
+    this.check,
     this.pending = false,
   });
 
@@ -461,6 +462,7 @@ class Payment {
     tendered: json['tendered']?.toString(),
     note: json['note'] as String? ?? '',
     by: json['by'] as String? ?? '',
+    check: json['check'] is int ? json['check'] as int : null,
   );
 
   final String paymentId;
@@ -469,6 +471,9 @@ class Payment {
   final String? tendered;
   final String note;
   final String by;
+
+  /// The one of a split table's checks it was for (docs/split.md, "Paying"); null where it was the table's.
+  final int? check;
   final bool pending;
 }
 

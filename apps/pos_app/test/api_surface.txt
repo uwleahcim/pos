@@ -122,9 +122,10 @@ Order.traded: final List<String> traded
 Payment: class Payment
 Payment.amount: final String amount
 Payment.by: final String by
+Payment.check: final int? check
 Payment.fromJson: factory Payment.fromJson(paymentId, json)
 Payment.method: final String method
-Payment.new: const Payment({required paymentId, required method, required amount, tendered, note, by, pending})
+Payment.new: const Payment({required paymentId, required method, required amount, tendered, note, by, check, pending})
 Payment.note: final String note
 Payment.paymentId: final String paymentId
 Payment.pending: final bool pending

@@ -1,10 +1,15 @@
 part of '../order_screen.dart';
 
-/// "Paid cash (tendered 20.00)", "Paid elsewhere · sending"; "Paid online" for what the website took.
-String _paymentLabel(Payment p) => [
+/// "Paid cash (tendered 20.00)", "Paid elsewhere · sending"; "Paid online" for what the website took. One for
+/// one of a split table's checks names it: "Paid cash · check 2", "Paid cash · bag 2".
+String _paymentLabel(Payment p, Order order) => [
   paidOnline(p) ? paidOnlineNote : 'Paid ${p.method}${p.tendered != null ? ' (tendered ${p.tendered})' : ''}',
+  if (p.check case final number?) '${_checkWord(order, number)} $number',
   if (p.pending) 'sending',
 ].join(' · ');
+
+/// "check", or "part" and "bag" where check [number] is one: the first word of what it is called.
+String _checkWord(Order order, int number) => partName(order, number).split(' ').first.toLowerCase();
 
 /// "Manager comp · on Peking Duck · Mike approved"; for a guest's points, "Points · 50 points · Mike approved".
 String _discountLabel(CheckDiscount d, Check check) {

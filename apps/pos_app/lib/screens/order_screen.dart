@@ -35,6 +35,7 @@ import '../session.dart';
 import '../shipday.dart';
 import '../floor.dart';
 import '../moves.dart';
+import '../not_added.dart';
 import '../online_orders.dart';
 import '../split.dart';
 import '../reservations.dart' show Booking;
@@ -219,10 +220,10 @@ class _OrderScreenState extends _OrderCore
         _OrderPapers,
         _OrderCheck,
         _OrderToGo,
+        _OrderReading,
         _OrderClosing,
         _OrderDetails,
         _OrderExit,
-        _OrderReading,
         _OrderView {
   Timer? _timer;
   StreamSubscription<LiveChange>? _live;

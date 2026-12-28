@@ -20,6 +20,11 @@ The rest of its batch is kept: a close that came with it finds the check closed.
 - one for a check the hub cannot reckon: an order it knows nothing of, or a dish on it that has no price yet.
 
 A payment the check holds already, sent again, is that payment (`pos.sync.oplog.apply`).
+
+**One of the checks a table is split into** (docs/split.md, "Paying") is paid once as well, while the table
+still owes for the others. A payment that names a check the money for it was taken for already is refused in
+the same way. It goes by the money that names the check: what somebody wrote down for the table as a whole
+stands on its first checks, and moves on to the next as those are paid themselves.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from ..sync.oplog import Op, OpStore, OrderState, Payment, apply
+from .bags import bags_check
 from .check import check_for
 
 if TYPE_CHECKING:
@@ -74,12 +80,35 @@ def _nothing_to_pay(state: OrderState, op: Op, taxes: TaxProfile, pricing: Prici
     if state.first is None or op.data.get("payment_id") in state.payments:
         return None
     check = check_for(state, taxes, pricing)
-    if Decimal(check["due"]) > 0 or check["unpriced"]:
+    if check["unpriced"]:
         return None
-    if not state.payments:
-        return {"code": "nothing_owed", "message": "Nothing is owed on this check."}
-    last = max(state.payments.values(), key=lambda payment: str(payment.stamp or ""))
-    return {"code": "paid_already", "message": f"This check is paid already: {_words(last)}."}
+    if Decimal(check["due"]) > 0:
+        return _paid_for_one(state, op, check)
+    return _covered("This check", "this check", list(state.payments.values()))
+
+
+def _paid_for_one(state: OrderState, op: Op, check: dict[str, Any]) -> dict[str, str] | None:
+    """The same of the one check the payment names, of a table that is split into several and still owes for
+    others."""
+    part = next((part for part in check["checks"] if part["check"] == op.data.get("check")), None)
+    if part is None:
+        return None  # it names none, or one that is not there any more: it is the table's
+    number = part["check"]
+    own = [payment for payment in state.payments.values() if payment.check == number]
+    if sum((Decimal(payment.amount or "0") for payment in own), Decimal(0)) < Decimal(part["total"]):
+        return None
+    even = (check["split"] or {}).get("by") == "even"
+    word = "part" if even else "bag" if bags_check(check, state.fields, number) else "check"
+    return _covered(f"{word.capitalize()} {number}", f"{word} {number}", own)
+
+
+def _covered(called: str, inside: str, payments: list[Payment]) -> dict[str, str]:
+    """What a screen is told of a payment for a check that owes nothing: `called` as its words begin, and
+    `inside` a sentence."""
+    if not payments:
+        return {"code": "nothing_owed", "message": f"Nothing is owed on {inside}."}
+    last = max(payments, key=lambda payment: str(payment.stamp or ""))
+    return {"code": "paid_already", "message": f"{called} is paid already: {_words(last)}."}
 
 
 def _words(payment: Payment) -> str:

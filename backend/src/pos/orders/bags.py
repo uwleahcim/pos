@@ -76,6 +76,16 @@ def bag_words(bag: int, names: Mapping[int, str]) -> str:
     return f"bag {bag} ({name})" if name else f"bag {bag}"
 
 
+def bags_check(check: Mapping[str, Any], fields: Mapping[str, Any], number: Any) -> bool:
+    """Whether check `number` of this order (`check` is the order's, as the hub reckons it) is a bag's: a to-go
+    order split "by seat", where a dish's seat is the bag it leaves in, and a bag by that number (one a dish is
+    in, or one that was given a name). A check somebody made by hand beside the bags' is a number like any
+    other."""
+    if (check.get("split") or {}).get("by") != "seat" or not is_to_go(fields):
+        return False
+    return number in bag_names(fields) or any(row.get("seat") == number for row in check.get("lines") or ())
+
+
 def by_bag[T](lines: Iterable[T], bag: Callable[[T], int | None]) -> list[tuple[int | None, list[T]]]:
     """The lines under their bags, lowest bag first and the ones in no bag last, each group in the order the
     lines came. `bag(line)` says a line's bag."""
