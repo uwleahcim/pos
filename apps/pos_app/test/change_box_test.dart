@@ -82,7 +82,7 @@ void main() {
   for (final (name, size) in [('a tablet', const Size(1100, 800)), ('a phone', const Size(390, 844))]) {
     testWidgets('on $name, money the hub did not write down goes back whole, and the box stands still', (tester) async {
       final answers = Completer<void>();
-      await paysInCash(tester, refused: paidToBen, answers: answers, size: size);
+      final t = await paysInCash(tester, refused: paidToBen, answers: answers, size: size);
       expect(find.text('Change \$4.99'), findsOneWidget); // at the tap: nobody waits for the hub with cash in hand
       final done = tester.getRect(find.text('Done'));
       final box = tester.getRect(find.byType(AlertDialog));
@@ -93,11 +93,27 @@ void main() {
       expect(find.text('Give back \$50.00'), findsOneWidget);
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.text(paidToBen)), findsOneWidget);
       expect((tester.getRect(find.text('Done')), tester.getRect(find.byType(AlertDialog))), (done, box));
+
+      // whoever taps Done has read it: no line is left to dismiss over the foot of the check, and no red mark
+      expect(t.outbox.notAdded, hasLength(1));
       await tap(tester, find.text('Done'));
       expect(find.byType(AlertDialog), findsNothing);
+      expect(t.outbox.notAdded, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
       await stop(tester);
     });
   }
+
+  testWidgets('a tap beside the box leaves the line: nobody has said that they read it', (tester) async {
+    final t = await paysInCash(tester, refused: paidToBen);
+    expect(find.text('Give back \$50.00'), findsOneWidget);
+    await tester.tapAt(const Offset(8, 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.descendant(of: find.byType(SnackBar), matching: find.textContaining(paidToBen)), findsOneWidget);
+    expect(t.outbox.notAdded, hasLength(1));
+    await stop(tester);
+  });
 
   testWidgets('an order handed over from a list says the same', (tester) async {
     final t = await terminal(tester);

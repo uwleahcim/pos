@@ -456,6 +456,8 @@ kitchen.
 **The change box says it too.** It comes at the tap on Pay and waits for no hub. When the hub says that the
 check was paid already, "Change $13.04" turns into **"Give back $20.00"**, with the hub's words under it: the
 guest has paid Amy, so all of it goes back. The box stands still as its words change (`nothing-shifts.md`).
+Its **Done** is the word of somebody who read it: the line at the foot of the screen that says the same goes
+with it, and so does the cloud's red mark. A tap beside the box leaves both.
 
 **The hub still takes** the money that was really handed over:
 

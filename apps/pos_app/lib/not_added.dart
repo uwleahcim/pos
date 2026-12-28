@@ -89,11 +89,13 @@ String stepWords(Map<String, dynamic> op) {
 
 String _reason(Map<String, dynamic> entry) => _text(_map(entry['refused'])['reason']);
 
-/// Why a hub did not write down the payment [paymentId], in its words, from what was not added ([entries]);
-/// null while it said nothing of the kind.
-String? paymentNotAdded(List<Map<String, dynamic>> entries, Object? paymentId) {
+/// Why a hub did not write down the payment [paymentId], in its words, from what was not added ([entries]),
+/// and the step's id there, for whoever read it to dismiss; null while the hub said nothing of the kind.
+({Object? step, String why})? paymentNotAdded(List<Map<String, dynamic>> entries, Object? paymentId) {
   for (final entry in entries) {
-    if (entry['kind'] == 'pay' && _map(entry['data'])['payment_id'] == paymentId) return _reason(entry);
+    if (entry['kind'] == 'pay' && _map(entry['data'])['payment_id'] == paymentId) {
+      return (step: entry['op_id'], why: _reason(entry));
+    }
   }
   return null;
 }

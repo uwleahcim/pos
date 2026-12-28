@@ -110,7 +110,9 @@ voided at another screen meanwhile (audit of 2026-12-24, part 3). Now:
   it says it, and the other finds none left. What was refused with no such screen up (the PIN pad, while
   what waited went) is said by the first that comes up.
 - **A tap on the cloud takes the line away**, whichever screen's cloud it is: the card that opens says all
-  of it. A line that is about something else is left alone.
+  of it. A line that is about something else is left alone. The line goes as well once all it says was
+  dismissed in another place: Done in the box that says what goes back to a guest (`voids.md`, "A check that
+  is paid already").
 - **A table that turned out to have a check** (`docs/one-tap-one-check.md`) is not listed where its screen
   shows that check instead: nothing was lost there.
 

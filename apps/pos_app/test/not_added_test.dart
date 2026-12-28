@@ -779,6 +779,36 @@ void main() {
       outbox.dispose();
     });
 
+    testWidgets('it goes with what it says when that is dismissed in another place, and no other line does', (
+      tester,
+    ) async {
+      final d = await desk();
+      await d.api.order('a1');
+      d.back.noMore['a1'] = voided;
+      final outbox = d.outbox();
+      await tester.pumpWidget(MaterialApp(home: screen(d, outbox)));
+      await outbox.add('a1', 'add_line', dish('Hot tea'));
+      await outbox.flush();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      expect(find.text('Not added to Table A1: $voided'), findsOneWidget);
+      // (as the box that says what goes back to a guest does, at its Done)
+      await outbox.dismiss([outbox.notAdded.single[Outbox.idField]]);
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      expect(mark, findsNothing);
+      tester
+          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+          .showSnackBar(const SnackBar(content: Text('Egg roll taken off'), persist: true));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      await outbox.add('b4', 'add_line', dish('Egg roll'));
+      await outbox.flush();
+      await tester.pumpAndSettle();
+      expect(find.text('Egg roll taken off'), findsOneWidget);
+      outbox.dispose();
+    });
+
     testWidgets('it is said once, with a check open over the list of checks', (tester) async {
       final d = await desk();
       await d.api.order('a1');
