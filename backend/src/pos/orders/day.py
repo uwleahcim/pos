@@ -89,6 +89,13 @@ def most_first(row: dict[str, Any]) -> Any:
     return (-row["amount"], str(row.get("name") or ""))
 
 
+def place_of(hour: int | None) -> int:
+    """Where an hour of the clock stands in the order a night runs: from the hour the night ends round to the
+    one before it, and dishes that say no time last. A dish rung on another day, for an order of this one,
+    counts in its hour with the others."""
+    return 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
+
+
 def _oldest_first(row: dict[str, Any]) -> Any:
     return (row["opened_ms"] or 0, row["order_id"])
 
@@ -291,11 +298,10 @@ def day_report(
             )
             kinds.rows[kind]["amount"] += amount
             staff.add(line.by_id or line.by, amount, row["qty"], name=line.by, staff_id=line.by_id)
+            hour = None
             if line.added_at is not None:
-                at = datetime.fromtimestamp(line.added_at.wall_ms / 1000, localtime.zone())
-                hours.add((at.date(), at.hour), amount, row["qty"], hour=at.hour, place=at.toordinal() * 24 + at.hour)
-            else:
-                hours.add(None, amount, row["qty"], hour=None, place=None)
+                hour = datetime.fromtimestamp(line.added_at.wall_ms / 1000, localtime.zone()).hour
+            hours.add(hour, amount, row["qty"], hour=hour)
 
         if state.status == "open":
             open_now.append(_about(state, check))
@@ -325,10 +331,7 @@ def day_report(
         "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
         "kinds": kinds.listed(most_first),
         "staff": staff.listed(most_first),
-        "hours": [
-            {k: v for k, v in row.items() if k != "place"}
-            for row in hours.listed(lambda row: (row["place"] is None, row["place"] or 0))
-        ],
+        "hours": hours.listed(lambda row: place_of(row["hour"])),
         "discounts": discounts.listed(most_first),
         **{name: {"count": row["count"], "amount": str(row["amount"])} for name, row in off.items()},
         "money": {

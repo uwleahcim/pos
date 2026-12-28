@@ -66,7 +66,19 @@ from ..sync.oplog import COST, OPTION_COSTS, OrderEntry, OrderState, is_tab
 from ..tax import TaxProfile
 from .adjustments import PricingRules
 from .check import POINTS, check_for
-from .day import METHODS, PAID_AS, ZERO, MenuPlaces, Tally, guests_of, how_paid, kind_of, most_first, order_day
+from .day import (
+    METHODS,
+    PAID_AS,
+    ZERO,
+    MenuPlaces,
+    Tally,
+    guests_of,
+    how_paid,
+    kind_of,
+    most_first,
+    order_day,
+    place_of,
+)
 from .memo import OrderMemo
 from .voids import void_rows
 
@@ -706,9 +718,7 @@ class _Span:
             categories.add(
                 (menu_code, category_code), amount, qty, menu=menu_code, code=category_code, name=category_name
             )
-            # in the order a night runs: from the hour it begins, round to the hour before it
-            place = 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
-            hours.add(hour, amount, qty, hour=hour, place=place)
+            hours.add(hour, amount, qty, hour=hour)
         methods = {name: i for i, name in enumerate(METHODS)}
         sums = self.sums
         net = sums["gross"] - sums["discounts"]
@@ -757,7 +767,7 @@ class _Span:
                 }
                 for day, row in self.days.items()
             ],
-            "hours": [{k: v for k, v in row.items() if k != "place"} for row in hours.listed(lambda row: row["place"])],
+            "hours": hours.listed(lambda row: place_of(row["hour"])),
             "menus": menus.listed(most_first),
             "categories": categories.listed(lambda row: (row["menu"], -row["amount"], row["name"])),
             "kinds": self.kinds.listed(lambda row: (-row["amount"], row["kind"])),

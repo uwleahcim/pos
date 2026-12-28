@@ -77,7 +77,8 @@ Then the dishes sold, split four ways. Each list adds up to the "Dishes sold" fi
   the checks and guests. A delivery is a to-go order that is brought (`delivery.md`); until 2026-11-30 it
   was listed with the pickups;
 - **Rung in by**: who rang the dishes in;
-- **By hour**, by the hour each dish was rung in.
+- **By hour**, by the hour of the clock each dish was rung in, in the order a night runs. An order rung at seven
+  last Tuesday for tonight is in tonight's 7 PM, with what was rung at seven tonight.
 
 **Came off the checks**: each comp and discount by its reason, the dishes voided after the kitchen had them,
 the dishes taken off before sending, and checks voided whole. "Each one, with who and why" opens the Voids

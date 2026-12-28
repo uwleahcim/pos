@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from fastapi import Depends, FastAPI
 
 from .. import localtime
-from ..orders.day import ZERO
+from ..orders.day import ZERO, place_of
 from ..orders.dishes import dishes_report, food_cost_of
 from ..orders.food_cost import food_cost_aims, food_cost_dishes
 from ..orders.sales import comparison, sales_reports, span_ms
@@ -64,15 +64,11 @@ def hours_beside(now: list[dict[str, Any]], before: list[dict[str, Any]]) -> lis
     """The hours either day sold anything in, in the order a night runs (as a span's `hours` come: from the
     hour the night ends round to the hour before it, dishes with no time kept last), each with what the
     dishes rung in it sell for on both days."""
-
-    def place(hour: int | None) -> int:
-        return 24 if hour is None else (hour - localtime.NIGHT_ENDS.hour) % 24
-
     sold = {row["hour"]: row["amount"] for row in now}
     then = {row["hour"]: row["amount"] for row in before}
     return [
         {"hour": hour, "now": sold.get(hour, "0.00"), "before": then.get(hour, "0.00")}
-        for hour in sorted({*sold, *then}, key=place)
+        for hour in sorted({*sold, *then}, key=place_of)
     ]
 
 

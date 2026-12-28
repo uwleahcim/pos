@@ -506,6 +506,26 @@ def test_the_night_ends_at_four_so_one_in_the_morning_is_still_the_evening_befor
     assert h.report("2026-11-16")["checks"] == 1
 
 
+def test_an_hour_is_one_row_whatever_day_its_dishes_were_rung():
+    """An order rung at seven on Tuesday for tonight had a "7 PM" of its own at the head of the hours, and tonight's
+    "7 PM" came after it: the same hour twice on the screen and on paper. An hour is an hour of the clock, as in the
+    sales of many days (docs/sales-report.md), in the order a night runs."""
+    h = Hub(now=at(12, day=10))
+    h.to_go("catering", at(19, day=10), promised_at=at(18), for_later=True)
+    h.ring("catering", "L1", PUPU, at(19, 1, day=10))
+    h.table("lunch", at(12))
+    h.ring("lunch", "L1", BEER, at(12, 1))
+    h.table("dinner", at(19))
+    h.ring("dinner", "L1", WINGS, at(19, 5))
+    h.table("late", at(1, day=17), table="14")
+    h.ring("late", "L1", BEER, at(1, 5, day=17))
+    h.now = at(2, day=17)
+    rows = h.report()["hours"]
+    assert [row["hour"] for row in rows] == [12, 19, 1]
+    both = sum(money(h.check(name)["subtotal"]) for name in ("catering", "dinner"))
+    assert (money(rows[1]["amount"]), rows[1]["count"]) == (both, 2)
+
+
 def test_a_void_tonight_on_yesterdays_tab_is_tonights_void():
     h = evening()
     h.op("y2", "reopen", at(21, 2))
