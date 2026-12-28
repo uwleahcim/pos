@@ -17372,6 +17372,9 @@
     "id": {
      "type": "string"
     },
+    "menu": {
+     "type": "string"
+    },
     "now": {
      "pattern": "^-?\\d+\\.\\d\\d$",
      "type": "string"
@@ -17454,6 +17457,9 @@
        "type": "null"
       }
      ]
+    },
+    "menu": {
+     "type": "string"
     },
     "now": {
      "pattern": "^-?\\d+\\.\\d\\d$",
@@ -18037,6 +18043,12 @@
   },
   "PricesAhead": {
    "properties": {
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
     "ran": {
      "items": {
       "$ref": "#/components/schemas/PricesThatRan"
@@ -18056,7 +18068,8 @@
    "required": [
     "waiting",
     "ran",
-    "revision"
+    "revision",
+    "kinds"
    ],
    "type": "object"
   },
@@ -18080,6 +18093,12 @@
   },
   "PricesAheadNamed": {
    "properties": {
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
     "name": {
      "anyOf": [
       {
@@ -18113,6 +18132,7 @@
     "waiting",
     "ran",
     "revision",
+    "kinds",
     "named",
     "name"
    ],
@@ -18242,6 +18262,12 @@
     "ended": {
      "type": "integer"
     },
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
     "ran": {
      "items": {
       "$ref": "#/components/schemas/PricesThatRan"
@@ -18262,6 +18288,7 @@
     "waiting",
     "ran",
     "revision",
+    "kinds",
     "ended"
    ],
    "type": "object"
@@ -18312,6 +18339,12 @@
   },
   "PricesStartedNow": {
    "properties": {
+    "kinds": {
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
     "ran": {
      "items": {
       "$ref": "#/components/schemas/PricesThatRan"
@@ -18335,6 +18368,7 @@
     "waiting",
     "ran",
     "revision",
+    "kinds",
     "started"
    ],
    "type": "object"

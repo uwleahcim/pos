@@ -27,6 +27,7 @@ from . import ahead, kitchen_names, price_changes, put_back
 from .defs import Availability, Definitions, ReadOnlyError, StaleMenu, Variant, money, portions
 from .engine import PREFIXES, MenuEngine, ResolvedEntry, ResolvedSection, all_problems, flatten_modifiers
 from .kitchen_names import ALONE, WAYS, alone
+from .priced import KINDS, Priced
 from .request import ComponentRequest, LineRequest, Selection
 from .resolved import KitchenLine, ResolvedLine, ResolvedModifier
 
@@ -361,6 +362,7 @@ class MenuService:
 
     def _price_saves(self, saves: int, defs: Definitions) -> list[dict[str, Any]]:
         assert self.store is not None
+        menu = Priced(defs)
         return price_changes.saves(
             self.store.price_rows(saves),
             defs,
@@ -369,7 +371,7 @@ class MenuService:
             back=self.store.ahead_backs(),
             named=self.store.ahead_names(),
             ends=self.store.ahead_ends(),
-            stands=lambda row: put_back.line(row, defs),
+            stands=lambda row: put_back.line(row, menu),
         )
 
     def price_changes_read(self, saves: int = 20) -> dict[str, Any]:
@@ -470,7 +472,8 @@ class MenuService:
         latest first, each as what keeping it again would do to the menu now: `ahead.ran`), and the
         revision of the menu both were reckoned against (`revision`). Whoever keeps a set of `ran` again
         sends that revision with it, so that prices shown against a menu that moved since are refused as
-        stale and not kept."""
+        stale and not kept. `kinds` is what this hub can keep a price of (`priced.KINDS`): a screen asks a
+        hub from before it kept the prices menus have of their own for none of those."""
         self.refresh(force=True)
         with self._counting:
             defs, revision = self.engine.defs, self.revision
@@ -481,7 +484,12 @@ class MenuService:
         else:
             waiting = self.store.ahead_waiting()
             over = self.store.ahead_ran(today, ahead.RAN_MOST)
-        return {"waiting": ahead.listed(waiting, defs), "ran": ahead.ran(over, defs), "revision": revision}
+        return {
+            "waiting": ahead.listed(waiting, defs),
+            "ran": ahead.ran(over, defs),
+            "revision": revision,
+            "kinds": list(KINDS),
+        }
 
     def change_ahead(
         self, set_id: int, *, day: object = None, last: object = None, prices: object = None, actor: str

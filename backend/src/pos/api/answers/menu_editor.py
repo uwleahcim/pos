@@ -323,9 +323,12 @@ class MenuAudit(TypedDict):
 
 
 class PriceOfSize(TypedDict):
-    """What one size sells for, before a save and after it, named as the menu names it now."""
+    """What one size sells for, before a save and after it, named as the menu names it now. A price a menu has
+    of its own for a size is one too, after those of the sizes: it says that menu."""
 
-    category: str | None  # None with `dish`: the dish is gone from the menu since
+    category: str | None  # None with `dish`: the dish is gone from the menu since; "On Lunch" with `menu`
+    # Only on a price a menu has of its own: the menu, "Lunch" (or that it is gone, and then no `category`).
+    menu: NotRequired[str]
     dish: str | None
     size: str | None  # None for a dish with one size; of a dish that is gone, the name the size had
     was: Money
@@ -344,7 +347,9 @@ class PriceOfOption(TypedDict):
 class PriceOfSizeSaved(PriceOfSize):
     """The same of a save in the list, with how the menu stands to it now (`pos.menu.put_back`)."""
 
-    id: str | None  # the size as the menu engine names it now, "WINGS:6pc"; None: it is gone from the menu
+    # The size as the menu engine names it now, "WINGS:6pc", and a menu's own price "lunch:WINGS@WINGS:6pc";
+    # None: it is gone from the menu, or that menu has no price of its own for it any more.
+    id: str | None
     has: Money | None  # what the menu has for it now; None with `id`
     # What putting the save back would make it: `was`, where the menu still has `now`. None where the price
     # stays as it is: a later save priced it again, or it is gone.
@@ -416,7 +421,9 @@ class PricePaperPrinted(TypedDict):
 class PriceOfSizeAhead(PriceOfSize):
     """What one size sells for now and from the day of a set that waits."""
 
-    id: str  # the size as the menu engine names it, "WINGS:6pc": what a change of this price is asked by
+    # The size as the menu engine names it, "WINGS:6pc", and a menu's own price "lunch:WINGS@WINGS:6pc": what a
+    # change of this price is asked by, as a "size" and, where it says a `menu`, as a "menu".
+    id: str
 
 
 class PriceOfOptionAhead(PriceOfOption):
@@ -465,6 +472,7 @@ class PricesAhead(TypedDict):
     waiting: list[PricesAheadSet]
     ran: list[PricesThatRan]
     revision: int  # the menu's, as both lists were reckoned against it
+    kinds: list[str]  # what a price can be kept of here: "size", "option", and "menu" (a menu's own price)
 
 
 class PricesKeptAhead(TypedDict):
