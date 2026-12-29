@@ -95,6 +95,7 @@ def test_a_key_of_the_copies_that_was_left_open_is_closed_by_setting_them_up_aga
     copies = Copies(hub)
     copies.set_up()
     (copies.state / "id_ed25519").chmod(0o644)
+    copies.another_day()  # (a copy made in the same second is the one the Mac has: nothing would be sent)
     assert hub.hubctl("copies", "now").returncode == 1
     assert "hubctl copies to it once more" in hub.hubctl("copies").stdout
     copies.set_up()
