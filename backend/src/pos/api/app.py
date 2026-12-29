@@ -90,6 +90,7 @@ from ..online.service import OnlineOrders
 from ..online.twilio_way import Knocks, hush
 from ..online.wayin import WayIn, wayin_from_env
 from ..orders.adjustments import PricingRules, load_rules
+from ..orders.changes import NeverCame
 from ..orders.check import check_for
 from ..orders.numbers import OrderNumbers, default_numbers
 from ..phones.deskphones import AmiWatcher, AnsweredCalls, watcher_from_env
@@ -504,6 +505,8 @@ def create_app(
     app.state.adjusting = threading.Lock()
     # held while a dish is put on hold, and while one is fired: one of the two is stored first (pos.orders.on_hold)
     app.state.holding = threading.Lock()
+    # the changed dishes this hub refused, each with the dish that stayed on the check for it (pos.orders.changes)
+    app.state.never_came = NeverCame()
     # held while a table a screen saw free is asked about, and its check stored (pos.orders.free_table)
     app.state.seating = threading.Lock()
     # held while a check is closed, or asked whether it is closed for what lands on it, and stored (pos.orders.closed)

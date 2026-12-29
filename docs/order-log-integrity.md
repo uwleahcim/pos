@@ -13,12 +13,15 @@ would mean something else without it ([At the door](operations.md#at-the-door)).
   `priced`. Whatever a screen says of the price itself is dropped, on every new line.
 - A new line with no `request` is refused (`invalid_line` / `no_request`, "A dish is rung in from the menu:
   this one names no choices."). Two kinds of line need none: a dish that came from another check keeps the
-  price it was sold at there, and a dish that takes another's place on the same check (`replaces`) without
-  choices of its own is that dish, at its price. That is how fewer of an online order's dish is rung when
-  the menu has no such dish, and it is no wider than that: the dish it replaces is on the check, has a
-  price and no choices of its own, is taken off by the same batch (`void_line`), and held at least as
-  many. A dish rung from the menu is replaced with its choices, so the menu judges it again (86'd, the
-  price now). Nothing is ever added this way.
+  price it was sold at there, and fewer of a dish the hub wrote itself (an online order's), which has no
+  choices to send again.
+- Fewer of a dish the menu has no price for any more (86'd, off sale, its size deleted, a choice of it gone)
+  is that dish at the price it was sold at: it is no new sale. The road is no wider than that. The dish it
+  replaces (`replaces`) is on the check, has a price and the very same choices, in whatever order they are
+  named, is taken off by the same batch (`void_line`), and held at least as many. Where the menu still sells
+  the dish, the menu says what it costs now. Nothing is ever added this way. Before 2026-12-29 this held for
+  the hub's own dishes alone, and one of two sold-out dishes was refused with its void taken
+  ([Both or neither](voids.md#both-or-neither)).
 - The hub's own dishes (an online order's, `pos.online.place`) are written straight into the log and are
   not asked.
 - How many of a dish is a whole number from 1 to 999 (`MAX_QTY`), on a new line and on a changed one
@@ -67,6 +70,9 @@ alone, it says how many steps were not added, and the status card lists the dish
 Only a dish the batch itself rang in is meant. A dish the check already holds under that id is changed as
 ever. So is a change that reaches the hub with no dish of its batch: it may be ahead of its dish, and
 waits in the log for it (`voids.md`: a void always wins).
+
+And where the refused dish was to take the place of one on the check, that one stays as it was, and what a
+later call says of the refused one is read as said of it ([Both or neither](voids.md#both-or-neither)).
 
 `backend/tests/orders/test_refused_dish.py`.
 

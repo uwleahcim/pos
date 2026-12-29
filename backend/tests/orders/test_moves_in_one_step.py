@@ -280,6 +280,37 @@ def test_a_dish_that_was_paid_for_stays_where_it_was_paid(hub: Hub, monkeypatch)
     assert why(hub.send(12, let_go())) == [("let-go", "not_arrived")]
 
 
+def test_nor_is_it_changed_there_into_one_that_is_charged(hub: Hub, monkeypatch):
+    """The same moment, and Ben's call goes on: without wasabi, at B2. There is no roll there to change, and the
+    one that would have taken its place takes none of the rolls that are left."""
+    two_tables(hub)
+    hub.c.post("/menu/86", json={"target_id": ROLL["variant_id"], "status": "available", "remaining": 5, "by": "Amy"})
+    paid = amy_is_paid(hub, 8)
+    calls: list[threading.Thread] = []
+
+    def priced(*args):
+        if not calls:
+            calls.append(threading.Thread(target=lambda: hub.send(10, *paid)))
+            calls[0].start()
+            calls[0].join(60)
+        return price_lines(*args)
+
+    monkeypatch.setattr("pos.api.ops.price_lines", priced)
+    changed = [step("off", "void_line", 11, "Ben", "o2", line_id="M1")]
+    changed += [dish("again", "M2", 12, "Ben", request=ROLL, replaces="M1", qty=2) | {"order_id": "o2"}]
+    # and once more, before any of that is sent
+    changed += [step("off-1", "void_line", 12, "Ben", "o2", line_id="M2")]
+    changed += [dish("once-more", "M3", 12, "Ben", request=ROLL, replaces="M2", qty=3) | {"order_id": "o2"}]
+    answer = hub.send(12, take(), *changed)
+    assert why(answer)[0] == ("take", "not_open")
+    assert dict(why(answer)[1:]) == dict.fromkeys(("off", "again", "off-1", "once-more"), "dish_refused")
+    assert on(hub, "o1") == [("California roll", False)] and hub.order("o2")["lines"] == {}
+    assert hub.c.app.state.menu.counts()[ROLL["variant_id"]].remaining == 5
+    # and in the next call she is told where the roll is
+    answer = hub.send(14, step("off-2", "void_line", 13, "Ben", "o2", line_id="M2"))
+    assert answer["refused"][0]["problems"][0]["message"] == "That dish is still on table A4. Change it there."
+
+
 @pytest.mark.parametrize("first", ["the move", "the close"])
 def test_a_move_and_a_close_in_the_same_instant_leave_it_on_one_check(hub: Hub, monkeypatch, first: str):
     two_tables(hub)

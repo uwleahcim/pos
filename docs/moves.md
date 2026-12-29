@@ -228,7 +228,10 @@ it left (`bar-tabs.md`).
   left already there is nothing to store, and the answer names it neither accepted nor refused.
 - What a terminal says of a dish that has left (`set_line`, `void_line`, `discount`, `remove_discount`, an
   `add_line` that `replaces` it) is refused by `left_ops` with `moved_away` and where the dish is now, through
-  as many moves as it made. A `set_line` of its `rank` alone is let be.
+  as many moves as it made, and through every change to it on the way. A `set_line` of its `rank` alone is let
+  be. The same holds of a dish at the table a screen had put it on, where the hub did not take it over: it is
+  "still on" the check it was to come from (`not_arrived`). And of a dish that another screen has changed
+  meanwhile (`changed_meanwhile`) or taken off (`taken_off`): `voids.md`, "Both or neither".
 - `emptied_ops` refuses the end of a merge (`merged_into` and the `close` beside it) with `dishes_left` while
   a dish is left on the check, under the lock every dish that lands on a check takes. An app from before
   2026-12-27 sends that close without `nothing_due`, and is told the same.

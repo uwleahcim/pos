@@ -121,7 +121,8 @@ def test_only_the_hub_says_that_a_dish_had_been_sent():
     assert stored["v"]["sent"] is True
     # a dish nobody sent, taken off by a screen that says it was: the word is dropped. (The hub refuses this
     # dish, so its take-off comes by itself: said in the dish's own batch it is refused with the dish.)
-    refused = send(c, payload("n", "add_line", 20, line_id="L3", item="?", replaces="L2", qty=1))["refused"]
+    nothing_sold = {"variant_id": "no such dish"}
+    refused = send(c, payload("n", "add_line", 20, line_id="L3", item="?", request=nothing_sold))["refused"]
     assert [no["op_id"] for no in refused] == ["n"]
     more = [payload("x", "void_line", 21, line_id="L3", sent=True)]
     send(c, *more)
