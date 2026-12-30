@@ -72,7 +72,14 @@ void main() {
       final gtc = lineOf('L2', 'GTC', 3, fired: true);
       final more = qtyChange(gtc, 4, newId: newId);
       expect(more.ops.map((op) => op.$1), ['add_line']);
-      expect(more.ops.single.$2, {'line_id': more.newLineId, 'item': 'GTC', 'qty': 1, 'seat': 1, 'course': '2'});
+      expect(more.ops.single.$2, {
+        'line_id': more.newLineId,
+        'item': 'GTC',
+        'qty': 1,
+        'seat': 1,
+        'course': '2',
+        'more_of': 'L2', // said, so that a screen that says "4" without having seen it adds no fifth
+      });
       expect(more.voidsFired, isFalse);
 
       final fewer = qtyChange(gtc, 1, newId: newId);

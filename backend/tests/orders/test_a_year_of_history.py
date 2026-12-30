@@ -249,6 +249,7 @@ def test_voids_and_discounts_are_replayed_once_and_remembered_until_a_check_chan
     asked.clear()
     assert adjustments(h, since) == plain and asked == []  # and none the second
     h.op("o3", "void_line", at(21, 30), line_id="L1", by="Amy", by_id="s1")  # the spring roll nobody sent
+    asked.clear()  # (the hub looked at the check to judge the void)
     again = adjustments(h, since)
     assert asked == [["o3"]]  # only the check that changed
     assert again["taken_off_count"] == 8 and again == adjustments_the_plain_way(h, since)

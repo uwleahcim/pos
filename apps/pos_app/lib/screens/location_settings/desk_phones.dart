@@ -57,7 +57,7 @@ mixin _LocationDeskPhones on _LocationSettingsCore, _LocationWaiting {
   /// One line on the hub's link to the PBX, which the desk phones depend on.
   String get _pbxLine {
     final pbx = _pbx;
-    if (pbx == null) return 'The hub has not said how it stands with the PBX';
+    if (pbx == null) return _noWord('the PBX', older: false);
     if (pbx['configured'] != true) return 'The hub is not linked to the PBX yet: see the hub guide (hubctl pbx)';
     final host = pbx['host'] ?? 'the PBX';
     if (pbx['connected'] == true) {

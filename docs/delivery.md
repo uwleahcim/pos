@@ -234,6 +234,10 @@ opens the same buttons.
 - **The hub sets the amount.** A screen says only which price was picked, and the hub writes what that
   price costs. The one amount anybody types is a
   [custom fee](#a-custom-fee-for-a-delivery-further-away), for a delivery further than the prices reach.
+- **With no hub answering, the fee is on the check all the same.** The screen adds it by the prices it read
+  last, and the total says "(updating)" until a hub has written its own. An order that is made a pickup is
+  charged nothing at once, and another price takes the place of the first. Until 27 December 2026 the total
+  left the fee out until a hub answered: a customer who ordered by phone in an outage was told too little.
 - **An order keeps the fee it was given.** When the prices are changed later, an order already taken is
   charged what it was told. Its own fee then shows as a button of its own, "as taken", until another is
   picked.
@@ -1304,8 +1308,6 @@ that stayed as it was has a step of its own ("Shipday says it was delivered").
   least amount and is not behind a manager's PIN; nothing suggests what it should be (no price per extra
   mile), and a customer who orders again to the same far address is not offered what they paid last time.
 - **No line of its own in the reports.** Delivery fees are in **Charges** with any other charge.
-- **With no hub answering, the total on the screen leaves out a fee just picked** and says "Total
-  (updating)". The price is on the button that was tapped; the check adds it when the hub answers.
 - **The runs are on the screen only.** They are not printed, and there is no file of them.
 - **No money with the driver.** Nothing counts what a driver collected at doors or owes the drawer, and
   there is no driver's fee or tip. Taking the money for a delivery is recorded as on any to-go order, by
@@ -1718,7 +1720,9 @@ The delivery fee:
   rule); not taxed, it adds no base, on the order and on each check of a split (`pos.orders.split`).
 - History (`pos.orders.history`): a `delivery_fee` step with `now` and `was`, each the fee as
   `fee_of` reads it or null. An order opened with its fee says it in a step after `opened`.
-- App: `lib/delivery_fee.dart` (`DeliveryFees`, `FeeBand`, `OrderFee`, `FeePick`),
+- App: `lib/delivery_fee.dart` (`DeliveryFees`, `FeeBand`, `OrderFee`, `FeePick`; `DeliveryFees.priced`
+  works out what the hub will write for a pick, for the total on the screen while no hub answers:
+  `offline-totals.md`, held to `pos.orders.delivery_fee` by `golden.json`'s `delivery_fee`),
   `PosApi.deliveryFees` (null from a hub older than the fee) and `saveDeliveryFees`,
   `lib/screens/fee_picker.dart` (the choices, inside `EventFields`), `WhenDialog.fees` and `.fee`,
   `TakeoutRequest.fee`, `CheckCharge.isDeliveryFee` (a tap opens `_changeWhen`),

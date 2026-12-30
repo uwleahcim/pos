@@ -71,6 +71,8 @@ class _OnlineAccountDialogState extends State<OnlineAccountDialog> {
     final scheme = theme.colorScheme;
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(_adding ? 'Add a GloriaFood account' : 'GloriaFood account'),
       content: SizedBox(
         width: 380,

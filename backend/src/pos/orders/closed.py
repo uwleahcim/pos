@@ -75,8 +75,8 @@ DEVICE = "hub"
 BY = "Hub"
 """And who did it."""
 
-ARRIVED_CLOSED = "This check was closed when this reached the hub. It is open again, with what is owed."
-CLOSED_LATE = "Something was put on this check after it was closed here. It is open again, with what is owed."
+ARRIVED_CLOSED = "This check was already closed. It is open again, with what is owed."
+CLOSED_LATE = "Something was added at another screen meanwhile. This check is open again, with what is owed."
 """What the screen that sent the batch is told (`reopened` in the answer): the one whose dish landed on a
 closed check, and the one whose `close` came after a dish it could not have seen."""
 

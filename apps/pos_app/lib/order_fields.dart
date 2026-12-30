@@ -8,6 +8,8 @@
 /// and test/order_fields_test.dart holds the list to the hub's declarations.
 library;
 
+import 'dart:math' as math;
+
 /// A field of an order: the [key] the hub keeps it under, and in its type what it holds.
 final class Field<T extends Object> {
   const Field._(this.key);
@@ -117,6 +119,10 @@ abstract final class Fields {
   static const table = Field<String>._('table');
   static const guests = Field<int>._('guests');
 
+  /// How many of the [guests] nobody counted: the seats of a table that was opened with a tap
+  /// (docs/order-details.md, "A table"). A number of guests said without it was counted.
+  static const guestsGuessed = Loose<int>._('guests_guessed');
+
   /// Whose check it is, by name and by staff id.
   static const server = Field<String>._('server');
   static const serverId = Field<String>._('server_id');
@@ -171,6 +177,7 @@ abstract final class Fields {
     tab,
     table,
     guests,
+    guestsGuessed,
     server,
     serverId,
     channel,
@@ -192,6 +199,13 @@ abstract final class Fields {
     outAt,
   ];
 }
+
+/// How many of the guests a check with these [fields] counts nobody counted (`Fields.guestsGuessed`): none
+/// where the number is somebody's, and never more than there are.
+int guessedGuests(Map<String, dynamic> fields) => switch ((fields['guests'], fields['guests_guessed'])) {
+  (final int guests, final int guessed) when guests > 0 && guessed > 0 => math.min(guests, guessed),
+  _ => 0,
+};
 
 /// Whether a check came from the old DOS POS (`old_pos` among its fields, which only the hub writes): the
 /// list of checks and the floor map mark such a check "DOS".

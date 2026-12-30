@@ -346,6 +346,7 @@ class _DishesScreenState extends State<DishesScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheet) {
           final theme = Theme.of(context);
@@ -542,6 +543,7 @@ class _DishesScreenState extends State<DishesScreen> {
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _WeeksSheet(api: widget.api, token: widget.token, category: category?.id, dish: dish, whose: whose),
   );
 

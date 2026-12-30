@@ -173,7 +173,7 @@ void main() {
     test('one more of a sent dish is a new line with no course', () {
       final more = qtyChange(sent, 4, newId: () => 'L9', coursed: false);
       expect(more.ops.single.$1, 'add_line');
-      expect(more.ops.single.$2, {'line_id': 'L9', 'item': 'Wings', 'qty': 1});
+      expect(more.ops.single.$2, {'line_id': 'L9', 'item': 'Wings', 'qty': 1, 'more_of': 'L1'});
     });
 
     test('fewer of a sent dish: the rest goes with a fire of everything, and carries no course', () {

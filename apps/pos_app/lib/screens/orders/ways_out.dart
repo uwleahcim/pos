@@ -98,6 +98,7 @@ mixin _OrdersWaysOut on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersBooking
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => RushSheet(current: current),
     );
     if (minutes == null || minutes == current || !mounted) return;

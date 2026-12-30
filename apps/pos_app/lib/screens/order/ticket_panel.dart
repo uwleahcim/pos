@@ -29,6 +29,7 @@ class _TicketPanel extends StatefulWidget {
     required this.onComp,
     required this.onRemoveDiscount,
     required this.onRemoveCharge,
+    required this.onCounted,
     required this.onRemoveExempt,
     required this.onBag,
     required this.onMove,
@@ -107,6 +108,9 @@ class _TicketPanel extends StatefulWidget {
   final void Function(Line line, BuildContext anchor) onComp;
   final ValueChanged<CheckDiscount> onRemoveDiscount;
   final ValueChanged<CheckCharge> onRemoveCharge;
+
+  /// Somebody says that as many guests are there as the check counts: a charge that waited for that goes on.
+  final VoidCallback onCounted;
 
   /// Puts the tax back on a check a manager marked tax exempt.
   final VoidCallback onRemoveExempt;
@@ -262,6 +266,12 @@ class _TicketPanelState extends State<_TicketPanel> {
         ),
       );
     }
+    _TotalRow charge(CheckCharge c) => _TotalRow(
+      c.name,
+      c.amount,
+      key: ValueKey('charge-${c.chargeId}'),
+      onTap: open ? () => widget.onRemoveCharge(c) : null,
+    );
     final shown = {for (final l in order.shownLines) l.lineId};
     _keys.removeWhere((id, _) => !shown.contains(id));
     final gone = [
@@ -371,13 +381,18 @@ class _TicketPanelState extends State<_TicketPanel> {
                       key: ValueKey('discount-${d.discountId}'),
                       onTap: open ? () => widget.onRemoveDiscount(d) : null,
                     ),
-                  for (final c in check.charges)
-                    _TotalRow(
-                      c.name,
-                      c.amount,
-                      key: ValueKey('charge-${c.chargeId}'),
-                      onTap: open ? () => widget.onRemoveCharge(c) : null,
-                    ),
+                  for (final c in check.charges.where((c) => c.automatic)) charge(c),
+                  // a charge by the size of the party, at a table nobody counted: offered where it would stand
+                  if (open)
+                    for (final c in check.waiting)
+                      _TotalRow(
+                        c.name,
+                        'Add',
+                        key: ValueKey('charge-waits-${c.chargeId}'),
+                        offered: true,
+                        onTap: widget.onCounted,
+                      ),
+                  for (final c in check.charges.where((c) => !c.automatic)) charge(c),
                   const SizedBox(height: 2),
                   // a check a manager marked tax exempt says for whom where its tax was; a tap charges it again
                   if (check.exempt case final exempt?)

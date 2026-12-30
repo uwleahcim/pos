@@ -117,8 +117,7 @@ String _steps(List<Map<String, dynamic>> entries) {
   ];
   final shown = said.take(_named).join(', ');
   final rest = said.length - _named;
-  final all = rest > 0 ? '$shown and $rest more' : shown;
-  return all.isEmpty ? all : '${all[0].toUpperCase()}${all.substring(1)}';
+  return _capital(rest > 0 ? '$shown and $rest more' : shown);
 }
 
 /// [entries] as the rows of the status card: one a check, in the order each was first refused, and in each
@@ -196,32 +195,53 @@ Map<String, dynamic>? _decoded(Object? text) {
 }
 
 /// The one line said as it happens, of what was refused since the last line: a single step with its check
-/// and the reason, more than one as a number (the status card lists them). A check that was set aside and
-/// what could not be read back are said in the same line, after it.
+/// and the reason, more than one as a number (the status card lists them). A check that was set aside, what
+/// could not be read back and a check the hub opened again are said in the same line, after it.
 String newsWords(List<Map<String, dynamic>> news) {
-  final held = [
+  List<Map<String, dynamic>> of(String what) => [
     for (final entry in news)
-      if (entry['held'] != null) entry,
+      if (entry[what] != null) entry,
   ];
-  final unread = [
-    for (final entry in news)
-      if (entry['damaged'] != null) entry,
-  ];
-  if (held.isEmpty && unread.isEmpty) return _refusedWords(news);
+  final (held, unread, again) = (of('held'), of('damaged'), of('reopened'));
+  if (held.isEmpty && unread.isEmpty && again.isEmpty) return _refusedWords(news);
   final steps = [
     for (final entry in news)
-      if (entry['held'] == null && entry['damaged'] == null) entry,
+      if (entry['held'] == null && entry['damaged'] == null && entry['reopened'] == null) entry,
   ];
   final where = held.length == 1 ? whereWords(held.single['check']) : '';
   return [
     if (steps.isNotEmpty) _refusedWords(steps),
     if (held.length == 1)
-      '${where.isEmpty ? 'A check' : '${where[0].toUpperCase()}${where.substring(1)}'} is not sent yet: '
-          'the hub could not take it'
+      '${where.isEmpty ? 'A check' : _capital(where)} is not sent yet: the hub could not take it'
     else if (held.isNotEmpty)
       '${held.length} checks are not sent yet: the hub could not take them',
     if (unread.isNotEmpty) '${unread.length} could not be read back from this screen',
-  ].join('. ');
+    if (again.isNotEmpty) _againWords(again),
+  ].reduce((said, next) => said.endsWith('.') ? '$said $next' : '$said. $next');
+}
+
+String _capital(String words) => words.isEmpty ? words : '${words[0].toUpperCase()}${words.substring(1)}';
+
+/// The checks the hub opened again for what reached them after they were closed: one by its name with the
+/// hub's words, several by their names.
+String _againWords(List<Map<String, dynamic>> again) {
+  final names = [
+    for (final entry in again)
+      if (whereWords(entry['check']) case final where when where.isNotEmpty) where,
+  ];
+  if (again.length == 1) {
+    final words = _text(_map(again.single['reopened'])['message']);
+    if (names.isEmpty || words.isEmpty) return words;
+    return '${_capital(names.single)}: ${words[0].toLowerCase()}${words.substring(1)}';
+  }
+  final shown = names.take(_named).join(', ');
+  final rest = again.length - names.take(_named).length;
+  final which = shown.isEmpty
+      ? ''
+      : rest > 0
+      ? ': $shown and $rest more'
+      : ': $shown';
+  return '${again.length} checks were closed and are open again, with what is owed$which';
 }
 
 String _refusedWords(List<Map<String, dynamic>> news) {

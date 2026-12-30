@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../allergies.dart';
+import 'compact.dart';
 
 /// An allergy a guest told of: who has it (the whole table or one seat; a to-go order has no seats, so it is
 /// the order's), the menu's allergens as buttons to tap on and off, and a line for whatever else was said.
@@ -134,8 +135,9 @@ class _AllergyDialogState extends State<AllergyDialog> {
     final offered = _offered;
     return AlertDialog(
       title: const Text('Allergy'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(

@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/cache.dart';
+import 'package:pos_app/local_order.dart';
 import 'package:pos_app/settings.dart';
 
 import 'hub.dart' show fixture;
@@ -311,6 +312,19 @@ void main() {
       'order_type': kind,
       'tax_rate_pct': rate,
     };
+    const gratuity = [
+      {
+        'charge_id': 'auto_gratuity',
+        'name': 'Gratuity 18% (party of 6 or more)',
+        'kind': 'percent',
+        'value': '18',
+        'gratuity': true,
+        'taxed': false,
+        'tax_class': 'gratuity',
+        'min_party': 6,
+        'stands': 'few',
+      },
+    ];
     var up = true;
     Future<PosApi> device() async => PosApi(
       Settings(device: 't1', endpoints: const [hub]),
@@ -318,8 +332,9 @@ void main() {
       client: MockClient((request) async {
         if (!up) refused(request);
         return switch (request.url.path) {
-          '/orders/o1/check' => ok(check('dine_in', '7.00')),
-          '/orders/o5/check' => ok(check('takeout', '6.25')),
+          '/orders/o1/check' => ok({...check('dine_in', '7.00'), 'charge_table': gratuity}),
+          '/orders/o2/check' => ok({...check('dine_in', '7.00'), 'status': 'closed'}),
+          '/orders/o5/check' => ok({...check('takeout', '6.25'), 'charge_table': const <Object>[]}),
           _ => http.Response('{"detail": "no such thing"}', 404),
         };
       }),
@@ -334,8 +349,30 @@ void main() {
     expect(api.savedTaxes!.taxRatePct, '7.00');
     expect((api.savedTaxes!.estimated, api.savedTaxes!.total), (true, '0.00'), reason: 'rates, and no money');
 
+    // and the charges that go on such a check by themselves, which are nothing to one of another kind: not
+    // where they stood on the one that was read, and a closed check, which lists none, takes none away
+    await api.check('o2');
+    expect(
+      [for (final c in api.savedTaxesFor('dine_in')!.own!) (c.chargeId, c.minParty, c.stands)],
+      [('auto_gratuity', 6, '')],
+    );
+    expect(api.savedTaxesFor('takeout')!.own, isEmpty);
+    expect(api.savedTaxesFor('delivery')!.own, isNull);
+    expect(api.savedTaxes!.own, isNull);
+
     up = false; // and the app starts again with no hub
     final restarted = await device();
+    const eight = Order(
+      orderId: 'o9',
+      status: 'open',
+      fields: {'guests': 8, 'order_type': 'dine_in'},
+      lines: [Line(lineId: 'L1', item: 'Tea', qty: 1, status: 'active')],
+      fired: {},
+    );
+    final told = estimateCheck(restarted.savedTaxesFor(eight.orderType), eight, {
+      'L1': const LocalLine(unitPrice: '10.00'),
+    });
+    expect([for (final c in told.charges) (c.name, c.amount)], [('Gratuity 18% (party of 6 or more)', '1.80')]);
     expect(restarted.savedTaxesFor('takeout')!.taxRatePct, '6.25');
     expect(restarted.savedTaxesFor('dine_in')!.taxRatePct, '7.00');
     api.dispose();

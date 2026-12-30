@@ -88,7 +88,7 @@ mixin _MenuEditorSaving on _MenuEditorCore, _MenuEditorLoading {
           final warn = PosColors.of(context).timerWarn;
           return AlertDialog(
             title: Text(title),
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            insetPadding: boxInset(context),
             content: SizedBox(
               width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 480, expandedWidth: 540),
               child: ListView(

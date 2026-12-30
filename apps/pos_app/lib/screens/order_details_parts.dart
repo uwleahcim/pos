@@ -7,6 +7,11 @@ import 'theme.dart';
 /// details' own state but what they are handed. They are here because that file is as long as a file may be
 /// (`backend/tests/test_code_health.py`), and whatever is added to it has to make room for itself.
 
+/// How wide the details are where they lie over the check and the menu: a whole phone held upright, a column
+/// at the left of anything wider. A phone's own line over them is as wide, held sideways too, so its arrow
+/// stands at the end of what it opens.
+double detailsWide(double room) => room < 560 ? room : 520;
+
 /// How high a phone's slim line of the details is, as the details lay it out: 7 over and under its words,
 /// and never less than its arrow of 20 with 5 around it.
 double slimLineTall(BuildContext context, ThemeData theme) {

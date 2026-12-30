@@ -21,7 +21,13 @@ abstract class _OrderCore extends State<OrderScreen> {
   /// of the check says while nothing was added to it here. Once something was, that stands there alone and
   /// the bar says so. Null for a check started on this device, which is all here.
   String? _notRead;
-  final _local = <String, LocalLine>{}; // line id -> what this screen knew when it added the line
+
+  /// Line id -> what this screen knew when it added the line: what a dish costs here until a hub has priced it.
+  /// It is kept with the step too, so a check that was left, or an app that was closed, while no hub answered
+  /// opens with its prices (docs/through-an-outage.md).
+  late final _local = {
+    for (final MapEntry(key: id, value: known) in widget.outbox.known(widget.orderId).entries) id: LocalLine.of(known),
+  };
 
   /// Who is at the screen now.
   String? get _staffName => widget.session?.staff?.name ?? widget.staffName;
@@ -37,6 +43,7 @@ abstract class _OrderCore extends State<OrderScreen> {
   int _quotedAt = DateTime.now().minute; // the minute the title of such an order was last worked out in
   final _details = GlobalKey<OrderDetailsState>(); // the name, the number and the rest, on the order
   late Quotes? _quotes = widget.quotes; // for a to-go order: a big order is promised later, settled as it is sent
+  DeliveryFees? _fees; // what a delivery costs here, read once for a to-go order; null where none is charged
   bool _sentHere = false; // dishes were sent to the kitchen from this screen since it opened
   final _changes = _Changes(); // tells the split screen, which stands over this one, of a new read
 
@@ -75,12 +82,13 @@ abstract class _OrderCore extends State<OrderScreen> {
           'kind': 'create',
           'data': {...opening.carried, ...?quote?.carried},
         },
-      ]);
+      ], fees: _fees);
     }
     final local = widget.outbox.localOps(widget.orderId);
     final base = _read ?? (local.isEmpty ? null : (_named ??= _asListed));
     // a line is marked while what changed it waits to be sent: what a hub has taken is laid over, unmarked
-    return base == null ? null : withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId));
+    if (base == null) return null;
+    return withLocalOps(base, local, accepted: widget.outbox.accepted(widget.orderId), fees: _fees);
   }
 
   /// What something added on this device is laid on until the check is read ([_order]): empty, but called

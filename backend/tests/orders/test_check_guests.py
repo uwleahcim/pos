@@ -61,13 +61,16 @@ def type_number(h: Hub, order_id: str, phone: str, name: str = "") -> None:
 
 
 def put_together(h: Hub, emptied: str, onto: str, lines: int) -> None:
-    """Two tables made one check, as a screen does it: every dish of `emptied` goes over, and that check is
-    closed saying where they went (docs/moves.md)."""
-    for n in range(1, lines + 1):
+    """Two tables made one check, as a screen does it: every dish of `emptied` goes over (it has `lines`), and that
+    check is closed saying where they went (docs/moves.md)."""
+    held = h.c.get(f"/orders/{emptied}").json()["lines"]
+    going = [line_id for line_id, line in held.items() if line["status"] == "active"]
+    assert len(going) == lines
+    for n, line_id in enumerate(going, start=1):
         h.now += 1_000
-        came = {"order_id": emptied, "line_id": f"L{n}"}
+        came = {"order_id": emptied, "line_id": line_id}
         h.op(onto, "add_line", h.now, line_id=f"M-{emptied}-{n}", item="?", **{"from": came})
-        h.op(emptied, "move_line", h.now + 1, line_id=f"L{n}", to={"order_id": onto, "line_id": f"M-{emptied}-{n}"})
+        h.op(emptied, "move_line", h.now + 1, line_id=line_id, to={"order_id": onto, "line_id": f"M-{emptied}-{n}"})
     h.now += 1_000
     h.op(emptied, "set_field", h.now, merged_into=onto, by="Holly", by_id="s4")
     h.op(emptied, "close", h.now + 1)
@@ -232,11 +235,11 @@ def test_the_number_typed_on_a_merged_check_is_a_guest_of_the_joined_one():
     assert OMAR not in h.c.get("/orders/t-2").text and "Omar" not in h.c.get("/orders/t-2").text
     # put together again with a third table that has nobody: both go on, and nobody's number is on it
     c1 = check(h, "t-3", "C1", EGGROLL)
-    put_together(h, "t-2", "t-3", lines=1)  # its own dish; the one that came from A7 stays in this test
+    put_together(h, "t-2", "t-3", lines=2)  # its own dish and the one that came from A7
     assert latest(h, OMAR)["order_id"] == "t-3" and latest(h, PRIYA)["order_id"] == "t-3"
     assert tally(h, OMAR) == (omar[0] + 1, omar[1], omar[2])
-    assert tally(h, PRIYA) == (priya[0] + 2, priya[1] + 1, priya[2] + a7)  # what is left on B5's check is hers
-    assert Decimal(h.check("t-3")["subtotal"]) == c1 + b5
+    assert tally(h, PRIYA) == (priya[0] + 1, priya[1], priya[2])  # nobody said who pays: she has the visit alone
+    assert Decimal(h.check("t-3")["subtotal"]) == c1 + b5 + a7
 
 
 # --- what is kept, and where -----------------------------------------------------------------------------------

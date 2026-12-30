@@ -41,7 +41,9 @@ that asks for a PIN (`PinPrompt`: a manager's approval, the back office, the tim
 - **A key under a finger** gives a little and squares its corners.
 - **A key is as big as the room its pad gives it**, and what is written on it goes by its height. The
   sign-in's keys are 62 high. The box's are half that, because a keyboard has to fit over the box on a
-  phone. It is the same key at two sizes, and the pad says the size, not the key.
+  phone. It is the same key at two sizes, and the pad says the size, not the key. On a phone held sideways
+  the box's pad stands beside the line, and its keys are 44 high (`how-much-fits.md`, "Typing on a phone held
+  sideways").
 - **While a PIN is being sent no key takes a tap**, on either pad.
 - **In a box the pad takes no keyboard focus**: the box keeps the keyboard while keys are tapped, and Tab
   goes from the box to Cancel.

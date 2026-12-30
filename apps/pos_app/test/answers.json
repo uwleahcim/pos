@@ -2367,6 +2367,12 @@
      ],
      "type": "string"
     },
+    "charge_table": {
+     "items": {
+      "$ref": "#/components/schemas/OwnCharge"
+     },
+     "type": "array"
+    },
     "charge_total": {
      "pattern": "^-?\\d+\\.\\d\\d$",
      "type": "string"
@@ -8870,6 +8876,7 @@
         "driver": "#/components/schemas/StepMoved",
         "field": "#/components/schemas/StepField",
         "guests": "#/components/schemas/StepMoved",
+        "guests_counted": "#/components/schemas/StepGuestsCounted",
         "merged": "#/components/schemas/StepMerged",
         "moved_in": "#/components/schemas/StepMovedIn",
         "moved_out": "#/components/schemas/StepMovedOut",
@@ -8900,6 +8907,9 @@
        },
        {
         "$ref": "#/components/schemas/StepMoved"
+       },
+       {
+        "$ref": "#/components/schemas/StepGuestsCounted"
        },
        {
         "$ref": "#/components/schemas/StepStage"
@@ -11362,6 +11372,16 @@
     "modified_after_fire": {
      "type": "boolean"
     },
+    "more_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "moved_from": {
      "anyOf": [
       {
@@ -11478,6 +11498,7 @@
     "on_hold",
     "sent_ms",
     "replaces",
+    "more_of",
     "by",
     "by_id",
     "went_with",
@@ -14435,6 +14456,16 @@
     "guests": {
      "type": "integer"
     },
+    "guests_guessed": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "handover": {
      "type": "string"
     },
@@ -14602,6 +14633,16 @@
     "modified_after_fire": {
      "type": "boolean"
     },
+    "more_of": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "moved_from": {
      "anyOf": [
       {
@@ -14741,6 +14782,7 @@
     "on_hold",
     "sent_ms",
     "replaces",
+    "more_of",
     "by",
     "by_id",
     "went_with",
@@ -14925,6 +14967,62 @@
     "item",
     "name",
     "over_by"
+   ],
+   "type": "object"
+  },
+  "OwnCharge": {
+   "properties": {
+    "charge_id": {
+     "type": "string"
+    },
+    "gratuity": {
+     "type": "boolean"
+    },
+    "kind": {
+     "type": "string"
+    },
+    "min_party": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "stands": {
+     "enum": [
+      "on",
+      "off",
+      "waits",
+      "few"
+     ],
+     "type": "string"
+    },
+    "tax_class": {
+     "type": "string"
+    },
+    "taxed": {
+     "type": "boolean"
+    },
+    "value": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "charge_id",
+    "name",
+    "kind",
+    "value",
+    "gratuity",
+    "taxed",
+    "tax_class",
+    "min_party",
+    "stands"
    ],
    "type": "object"
   },
@@ -25267,6 +25365,66 @@
    ],
    "type": "object"
   },
+  "StepGuestsCounted": {
+   "properties": {
+    "approved_by": {
+     "type": "string"
+    },
+    "at_ms": {
+     "type": "integer"
+    },
+    "by": {
+     "type": "string"
+    },
+    "by_id": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "device": {
+     "type": "string"
+    },
+    "now": {},
+    "offline": {
+     "type": "boolean"
+    },
+    "op_id": {
+     "type": "string"
+    },
+    "photo": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "what": {
+     "const": "guests_counted",
+     "type": "string"
+    }
+   },
+   "required": [
+    "op_id",
+    "at_ms",
+    "device",
+    "by",
+    "by_id",
+    "approved_by",
+    "offline",
+    "photo",
+    "what",
+    "now"
+   ],
+   "type": "object"
+  },
   "StepLineChange": {
    "properties": {
     "field": {
@@ -26671,6 +26829,9 @@
        "type": "null"
       }
      ]
+    },
+    "guests_guessed": {
+     "type": "integer"
     },
     "held": {
      "items": {

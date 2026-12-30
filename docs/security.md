@@ -74,7 +74,7 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 | `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
 | `POST /customers/match` | that somebody is signed in: the list of numbers while one is typed (`customers.md`) names guests by the first digits of their numbers |
 | `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
-| `POST /orders/{id}/ops` | who did each operation (`by`, `by_id`; a discount's `applied_by`), where the screen sent a sign-in: what the check's history, the void report and the dishes taken off say. See "An order's operations" below for what comes with no sign-in |
+| `POST /orders/{id}/ops` | who did each operation (`by`, `by_id`; a discount's `applied_by`; the `moved_by` of a dish that came from another check), where the screen sent a sign-in: what the check's history, the void report and the dishes taken off say. See "An order's operations" below for what comes with no sign-in |
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
 approval's, or of somebody who left. The app locks the screen on that answer, exactly as the idle lock does:

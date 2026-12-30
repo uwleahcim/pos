@@ -159,6 +159,7 @@ class AddLine(Said, _CameFrom, total=False):
     request: DishRequest | None  # the choices as the screen sent them
     priced: PricedKept | PricedBare | None  # what the menu made of them then: the hub fills it in
     replaces: str  # the line this one takes the place of
+    more_of: str  # the line of a sent dish this one is more of (pos.orders.more)
     went_with: str | None  # the dish whose suggestion it was rung from, by item code (docs/goes-with.md)
     checks: list[int] | None  # the checks of a split table it is on
     # Of a dish that came from another check (`from`), where the kitchen already had it:

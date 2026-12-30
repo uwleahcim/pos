@@ -5,6 +5,7 @@ import '../customers.dart' show customerDigits, phoneDigits;
 import '../guests_report.dart';
 import '../takeout.dart' show oneLine;
 import 'address_fields.dart';
+import 'compact.dart';
 
 /// What the restaurant keeps about a guest, written from the guest list (docs/guest-list.md, "Tags and the
 /// note"): their tags, a button each, and the one line of the note. A tag is put on or taken off with a
@@ -279,8 +280,9 @@ class _GuestEditDialogState extends State<GuestEditDialog> {
     final label = theme.textTheme.labelLarge?.copyWith(color: scheme.primary);
     return AlertDialog(
       title: Text(widget.called, key: const ValueKey('guest-edit-title')),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(16, 12, 16, 0)),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(

@@ -266,7 +266,8 @@ def test_a_dish_rung_in_on_the_check_that_was_merged_away_keeps_it_open(hub: Hub
     hub.send(7, *dessert(6))
     gone = step("gone", "move_line", 7, line_id="L1", to={"order_id": "o2", "line_id": "M1"})
     answer = hub.send(9, gone, step("into", "set_field", 8, merged_into="o2"), close(9))
-    assert [each["error"] for each in answer["refused"]] == ["invalid_close"]
+    # (it was not emptied, so neither step of the merge is taken: test_moves_in_one_step.py)
+    assert [each["problems"][0]["code"] for each in answer["refused"]] == ["dishes_left", "dishes_left"]
     assert hub.order()["status"] == "open" and "o1" in hub.on_the_floor()
 
 

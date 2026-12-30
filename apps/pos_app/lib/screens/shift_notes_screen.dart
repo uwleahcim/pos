@@ -4,6 +4,7 @@ import '../api.dart';
 import '../made_once.dart';
 import '../session.dart' show Staff;
 import '../shift_notes.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'grow_in.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
@@ -171,7 +172,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        insetPadding: boxInset(context),
         title: const Text('Take this note down?'),
         content: const Text('Nobody is shown it any more. It stays in the list of notes that came down.'),
         actions: [
@@ -193,6 +194,7 @@ class _ShiftNotesScreenState extends State<ShiftNotesScreen> {
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (context) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
@@ -467,7 +469,9 @@ class _NoteFormDialogState extends State<NoteFormDialog> {
       onSelected: (_) => setState(() => _lasts = value),
     );
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(changing ? 'Change the note' : 'A note for the shift'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),

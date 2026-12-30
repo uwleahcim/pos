@@ -201,7 +201,7 @@ def test_a_dish_rung_in_on_a_closed_check_opens_it_again(hub: Hub):
             "order_id": "o1",
             "op_id": opened.op_id,
             "after": "roll",
-            "message": "This check was closed when this reached the hub. It is open again, with what is owed.",
+            "message": "This check was already closed. It is open again, with what is owed.",
         }
     ]
 
@@ -366,7 +366,9 @@ def in_the_same_instant(hub: Hub, monkeypatch, first: list[dict], second: list[d
     whole. What each was answered."""
     moved = threading.Event()  # the second call is over, or it waits for the first
     hub.c.app.state.closing = Turnstile(moved)
-    hub.c.app.state.holding = Turnstile(moved)  # (two batches that both send wait for each other earlier)
+    # (two batches that both send wait for each other earlier, and a move and a word on its dish earlier still)
+    hub.c.app.state.holding = Turnstile(moved)
+    hub.c.app.state.moving = Turnstile(moved)
     answers: dict[str, dict] = {}
     calls: list[threading.Thread] = []
 
@@ -477,14 +479,15 @@ def test_more_of_a_dish_opens_it(hub: Hub):
     answer = hub.send(20, step("three", "set_line", 20, "Ben", line_id="L1", qty=3))
     assert [entry["after"] for entry in answer["reopened"]] == ["three"]
     assert hub.order()["status"] == "open" and float(hub.check()["due"]) > 0
+    # (the bar has the one that was paid for, so the other two are a dish added: test_more_of_a_sent_dish.py)
     assert hub.history()[-1]["after"] == {
         "op_id": "three",
-        "what": "changed",
+        "what": "added",
         "by": "Ben",
         "by_id": "s2",
         "device": "ben",
         "dish": "Tsingtao",
-        "qty": 3,
+        "qty": 2,
     }
 
 
@@ -675,7 +678,7 @@ def test_a_close_that_arrives_late_does_not_stand_against_a_dish_rung_in_since(h
             "order_id": "o1",
             "op_id": opened.op_id,
             "after": "roll",
-            "message": "Something was put on this check after it was closed here. It is open again, with what is owed.",
+            "message": "Something was added at another screen meanwhile. This check is open again, with what is owed.",
         }
     ]
     assert hub.order()["status"] == "open" and "o1" in hub.on_the_floor()

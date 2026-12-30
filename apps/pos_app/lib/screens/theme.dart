@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
+import 'between_the_sides.dart';
 import 'expressive.dart';
 import 'opened_from.dart';
 import 'wheel.dart';
@@ -845,8 +846,9 @@ class PosPageRoute<T> extends PageRouteBuilder<T> {
     : super(
         transitionDuration: PosMotion.defaultDuration,
         reverseTransitionDuration: const Duration(milliseconds: 240),
-        // (a wheel turned beside the screen's list moves it: docs/window-size.md)
-        pageBuilder: (context, _, _) => WheelBesideAList(child: builder(context)),
+        // (a wheel turned beside the screen's list moves it, and a phone's camera cuts nothing off it:
+        // docs/window-size.md)
+        pageBuilder: (context, _, _) => BetweenTheSides(child: WheelBesideAList(child: builder(context))),
       );
 
   RenderBox? _opener; // what was touched to open this screen, while it is on the screen under it

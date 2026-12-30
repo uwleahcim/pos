@@ -15,32 +15,37 @@ mixin _FloorAttention on _FloorCore, _FloorClock {
     final picked = await showModalBottomSheet<TableSpot>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true, // as tall as its tables, up to where some of the map is left to tap beside it
+      useSafeArea: true,
       builder: (context) {
         final posColors = PosColors.of(context);
         return SafeArea(
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              if (rows.isEmpty)
-                ListTile(
-                  title: Text(
-                    only == null ? 'No table needs a look right now' : 'None of your tables needs a look right now',
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                if (rows.isEmpty)
+                  ListTile(
+                    title: Text(
+                      only == null ? 'No table needs a look right now' : 'None of your tables needs a look right now',
+                    ),
                   ),
-                ),
-              for (final (table, at) in rows)
-                ListTile(
-                  key: ValueKey('attention:${table.id}'),
-                  leading: CircleAvatar(
-                    backgroundColor: at.level == TimerLevel.late ? posColors.timerLate : posColors.timerWarn,
-                    foregroundColor: at.level == TimerLevel.late ? posColors.timerLateText : posColors.timerWarnText,
-                    child: Icon(stageIcon(at.stage), size: 20),
+                for (final (table, at) in rows)
+                  ListTile(
+                    key: ValueKey('attention:${table.id}'),
+                    leading: CircleAvatar(
+                      backgroundColor: at.level == TimerLevel.late ? posColors.timerLate : posColors.timerWarn,
+                      foregroundColor: at.level == TimerLevel.late ? posColors.timerLateText : posColors.timerWarnText,
+                      child: Icon(stageIcon(at.stage), size: 20),
+                    ),
+                    title: Text('${table.label} · ${timerStageLabel(at.stage)}'),
+                    subtitle: Text(countdownInWords(at)),
+                    trailing: Text(plan.checksAt(table.id).firstOrNull?.server ?? ''),
+                    onTap: () => Navigator.of(context).pop(table),
                   ),
-                  title: Text('${table.label} · ${timerStageLabel(at.stage)}'),
-                  subtitle: Text(countdownInWords(at)),
-                  trailing: Text(plan.checksAt(table.id).firstOrNull?.server ?? ''),
-                  onTap: () => Navigator.of(context).pop(table),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

@@ -251,6 +251,19 @@ which is another paper.
   off at the slot; the paper's shadow at its sides is not.
 - **A paper shorter than the travel** (a bag label) comes its own height.
 
+## What makes way for something else
+
+The map of the tables and the list of checks, one kind of check and another, an open category and the next,
+what the menu editor has open: what was there fades out as what was asked for fades in over it, in about a
+fifth of a second.
+
+**A second tap inside that fifth of a second brings back what is still going.** It takes the place of what
+was fading out, so there is one of each at every moment (`oneOfEach`, `lib/screens/one_of_each.dart`, which
+every switcher that fades by itself is laid out with). The toolkit's own layout showed it twice, once going
+and once coming, and does not allow that: until 2026-12-27 a quick double tap on the button between the map
+and the list ended in "Duplicate keys found" in the app a developer runs. The app as it is built for the
+restaurant does not look for that, and went on.
+
 ## What is pressed
 
 A row or a tile gives a little under the finger (`PressableScale`, `theme.dart`). On a device set to reduce
@@ -290,6 +303,10 @@ and the paper over the editor on a phone.
 `kitchen_stations_test.dart` measures the window's edge coming down and going back with its buttons and
 the tickets still. `grow_in_test.dart` holds the lengths that grow in, the tint and the bar, and
 `report_cards_test.dart` that a report's page grows its bars once.
+
+`switched_twice_test.dart` taps the button between the map and the list six times before either has come up,
+and a kind of check nobody has likewise; it also reads that every switcher in `lib/` which fades by itself
+shows one of each.
 
 `apps/pos_app/test/closing_up_test.dart` holds the columns of a kitchen screen by themselves: where each
 card stands, the glide after a tap frame by frame (drawn where it stood, laid out where it stands, a tap

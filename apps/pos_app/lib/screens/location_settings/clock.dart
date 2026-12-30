@@ -25,13 +25,13 @@ mixin _LocationClock on _LocationSettingsCore {
     final clock = _clockDraft ?? _clock;
     void set(ClockSetting next) => setState(() => _clockDraft = next);
     if (clock == null) {
-      return const ExpressiveCardGroup(
+      return ExpressiveCardGroup(
         children: [
           ListTile(
-            key: ValueKey('time-clock-none'),
-            leading: Icon(Icons.punch_clock_outlined),
-            title: Text('Time clock'),
-            subtitle: Text('The hub has not answered about the time clock (an older hub: update it)'),
+            key: const ValueKey('time-clock-none'),
+            leading: const Icon(Icons.punch_clock_outlined),
+            title: const Text('Time clock'),
+            subtitle: Text(_noWord('the time clock')),
           ),
         ],
       );

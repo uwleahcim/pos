@@ -233,7 +233,15 @@ class _TotalFoot extends StatelessWidget {
 }
 
 class _TotalRow extends StatelessWidget {
-  const _TotalRow(this.label, this.amount, {super.key, this.strong = false, this.onTap, this.action});
+  const _TotalRow(
+    this.label,
+    this.amount, {
+    super.key,
+    this.strong = false,
+    this.onTap,
+    this.action,
+    this.offered = false,
+  });
 
   final String label;
   final String amount;
@@ -242,8 +250,11 @@ class _TotalRow extends StatelessWidget {
   /// A button between the label and the amount (the Bill button on the total).
   final Widget? action;
 
-  /// Set on a discount or charge row: a tap takes it off.
+  /// Set on a discount or charge row: a tap takes it off, or puts on the one that is [offered].
   final VoidCallback? onTap;
+
+  /// The row is not on the check yet, and [amount] is what a tap on it does, in the colour of a button.
+  final bool offered;
 
   @override
   Widget build(BuildContext context) {
@@ -269,11 +280,20 @@ class _TotalRow extends StatelessWidget {
               ],
             ),
           ),
-        Text(amount, style: baseStyle?.copyWith(fontFeatures: PosTheme.tabular)),
+        Text(
+          amount,
+          style: offered
+              ? baseStyle?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)
+              : baseStyle?.copyWith(fontFeatures: PosTheme.tabular),
+        ),
         if (onTap != null)
           Padding(
             padding: const EdgeInsets.only(left: 6),
-            child: Icon(Icons.close, size: 14, color: theme.colorScheme.onSurfaceVariant),
+            child: Icon(
+              offered ? Icons.add : Icons.close,
+              size: 14,
+              color: offered ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
+            ),
           ),
       ],
     );

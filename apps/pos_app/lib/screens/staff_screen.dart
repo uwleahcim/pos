@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../staff_list.dart';
+import 'compact.dart';
 import 'say.dart';
 
 /// What the hub's refusal of a change to the staff means, in words for whoever typed.
@@ -333,6 +334,8 @@ class _StaffPersonDialogState extends State<StaffPersonDialog> {
     final was = widget.was;
     final whyNot = was?.whyNot;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(_adding ? 'Add a person' : was!.name),
       content: SizedBox(
         width: 380,

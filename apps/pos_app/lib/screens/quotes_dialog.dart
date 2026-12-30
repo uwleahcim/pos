@@ -115,7 +115,9 @@ class _QuotesDialogState extends State<QuotesDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       title: const Text('Quote times'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(

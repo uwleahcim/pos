@@ -581,8 +581,9 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
         : raiseOptionsStay(widget.raisedOptions.length, lowered: loweredBefore);
     return AlertDialog(
       title: const Text('Raise or lower prices'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 8, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520) + 12,
         // On a screen too small for all of it the box scrolls, and what the raise comes to is at its foot:

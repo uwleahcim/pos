@@ -307,4 +307,10 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
     });
     await _append(guestsOp(seats));
   }
+
+  /// As many guests are there as the check counts, says whoever taps the gratuity a table's check offers
+  /// (docs/discounts.md): the hub then puts it on.
+  Future<void> _counted(Order? order) async {
+    if (order?.fields['guests'] case final int guests) await _append(guestsOp(guests));
+  }
 }

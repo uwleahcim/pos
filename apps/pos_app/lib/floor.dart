@@ -3,6 +3,7 @@ library;
 
 import 'coursing.dart';
 import 'kitchen_word.dart';
+import 'order_fields.dart' show guessedGuests;
 import 'seated.dart';
 import 'table_timers.dart';
 
@@ -75,6 +76,7 @@ class TableCheck {
   const TableCheck({
     required this.orderId,
     this.guests,
+    this.guessed = 0,
     this.server,
     this.serverId,
     this.openedMs,
@@ -90,6 +92,7 @@ class TableCheck {
   factory TableCheck.fromJson(Map<String, dynamic> json) => TableCheck(
     orderId: json['order_id'] as String,
     guests: json['guests'] as int?,
+    guessed: guessedGuests(json),
     server: json['server'] as String?,
     serverId: json['server_id'] as String?,
     openedMs: json['opened_ms'] as int?,
@@ -104,6 +107,9 @@ class TableCheck {
   );
   final String orderId;
   final int? guests;
+
+  /// How many of its [guests] nobody counted: the seats of a table that was opened with a tap.
+  final int guessed;
 
   /// Whose table it is, by name and by id: whoever opened it, or whoever a host or manager gave it to.
   final String? server;
@@ -144,6 +150,7 @@ class TableCheck {
   TableCheck servedBy(String? name, String? id) => TableCheck(
     orderId: orderId,
     guests: guests,
+    guessed: guessed,
     server: name,
     serverId: id,
     openedMs: openedMs,

@@ -74,6 +74,22 @@ class CheckCharge(TypedDict):
     delivery: NotRequired[FeeBand]  # on the delivery fee
 
 
+class OwnCharge(TypedDict):
+    """A charge the location's list puts on a check of this kind by itself, and where it stands on this one. A
+    screen works its own estimate from these while no hub answers, as from the tax table, and offers one that
+    waits for somebody to count the party in the place where it will stand (`pos.orders.party`)."""
+
+    charge_id: str
+    name: str
+    kind: str  # percent | amount
+    value: str
+    gratuity: bool
+    taxed: bool
+    tax_class: str
+    min_party: int | None  # from how many guests on; null: whatever the party
+    stands: Literal["on", "off", "waits", "few"]  # off: taken off; few: it is for a larger party
+
+
 class TaxLine(TypedDict):
     """One rate's tax on this check. An empty check names its lines too, at 0.00."""
 
@@ -190,6 +206,7 @@ class Check(TypedDict):
     discount_total: Money
     charges: list[CheckCharge]
     charge_total: Money
+    charge_table: NotRequired[list[OwnCharge]]  # while the check is open
     tax_lines: list[TaxLine]
     tax: Money
     tax_exempt: NotRequired[TaxExemption]

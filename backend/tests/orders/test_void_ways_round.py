@@ -116,12 +116,12 @@ def test_fewer_of_a_sent_dish_cannot_be_set_on_its_line():
     assert lines(c)["L1"]["qty"] == 3
 
 
-def test_more_of_a_sent_dish_and_fewer_of_an_unsent_one_are_set_as_ever():
+def test_as_many_of_a_sent_dish_and_fewer_of_an_unsent_one_are_set_as_ever():
     c = client()
     table(c, tea=3)
-    assert send(c, payload("e", "set_line", 10, line_id="L1", qty=4))["refused"] == []
-    assert lines(c)["L1"]["qty"] == 4
-    assert send(c, payload("f", "set_line", 11, line_id="L1", qty=4, note="hot"))["refused"] == []  # as many
+    # (more of a sent dish waits to be sent, as a dish of its own: test_more_of_a_sent_dish.py)
+    assert send(c, payload("f", "set_line", 11, line_id="L1", qty=3, note="hot"))["refused"] == []
+    assert lines(c)["L1"]["qty"] == 3 and lines(c)["L1"]["note"] == "hot"
     c2 = client()
     table(c2, tea=3, sent=False)
     assert send(c2, payload("e", "set_line", 10, line_id="L1", qty=1))["refused"] == []

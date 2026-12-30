@@ -3,7 +3,8 @@
 The hub owns every business rule. A screen still works some money out itself: what a check comes to while no
 hub answers (`estimateCheck` in apps/pos_app/lib/local_order.dart), what a choice with a word on it adds
 (`choiceCents`), which check of a split table a dish is on (`placedOn`), and whether a discount may be offered
-at all (lib/pricing.dart). Each of those is a second copy of a rule that lives here, and a second copy drifts.
+at all (lib/pricing.dart), and what a number said of a dish the kitchen has makes of the check (`withLocalOps`
+in lib/local_order.dart). Each of those is a second copy of a rule that lives here, and a second copy drifts.
 
 So every example in `golden.json` is worked out by the hub's own code, in `build` below, and this test fails
 when the file says anything else: after a change to how the hub reckons, write the file again
@@ -28,12 +29,14 @@ from pos.menu.request import LineRequest, Selection
 from pos.money import CEILING, FLOOR, HALF_EVEN, ROUNDINGS, cents, money, read
 from pos.orders.adjustments import PricingRules, default_rules
 from pos.orders.check import check_for
+from pos.orders.delivery_fee import fee_ops
+from pos.orders.more import more_ops
 from pos.orders.points import money_of
 from pos.orders.sales import aim_price, over_aim, percent
 from pos.orders.split import parts, placed, split_of
 from pos.printing import barcodes
 from pos.sync.hlc import HLC
-from pos.sync.oplog import Op, replay
+from pos.sync.oplog import Op, OpStore, replay
 from pos.tax import TaxProfile, massachusetts
 
 from ..conftest import T0
@@ -226,6 +229,69 @@ def split_cases() -> dict[str, Any]:
     }
 
 
+# --- more of a dish the kitchen has -------------------------------------------------------------------------------
+
+RUNG = (1, "add_line", {"line_id": "L1", "item": "Beer", "qty": 1, "course": "1"})
+SENT = (5, "fire", {"course": "*"})
+
+
+def beside(at: int, line_id: str, of: str, qty: int = 1) -> tuple[int, str, dict[str, Any]]:
+    """More of the dish `of`, rung in beside it by a screen that knew it was sent."""
+    return at, "add_line", {"line_id": line_id, "item": "Beer", "qty": qty, "course": "1", "more_of": of}
+
+
+MORE: list[tuple[str, list[tuple[int, str, dict[str, Any]]], list[tuple[int, int]]]] = [
+    ("nobody has sent it", [RUNG], [(10, 3)]),
+    ("sent meanwhile", [RUNG, SENT], [(10, 3)]),
+    ("sent meanwhile, a tap for each one", [RUNG, SENT], [(10, 2), (11, 3), (12, 4)]),
+    ("one tap too many, taken back", [RUNG, SENT], [(10, 2), (11, 3), (12, 2)]),
+    ("every extra one taken back", [RUNG, SENT], [(10, 2), (11, 1)]),
+    ("as many as there are", [RUNG, SENT], [(10, 1)]),
+    ("said before it was sent", [RUNG, SENT], [(3, 2), (4, 3)]),
+    ("two of it wait by another screen's word", [RUNG, SENT, beside(6, "M1", "L1", 2)], [(10, 3), (11, 4)]),
+    ("two more were sent too", [RUNG, SENT, beside(6, "M1", "L1", 2), (7, "fire", {"course": "*"})], [(10, 4)]),
+    (
+        "more of what was more of it",
+        [RUNG, SENT, beside(6, "M1", "L1"), (7, "fire", {"course": "*"}), beside(8, "M2", "M1")],
+        [(10, 5)],
+    ),
+    ("fewer than were sent", [(1, "add_line", {**RUNG[2], "qty": 3}), SENT], [(10, 2)]),
+    ("a dish that was taken off", [RUNG, SENT, (6, "void_line", {"line_id": "L1", "reason": "void"})], [(10, 3)]),
+]
+"""What the log holds of a beer, and how many of it a screen says that shows it as nobody's having sent."""
+
+
+def more_cases() -> list[dict[str, Any]]:
+    cases = []
+    for name, before, said in MORE:
+        store = OpStore(lambda: T0 + 100)
+        store.append([op(0, "create", table="12"), *(op(at, does, **data) for at, does, data in before)])
+        was = {
+            line_id: {
+                key: line[key] for key in ("item", "qty", "course", "status", "fired", "sent_ms", "more_of", "rank")
+            }
+            for line_id, line in store.state("o1").snapshot()["lines"].items()
+        }
+        says = [op(at, "set_line", line_id="L1", qty=qty) for at, qty in said]
+        store.append(more_ops(store, says)[0])
+        cases.append(
+            {
+                "name": name,
+                "lines": was,
+                "says": [
+                    {"op_id": o.op_id, "hlc": str(o.hlc), "kind": o.kind, "order_id": "o1", "data": o.data}
+                    for o in says
+                ],
+                "after": [
+                    {"line_id": line.line_id, "qty": line.qty, "fired": line.fired_at is not None}
+                    for line in store.state("o1").ordered_lines()
+                    if line.active
+                ],
+            }
+        )
+    return cases
+
+
 # --- what a discount may be ---------------------------------------------------------------------------------------
 
 RULES = {
@@ -378,6 +444,13 @@ EXEMPT = {
 }
 GUEST = {"phone": "781 555 0101"}
 DELIVERY = {"order_type": "delivery", "handover": "delivery"}
+
+NOBODY_COUNTED = "a table opened with a tap"
+THE_PARTY = "the size of the party: "
+SIX_SEATS = {"guests": 6, "guests_guessed": 6}
+THE_FEE = "what a delivery costs: "
+UP_TO_4 = {"by": "miles", "up_to": "4.5", "amount": "5.00", "taxed": False}
+TO_GO = {"order_type": "takeout"}
 
 ESTIMATES: list[dict[str, Any]] = [
     {
@@ -546,6 +619,130 @@ ESTIMATES: list[dict[str, Any]] = [
         "before": [],
         "after": [dish("beer", "8.00", "alcohol"), dish("tea", "10.00")],
     },
+    # A table for six that was opened with one tap: its gratuity waits until somebody has counted
+    # (`pos.orders.party`), and the screen that counts puts it on without waiting for the hub.
+    {
+        "name": NOBODY_COUNTED + ", and another dish goes on",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00", seat=1)],
+        "after": [dish("roll", "6.45", seat=1)],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and somebody counts six",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00"), charge("cake", "amount", "15.00", "service_charge")],
+        "after": [("set_field", {"guests": 6})],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and somebody counts two",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 2}), dish("roll", "6.45")],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and a sixth seat has a dish",
+        "taxes": "massachusetts",
+        "fields": {"guests": 8, "guests_guessed": 8},
+        "before": [dish(f"rice{seat}", "2.25", seat=seat) for seat in range(1, 6)],
+        "after": [dish("rice6", "2.25", seat=6)],
+    },
+    {
+        "name": NOBODY_COUNTED + ", and a counted party of six joins it",
+        "taxes": "massachusetts",
+        "fields": SIX_SEATS,
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 12, "guests_guessed": 6}), dish("roll", "6.45")],
+    },
+    # and one that was counted from the start: the charge follows the number on the screen
+    {
+        "name": THE_PARTY + "five were counted and a sixth comes",
+        "taxes": "massachusetts",
+        "fields": {"guests": 5},
+        "before": [dish("tea", "10.00")],
+        "after": [("set_field", {"guests": 6})],
+    },
+    {
+        "name": THE_PARTY + "six were counted and one leaves",
+        "taxes": "massachusetts",
+        "fields": {"guests": 6},
+        "before": [dish("tea", "10.00"), charge("cake", "amount", "15.00", "service_charge")],
+        "after": [("set_field", {"guests": 5})],
+    },
+    {
+        "name": THE_PARTY + "a manager took the gratuity off, and a seventh comes",
+        "taxes": "massachusetts",
+        "fields": {"guests": 6},
+        "before": [
+            dish("tea", "10.00"),
+            ("remove_charge", {"charge_id": "auto_gratuity", "approved_by": {"id": "s3", "name": "Mike"}}),
+        ],
+        "after": [("set_field", {"guests": 7}), dish("roll", "6.45")],
+    },
+    {
+        "name": THE_PARTY + "food to take out for eight",
+        "taxes": "massachusetts",
+        "fields": {"order_type": "takeout", "guests": 8},
+        "before": [dish("tea", "10.00")],
+        "after": [dish("roll", "6.45")],
+    },
+    # What a delivery costs goes by the order on the screen: its price was picked, or another one, or the
+    # customer comes for it after all, and no hub has answered since.
+    {
+        "name": THE_FEE + "its price is picked",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery"},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "it goes further than the first one said, and that price is taxed",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00"), charge("bag", "amount", "1.00", "service_charge")],
+        "after": [("set_field", {"delivery_fee": {"by": "custom", "up_to": None, "amount": "12.50", "taxed": True}})],
+    },
+    {
+        "name": THE_FEE + "nothing, on purpose",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": {"up_to": None, "amount": "0.00"}})],
+    },
+    {
+        "name": THE_FEE + "the customer comes for it after all",
+        "taxes": "massachusetts",
+        "fields": {**TO_GO, "handover": "delivery", "delivery_fee": UP_TO_4},
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"handover": "pickup"})],
+    },
+    {
+        "name": THE_FEE + "a pickup is brought to the customer after all",
+        "taxes": "massachusetts",
+        "fields": TO_GO,
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"handover": "delivery", "address": "12 Elm Street", "delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "the price picked takes the place of the one fee for every delivery",
+        "taxes": "massachusetts",
+        "fields": DELIVERY,
+        "before": [dish("duck", "20.00")],
+        "after": [("set_field", {"delivery_fee": UP_TO_4})],
+    },
+    {
+        "name": THE_FEE + "charged on the website, and a dish goes on",
+        "taxes": "massachusetts",
+        "fields": {
+            **TO_GO,
+            "handover": "delivery",
+            "delivery_fee": {"by": "online", "up_to": None, "amount": "4.00", "taxed": False},
+        },
+        "before": [dish("duck", "20.00")],
+        "after": [dish("rice", "3.00")],
+    },
 ]
 
 
@@ -605,6 +802,10 @@ for _rule in (FLOOR, CEILING, HALF_EVEN):
     )
 
 
+CHARGED_BY = ("guests", "guests_guessed", "handover", "delivery_fee")
+"""The fields of an order that say what its check is charged beside the dishes."""
+
+
 def estimate_cases() -> list[dict[str, Any]]:
     out = []
     for case in ESTIMATES:
@@ -640,6 +841,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         {"payment_id": pid, "method": p.method, "amount": p.amount}
                         for pid, p in sorted(state.payments.items())
                     ],
+                    "fields": {k: v for k, v in state.fields.items() if k in CHARGED_BY and v is not None},
                 },
                 # what the screen knew of each dish it added: the menu's price and the class it is taxed as
                 "local": {
@@ -661,6 +863,7 @@ def estimate_cases() -> list[dict[str, Any]]:
                         {k: row[k] for k in ("discount_id", "line_id", "amount")} for row in after["discounts"]
                     ],
                     "charges": [{k: row[k] for k in ("charge_id", "amount")} for row in after["charges"]],
+                    "waiting": [row["charge_id"] for row in after["charge_table"] if row["stands"] == "waits"],
                     "tax_lines": [
                         {k: row[k] for k in ("component", "rate_pct", "amount")} for row in after["tax_lines"]
                     ],
@@ -669,6 +872,58 @@ def estimate_cases() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# --- what a delivery costs, by the band somebody picked -------------------------------------------------------
+
+BY_MILES = {
+    "enabled": True,
+    "by": "miles",
+    "bands": [{"up_to": "2", "fee": "0.00"}, {"up_to": "4.5", "fee": "5.00"}, {"up_to": "8", "fee": "7.50"}],
+    "taxed": False,
+    "origin": "",
+    "custom": True,
+}
+FEE_SETTINGS: dict[str, dict[str, Any]] = {
+    "by miles": BY_MILES,
+    "by minutes, and taxed": {
+        **BY_MILES,
+        "by": "minutes",
+        "bands": [{"up_to": "15", "fee": "4.00"}, {"up_to": "30", "fee": "8.00"}],
+        "taxed": True,
+    },
+    "where nobody types a price": {**BY_MILES, "custom": False},
+    "with no price on the list": {**BY_MILES, "bands": []},
+    "turned off": {**BY_MILES, "enabled": False},
+}
+FEE_PICKS: list[Any] = [
+    {"up_to": "4.5"},
+    {"up_to": "2", "measured": {"miles": "1.6", "minutes": 6, "service": "geocodio", "from": "3fa9c2d1"}},
+    {"up_to": "15"},
+    {"up_to": "30"},
+    {"up_to": "5"},
+    {"up_to": None},
+    {"custom": "12.50"},
+    {"custom": "0.00"},
+]
+
+
+def fee_cases() -> list[dict[str, Any]]:
+    """What the hub writes on an order for a price somebody picked (`pos.orders.delivery_fee.fee_ops`), under each
+    of these settings, or null where it takes none. A screen that reaches no hub reckons its own total by the same."""
+
+    def kept(setting: dict[str, Any], picked: Any) -> Any:
+        stored, refused = fee_ops(lambda: setting, [op(1, "set_field", delivery_fee=picked)])
+        return None if refused else stored[0].data["delivery_fee"]
+
+    return [
+        {
+            "name": name,
+            "setting": setting,
+            "picks": [{"picked": picked, "kept": kept(setting, picked)} for picked in FEE_PICKS],
+        }
+        for name, setting in FEE_SETTINGS.items()
+    ]
 
 
 # --- a food cost to aim for ---------------------------------------------------------------------------------
@@ -725,8 +980,10 @@ def build() -> dict[str, Any]:
         "money": money_cases(),
         "choice": choice_cases(),
         "split": split_cases(),
+        "more": more_cases(),
         "pricing": pricing_cases(),
         "estimate": estimate_cases(),
+        "delivery_fee": fee_cases(),
         "aim": aim_cases(),
         "codes": code_cases(),
     }
@@ -781,6 +1038,36 @@ def test_the_examples_cover_what_they_are_for():
     assert [c["charge_id"] for c in listed["charges"]] == ["delivery_fee"]
     picked = cases["a delivery with a fee picked for it, taxed"]["expected"]
     assert ([c["charge_id"] for c in picked["charges"]], picked["tax"]) == (["fee:delivery"], "2.24")
+    party = {
+        name: ([(c["charge_id"], c["amount"]) for c in case["expected"]["charges"]], case["expected"]["waiting"])
+        for name, case in cases.items()
+        if name.startswith((NOBODY_COUNTED, THE_PARTY))
+    }
+    assert party == {
+        NOBODY_COUNTED + ", and another dish goes on": ([], ["auto_gratuity"]),
+        NOBODY_COUNTED + ", and somebody counts six": ([("auto_gratuity", "1.80"), ("cake", "15.00")], []),
+        NOBODY_COUNTED + ", and somebody counts two": ([], []),
+        NOBODY_COUNTED + ", and a sixth seat has a dish": ([("auto_gratuity", "2.43")], []),
+        NOBODY_COUNTED + ", and a counted party of six joins it": ([("auto_gratuity", "2.96")], []),
+        THE_PARTY + "five were counted and a sixth comes": ([("auto_gratuity", "1.80")], []),
+        THE_PARTY + "six were counted and one leaves": ([("cake", "15.00")], []),
+        THE_PARTY + "a manager took the gratuity off, and a seventh comes": ([], []),
+        THE_PARTY + "food to take out for eight": ([], []),
+    }
+    fees = {
+        name.removeprefix(THE_FEE): (case["expected"]["charge_total"], case["expected"]["tax"])
+        for name, case in cases.items()
+        if name.startswith(THE_FEE)
+    }
+    assert fees == {
+        "its price is picked": ("5.00", "1.40"),
+        "it goes further than the first one said, and that price is taxed": ("13.50", "2.34"),
+        "nothing, on purpose": ("0.00", "1.40"),
+        "the customer comes for it after all": ("0.00", "1.40"),
+        "a pickup is brought to the customer after all": ("5.00", "1.40"),
+        "the price picked takes the place of the one fee for every delivery": ("5.00", "1.40"),
+        "charged on the website, and a dish goes on": ("4.00", "1.61"),
+    }
     plain = cases["a delivery with a fee picked for it, not taxed"]["expected"]
     assert ([c["charge_id"] for c in plain["charges"]], plain["tax"]) == (["fee:delivery"], "1.83")
     # the seven rules a location may round by: each shows on a check, and they do not all come to the same
@@ -805,11 +1092,20 @@ def test_the_examples_cover_what_they_are_for():
     for text in ("2.345", "-2.345"):  # on the half, the five half rules come to two cents between them
         assert len({case["cents"] for case in rounded if case["text"] == text}) == 2
     assert {case["rule"] for case in rounded} == set(ROUNDINGS)
+    prices = {case["name"]: [pick["kept"] for pick in case["picks"]] for case in build()["delivery_fee"]}
+    amounts = {kept["amount"] for picks in prices.values() for kept in picks if kept is not None}
+    assert amounts == {"0.00", "4.00", "5.00", "8.00", "12.50"}
+    assert all(None in picks for picks in prices.values()), "no price the hub does not take"
     aims = build()["aim"]
     assert any(c["over"] for c in aims) and any(c["tenths"] is not None and not c["over"] for c in aims)
     # a food cost that reads as the aim though it is a shade more, and is not over it for that
     assert any(not c["over"] and c["cost"] * 100 > c["aim"] * c["price"] > 0 for c in aims)
     assert any(c["tenths"] is None for c in aims), "nothing charged: no food cost"
     assert any(c["meets"] * c["aim"] != c["cost"] * 100 for c in aims), "no price that had to be rounded up"
+    more = {case["name"]: [(d["qty"], d["fired"]) for d in case["after"]] for case in build()["more"]}
+    assert more["nobody has sent it"] == [(3, False)] and more["sent meanwhile"] == [(1, True), (2, False)]
+    assert more["sent meanwhile, a tap for each one"] == [(1, True), (3, False)]
+    assert more["said before it was sent"] == [(1, True), (2, True)]
+    assert more["every extra one taken back"] == [(1, True)] and more["fewer than were sent"] == [(3, True)]
     drift = [c for c in build()["choice"] if c["word"] in ("extra", "light") and c["cents"] % 5]
     assert drift, "no choice whose price with its word is a half cent rounded"

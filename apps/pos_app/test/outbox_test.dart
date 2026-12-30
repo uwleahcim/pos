@@ -119,6 +119,47 @@ void main() {
     ]);
   });
 
+  test('what the device knew of a dish it rang in stays beside the step, and is not sent', () async {
+    // docs/outbox.md, "What a dish costs": the hub prices a dish itself, and the check on this screen needs a
+    // price until it has, whoever left it and opened it again meanwhile
+    final dir = await Directory.systemTemp.createTemp('pos_outbox');
+    addTearDown(() => dir.delete(recursive: true));
+    JournalStore journal() => JournalStore(File('${dir.path}/outbox.log'), id: Outbox.idField);
+    final (settings, api, outbox, backend) = await harness(store: journal());
+    const roll = {'unit_price': '3.50', 'item_id': 'EGGROLL'};
+    await outbox.addAll(
+      'o1',
+      [
+        ('create', {'table': 4}),
+        ('add_line', {'line_id': 'L1', 'item': 'Egg roll', 'qty': 2}),
+        ('add_line', {'line_id': 'L2', 'item': 'Tea', 'qty': 1}),
+        ('set_line', {'line_id': 'L1', 'qty': 3}),
+      ],
+      known: {'L1': roll},
+    );
+    expect(outbox.known('o1'), {'L1': roll});
+    expect(outbox.known('o2'), isEmpty);
+
+    // the app was closed and started again while no hub answered
+    final restarted = Outbox(api, settings, store: journal());
+    await restarted.restore();
+    expect(restarted.known('o1'), {'L1': roll});
+
+    backend.up['http://hub1:8000'] = true;
+    await restarted.flush();
+    expect(restarted.pending, 0);
+    expect(
+      [for (final op in backend.seen['http://hub1:8000']!) op.keys.toSet()],
+      [
+        for (var i = 0; i < 4; i++) {'op_id', 'order_id', 'hlc', 'device', 'kind', 'v', 'data'},
+      ],
+    );
+    // the hub has it, and until a read shows the dish with the hub's own price the check goes by this one
+    expect(restarted.known('o1'), {'L1': roll});
+    restarted.seen('o1', restarted.readMark);
+    expect(restarted.known('o1'), isEmpty);
+  });
+
   test('an operation an older build left waiting says no version, and goes out as it is', () async {
     // (the hub reads one that says none as version 1, which is what it is)
     final dir = await Directory.systemTemp.createTemp('pos_outbox');

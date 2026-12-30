@@ -447,6 +447,10 @@ Layout:
   once after the change feed said it changed, and now and then while nobody can say, never oftener; nothing
   answers and the screen keeps what it showed. The seven things the home screen keeps beside its checks go
   by it (`screens/orders/reads.dart`); `test/stale_read_test.dart` moves its clock.
+- `lib/side_by_side.dart` reads a page's many answers side by side, six on their way at a time
+  (`sideBySide`): the Location page, which asks the hub about some forty things.
+- `lib/screens/between_the_sides.dart` keeps every screen clear of what a phone's camera and round corners
+  take at its sides when it is held sideways (`BetweenTheSides`, `docs/window-size.md`).
 - `lib/screens/check_list.dart` the check's rows as a list arranged by hand: a held dish lifts into a stack,
   dishes tapped fold out of the list and stack behind it like a fanned deck of cards (each still readable),
   the rows open room where it would land, and once let go it comes down onto that room and spreads into

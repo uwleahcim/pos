@@ -66,7 +66,7 @@ mixin _MenuEditorDetail on _MenuEditorCore {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 180),
       // a short page (the location's rule for Extra) starts at the top like a long one, not in the middle
-      layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+      layoutBuilder: oneOfEach(alignment: Alignment.topLeft),
       child: child,
     );
   }

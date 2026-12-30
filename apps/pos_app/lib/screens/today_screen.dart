@@ -217,6 +217,7 @@ class _TodayScreenState extends State<TodayScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => RushSheet(current: current),
     );
     if (minutes == null || minutes == current || !mounted) return;

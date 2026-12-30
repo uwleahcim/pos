@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../price_changes.dart';
 import '../prices_ahead.dart' show startDayWords;
+import 'compact.dart';
 import 'span_report.dart' show ReportLine;
 
 /// Putting the old prices of a save back (docs/price-changes.md, "Put the old prices back"): "Put prices
@@ -206,7 +207,7 @@ class _BackBox extends StatelessWidget {
     ];
     return AlertDialog(
       key: const ValueKey('prices-back-box'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: const Text(pricesBackTitle),
       content: SizedBox(
         width: 360,

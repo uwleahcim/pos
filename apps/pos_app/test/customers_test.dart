@@ -345,6 +345,10 @@ void main() {
       expect(find.textContaining('Linda Chen'), findsWidgets); // the check is open
       expect(detailsOpen(tester), isFalse); // the rest of the details went: the dishes are to be seen
       expect(find.textContaining("General Tso's Chicken (Qt)"), findsWidgets); // with the dishes on it
+      // and what they come to today, before the hub has priced them: the customer asks while they are on the line
+      expect(find.text('27.90'), findsOneWidget);
+      expect(find.text('6.50'), findsOneWidget);
+      expect(find.text('34.40'), findsWidgets);
       await stop(tester);
     });
 

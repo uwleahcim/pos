@@ -782,13 +782,14 @@ void main() {
       expect(key('to-go'), findsOneWidget);
       expect(t.hub.sent, isEmpty);
       expect(t.hub.waitPosts, isEmpty);
-      // a table tapped now seats a party walking in, as ever: its check counts the table's seats, and the
-      // list hears nothing of it
+      // a table tapped now seats a party walking in, as ever: its check counts the table's seats (which
+      // nobody has counted), and the list hears nothing of it
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
       expect(sentOne(t.hub, 'create').$2, {
         'table': 'A8',
         'guests': 4,
+        'guests_guessed': 4,
         'order_type': 'dine_in',
         'server': 'Amy',
         'server_id': 's1',

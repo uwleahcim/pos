@@ -46,10 +46,6 @@ class PointsDialog extends StatefulWidget {
   final String token;
   final PointsRules rules;
 
-  /// One line on the points for the Location screen.
-  static String summary(PointsRules? rules) =>
-      rules == null ? 'The hub has not answered about points (an older hub: update it)' : rules.summary;
-
   @override
   State<PointsDialog> createState() => _PointsDialogState();
 }
@@ -697,7 +693,9 @@ class _PointsDialogState extends State<PointsDialog> {
 
     return AlertDialog(
       title: const Text('Points'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 560, expandedWidth: 680),
         child: SingleChildScrollView(

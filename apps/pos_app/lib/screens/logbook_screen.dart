@@ -7,6 +7,7 @@ import '../made_once.dart';
 import '../shift_notes.dart';
 import '../takeout.dart' show clockTime;
 import 'bar_note.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
@@ -161,7 +162,7 @@ class _LogbookScreenState extends State<LogbookScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        insetPadding: boxInset(context),
         title: const Text('Strike this entry out?'),
         content: const Text(
           'It stays in the log, crossed out, with your name and the time. Nothing in the log is deleted.',
@@ -465,7 +466,9 @@ class _LogEntryDialogState extends State<LogEntryDialog> {
     final theme = Theme.of(context);
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text('Write in the log'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),

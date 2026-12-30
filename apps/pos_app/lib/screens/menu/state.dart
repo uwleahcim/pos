@@ -15,14 +15,18 @@ abstract class _MenuPanelCore extends State<MenuPanel> with SingleTickerProvider
   _Offer? _lastOffer; // kept while that tray animates closed
   final _search = TextEditingController();
 
+  /// The dish goes on the order, whether its tile is still there to show the count or this menu went from
+  /// under the dish's box meanwhile (`_longPress`).
   void _choose(ChosenLine chosen) {
     final key = '${chosen.request.entryId ?? ''}:${chosen.itemId ?? ''}';
-    setState(() {
-      _localCounts[key] = (_localCounts[key] ?? 0) + chosen.qty;
-      _counted++;
-      _landing = Arrival();
-      _landed = key;
-    });
+    if (mounted) {
+      setState(() {
+        _localCounts[key] = (_localCounts[key] ?? 0) + chosen.qty;
+        _counted++;
+        _landing = Arrival();
+        _landed = key;
+      });
+    }
     widget.onChosen(chosen);
   }
 

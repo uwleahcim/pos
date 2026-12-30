@@ -17,6 +17,7 @@ import '../timeclock.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'face_guide.dart';
+import 'one_of_each.dart';
 import 'pad_key.dart';
 import 'pad_keys.dart';
 import 'text_arrows.dart';
@@ -619,6 +620,7 @@ class _SignInScreenState extends State<SignInScreen> with SingleTickerProviderSt
                                 height: 28,
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 180),
+                                  layoutBuilder: oneOfEach(),
                                   child: _busy
                                       ? const ExpressiveLoadingIndicator(
                                           key: ValueKey('busy'),

@@ -19,8 +19,7 @@ class CentRoundingDialog extends StatefulWidget {
   final CentRounding rounding;
 
   /// One line on the rule, for the row that opens this: its name and what it makes of half a cent.
-  static String summary(CentRounding? rounding) {
-    if (rounding == null) return 'The hub has not answered about rounding (an older hub: update it)';
+  static String summary(CentRounding rounding) {
     final rule = rounding.rule;
     final half = [for (final amount in centExamples.take(2)) '$amount is ${triedAmount(amount)!.by(rule)}'];
     return '${centRuleName(rule)}: ${half.join(', ')}';
@@ -69,8 +68,9 @@ class _CentRoundingDialogState extends State<CentRoundingDialog> {
     final tried = triedAmount(typed);
     return AlertDialog(
       title: const Text('Rounding to the cent'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 520, expandedWidth: 600),
         child: SingleChildScrollView(

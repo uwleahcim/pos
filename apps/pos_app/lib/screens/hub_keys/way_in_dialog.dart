@@ -56,6 +56,8 @@ class _WayInDialogState extends State<WayInDialog> {
     final scheme = theme.colorScheme;
     final twilio = widget.twilio;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(twilio ? "Try Twilio's way in" : 'Try the way in'),
       content: SizedBox(
         width: 380,

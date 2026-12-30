@@ -178,6 +178,38 @@ void main() {
     await finish(tester, told, t);
   });
 
+  testWidgets('the total is the hub\'s own again as soon as it can be, though the feed told first', (tester) async {
+    final (told, t) = await openCheck(tester);
+    t.hub.check = {
+      'lines': [
+        {'line_id': 'L1', 'name': 'Vegetable Spring Rolls (2)', 'qty': 11, 'total': '33.00'},
+        {'line_id': 'L2', 'name': 'Spring Rolls with Shrimp (2)', 'qty': 2, 'total': '8.00'},
+        {'line_id': 'L3', 'name': 'Scallion Pancake', 'qty': 1, 'total': '6.00'},
+      ],
+      'subtotal': '47.00',
+      'tax_rate_pct': '7.00',
+      'tax': '3.29',
+      'total': '50.29',
+    };
+    final reads = t.hub.requests.where((r) => r == 'GET /orders/o1').length;
+
+    await toldBeforeAnswered(
+      tester,
+      told,
+      t,
+      line: 'L1',
+      change: () => tester.tap(find.byKey(const ValueKey('bin-L1'))),
+    );
+
+    // the read that was under way when the answer came is not known to show the change, so one more follows it:
+    // the total said "(updating)" until the next read, half a minute later
+    expect(t.hub.requests.where((r) => r == 'GET /orders/o1').length, reads + 2);
+    expect(t.outbox.localOps('o1'), isEmpty);
+    expect(find.text('Total'), findsOneWidget);
+    expect(find.text('50.29'), findsOneWidget);
+    await finish(tester, told, t);
+  });
+
   testWidgets('while no hub has the change the cloud stays, and it goes when one takes it', (tester) async {
     final (told, t) = await openCheck(tester);
     told.live.down = true; // the cable is out: nothing is taken, nothing is told

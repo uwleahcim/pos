@@ -68,6 +68,11 @@ JUDGED = frozenset({"void_line", "void_order", "reopen"})
 """The kinds the void rules judge; a `set_line` that says how many is judged too."""
 SHUT = frozenset({"add_line", "set_line", "pay", "discount", "charge"})
 """What a check that was voided whole no longer takes."""
+SENT_FEWER = {
+    "code": "sent_fewer",
+    "message": "Fewer of a dish the kitchen has is a void: take them off with a reason.",
+}
+"""Why a number set on the line of a sent dish is refused, and what the screen is told."""
 ON_A_LINE = ("void_line", "set_line")
 """What is said of one dish by its `line_id`: left out with the dish, when the dish itself is left out."""
 
@@ -181,8 +186,7 @@ def void_ops(
         elif op.kind == "set_line" and "qty" in op.data:
             line = state.lines.get(op.data["line_id"]) if isinstance(op.data.get("line_id"), str) else None
             if line is not None and line.active and counts_as_sent(state, line) and _qty(op.data["qty"]) < line.qty:
-                message = "Fewer of a dish the kitchen has is a void: take them off with a reason."
-                refuse(op, "invalid_void", [{"code": "sent_fewer", "message": message}])
+                refuse(op, "invalid_void", [dict(SENT_FEWER)])
                 continue
         elif op.kind == "void_order":
             data = {k: v for k, v in op.data.items() if k not in HUB_ONLY}

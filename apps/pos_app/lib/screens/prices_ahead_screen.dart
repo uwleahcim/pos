@@ -9,6 +9,7 @@ import '../live.dart';
 import '../money.dart' show cents, money, typedCents;
 import '../price_changes.dart' show shortDayWords;
 import '../prices_ahead.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'not_read.dart';
@@ -1405,6 +1406,8 @@ class _PriceBoxState extends State<_PriceBox> {
     final typed = _typed;
     final bad = typed == null && _box.text.trim().isNotEmpty;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       key: const ValueKey('prices-ahead-price'),
       title: Text(widget.what),
       content: SizedBox(

@@ -54,7 +54,7 @@ mixin _LocationSearch on _LocationSettingsCore {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyF) return false;
     final keyboard = HardwareKeyboard.instance;
     if (!(keyboard.isMetaPressed || keyboard.isControlPressed) || keyboard.isAltPressed) return false;
-    if (!mounted || _loadError != null || _coursing == null) return false;
+    if (!mounted || _loadError != null || !_drawn) return false;
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
     _openSearch();
     return true;

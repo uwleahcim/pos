@@ -59,6 +59,7 @@ class TableCheck(TypedDict):
 
     order_id: str
     guests: int | None
+    guests_guessed: NotRequired[int]  # how many of them nobody counted (`pos.orders.party`), while there are any
     server: str | None
     server_id: str | None
     opened_ms: int | None

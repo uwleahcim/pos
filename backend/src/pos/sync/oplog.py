@@ -99,6 +99,9 @@ CENT_RULE = "cent_rule"
 words below (`UNTAXED`, `PAID_ONLINE`, `FEE_ONLINE`) are named here, with the log, because an order from the
 restaurant's website is written with them (`pos.online.place`), and whoever writes an order onto the log
 knows the log and no more of an order than that."""
+GUESSED = "guests_guessed"
+"""An order field: how many of its `guests` nobody counted (`pos.orders.party`). A number of guests that comes
+without it was counted, and ends the guess (`apply`)."""
 UNTAXED = "untaxed"
 """The tax class of a charge that is never taxed, whatever the location's tax profile says of the classes it
 knows (`pos.orders.check` reckons it so): a row that only evens a check with what a customer was charged
@@ -121,6 +124,7 @@ ORDER_FIELDS = frozenset(
     {
         "table",
         "guests",
+        GUESSED,
         "note",
         "order_type",
         "server",
@@ -297,6 +301,7 @@ class Line:
     request: dict[str, Any] | None = None  # what the operator chose, so a screen can reopen the choices
     priced: dict[str, Any] | None = None  # the menu engine's snapshot at the time of sale, set by the hub
     replaces: str | None = None  # the line this one took the place of: an edit voids a line and adds the changed one
+    more_of: str | None = None  # the sent line this one is more of: rung in beside it (pos.orders.more)
     by: str = ""  # who added it (name) and their staff id: several people can work one check, hands-free
     by_id: str | None = None
     # The dish (its item code) whose suggestion this one was added from, on the tray "Goes with ..."; None
@@ -600,6 +605,7 @@ class OrderState:
                     "request": line.request,
                     "priced": without_cost(line.priced),  # what it costs to make stays on the hub
                     "replaces": line.replaces,
+                    "more_of": line.more_of,
                     "by": line.by,
                     "by_id": line.by_id,
                     "went_with": line.went_with,
@@ -666,6 +672,8 @@ def apply(state: OrderState, op: Op) -> None:
     line: Line | None  # the dish an operation is about, in each kind that is about one: none where it is unknown
 
     if kind in ("create", "set_field"):
+        if "guests" in data and GUESSED in state.fields and GUESSED not in data:
+            data = {**data, GUESSED: None}  # somebody counted them
         for name, value in data.items():
             if name in ORDER_FIELDS and state.stamps.get(name, _MIN) <= op.hlc:
                 state.fields[name] = value
@@ -688,6 +696,7 @@ def apply(state: OrderState, op: Op) -> None:
             request=data.get("request"),
             priced=_priced(data.get("priced")),
             replaces=data.get("replaces") if isinstance(data.get("replaces"), str) else None,
+            more_of=data.get("more_of") if isinstance(data.get("more_of"), str) else None,
             by=str(data.get("by") or ""),
             by_id=data.get("by_id") if isinstance(data.get("by_id"), str) else None,
             went_with=_went_with(data.get("went_with")),
