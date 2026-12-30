@@ -40,6 +40,47 @@ void main() {
       expect(HubMachine.fromJson(machine).wantsALook, isFalse);
     });
 
+    test('of its copies on another computer: when the last one got there, and that there is none', () {
+      String said({int? copies, int? copyMs}) =>
+          rows(Hub.aMachine(backupMs: at(27, 3, 41), copies: copies, copyMs: copyMs)).single.$3;
+      expect(
+        said(copies: 1, copyMs: at(27, 11, 17)),
+        'Last backup today 03:41, copied to another computer today 11:17, disk 34% full',
+      );
+      expect(said(copies: 2, copyMs: at(26, 18, 15)), contains(', copied to another computer yesterday 18:15, '));
+      const well = 'Last backup today 03:41, disk 34% full';
+      expect(said(copies: 1), well, reason: 'the first one is on its way');
+      expect(said(), well, reason: 'a hub older than its copies cannot say');
+      // nobody asked for any: that is said, once and quietly, for a disk that dies takes the backups with it
+      final none = Hub.aMachine(backupMs: at(27, 3, 41), copies: 0);
+      expect(rows(none), [
+        (
+          'machine',
+          'The hub itself',
+          '$well\nNo copy is kept on another computer: on the hub, sudo hubctl copies.',
+          false,
+        ),
+      ]);
+      expect(HubMachine.fromJson(none).wantsALook, isFalse);
+    });
+
+    test('of copies that get nowhere: since when, and what to look at', () {
+      final old = Hub.aMachine(trouble: ['copy_old'], backupMs: at(27, 3, 41), copyMs: at(24, 11, 17));
+      expect(rows(old), [
+        (
+          'copy_old',
+          'No copy of the hub since Thu Dec 24, 11:17',
+          'One is to go to another computer every hour. Is that computer on and awake? On the hub, sudo hubctl '
+              'copies says what is wrong.',
+          true,
+        ),
+        ('machine', 'The hub itself', 'Last backup today 03:41, disk 34% full', false),
+      ]);
+      expect(HubMachine.fromJson(old).wantsALook, isTrue);
+      final never = rows(Hub.aMachine(trouble: ['copy_old'], backupMs: at(27, 3, 41)));
+      expect(never.first.$2, 'No copy of the hub has got to another computer');
+    });
+
     test('of one that was started again: when, for how long and why', () {
       String said(Map<String, dynamic> last) =>
           rows(Hub.aMachine(backupMs: at(27, 3, 41), again: [last, start(at(24, 9, 0))])).single.$3.split('\n').last;
@@ -89,6 +130,58 @@ void main() {
       expect([for (final row in both) row.$1], ['backup_old', 'disk_full'], reason: 'it has nothing left to say');
     });
 
+    test('of a computer that sleeps under the hub: once is enough, and one setting ends it', () {
+      final night = start(at(27, 6, 5), away: 300, why: 'asleep');
+      final wrong = rows(Hub.aMachine(trouble: ['asleep'], backupMs: at(26, 3, 41), again: [night]));
+      expect(wrong, [
+        (
+          'asleep',
+          'The computer the hub runs on was asleep',
+          'The hub was away with it for 5 hours, until today 06:05. That computer must never sleep. On a Mac, turn '
+              'this on in System Settings, Energy: "Prevent automatic sleeping when the display is off". The mark '
+              'goes after two days awake.',
+          true,
+        ),
+        ('machine', 'The hub itself', 'Last backup yesterday 03:41, disk 34% full', false),
+      ], reason: 'the last row does not say it again');
+      // two days on it is no trouble any more, and still what happened last
+      final since = rows(
+        Hub.aMachine(
+          backupMs: at(27, 3, 41),
+          again: [start(at(24, 6, 5), away: 300, why: 'asleep')],
+        ),
+      );
+      expect(
+        since.single.$3.split('\n').last,
+        'Away for 5 hours until Thu Dec 24, 06:05: the computer it runs on was asleep.',
+      );
+    });
+
+    test('of starts and of sleeps in one week: each counted by itself', () {
+      final both = rows(
+        Hub.aMachine(
+          trouble: ['often', 'asleep'],
+          backupMs: at(27, 3, 41),
+          again: [
+            for (final day in [27, 26]) start(at(day, 6, 5), away: 300, why: 'asleep'),
+            for (final day in [25, 24, 23]) start(at(day, 9, 0)),
+          ],
+        ),
+      );
+      expect(
+        [for (final row in both) row.$2],
+        ['The hub was started again 3 times in a week', 'The computer the hub runs on was asleep', 'The hub itself'],
+      );
+      expect(
+        both[1].$3,
+        startsWith('The hub was away with it 2 times this week, the last time for 5 hours, until today '),
+      );
+      expect(
+        both.last.$3,
+        contains('Started again by itself Fri Dec 25, 09:00, after 4 minutes: the hub had stopped.'),
+      );
+    });
+
     test('of a hub that makes no backup by itself', () {
       expect(rows(Hub.aMachine(nightly: false)).single.$3, contains('sudo hubctl backup nightly on'));
     });
@@ -116,6 +209,8 @@ void main() {
         'again': [7, null],
         'trouble': [3, 'of a newer hub'],
         'backup_ms': double.nan,
+        'copies': 'two',
+        'copy_ms': [],
       });
       expect(odd.wantsALook, isFalse, reason: 'a mark whose card says nothing helps nobody');
       expect(machineRows(odd, now).single.words, startsWith('No backup'));
@@ -330,7 +425,7 @@ void main() {
     final t = await home(
       tester,
       Hub.aMachine(
-        trouble: ['no_backup', 'backup_unreadable', 'disk_full', 'often'],
+        trouble: ['no_backup', 'backup_unreadable', 'copy_old', 'disk_full', 'often'],
         disk: 91,
         again: [for (var day = 26; day > 23; day--) start(at(day, 9, 0))],
       ),
@@ -341,7 +436,7 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(showStatusDetails(tester.element(cloud), api: t.api, outbox: t.outbox));
     await tester.pumpAndSettle();
-    for (final of in ['no_backup', 'backup_unreadable', 'disk_full', 'often', 'machine']) {
+    for (final of in ['no_backup', 'backup_unreadable', 'copy_old', 'disk_full', 'often', 'machine']) {
       await tester.ensureVisible(row(of));
       await tester.pumpAndSettle();
       expect(row(of).hitTestable(), findsOneWidget);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hubctl: everyday commands for a POS hub.
-#   hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
+#   hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | copies [to <user@mac>|now|key|off|back <user@mac>|<file>] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink|recordings link|status|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | tls [status|names|rule on|off] | customers import <file> [--apply]|status|forget
 # How a hub is kept (backups, an update and the way back from one, the firewall): docs/hub-operations.md.
 set -euo pipefail
 # Whatever this writes is root's alone unless it says otherwise: the file of the hub's keys, a backup of every
@@ -520,6 +520,42 @@ WantedBy=timers.target
 UNIT
 }
 
+# --- the machine's own time --------------------------------------------------------------------------------------
+# The machine keeps the restaurant's time (POS_TIMEZONE): it may restart for a security update at 4:30, the night's
+# backup is made at 3:40, a copy on another computer is the last one of its day, and somebody in the restaurant reads
+# every time hubctl says. Ubuntu Server is installed on UTC, where 4:30 is half past eleven in the evening there. A
+# machine that is on any other time was put there by somebody, and stays.
+own_time() {
+  local utc='^(Etc/)?(UTC|UCT|Universal|Zulu)$' zone file name at how
+  zone=$(env_get POS_TIMEZONE)
+  zone=${zone:-America/New_York}
+  [[ "$(timedatectl show --property=Timezone --value 2> /dev/null || true)" =~ $utc && ! "$zone" =~ $utc ]] || return 0
+  if ! timedatectl set-timezone "$zone"; then
+    echo "=> This computer is on UTC, not on the restaurant's time, and could not be put on it (above). It restarts for a" >&2
+    echo "   security update, and makes the night's backup, at that hour of UTC. sudo timedatectl set-timezone $zone" >&2
+    return 1
+  fi
+  # A backup is named by the clock, and the newest is found by its name: the ones there are get their names anew, or
+  # the next ones, whose hour is an earlier one now, would stand behind them.
+  while IFS= read -r file; do
+    name=$POS_BACKUPS/$(name_in "$zone" "${file##*/}")
+    [[ -e "$name" ]] || mv "$file" "$name"
+  done < <(backup_files | LC_ALL=C sort)
+  if read -r at name how 2> /dev/null < "$POS_BACKUPS/tried"; then
+    printf '%s %s %s\n' "$at" "$(name_in "$zone" "$name")" "$how" > "$POS_BACKUPS/tried"
+  fi
+  echo "This computer was on UTC. It keeps the restaurant's time from now on ($zone)."
+}
+name_in() { # ZONE NAME: a backup's name, made on UTC, as the clock says that moment in the zone
+  local at
+  at=$(sed -nE 's/^pos-(....)(..)(..)-(..)(..)(..).*$/\1-\2-\3 \4:\5:\6 UTC/p' <<< "$2")
+  if [[ -n "$at" ]] && at=$(TZ=$1 date -d "$at" +%Y%m%d-%H%M%S 2> /dev/null); then
+    echo "pos-$at${2:19}"
+  else
+    echo "$2" # (somebody named that one)
+  fi
+}
+
 # Waits for the API to say it is up: at once when it is, and no longer than POS_HEALTH_WAIT seconds (120 unless
 # the caller's environment says otherwise). A hub's API is up within a few seconds of its start.
 api_up() {
@@ -563,6 +599,17 @@ alone() { # WAIT: the seconds to wait for whoever is at it; fails when they are 
   echo "Another hubctl is at work on this hub; waiting for it to end..."
   flock -w "$1" 9 && return 0
   echo "It is still at work. Nothing was changed: try again in a while (hubctl status)." >&2
+  return 1
+}
+# A copy of the hub for another computer (`hubctl copies`) reads all of its database, slowly, and the watch looks on
+# meanwhile. What changes the database itself waits for that to end: a new version's change of a table would stand in
+# the database behind whoever reads that table, and every screen behind it.
+copy_read() { # WAIT, once `alone` has said yes: the seconds to wait for it; fails when it is still being read then
+  exec 7> "$POS_SYSROOT/run/pos-copy.lock"
+  if flock -n 7; then return 0; fi
+  echo "A copy of the hub is being made; waiting until its database is read (some minutes at the most)..."
+  flock -w "$1" 7 && return 0
+  echo "It is still being read. Nothing was changed: try again in a while (hubctl copies)." >&2
   return 1
 }
 
@@ -705,6 +752,11 @@ api_stands() {
   [[ -z "$error" ]] || API_WORDS+="; Docker says: $error"
 }
 
+with_copies() { # reads in what `hubctl copies` is made of; fails where the hub's source has none
+  # shellcheck source=infra/hub/copies/copies.sh
+  . "$POS_HOME/src/infra/hub/copies/copies.sh" 2> /dev/null
+}
+
 disk_used() { # percent of the disk the hub's files are on
   df -P "$POS_HOME" 2> /dev/null | awk 'NR == 2 {sub("%", "", $5); print $5}'
 }
@@ -721,7 +773,7 @@ backup_age() { # hours since the newest backup; nothing when there is none
 # started again, the newest first: when it answered, for how many minutes it had been away, and why (stopped, mute,
 # trouble: it answered that it cannot work; machine: the whole machine was started again).
 machine_note() { # MINUTES the API was mute until now; never fails, as watch_say
-  local down=$1 now boot was seen newest at=null nightly=false old=false read_back=null used full=false again
+  local down=$1 now boot was seen newest at=null nightly=false old=false read_back=null used full=false copy=null again
   now=$(date +%s)
   mkdir -p "$MACHINE" && chmod 0755 "$MACHINE" || return 0
   seen=$(stat -c %Y "$MACHINE/state.json" 2> /dev/null || true) # the last minute the hub was seen to be well
@@ -746,20 +798,61 @@ machine_note() { # MINUTES the API was mute until now; never fails, as watch_say
     *" ok") read_back=true ;;
     *" failed") read_back=false ;;
   esac
+  if with_copies; then copy=$(copies_note); fi
   again=$(tail -n 20 "$POS_HOME/watch.again" 2> /dev/null | awk '
     NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[a-z]+$/ {
       said = "{\"at\":" $1 ",\"away\":" $2 ",\"why\":\"" $3 "\"}" (said == "" ? "" : ",") said
     }
     END { print said }')
-  printf '{"v":1,"at":%s,"disk":{"used":%s,"full":%s},"backup":{"nightly":%s,"at":%s,"old":%s,"read_back":%s},"again":[%s]}\n' \
-    "$now" "$used" "$full" "$nightly" "$at" "$old" "$read_back" "$again" > "$MACHINE/state.json.tmp" \
+  printf '{"v":1,"at":%s,"disk":{"used":%s,"full":%s},"backup":{"nightly":%s,"at":%s,"old":%s,"read_back":%s},"copy":%s,"again":[%s]}\n' \
+    "$now" "$used" "$full" "$nightly" "$at" "$old" "$read_back" "$copy" "$again" > "$MACHINE/state.json.tmp" \
     && chmod 0644 "$MACHINE/state.json.tmp" && mv -f "$MACHINE/state.json.tmp" "$MACHINE/state.json"
+}
+
+# A virtual machine's clock stands still while the computer under it sleeps, or while the virtual machine is put
+# aside and taken up again, and goes on behind by as long as that was. chrony, which keeps this machine's time,
+# sets a clock in one step only at its first three looks. From then on it bends it, by a second in twelve at the
+# most, and it is long in making up its mind. Tried on a virtual machine that slept for two minutes (December
+# 2026): it took six more until chrony believed its servers, all that time saying the clock was right to a
+# millionth of a second, and then began on 25 minutes of bending. A night's sleep would take days. So the watch
+# asks the time servers every minute, and where they say so has chrony set the clock at once.
+CLOCK_OUT=2 # seconds. A clock chrony keeps is right to thousandths of one
+clock_out() { # asks the time servers by how many seconds the clock is out: minus for behind, nothing when it is right or nobody can say
+  local out
+  chronyc burst 1/1 > /dev/null 2>&1 || return 0
+  sleep 2
+  # what most of those say that have answered just now; and what chrony, once it believes them, is still bending away
+  out=$(chronyc -c -n sources 2> /dev/null | awk -F, -v most="$CLOCK_OUT" '
+    $6 + 0 > 0 && $7 + 0 <= 5 { asked++; if ($8 + 0 > most || $8 + 0 < -most) { wrong++; by = $8 } }
+    END { if (wrong * 2 > asked) printf "%.0f\n", by }') || true
+  [[ -n "$out" ]] || out=$(chronyc -c tracking 2> /dev/null | awk -F, -v most="$CLOCK_OUT" '
+    $5 + 0 > most || $5 + 0 < -most { printf "%.0f\n", -$5 }') || true
+  printf '%s' "$out"
+}
+clock_right() {
+  local out
+  systemd-detect-virt --quiet --vm 2> /dev/null || return 0 # any other machine's clock runs while it is on
+  out=$(clock_out)
+  [[ -n "$out" ]] || return 0
+  # What chrony learned before the sleep speaks against what it hears now, so it forgets that first.
+  chronyc -m 'reset sources' 'burst 3/5' > /dev/null 2>&1 || true
+  sleep 10
+  chronyc makestep > /dev/null 2>&1 || true
+  if [[ -n "$(clock_out)" ]]; then
+    watch_say_daily clock "This machine's clock is out by ${out#-} seconds and could not be put right: chronyc sources says what the time servers say."
+  elif ((out > 0)); then
+    watch_say "This machine's clock was $out seconds ahead and has been put right."
+  else
+    watch_say "This machine's clock was ${out#-} seconds behind and has been put right. It stands still while the computer this virtual machine runs on sleeps."
+    ((out > -60)) || printf '%s %s asleep\n' "$(date +%s)" "$((-out / 60))" >> "$POS_HOME/watch.again"
+  fi
 }
 
 watch_run() {
   local down answer=0 used age why
   alone 0 || return 0 # an update, a way back or a restore is at work: the API is down because it was asked to be
   install -d -m 0755 "$WATCH_NOW"
+  clock_right
   down=$(cat "$WATCH_NOW/down" 2> /dev/null || true)
   [[ "$down" =~ ^[0-9]+$ ]] || down=0
   curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:8000/health 2> /dev/null || answer=$?
@@ -780,6 +873,10 @@ watch_run() {
       if [[ "$(cat "$POS_BACKUPS/tried" 2> /dev/null || true)" == *" failed" ]]; then
         watch_say_daily tried "The last backup that was tried out could not be read back: hubctl backup, then hubctl backup try."
       fi
+    fi
+    if with_copies; then
+      age=$(copies_old)
+      [[ -z "$age" ]] || watch_say_daily copies "No copy of this hub has got to another computer for $age hours: hubctl copies says why."
     fi
     machine_note "$down" 2> /dev/null || true
     return 0
@@ -818,12 +915,13 @@ watch_run() {
   fi
 }
 
-watch_by_itself() { # at an update: on, unless somebody turned it off; and the night's backup as this hubctl has it
+watch_by_itself() { # at an update: on, unless somebody turned it off; and the night's backup and the copies as this hubctl has them
   [[ -d "$POS_SYSROOT/run/systemd/system" ]] || return 0
   if [[ ! -e "$POS_HOME/watch.off" ]]; then watch_on > /dev/null 2>&1 || true; fi
   if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then
     if nightly_units; then systemctl daemon-reload || true; fi
   fi
+  if with_copies; then copies_by_itself; fi
 }
 watch_on() {
   local units=$POS_SYSROOT/etc/systemd/system
@@ -931,13 +1029,15 @@ case "${1:-status}" in
     api_curl -fsS --max-time 10 http://127.0.0.1:8000/phones/status 2> /dev/null | jq -r 'if .configured then "\(.host) \(if .connected then "connected" else "NOT connected: \(.last_error // "")" end); \(.answers) answers, \(.pops) opened on a screen, \(.links) phones linked" else "not linked (hubctl pbx link)" end' || echo "unknown"
     printf 'push: '
     api_curl -fsS --max-time 10 http://127.0.0.1:8000/push/status 2> /dev/null | jq -r 'if .configured then "key \(.key_id); \(.devices.voip + .devices.alert) tokens; \(.pushes.ring) rings, \(.pushes.pop) pick-ups" + (if .marks_error then "; TROUBLE marking the PBX: \(.marks_error)" else "" end) else "no Apple key (hubctl push apple)" end' || echo "unknown"
-    clock=$(chronyc tracking 2> /dev/null | awk -F': *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
-    echo "time: ${clock:-unknown (chronyc does not answer: systemctl status chrony)}"
+    clock=$(chronyc tracking 2> /dev/null | awk -F' *: *' '/^(Stratum|System time)/ {printf "%s %s; ", $1, $2}' || true)
+    out=$(clock_out)
+    echo "time: $(date '+%H:%M %Z'); ${clock:-unknown (chronyc does not answer: systemctl status chrony)}${out:+OUT BY ${out#-} SECONDS, say the time servers}"
     echo "disk: $(df -h / | awk 'NR == 2 {print $4 " free of " $2}')"
     newest=$(backup_files | head -n 1)
     printf 'backup: %s; ' "$(if [[ -n "$newest" ]]; then echo "the newest is $(basename "$newest"), $(backup_age) hours old"; else echo "none yet (hubctl backup)"; fi)"
     if systemctl is-enabled --quiet pos-backup.timer 2> /dev/null; then echo "one every night"; else echo "none by itself (hubctl backup nightly on)"; fi
     [[ -z "$newest" ]] || echo "        $(backup_tried)"
+    if with_copies; then echo "copies: $(copies_line)"; fi
     if command -v sensors > /dev/null; then sensors 2> /dev/null | grep -iE 'package|core 0|temp1' | head -2; fi
     ;;
   logs)
@@ -984,7 +1084,7 @@ case "${1:-status}" in
       exec "$POS_SYSROOT/usr/local/bin/hubctl" update --finish
     fi
     on_its_own update --finish
-    alone 600 || exit 1
+    { alone 600 && copy_read 600; } || exit 1
     was_commit=${POS_WAS_COMMIT:-} was_image=${POS_WAS_IMAGE:-}
     hub_folders
     pbx_known
@@ -1085,6 +1185,7 @@ case "${1:-status}" in
       compose ps
       [[ -z "$kept_image" ]] || unnamed "$kept_image"
       old_builds_go
+      own_time || true
       if [[ -n "$way_back" ]]; then
         echo "Updated (${was_commit:0:7} to ${now_commit:0:7}), and the API is up. The version before is kept: hubctl rollback goes back to it."
       elif [[ -n "$changed" ]]; then
@@ -1131,7 +1232,7 @@ case "${1:-status}" in
     docker image inspect -f '{{.Id}}' pos-backend:previous > /dev/null 2>&1 \
       || { echo "There is nothing to go back to: this hub has kept no version from before an update yet." >&2; exit 1; }
     on_its_own rollback
-    alone 600 || exit 1
+    { alone 600 && copy_read 600; } || exit 1
     roll_back
     if api_up; then
       compose ps
@@ -2180,8 +2281,10 @@ case "${1:-status}" in
     # hubctl watch status   whether the hub is watched, and what the watch wrote down last
     # hubctl watch on|off   on by itself from the first update that brings it; off stays off
     # hubctl watch run      one look, as the timer pos-watch takes it every minute
+    # hubctl watch time     a machine that was left on UTC is put on the restaurant's time, as bootstrap.sh asks it
     case "${2:-status}" in
       run) watch_run ;;
+      time) own_time ;;
       on)
         rm -f "$POS_HOME/watch.off"
         watch_on
@@ -2254,7 +2357,7 @@ case "${1:-status}" in
             systemctl daemon-reload
             systemctl enable --now pos-backup.timer
             echo "From now on the hub backs its database up every night at about 3:40 (or when it is next on), into"
-            echo "$POS_BACKUPS. They are on this hub only: docs/hub-operations.md says how to keep a copy somewhere else."
+            echo "$POS_BACKUPS. They are on this hub only, and go with its disk: hubctl copies keeps one on a Mac as well."
             ;;
           off)
             systemctl disable --now pos-backup.timer 2> /dev/null || true
@@ -2290,6 +2393,23 @@ case "${1:-status}" in
         exit 2
         ;;
     esac
+    ;;
+  copies)
+    # A copy of the whole hub on a Mac in the office, every hour (docs/hub-copies.md; infra/hub/copies/copies.sh)
+    # hubctl copies                   where they go, and how each stands
+    # hubctl copies to <user@mac>     from now on one goes there every hour: asks that Mac's password once, shows the
+    #                                 recovery key, and sends the first
+    # hubctl copies now               one at once
+    # hubctl copies key               shows the recovery key again, and has it typed back
+    # hubctl copies off [<user@mac>]  no more go there; to nobody any more, without a name
+    # hubctl copies back <user@mac>   on a new computer that bootstrap.sh made a hub: makes it the hub that is gone, as
+    #                                 it was in the newest copy there. `back <user@mac> <hub>` where more than one
+    #                                 hub's are, `back <user@mac> <copy>.age` for an older one, `back <file>` for a file
+    with_copies || {
+      echo "hubctl: infra/hub/copies/copies.sh is not in $POS_HOME/src, and does all of this (hubctl update)" >&2
+      exit 1
+    }
+    copies_main "${@:2}"
     ;;
   firewall)
     # Docker publishes the API's port past the hub's firewall: ufw's "port 8000 from the POS network" never
@@ -2462,7 +2582,7 @@ UNIT
       sure "Put back the database the hub had before the last restore? What was written since is set aside." \
         || { echo "Nothing was changed." >&2; exit 1; }
       on_its_own restore undo --yes
-      alone 600 || exit 1
+      { alone 600 && copy_read 600; } || exit 1
       compose stop api
       db_alone
       if ! exchange pos_before_restore pos_undone; then
@@ -2470,6 +2590,8 @@ UNIT
         echo "The database could not be exchanged. Nothing was changed: the hub runs on as it was." >&2
         exit 1
       fi
+      # (`hubctl copies back` had put another hub's secrets in with its database: they go with it)
+      if with_copies; then copies_undo || true; fi
       compose up -d api
       api_up || { echo "The database the hub had is back, but the API is not up yet: hubctl status, hubctl logs api." >&2; exit 1; }
       echo "The hub runs on the database it had before the restore. What the restore had put there is set aside as"
@@ -2486,7 +2608,7 @@ UNIT
     sure "Put the hub back to $(basename "$file") of $(date -r "$file" '+%Y-%m-%d %H:%M')? Every order and change since then will be gone from the POS." \
       || { echo "Nothing was changed." >&2; exit 1; }
     on_its_own restore "$(readlink -f "$file")" --yes
-    alone 600 || exit 1
+    { alone 600 && copy_read 600; } || exit 1
     # What the hub has now, first. (Written without letting old backups go: the one being put back may be old.)
     if safety=$(backup_write); then
       echo "What the hub has now was backed up first: $safety"
@@ -2514,6 +2636,7 @@ UNIT
       exit 1
     fi
     compose up -d api
+    rm -rf "$POS_HOME/before-copy" # it went with the database that was kept aside until now
     if api_up; then
       echo "The hub runs on $(basename "$file")."
       echo "What it had before is kept beside it, as the database pos_before_restore, until the next restore:"
@@ -2536,7 +2659,7 @@ UNIT
     fi
     ;;
   *)
-    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
+    echo "usage: hubctl status | logs [service] | update [--no-backup] | rollback | restart [service] | watch [status|on|off] | psql | backup [list|try|nightly on|off|status] | restore <file>|latest|undo [--yes] | copies [to <user@mac>|now|key|off|back <user@mac>|<file>] | firewall status|on <networks>|off | printers <list> | print <printer-ip> [demo|ascii|drawer] [escpos|star] | menu import [--apply] | pbx key|link|status|tail|unlink | push apple|status|test|forget | maps key|google|status|test|forget | online key|status|fetch|show|forget|push key|push test|push forget|tunnel token|tunnel status|tunnel forget | staff [pin <id or name>] | oldpos on <serial port> [baud]|<WELLGIN folder>|off|print on|off|menu <MENU.DAT>|status|resume | screens [revoke <id or name>|rule on|off] | customers import <file> [--apply]|status|forget" >&2
     exit 2
     ;;
 esac

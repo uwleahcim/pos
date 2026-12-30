@@ -1,0 +1,199 @@
+#!/bin/sh
+# pos-copies: what a POS hub may do with the copies of itself that it keeps on this computer, and nothing else.
+#
+# `hubctl copies to <you>@<this computer>` put it here (~/.pos-copies/pos-copies), with one line in
+# ~/.ssh/authorized_keys that names this file and the hub (`pos-copies for <hub>`): whatever the hub's key asks for,
+# sshd runs this file and hands it the request in SSH_ORIGINAL_COMMAND. The key opens no shell and forwards nothing.
+# It brings copies of its own hub, and it reads none back and takes none away.
+#
+#   about                    this file's version, the folder, the room left (KB), how many copies are here
+#   list                     the hub's copies, the newest first: name and size
+#   put <name> <size> <sum>  what comes in is kept under that name, once all of it is here and is what was sent
+#                            (`sum` is its SHA-256); the old ones go then, as below
+#
+# A person at this computer, or signed in to it, runs it with the request after it, `about` and `list [<hub>]` too:
+#
+#   get newest [<hub>]       the newest copy on standard output (`hubctl copies back` reads it there). Its name, its
+#   get <name>               size and its sum come first, on a line of their own
+#
+# A copy is locked (docs/hub-copies.md in the POS's guides): nobody opens one without the recovery key. The newest
+# of each of a hub's last 14 days stays, and before them the newest of each month, for twelve months. A new one has
+# to be newer than the ones that are here, and of today: so a hub that somebody broke into, or whose clock is wrong,
+# cannot push out the copies of the days before.
+#
+# It runs on a Mac and on Linux, so it is plain sh and uses nothing that only one of them has.
+set -u
+set -f # nothing that was asked for is ever expanded as a pattern
+umask 077
+LC_ALL=C
+export LC_ALL
+
+VERSION=1
+DIR=${POS_COPIES_DIR:-$HOME/POS copies}
+DAILY=14
+MONTHLY=12
+SPARE=1048576 # the KB that a copy leaves free on this computer's disk
+
+refuse() {
+  echo "pos-copies: refused: $1" >&2
+  exit 2
+}
+named_hub() {
+  case $1 in
+    '' | *[!a-z0-9-]*) refuse "that is not a hub's name" ;;
+  esac
+}
+HUB='' # none for a person who names none, and sees every hub's
+if [ "${1:-}" = for ]; then
+  HUB=${2:-}
+  named_hub "$HUB"
+  # shellcheck disable=SC2086  # split into words on purpose; `set -f` above keeps patterns from expanding
+  set -- ${SSH_ORIGINAL_COMMAND:-about}
+  case "${1:-} $#" in
+    'about 1' | 'list 1' | 'put 4') ;;
+    *) refuse "a hub's key gets about, list and put <name> <size> <sum>" ;;
+  esac
+else
+  [ $# -gt 0 ] || set -- about
+  case "$1 $#" in
+    'about 1' | 'list 1' | 'get 2') ;;
+    'list 2') named_hub "$2" && HUB=$2 ;;
+    'get 3') named_hub "$3" && HUB=$3 ;;
+    *) refuse "it takes about, list [<hub>], get newest [<hub>] and get <name>" ;;
+  esac
+fi
+# pos-hub-mac-20261227-034012.age, and pos-hub-mac_2-20261227-034012.age from the computer that took its place
+NAME="${HUB:-[a-z0-9-]*}\(_[0-9]\{1,3\}\)\{0,1\}-[0-9]\{8\}-[0-2][0-9][0-5][0-9][0-5][0-9]\.age"
+
+named() { printf '%s\n' "$1" | grep -qx "$NAME"; }
+here() { # the copies in this folder, the newest first (the end of a name is the moment)
+  find . -maxdepth 1 -type f -name '*.age' | sed 's|^\./||' | grep -x "$NAME" | sed 's/^.*\(.\{15\}\)\.age$/\1 &/' | sort -r | sed 's/^[^ ]* //'
+}
+bytes() { wc -c < "$1" | tr -d ' '; }
+sum() {
+  if command -v sha256sum > /dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | sed 's/ .*//'
+}
+room() { df -Pk "$1" | awk 'NR == 2 {print $4}'; }
+moment() { printf '%s\n' "$1" | sed 's/^.*-\([0-9]*\)-\([0-9]*\)\.age$/\1\2/'; } # NAME of a copy: 20261227034012
+by() { here | grep -x "$1-.\{15\}\.age"; } # NAME: the copies that go by it
+
+day_of() { # 20261227: the days there were until then, so that one day can be taken from another (until 2099)
+  y=${1%????} m=${1#????} d=${1#??????}
+  m=${m%??}
+  m=$(((${m#0} + 9) % 12)) # a year that begins in March has its odd day at the end
+  y=$((y - m / 10))
+  echo $((365 * y + y / 4 + (m * 306 + 5) / 10 + ${d#0} - 1))
+}
+in_its_time() { # NAME of a copy: it is newer than the ones that go by the same name, and not of a day to come
+  last=$(by "${1%-*-*}" | head -n 1)
+  now=$(moment "$1")
+  if [ -n "$last" ] && [ "$now" -lt "$(moment "$last")" ]; then
+    echo "pos-copies: there is a newer one here already (is the hub's clock right?)" >&2
+    exit 5
+  fi
+  # (tomorrow is let in: the hub may keep another time zone than this computer)
+  if [ $(($(day_of "${now%??????}") - $(day_of "$(date +%Y%m%d)"))) -gt 1 ]; then
+    echo "pos-copies: it is of a day that is not here yet (are both computers' clocks right?)" >&2
+    exit 5
+  fi
+}
+
+old_ones_go() { # NAME: of the copies that go by it, the ones that had their time
+  day='' days=0 month='' months=0
+  by "$1" | while IFS= read -r one; do
+    of=${one%-*}
+    of=${of##*-} # the day it is of: 20261227
+    if [ "$of" != "$day" ] && [ "$days" -lt "$DAILY" ]; then
+      day=$of
+      days=$((days + 1))
+      month=${of%??}
+    elif [ "${of%??}" != "$month" ] && [ "$months" -lt "$MONTHLY" ]; then
+      month=${of%??}
+      months=$((months + 1))
+    else
+      rm -f "./$one"
+    fi
+  done
+  # and what a sending that was cut off left behind
+  find . -maxdepth 1 -type f -name '.coming.*' -mtime +1 -exec rm -f {} \;
+}
+
+if [ "$1" = put ]; then
+  named "$2" || refuse "that is not the name of a copy of this hub"
+  case $(moment "$2") in
+    ????0[1-9]0[1-9]* | ????0[1-9][12][0-9]* | ????0[1-9]3[01]*) ;;
+    ????1[0-2]0[1-9]* | ????1[0-2][12][0-9]* | ????1[0-2]3[01]*) ;;
+    *) refuse "that is no day" ;;
+  esac
+fi
+if [ "$1" = put ] && [ ! -d "$DIR" ]; then
+  # shellcheck disable=SC2174 # the deepest folder is the one that holds the copies: it is that person's alone
+  mkdir -p -m 700 "$DIR" || exit 3
+  cat > "$DIR/What is in this folder.txt" << 'WORDS'
+Copies of the restaurant's POS hub, the last one of each day: every order, the guests, the menu, the settings
+and the keys. If the hub's own computer dies, a new one becomes that hub again from the newest of them.
+
+They are locked. The recovery key opens them, and it is not on this computer.
+
+The hub writes them here by itself and takes the old ones away. Please leave the folder where it is, with the name
+it has.
+WORDS
+fi
+if ! cd "$DIR" 2> /dev/null; then
+  case $1 in
+    about) printf 'pos-copies %s\nfolder %s\nroom %s\ncopies 0\n' "$VERSION" "$DIR" "$(room "$HOME")" ;;
+    list) ;;
+    *)
+      echo "pos-copies: there are no copies on this computer" >&2
+      exit 4
+      ;;
+  esac
+  exit 0
+fi
+
+case $1 in
+  about)
+    printf 'pos-copies %s\nfolder %s\nroom %s\ncopies %s\n' "$VERSION" "$DIR" "$(room .)" "$(here | wc -l | tr -d ' ')"
+    ;;
+  list)
+    here | while IFS= read -r one; do echo "$one $(bytes "$one")"; done
+    ;;
+  put)
+    name=$2 size=$3 said=$4
+    case $size in
+      '' | *[!0-9]* | 0* | ?????????????*) refuse "how large is it?" ;;
+    esac
+    in_its_time "$name"
+    if [ "$(room .)" -lt $((size / 1024 + SPARE)) ]; then
+      echo "pos-copies: there is not the room for it on this computer's disk" >&2
+      exit 6
+    fi
+    # (what is cut off leaves nothing: that is said first, and the file has this program's number, which it goes by)
+    trap 'set +f && rm -f "./.coming.$$."*' EXIT
+    trap 'exit 1' INT TERM HUP
+    coming=$(mktemp "./.coming.$$.XXXXXX") || exit 3
+    cat > "$coming" || exit 3
+    if [ "$(sum "$coming")" != "$said" ]; then
+      echo "pos-copies: it did not get here whole" >&2
+      exit 7
+    fi
+    mv -f "$coming" "./$name" || exit 3
+    echo "kept $name $said"
+    old_ones_go "${name%-*-*}"
+    ;;
+  get)
+    name=$2
+    [ "$name" != newest ] || name=$(here | head -n 1)
+    if [ -z "$name" ]; then
+      echo "pos-copies: there are no copies on this computer" >&2
+      exit 4
+    fi
+    named "$name" || refuse "that is not the name of a copy of this hub"
+    if [ ! -f "./$name" ] || [ -L "./$name" ]; then
+      echo "pos-copies: there is no such copy" >&2
+      exit 4
+    fi
+    echo "$name $(bytes "$name") $(sum "$name")"
+    cat "./$name"
+    ;;
+esac

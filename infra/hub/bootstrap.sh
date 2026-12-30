@@ -438,6 +438,8 @@ chmod 0600 "$POS_HOME/.env"
 hub_folders
 ln -sfn "$SRC" "$POS_HOME/src"
 install -m 0755 "$SRC/infra/hub/hubctl" "$POS_SYSROOT/usr/local/bin/hubctl"
+# The hour at which it may restart, and makes the night's backup, is the restaurant's: Ubuntu Server is installed on UTC.
+"$POS_SYSROOT/usr/local/bin/hubctl" watch time || true
 # The names and addresses the hub's certificate is good for (docs/tls.md): the API makes it as it starts.
 "$POS_SYSROOT/usr/local/bin/hubctl" tls names --no-restart > /dev/null || true
 # Built with docker build, not compose: the new bake builder refuses a build context behind a symlink
@@ -487,6 +489,8 @@ Hub $HUB_NAME is up.
   https:     the screens reach the hub encrypted once they have taken its authority (docs/tls.md): sudo hubctl tls
   Found:     a POS device being set up on this network finds this hub by itself (shown in its Settings)
   Services:  hubctl status | hubctl logs | hubctl update | hubctl backup   (docs/hub-operations.md)
+  Copies:    sudo hubctl copies   keeps one of this hub on a Mac, every hour; a new hub in the place of one that is
+             gone: sudo hubctl copies back   (docs/hub-copies.md)
   Secrets:   ${POS_HOME#"$POS_SYSROOT"}/.env (root only)
   Data:      docker volume pos_pos-db
   Firewall:  SSH from $SSH_FROM; time (NTP) and mDNS from $LAN; the API: sudo hubctl firewall status
