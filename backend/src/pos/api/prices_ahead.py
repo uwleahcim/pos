@@ -6,24 +6,27 @@ this is the shape of the calls. All nine are for whoever may change the menu.
   of days and whose days are over (`ran`), the latest first and no more than twelve, each as what keeping it
   again would do to the menu now (`was` the menu's price, `now` the price of those days, `of` how many prices
   it had then), and the menu's `revision` both were reckoned against. To keep one of `ran` again for new
-  days, its prices are sent to the call below with that revision: no call of its own.
+  days, its prices are sent to the call below with that revision: no call of its own. `kinds` says what this
+  hub can keep a price of: a screen asks an older hub, which says none, for sizes and options alone.
 - `POST /admin/menu/prices-ahead` `{day, last, name, prices, revision}`: keeps new prices for a day. `prices`
-  is a list of `{kind, id, price}`: a size ("size", "WINGS:6pc") or an option ("option", "addons:shrimp") and
-  what it sells for, or adds, from that day. With `last` (a day, the first or one after it) they are kept for
-  the days up to that one: the prices the menu has when they start come back by themselves the day after it.
-  Left out, they stay until somebody changes them. With `name` ("New Year's Eve", 40 letters at the most)
-  every list says it beside their days; left out or empty, they have none. The menu is not changed. 422 with
-  `error` and `message` for a day that is not after today or a last day before the first (`bad_day`), a name
-  that is too long (`bad_name`), a price that is none (`bad_price`) and a set with no new price in it
-  (`nothing_new`); 409 `already_waits` where one of them waits for a new price already, and 409 `stale` where
-  the menu moved since `revision`.
+  is a list of `{kind, id, price}`: a size ("size", "WINGS:6pc"), the price a menu has of its own for one
+  ("menu", "lunch:WINGS@WINGS:6pc": the dish's place on that menu, and the size) or an option ("option",
+  "addons:shrimp") and what it sells for, or adds, from that day. The first price a menu is given for a size
+  is saved, not kept for a day: until it has one there is none to change. With `last` (a day, the first or
+  one after it) they are kept for the days up to that one: the prices the menu has when they start come back
+  by themselves the day after it. Left out, they stay until somebody changes them. With `name` ("New Year's
+  Eve", 40 letters at the most) every list says it beside their days; left out or empty, they have none. The
+  menu is not changed. 422 with `error` and `message` for a day that is not after today or a last day before
+  the first (`bad_day`), a name that is too long (`bad_name`), a price that is none (`bad_price`) and a set
+  with no new price in it (`nothing_new`); 409 `already_waits` where one of them waits for a new price
+  already, and 409 `stale` where the menu moved since `revision`.
 - `PUT /admin/menu/prices-ahead/{id}` `{day, last, prices}`: changes a set that waits. `day` is the day it is
   to start instead (left out: the day stays); `last` its last day from now on, or "none" for none, so that its
   prices stay (left out: as it was; a set of prices that come back has none of its own); `prices` a list of
-  `{kind, id, price}` for sizes and options the set has a price for: the price that is to wait from now on,
-  or no price (null) to take that one out of the set. The menu is not changed. What changes nothing is
-  answered as what was done: the set as it stands. 422 `bad_day` (also a day past a last day that stays, and a
-  last day for prices that come back), `bad_price` (also a price of something the set has none for) and
+  `{kind, id, price}` for what the set has a price for: the price that is to wait from now on, or no price
+  (null) to take that one out of the set. The menu is not changed. What changes nothing is answered as what
+  was done: the set as it stands. 422 `bad_day` (also a day past a last day that stays, and a last day for
+  prices that come back), `bad_price` (also a price of something the set has none for) and
   `nothing_new` (the set would be left with no price: it is taken back whole); 409 `started` once its prices
   are on the menu, 404 `no_such_set` for one that was taken back.
 - `POST /admin/menu/prices-ahead/{id}/prices` `{revision, day, last, prices}`: adds new prices to a set that
@@ -134,8 +137,8 @@ class KeepAheadIn(BaseModel):
 
 class ChangeAheadIn(BaseModel):
     """What is to be another in a set that waits: the day it starts ("2027-01-02"; left out, the day stays),
-    its last day (a day, or "none" for none; left out, as it was), and the prices of sizes and options it
-    has a price for, each `{kind, id, price}` with no price (null) for one that is taken out of the set."""
+    its last day (a day, or "none" for none; left out, as it was), and the prices of what it has a price for,
+    each `{kind, id, price}` with no price (null) for one that is taken out of the set."""
 
     day: str | None = Field(None, max_length=10)
     last: str | None = Field(None, max_length=10)

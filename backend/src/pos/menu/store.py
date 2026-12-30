@@ -299,7 +299,8 @@ class MenuStore:
 
     def price_rows(self, saves: int = 20) -> list[dict[str, Any]]:
         """The rows of the last `saves` saves that changed a price (`pos.menu.price_changes`), newest save
-        first: what a size sells for (`kind` "size") or what an option adds or sets ("option"). Each says
+        first: what a size sells for (`kind` "size"), what an option adds or sets ("option"), or a price a menu
+        has of its own for a size ("menu", with the `menu` and the dish's place on it, `entry`). Each says
         when and by whom, the code its dish or its group has now (`owner`; None for one that is gone since),
         its own code and names as the save left them, and the price before (`was`) and after (`now`). Every
         row of one save has one `at`: a save is one transaction. A save that changed no price is not one of

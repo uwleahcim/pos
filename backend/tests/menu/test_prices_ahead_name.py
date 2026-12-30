@@ -257,7 +257,7 @@ def test_a_set_that_waits_is_named_and_the_answer_is_what_the_screen_reads_with_
     revision = h.menu.revision
     del h.heard[:]
     answer = named(h, kept["id"], NAME)
-    assert sorted(answer) == ["name", "named", "ran", "revision", "waiting"]
+    assert sorted(answer) == ["kinds", "name", "named", "ran", "revision", "waiting"]
     assert (answer["named"], answer["name"], answer["revision"], answer["ran"]) == (kept["id"], NAME, revision, [])
     assert answer["waiting"] == [{**kept, "name": NAME}] == h.waiting()
     # a label: no price and no day is another, and the set does not count as changed while it waited

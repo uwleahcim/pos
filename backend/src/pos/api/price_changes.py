@@ -2,18 +2,20 @@
 `pos.menu.price_changes` from the log the hub keeps of every save; this is the shape of the calls.
 
 - `GET /admin/menu/price-changes?saves=20` (whoever may change the menu): the last saves that changed what a
-  size sells for or what an option adds, newest first, each with when and by whom and every such price
-  before and after, in menu order. No saves on a hub that keeps its menu in no database.
+  size sells for, as usual or at a menu's own price, or what an option adds, newest first, each with when
+  and by whom and every such price before and after, in menu order: the menus' own after the sizes, by menu,
+  each saying which (`menu`). No saves on a hub that keeps its menu in no database.
 - `POST /admin/menu/price-changes/print` `{save, printer}`: one of those saves on paper, at the printer asked
   for, else where the location's bills print. 409 `no_printer` when the location has none, 404
   `no_such_save` for a save that is not among the last `PRINTABLE`.
 - `POST /admin/menu/price-changes/{save}/back` `{revision, prices}`: the old prices of one of those saves
   put back on the menu, as one save by whoever asked ("Put the old prices back"; the rules are
   `pos.menu.put_back`). `prices` is what the page showed would go back (`{kind, id, price}`: the lines of
-  the save that say `back`) and `revision` the one the read gave. 409 `stale` where the menu was saved
-  since or what would go back is another than was shown, 409 `ends_by_itself` for the start of a stretch
-  of days whose end still waits, 422 `nothing_new` where no price would go back, 422 `bad_price` for what
-  cannot be read, 404 `no_such_save`, 503 `read_only` on a standby. Nothing is changed in any of these.
+  the save that say `back`, a line that says a `menu` as the kind "menu") and `revision` the one the read
+  gave. 409 `stale` where the menu was saved since or what would go back is another than was shown, 409
+  `ends_by_itself` for the start of a stretch of days whose end still waits, 422 `nothing_new` where no price
+  would go back, 422 `bad_price` for what cannot be read, 404 `no_such_save`, 503 `read_only` on a standby.
+  Nothing is changed in any of these.
 
 Reading the list changes nothing, and nothing is sent anywhere: it is for whoever has to say the same prices
 on the website's menu and on a printed one, which the POS changes neither of. Putting prices back changes

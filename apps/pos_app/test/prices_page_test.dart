@@ -227,21 +227,16 @@ void main() {
       expect(staysWords(ownPrices(catalog, 'GTC', 'GTC:pint')), r'$9.95 on Lunch, $11.95 on Late night stay');
     });
 
-    test('what a line keeps room for has what stays in it, where the line says it', () {
+    test('what a line keeps room for', () {
       expect(longestPriceWords(410, 30), [
         r'Leaves $00.00 · food cost 000.0% · $00.00 would meet your 00%',
         r'Costs $00.00 more than its price · $00.00 would meet your 00%',
         'No cost typed: what it leaves is not known',
       ]);
-      expect(longestPriceWords(410, 30, r' · $14.00 on Late night stays'), [
-        r'Leaves $00.00 · food cost 000.0% · $00.00 on Late night stays · $00.00 would meet your 00%',
-        r'Costs $00.00 more than its price · $00.00 on Late night stays · $00.00 would meet your 00%',
-        r'No cost typed: what it leaves is not known · $00.00 on Late night stays',
-      ]);
-      expect(longestPriceWords(null, null, ' · x stays'), [
-        r'Leaves $00.00 · food cost 000.0% · x stays',
-        r'Costs $00.00 more than its price · x stays',
-        'No cost typed: what it leaves is not known · x stays',
+      expect(longestPriceWords(null, null), [
+        r'Leaves $00.00 · food cost 000.0%',
+        r'Costs $00.00 more than its price',
+        'No cost typed: what it leaves is not known',
       ]);
     });
   });
@@ -329,16 +324,14 @@ void main() {
       await tester.tap(key('prices-tile'));
       await tester.pumpAndSettle();
       await open(tester, 'mains');
-      expect((boxOf(tester, 'GTC:lunch'), leaves(tester, 'GTC:lunch')), ('11.95', ''));
-      // what a menu rings a size at of its own is said there too, in room kept for it: the words stand twice,
-      // once unseen
-      expect(leaves(tester, 'GTC:pint'), r'$9.95 on Lunch, $11.95 on Late night stay');
-      expect(find.text(r'$9.95 on Lunch, $11.95 on Late night stay'), findsNWidgets(2));
-      expect((boxOf(tester, 'GTC:quart'), leaves(tester, 'GTC:quart')), ('24.95', r'$14.00 on Late night stays'));
+      // (a price a menu has of its own has a line of its own there too: `own_prices_test.dart`)
+      for (final (size, price) in [('GTC:lunch', '11.95'), ('GTC:pint', '13.95'), ('GTC:quart', '24.95')]) {
+        expect((boxOf(tester, size), leaves(tester, size)), (price, ''), reason: size);
+      }
       await type(tester, 'GTC:quart', '26.123');
       expect(leaves(tester, 'GTC:quart'), notAPriceWords);
       await type(tester, 'GTC:quart', '26');
-      expect(leaves(tester, 'GTC:quart'), r'$14.00 on Late night stays');
+      expect(leaves(tester, 'GTC:quart'), '');
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();
       expect(pricesSent(hub.sent.single), [('GTC:quart', '26.00', null)]);
@@ -700,25 +693,20 @@ void main() {
       expect(find.text('Save 1'), findsOneWidget);
     });
 
-    testWidgets('a price a menu has of its own for a size is said in its line, and is left as it is', (tester) async {
+    testWidgets('a price a menu has of its own for a size is no word of its line, and is left as it is', (
+      tester,
+    ) async {
+      // (it has a line and a box of its own under this one: `own_prices_test.dart`)
       final hub = CostsHub(costs: costs)..also = menusOfTheirOwn;
       await pumpPrices(tester, hub);
       await open(tester, 'mains');
       expect(leaves(tester, 'GTC:lunch'), r'Leaves $5.45 · food cost 54.4%'); // no menu has one for it
-      expect(
-        leaves(tester, 'GTC:pint'),
-        r'No cost typed: what it leaves is not known · $9.95 on Lunch, $11.95 on Late night stay',
-      );
-      expect(leaves(tester, 'GTC:quart'), r'Leaves $20.85 · food cost 16.4% · $14.00 on Late night stays');
-      for (final size in ['GTC:lunch', 'GTC:pint', 'GTC:quart']) {
-        whole(tester, size);
-      }
-      await type(tester, 'GTC:quart', '26');
-      expect(leaves(tester, 'GTC:quart'), r'Leaves $21.90 · food cost 15.8% · $14.00 on Late night stays');
+      expect(leaves(tester, 'GTC:pint'), priceNoCost);
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $20.85 · food cost 16.4%');
       await type(tester, 'GTC:quart', '3');
-      expect(leaves(tester, 'GTC:quart'), r'Costs $1.10 more than its price · $14.00 on Late night stays');
-      whole(tester, 'GTC:quart');
+      expect(leaves(tester, 'GTC:quart'), r'Costs $1.10 more than its price');
       await type(tester, 'GTC:quart', '26');
+      expect(leaves(tester, 'GTC:quart'), r'Leaves $21.90 · food cost 15.8%');
       await tester.tap(find.text('Save 1'));
       await tester.pumpAndSettle();
       // the size alone is sent: nothing of where it is on the menus
@@ -1021,7 +1009,7 @@ void main() {
       ('a phone', const Size(390, 1800), 1.0, false),
       ('a phone in the dark', const Size(390, 1800), 1.0, true),
       ('a wider phone', const Size(402, 1800), 1.0, false),
-      ('a small phone', const Size(320, 2000), 1.0, false),
+      ('a small phone', const Size(320, 2400), 1.0, false),
       // (in the test's type, as wide as it is tall, a line of this page is a screen high there)
       ('a small phone with large type', const Size(320, 9000), 1.6, false),
     ]) {

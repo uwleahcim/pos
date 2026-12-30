@@ -45,19 +45,17 @@ String priceLeavesWords(Map<String, dynamic> size) {
 /// typed, or none is known yet) on a dish held to a food cost of [held] percent (null: to none). The first
 /// is that of a price over the food cost aimed for, then that of a price under the cost, then that of no
 /// cost. An amount counts as no shorter than "10.00", so the room they take is the same for every size at
-/// the usual prices, a size with no cost too, and the same before the menu is read as after. [stays] is
-/// what the line says of the size after what it leaves, whatever is typed (the page of every price: what a
-/// menu rings it at of its own); it stands where the line has it, before the price that would meet.
-List<String> longestPriceWords(int? cost, int? held, [String stays = '']) {
+/// the usual prices, a size with no cost too, and the same before the menu is read as after.
+List<String> longestPriceWords(int? cost, int? held) {
   String wide(int amount) => money(math.max(amount, 1000));
   final costs = cost ?? 0;
   final meet = held == null ? null : aimPrice(costs, held);
   final meets = meet == null ? '' : ' · ${meetsWords(math.max(meet, 1000), held!)}';
   return [
     for (final words in [
-      'Leaves \$${wide((meet ?? costs) - costs)} · food cost 100.0%$stays$meets',
-      'Costs \$${wide(costs)} more than its price$stays$meets',
-      '${DishPriceDialog.noCost}$stays',
+      'Leaves \$${wide((meet ?? costs) - costs)} · food cost 100.0%$meets',
+      'Costs \$${wide(costs)} more than its price$meets',
+      DishPriceDialog.noCost,
     ])
       words.replaceAll(RegExp(r'\d'), '0'),
   ];

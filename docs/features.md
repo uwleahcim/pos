@@ -220,6 +220,12 @@ this page is where a feature is described in a breath. Paths are from the top of
   nothing is kept before Save; after the dishes the page lists what each option adds, with a box for it,
   and the raise takes the options along by the same percent and rounding where a manager turns its switch
   on): `docs/prices-page.md`
+- Lunch's own prices, raised too (since 28 December 2026 the prices a menu has of its own stand on that page
+  as well, each in a box under the size it is a price of; a raise or a lowering takes them along, each
+  reckoned from the price that menu has, unless a manager turns their switch off, or changes one menu's
+  alone; they wait for a day with the other new prices, and are listed, printed and put back with the
+  prices that changed; every one is shown before anything is kept): `docs/prices-page.md`, "The prices a
+  menu has of its own"
 - The prices that changed (after new prices are saved, one page lists each price that changed, what it
   was and what it is, a save at a time with the newest first: what a size sells for and what an option
   adds, in the order of the menu, with who saved and how many prices went up and down; a save prints

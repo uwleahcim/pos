@@ -15,7 +15,7 @@ mixin _MenuEditorView
   @override
   Widget build(BuildContext context) {
     final catalog = _catalog;
-    final count = catalog?.changes().length ?? 0;
+    final count = catalog?.changed ?? 0;
     final costs = _costs && (catalog?.keepsCosts ?? false);
     final prices = _prices && !costs;
     final page = costs || prices; // a page of every size stands in the place of the lists and the editors
