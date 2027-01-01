@@ -3,7 +3,8 @@
 A screen says which dish and which choices (`request`); the hub prices it from its menu. Whatever a screen says
 of the price itself (`priced`) is dropped, with choices or without: a dish that names no choices is not on the
 menu at all as far as the hub can tell, and is refused. The one dish that needs none of its own is the one
-that takes another's place on the same check (`replaces`): it is that dish, at that price. The hub's own
+that takes another's place on the same check (`replaces`): it is that dish, at that price. (So is fewer of a
+dish the menu has stopped selling: test_fewer_of_a_dish_that_is_gone.py.) The hub's own
 dishes (an online order's, `pos.online.place`) never pass this way: they are written straight into the log.
 
 How many of a dish is 1 to `MAX_QTY`, a whole number, on a new dish and on a changed one. And whatever a log
@@ -155,26 +156,24 @@ def test_it_takes_that_place_only_as_fewer_of_a_dish_the_hub_wrote_voided_in_the
     # nothing takes the lobster off: this would be three more of it, at no word of the menu's
     more = payload("c", "add_line", 10, line_id="L2", item="Lobster", qty=3, replaces="L1")
     assert codes(send(c, more)) == [("c", "invalid_line", "no_request")]
-    # nor more of it than the line held
+    # nor more of it than the line held: the lobster stays as it was
     answer = send(
         c,
         payload("d", "void_line", 11, line_id="L1"),
         payload("e", "add_line", 12, line_id="L3", item="Lobster", qty=4, replaces="L1"),
     )
-    assert codes(answer) == [("e", "invalid_line", "no_request")]
+    assert codes(answer) == [("e", "invalid_line", "no_request"), ("d", "invalid_void", "not_replaced")]
+    assert c.get("/orders/o1/check").json()["subtotal"] == "144.00"
     # and a dish that is off the check already gives its price to nothing
-    answer = send(
-        c,
-        payload("f", "void_line", 13, line_id="L1"),
-        payload("g", "add_line", 14, line_id="L4", item="Lobster", qty=1, replaces="L1"),
-    )
-    assert codes(answer) == [("g", "invalid_line", "no_request")]
+    assert send(c, payload("f", "void_line", 13, line_id="L1"))["refused"] == []
+    again = payload("g", "add_line", 14, line_id="L4", item="Lobster", qty=1, replaces="L1")
+    assert codes(send(c, again)) == [("g", "invalid_line", "no_request")]
     assert [line["status"] for line in lines(c).values()] == ["removed"]
     assert c.get("/orders/o1/check").json()["subtotal"] == "0.00"
 
 
 def test_a_dish_rung_from_the_menu_is_replaced_only_by_one_that_names_its_choices():
-    # the menu judges it again (an 86'd dish, a price that changed): its copy brings the choices, as the app's does
+    # the menu says what it costs now, where it still sells it: its copy brings the choices, as the app's does
     c = client()
     rung = [
         payload("a", "create", 0, table="12"),
@@ -186,11 +185,15 @@ def test_a_dish_rung_from_the_menu_is_replaced_only_by_one_that_names_its_choice
         payload("c", "void_line", 10, line_id="L1"),
         payload("d", "add_line", 11, line_id="L2", item="?", qty=1, replaces="L1"),
     )
-    assert codes(answer) == [("d", "invalid_line", "no_request")]
-    assert set(lines(c)) == {"L1"}
+    assert codes(answer) == [("d", "invalid_line", "no_request"), ("c", "invalid_void", "not_replaced")]
+    assert [(line["qty"], line["status"]) for line in lines(c).values()] == [(2, "active")]
     # with its choices it is priced by the menu as it is now
-    again = payload("e", "add_line", 12, line_id="L3", item="?", qty=1, replaces="L1", request=GTC_QUART)
-    assert send(c, again)["refused"] == []
+    answer = send(
+        c,
+        payload("e", "void_line", 12, line_id="L1"),
+        payload("f", "add_line", 13, line_id="L3", item="?", qty=1, replaces="L1", request=GTC_QUART),
+    )
+    assert answer["refused"] == []
     assert lines(c)["L3"]["priced"]["unit_price"] == "25.95"
 
 

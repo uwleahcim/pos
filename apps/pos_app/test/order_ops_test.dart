@@ -208,6 +208,16 @@ void main() {
       makes(lineBagOp('L1', null), 'set_line', {'line_id': 'L1', 'seat': null});
     });
 
+    test('a dish put on another seat, or on the table for everyone, by whom', () {
+      makes(lineSeatOp('L1', 2, by: 'Amy', byId: 's1'), 'set_line', {
+        'line_id': 'L1',
+        'seat': 2,
+        'by': 'Amy',
+        'by_id': 's1',
+      });
+      makes(lineSeatOp('L1', null), 'set_line', {'line_id': 'L1', 'seat': null});
+    });
+
     test('a dish whose choices changed comes off as changed, with the word its void carries', () {
       makes(voidChangedOp('L1'), 'void_line', {'line_id': 'L1', 'reason': 'changed'});
       // (the reason the operator picked is the void's reason: it is asked for a dish the kitchen has)

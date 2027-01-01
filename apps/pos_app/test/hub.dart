@@ -4217,7 +4217,14 @@ class Hub {
   /// [waitSuggest] are the waits `GET /waitlist/suggest` suggests, a row for each band of sizes ([suggested]
   /// makes one); null is a hub older than the suggestion, which refuses the call as such a hub does (405: it
   /// knows the path only for putting a party right). [suggestAsks] counts the asks.
+  ///
+  /// A hub that keeps conversations ([textThreads]) says of each waiting party what became of the text that
+  /// its table is ready and what the guest wrote since it came, read from the conversation under its number
+  /// ([_textOf]), and sends that text for whoever may ([mayText]; a 403 otherwise). One without them is a hub
+  /// older than that. [partyTextHeld] holds its answer back until it is completed.
   List<Map<String, dynamic>>? parties;
+  bool mayText = true;
+  Completer<void>? partyTextHeld;
   List<Map<String, dynamic>>? waitSuggest;
   int suggestAsks = 0;
   int waitAsks = 0;
@@ -6112,16 +6119,124 @@ class Hub {
     return http.Response.bytes(response.bodyBytes, 200, headers: {...response.headers, 'etag': etag});
   }
 
-  static final _partyPath = RegExp(r'^/waitlist/([^/]+)(?:/(called|seat|left|back))?$');
+  static final _partyPath = RegExp(r'^/waitlist/([^/]+)(?:/(called|text|seat|left|back))?$');
+
+  /// The number a party left, as the hub keeps conversations by; null for one no text can go to.
+  static String? _partyNumber(Map<String, dynamic> party) {
+    final digits = (party['phone'] as String).replaceAll(RegExp(r'\D'), '');
+    return digits.length == 10 ? '+1$digits' : null;
+  }
+
+  /// What the list says of the texts with a waiting [party]: null without a Twilio account or a number.
+  Map<String, dynamic>? _textOf(Map<String, dynamic> party) {
+    final phone = _partyNumber(party);
+    if (!textsOn || phone == null) return null;
+    final since = [
+      for (final text in textsOf[phone] ?? const <Map<String, dynamic>>[])
+        if ((text['at_ms'] as int) >= (party['at_ms'] as int)) text,
+    ];
+    final ours = since.where((text) => text['kind'] == 'table').lastOrNull;
+    final came = since.where((text) => text['inbound'] == true).toList();
+    final thread = textThreads!.where((thread) => thread['phone'] == phone).firstOrNull;
+    final unread = min(thread?['unread'] as int? ?? 0, came.length);
+    final fresh = unread > 0 || ours == null || (came.isNotEmpty && since.indexOf(came.last) > since.indexOf(ours));
+    return {
+      'can': mayText,
+      'stopped': mayText && thread?['stopped_ms'] != null,
+      'state': ours?['state'] ?? '',
+      'at_ms': ours?['at_ms'],
+      'said': ours?['said'] ?? '',
+      'wrote': mayText && came.isNotEmpty && fresh
+          ? {
+              'body': came.last['body'],
+              'at_ms': came.last['at_ms'],
+              'inbound': true,
+              'state': came.last['state'],
+              'pictures_n': came.last['pictures_n'],
+              'kinds': [for (final file in came.last['pictures'] as List) (file as Map)['kind']],
+              'kind': '',
+            }
+          : null,
+      'unread': mayText ? unread : 0,
+    };
+  }
+
+  /// What became of the newest text that went to [phone]: [state], and why it did not go ([said]).
+  void textBecame(String phone, String state, {String said = ''}) =>
+      textsOf[phone]!.lastWhere((text) => text['inbound'] != true).addAll({'state': state, 'said': said});
+
+  /// The guest at [phone] writes [body]: nobody has read it yet.
+  void guestWrites(String phone, String body, {List<String> pictures = const []}) {
+    final had = textThreads!.where((thread) => thread['phone'] == phone).firstOrNull;
+    conversation(
+      phone,
+      [...?textsOf[phone], aText('in${textsOf[phone]?.length ?? 0}', phone, body, atMs: clockNow, pictures: pictures)],
+      name: had?['name'] as String? ?? '',
+      unread: (had?['unread'] as int? ?? 0) + 1,
+      stoppedMs: had?['stopped_ms'] as int?,
+    );
+  }
+
+  /// A host's tap: the [party] is texted that its table is ready, or the text is taken back before it goes.
+  /// Answers the text while it can be taken back, or a refusal.
+  Object? _sayReady(Map<String, dynamic> party, Map<String, dynamic> body, String who) {
+    ({int status, String error, String message}) no(int status, String error, String message) =>
+        (status: status, error: error, message: message);
+    if (!mayText) return no(403, 'not_allowed', '');
+    final phone = _partyNumber(party);
+    if (!textsOn) return no(409, 'no_service', 'This hub has no Twilio account yet: Location, Keys and connections.');
+    if (phone == null) return no(422, 'no_number', '${party['name']} left no number a text can go to.');
+    final texts = textsOf[phone] ??= [];
+    if (body['on'] == false) {
+      final text = texts.where((text) => text['id'] == body['id']).firstOrNull;
+      if (text == null) return null; // it was taken back already
+      if (text['state'] != 'waiting') return no(409, 'already_sent', 'The text has gone already.');
+      texts.remove(text);
+      return null;
+    }
+    final thread = textThreads!.where((thread) => thread['phone'] == phone).firstOrNull;
+    if (thread?['stopped_ms'] != null) {
+      return no(409, 'stopped', 'They answered STOP: no text goes to them until they text START.');
+    }
+    var text = texts
+        .where((text) => text['kind'] == 'table' && (text['at_ms'] as int) >= (party['at_ms'] as int))
+        .lastOrNull;
+    if (text == null || text['state'] == 'failed' || (body['again'] == true && text['id'] != body['id'])) {
+      final words =
+          'Hi ${party['name']}, your table at China Sky is ready. Please see the host. '
+          'Need a few more minutes? Reply to this text.${texts.isEmpty ? '\nReply STOP to opt out.' : ''}';
+      text = aText(
+        body['id'] as String,
+        phone,
+        words,
+        atMs: clockNow,
+        inbound: false,
+        state: 'waiting',
+        kind: 'table',
+        by: who,
+      );
+      conversation(
+        phone,
+        [...texts, text],
+        name: (thread?['name'] as String?)?.isNotEmpty ?? false ? thread!['name'] as String : party['name'] as String,
+        unread: thread?['unread'] as int? ?? 0,
+      );
+    }
+    return text['state'] == 'waiting' ? {'id': text['id'], 'words': text['body'], 'seconds': 5} : null;
+  }
 
   /// Tonight's list as the hub answers it, with the [party] a change was made to.
   Map<String, dynamic> _waitOut([Map<String, dynamic>? party, bool bonus = false]) {
     int ended(Map<String, dynamic> p) => (p['seated_ms'] ?? p['left_ms']) as int;
+    Map<String, dynamic> told(Map<String, dynamic> p) => {
+      ...bonus ? _withDue(p) : p,
+      if (textThreads != null) 'text': _textOf(p),
+    };
     final waiting = [
       for (final p in parties!)
-        if (p['status'] == 'waiting') bonus ? _withDue(p) : p,
+        if (p['status'] == 'waiting') told(p),
     ];
-    if (bonus && party != null && party['status'] == 'waiting') party = _withDue(party);
+    if (party != null && party['status'] == 'waiting') party = told(party);
     final earlier = [
       for (final p in parties!)
         if (p['status'] != 'waiting') p,
@@ -6218,6 +6333,16 @@ class Hub {
       case null:
         if (!waiting) return gone;
         told(party);
+      case 'text':
+        if (!waiting) return gone;
+        final held = _sayReady(party, body, who);
+        if (held case (:final int status, :final String error, :final String message)) {
+          if (status != 403) return refused(status, error, message);
+          return json({
+            'detail': {'error': error, 'role': 'server', 'power': 'texts'},
+          }, 403);
+        }
+        return json({..._waitOut(party, _bonusAsked(request)), 'held': held});
       case 'called':
         if (!waiting) return gone;
         party['called_ms'] = body['on'] == false ? null : party['called_ms'] ?? clockNow;
@@ -7665,7 +7790,10 @@ class Hub {
       final now = machine;
       return now == null ? json({'detail': 'Not Found'}, 404) : json(now);
     }
-    if (path == '/waitlist' || path.startsWith('/waitlist/')) return _waitlist(request);
+    if (path == '/waitlist' || path.startsWith('/waitlist/')) {
+      if (partyTextHeld != null && path.endsWith('/text')) await partyTextHeld!.future;
+      return _waitlist(request);
+    }
     if (path == '/reservations' || path.startsWith('/reservations/')) return _reservations(request);
     if (path == '/logbook' || path.startsWith('/logbook/')) return _logbook(request);
     if (path == '/waste' || path.startsWith('/waste/') || path == '/reports/waste') return _waste(request);

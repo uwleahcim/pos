@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../live.dart';
+import '../made_once.dart';
+import '../party_text.dart';
 import '../reservations.dart' show Book;
 import '../table_timers.dart' show TimerLevel;
 import '../takeout.dart' show clockTime;
@@ -17,9 +19,11 @@ import 'guest_tag_mark.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
 import 'party_dialog.dart';
+import 'party_text.dart';
 import 'row_card.dart';
 import 'say.dart';
 import 'tag_guest.dart';
+import 'texts_screen.dart' show showTextsWith;
 import 'theme.dart';
 
 /// What the waitlist was left with when a party is to sit down: the floor map comes up, and the next table
@@ -41,6 +45,10 @@ class OpenReservations {
 /// comes up for its table), and a tap on it offers the rest: called, change, left, no-show. The ones that
 /// went off the list tonight are underneath, each with a way back onto it.
 ///
+/// A party that left a number has a button that texts its guest that the table is ready, where the hub sends
+/// texts and whoever is at the screen may text with guests (party_text.dart). What became of the text and
+/// what the guest answers stand beside the name.
+///
 /// At the top, when tables are booked for today that are still to sit down, a row says how many and which
 /// is next (docs/reservations.md): a walk-in is told a wait with the book in sight. It leads to the book.
 ///
@@ -55,6 +63,7 @@ class WaitlistScreen extends StatefulWidget {
     this.book,
     this.nowMs,
     this.device,
+    this.texts = true,
   });
 
   final PosApi api;
@@ -62,6 +71,11 @@ class WaitlistScreen extends StatefulWidget {
   /// This device's name, for the PIN that tags a guest from their line of the list (docs/guest-list.md,
   /// "From a reservation or the waitlist"). Null offers no Tags button.
   final String? device;
+
+  /// Whether whoever is at the screen may text with guests (the power `texts`). The hub says so itself with
+  /// each list it gives them ([PartyText.can]). This is for the list shown while no hub answers, which
+  /// somebody else may have read on this device.
+  final bool texts;
 
   /// Who is at the screen: the list keeps who put a party on it and who took it off.
   final String staffId;
@@ -79,7 +93,7 @@ class WaitlistScreen extends StatefulWidget {
   State<WaitlistScreen> createState() => _WaitlistScreenState();
 }
 
-enum _Do { seat, called, change, left, noShow, tags }
+enum _Do { seat, called, change, left, noShow, tags, ready, texts }
 
 class _WaitlistScreenState extends State<WaitlistScreen> {
   late Waitlist? _list = widget.list;
@@ -95,6 +109,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
   Timer? _timer;
   // Rings once, at the next moment the clock alone changes a wait shown here: its minutes, or its colour.
   Timer? _clock;
+  final _texted = MadeOnce<(String, bool)>(); // a tap on Table ready, by its party, and whether it is one more
   late final _poll = SafetyPoll(widget.api.live);
   late final _reader = Paced(const Duration(seconds: 1), _read);
   StreamSubscription<LiveChange>? _live;
@@ -106,7 +121,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       if (_poll.due()) unawaited(_reader.now(must: false));
     });
     _live = widget.api.live.changes.listen((change) {
-      if (change.waitlist || change.reservations || change.everything) _reader();
+      if (change.waitlist || change.texts || change.reservations || change.everything) _reader();
     });
     unawaited(_reader.now());
     _armClock();
@@ -255,6 +270,57 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
 
   void _seat(WaitParty party) => Navigator.of(context).pop(SeatParty(party));
 
+  /// What is shown of a party's texts to whoever is at the screen.
+  PartyText? _textOf(WaitParty party) => widget.texts ? party.text : party.text?.withoutTheGuests;
+
+  /// The guest is texted that the table is ready; once more with [again]. The message that says so has the way
+  /// back, for the seconds the hub holds the text.
+  Future<void> _sayReady(WaitParty party, {bool again = false}) async {
+    final api = widget.api, me = widget.staffId, messenger = ScaffoldMessenger.of(context);
+    PartyTexted? done;
+    await _change(party.id, () async {
+      try {
+        final texted = await _texted.send((party.id, again), (id) {
+          return api.textParty(me, party.id, id: id, again: again);
+        });
+        done = texted;
+        return texted.list;
+      } on ApiException catch (err) {
+        final why = err.status == 403
+            ? ApiException('Only ${api.powers.value.whose('texts')} can text with guests.', status: 403)
+            : err;
+        if (!mounted && messenger.mounted) sayNotTexted(messenger, party, why); // (else the list says it)
+        throw why;
+      }
+    });
+    if (done case final done? when messenger.mounted) {
+      sayTexted(
+        messenger,
+        party,
+        done,
+        onUndo: (held) async {
+          final list = await takeTextBack(api, me, party, held, messenger);
+          if (list == null || !mounted) return;
+          setState(() => _list = list);
+          _armClock();
+        },
+      );
+    }
+  }
+
+  /// The conversation with the party's guest. What was unread in it is read by then, so the list is read anew.
+  Future<void> _texts(WaitParty party) async {
+    await showTextsWith(
+      context,
+      api: widget.api,
+      staffId: widget.staffId,
+      phone: party.phone,
+      name: party.name,
+      device: widget.device ?? '',
+    );
+    if (mounted) unawaited(_reader.now());
+  }
+
   /// A party was tapped: what can be done with it, as buttons.
   Future<void> _open(WaitParty party) async {
     final picked = await showModalBottomSheet<_Do>(
@@ -264,6 +330,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       useSafeArea: true,
       builder: (_) => _PartySheet(
         party: party,
+        text: _textOf(party),
         waited: party.waitedAt(_now()),
         tags: widget.device != null && canTagGuest(party.phone),
       ),
@@ -285,6 +352,10 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
         if (list != null && mounted) _undo(party, '${party.name} is off the list as a no-show');
       case _Do.tags:
         await _tag(party);
+      case _Do.ready:
+        await _sayReady(party, again: party.text?.told ?? false);
+      case _Do.texts:
+        await _texts(party);
     }
   }
 
@@ -300,17 +371,41 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
     await _read();
   }
 
-  /// Says a party went off the list, with the way back beside it.
+  /// Says a party went off the list, with the way back beside it. The message outlives the page: **Put back**
+  /// does it from the floor map too.
   void _undo(WaitParty party, String words) {
-    ScaffoldMessenger.of(context).say(
+    final api = widget.api, me = widget.staffId, messenger = ScaffoldMessenger.of(context);
+    messenger.say(
       SnackBar(
         // A button does not keep it up: Flutter would, until it is tapped, and it was written to go.
         persist: false,
         key: const ValueKey('party-off'),
         content: Text(words),
-        action: SnackBarAction(label: 'Put back', onPressed: () => unawaited(_back(party, quiet: true))),
+        action: SnackBarAction(
+          label: 'Put back',
+          onPressed: () => unawaited(mounted ? _back(party, quiet: true) : _backFromAfar(api, me, party, messenger)),
+        ),
       ),
     );
+  }
+
+  /// Puts a party back on the list once the page is gone, and says so: the list does not show it then.
+  static Future<void> _backFromAfar(
+    PosApi api,
+    String staffId,
+    WaitParty party,
+    ScaffoldMessengerState messenger,
+  ) async {
+    String said;
+    try {
+      await api.partyBack(staffId, party.id);
+      said = '${party.name} is back on the list';
+    } on ApiException catch (err) {
+      said = err.status == null
+          ? 'The hub cannot be reached: ${party.name} may still be off the list.'
+          : err.detail?['message'] as String? ?? err.message;
+    }
+    if (messenger.mounted) messenger.say(SnackBar(key: const ValueKey('party-is-back'), content: Text(said)));
   }
 
   Future<void> _back(WaitParty party, {bool quiet = false}) async {
@@ -448,12 +543,16 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
                         _PartyCard(
                           key: ValueKey('party:${party.id}'),
                           party: party,
+                          text: _textOf(party),
+                          nowMs: now,
                           waited: party.waitedAt(now),
                           level: party.levelAt(now),
                           calledAgo: party.calledMs == null ? null : ((now - party.calledMs!) ~/ 60000).clamp(0, 999),
                           busy: _busy == party.id,
                           onTap: () => _open(party),
                           onSeat: () => _seat(party),
+                          onReady: () => _sayReady(party),
+                          onTexts: () => _texts(party),
                         ),
                       if (earlier.isNotEmpty) ...[
                         const SizedBox(height: 6),
@@ -547,20 +646,29 @@ class _SizeBadge extends StatelessWidget {
   }
 }
 
-/// One waiting party: how many, the name, how long it has waited beside what it was told, and **Seat**.
+/// One waiting party: how many, the name, how long it has waited beside what it was told, the button that
+/// texts its guest, and **Seat**.
 class _PartyCard extends StatelessWidget {
   const _PartyCard({
     super.key,
     required this.party,
+    required this.text,
+    required this.nowMs,
     required this.waited,
     required this.level,
     required this.calledAgo,
     required this.busy,
     required this.onTap,
     required this.onSeat,
+    required this.onReady,
+    required this.onTexts,
   });
 
   final WaitParty party;
+
+  /// The texts with its guest; null where none can go to them.
+  final PartyText? text;
+  final int nowMs;
   final int waited;
   final TimerLevel level;
 
@@ -569,6 +677,8 @@ class _PartyCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onTap;
   final VoidCallback onSeat;
+  final VoidCallback onReady;
+  final VoidCallback onTexts;
 
   @override
   Widget build(BuildContext context) {
@@ -582,12 +692,19 @@ class _PartyCard extends StatelessWidget {
     };
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final quoted = party.quotedMinutes;
+    final text = this.text;
+    final seat = FilledButton.tonal(
+      key: ValueKey('party-seat:${party.id}'),
+      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+      onPressed: busy ? null : onSeat,
+      child: const Text('Seat'),
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: RowCard.gap),
       child: RowCard(
         onTap: busy ? null : onTap,
         leading: _SizeBadge(size: party.size),
-        title: Text(party.name, style: theme.textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: PartyName(name: party.name, text: text, nowMs: nowMs),
         subtitle: Wrap(
           spacing: 6,
           runSpacing: 2,
@@ -640,12 +757,22 @@ class _PartyCard extends StatelessWidget {
             if (party.note.isNotEmpty) Text(party.note, style: small),
           ],
         ),
-        trailing: FilledButton.tonal(
-          key: ValueKey('party-seat:${party.id}'),
-          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-          onPressed: busy ? null : onSeat,
-          child: const Text('Seat'),
-        ),
+        trailing: text == null || !text.can
+            ? seat
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PartyTextButton(
+                    key: ValueKey('party-text:${party.id}'),
+                    name: party.name,
+                    text: text,
+                    onReady: busy ? null : onReady,
+                    onTexts: busy ? null : onTexts,
+                  ),
+                  const SizedBox(width: 6),
+                  seat,
+                ],
+              ),
       ),
     );
   }
@@ -653,9 +780,10 @@ class _PartyCard extends StatelessWidget {
 
 /// What can be done with a waiting party, as buttons, under what the host knows of it.
 class _PartySheet extends StatelessWidget {
-  const _PartySheet({required this.party, required this.waited, this.tags = false});
+  const _PartySheet({required this.party, required this.text, required this.waited, this.tags = false});
 
   final WaitParty party;
+  final PartyText? text;
   final int waited;
 
   /// Whether Tags is among the buttons: the party has a phone number to keep the guest's tags by.
@@ -666,6 +794,7 @@ class _PartySheet extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final quoted = party.quotedMinutes;
+    final text = this.text;
     Widget button(_Do what, String key, IconData icon, String label, {bool strong = false}) {
       final child = Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -718,6 +847,8 @@ class _PartySheet extends StatelessWidget {
                   ],
                 ),
               ),
+            if (partyTextLine(party, text, onTap: () => Navigator.of(context).pop(_Do.texts)) case final line?)
+              Padding(padding: const EdgeInsets.only(top: 8), child: line),
             if (party.tags.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -762,6 +893,14 @@ class _PartySheet extends StatelessWidget {
                 button(_Do.left, 'left', Icons.directions_walk, 'Left'),
                 button(_Do.noShow, 'no_show', Icons.person_off_outlined, 'No-show'),
                 if (tags) button(_Do.tags, 'tags', Icons.sell_outlined, 'Tags'),
+                // (after all the others: it is there for some parties alone, and no other moves for it)
+                if (text != null && text.can && !text.stopped)
+                  button(
+                    _Do.ready,
+                    'ready',
+                    Icons.send_to_mobile_outlined,
+                    text.told ? 'Text again' : PartyTextButton.ready,
+                  ),
               ],
             ),
           ],

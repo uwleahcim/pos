@@ -93,6 +93,12 @@ station with none left is not told). Taken off, it reads **NO ALLERGY NOW** and 
 was taken off." A station whose dishes go out in the same send is not told twice: its ticket carries the
 block. The same allergy saved again, or saved by someone else, prints nothing.
 
+**A dish moved to a seat with an allergy** (`moves.md`, "Moving dishes to another seat") prints the same
+ticket at its own station, for that dish alone: it was sent as another guest's. Only for a dish sent in the
+last 45 minutes that the pass has not sent out, and not for the table's own allergy, which was on the first
+ticket. A dish moved off such a seat prints nothing, and the allergy stays with its seat: the screen says so
+when the seat's last dish leaves it.
+
 ## How it is kept
 
 An `allergy` operation in the order log: `seat` (left out for the table), `allergens` (the menu's codes),
@@ -109,7 +115,8 @@ An app on a hub older than this gets a 404 there and shows no chip.
 only what a dish contains.
 
 Code: `backend/src/pos/sync/oplog.py` (`allergy`, `allergy_conflicts`), `pos/printing/reading.py`
-(`allergy_lines`), `pos/printing/service.py` (the notice in `on_ops`), `pos/printing/ticket.py`; `apps/pos_app/lib/allergies.dart`,
+(`allergy_lines`), `pos/printing/service.py` (the notice in `on_ops`), `pos/printing/seat_moves.py` (a dish that
+comes to the seat), `pos/printing/ticket.py`; `apps/pos_app/lib/allergies.dart`,
 `screens/allergy_dialog.dart`, the chip in `screens/order/seat_course_bar.dart` and the strip in
 `screens/order/strips.dart` (parts of `screens/order_screen.dart`). Tests:
 `backend/tests/orders/test_allergies.py`, `backend/tests/printing/test_allergy_tickets.py`,

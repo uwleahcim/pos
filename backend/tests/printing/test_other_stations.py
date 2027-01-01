@@ -33,7 +33,7 @@ def kitchen(*printers: Printer | str, settings: SettingStore | None = None) -> T
         create_app(
             OpStore(physical=lambda: T0 + 100),
             menu=menu_with_takeout(),
-            printing=PrintService(made, direct=False),
+            printing=PrintService(made, direct=False, now=lambda: T0 + 1000),
             settings=settings or SettingStore(),
         )
     )

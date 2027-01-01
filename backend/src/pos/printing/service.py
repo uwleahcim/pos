@@ -96,6 +96,7 @@ from .reading import (
     ticket_lines,
 )
 from .script import Script, carried, pages, play, reprinted
+from .seat_moves import onto_an_allergy
 from .ticket import SCRIPT, Money, Ticket, bag_tickets, builder
 
 log = logging.getLogger(__name__)
@@ -365,6 +366,8 @@ class PrintService:
         Food on its way that changes table (the check moved, or its dishes went onto a check at another
         table) prints a slip headed MOVED at every station that has some of it, with the table on the cooks'
         tickets and the table it goes to now (`table_changes`; the location's `tickets.moved` turns it off).
+        A dish that moves to another seat of its table prints nothing, except where that seat has an allergy:
+        its station gets the ALLERGY notice for it (`pos.printing.seat_moves`).
         A bar tab that sits down is the same: the slip says whose tab the drinks were made for and the table
         they go to now (`tab_changes`).
 
@@ -428,6 +431,11 @@ class PrintService:
                     key = next(op for op in batch if op.kind == "allergy")
                     late = taken_offline(batch, self._now(), self._late_after_ms)
                     jobs.extend(self.send(after, had, [], key=key.op_id, late=late, kind="allergy"))
+            elif moved_on := onto_an_allergy(before, after, now):
+                # a dish being cooked for one guest is another's now, who has an allergy: its cook is told
+                key = next(op for op in batch if op.kind == "set_line" and "seat" in op.data)
+                late = taken_offline(batch, now, self._late_after_ms)
+                jobs.extend(self.send(after, moved_on, [], key=f"{key.op_id}:seat", late=late, kind="allergy"))
             bag = self.bag(after)
             if bag is not None and bag != self.bag(before) and not printed:
                 # The answer changed and no ticket of this batch carries it. With dishes already at the

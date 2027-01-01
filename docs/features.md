@@ -107,6 +107,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's
   tables to another (nothing voided, nothing rung in twice, a MOVED slip for the kitchen): `docs/moves.md`
+- Moving a dish, or all of a seat's dishes, to another seat of the table (a dish dragged onto Seat at the
+  foot of the check; nothing voided, and a cook is told only when it lands on a seat with an allergy):
+  `docs/moves.md`, "Moving dishes to another seat"
 - Holding a dish back (a dish dragged onto Hold at the foot of the check is left by the next fire, even the
   fire of its own course; once that fire sent other dishes the hold is over; the mark on the dish takes no
   room): `docs/hold.md`
@@ -119,8 +122,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   `docs/order-details.md`
 - The waitlist (the parties waiting for a table in the order they came: name, guests, the wait they were
   told, a phone number and a note; the wait turns amber, then red; the wait to tell the next party is
-  suggested from how tonight's parties waited; Seat brings up the floor map and the table tapped is
-  theirs; tonight's list only, and no names kept after it): `docs/waitlist.md`
+  suggested from how tonight's parties waited; one tap texts a party that its table is ready, with a few
+  seconds to take it back, and what the guest answers stands beside the name; Seat brings up the floor map
+  and the table tapped is theirs; tonight's list only, and no names kept after it): `docs/waitlist.md`
 - Reservations (the book of tables booked for today and the days ahead: name, guests, day and time, a
   table to hold, a phone number and a note; a time turns amber, then red; Seat brings up the floor map and
   the table tapped is theirs; cancelled and no-show, with a way back; a table booked for today says so on

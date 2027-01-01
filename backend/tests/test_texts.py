@@ -183,7 +183,7 @@ def test_an_order_whose_number_is_none_is_not_handed_to_twilio():
     assert bench.turn() == 0 and bench.twilio.posts == []
     assert (bench.last()["state"], bench.last()["said"]) == (
         "failed",
-        "the number on the order is not one a text can be sent to",
+        "that number is not one a text can be sent to",
     )
 
 
@@ -223,7 +223,7 @@ def test_a_fault_of_twilio_s_own_is_tried_again_and_a_refusal_is_not():
         bench.turn(60)
     assert len(bench.twilio.posts) == 1
     assert bench.last()["code"] == 21211
-    assert bench.last()["said"] == "the number on the order is not one a text can be sent to (Twilio's error 21211)"
+    assert bench.last()["said"] == "that number is not one a text can be sent to (Twilio's error 21211)"
     # a fault with nothing of Twilio's to name
     bench = Bench(FakeTwilio((500, None)))
     bench.send()

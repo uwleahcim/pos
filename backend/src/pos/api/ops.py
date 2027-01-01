@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field
 from ..identity.powers import May, holds, standard
 from ..identity.staff import Staff
 from ..identity.tokens import Tokens
-from ..menu.service import MenuService
+from ..menu.service import MenuService, same_choices
 from ..money import money
 from ..oldpos.gate import old_pos_ops
 from ..online.place import own_word
@@ -42,6 +42,7 @@ from ..orders.adjustments import PricingRules
 from ..orders.bag import bag_ops
 from ..orders.bags import names_ops
 from ..orders.cent_rule import rule_ops
+from ..orders.changes import Dish, NeverCame, both_or_neither, rung_in
 from ..orders.check import POINTS, charge_snapshot, charges_on, closing_charges
 from ..orders.closed import closing, reopen_ops
 from ..orders.counts import count_ops
@@ -315,15 +316,19 @@ def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) ->
     Prices come from the hub's menu, never from a screen: whatever a line says of its own price (`priced`) is
     dropped, and the line is priced from the choices it carries (`request`). A line the menu refuses (a
     required choice missing, an 86'd dish, an unknown id) is left out and reported with its problems; the
-    rest of the batch is kept, so a terminal's outbox never loses good operations behind a bad one.
+    rest of the batch is kept, so a terminal's outbox never loses good operations behind a bad one. What it
+    was to take the place of stays on the check (`both_or_neither`).
+
+    Fewer of a dish is no new sale. Two were ordered and made, one goes back, and meanwhile the dish is sold
+    out or off the menu: where the menu has no price for it any more, a line that takes its place
+    (`replaces`) with the same choices, and no more of it, is that dish at the price it was sold at
+    (`_replaced`).
 
     A line with no choices is no dish of the menu's, and is refused (`no_request`): it would be on the check
     for nothing, or for whatever its screen said. Two kinds of line need none. A dish that came from another
     check (`pos.orders.moves`) keeps the price it was sold at there, whatever the menu says now: the hub
-    filled it in from that check. And a dish that takes the place of one on the same check (`replaces`)
-    without choices of its own is that dish, at the price it was sold at: fewer of a dish the hub wrote
-    itself (an online order's, read as it was written) is rung this way, and nothing else is (`_replaced`).
-    The hub's own dishes never come through here.
+    filled it in from that check. And fewer of a dish the hub wrote itself (an online order's, read as it was
+    written), which has no choices to send again. The hub's own dishes never come through here.
 
     How many of a dish is a whole number from 1 to `MAX_QTY`, on a new line and on a changed one
     (`set_line`); anything else is refused (`bad_qty`)."""
@@ -344,19 +349,16 @@ def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) ->
             if not good_qty(data.get("qty", 1)):
                 refuse(op, "bad_qty", QTY_WORDS)
                 continue
+            priced, blocking = None, [dict(_NO_CHOICES)]
             if isinstance(data.get("request"), dict):
                 priced, blocking = sellable(menu, data["request"], counted_out=False)
-                if priced is None:
-                    refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
-                    continue
-                data["priced"] = priced
-                data["item"] = priced["name"]
+            if priced is not None:
+                data |= {"priced": priced, "item": priced["name"]}
+            elif (was := _replaced(store, placed, off, op)) is not None:
+                data |= was
             else:
-                was = _replaced(store, placed, off, op)
-                if was is None:
-                    refuse(op, "no_request", "A dish is rung in from the menu: this one names no choices.")
-                    continue
-                data.update(was)
+                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": blocking})
+                continue
             op = replace(op, data=data)
             placed[(op.order_id, data.get("line_id"))] = data
         out.append(op)
@@ -364,6 +366,7 @@ def price_lines(menu: MenuService, store: OpStore | PgOpStore, ops: list[Op]) ->
 
 
 QTY_WORDS = f"How many of a dish is a whole number from 1 to {MAX_QTY}."
+_NO_CHOICES = {"code": "no_request", "message": "A dish is rung in from the menu: this one names no choices."}
 
 
 def _replaced(
@@ -372,15 +375,15 @@ def _replaced(
     off: Set[tuple[str, Any]],
     op: Op,
 ) -> dict[str, Any] | None:
-    """What a line that names no choices takes over from the dish it replaces on the same check: what it is
-    called and the price it was sold at. None when it may not: the line is refused then.
+    """What a line the menu has no price for takes over from the dish it replaces on the same check: what it
+    is called and the price it was sold at. None when it may not: the line is refused then.
 
     This is the one road onto a check that the menu does not judge, so it is no wider than what it is for,
-    fewer of a dish the hub wrote itself. The dish it replaces is on the check now (or was rung this way
-    earlier in the batch), has a price and no choices of its own (a dish rung from the menu is rung again
-    with its choices, and the menu says whether it is still sold and at what price), is taken off by this
-    same batch (`off`), and held at least as many. So nothing is ever added this way: not more of a dish,
-    not a dish that is off the check already, not one beside the dish it names."""
+    fewer of a dish that is sold already. The dish it replaces is on the check now (or was rung earlier in
+    the batch), has a price and the very same choices (or none, as this line: the hub wrote it itself), is
+    taken off by this same batch (`off`), and held at least as many. So nothing is ever added this way: not
+    more of a dish, not another dish or the same one made another way, not a dish that is off the check
+    already, not one beside the dish it names."""
     line_id = op.data.get("replaces")
     if not isinstance(line_id, str) or not line_id or (op.order_id, line_id) not in off:
         return None
@@ -393,42 +396,51 @@ def _replaced(
         if line is None or not line.active:
             return None
         item, priced, request, held = line.item, line.priced, line.request, line.qty
-    if request or not isinstance(priced, dict) or not priced:
+    if not isinstance(priced, dict) or not priced or not same_choices(request, op.data.get("request")):
         return None
     if not good_qty(held) or op.data.get("qty", 1) > held:
         return None
     return {"item": priced.get("name") or item, "priced": priced}
 
 
-def rung_in(ops: list[Op]) -> set[tuple[str, str]]:
-    """The dishes a batch rings in, by check and line, as it came: before any rule has judged it."""
-    return {
-        (op.order_id, op.data["line_id"])
-        for op in ops
-        if op.kind == "add_line" and isinstance(op.data.get("line_id"), str)
-    }
+def weighed(
+    menu: MenuService, store: OpStore | PgOpStore, rung: Mapping[Dish, Dish | None], ops: list[Op]
+) -> tuple[list[Op], list[dict[str, Any]], dict[str, int]]:
+    """The batch weighed against the numbers left (`count_ops`), with what follows from that. A change that found
+    none left, or that no manager approved, leaves the dish as it was: what the batch says of it after that is said
+    of the dish that stayed (`both_or_neither`), and then that is what is weighed. So the numbers it is said to take
+    are those of the steps that are stored."""
+    refused: list[dict[str, Any]] = []
+    while True:
+        ops, short, taken = count_ops(menu, store, ops)
+        left, beside = both_or_neither(store, rung, ops)
+        refused += [*short, *beside]
+        if not beside and all(op is said for op, said in zip(ops, left, strict=True)):  # (`==` looks at no data)
+            return ops, refused, taken
+        ops = hold_ops(store, left)
 
 
 def with_their_dish(
-    store: OpStore | PgOpStore, rung: Set[tuple[str, str]], ops: list[Op]
+    store: OpStore | PgOpStore, rung: Mapping[Dish, Dish | None], ops: list[Op]
 ) -> tuple[list[Op], list[dict[str, Any]]]:
     """What a batch says of a dish it rang in itself (`rung`) and a rule refused: refused with the dish, so
     nothing stays in the log of a dish that did not come. `ops` is the batch as every rule has left it. A
-    change to the dish (`set_line`) and its being taken off again (`void_line`) are left out, each reported
-    with why; before 2026-12-25 they were stored, a change the replay passes over and a take-off that left a
-    dish with no name on the check's log. A dish the check holds under that id already is no dish of this
-    batch, and what is said of it stands. Nothing is read where every dish of the batch came."""
-    never = rung - rung_in(ops)
+    change to the dish (`set_line`), a comp on it (`discount`) and its being taken off again (`void_line`) are left
+    out, each reported with why; before 2026-12-25 they were stored, a change the replay passes over and a take-off
+    that left a dish with no name on the check's log. A dish the check holds under that id already is no dish of
+    this batch, and what is said of it stands. Nothing is read where every dish of the batch came."""
+    never = rung.keys() - rung_in(ops).keys()
     if not never:
         return ops, []
     kept: list[Op] = []
     refused: list[dict[str, Any]] = []
     for op in ops:
         named = (op.order_id, op.data.get("line_id"))
-        if op.kind in ("set_line", "void_line") and named in never:
+        if op.kind in ("set_line", "void_line", "discount") and named in never:
             view = store.view(op.order_id)
             if view is None or named[1] not in view.lines:
-                refused.append({"op_id": op.op_id, "error": "invalid_line", "problems": [dict(_DISH_REFUSED)]})
+                error = "invalid_adjustment" if op.kind == "discount" else "invalid_line"
+                refused.append({"op_id": op.op_id, "error": error, "problems": [dict(_DISH_REFUSED)]})
                 continue
         kept.append(op)
     return kept, refused
@@ -627,6 +639,7 @@ class Needs(Signing, Protocol):
     holding: Lock
     menu: MenuService
     moving: Lock
+    never_came: NeverCame
     numbers: OrderNumbers
     points_of: Callable[..., Any]
     pricing: PricingRules
@@ -675,6 +688,8 @@ def add_order_log(app: FastAPI) -> None:
         # said of it (pos.shipday.follow): a screen's word for either is dropped
         known = {op.op_id for op in ops if op.op_id in store}  # sent again: the log has them already
         fresh = [shipday_word(own_word(op.to_op())) for op in ops if op.op_id not in known]
+        # what it says of a changed dish that this hub refused in a call before is said of the dish that stayed
+        fresh = hub.never_came.read(store, fresh)
         rung = rung_in(fresh)  # the dishes this batch rings in: what it says of one a rule refuses goes with it
         # each is read against what its kind declares before any rule judges it: a detail nobody can read is
         # left out, an operation whose point cannot be read is refused (pos.api.door)
@@ -701,8 +716,10 @@ def add_order_log(app: FastAPI) -> None:
             fresh, refused_tables = free_ops(store, fresh)
             unread += refused_tables
             fresh, refused_moves = carry_ops(store, fresh)
-            # and a screen that has not seen a dish go is told where it is now (pos.orders.moves)
-            fresh, refused_left = left_ops(store, fresh)
+            hub.never_came.note(rung, fresh)  # a dish that is not taken over: the batch may name it further on
+            # and a screen that has not seen a dish go, or changed or taken off elsewhere, is told how it stands now
+            sent_before = [op.to_op() for op in ops if op.op_id in known]
+            fresh, refused_left = left_ops(store, fresh, hub.never_came, sent_before)
             unread += refused_left
             # more of a dish the kitchen has, from a screen that had not seen it sent: the extra ones are a dish
             # rung in, as on a screen that knew, and every rule below judges them as one (pos.orders.more)
@@ -713,10 +730,12 @@ def add_order_log(app: FastAPI) -> None:
             fresh = course_ops(store, fresh)
             # and only a table's check has seats: a bar tab's dish is on none (pos.orders.seated)
             fresh = seat_ops(store, fresh)
+            fresh, refused = price_lines(hub.menu, store, fresh)
+            # a dish the menu refused was to take another's place: that one stays on the check as it was
+            fresh, refused_halves = both_or_neither(store, rung, fresh)
             # a dish on hold: never one the kitchen already has, whatever the stamps say came first
             fresh = hold_ops(store, fresh)
-            fresh, refused = price_lines(hub.menu, store, fresh)
-            refused = unread + refused_moves + refused
+            refused = unread + refused_moves + refused + refused_halves
             fresh, refused_voids = void_ops(lambda: hub.settings.get("voids"), hub.tokens, store, fresh, may)
             refused_voids = refused_more + refused_voids
             # a check marked tax exempt: a manager's PIN, the organisation and its certificate, before any money
@@ -739,7 +758,7 @@ def add_order_log(app: FastAPI) -> None:
             # in hand, would wait for ever for one that came in after the first number was typed and waits for these.
             with hub.menu.counting():
                 with spending(hub.spending, fresh), adjusting(hub.adjusting, fresh):
-                    fresh, refused_counts, taken = count_ops(hub.menu, store, fresh)
+                    fresh, refused_counts, taken = weighed(hub.menu, store, rung, fresh)
                     # a guest's points on a check: the hub says what they take off, by the rules of the points
                     fresh, refused_points = spend_ops(
                         lambda: Points.of(hub.settings.get("points")),
@@ -765,6 +784,8 @@ def add_order_log(app: FastAPI) -> None:
                         # A dish brought over leaves the check it comes from in this very step, so it is never on
                         # two; and a check is emptied into another only with nothing left on it (pos.orders.moves)
                         fresh, refused_late = let_go(store, fresh)
+                        if refused_late:  # (nor does what was to take the place of one take any of the numbers left)
+                            _, _, taken = count_ops(hub.menu, store, fresh)
                         fresh, refused_merges = emptied_ops(store, fresh)
                         refused += refused_late + refused_merges
                         # and one that owes nothing takes no second payment: two screens that take the money for
@@ -788,6 +809,7 @@ def add_order_log(app: FastAPI) -> None:
                             # a standby refuses the asking already.)
                             fresh, number = number_orders(hub.numbers, fresh)
                             accepted = store.append(screens_words_off(fresh), owes=FOLLOWS, number=number)
+                            hub.never_came.note(rung, accepted)
                         except ClockDriftError as err:
                             raise HTTPException(422, {"error": "clock_drift", "op_id": err.op.op_id}) from err
                         except ReadOnlyError as err:

@@ -1,8 +1,8 @@
 # Moving tables, merging checks, moving dishes
 
-A party changes tables. Two tables push together. A drink was rung in on the wrong check. One server goes
-home and another takes their section. All four are done on the floor map and on the check, with no void and
-nothing rung in twice.
+A party changes tables. Two tables push together. A drink was rung in on the wrong check, or on the wrong
+seat. One server goes home and another takes their section. All of it is done on the floor map and on the
+check, with no void and nothing rung in twice.
 
 **A dish that changes checks is never voided and added again.** It goes over as it is: what it is, its
 choices, the price it was sold at, who rang it in, its comp if it has one, and whether the kitchen has it.
@@ -76,8 +76,8 @@ someone else's.
 ## Moving dishes to another table's check
 
 On the check, **hold a dish** (and tap others to stack them, as for Comp and Void). While dishes are in hand
-the foot of the check offers three places: **Move**, **Comp** and **Void**. Let go over **Move** and a sheet
-asks "Move 2 dishes to", with a button for every other table that has a check, in table order: the table,
+the foot of the check offers places to let go: **Move**, **Seat**, **Hold**, **Comp** and **Void**. Let go
+over **Move** and a sheet asks "Move 2 dishes to", with a button for every other table that has a check, in table order: the table,
 its server and its guests. A table with two checks has a button for each, with what is on it. Tap one and
 the dishes are on that check: "2 dishes moved to table B5".
 
@@ -88,6 +88,43 @@ the dishes are on that check: "2 dishes moved to table B5".
 - A table with no check yet has no button: seat it first.
 
 To move a dish to another check of the **same** table, use **Split** ([split.md](split.md)).
+
+## Moving dishes to another seat
+
+A dish was rung in on the wrong seat, two guests trade places, or a plate turns out to be for everyone.
+**Hold the dish** on the check (and tap others to stack them) and let go over **Seat** at its foot. (The
+places beside it say how many dishes are in hand, "Move 2"; this one does not, since "Seat 2" would read as
+a seat.) A sheet asks "Move Peking Duck to", or "Move 2 dishes to", with a button for:
+
+- **Table**: for everyone, on no guest's seat.
+- **Each seat**, with how many dishes are on it. The one the dishes are on is lit.
+- **One seat more**, marked "New seat": a guest who joined. The party counts one more from then on, as with
+  the **+** on the seats.
+
+Tap one and it is done: "Peking Duck moved to seat 3". Tapping beside the sheet, or the seat they are on,
+changes nothing.
+
+**When a guest changes places**, take one of their dishes in hand and tick **All 3 of seat 2's dishes** in
+the sheet. The question becomes "Move seat 2's 3 dishes to", and a tap on a seat takes every one of them.
+
+- **Nothing is asked**: no reason and no manager. The dish stays on its check at its price, with its comp if
+  it has one, and nothing is voided.
+- **A dish the kitchen has can go too.** It is cooked the same, so nothing prints and the kitchen's screen
+  does not say CHANGED: it says the new seat. A paper ticket that is out already still says the seat the
+  dish was sent for, `[s2]`.
+- **An allergy belongs to its seat, not to the dishes.** The sheet names it on the seat, and the message
+  says it when a dish comes to one: "Seat 2 has an allergy: Peanuts." A dish that was **sent in the last 45
+  minutes**, and that the pass has not sent out, then prints an ALLERGY slip at its own station
+  ([allergies.md](allergies.md)): the ticket on the cook's rail says it was another guest's. A dish that
+  leaves such a seat prints nothing.
+- **When the last dish leaves a seat with an allergy**, the message says that the allergy stays there. If it
+  was the guest who moved, note it for their new seat with **Allergy**.
+- **A check split By seat follows by itself**: the dish is on its new seat's check. One that was put on a
+  check by hand stays on that check ([split.md](split.md)).
+- Only a table's check has seats. A to-go order's dishes go between its bags by dragging
+  ([bags.md](bags.md)), a bar tab has neither, and where **Guests and seats** is off there is no **Seat**
+  ([location-settings.md](location-settings.md)).
+- It works with no hub in reach, like anything else on a check.
 
 ## When two screens are on it at once
 
@@ -191,7 +228,10 @@ it left (`bar-tabs.md`).
   left already there is nothing to store, and the answer names it neither accepted nor refused.
 - What a terminal says of a dish that has left (`set_line`, `void_line`, `discount`, `remove_discount`, an
   `add_line` that `replaces` it) is refused by `left_ops` with `moved_away` and where the dish is now, through
-  as many moves as it made. A `set_line` of its `rank` alone is let be.
+  as many moves as it made, and through every change to it on the way. A `set_line` of its `rank` alone is let
+  be. The same holds of a dish at the table a screen had put it on, where the hub did not take it over: it is
+  "still on" the check it was to come from (`not_arrived`). And of a dish that another screen has changed
+  meanwhile (`changed_meanwhile`) or taken off (`taken_off`): `voids.md`, "Both or neither".
 - `emptied_ops` refuses the end of a merge (`merged_into` and the `close` beside it) with `dishes_left` while
   a dish is left on the check, under the lock every dish that lands on a check takes. An app from before
   2026-12-27 sends that close without `nothing_due`, and is told the same.
@@ -203,6 +243,13 @@ it left (`bar-tabs.md`).
   it is told it is `taken` until the copy is taken off again, and the terminal's own `move_line` is stored as
   it always was, when the other check holds a line whose `moved_from` is this very line (else `invalid_move` /
   `not_arrived`).
+- A dish changes seats with `set_line` `{line_id, seat, by?, by_id?}` for each, `seat` null for the table,
+  with a `set_field {guests}` before them where the seat is a new one, all in one batch (`_seatLot` in
+  `lib/screens/order/lot.dart`; the sheet is `lib/screens/seat_sheet.dart`, `lineSeatOp` in
+  `lib/order_ops.dart`). `seat` is not one of the hub's `KITCHEN_FIELDS` (`pos.sync.oplog`), so it never
+  sets `modified_after_fire`. `pos.printing.seat_moves.onto_an_allergy` names the dishes whose cooks are
+  told, and `PrintService.on_ops` prints for them the ticket of kind `allergy` (job
+  `<operation>:seat:<printer>`), unless the same batch changes an allergy, whose own notice says it.
 - Replay (`pos.sync.oplog`): a moved-away line has status `removed` and `moved_to`; a line that came has
   `moved_from`, and `arrived_sent` when it came already sent (so `kitchen_changes` prints nothing for it).
   `Line.moved` tells a moved line from one taken off; `taken_off` and the number left of a counted dish

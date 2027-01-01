@@ -5,6 +5,9 @@ without a texting service has the messenger that only logs; with a Twilio accoun
 `pos.twilio.TwilioMessenger`, behind the same call.
 
 The texts are in the customer's language (`locale` on the order) with English as the fallback.
+
+One text is worded here and never due by itself: the one that tells a party on the waitlist that its table
+is ready (`table_text`). A host's tap sends it (`pos.api.party_texts`).
 """
 
 from __future__ import annotations
@@ -103,7 +106,22 @@ TEMPLATES: dict[str, dict[str, str]] = {
         "zh": "{name}您好，{location}的订单 #{no} 已出发，正在配送途中。",
     },
     "pay": {"en": " Please pay at pickup.", "zh": "请在取餐时付款。"},
+    # a party on the waitlist. English alone: the list does not know what language a party reads. It asks for
+    # an answer in the guest's own words and never for CANCEL, which the phone companies take for STOP
+    "table": {
+        "en": "Hi {name}, your table{at} is ready. Please see the host. Need a few more minutes? Reply to this text.",
+    },
 }
+
+TABLE = "table"
+"""The kind of the text that tells a waiting party its table is ready, in the conversation it is kept in."""
+
+
+def table_text(name: str, *, location: str) -> str:
+    """What a waiting party is texted when its table is ready. `name` is the party's as the host wrote it. It
+    names the restaurant, where the hub knows its name: the guest may wait at two places."""
+    words = TEMPLATES[TABLE]["en"]
+    return words.format(name=" ".join(name.split()) or "there", at=f" at {location}" if location else "")
 
 
 def text_for(
