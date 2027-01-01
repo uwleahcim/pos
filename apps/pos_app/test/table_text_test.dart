@@ -154,6 +154,13 @@ String line(WidgetTester tester, String party) => lineOf(tester, _in(party, Part
 String lineOf(WidgetTester tester, Finder name) =>
     tester.widget<RichText>(find.descendant(of: name, matching: find.byType(RichText))).text.toPlainText();
 
+/// The colour of what is said beside the name of [party], and the colours it may have.
+(Color?, ColorScheme) colour(WidgetTester tester, String party) {
+  final rich = tester.widget<Text>(find.descendant(of: _in(party, PartyName), matching: find.byType(Text)));
+  final beside = (rich.textSpan! as TextSpan).children!.single as TextSpan;
+  return (beside.style!.color, Theme.of(tester.element(key('party:$party'))).colorScheme);
+}
+
 /// What the button of [party] says it does, whether it is lit, and the count on it.
 ({String does, bool lit, String? count}) button(WidgetTester tester, String party) {
   Finder inside(Type type) => find.descendant(of: key('party-text:$party'), matching: find.byType(type));
@@ -161,8 +168,12 @@ String lineOf(WidgetTester tester, Finder name) =>
   final badge = tester.widget<Badge>(inside(Badge));
   final material = tester.widget<Material>(inside(Material).first);
   expect(material.color, anyOf(scheme.primaryContainer, Colors.transparent));
+  final does = tester.widget<Tooltip>(inside(Tooltip).first).message!;
+  // (its sign, which stands alone on a phone, says the same)
+  final sign = does.startsWith('Text ') ? Icons.send_to_mobile_outlined : Icons.sms_outlined;
+  expect(tester.widget<Icon>(inside(Icon)).icon, sign, reason: does);
   return (
-    does: tester.widget<Tooltip>(inside(Tooltip).first).message!,
+    does: does,
     lit: material.color == scheme.primaryContainer,
     count: badge.isLabelVisible ? (badge.label! as Text).data : null,
   );
@@ -373,6 +384,8 @@ void main() {
       expect(said(tester, 'party-untexted'), 'Taken back: Chen was not texted');
       expect(line(tester, 'p2'), 'Chen');
       expect(button(tester, 'p2'), tells);
+      // both are answered with the bonus that is due each guest, which the list goes on showing
+      expect(t.hub.bonusAsks.where((call) => call == 'POST /waitlist/p2/text'), hasLength(2));
 
       await tester.pump(const Duration(milliseconds: 500));
       await tapKey(tester, 'party-text:p2');
@@ -410,7 +423,8 @@ void main() {
       await pumpWaiting(tester);
       await tapKey(tester, 'party-text:p2');
       await seconds(tester, 4);
-      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('Undo'), findsOneWidget); // (five seconds, and the message took a moment to come up)
       await seconds(tester, 2);
       expect(find.text('Undo'), findsNothing);
       await stop(tester);
@@ -428,6 +442,47 @@ void main() {
       expect(sent(t.hub).first, sent(t.hub).last); // under the same id
       expect(t.hub.textsOf[chen], hasLength(1)); // and the guest has one
       expect(find.text('Undo'), findsOneWidget);
+      await stop(tester);
+    });
+
+    testWidgets('after a tap nothing answered, Text again in the opened party is another text', (tester) async {
+      final t = await pumpWaiting(tester);
+      t.hub.deaf = true;
+      await tapKey(tester, 'party-text:p2');
+      t.hub.deaf = false;
+      await news(tester); // the list says that the first one got there
+      expect(button(tester, 'p2'), wasTold);
+      await open(tester, 'p2');
+      await tapKey(tester, 'party-do:ready');
+      expect(t.hub.textsOf[chen], hasLength(2));
+      await stop(tester);
+    });
+
+    testWidgets('while a tap is on its way the row takes no other', (tester) async {
+      final t = await pumpWaiting(tester);
+      bool taken(String party) {
+        final texts = find.descendant(of: key('party-text:$party'), matching: find.byType(OutlinedButton));
+        final seat = tester.widget<FilledButton>(key('party-seat:$party'));
+        expect(tester.widget<OutlinedButton>(texts).onPressed == null, seat.onPressed == null);
+        return seat.onPressed != null;
+      }
+
+      expect(taken('p2'), isTrue);
+      t.hub.partyTextHeld = Completer<void>();
+      await tester.tap(key('party-text:p2'));
+      await tester.pump();
+      expect(taken('p2'), isFalse);
+      t.hub.partyTextHeld!.complete();
+      await tester.pumpAndSettle();
+      expect((taken('p2'), button(tester, 'p2')), (true, wasTold));
+      // nor does the one that opens the conversation by now
+      t.hub.partyTextHeld = Completer<void>();
+      await open(tester, 'p2');
+      await tapKey(tester, 'party-do:ready');
+      expect(taken('p2'), isFalse);
+      t.hub.partyTextHeld!.complete();
+      await tester.pumpAndSettle();
+      expect(taken('p2'), isTrue);
       await stop(tester);
     });
 
@@ -464,9 +519,8 @@ void main() {
         hub: (hub) => hub.conversation(chen, [told(chen, 'Chen', 1, 'failed', said: why)], name: 'Chen'),
       );
       expect(line(tester, 'p2'), 'Chen  text not sent: $why');
-      final rich = tester.widget<Text>(find.descendant(of: _in('p2', PartyName), matching: find.byType(Text)));
-      final scheme = Theme.of(tester.element(key('party:p2'))).colorScheme;
-      expect(((rich.textSpan! as TextSpan).children!.single as TextSpan).style!.color, scheme.error);
+      final (red, scheme) = colour(tester, 'p2');
+      expect(red, scheme.error);
       expect(button(tester, 'p2'), tells);
       await tapKey(tester, 'party-text:p2');
       expect(sent(t.hub).single['again'], isFalse);
@@ -505,10 +559,13 @@ void main() {
     testWidgets('what the hub refuses is said in its words, and who may when it is the power', (tester) async {
       final t = await pumpWaiting(tester);
       t.hub.conversation(chen, [], name: 'Chen', stoppedMs: seven); // they answered STOP a moment ago
-      await tapKey(tester, 'party-text:p2');
+      await tester.tap(key('party-text:p2'));
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 25));
+        expect(key('party-not-texted'), findsNothing); // once is enough, and nothing flashes up before it
+      }
       expect(said(tester, 'waitlist-problem'), 'They answered STOP: no text goes to them until they text START.');
       expect(t.hub.textsOf[chen], isEmpty);
-
       await stop(tester);
     });
 
@@ -669,6 +726,25 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('what they write after a text that did not go is news and no trouble', (tester) async {
+      await pumpWaiting(
+        tester,
+        hub: (hub) => hub.conversation(
+          chen,
+          [
+            told(chen, 'Chen', 2, 'failed', said: why),
+            Hub.aText('in', chen, 'We are at the bar', atMs: seven - minute),
+          ],
+          name: 'Chen',
+          unread: 1,
+        ),
+      );
+      expect(line(tester, 'p2'), 'Chen  “We are at the bar”');
+      final (blue, scheme) = colour(tester, 'p2');
+      expect(blue, scheme.primary);
+      await stop(tester);
+    });
+
     testWidgets('a guest who answered STOP is told nothing: the button opens the conversation', (tester) async {
       final t = await pumpWaiting(tester, hub: evening);
       expect(line(tester, 'p6'), 'Rossi  answered STOP');
@@ -746,6 +822,8 @@ void main() {
       final words = find.descendant(of: find.byType(TextStrip), matching: find.text('Ready text failed 18:59: $why'));
       expect(tester.renderObject<RenderParagraph>(words).didExceedMaxLines, isFalse);
       expect(tester.takeException(), isNull);
+      // over a check, where a text that comes may move nothing, it is one line as it was
+      expect(TextStrip(name: 'Patel', thread: null, onTap: () {}).lines, 1);
       await stop(tester);
     });
   });
@@ -977,6 +1055,9 @@ void main() {
       expect((await at(760, 'Chen', wrote)).cut, isFalse);
       final cut = await at(300, 'Chen', wrote);
       expect((cut.line, cut.cut, cut.high), ('Chen  “$answer”', true, alone.high));
+      // (a test has letters of one height alone, so that higher ones do not stretch the line is read off it)
+      final drawn = find.descendant(of: find.byType(PartyName), matching: find.byType(RichText));
+      expect(tester.widget<RichText>(drawn).strutStyle?.forceStrutHeight, isTrue);
       expect((await at(120, 'Chen', wrote)).line, 'Chen');
       expect((await at(300, 'Bartholomew-Fitzgerald X', text(state: 'sent'))).line, 'Bartholomew-Fitzgerald X');
       await stop(tester);
@@ -1008,6 +1089,13 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     final asks = hub.waitAsks;
+    // a tap and Undo are on the list with their own answers: nothing is read for them
+    await tapKey(tester, 'party-text:p2');
+    expect((hub.waitAsks, button(tester, 'p2')), (asks, wasTold));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((hub.waitAsks, button(tester, 'p2')), (asks, tells));
+
     hub.conversation(chen, [told(chen, 'Chen', 0, 'sent')], name: 'Chen'); // another host's tap
     live.changed(topics: ['texts']);
     await tester.pump();
@@ -1020,6 +1108,18 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(hub.waitAsks, asks + 1);
+
+    // whoever read what the guest wrote comes back to a list without the count, whether or not the hub tells
+    hub.guestWrites(chen, 'Parking now');
+    live.changed(topics: ['texts']);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect((hub.waitAsks, button(tester, 'p2').count), (asks + 2, '1'));
+    await tapKey(tester, 'party-text:p2');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect((hub.waitAsks, button(tester, 'p2').count), (asks + 3, null));
     await stop(tester);
     live.close();
     api.dispose();
