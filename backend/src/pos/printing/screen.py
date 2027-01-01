@@ -19,6 +19,8 @@ What is on the screen, and when:
   seen; one that was made before it was voided does not come back;
 - a table's check or a bar tab that was closed is off it (the food was eaten), and so is a to-go order marked
   ready or picked up, and an order voided whole;
+- a to-go order that was closed stays on it, since it may be paid for and closed before it is made, until its
+  day ends (`pos.orders.closed.over_from`): a dish that lands on it days later is nobody's supper;
 - a ticket nobody marked leaves by itself after `KEEP_MS`: a screen nobody tends does not fill up for good.
 
 The pass (`passing`) is the screen of whoever calls the orders: every dish of a send on one ticket, each with
@@ -31,8 +33,9 @@ marking the rest of it on this screen does so (`readies`), and its button says i
 
 A screen looks whenever an order changes, so what one order comes to on a screen is worked out by itself
 (`order_tickets`) and can be kept while the order stands as it did (`pos.api.kitchen.Looks`). The clock alone
-moves a ticket at two moments, when its time comes and when it is `KEEP_MS` old: whatever asks the clock asks
-it through a `Look`, which notes between which moments what it saw stands.
+moves a ticket at three moments, when its time comes, when it is `KEEP_MS` old and when the day of a closed
+to-go order ends: whatever asks the clock asks it through a `Look`, which notes between which moments what it
+saw stands.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from ..orders.bags import bag_names
+from ..orders.closed import over_from
 from ..orders.coursed import is_coursed
 from ..orders.seated import has_seats
 from ..sync.oplog import Line, OrderState, in_words, table_in_words, whole_number
@@ -156,6 +160,9 @@ def order_tickets(
         return []
     if not to_go and state.status != "open":
         return []
+    done_with = over_from(state)
+    if done_with is not None and look.reached(done_with):
+        return []  # closed on an earlier day: whoever it was for has gone home
     store, test = online_store(state)
     whole = takeout if to_go and takeout in own and not passing else None
     by_seat = {told["seat"]: allergy_words(told, allergens) for told in state.allergy_list() if told.get("seat")}

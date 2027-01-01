@@ -811,6 +811,45 @@ def test_a_dish_that_arrives_days_later_leaves_the_check_closed_and_is_not_cooke
     assert "o1" not in hub.on_the_floor() | hub.open_checks()
 
 
+def to_go(hub: Hub, *dishes: dict) -> None:
+    """Lee's to-go order, rung in and sent on Thursday."""
+    opened = step("open", "create", 1, order_type="takeout", customer_name="Lee", channel="phone")
+    assert hub.send(3, opened, *dishes, step("send", "fire", 3, course="*"))["refused"] == []
+
+
+SCREENS = ("/kitchen/screen?stations=sushi", "/kitchen/pass")
+
+
+def cooks_see(hub: Hub, path: str) -> list[list[str]]:
+    """The dishes on each ticket of a kitchen's screen, as it reads now."""
+    answer = hub.c.get(path)
+    assert answer.status_code == 200, answer.text
+    return [[line["line_id"] for line in ticket["lines"]] for ticket in answer.json()["tickets"]]
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_a_dish_on_a_to_go_order_closed_days_ago_is_on_no_screen_of_the_kitchen_either(hub: Hub, path: str):
+    """Ben's handheld still shows Thursday's order, and on Sunday he rings a roll in on it. An order to go may be
+    paid for and closed before it is made, so a screen shows a closed one too: it asks which day that was."""
+    to_go(hub, dish("beer", "L1", 2))
+    paid_and_closed(hub)
+    sunday = 3 * DAY + 9 * HOUR
+    answer = hub.send(sunday + 1, *dessert(sunday))
+    assert [entry["after"] for entry in answer["stays_closed"]] == ["roll"] and answer["print_jobs"] == []
+    assert cooks_see(hub, path) == []
+
+
+@pytest.mark.parametrize("path", SCREENS)
+def test_a_to_go_order_closed_before_it_was_made_is_on_the_screens_until_its_day_ends(hub: Hub, path: str):
+    to_go(hub, dish("roll", "L1", 2, request=ROLL))
+    paid_and_closed(hub)
+    assert cooks_see(hub, path) == [["L1"]]
+    hub.clock.now = T0 + FOUR - 1
+    assert cooks_see(hub, path) == [["L1"]]
+    hub.clock.now = T0 + FOUR
+    assert cooks_see(hub, path) == []
+
+
 def test_what_is_owed_for_it_stands_in_its_own_days_report(hub: Hub):
     a4(hub)
     paid_and_closed(hub)

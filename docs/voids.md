@@ -352,9 +352,10 @@ and the kitchen had a ticket for guests who went home on Thursday. Now:
   floor map and in no list of open checks.
 - **Thursday's report shows what is owed for it**, among the checks closed and not paid in full
   (`day-report.md`).
-- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day. So the screens
-  of an evening without a hub, which send it all the next morning, print no heap of tickets for food that was
-  eaten either. What was not closed yet prints, headed LATE, as before.
+- **Nothing of it is cooked.** No ticket prints for a check that was closed on an earlier day, and none stands
+  on the kitchen's screens or the pass. So the screens of an evening without a hub, which send it all the next
+  morning, print no heap of tickets for food that was eaten either. What was not closed yet prints, headed
+  LATE, as before.
 - **The screen that sent it says so**, in the line that stays until somebody dismisses it: "Table A4: this
   check was closed on Thursday, January 14, and stays closed. What was added is on it and in that day's
   report. Nothing went to the kitchen."

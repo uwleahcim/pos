@@ -51,9 +51,12 @@ WAIT = 10  # seconds a test waits for what has to happen; far more than it takes
 
 AS_IT_WAS = {
     # what every screen was answered through the evening of so many checks by the hub as it stood before the
-    # answers were kept (commit 3f0ac8f7), every answer's bytes run together: recorded there, with this test
-    90: "07e6ef10fc9cd8b236dee6f9cec8307d",
-    36: "c43f9495d0e995bfe5bb9f6f3c3f12f1",
+    # answers were kept (commit 3f0ac8f7), every answer's bytes run together: recorded there, with this test.
+    # Recorded again on 2027-01-01, when a to-go order that was closed on an earlier day left the screens: this
+    # evening begins at three in the morning on the restaurant's clock, so its day ends an hour into it. The
+    # answers of before without the tickets of those orders are the answers of now, byte for byte.
+    90: "64ba0e45751cad412e670d1fa6c6b8d5",
+    36: "edffda08619820887355d6ff3bc57c56",
 }
 
 

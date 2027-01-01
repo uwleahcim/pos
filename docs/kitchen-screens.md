@@ -200,7 +200,7 @@ A screen follows the paper, rule for rule:
 | An order sent ahead for a later time | On it when its paper ticket prints, not before, and as it stands then: what was changed or taken off before that is not marked, for the kitchen never had it |
 | A dish sent from a screen that prints no ticket at that station (`ticket-skips.md`) | Not on that station's screen either |
 | A table's check or a bar tab that was closed | Off it: the food was eaten |
-| A to-go order paid and closed | **Still on it**, until it is marked Ready |
+| A to-go order paid and closed | **Still on it**, until it is marked Ready or its day ends at four in the morning |
 | A to-go order marked Ready or Picked up | Off it |
 | An order voided whole | Off it |
 | A dish moved to another check (`moves.md`) | On the ticket of the check it is on now, made if it was made |
@@ -408,7 +408,7 @@ something that can change its tickets did:
 | Nothing | Nothing: the screen is answered what was written the last time |
 | A check changed (a dish sent, voided, moved or marked, the order closed or marked Ready) | That check |
 | A ticket of an order sent ahead printed, or was put on hold | That order |
-| The time of an order sent ahead came, or a ticket became four hours old | That order |
+| The time of an order sent ahead came, a ticket became four hours old, or the day of a closed to-go order ended | That order |
 | A sending screen was told to print elsewhere (`ticket-skips.md`) | The checks with a dish sent from it |
 | The takeout station changed, or the name of a station, a course or an allergen | Every check, once |
 | "The kitchen marks to-go orders Ready" was turned on or off | Every check, once |

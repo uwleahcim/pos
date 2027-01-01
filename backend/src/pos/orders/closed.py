@@ -100,10 +100,18 @@ STAYS_CLOSED = (
 def over(state: OrderState, now_ms: int) -> bool:
     """Whether a check is closed and done with: it was closed before the service of the day it is now began
     (four in the morning, `pos.localtime.service_day`), and it is no order for today or a day to come."""
+    done_with = over_from(state)
+    return done_with is not None and done_with <= now_ms
+
+
+def over_from(state: OrderState) -> int | None:
+    """From what moment on a closed check is done with (`over`): when the service of the day it was closed on
+    ends, or of the day it is wanted for, whichever is later. None for a check that is not closed."""
     if state.status != "closed" or state.closed_at is None:
-        return False
-    today, _ = service_day(service_day_of(now_ms))
-    return max(state.closed_at.wall_ms, promised_ms(state.fields.get("promised_at")) or 0) < today
+        return None
+    last = max(state.closed_at.wall_ms, promised_ms(state.fields.get("promised_at")) or 0)
+    _, ends = service_day(service_day_of(last))
+    return ends
 
 
 def seen_closed(state: OrderState) -> HLC | None:
