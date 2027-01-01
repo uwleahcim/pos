@@ -340,6 +340,7 @@ class _GuestsScreenState extends State<GuestsScreen> {
             for (final guest in report.everyone)
               if (guest.name.isNotEmpty) guest.phone: guest.name,
           },
+          last: report.last,
         ),
       ),
     );
