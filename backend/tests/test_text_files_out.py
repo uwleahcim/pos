@@ -575,7 +575,6 @@ def test_a_link_is_good_for_a_month_and_then_leads_nowhere(tmp_path):
     assert rig.api.get(f"/f/{make_token(link_key(make()['seal']), T0 + MONTH)}/Prices.xlsx").status_code == 404
     assert rig.api.get(f"/f/{'A' * 28}/Prices.xlsx").status_code == 404
     rig.now += MONTH + 1
-    rig.the_door._now = lambda: int(rig.now * 1000)  # noqa: SLF001 - the door on the test's clock
     assert rig.street.get(path).status_code == 404 and rig.api.get(path).status_code == 404
 
 
