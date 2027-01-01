@@ -308,7 +308,8 @@ loses power in the middle has the old file or the new one, never half of one.
   makes the thing under it, and a call whose id is there already makes nothing and is answered with what
   the first made, as it stands now. The party, the reservation, the note for the shift, the entry of the
   manager's log and the entry of the waste log are made this way (audit of 9 December, finding 3); a punch
-  (`punch_id`), a change of points by hand, a text and every step of an order (`op_id`) were already. In
+  (`punch_id`), a change of points by hand, a text and every step of an order (`op_id`) were already, and
+  the text to a waiting party is too (`POST /waitlist/{id}/text`). In
   the app the id belongs to the words typed (`MadeOnce`, `apps/pos_app/lib/made_once.dart`): the same
   words sent again go under the same id until the hub says the thing is made, and other words are another
   thing. A call that only changes a thing that is there (`PUT /waitlist/{id}`) needs none: done twice, it

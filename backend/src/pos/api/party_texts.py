@@ -25,6 +25,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Protocol
 
+import psycopg
+
 from ..messaging import TABLE, table_text
 from ..texts import FAILED, WAITING, Refused, Text, Thread, number_of
 from ..twilio import TwilioMessenger
@@ -43,6 +45,8 @@ back. A guest does not notice them, and a host who tapped the wrong row has no o
 OFFERED = 5
 """For how long the screen that sent it offers to take it back, in seconds. Less than `HELD`, by more than a
 tap takes to reach the hub: what is offered can still be done."""
+UNREADABLE = (ValueError, TypeError, LookupError, ArithmeticError, RuntimeError, OSError, psycopg.Error)
+"""What reading the conversations can fail with: the database away, or a row in it that makes no sense."""
 
 
 class Texting(Protocol):
@@ -152,7 +156,7 @@ def with_texts(state: Texting, rows: Sequence[Mapping[str, Any]], *, may: bool) 
             for text in state.texts.store.since(phones, min(row["at_ms"] for row in rows)):
                 written[text.phone].append(text)
             threads = state.texts.store.bare(phones)
-        except Exception:  # noqa: BLE001 - who is waiting is told whether or not the texts can be read
+        except UNREADABLE:
             log.exception("what became of the waiting parties' texts could not be read")
             numbers = {}
     told: list[dict[str, Any]] = []

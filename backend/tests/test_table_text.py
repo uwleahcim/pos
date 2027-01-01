@@ -11,6 +11,7 @@ from email.utils import format_datetime
 from typing import Any
 
 import httpx
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -626,13 +627,14 @@ def test_a_party_that_was_texted_stands_in_line_no_more_for_the_wait_that_is_sug
     assert door.state(lee) == "failed" and ahead() == 1, "a text that did not go told nobody"
 
 
-def test_the_list_is_told_when_the_texts_cannot_be_read(monkeypatch, caplog):
+@pytest.mark.parametrize("fault", [psycopg.OperationalError("the connection is closed"), KeyError("state")])
+def test_the_list_is_told_when_the_texts_cannot_be_read(monkeypatch, caplog, fault):
     door = Door()
     chen = door.add()
     door.tap(chen, A)
 
     def broken(*args: Any) -> Any:
-        raise RuntimeError("no")
+        raise fault
 
     monkeypatch.setattr(door.texts.store, "since", broken)
     assert door.says(chen) is None

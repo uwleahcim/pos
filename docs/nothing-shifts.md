@@ -130,6 +130,13 @@ getting the address boxes) may make room for it: that is the person's own doing,
   after the call ended, often while the order was still being rung in). The calls' end of the line is as
   wide with no call as with many, and empty until there is one; where nobody may text, the line says "No
   recorded calls yet". A text that arrives changes the words of its half.
+- **What became of a text to a waiting party, and what its guest answers, stand on the name's own line of the
+  waitlist** (`PartyName`, `lib/screens/party_text.dart`; `waitlist.md`, "A text when the table is ready").
+  Both come by themselves, so the line is as high with the words as without them, whatever letters a guest
+  writes in. They are said in the longest form that fits beside the name, and not at all where none does:
+  then the button beside Seat says it alone. That button turns from **Table ready** into **Texts** when
+  another screen sent the text, so it is as wide for the one as for the other, and for a moment after it
+  turned a tap on it does nothing (`PartyTextButton`).
 - **What a check reads as it opens comes up with the check, in one step**: the customer's note, tags and
   points, the calls and the texts with their number, and who the host seated at the table. They are asked
   for once the check is read and before it is drawn (`_linesWait` in `_fetch`: four tenths of a second at
