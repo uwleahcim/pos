@@ -519,6 +519,16 @@ class Waitlist:
         self.store.put(called)
         return called
 
+    def while_waiting[R](self, party_id: str, work: Callable[[Party], R]) -> tuple[Party, R]:
+        """`work` is done for a party that waits, as one step with every change to the list: until it is done
+        nobody seats the party, takes it off or puts its number right, and two hosts who ask for the same
+        thing at two screens take turns. For what is done for a party outside the list, which the list knows
+        nothing of (it is texted: `pos.api.party_texts`). `work` changes nothing on the list: it holds the
+        lock (`as_one_step`)."""
+        with self.one_at_a_time:
+            party = self._waiting(party_id, self.now_ms())
+            return party, work(party)
+
     @as_one_step
     def seat(self, party_id: str, table: str, *, table_label: str = "", order_id: str = "", by: str = "") -> Party:
         """A waiting party sits down at `table`; `order_id` is the check opened for it. One already sat is
@@ -601,11 +611,16 @@ class Waitlist:
         sat = [p for p in came if p.seated_ms is not None and p.order_id]
         return sorted(sat, key=lambda p: p.seated_ms or 0)
 
-    def suggest(self) -> dict[str, Any]:
+    def suggest(self, told: Callable[[Sequence[Party]], Sequence[Party]] | None = None) -> dict[str, Any]:
         """The wait to tell a party that comes now, by how many they are (`suggestions`), with the waits the
-        screens offer. It is read off the clock, so it is asked when a party is added and not with the list."""
+        screens offer. It is read off the clock, so it is asked when a party is added and not with the list.
+
+        `told` is handed tonight's parties and gives them back with the ones that heard in another way that
+        their table is ready counted as called (they were texted: `pos.api.party_texts`): like those that
+        were called, they stand in line for a table no more."""
         now = self.now_ms()
-        return {"suggest": suggestions(self._tonight(now), now), "quotes": list(QUOTES)}
+        parties = self._tonight(now)
+        return {"suggest": suggestions(parties if told is None else told(parties), now), "quotes": list(QUOTES)}
 
     def tonight(self) -> dict[str, Any]:
         """Tonight's list: who is `waiting`, in the order they came, and who went off it `earlier` (the last

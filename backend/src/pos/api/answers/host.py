@@ -1,13 +1,15 @@
 """The host's two lists: the reservation book (`pos.api.reservations`, docs/reservations.md) and the waitlist
 (`pos.api.waitlist`, docs/waitlist.md). Neither reads an order: a party seated on a check names it
 (`order_id`) and nothing of it. The bonus that is due a number is a count the guest list works out
-(`pos.api.seated.with_dues`), there only where the screen asked for it (`?bonus=true`)."""
+(`pos.api.seated.with_dues`), there only where the screen asked for it (`?bonus=true`). What a party on the
+waitlist was texted is read from the conversation under its number (`pos.api.party_texts`)."""
 
 from __future__ import annotations
 
 from typing import NotRequired, TypedDict
 
 from .settings import NamedById
+from .texts import ThreadLast
 
 
 class BookingClash(TypedDict):
@@ -103,6 +105,18 @@ class CallerBookings(TypedDict):
     booked: list[CallerBooking]
 
 
+class PartyText(TypedDict):
+    """What the conversation under a waiting party's number says of it since it came."""
+
+    can: bool  # whoever asks may text with guests
+    stopped: bool  # the guest answered STOP: no text goes to them
+    state: str  # of the text that its table is ready: empty (not texted) | waiting | sent | delivered | read | failed
+    at_ms: int | None
+    said: str  # why it did not go
+    wrote: ThreadLast | None  # the guest's newest text, unless it was read and the party was texted after it
+    unread: int  # how many of the guest's texts nobody has opened
+
+
 class Party(TypedDict):
     """A party on the waitlist, as `pos.waitlist.Party` writes it, with the tags its number carries."""
 
@@ -127,6 +141,7 @@ class Party(TypedDict):
     ended_by: str
     waited_minutes: int | None
     tags: list[str]
+    text: NotRequired[PartyText | None]  # on a party still waiting; null where no text can go to it
     back_due: NotRequired[int]  # points; on a party still waiting, asked with `bonus`
     first_due: NotRequired[int]
 
@@ -159,6 +174,20 @@ class PartyChanged(Tonight):
     party: Party
 
 
+class TextHeld(TypedDict):
+    """A text that has not gone yet, and can be taken back."""
+
+    id: str
+    words: str
+    seconds: int  # for how long to offer it
+
+
+class PartyTexted(PartyChanged):
+    """`POST /waitlist/{id}/text`: what every change answers, and the text while it can be taken back."""
+
+    held: TextHeld | None
+
+
 # (`from` is a word of the language, so this one is written the other way)
 WaitSuggested = TypedDict(
     "WaitSuggested",
@@ -185,4 +214,12 @@ class WaitSuggestions(TypedDict):
     quotes: list[int]
 
 
-__all__ = ["BookingChanged", "CallerBookings", "DayBook", "PartyChanged", "Tonight", "WaitSuggestions"]
+__all__ = [
+    "BookingChanged",
+    "CallerBookings",
+    "DayBook",
+    "PartyChanged",
+    "PartyTexted",
+    "Tonight",
+    "WaitSuggestions",
+]

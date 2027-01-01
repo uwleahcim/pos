@@ -11,8 +11,8 @@ id is there already makes nothing: it is answered with what the first one made, 
 the second one says and whatever was done with the thing since. A call without `id` is made as it always
 was, under an id of the hub's own, which is what a screen of an older build sends.
 
-Five calls take it: `POST /waitlist`, `POST /reservations`, `POST /notes`, `POST /logbook` and
-`POST /waste`. The same holds elsewhere under names of their own: a punch at the time clock (`punch_id`), a
+Six calls take it: `POST /waitlist`, `POST /reservations`, `POST /notes`, `POST /logbook`, `POST /waste` and
+`POST /waitlist/{id}/text`. The same holds elsewhere under names of their own: a punch at the time clock (`punch_id`), a
 change of points by hand (`id`), a text (`id`) and every step of an order (`op_id`).
 
 Only this shape is taken, and anything else is refused with the body (422) before a rule reads it. An id is

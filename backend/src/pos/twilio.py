@@ -31,6 +31,10 @@ customer.
 (a Ready pressed, taken back and pressed again tells the customer once), and no more than `MOST_AN_HOUR`
 texts go out in an hour, whatever asks for them.
 
+**Taken back before it goes** (`take_back`). A text that one tap sends, such as "your table is ready" to a
+party on the waitlist, can be held in the line for a few seconds first (`deliver`, `after`), and whoever
+tapped by mistake takes it out again. Once it is on its way to Twilio nobody can.
+
 **The other way** (docs/text-inbox.md). The same account is asked for the texts that came to the
 restaurant's number (`heard`: Twilio's list of the account's messages since a moment), which pictures a
 text carries (`pictures_of`) and for a picture itself (`picture`). A hub has no address on the internet for
@@ -110,7 +114,7 @@ NUMBERS_FOR = 600.0
 
 NOT_REACHED = "Twilio could not be reached"
 NO_ANSWER = "Twilio did not answer: the text may or may not have gone"
-NO_NUMBER = "the number on the order is not one a text can be sent to"
+NO_NUMBER = "that number is not one a text can be sent to"
 SAME_AGAIN = "the same text went to this number a few minutes ago: it was not sent twice"
 NO_MOBILE = "that is not a phone number a text can go to"
 NOT_DELIVERED = "the phone company did not deliver it"
@@ -131,7 +135,7 @@ SAID = {
     11751: "the pictures are too big together for one text",
     12300: "Twilio did not take the picture: it is not a kind a text carries",
     21610: "the customer answered STOP to an earlier text: Twilio sends them no more",
-    21614: "the number on the order is no mobile number",
+    21614: "that number is no mobile number",
     21659: "the number to send from is not one of this Twilio account's",
     21660: "the number to send from is not one of this Twilio account's",
     30003: "the phone could not be reached",
@@ -330,12 +334,22 @@ class TwilioMessenger:
                 log.warning("texts: one could not be written down (%s)", type(err).__name__)
         self._later(0.0, lambda: self._try(outcome, to, message.body, 1), outcome)
 
-    def deliver(self, text_id: str, to: str, body: str, media: tuple[str, ...] = ()) -> None:
-        """Puts a text a person typed in the line. It is in its conversation already (`pos.texts`), under
-        `text_id`: what becomes of it is told there. `media` are the addresses Twilio fetches its pictures
-        from. The same words twice are a person's to send; the hour's limit holds for them as for every
-        text."""
-        outcome = Outcome(int(self._now() * 1000), TYPED, "", text_id=text_id)
+    def deliver(
+        self,
+        text_id: str,
+        to: str,
+        body: str,
+        media: tuple[str, ...] = (),
+        *,
+        kind: str = TYPED,
+        after: float = 0.0,
+    ) -> None:
+        """Puts a text a person typed, or sent with a tap (`kind`), in the line. It is in its conversation
+        already (`pos.texts`), under `text_id`: what becomes of it is told there. `media` are the addresses
+        Twilio fetches its pictures from. It goes `after` so many seconds, and until then it can be taken
+        back (`take_back`). The same words twice are a person's to send; the hour's limit holds for them as
+        for every text."""
+        outcome = Outcome(int(self._now() * 1000), kind, "", text_id=text_id)
         with self._lock:
             self._outcomes.append(outcome)
         number = e164(to)
@@ -346,7 +360,35 @@ class TwilioMessenger:
         if held:
             self._settle(outcome, FAILED, said=held)
             return
-        self._later(0.0, lambda: self._try(outcome, number, body, 1, media), outcome)
+        self._later(after, lambda: self._try(outcome, number, body, 1, media), outcome)
+
+    def take_back(self, text_id: str, to: str, body: str) -> bool:
+        """Takes a text that has not gone yet out of the line: one that is held for a few seconds, or one
+        that Twilio could not be reached for and that waits for its next try. Whether it was there to take:
+        False for one that went, that is on its way this moment, or that this line never had.
+
+        It is as if it had never been handed over: no outcome is kept of it, and it is not counted among the
+        hour's texts. Nothing is said to the keeper: whoever takes a text back also takes it out of its
+        conversation (`pos.texts.Texts.unsay`)."""
+        number = e164(to)
+        with self._lock:
+            for due in self._due:
+                taken = due[3]
+                if taken is not None and taken.text_id == text_id:
+                    break
+            else:
+                return False
+            self._due.remove(due)
+            heapq.heapify(self._due)
+            kept = [outcome for outcome in self._outcomes if outcome is not taken]
+            self._outcomes.clear()
+            self._outcomes.extend(kept)
+            for n in reversed(range(len(self._went))):
+                if self._went[n][1:] == (number, body):
+                    del self._went[n]  # the last one counted with these words: one sent before it stays counted
+                    break
+        log.info("texts: %s was taken back before it went", _what(taken))
+        return True
 
     def _held_back(self, to: str, body: str, *, twice: bool = False) -> str:
         """Why this text is not sent at all: the same went to the same number just now (unless it may go
@@ -528,7 +570,7 @@ class TwilioMessenger:
     def _settle(self, outcome: Outcome, state: str, *, code: int | None = None, said: str = "") -> None:
         with self._lock:
             outcome.state, outcome.code, outcome.said = state, code, said
-        what = f"the {outcome.kind} text for order {outcome.order_id}" if outcome.order_id else "a typed text"
+        what = _what(outcome)
         if state == FAILED:
             log.warning("texts: %s did not go: %s", what, said)
         else:
@@ -715,6 +757,13 @@ class TwilioMessenger:
         except (httpx.HTTPError, RuntimeError):
             return None
         return kind, b"".join(parts)
+
+
+def _what(outcome: Outcome) -> str:
+    """Which text it was, for the hub's log: what it was about and for which order, never to whom."""
+    if outcome.order_id:
+        return f"the {outcome.kind} text for order {outcome.order_id}"
+    return "a typed text" if outcome.kind == TYPED else f"a {outcome.kind} text"
 
 
 def _json(answer: httpx.Response) -> dict[str, Any]:
