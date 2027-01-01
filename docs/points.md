@@ -1571,7 +1571,8 @@ Orders screen › **Location** (manager PIN) › **Guests**. Open the guest, and
   last day they count ("they count until Nov 15, 2027", or "they count no more").
 - **All of them together**: once anybody's points were changed by hand, the head of the guest list says
   so in a line, "By hand: 3 changes · 80 given · 20 taken". Tap it for **Points by hand**: every change
-  of the last 12 months, the newest first, with whose points, why, which manager, the day and the time.
+  of the last 12 months, the newest first, with whose points, why, which manager, the day and the time
+  (a day of another year than the guest list ends in says its year, as the list does).
   It is there to read. Nothing on it changes anything.
 
 ### Who can

@@ -285,7 +285,7 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
 /// Every change the managers made by hand in the year the guest list reads, the newest first: whose points,
 /// how many, why, whose PIN and when. Read only: nothing changes or takes out a change.
 class PointsByHandScreen extends StatefulWidget {
-  const PointsByHandScreen({super.key, required this.api, required this.token, this.names = const {}});
+  const PointsByHandScreen({super.key, required this.api, required this.token, this.names = const {}, this.last});
 
   final PosApi api;
 
@@ -295,6 +295,10 @@ class PointsByHandScreen extends StatefulWidget {
   /// What each number is called in the guest list, by its digits; a number it does not name is said as a
   /// number.
   final Map<String, String> names;
+
+  /// The last day the guest list reads, by the hub: a change of another year than that one says its year, as the
+  /// list does. Without one it goes by this device's own day.
+  final DateTime? last;
 
   @override
   State<PointsByHandScreen> createState() => _PointsByHandScreenState();
@@ -340,7 +344,8 @@ class _PointsByHandScreenState extends State<PointsByHandScreen> {
   String _when(BuildContext context, int atMs) {
     final at = DateTime.fromMillisecondsSinceEpoch(atMs);
     final local = MaterialLocalizations.of(context);
-    final day = at.year == DateTime.now().year ? local.formatShortMonthDay(at) : local.formatShortDate(at);
+    final thisYear = at.year == (widget.last ?? DateTime.now()).year;
+    final day = thisYear ? local.formatShortMonthDay(at) : local.formatShortDate(at);
     return '$day, ${local.formatTimeOfDay(TimeOfDay.fromDateTime(at))}';
   }
 
