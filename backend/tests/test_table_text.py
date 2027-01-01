@@ -6,6 +6,7 @@ nothing here reaches the internet, and the numbers are made up."""
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from email.utils import format_datetime
 from typing import Any
@@ -16,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from pos.api.app import create_app
-from pos.api.party_texts import HELD, OFFERED
+from pos.api.party_texts import HELD, OFFERED, as_called
 from pos.identity.staff import Directory, Staff
 from pos.menu.service import MenuService, load_definitions
 from pos.messaging import table_text
@@ -154,6 +155,11 @@ class Door:
         self.c.post(f"/texts/with/{who}/read", json=HOLLY)
         told: dict[str, Any] = self.c.get(f"/texts/with/{who}", params=HOLLY).json()
         return told
+
+    def told_ms(self) -> dict[str, int | None]:
+        """When each party tonight was told that its table is ready, as the suggested wait counts it."""
+        waitlist = self.app.state.waitlist
+        return {party.party_id: party.called_ms for party in as_called(self.app.state, waitlist.store.since(0))}
 
     def sent(self) -> list[tuple[str, str]]:
         return [(post["To"], post["Body"]) for post in self.phones.posts]
@@ -346,7 +352,7 @@ def test_a_later_tap_is_offered_what_is_left_of_the_time():
 def test_a_second_text_goes_when_it_is_asked_for_and_then_once_too():
     door = Door()
     chen = door.add()
-    door.tap(chen, A)
+    first = door.tap(chen, A)["party"]["text"]["at_ms"]
     door.arrives()
     door.passes(300)
     again = door.tap(chen, B, again=True)
@@ -354,12 +360,16 @@ def test_a_second_text_goes_when_it_is_asked_for_and_then_once_too():
     assert door.tap(chen, B, again=True)["held"]["id"] == B
     door.passes(HELD)
     assert len(door.sent()) == 2 and door.state(chen) == "sent"
+    # they were told when the first one went, for the wait that is suggested to the next party
+    assert door.told_ms() == {chen: first}
 
 
 def test_two_hosts_tapping_in_the_same_moment_send_one_text():
+    """The second tap comes when the first has read that nobody texted the party, and has not written yet."""
     door = Door()
     chen = door.add()
-    other = in_between(door.app.state.waitlist, lambda: door.tap(chen, B, by={"staff_id": "s1"}))
+    waitlist = door.app.state.waitlist
+    other = in_between(waitlist, lambda: door.tap(chen, B, by={"staff_id": "s1"}), store=door.texts.store, name="since")
     first = door.tap(chen, A)
     other["joined"]()
     assert first["held"] is not None and other["second"]["held"] == first["held"]
@@ -429,6 +439,7 @@ def test_a_guest_who_answered_stop_is_not_texted():
     chen = door.add()
     door.writes("STOP")
     assert door.says(chen)["stopped"] is True and door.says(chen)["state"] == ""
+    assert door.says(chen, KEN) == {**NOTHING, "can": False}, "what the guest answered is for who may read texts"
     assert refused(door.post(chen))[:2] == (409, "stopped") and door.sent() == []
     door.writes("START")
     assert door.says(chen)["stopped"] is False and door.post(chen).status_code == 200
@@ -539,7 +550,8 @@ def test_a_guest_who_writes_before_being_texted_is_heard_too():
     assert (says["state"], says["wrote"]["body"], says["unread"]) == ("", "We are outside", 1)
     # a tap texts them, and nobody has read what they wrote by it
     door.tap(chen, A)
-    assert (door.says(chen)["state"], door.says(chen)["unread"]) == ("waiting", 1)
+    says = door.says(chen)
+    assert (says["state"], says["wrote"]["body"], says["unread"]) == ("waiting", "We are outside", 1)
     assert door.c.get("/texts/unread", params=HOLLY).json()["unread"] == 1
     door.undo(chen, A)
     door.opens()
@@ -565,13 +577,17 @@ def test_a_number_that_is_put_right_reads_as_not_texted():
 
 def test_a_guest_who_comes_a_second_time_in_one_evening_begins_anew():
     door = Door()
+    lee = door.add("Lee", phone="781 555 0177")  # waits all along: the texts are read from when they came
     chen = door.add()
     door.tap(chen, A)
     door.passes(HELD + 60)
     door.writes("Thank you!")
     door.c.post(f"/waitlist/{chen}/seat", json={**HOLLY, "table": "A1"})
     door.passes(7200)
-    assert door.says(door.add()) == NOTHING
+    again = door.add()
+    assert door.says(again) == NOTHING
+    told = door.told_ms()
+    assert told[chen] is not None and told[lee] is None and told[again] is None
 
 
 def test_two_parties_each_say_their_own():
@@ -582,6 +598,11 @@ def test_two_parties_each_say_their_own():
     door.writes("Be right there", who=LEE)
     assert door.says(chen) == NOTHING
     assert (door.state(lee), door.says(lee)["wrote"]["body"]) == ("sent", "Be right there")
+    # and a party that comes later takes nothing from what was sent before it came
+    door.passes(60)
+    assert door.says(door.add("Ames", phone="781 555 0150")) == NOTHING
+    assert (door.state(lee), door.says(lee)["wrote"]["body"]) == ("delivered", "Be right there")
+    assert [party for party, at_ms in door.told_ms().items() if at_ms is not None] == [lee]
 
 
 def test_a_conversation_that_has_a_name_keeps_it():
@@ -619,9 +640,21 @@ def test_the_screens_are_told_of_the_tap_and_of_what_becomes_of_it():
     told.clear()
     door.passes(HELD)
     assert told == ["texts"]
+    # and of one that is taken back: the page Texts shows it no more
+    lee = door.add("Lee", phone="781 555 0177")
+    door.tap(lee, B)
     told.clear()
-    door.undo(door.add("Lee", phone="781 555 0177"), B)
-    assert "waitlist" in told
+    door.undo(lee, B)
+    assert sorted(set(told)) == ["texts", "waitlist"]
+
+
+def test_a_screen_that_shows_the_bonus_that_is_due_goes_on_showing_it():
+    door = Door()
+    chen = door.add()
+    r = door.c.post(f"/waitlist/{chen}/text", params={"bonus": "true"}, json={**HOLLY, "id": A})
+    for party in (r.json()["waiting"][0], r.json()["party"]):
+        assert {"back_due", "first_due", "text"} <= set(party)
+    assert "back_due" not in door.tap(chen, A)["waiting"][0], "a screen that did not ask is not told"
 
 
 def test_a_party_that_was_texted_stands_in_line_no_more_for_the_wait_that_is_suggested():
@@ -651,6 +684,15 @@ def test_a_party_that_was_texted_stands_in_line_no_more_for_the_wait_that_is_sug
     assert door.state(lee) == "failed" and ahead() == 1, "a text that did not go told nobody"
 
 
+def test_a_party_called_by_voice_before_its_text_was_told_then():
+    door = Door()
+    chen = door.add()
+    called = door.c.post(f"/waitlist/{chen}/called", json=HOLLY).json()["party"]["called_ms"]
+    door.passes(60)
+    door.tap(chen, A)
+    assert door.told_ms() == {chen: called}
+
+
 @pytest.mark.parametrize("fault", [psycopg.OperationalError("the connection is closed"), KeyError("state")])
 def test_the_list_is_told_when_the_texts_cannot_be_read(monkeypatch, caplog, fault):
     door = Door()
@@ -666,6 +708,19 @@ def test_the_list_is_told_when_the_texts_cannot_be_read(monkeypatch, caplog, fau
     # the wait to tell the next party is suggested as well, from the calls by voice alone
     assert door.c.get("/waitlist/suggest").status_code == 200
     assert "which parties were texted that their table is ready could not be read" in caplog.text
+
+
+def test_the_log_says_what_kind_of_text_it_was_and_nothing_of_the_guest(caplog):
+    door = Door()
+    chen = door.add()
+    with caplog.at_level(logging.DEBUG):
+        door.tap(chen, A)
+        door.undo(chen, A)
+        door.tap(chen, B)
+        door.passes(HELD)
+    logged = "\n".join(record.getMessage() for record in caplog.records if record.name.startswith("pos"))
+    assert "a table text was taken back before it went" in logged and "a table text: sent" in logged
+    assert "Chen" not in logged and "0142" not in logged
 
 
 def test_a_hub_whose_database_takes_no_writes_says_so(monkeypatch):
@@ -689,14 +744,25 @@ def test_taking_one_text_out_of_the_line_leaves_the_others_where_they_stood():
     for n, party in enumerate(parties):
         door.tap(party, f"{n}" * 32)
         door.passes(1)
-    assert door.undo(parties[0], "0" * 32).status_code == 200
+    assert door.undo(parties[1], "1" * 32).status_code == 200
     assert door.messenger.waiting == 2
-    door.passes(HELD - 2)
-    assert [to for to, _ in door.sent()] == ["+17815550151"]
+    door.passes(HELD - 3)
+    assert [to for to, _ in door.sent()] == ["+17815550150"]
     door.passes(1)
-    assert [to for to, _ in door.sent()] == ["+17815550151", "+17815550152"]
+    assert [to for to, _ in door.sent()] == ["+17815550150"], "the one that was taken back was due now"
+    door.passes(1)
+    assert [to for to, _ in door.sent()] == ["+17815550150", "+17815550152"]
     assert door.messenger.take_back("2" * 32, "+17815550152", "") is False, "what went is not in the line"
     assert door.messenger.about()["day"]["texts"] == 2
+
+
+def test_taking_back_the_first_in_the_line_leaves_the_next_one_due_next():
+    door = Door()
+    for text_id, after in ((A, 1.0), (B, 3.0), (C, 2.0)):
+        door.messenger.deliver(text_id, PAT, f"text {text_id[0]}", after=after)
+    assert door.messenger.take_back(A, PAT, f"text {A[0]}")
+    door.passes(2)
+    assert [body for _, body in door.sent()] == [f"text {C[0]}"]
 
 
 def test_a_text_that_was_taken_back_does_not_count_for_the_hour(monkeypatch):
@@ -712,6 +778,21 @@ def test_a_text_that_was_taken_back_does_not_count_for_the_hour(monkeypatch):
     door.passes(HELD)
     assert len(door.sent()) == 2
     assert door.tap(chen, "f" * 32, again=True)["held"] is None, "two went in this hour"
+
+
+def test_a_text_that_went_keeps_its_own_hour_when_the_same_words_are_taken_back(monkeypatch):
+    monkeypatch.setattr("pos.twilio.MOST_AN_HOUR", 2)
+    door = Door()
+    chen = door.add()
+    door.writes("Hello")  # the number is known: no text says how to stop, and all have the same words
+    door.tap(chen, A)
+    door.passes(3000)
+    door.tap(chen, B, again=True)
+    door.undo(chen, B)
+    door.passes(700)  # the hour of the one that went is over
+    for text_id in (C, "d" * 32):
+        assert door.tap(chen, text_id, again=True)["held"] is not None
+    assert len({body for _, body in door.sent()}) == 1
 
 
 def test_the_texts_of_several_numbers_are_read_at_once_in_the_order_they_were_written_down():

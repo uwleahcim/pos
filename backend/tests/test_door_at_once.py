@@ -40,13 +40,17 @@ class Turnstile:
         self._lock.release()
 
 
-def in_between(rules: Waitlist | Reservations, second: Callable[[], Any]) -> dict[str, Any]:
+def in_between(
+    rules: Waitlist | Reservations, second: Callable[[], Any], *, store: Any = None, name: str = "get"
+) -> dict[str, Any]:
     """Arranges that `second`, another host's whole call, comes right after the next read of a party or a
     reservation from the store of `rules` and before whatever that reader writes. What `second` answered
-    (or was refused with) is under `second` once `joined` is called."""
+    (or was refused with) is under `second` once `joined` is called. `store` and `name` are another store and
+    the read of it that it comes after: what a rule decides by may be kept elsewhere."""
     moved = threading.Event()  # the second host's call is over, or it waits for the first host's
     rules.one_at_a_time = Turnstile(moved)  # type: ignore[assignment]
-    read = rules.store.get
+    store = rules.store if store is None else store
+    read = getattr(store, name)
     out: dict[str, Any] = {}
     hosts: list[threading.Thread] = []
 
@@ -57,8 +61,8 @@ def in_between(rules: Waitlist | Reservations, second: Callable[[], Any]) -> dic
             out["second"] = err
         moved.set()
 
-    def get(key: str) -> Any:
-        found = read(key)
+    def get(*asked: Any) -> Any:
+        found = read(*asked)
         if not hosts:
             hosts.append(threading.Thread(target=other_host))
             hosts[0].start()
@@ -69,7 +73,7 @@ def in_between(rules: Waitlist | Reservations, second: Callable[[], Any]) -> dic
         hosts[0].join(60)
         assert not hosts[0].is_alive()
 
-    rules.store.get = get  # type: ignore[method-assign]
+    setattr(store, name, get)
     out["joined"] = joined
     return out
 
