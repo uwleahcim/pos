@@ -118,7 +118,9 @@ def take_back(state: Texting, waitlist: Waitlist, party_id: str, *, text_id: str
     """The host tapped by mistake: the text is taken out of the line and of its conversation, as if nobody had
     sent it. `text_id` says which one; left out, it is the party's newest. One that is not there was taken
     back already (this is asked again when an answer is lost), and one that did not go needs no taking
-    back. Refused (`already_sent`) for one that is on its way to the guest."""
+    back. A party that sat down or left meanwhile is spared it too: to be seated stops no text by itself,
+    since a host may mark the table and text the guest in to it. Refused (`already_sent`) for one that is on
+    its way to the guest."""
     texts = state.texts
 
     def unwrite(party: Party) -> None:
@@ -135,7 +137,7 @@ def take_back(state: Texting, waitlist: Waitlist, party_id: str, *, text_id: str
             raise Refused("already_sent", "The text has gone already.")
         texts.unsay(text.text_id)
 
-    party, _ = waitlist.while_waiting(party_id, unwrite)
+    party, _ = waitlist.while_waiting(party_id, unwrite, or_gone=True)
     return party
 
 
@@ -191,12 +193,17 @@ def _says(texts: Sequence[Text], thread: Thread | None, since_ms: int, *, may: b
 def as_called(state: Texting, parties: Sequence[Party]) -> list[Party]:
     """Tonight's parties, with each that was texted that its table is ready counted as called then, for the
     wait to tell the next one (`pos.waitlist.suggestions`): it stands in line for a table no more. A call by
-    voice that came first stays; a text that did not go told nobody."""
+    voice that came first stays; a text that did not go told nobody. Where the texts cannot be read, the calls
+    by voice alone count."""
     numbers = {party.party_id: number_of(party.phone) for party in parties}
     phones = {phone for phone in numbers.values() if phone is not None}
     if not phones:
         return list(parties)
-    texts = state.texts.store.since(phones, min(party.at_ms for party in parties))
+    try:
+        texts = state.texts.store.since(phones, min(party.at_ms for party in parties))
+    except UNREADABLE:
+        log.exception("which parties were texted that their table is ready could not be read")
+        return list(parties)
     counted: list[Party] = []
     for party in parties:
         mine = [text for text in texts if text.phone == numbers[party.party_id] and text.state != FAILED]

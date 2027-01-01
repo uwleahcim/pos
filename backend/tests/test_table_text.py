@@ -448,6 +448,30 @@ def test_a_party_that_is_off_the_list_is_not_texted_and_says_nothing_of_texts():
     assert back["party"]["text"]["state"] == "sent"
 
 
+@pytest.mark.parametrize(
+    ("way", "body", "status"), [("seat", {"table": "A1"}, "seated"), ("left", {"why": "no_show"}, "left")]
+)
+def test_undo_spares_a_party_that_went_off_the_list_meanwhile_too(way, body, status):
+    door = Door()
+    chen = door.add()
+    door.tap(chen, A)
+    assert door.c.post(f"/waitlist/{chen}/{way}", json={**HOLLY, **body}).status_code == 200
+    r = door.undo(chen, A)
+    assert r.status_code == 200 and r.json()["party"]["status"] == status
+    door.passes(HELD)
+    assert door.sent() == [] and door.opens()["texts"] == []
+
+
+def test_a_party_that_is_seated_at_once_is_texted_all_the_same():
+    """A host may mark the table as theirs first, and text them in to it."""
+    door = Door()
+    chen = door.add()
+    door.tap(chen, A)
+    door.c.post(f"/waitlist/{chen}/seat", json={**HOLLY, "table": "A1"})
+    door.passes(HELD)
+    assert len(door.sent()) == 1
+
+
 def test_only_who_may_text_sends_one_and_reads_what_a_guest_wrote():
     door = Door()
     chen = door.add()
@@ -639,6 +663,9 @@ def test_the_list_is_told_when_the_texts_cannot_be_read(monkeypatch, caplog, fau
     monkeypatch.setattr(door.texts.store, "since", broken)
     assert door.says(chen) is None
     assert "what became of the waiting parties' texts could not be read" in caplog.text
+    # the wait to tell the next party is suggested as well, from the calls by voice alone
+    assert door.c.get("/waitlist/suggest").status_code == 200
+    assert "which parties were texted that their table is ready could not be read" in caplog.text
 
 
 def test_a_hub_whose_database_takes_no_writes_says_so(monkeypatch):

@@ -34,9 +34,10 @@
   gone; `id` is what the screen calls the text, so a tap sent twice is one text, and which one to take
   back. A party that was texted already is texted no second time without `again`, unless the text before
   did not go. The answer has `held` beside the list: the `id` and `words` of the text while it can be taken
-  back, and for how many `seconds` to offer that; null otherwise. 403 `not_allowed` without the power
-  `texts`, 409 `no_service` without a Twilio account, 409 `stopped` for a guest who answered STOP, 409
-  `already_sent` for one that cannot be taken back any more, 422 `no_number`.
+  back (for a party that went off the list meanwhile too), and for how many `seconds` to offer that; null
+  otherwise. 403 `not_allowed` without the power `texts`, 409 `no_service` without a Twilio account, 409
+  `stopped` for a guest who answered STOP, 409 `already_sent` for one that cannot be taken back any more, 422
+  `no_number`.
 - `POST /waitlist/{id}/seat` `{staff_id, table, order_id}`: the party sat down at that table; `order_id` is the
   check opened for it. 404 `unknown_table` for a table the floor plan does not have.
 - `POST /waitlist/{id}/left` `{staff_id, why}`: it went off the list without a table (`left` or `no_show`).

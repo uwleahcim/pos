@@ -165,7 +165,7 @@ The first text a number ever gets from the restaurant says under that: "Reply ST
 - **Undo.** The bar at the bottom shows the words as they go out, with **Undo** beside them for five
   seconds. The hub holds the text for seven before it goes, so what the bar offers can still be done. A text
   taken back was never sent and is in no conversation, and the next tap sends another. Undo works from the
-  floor map too. Too late, it says "The text has gone already."
+  floor map too, and for a party that was seated meanwhile. Too late, it says "The text has gone already."
 - **Look at the name in those words.** It is the party's as it was typed, so a guest down as "Chen red coat"
   reads that. Undo, **Change** the name (what the coat looks like goes in the note), and tap again.
 - **The row then says what became of it**, beside the name: "text going out", "text sent 3 min ago",
@@ -196,7 +196,8 @@ conversation. Call them by voice.
 - **It does not mark the party Called.** That stays the mark for a call by voice, and a party can have both.
   For the wait that is suggested to the next party a texted one counts as told all the same. One whose text
   did not go does not.
-- **It takes nobody off the list**, and the wait counts on until they are seated.
+- **It takes nobody off the list**, and the wait counts on until they are seated. Nor does seating them stop
+  a text that was tapped a moment before: a host may mark the table as theirs first and text them in to it.
 
 **Who may.** Whoever holds **Text with customers** (`roles.md`): to start the hosts, servers, bartenders and
 cashiers, a manager and an owner. Anybody else sees on the row that a party was texted and what became of
@@ -303,7 +304,6 @@ it as any check opened by mistake.
   your own in it, and the text in Chinese: the list does not know what a party reads.
 - **Reading the guest's answer.** Somebody reads it: "we left" takes nobody off the list, and CANCEL is a
   word the phone companies take for STOP, so the text does not ask for it.
-- Taking the text back when the party is seated or leaves within the seconds the hub still holds it.
 - A text for a reservation (`reservations.md`).
 - Dragging a party onto a table (it is Seat, then a tap on the table).
 - A suggested wait that knows the tables: which are about to pay, which are booked. The suggestion goes by
