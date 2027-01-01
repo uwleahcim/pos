@@ -2,7 +2,7 @@ part of '../order_screen.dart';
 
 /// The same round again (docs/round-again.md): the drinks of the check as they went to the bar, and the ones picked
 /// of them rung in once more, to wait with what is on the check or to go at once.
-mixin _OrderRounds on _OrderCore, _OrderSending, _OrderLines {
+mixin _OrderRounds on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   /// The menus as this screen read them itself: what there is to go by where no hub has given them since the app
   /// started, which is a device that was started again during an outage.
   List<Menu>? _menusRead;
@@ -52,14 +52,32 @@ mixin _OrderRounds on _OrderCore, _OrderSending, _OrderLines {
       for (final (line, _) in drink.again(qty)) _courseAgain(line) ?? '*',
   };
 
+  /// The dishes that wait on [order] and are of the course a fire names: what it sends, but for the ones on hold.
+  Iterable<Line> _waitingIn(Order order, String course) =>
+      order.activeLines.where((line) => !line.fired && (course == '*' || line.course == course));
+
   /// How many of the dishes that wait on the check a fire of the drinks [picked] sends along.
   int _goingAlong(List<(RoundDrink, int)> picked) {
-    final courses = _coursesAgain(picked);
+    final order = _order;
+    if (order == null) return 0;
     return [
-      for (final line in _order?.activeLines ?? const <Line>[])
-        if (!line.fired && !line.onHold && (courses.contains('*') || courses.contains(line.course))) line.qty,
+      for (final course in _coursesAgain(picked))
+        for (final line in _waitingIn(order, course))
+          if (!line.onHold) line.qty,
     ].fold(0, (n, qty) => n + qty);
   }
+
+  /// The fires that send drinks in [courses]: one for each, and one tap. The first ends every hold on the check
+  /// (docs/hold.md), so what is on hold in the course of the next is put on hold again before it. It stays back from
+  /// all of them, as it does from any one fire and as the button said.
+  List<Op> _firesOf(Order order, Set<String> courses) => [
+    for (final (n, course) in courses.indexed) ...[
+      if (n > 0)
+        for (final line in _waitingIn(order, course))
+          if (line.onHold) _holdOp(line, true),
+      fireOp(course),
+    ],
+  ];
 
   /// A line of a round rung in once more, [qty] of it: the same drink with the same choices and note, for the same
   /// seat, and on the same check of a split table. It is a new dish like any other: the hub prices it as the menu has
@@ -112,8 +130,7 @@ mixin _OrderRounds on _OrderCore, _OrderSending, _OrderLines {
     await _appendAll([
       for (final (drink, qty) in again.drinks)
         for (final (line, n) in drink.again(qty)) _againOp(line, n),
-      if (again.fire)
-        for (final course in _coursesAgain(again.drinks)) fireOp(course),
+      if (again.fire) ..._firesOf(order, _coursesAgain(again.drinks)),
     ]);
     if (!mounted) return;
     final count = again.drinks.fold(0, (n, one) => n + one.$2);

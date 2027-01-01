@@ -85,6 +85,16 @@ def test_the_fire_of_another_course_ends_the_hold_and_sends_nothing_of_it():
     assert sent(replay([*TABLE, hold(10, "duck"), fire(20, "1"), fire(30, "2")])) == ["duck", "rice", "soup", "wings"]
 
 
+def test_a_dish_put_on_hold_again_between_two_fires_stays_back_from_both():
+    """One tap that fires two courses ("Same round again" of drinks that went in two, docs/round-again.md): the
+    first fire ends every hold on the check, so the screen puts what is on hold in the second on hold again."""
+    first = [*TABLE, hold(10, "wings"), hold(11, "duck"), fire(20, "1")]
+    assert sent(replay([*first, fire(22, "2")])) == ["duck", "rice", "soup"]  # without it the duck goes along
+    both = [*first, hold(21, "duck"), fire(22, "2")]
+    assert sent(replay(both)) == ["rice", "soup"] and on_hold(replay(both)) == []
+    assert sent(replay([*both, fire(30)])) == ["duck", "rice", "soup", "wings"]
+
+
 def test_a_fire_that_sent_nothing_leaves_the_holds_as_they_are():
     # everything it could send is on hold
     both = replay([*TABLE, hold(10, "soup"), hold(11, "wings"), fire(20, "1")])

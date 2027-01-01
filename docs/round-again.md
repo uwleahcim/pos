@@ -90,6 +90,8 @@ was ever read, only what was taxed as alcohol is known for a drink, and a Coke i
 - **The operations** are made by `_OrderRounds` (`lib/screens/order/rounds.dart`): one `add_line` for each line,
   then one `fire` for each course they go in (`*` where the check has no courses), in one batch. The hub knows
   nothing of rounds. A drink it will not sell any more is refused by itself, and the rest of the batch stands.
+- **Two fires are one tap.** The first ends every hold on the check, so a dish on hold in the course of the
+  second is put on hold again between them (`hold.md`): it stays back, as the button said.
 - **The menus** are the ones the app holds (`menusHeld`). They are asked for again as the Fire menu opens,
   behind the tap: a phone on its Check tab has no menu up that would, and a beer may have run out since.
 - Tests: `test/rounds_test.dart` (what a round is), `test/round_again_test.dart` (the screen and what it

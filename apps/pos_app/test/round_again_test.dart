@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
 import 'package:pos_app/dish_names.dart';
+import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
@@ -634,6 +635,45 @@ void main() {
       ],
       ['drinks', '1'],
     );
+    await stop(tester);
+  });
+
+  testWidgets('what is on hold stays back from a round that goes in two courses as well', (tester) async {
+    final check = table12([
+      dish('TSING', 'Tsingtao', ago: 25, seat: 1, course: 'drinks'),
+      dish('MAITAI', 'Mai Tai', ago: 25, seat: 2, course: '1'),
+      dish('EGGROLL', 'Egg Roll', course: '1', onHold: true),
+      dish('COKE', 'Coke', seat: 4, course: 'drinks', onHold: true),
+      dish('DUCK', 'Peking Duck', course: '2', onHold: true),
+    ]);
+    final before = Order.fromJson(check); // (the pretend hub writes on the check it is given)
+    final t = await pump(tester, check);
+    await openRounds(tester);
+    expect(foot(tester), ('Add 2', 'Add 2 and fire')); // none of the three goes along
+    await tap(tester, key('round-fire'));
+    final ops = t.hub.batches.single;
+    // the first fire ends every hold of the check: what the second would send is on hold again before it
+    expect(
+      [
+        for (final op in ops)
+          if (op['kind'] != 'add_line')
+            (op['kind'], dataOf(op)['course'] ?? dataOf(op)['line_id'], dataOf(op)['on_hold']),
+      ],
+      [('fire', 'drinks', null), ('set_line', 'L3', true), ('fire', '1', null)],
+    );
+    // as the hub reads it, and this screen until it answers: the two drinks went, and the holds are over
+    final read = withLocalOps(before, ops).lines;
+    expect(
+      [
+        for (final line in read)
+          if (!line.fired) line.item,
+      ],
+      ['Egg Roll', 'Coke', 'Peking Duck'],
+    );
+    expect([
+      for (final line in read)
+        if (line.onHold) line.item,
+    ], isEmpty);
     await stop(tester);
   });
 
