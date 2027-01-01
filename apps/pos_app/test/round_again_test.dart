@@ -696,6 +696,24 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a bottle whose price and name were typed in is had again at that price, under that name', (
+    tester,
+  ) async {
+    final bottle = {...asked('WINE'), 'price': '85.00', 'name': 'Barolo 2010'};
+    final t = await pump(
+      tester,
+      lindasTab([
+        dish('WINE', 'Barolo 2010', ago: 12, more: {'request': bottle}),
+      ]),
+    );
+    await openRounds(tester);
+    await tap(tester, key('round-add'));
+    expect(rungIn(t.hub.batches.single), [
+      {'item': 'Barolo 2010', 'qty': 1, 'by': 'Amy', 'by_id': 's1', 'request': bottle},
+    ]);
+    await stop(tester);
+  });
+
   testWidgets('beers rung in one by one stand once on the list, and are rung in one by one again', (tester) async {
     final t = await pump(
       tester,
