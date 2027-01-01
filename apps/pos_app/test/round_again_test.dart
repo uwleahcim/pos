@@ -1,5 +1,6 @@
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,9 +21,9 @@ import 'lot_test.dart' show dataOf;
 import 'seat_move_test.dart' show said, tap;
 import 'tabs_test.dart' show tab, toGo;
 
-/// "Same round again" on the Fire button's menu (docs/round-again.md; Toast's "repeat round"): the drinks a check
-/// had last are rung in once more, with their seats, choices and notes, to wait on the check or to go at once. What
-/// makes a round is in rounds_test.dart.
+/// "Same round again" on the Fire button's menu (docs/round-again.md): the drinks a check had last are rung in once
+/// more, with their seats, choices and notes, to wait on the check or to go at once. What makes a round is in
+/// rounds_test.dart.
 
 /// 8:37 PM, on the clock of the screen.
 final now = DateTime(2026, 11, 16, 20, 37).millisecondsSinceEpoch;
@@ -281,13 +282,19 @@ Future<void> openRounds(WidgetTester tester) async {
 /// What the words under "Same round again" are.
 String named(WidgetTester tester) => tester.widgetList<Text>(inside('round-again', find.byType(Text))).last.data!;
 
-/// How many of the drink [id] the list has picked; null while it is not.
+/// How many of the drink [id] the list has picked, and null while it is not: lit, with its minus, and told so to a
+/// screen reader, or none of the three.
 int? picked(WidgetTester tester, String id) {
   final row = key('round-drink:$id');
-  final lit = tester.widget<Semantics>(find.ancestor(of: row, matching: find.byType(Semantics)).first);
-  if (lit.properties.selected != true) return null;
-  final count = tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).first.data!;
-  return int.parse(count.replaceAll('×', ''));
+  final count = tester.widgetList<Text>(inside('round-drink:$id', find.byType(Text))).first.data!.replaceAll('×', '');
+  final told = tester.widget<Semantics>(find.ancestor(of: row, matching: find.byType(Semantics)).first).properties;
+  final lit = tester.widget<Ink>(row).decoration != null;
+  expect(
+    (find.byKey(ValueKey('round-fewer:$id')).evaluate().isNotEmpty, told.value == '$count picked'),
+    (lit, lit),
+    reason: '$id, which says ${told.value}',
+  );
+  return lit ? int.parse(count) : null;
 }
 
 /// What a button of the list reads: the last of its words, which stand in the room of the longest it may say.
@@ -878,10 +885,17 @@ void main() {
     final handle = tester.ensureSemantics();
     await pump(tester, table12([dish('ZOMBIE', 'Zombie', ago: 12, seat: 2, course: 'drinks', note: 'light ice')]));
     await openRounds(tester);
-    final node = tester.getSemantics(key('round-drink:L1'));
-    expect(node.label.replaceAll('\n', ' '), contains('1× Zombie seat 2 · light ice'));
-    expect(node.flagsCollection.isButton, isTrue);
-    expect(node.flagsCollection.isSelected, Tristate.isTrue);
+    SemanticsNode node() => tester.getSemantics(key('round-drink:L1'));
+    expect(node().label.replaceAll('\n', ' '), contains('1× Zombie seat 2 · light ice'));
+    expect(node().flagsCollection.isButton, isTrue);
+    expect(node().value, '1 picked');
+    // another tap is one more, and not the way back: it says how many, never that it is selected
+    expect(node().flagsCollection.isSelected, Tristate.none);
+    await tap(tester, key('round-drink:L1'));
+    expect(node().value, '2 picked');
+    await tap(tester, key('round-fewer:L1'));
+    await tap(tester, key('round-fewer:L1'));
+    expect(node().value, 'not picked');
     handle.dispose();
     await stop(tester);
   });

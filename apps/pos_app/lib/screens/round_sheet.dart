@@ -199,7 +199,9 @@ class _RoundSheetState extends State<RoundSheet> {
     );
     return Semantics(
       button: true,
-      selected: picked != null,
+      enabled: !out,
+      // (told how many, and not that it is `selected`: what is, the next tap puts back, and here it is one more)
+      value: out ? 'sold out' : (picked == null ? 'not picked' : '$picked picked'),
       child: Ink(
         key: ValueKey('round-drink:${drink.id}'),
         color: picked == null ? null : scheme.secondaryContainer,
