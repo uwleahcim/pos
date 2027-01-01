@@ -38,6 +38,7 @@ import '../moves.dart';
 import '../online_orders.dart';
 import '../split.dart';
 import '../reservations.dart' show Booking;
+import '../rounds.dart';
 import '../takeout.dart';
 import '../to_go_stages.dart';
 import '../voids.dart';
@@ -66,6 +67,7 @@ import 'order_details.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
 import 'room_to_type.dart';
+import 'round_sheet.dart';
 import 'say.dart';
 import 'seat_sheet.dart';
 import 'spend_points_dialog.dart';
@@ -87,6 +89,7 @@ part 'order/adjustments.dart';
 part 'order/kitchen.dart';
 part 'order/lines.dart';
 part 'order/lot.dart';
+part 'order/rounds.dart';
 part 'order/papers.dart';
 part 'order/check.dart';
 part 'order/to_go.dart';
@@ -216,6 +219,7 @@ class _OrderScreenState extends _OrderCore
         _OrderKitchen,
         _OrderLines,
         _OrderLot,
+        _OrderRounds,
         _OrderPapers,
         _OrderCheck,
         _OrderToGo,
@@ -260,7 +264,10 @@ class _OrderScreenState extends _OrderCore
     // An outage that is known already is not waited out before a check read earlier shows: this device's
     // copy stands from the first frame, and the hub is asked behind it (docs/through-an-outage.md).
     final link = widget.api.connection.value;
-    if (link.endpoint == null && link.error != null) _takeCopy();
+    if (link.endpoint == null && link.error != null) {
+      _takeCopy();
+      unawaited(_readMenus()); // (from this device's own copy too)
+    }
     _refresh();
     unawaited(_readAllergens());
     final fresh = _order; // a to-go order opened here a moment ago: no hub has it yet

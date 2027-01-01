@@ -117,8 +117,8 @@ Op taxedAgainOp({String? by, String? byId}) => ('set_field', {'tax_exempt': null
 
 /// A dish rung in: its own id, what it is called and how many; the seat (on a to-go order, the bag) and the
 /// course it goes to; who rang it in; and what the menu was asked for it ([request]). [replaces] names the
-/// line it takes the place of where a dish's choices were changed, and [wentWith] the dish it was suggested
-/// with.
+/// line it takes the place of where a dish's choices were changed, [wentWith] the dish it was suggested with,
+/// and [checks] the checks of a split table it is paid on, where it was put on them by hand.
 Op addLineOp({
   required String lineId,
   required String item,
@@ -131,6 +131,7 @@ Op addLineOp({
   String? byId,
   String note = '',
   String? wentWith,
+  List<int>? checks,
 }) => (
   'add_line',
   {
@@ -144,6 +145,7 @@ Op addLineOp({
     if (note.isNotEmpty) 'note': note,
     'request': request,
     'went_with': ?wentWith,
+    'checks': ?checks,
   },
 );
 
