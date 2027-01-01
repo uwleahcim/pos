@@ -249,9 +249,10 @@ def test_a_tables_dish_is_on_a_seat_as_before():
     c = kitchen("wok", "takeout")
     post(c, payload("open", "create", 0, **TABLE), dish(1, CHICKEN, 2), payload("fire", "fire", 5, course="*"))
     assert dishes(c, "fire:wok") == [f"1 x {WOK_DISH} [s2]"]
-    # and a seat changed after the dish was sent is still a change the kitchen hears of
+    # and a seat changed after the dish was sent is nothing to its cook, as a bag is not (test_seat_moves.py)
     post(c, payload("m1", "set_line", 10, line_id="L1", seat=3))
-    assert c.get("/orders/o1").json()["lines"]["L1"]["modified_after_fire"] is True
+    line = c.get("/orders/o1").json()["lines"]["L1"]
+    assert (line["seat"], line["modified_after_fire"]) == (3, False)
     assert jobs(c) == ["fire:wok"]  # no slip about bags for a table
 
 

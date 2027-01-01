@@ -107,6 +107,9 @@ this page is where a feature is described in a breath. Paths are from the top of
   comes to and its bill; one order all along): `docs/split.md`
 - Moving a table, merging two checks, moving dishes to another table's check and giving all of a server's
   tables to another (nothing voided, nothing rung in twice, a MOVED slip for the kitchen): `docs/moves.md`
+- Moving a dish, or all of a seat's dishes, to another seat of the table (a dish dragged onto Seat at the
+  foot of the check; nothing voided, and a cook is told only when it lands on a seat with an allergy):
+  `docs/moves.md`, "Moving dishes to another seat"
 - Holding a dish back (a dish dragged onto Hold at the foot of the check is left by the next fire, even the
   fire of its own course; once that fire sent other dishes the hold is over; the mark on the dish takes no
   room): `docs/hold.md`

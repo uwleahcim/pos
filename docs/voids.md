@@ -201,6 +201,61 @@ Several dishes voided together are one batch of `void_line` operations with the 
 it runs out, and the print service makes one void ticket for each station out of a batch
 (`backend/tests/orders/test_lot.py`).
 
+## Both or neither
+
+Changing a dish the kitchen has, or taking one off a line of two, is two steps of one batch: the old line is
+voided and a new one rung in its place (`replaces`). The check gets both or neither.
+
+- **A void that is refused** (no reason, no PIN) takes the line that was to replace the dish out with it,
+  as above.
+- **A new line that is refused** leaves the old dish on the check as it was. Its void is refused too
+  (`invalid_void` / `not_replaced`, "That dish stays on the check as it was."), before anybody asks why it was
+  voided, and no VOID ticket prints. This is what happens to a change to a choice that has sold out. The
+  screen's list of what was not added has both steps, each with why (`outbox.md`, "What a hub did not add").
+- **Fewer of a dish that is sold out by now is no new sale.** Two were made and one goes back: the one that
+  stays keeps the price it was sold at, whether the dish is 86'd, off sale or deleted, or a choice of it is.
+  So does the same dish sent again with a note for the kitchen. More of it, or another choice, is a new sale,
+  and the menu says no.
+- **A dish changed twice while no hub answered** goes by the last change. Where the hub refuses only the
+  first one, the last takes the place of the dish on the check. Where the dish that was refused was then
+  taken off again, nothing was to stay, and the void of the old one is judged like any.
+- **What is said of a changed dish that never came is said of the one that stayed.** A comp, another seat, a
+  hold (the next fire leaves that dish then), and the reason and the PIN it was sent back with. One thing is not
+  read so: another number of a dish the kitchen has. That is refused with the change.
+- **That holds from one call to the next.** What was rung in during an outage reaches the hub in several calls,
+  and a box can be open on the changed dish while the hub says no. The next step then names a dish the hub
+  never took. It remembers whose place that one was to take, and reads what is said of it as said of the dish
+  that stayed.
+- **Nothing comes beside a dish that stays.** Where a later rule refuses the first change (none of the new dish
+  is left, no manager had approved), the second one in the same call is refused with it: "That dish stays on the
+  check as it was ..." The check says so, and the dish is changed again there.
+- **One dish at two screens is one dish.** Two servers each take the one that goes back off a line of two, or a
+  handheld that was out of reach says what the register has changed since. What reaches the hub first stands.
+  What the other screen says of the dish it still shows (changed, taken off, more of it, another seat) is refused,
+  a change with both its halves, and the words say how the dish stands now:
+  - "That dish was changed at another screen meanwhile. See how it stands now, and change it again."
+  - "That dish was taken off at another screen meanwhile. Ring it in again if the guest wants it." A dish that a
+    manager took off is not brought back, and cooked again, by the change of somebody who has not seen that. Who
+    takes it off as well has what they want: nothing is said, and the first void stands, with its reason.
+  - "That dish went to table A4. Change it there." The same for a dish that was changed there before or after.
+- **A comp finds the dish as it is now**, whatever it was changed to on this check. On one that was taken off, or
+  put on another check, it is refused with the same words.
+
+Until 2026-12-29 the hub took the void and refused the line. Two General Tso's with the kitchen, the chicken
+86'd, one of the two taken off with a manager's PIN: both left the check, a VOID for two printed, and the one
+on the table could not be rung in again, sold out as it was. The screen said "1 not added". A change to a
+sold-out choice did the same to a dish the kitchen did not have yet, with nobody asked. After an outage a dish
+whose first change was refused stood on the check beside its second. Two screens that each changed one dish had
+both on the check: two of it to pay, and two for the kitchen to cook. And a dish that a manager took off came
+back, and went to the kitchen again, when somebody whose box was still open on it tapped Update.
+
+`backend/tests/orders/test_fewer_of_a_dish_that_is_gone.py`, `test_a_dish_changed_twice.py` and
+`test_a_dish_at_two_screens.py`; the rules are in `backend/src/pos/orders/changes.py` (`both_or_neither`, and
+`NeverCame` for what the hub remembers: the newest 2,000, in memory) and in `left_ops` of `pos/orders/moves.py`
+(`changed_meanwhile`, `taken_off`, `moved_away`, `not_arrived`). The price is `_replaced` in `pos/api/ops.py`. A
+call whose answer was lost is sent again, and what the hub refused in it is judged a second time: where a later
+step of that very call has changed the dish or taken it off, the word is `overtaken`, since no other screen did it.
+
 ## More of a dish the kitchen has
 
 One Tsingtao on table A4 is at the bar. Make it three on the order screen, and the app rings in two more

@@ -23,7 +23,7 @@ START = [
 
 
 def setup():
-    service = PrintService([Printer("kitchen", "10.0.0.1")], direct=False)
+    service = PrintService([Printer("kitchen", "10.0.0.1")], direct=False, now=lambda: T0 + 100)
     client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service, settings=servers_void()))
     client.post("/orders/o1/ops", json=own_dishes(client, [payload(o) for o in START]))
     return client, service

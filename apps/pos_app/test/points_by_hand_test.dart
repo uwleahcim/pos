@@ -718,6 +718,23 @@ void main() {
       await stop(tester);
     });
 
+    testWidgets('a change of the year before says its year, by the last day the guest list reads', (tester) async {
+      // the hub's day, not the day of the device or of whoever runs this test
+      await pumpHand(
+        tester,
+        guests: {
+          ...yearOfPoints(by: handRules()),
+          'first': '2026-01-06',
+          'last': '2027-01-05',
+          'points_by_hand': {'changes': 3, 'given': 80, 'taken': 20},
+        },
+        before: (hub) => hub.handChanges = three(),
+      );
+      await guests.tapKey(tester, 'guests-by-hand');
+      expect(row(tester, 'hand-change:hand-00000003')[2], 'Mike · Nov 16, 2026, 3:30 PM');
+      await stop(tester);
+    });
+
     testWidgets('read again, it says what was changed since; a list the hub cut says so', (tester) async {
       final t = await pumpThree(tester);
       await guests.tapKey(tester, 'guests-by-hand');

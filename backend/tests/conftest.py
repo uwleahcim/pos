@@ -173,6 +173,9 @@ def _install_fastapi_test_caches() -> None:
 _install_fastapi_test_caches()
 
 T0 = 1_800_000_000_000
+"""The moment most of these tests stand on: Friday, January 15, 2027, 3 AM in Winchester. Real time passes it. What a
+test makes that reads a clock is therefore given this one (`PrintService(..., now=lambda: T0 + 1000)`): by the clock
+of the machine every slip of it is headed LATE from that day on, and the test fails on a day nobody changed anything."""
 
 os.environ.setdefault("POS_DEMO", "1")
 """The suite's hubs are demos: Amy 1111, Ben 2222, Mike 9999 and Holly 3333 sign in on the ones that name no

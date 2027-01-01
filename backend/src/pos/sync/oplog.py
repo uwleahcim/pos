@@ -228,13 +228,14 @@ MAX_CHECKS = 20
 MAX_QTY = 999
 """The most of one dish a line holds. The hub refuses a screen's line that says more, or fewer than one; a
 log that holds either all the same is read as this many at the most, and as none at the least (`_qty`)."""
-KITCHEN_FIELDS = frozenset({"qty", "seat", "course", "note"})
-"""The line fields the kitchen cares about. Changing the quantity, seat or note of a line it has marks the
+KITCHEN_FIELDS = frozenset({"qty", "course", "note"})
+"""The line fields the kitchen cares about. Changing the quantity or the note of a line it has marks the
 line modified; a line not sent yet counts as a late addition while its course has already gone. A line's
 `rank` (its place on the check) is not one, and neither is the course of a line already sent: a dish the
-kitchen has can be arranged freely on the check and keeps its place on the ticket it went out on. Nor is the
-`seat` of a to-go order's dish, which is the bag it leaves in (`pos.orders.bags`): it is cooked the same
-whichever bag that is, and whoever packs the bags is told on a slip of their own."""
+kitchen has can be arranged freely on the check and keeps its place on the ticket it went out on. Nor is its
+`seat` (docs/moves.md, "Moving dishes to another seat"): it is cooked the same whoever eats it. A dish that
+moves onto a seat with an allergy is told to its station on a slip (`pos.printing.seat_moves`), and on a
+to-go order, where a `seat` is the bag the dish leaves in (`pos.orders.bags`), so is whoever packs."""
 
 
 OP_VERSION = 1
@@ -766,10 +767,9 @@ def apply(state: OrderState, op: Op) -> None:
         if line.fired_at is None:
             # not sent yet: it is a late addition while it sits under a course that has already gone
             line.modified_after_fire = state._fired_before(line.course)
-        elif (KITCHEN_FIELDS - {"course"} - ({"seat"} if is_to_go(state.fields) else set())) & data.keys():
-            # the kitchen is cooking it: a new quantity, seat or note is a change it hears about; a new
-            # course on the check is not (Mike, 2026-11-02): the dish stays on the ticket it went out on.
-            # Nor is another bag for a to-go order's dish (its `seat`): the cooks make it the same
+        elif (KITCHEN_FIELDS - {"course"}) & data.keys():
+            # the kitchen is cooking it: a new quantity or note is a change it hears about; a new course on
+            # the check is not (Mike, 2026-11-02): the dish stays on the ticket it went out on
             line.modified_after_fire = True
 
     elif kind == "void_line":

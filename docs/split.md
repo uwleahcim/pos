@@ -13,7 +13,8 @@ Three ways stand at the top as buttons; the one in force is lit.
 
 - **By seat**: one tap. Every seat with a dish of its own gets a check, numbered as the seat. A dish rung in
   for the table (no seat) is shared by every check in equal parts. A dish added later goes to its seat's
-  check by itself. The button waits until at least one dish is on a seat.
+  check by itself, and so does one that moves to another seat (`moves.md`, "Moving dishes to another
+  seat"). The button waits until at least one dish is on a seat.
   Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the
   button is left out, unless dishes are on seats all the same.
   A to-go order and a bar tab have no seats (`location-settings.md`, "Only a table's check has seats"): a

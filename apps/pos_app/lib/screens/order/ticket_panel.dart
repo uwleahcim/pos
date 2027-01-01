@@ -317,6 +317,7 @@ class _TicketPanelState extends State<_TicketPanel> {
                     ? (inHand) => _lotTargets(
                         inHand,
                         moves: check?.moves ?? false,
+                        seats: widget.seats,
                         // a to-go order is sent whole, for its bag: nothing of it is kept back
                         holds: (check?.holds ?? false) && !order.isTakeout,
                       )
@@ -681,11 +682,12 @@ class _TicketPanelState extends State<_TicketPanel> {
   }
 
   /// Where the dishes in hand can be let go instead of put back down: over Move (to another table's check,
-  /// on a hub that [moves] dishes), over Hold (on a hub that [holds] dishes back from a fire, while the
-  /// kitchen was not sent one of them at least: docs/hold.md), over Comp, or over Void ("Take off" while the
-  /// kitchen has seen none of them). With several in hand each says how many it takes. Hold reads Unhold
-  /// once every dish it would take is on hold already: let go there, they go with the next fire again.
-  static List<LotTarget> _lotTargets(List<Line> inHand, {bool moves = false, bool holds = false}) {
+  /// on a hub that [moves] dishes), over Seat (to another seat of this table, on a check that has [seats]),
+  /// over Hold (on a hub that [holds] dishes back from a fire, while the kitchen was not sent one of them at
+  /// least: docs/hold.md), over Comp, or over Void ("Take off" while the kitchen has seen none of them). With
+  /// several in hand each but Seat says how many it takes. Hold reads Unhold once every dish it would take is
+  /// on hold already: let go there, they go with the next fire again.
+  static List<LotTarget> _lotTargets(List<Line> inHand, {bool moves = false, bool seats = false, bool holds = false}) {
     final count = inHand.length == 1 ? '' : ' ${inHand.length}';
     final sent = inHand.any((line) => line.fired);
     final unsent = [
@@ -695,6 +697,8 @@ class _TicketPanelState extends State<_TicketPanel> {
     final kept = unsent.every((line) => line.onHold);
     return [
       if (moves) LotTarget(id: 'move', label: 'Move$count', icon: Icons.open_with_rounded, plain: true),
+      // (with no number: "Seat 2" would read as the seat they go to)
+      if (seats) const LotTarget(id: 'seat', label: 'Seat', icon: Icons.event_seat_outlined, plain: true),
       if (holds && unsent.isNotEmpty)
         LotTarget(
           id: 'hold',
