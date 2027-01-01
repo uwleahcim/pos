@@ -10,7 +10,8 @@ that works it out.
 
 What a screen is answered is the same to the letter as before. `as_before` is the answer worked out the old
 way, every check read through; the first tests hold every screen of a made-up evening to it at every turn,
-and to what the hub of before answered for the same evening (`AS_IT_WAS`), on both stores.
+and to what the hub of before answered for the same evening (`AS_IT_WAS`), on both stores. What is said
+otherwise since then is put back into the words of that hub first (`in_its_words`).
 """
 
 from __future__ import annotations
@@ -113,11 +114,27 @@ def hub_in_memory(clock: list[int], **how: Any) -> TestClient:
     return ev.kitchen_hub(clock, store=OpStore(physical=lambda: clock[0]), **how)
 
 
+def in_its_words(c: TestClient, answer: bytes) -> bytes:
+    """An answer as it was said when `AS_IT_WAS` was recorded. Every dish that came after its course had gone
+    (a table's second course, the next round of a tab) was marked as changed then, though the kitchen had never
+    had it (`pos.printing.reading.changes_of`). Nobody changes a dish in this evening, so no answer has the
+    mark now."""
+    said = json.loads(answer)
+    store = c.app.state.store  # type: ignore[attr-defined]
+    for ticket in (*said["tickets"], *said["recent"]):
+        lines = store.view(ticket["order_id"]).lines
+        for line in ticket["lines"]:
+            assert line["changed"] is False, line
+            line["changed"] = not line["void"] and lines[line["line_id"]].modified_after_fire
+    return json.dumps(said, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
 def through_the_evening(c: TestClient, clock: list[int], checks: int) -> tuple[str, int, int]:
     """Plays the evening into the hub and holds every screen to the old way at every turn: after every 23rd
     batch, then every quarter of an hour or so until the last ticket has left by itself, and through the day
     after, when the order taken for tomorrow comes due. Gives all the answers' bytes run together (their
-    hash), how many tickets they listed, and the most the pass listed at once."""
+    hash; in the words of the hub of `AS_IT_WAS`, `in_its_words`), how many tickets they listed, and the most
+    the pass listed at once."""
     steps = ev.evening(checks)
     ticks = [*range(4 * HOUR, 9 * HOUR, 17 * MINUTE), *range(25 * HOUR, 33 * HOUR, 31 * MINUTE)]
     turns = sorted([(when, n, True) for n, (when, _, _) in enumerate(steps)] + [(tick, 0, False) for tick in ticks])
@@ -133,7 +150,7 @@ def through_the_evening(c: TestClient, clock: list[int], checks: int) -> tuple[s
             c.app.state.printing.release_due()  # type: ignore[attr-defined]
         for path, stations in ev.SCREENS:
             was = same_as_before(c, path, stations)
-            said.update(f"{when} {path} {stations} ".encode() + was)
+            said.update(f"{when} {path} {stations} ".encode() + in_its_words(c, was))
             tickets = len(json.loads(was)["tickets"])
             listed += tickets
             most = max(most, tickets if (path, stations) == ("/kitchen/pass", "") else 0)

@@ -270,9 +270,9 @@ def test_dishes_sent_later_say_their_bag_on_their_own_ticket():
     c = kitchen("wok", "bar", "takeout")
     in_two_bags(c)
     post(c, dish(8, BEER, 1), payload("fire2", "fire", 20, course="*"))
-    # (CHG: it was added after the order went, as on any ticket)
-    assert dishes(c, "fire2:takeout") == ["*BAG 1*", f"CHG  1 x {BAR_DISH}"]
-    assert dishes(c, "fire2:bar") == [f"CHG  1 x {BAR_DISH} [BAG 1]"]
+    # (and no CHG: it came late, and the kitchen never had it: test_what_is_a_change.py)
+    assert dishes(c, "fire2:takeout") == ["*BAG 1*", f"1 x {BAR_DISH}"]
+    assert dishes(c, "fire2:bar") == [f"1 x {BAR_DISH} [BAG 1]"]
     assert c.app.state.printing._bags_due == {}  # nothing about the earlier dishes changed
 
 

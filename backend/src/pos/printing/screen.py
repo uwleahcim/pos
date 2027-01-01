@@ -49,6 +49,7 @@ from .reading import (
     Takes,
     allergy_lines,
     allergy_words,
+    changes_of,
     is_to_go,
     online_store,
     order_note,
@@ -203,7 +204,8 @@ def order_tickets(
                 at = max((said_made(line, station) or 0 for station in here), default=0) if done else None
             if void and done:
                 continue  # made before it was voided: nothing for the cook to stop
-            for said in ticket_lines([line], takes, void=void, allergies=by_seat):
+            changed = changes_of(state, [line])
+            for said in ticket_lines([line], takes, void=void, allergies=by_seat, changed=changed):
                 cooks = [
                     {"code": station, "name": names.get(station) or station, "made": station in line.done}
                     for station in said.stations

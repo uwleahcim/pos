@@ -58,7 +58,9 @@ Each ticket has:
   Pu Pu Platter". The choices a station does not read (`station-choices.md`) are left off, as on its paper.
 - **VOID**, white on black as on paper, on a dish voided after it was sent, with its name struck out.
 - **CHANGED** on a dish changed after it was sent. A dish that goes to another seat is not changed: its
-  ticket just says the new seat (`moves.md`, "Moving dishes to another seat").
+  ticket just says the new seat (`moves.md`, "Moving dishes to another seat"). Neither is one that only came
+  late, like the next round of a tab: it is new to the cook (`printing.md`, "A change, and a dish that only
+  came late").
 
 ## Marking what is made
 

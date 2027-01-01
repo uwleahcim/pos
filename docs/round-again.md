@@ -3,7 +3,8 @@
 "Same again, please." Two Tsingtaos, a Mai Tai with light ice and a Coke, each for the guest who had it. Rung in
 by hand that is four dishes, their seats and a note. The check's **Fire** button has the round ready.
 
-Since January 2027 (the Toast comparison, "Repeat round"). App only: nothing to turn on, and any hub will do.
+Since January 2027 (the Toast comparison, "Repeat a round"). Nothing to turn on, and it works with a hub that is
+not updated yet; the hub's part is how the bar's ticket reads (below).
 
 ## Having it again
 
@@ -28,6 +29,10 @@ Where it is not quite the same:
 
 The buttons say how many drinks are picked. Where other dishes wait in the same course, a fire sends those too,
 as it always does, and the button says it first: **Add 4 and fire all 6**. Dishes on hold stay back (`hold.md`).
+
+**The bar's ticket** reads like the first round's: the drinks, their seats and their notes, under the table or the
+name on the tab. Nothing on it says `CHG`, for nothing changed (`printing.md`, "A change, and a dish that only
+came late"). A hub from before that puts `CHG` before every drink of a second round.
 
 The line is on the menu once a drink went out to the check. A check that is closed has none, and neither has
 a to-go order.
