@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/camera.dart';
@@ -23,8 +25,9 @@ import 'texts_test.dart' as texts show pat;
 /// The second tap of a double tap (docs/a-second-tap.md) on the screens of the restaurant: what it is for stands in
 /// `second_touch_test.dart`.
 void main() {
-  /// [scene] put up as the app puts it up.
-  Future<Terminal> up(WidgetTester tester, Scene scene, {Size? size}) async {
+  /// [scene] put up as the app puts it up; with [onTop] as a page that was opened from another one, with the arrow
+  /// back in its bar.
+  Future<Terminal> up(WidgetTester tester, Scene scene, {Size? size, bool onTop = false}) async {
     final t = await terminal(tester);
     if (size != null) tester.view.physicalSize = size * tester.view.devicePixelRatio;
     scene.fill?.call(t.hub);
@@ -32,9 +35,17 @@ void main() {
     await tester.pumpWidget(
       SecondTouch(
         opened: opened,
-        child: MaterialApp(navigatorObservers: [opened], theme: PosTheme.light(), home: scene.screen(t)),
+        child: MaterialApp(
+          navigatorObservers: [opened],
+          theme: PosTheme.light(),
+          home: onTop ? const Scaffold(body: Text('what stands under it')) : scene.screen(t),
+        ),
       ),
     );
+    if (onTop) {
+      final page = PosPageRoute<void>(builder: (_) => scene.screen(t));
+      unawaited(tester.state<NavigatorState>(find.byType(Navigator)).push(page));
+    }
     await rest(tester);
     await scene.then?.call(tester);
     await rest(tester);
@@ -565,6 +576,38 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is PopupMenuItem), findsAtLeast(1));
     await stop(tester);
   });
+
+  // (the arrow back is one and the same button before its press and after it, also where the press leads to another part
+  // of the same page)
+  for (final (what, scene, there) in <(String, Scene, Finder)>[
+    ('a conversation goes back to the texts', named('a conversation'), find.text('Texts')),
+    ('a dish goes back to the menu it is on', named('a dish in the editor'), find.text('APPETIZERS')),
+    ('every cost goes back to the dishes', named('every cost'), keyed('costs-tile')),
+    (
+      'the search of the settings goes back to them',
+      Scene('searched', named('Settings').screen, then: (tester) => tapFirst(tester, keyed('settings-search'))),
+      keyed('settings-search'),
+    ),
+    (
+      'the search of a location goes back to it',
+      Scene('searched', named('Location').screen, then: (tester) => tapFirst(tester, keyed('location-search'))),
+      keyed('location-search'),
+    ),
+  ]) {
+    testWidgets('the arrow back is one step back, however fast it is tapped twice: $what', (tester) async {
+      await up(tester, scene, size: phone, onTop: true);
+      final arrow = find.byType(BackButton);
+      final under = find.text('what stands under it');
+      expect(there, findsNothing);
+      await twice(tester, arrow);
+      expect(under, findsNothing, reason: 'the page was left too');
+      expect(there, findsOneWidget);
+      await tester.tap(arrow); // the next step is the next tap's
+      await wait(tester, 800);
+      expect(under, findsOneWidget);
+      await stop(tester);
+    });
+  }
 
   testWidgets('the whole app has it: the card of the cloud is not shut by the tap that came twice', (tester) async {
     final t = await terminal(tester);

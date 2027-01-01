@@ -40,6 +40,7 @@ as on a phone. Two kinds more came to light:
 | what is picked: **Cooking** or **Ready** over the list of checks, a dish to split a check, a choice of a dish, a word like **Extra**, the days of a price, a section of the settings | picked, and not picked any more |
 | a dish on the menu that asks for its size first | its sizes came out under the menu, and went away again |
 | what a button shows or puts away: a key, a PIN, the search of the print log, the open checks of Today, the time clock at the sign-in; and a recording that is played | shown, and gone again |
+| the arrow back, where a page has more than one level on a phone: a conversation, a dish in the menu editor, the search of the settings | back to the list, and then out of the page |
 
 ## What happens now
 
@@ -52,6 +53,9 @@ opens a box to shut it in the same breath.
 **What is either on or off, open or shut, picked or not, takes one tap at a time.** Two taps within 0.3 seconds turn it
 once. So does a button that becomes the other one of two as it is pressed: **Hold** and **Resume**, **Play** and
 **Pause**, **Expand all** and **Collapse all**.
+
+**The arrow back is one step back.** Two taps within 0.3 seconds lead from a conversation to the list of the texts, and
+not out of them.
 
 **Everything else takes every tap, however fast.** Two taps on a dish are two of the dish, two on a choice of which
 there can be more (shrimp, chopsticks) are two of it, a number typed twice is there twice, and the key beside the first
@@ -88,6 +92,10 @@ every other tap left out. The ticket that was not cleared is still there.
 - Where a second tap means one more, nothing says `selected`: a `ChoiceTile` that `counts`. Every other one stands in
   `Turns`, for what a dish comes with is lit as "Medium" and as "No Medium" alike: that it is picked tells nobody that
   it was turned. Until 1 January 2027 two taps left it off and put it back.
+- The arrow back in a page's bar is the same element before its press and after it, also where a `PopScope` turns the
+  press into something else (the list again, the search closed). The theme draws it as an `ArrowBack`
+  (`lib/screens/second_touch.dart`), which takes one tap at a time, so a page needs nothing for it. A way back that a
+  page draws itself has to go with what it leads back from, as **All dishes** and **Back** on a kitchen screen do.
 - A button that says by its name only what the next tap does (**Hold**, then **Resume**) stands in `Turns`
   (`lib/screens/second_touch.dart`).
 - `test/turns_test.dart` goes through the code for whatever a tap turns, and fails for one that does not say so. What is

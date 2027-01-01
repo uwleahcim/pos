@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 /// is turned once: turned back in the same breath it would be as if nobody had touched it. It is known by what a
 /// screen reader is told of it (`Semantics`: `toggled`, `checked` or `expanded`, or a `selected` that the first tap
 /// turned), so a control the app draws itself says that, for both. A button that says it by its name is in [Turns].
+/// And the arrow back of a page goes one step back ([ArrowBack]).
 ///
 /// It sits once around the whole app, outside everything that hears a touch (see `main.dart`), so a touch it keeps
 /// back is heard by nothing: no box is shut by it, no button lights up, no text box loses the cursor. What
@@ -78,6 +79,25 @@ class Turns extends SingleChildRenderObjectWidget {
 }
 
 class _RenderTurns extends RenderProxyBox {}
+
+/// The sign of the arrow back in a page's bar; the app's theme gives it to all of them (`PosTheme`).
+///
+/// The arrow is one and the same button wherever its press leads: from a conversation to the list of the texts, and
+/// from there out of them. Of two taps in a row it takes one ([SecondTouch]), which is one step back.
+class ArrowBack extends SingleChildRenderObjectWidget {
+  // (Flutter's own sign for the device: without a theme of its own it would be this one again)
+  const ArrowBack({super.key})
+    : super(
+        child: const ActionIconTheme(data: ActionIconThemeData(), child: BackButtonIcon()),
+      );
+
+  static Widget sign(BuildContext context) => const ArrowBack();
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderArrowBack();
+}
+
+class _RenderArrowBack extends RenderProxyBox {}
 
 /// The box, the sheet or the menu that came up last, for as long as nobody can have seen it.
 class NewBoxes extends NavigatorObserver {
@@ -192,10 +212,11 @@ class _RenderSecondTouch extends RenderProxyBox {
     return said;
   }
 
-  /// Whether what is tapped is either on or off, open or shut, or a button that becomes another one.
+  /// Whether what is tapped is either on or off, open or shut, or a button that becomes another one or leads to
+  /// another place as it is pressed.
   static bool _turns(List<HitTestEntry> hit) =>
       _said(hit, (part) {
-        if (part is _RenderTurns) return true;
+        if (part is _RenderTurns || part is _RenderArrowBack) return true;
         if (part is! RenderSemanticsAnnotations) return null;
         final said = part.properties;
         return said.toggled != null || said.checked != null || said.expanded != null ? true : null;

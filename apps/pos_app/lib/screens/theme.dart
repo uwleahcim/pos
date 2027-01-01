@@ -5,6 +5,7 @@ import 'between_the_sides.dart';
 import 'compact.dart';
 import 'expressive.dart';
 import 'opened_from.dart';
+import 'second_touch.dart' show ArrowBack;
 import 'wheel.dart';
 
 /// Semantic hospitality colors that adapt between light and dark themes and harmonize with each Material 3
@@ -587,6 +588,8 @@ abstract final class PosTheme {
         ),
         shape: Border(bottom: BorderSide(color: baseScheme.outlineVariant.withValues(alpha: 0.6), width: 1)),
       ),
+      // (tapped twice, the arrow back is one step back)
+      actionIconTheme: const ActionIconThemeData(backButtonIconBuilder: ArrowBack.sign),
       cardTheme: CardThemeData(
         elevation: 0,
         color: baseScheme.surfaceContainerLow,
