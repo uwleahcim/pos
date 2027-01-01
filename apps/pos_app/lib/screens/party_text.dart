@@ -47,14 +47,16 @@ class PartyName extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, box) {
-        final room = box.maxWidth - wordsWide(context, '$name  ', style);
-        final fits = forms.where((words) => wordsWide(context, words, said) <= room).firstOrNull;
-        // a guest's own words are cut where the row ends, unless hardly one of them would be seen
-        if (fits == null && room < wordsWide(context, 'text sent', said)) return alone;
+        // (and a hair, for a width that does not come out whole)
+        final room = box.maxWidth - wordsWide(context, name, style) - 1;
+        bool fits(String words) => wordsWide(context, '  $words', said) <= room;
+        final words = forms.where(fits).firstOrNull;
+        // only a guest's own words are cut where the row ends, unless hardly one of them would be seen
+        if (words == null && (text.stopped || text.wrote == null || !fits('text sent'))) return alone;
         return Text.rich(
           TextSpan(
             text: name,
-            children: [TextSpan(text: '  ${fits ?? forms.last}', style: said)],
+            children: [TextSpan(text: '  ${words ?? forms.last}', style: said)],
           ),
           style: style,
           // whatever letters a guest writes in, the line is as high as the name's

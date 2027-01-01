@@ -4221,9 +4221,10 @@ class Hub {
   /// A hub that keeps conversations ([textThreads]) says of each waiting party what became of the text that
   /// its table is ready and what the guest wrote since it came, read from the conversation under its number
   /// ([_textOf]), and sends that text for whoever may ([mayText]; a 403 otherwise). One without them is a hub
-  /// older than that.
+  /// older than that. [partyTextHeld] holds its answer back until it is completed.
   List<Map<String, dynamic>>? parties;
   bool mayText = true;
+  Completer<void>? partyTextHeld;
   List<Map<String, dynamic>>? waitSuggest;
   int suggestAsks = 0;
   int waitAsks = 0;
@@ -7784,7 +7785,10 @@ class Hub {
       final now = machine;
       return now == null ? json({'detail': 'Not Found'}, 404) : json(now);
     }
-    if (path == '/waitlist' || path.startsWith('/waitlist/')) return _waitlist(request);
+    if (path == '/waitlist' || path.startsWith('/waitlist/')) {
+      if (partyTextHeld != null && path.endsWith('/text')) await partyTextHeld!.future;
+      return _waitlist(request);
+    }
     if (path == '/reservations' || path.startsWith('/reservations/')) return _reservations(request);
     if (path == '/logbook' || path.startsWith('/logbook/')) return _logbook(request);
     if (path == '/waste' || path.startsWith('/waste/') || path == '/reports/waste') return _waste(request);

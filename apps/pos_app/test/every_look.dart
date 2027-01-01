@@ -334,8 +334,36 @@ void evening(Hub hub) {
 }
 
 /// Nine parties waiting, one under the forty-letter name with a long note.
+///
+/// The ones with a number were texted that their table is ready: the first answers at length, and of the
+/// others one got the text, one did not, one answered STOP, and one is to be told (p8).
 void waiting(Hub hub) {
   final now = wait.seven;
+  Map<String, dynamic> ready(String number, String state, {String said = ''}) => Hub.aText(
+    'r$number',
+    number,
+    'Hi, your table at China Sky is ready. Please see the host. Need a few more minutes? Reply to this text.',
+    atMs: now - 2 * wait.minute,
+    inbound: false,
+    state: state,
+    kind: 'table',
+    said: said,
+  );
+  hub
+    ..conversation('+17815550100', name: longGuest, unread: 12, [
+      ready('+17815550100', 'read'),
+      Hub.aText(
+        'a0',
+        '+17815550100',
+        'Could you hold it for ten more minutes please? We are still looking for a place to park, 我们马上就到，谢谢！',
+        atMs: now - wait.minute,
+      ),
+    ])
+    ..conversation('+17815550102', [ready('+17815550102', 'delivered')])
+    ..conversation('+17815550104', [
+      ready('+17815550104', 'failed', said: 'the phone company took it for spam and did not deliver it'),
+    ])
+    ..conversation('+17815550106', const [], stoppedMs: now - wait.minute);
   hub
     ..clockNow = now
     ..parties = [
@@ -554,6 +582,23 @@ final scenes = <Scene>[
     (t) => WaitlistScreen(api: t.api, staffId: 's4', nowMs: () => wait.seven),
     fill: waiting,
     service: true,
+  ),
+  Scene(
+    'a party of the waitlist whose guest answered, opened',
+    (t) => WaitlistScreen(api: t.api, staffId: 's4', nowMs: () => wait.seven, device: 't1'),
+    fill: waiting,
+    service: true,
+    then: (tester) => _tap(tester, find.textContaining('Maximiliana')),
+  ),
+  Scene(
+    'a party of the waitlist just texted that its table is ready',
+    (t) => WaitlistScreen(api: t.api, staffId: 's4', nowMs: () => wait.seven),
+    fill: (hub) {
+      waiting(hub);
+      hub.parties!.removeWhere((party) => party['id'] != 'p8');
+    },
+    service: true,
+    then: (tester) => _tap(tester, find.byKey(const ValueKey('party-text:p8'))),
   ),
   Scene(
     'a party added to the waitlist',
