@@ -50,7 +50,7 @@ def client() -> TestClient:
             OpStore(physical=lambda: T0 + 100_000),
             menu=MenuService(load_definitions("restaurant"), now=lambda: DINNER),
             taxes=massachusetts(),
-            printing=PrintService([Printer("kitchen", "10.0.0.9")], direct=False),
+            printing=PrintService([Printer("kitchen", "10.0.0.9")], direct=False, now=lambda: T0 + 100_000),
         )
     )
 
