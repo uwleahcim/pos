@@ -64,7 +64,7 @@ def _twilio(state: Texting) -> TwilioMessenger | None:
 
 def _sent(texts: Sequence[Text], since_ms: int) -> list[Text]:
     """The texts of this kind among a number's, from when the party came, in the order they were written."""
-    return [text for text in texts if text.kind == TABLE and not text.inbound and text.at_ms >= since_ms]
+    return [text for text in texts if text.kind == TABLE and text.at_ms >= since_ms]
 
 
 def send_ready(
