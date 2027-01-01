@@ -197,6 +197,11 @@ void main() {
           ['L1', 'L2'], // the Coke stays with the drinks it went with
         ],
       );
+      // a quarter of a minute later was another tap as well
+      expect(rounds([line('L1', 'Tequila', qty: 4, sent: 0.25, rank: 1), line('L2', 'Tequila', qty: 4, rank: 2)]), [
+        ['L2'],
+        ['L1'],
+      ]);
       // for another seat it is another drink
       expect(
         rounds([line('L1', 'Tequila', seat: 1, sent: 2, rank: 1), line('L2', 'Tequila', seat: 2, sent: 0, rank: 2)]),
@@ -280,6 +285,27 @@ void main() {
           line('L6', 'Mai Tai', rank: 6, request: const {'variant_id': 'Mai Tai:pitcher'}),
         ]).map((drink) => drink.lines.map((line) => line.lineId).join('+')),
         ['L1', 'L2', 'L3+L4', 'L6', 'L5'],
+      );
+    });
+
+    test('is another one at another typed price, by another name, and with other words to the bar', () {
+      Map<String, dynamic> typed({String price = '12.00', String name = 'House red', String? notes}) => {
+        'variant_id': 'OPEN:bottle',
+        'selections': const <Map<String, dynamic>>[],
+        'price': price,
+        'name': name,
+        'notes': ?notes,
+      };
+      expect(
+        drinks([
+          line('L1', 'House red', rank: 1, request: typed()),
+          line('L2', 'House red', rank: 2, request: typed(price: '14.00')),
+          line('L3', 'House red', rank: 3, request: typed(name: 'House white')),
+          line('L4', 'House red', rank: 4, request: typed(notes: 'decanted')),
+          line('L5', 'Red of the house', rank: 5, request: typed()), // sold before the menu renamed it
+          line('L6', 'House red', rank: 6, request: typed()),
+        ]).map((drink) => drink.lines.map((line) => line.lineId).join('+')),
+        ['L1+L6', 'L2', 'L3', 'L4', 'L5'],
       );
     });
 

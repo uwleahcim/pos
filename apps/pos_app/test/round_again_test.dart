@@ -12,6 +12,7 @@ import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
 import 'package:pos_app/queue_store.dart';
 import 'package:pos_app/rounds.dart';
+import 'package:pos_app/screens/landed.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/round_sheet.dart';
 import 'package:pos_app/session.dart';
@@ -155,13 +156,14 @@ Map<String, dynamic> table12(List<Map<String, dynamic>> dishes, {Map<String, Obj
   'fired': <String, dynamic>{},
 };
 
-/// The screen of [order], with Amy signed in.
+/// The screen of [order], with Amy signed in; [fromTables], opened from there, for a test that leaves it.
 Future<Terminal> pump(
   WidgetTester tester,
   Map<String, dynamic> order, {
   Map<String, dynamic>? menu,
   Size? size,
   bool chinese = false,
+  bool fromTables = false,
   Terminal? on,
 }) async {
   final t = on ?? await terminal(tester);
@@ -184,7 +186,12 @@ Future<Terminal> pump(
             'tax_class': const {'Coke', 'Egg Roll', 'Peking Duck'}.contains(value['item'])
                 ? 'prepared_food'
                 : 'alcohol',
-            'modifiers': <dynamic>[],
+            'modifiers': [
+              for (final choice in (value['request'] as Map?)?['selections'] as List? ?? const [])
+                {
+                  'label': const {'none': 'No ice'}[(choice as Map)['option_id']] ?? choice['option_id'],
+                },
+            ],
           },
       ],
       'subtotal': '26.00',
@@ -194,21 +201,30 @@ Future<Terminal> pump(
       'moves': true,
       'on_hold': true,
     };
-  await tester.pumpWidget(
-    MaterialApp(
-      home: DishLanguage(
-        chinese: chinese,
-        child: OrderScreen(
-          api: t.api,
-          outbox: t.outbox,
-          photos: t.photos,
-          orderId: 'o1',
-          session: t.session,
-          now: () => now,
-        ),
-      ),
+  final screen = DishLanguage(
+    chinese: chinese,
+    child: OrderScreen(
+      api: t.api,
+      outbox: t.outbox,
+      photos: t.photos,
+      orderId: 'o1',
+      session: t.session,
+      now: () => now,
     ),
   );
+  await tester.pumpWidget(
+    MaterialApp(
+      home: !fromTables
+          ? screen
+          : Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen)),
+                child: const Text('the tables'),
+              ),
+            ),
+    ),
+  );
+  if (fromTables) await tester.tap(find.text('the tables'));
   await tester.pumpAndSettle();
   return t;
 }
@@ -420,6 +436,27 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a drink of an older round comes with as many as were sent then, and no drink goes past 99', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      lindasTab([
+        dish('TSING', 'Tsingtao', ago: 38, qty: 3),
+        dish('ZOMBIE', 'Zombie', ago: 12),
+        dish('MAITAI', 'Mai Tai', ago: 12, qty: 99), // the wedding next door
+      ]),
+    );
+    await openRounds(tester);
+    await tap(tester, key('round-drink:L1'));
+    expect(picked(tester, 'L1'), 3);
+    await tap(tester, key('round-drink:L1'));
+    expect(picked(tester, 'L1'), 4);
+    await tap(tester, key('round-drink:L3'));
+    expect(picked(tester, 'L3'), 99);
+    await stop(tester);
+  });
+
   testWidgets('a round is picked whole or put back with its own button, and with nothing picked nothing goes', (
     tester,
   ) async {
@@ -486,6 +523,7 @@ void main() {
     await tap(tester, again);
     expect(inside('round-drink:L3', find.text('table')), findsOneWidget);
     expect(inside('round-drink:L1', find.text('seat 1')), findsOneWidget);
+    expect(inside('round-drink:L2', find.text('seat 3 · No ice')), findsOneWidget);
     expect(foot(tester), ('Add 3', 'Add 3 and fire'));
     await tap(tester, key('round-fire'));
 
@@ -532,6 +570,50 @@ void main() {
     expect(foot(tester), ('Add 1', 'Add 1 and fire all 3'));
     await tap(tester, key('round-fewer:L1'));
     expect(foot(tester), ('Add', 'Add and fire'));
+    await stop(tester);
+  });
+
+  testWidgets('the check goes to the drinks that came onto it, and on a phone its count says so', (tester) async {
+    final long = [
+      dish('TSING', 'Tsingtao', ago: 12),
+      for (var n = 1; n <= 30; n++) dish('EGGROLL', 'Egg Roll $n', ago: 12),
+    ];
+    await pump(tester, lindasTab(long));
+    expect(find.text('Egg Roll 1').hitTestable(), findsOneWidget);
+    expect(find.text('Egg Roll 30').hitTestable(), findsNothing);
+    await openRounds(tester);
+    await tap(tester, key('round-add'));
+    expect(find.text('Egg Roll 30').hitTestable(), findsOneWidget); // the new beer stands under it
+    expect(find.text('Egg Roll 1').hitTestable(), findsNothing);
+    await stop(tester);
+
+    await pump(tester, lindasTab(evening()), size: const Size(390, 844));
+    Arrival? landing() => tester.widget<Landed>(find.byType(Landed).first).landing;
+    await tap(tester, find.byKey(const ValueKey('check-tab-count')));
+    expect(landing(), isNull);
+    await openRounds(tester);
+    await tap(tester, key('round-add'));
+    expect(landing(), isNotNull);
+    await stop(tester);
+  });
+
+  testWidgets('on a screen that goes back to sign-in after a send, a round that was fired is one', (tester) async {
+    final t = await terminal(tester);
+    await t.settings.saveSignOutAfterSend(true);
+    await pump(tester, lindasTab(evening()), on: t, fromTables: true);
+    await openRounds(tester);
+    await tap(tester, key('round-add'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(t.session.signedIn, isTrue); // nothing was sent yet: whoever it is goes on
+
+    await tap(tester, find.text('the tables'));
+    await openRounds(tester);
+    await tap(tester, key('round-fire'));
+    expect(t.session.signedIn, isTrue); // not while the check is up
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(t.session.signedIn, isFalse);
     await stop(tester);
   });
 
@@ -842,13 +924,20 @@ void main() {
   });
 
   testWidgets('the buttons, the rounds and their drinks keep their places whatever is picked', (tester) async {
-    for (final (size, type, waiting) in const [
-      (Size(320, 568), 1.3, 0),
-      (Size(320, 568), 1.3, 5),
-      (Size(390, 844), 1.0, 0),
-      (Size(390, 844), 1.0, 5),
-      (Size(844, 390), 1.0, 5),
-      (Size(1440, 900), 1.0, 5),
+    for (final (size, type, waiting, abreast) in const [
+      (Size(320, 568), 1.3, 0, false),
+      (Size(320, 568), 1.3, 5, false),
+      (Size(390, 844), 1.0, 0, false), // (the letters of a test are wider than a phone's)
+      (Size(390, 844), 1.0, 5, false),
+      (Size(480, 800), 1.0, 0, true),
+      (
+        Size(480, 800),
+        1.0,
+        5,
+        false,
+      ), // "Add 16 and fire all 21" has more to say, and that room is known from the start
+      (Size(844, 390), 1.0, 5, true),
+      (Size(1440, 900), 1.0, 5, true),
     ]) {
       await pumpList(tester, evening(), size: size, type: type, waiting: waiting);
       List<Rect> places() => [
@@ -856,6 +945,11 @@ void main() {
           tester.getRect(key(name)),
       ];
       final before = places();
+      // next to each other where the longest they come to fits, one under the other where it does not
+      final [add, fire, ...] = before;
+      expect(abreast ? fire.left > add.right && fire.top == add.top : fire.top > add.bottom, isTrue, reason: '$size');
+      // (the letters of a test are all as wide, so what a round's button says next is looked for, not measured)
+      expect(inside('round-all:1', find.text('Put back')), findsOneWidget);
       final last = find.byKey(const ValueKey('round-drink:L3'));
       for (var n = 0; n < 12; n++) {
         await tester.tap(last);
@@ -877,6 +971,23 @@ void main() {
       );
       await stop(tester);
     }
+  });
+
+  testWidgets('a name does not step aside when its drink is picked, however long it is', (tester) async {
+    const name = 'Scorpion Bowl for Two or More Guests';
+    await pumpList(
+      tester,
+      [for (var n = 10; n <= name.length; n++) dish('SCORPION', name.substring(0, n), ago: 12, seat: n)],
+      size: const Size(390, 1800),
+      type: 1,
+    );
+    List<double> rows() => [for (var n = 1; n <= name.length - 9; n++) tester.getSize(key('round-drink:L$n')).height];
+    final picked = rows();
+    expect(picked.toSet(), hasLength(greaterThan(1))); // some names take two lines
+    await tap(tester, key('round-all:0'));
+    expect(foot(tester).$1, 'Add');
+    expect(rows(), picked);
+    await stop(tester);
   });
 
   testWidgets('a screen reader hears each drink as a button, with what it is, who it is for and whether it is picked', (
