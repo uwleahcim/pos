@@ -19,8 +19,10 @@
 /// ([ShipdayTried]).
 library;
 
+import 'clock.dart';
+import 'phone.dart' show formatPhoneNumber;
 import 'shipday.dart' show ShipdayAbout, ShipdayTried;
-import 'takeout.dart' show clockTime;
+import 'words.dart' show together;
 
 /// One key as the hub describes it.
 class HubKey {
@@ -84,11 +86,11 @@ class HubKey {
   String words(DateTime now) {
     final who = by.isEmpty ? '' : ' by $by';
     final at = atMs == null ? null : DateTime.fromMillisecondsSinceEpoch(atMs!);
-    final when = at == null ? '' : ', ${keyDay(at, now)}';
+    final when = at == null ? '' : ', ${dayGone(at, now)}';
     final tail = switch (name) {
       'push_apple' => shown['key_id'] == null ? '' : ' · key ${shown['key_id']}, team ${shown['team_id'] ?? ''}',
       'online_tunnel' => (shown['tunnel'] ?? '').isEmpty ? '' : ' · tunnel ${shown['tunnel']}',
-      'texts' => (shown['sender'] ?? '').isEmpty ? '' : ' · sent from ${shown['sender']}',
+      'texts' => (shown['sender'] ?? '').isEmpty ? '' : ' · sent from ${together(formatPhoneNumber(shown['sender']))}',
       _ => ending.isEmpty ? '' : ' · ends in $ending',
     };
     if (unreadable) {
@@ -100,16 +102,6 @@ class HubKey {
     if (removed) return 'Not set · removed here$who$when';
     return 'Not set';
   }
-}
-
-/// A day for the line under a key: "today", "yesterday", or "Nov 24" (with the year when it is another).
-String keyDay(DateTime at, DateTime now) {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  final day = DateTime(at.year, at.month, at.day);
-  final days = DateTime(now.year, now.month, now.day).difference(day).inDays;
-  if (days == 0) return 'today';
-  if (days == 1) return 'yesterday';
-  return '${months[at.month - 1]} ${at.day}${at.year == now.year ? '' : ', ${at.year}'}';
 }
 
 /// One of the restaurant's accounts with GloriaFood: a website of its own there, or the account it tries
@@ -187,7 +179,7 @@ class TunnelState {
     if (!there) return "The hub's tunnel program is not running. Update the hub (sudo hubctl update).";
     var since = '';
     if (sinceMs != null) {
-      final day = keyDay(DateTime.fromMillisecondsSinceEpoch(sinceMs!), now);
+      final day = dayGone(DateTime.fromMillisecondsSinceEpoch(sinceMs!), now);
       since = day == 'today' ? ' since ${clockTime(sinceMs!)}' : ' since $day';
     }
     return switch (state) {
@@ -462,7 +454,7 @@ class TextsWay {
     if (called == null) {
       return "On. Twilio has not called yet. Copy the address into Twilio's console, then text the restaurant.";
     }
-    final day = keyDay(DateTime.fromMillisecondsSinceEpoch(called), now);
+    final day = dayGone(DateTime.fromMillisecondsSinceEpoch(called), now);
     return 'On. Twilio last called ${day == 'today' ? 'at ${clockTime(called)}' : day}.';
   }
 }
@@ -567,7 +559,7 @@ class HubKeys {
 
   factory HubKeys.fromJson(Map<String, dynamic> json) => HubKeys(
     keys: [
-      for (final key in json['keys'] as List? ?? const [])
+      for (final key in json['keys'] as List)
         if (key is Map) HubKey.fromJson(key.cast<String, dynamic>()),
     ],
     kept: json['kept'] != false,

@@ -7,6 +7,8 @@ import 'package:video_player/video_player.dart';
 
 import '../passing_folder.dart';
 import '../text_files.dart';
+import 'compact.dart';
+import 'second_touch.dart' show Turns;
 import 'theme.dart';
 
 /// Shows a text's video over the screen until somebody closes it (docs/text-inbox.md, "What a text can
@@ -108,6 +110,7 @@ class _TextVideoDialogState extends State<TextVideoDialog> {
     final player = _player;
     return Dialog(
       key: const ValueKey('text-video-large'),
+      constraints: pictureBox,
       insetPadding: const EdgeInsets.all(12),
       clipBehavior: Clip.antiAlias,
       backgroundColor: Colors.black,
@@ -136,7 +139,9 @@ class _TextVideoDialogState extends State<TextVideoDialog> {
                 Flexible(
                   child: AspectRatio(
                     aspectRatio: player.value.aspectRatio <= 0 ? 4 / 3 : player.value.aspectRatio,
-                    child: GestureDetector(onTap: () => _toggle(player), child: VideoPlayer(player)),
+                    child: Turns(
+                      child: GestureDetector(onTap: () => _toggle(player), child: VideoPlayer(player)),
+                    ),
                   ),
                 ),
                 Padding(
@@ -146,12 +151,14 @@ class _TextVideoDialogState extends State<TextVideoDialog> {
                       // only the button and the clock follow the player: the picture is not built again
                       ValueListenableBuilder<VideoPlayerValue>(
                         valueListenable: player,
-                        builder: (context, now, _) => IconButton(
-                          key: const ValueKey('text-video-toggle'),
-                          tooltip: now.isPlaying ? 'Pause' : 'Play',
-                          color: Colors.white,
-                          onPressed: () => _toggle(player),
-                          icon: Icon(now.isPlaying ? Icons.pause : Icons.play_arrow),
+                        builder: (context, now, _) => Turns(
+                          child: IconButton(
+                            key: const ValueKey('text-video-toggle'),
+                            tooltip: now.isPlaying ? 'Pause' : 'Play',
+                            color: Colors.white,
+                            onPressed: () => _toggle(player),
+                            icon: Icon(now.isPlaying ? Icons.pause : Icons.play_arrow),
+                          ),
                         ),
                       ),
                       Expanded(

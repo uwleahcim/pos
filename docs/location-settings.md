@@ -25,25 +25,52 @@ takes effect as it is changed.**
 
 A device's own **Settings** (the gear) work the same way: the bar with Save comes up with the first change.
 
-## How the page is read
+## How the page opens
 
-The page asks the hub about some forty things, each by itself, so that a hub too old for one of them still
-fills the other rows. It asks for them side by side, six on their way at a time, and **comes up whole**: the
-reading mark stands until the rows have their answers, so no row grows once it is there and moves the ones
-below it (`nothing-shifts.md`).
+The page asks the hub for 43 things: every row says what is set, and each setting is a call of its own, so
+that one the hub fails on is one row that says so and not a page that does not open.
 
-- The courses, the quote times and the desk phones are asked for first. With no answer to those there is no
-  page: it says why, with **Try again**, and nothing else is asked for.
-- The rows are waited for one second at the most. A row whose answer takes longer says "Asking the hub…"
-  until it is in, and holds up no other.
-- A row says that the hub is an older one only of a hub that was asked and does not know the setting. One
-  that gave no answer in time says "The hub did not answer. Go back and open this screen again."
-- Somebody who was handed the reports and no settings waits only for what their page shows.
+- **It is there in one go, and nothing on it moves.** The courses, the quote times and the desk phones are
+  asked for first: they say whether a hub is there at all (where they do not come, the page says so once,
+  with Try again, and asks for nothing more). Then everything else is asked for, six at a time, and the page
+  is drawn when all of it has come: a tenth of a second on the restaurant's own network. It waits one second
+  at the most: what has not come by then says "Asking the hub…" in its row, and is filled in where it stands.
+  Until 27 December 2026 the page was drawn after the third answer and asked for the others one after the
+  other: it stood there with 26 rows that said "The hub has not answered (an older hub: update it)", and as
+  the answers came its rows moved 17 times, one of them by three screens of a phone.
+- **A setting that was not given shows no switch and no arrow.** Nobody knows how it stands, and nothing can be
+  set there. Its row says why instead: "The delivery fee could not be read. The hub is not answering.", or
+  "This hub is older than the delivery fee: update it (sudo hubctl update)", which is said only of a hub that
+  answers that it has no such thing. What stands there as several switches (Shipday, what tickets say, the
+  links in texts, the time clock) is one such row; on a hub from before it there is none, but for the time clock.
+- **A row that needs another setting does not call it missing where it only was not read.** Live traffic needs a
+  delivery fee with prices: until 28 December 2026 its row said "On, but not used yet. The delivery fee is off
+  or has no prices" while the fee's own row, above it, said that the fee could not be read. The bill's row said
+  "no heading yet" in the same way, and its box asked for a heading, where the restaurant's details, which head
+  the bill, only could not be read.
+- **Nor does a box leave out what only was not read.** The order of the map services stands in the boxes of the
+  delivery fee and of live traffic. Where it was not given they say so in its place: "The order of the map
+  services could not be read. The hub is not answering. Open this box again to see it." It is asked for again
+  as the box is left. It does not come in while the box is open: what is typed there would move.
+- **It is asked for again.** By itself, where the answer was lost: two seconds later, and at once when the hub
+  answers again after an outage. By hand, with the button at the end of its row (**Try again**), where the hub
+  refused it or something went wrong there. What had been read before stands while it is asked again, and goes
+  only when a hub says that it has no such thing.
+- **Whoever was handed the reports and no settings** has six calls made for them, not 43.
 
-Until December 2026 the page came up with its rows unanswered and asked for one thing after another. For
-three seconds on a quick network, and seven on a slow one, two dozen rows said "The hub has not answered
-about … (an older hub: update it)" of a hub that had not been asked yet, took no tap, and moved as the
-answers came in.
+### For whoever adds a row
+
+What a row says is a name in `_Ask` (`screens/location_settings/asking.dart`): the words a sentence about it
+begins with, and what a hub without it is older than, where those words do not say it. How it is read and what
+its answer is kept as is one line of `_ask` (`loading.dart`), which the analyzer asks for. The row is built with
+`_row`, which takes the value and what to say of it; a switch that has no value yet is `_without`. Nothing says by
+itself that a hub is older. The row is said whole, however many lines that takes, so it says no more than one needs to
+know whether to open it: who may do what names three changes and how many more there are, not all twelve. And it does
+not say its own name over again.
+
+`test/location_opens_test.dart` opens the page on a hub that takes 10 milliseconds for an answer and fails when
+a row comes, goes or moves after the page stood there, when a call is made twice or more than six are on their
+way, and when a row whose answer was lost does not say why: its table of rows wants a line for a new one.
 
 ## Where
 
@@ -96,7 +123,7 @@ the menu, and behind their own PIN only the rows they may open. The screen holds
 - **Guests and seats**, on the same card, under the courses: on or off (on to start, as every table was
   counted and had seats before a location could say; see "Guests and seats" below).
 - **Quote times**: the minutes per channel, which channels may pay at pickup, how long before its time a
-  catering order's ticket prints, the time buttons of a to-go order (15 min, 30 min, 1 hr to start), and
+  catering order's ticket prints, the time buttons of a to-go order (15 min, 30 min, 1 h to start), and
   how many more minutes an order of so many dishes takes (see `counter-mode.md`). Tonight's rush is not here: it is the flame on
   the orders screen, because it is set in the middle of service.
 - **To-go question**, on the same card: whether a to-go order is asked what goes in the bag before it is
@@ -210,7 +237,8 @@ place of the screen. The cross, **Escape** or Back closes it and the screen is a
     that fades. The keyboard's focus goes to it.
   - a row that **opens a page or a dialog**: it opens, over the results. A setting inside it: the page
     opens scrolled to that setting, lit there. Closed again, the results are still there for the next one.
-  - a row the hub has not answered for (an older hub) is shown where it stands, where it says why.
+  - a row that cannot open, because the hub is older than it or its answer was lost, is shown where it stands,
+    where it says why. So is a switch the hub has not given: its name finds the row that stands there instead.
 - **Who finds what**: only the rows that are on the screen for whoever opened it. Someone who was handed
   the reports and no settings finds the reports and nothing else.
 - **What waits to be saved** waits through a search: the bar with Save stays where it is, the search open
@@ -222,6 +250,8 @@ The search reads one list, `locationSettings` in `apps/pos_app/lib/setting_searc
 the screen. A line is a row (its key on the screen and its name), a setting inside a row's page or dialog
 (the row's key, its name, and a `Spot`: the key the setting's widget already has, or the words that head
 it), or a setting that shows under another on the screen (`under`). `also` holds the other words for it.
+`standsIn` marks the row that stands there while the hub has not given the switches it is for ("How the page
+opens"): its `also` has the words of their names.
 Nothing else is written down: whether a row is there for this person and this hub, its icon, and what a tap
 on it does are read from the screen as it is built (the list builds all its rows for that), and a result
 opens a page by the row's own tap. A page opened that way is wrapped in `Spotlight`
@@ -234,9 +264,8 @@ the same folder (`to_go.dart`, `rules.dart`, `staff.dart`, `reports.dart`, ...),
 for the screen's own Save gets its line in `waiting.dart` and in `_save` (`saving.dart`). Nothing goes into
 the State in `location_settings_screen.dart` (`test/screens_shape_test.dart`).
 
-What the row shows is asked for by a line in `loading.dart` (`_ask`, with the words for what it is about), or
-in the list of its card (`_printerReads`, `_faceReads`). A row with no answer says so with `_noWord` and the
-same words, never with a sentence of its own (`test/location_asked_test.dart`).
+What the row shows, and what it says where it was not given, is told under "For whoever adds a row" above.
+`test/location_asked_test.dart` holds it too: no row has a sentence of its own for that.
 
 Two tests keep the list and the screen together (`test/location_search_test.dart`): every row of the screen
 with a key must be in the list, and every line of the list must open and land on its setting on a
@@ -315,8 +344,8 @@ So, whatever the switch above says:
 
 A check is coursed when it is eaten in and is no bar tab (`is_coursed`: `order_type` is `dine_in`, and it
 has a table or was never a tab). The app's `Order.isCoursed` is the same rule for a screen, which has to
-know before the hub answers; the list of checks tells the order screen what kind of check it is opening
-(`OrderScreen.ofTable`), so a tab never shows the course chips for the moment its read is on its way. No
+know before the hub answers; the list of checks hands the order screen the check as it knows it
+(`OrderScreen.known`), so a tab never shows the course chips for the moment its read is on its way. No
 setting turns this on or off, and no migration came with it.
 
 The same checks, and no other, have seats: see "Only a table's check has seats" below.
@@ -402,10 +431,10 @@ anybody's until the party sits down. So, whatever the switch above says:
 
 The app's `Order.hasSeats` is the same rule for a screen (it is `Order.isCoursed`: one question, the kind
 of check). On the order screen `_bySeat` is the location's switch **and** a table's check, and it is what
-everything that has to do with a seat asks. The list tells the order screen what kind of check it is
-opening (`OrderScreen.ofTable`), so a tab or a to-go order never shows the seat chips for the moment its
-read is on its way: the bar keeps the room of its line, empty, until the check is read
-(`nothing-shifts.md`). No setting turns this on or off, and no migration came with it.
+everything that has to do with a seat asks. The list hands the order screen the check as it knows it
+(`OrderScreen.known`), so a table's seats are there from the first frame, and a tab or a to-go order never
+shows any (`nothing-shifts.md`, "How a screen opens"). No setting turns this on or off, and no migration came
+with it.
 
 ## Auto-confirm PINs
 

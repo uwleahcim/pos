@@ -9,12 +9,7 @@ mixin _FloorApi on PosTransport {
   /// answers, so a screen keeps the ones it has.
   Future<List<String>?> tableTags(String orderId) async {
     try {
-      final json = await _get('/orders/$orderId/tags');
-      return [
-        if (json['tags'] case final List tags)
-          for (final tag in tags)
-            if (tag is String && tag.trim().isNotEmpty) tag,
-      ];
+      return await _get('/orders/$orderId/tags').read(_tags);
     } on ApiException catch (err) {
       final status = err.status;
       return status == null || status >= 500 ? null : const [];
@@ -28,7 +23,7 @@ mixin _FloorApi on PosTransport {
   /// a screen keeps what it has.
   Future<TableGuests?> tableGuests(String orderId) async {
     try {
-      return TableGuests.fromJson(await _get('/orders/$orderId/seated'));
+      return await _get('/orders/$orderId/seated').read(TableGuests.fromJson);
     } on ApiException catch (err) {
       final status = err.status;
       if (status == null || status >= 500) return null;
@@ -37,8 +32,10 @@ mixin _FloorApi on PosTransport {
     return tags == null ? null : TableGuests(tags: tags);
   }
 
-  /// The floor plan with every table's open checks; the last one read when nothing answers.
-  Future<FloorPlan> floor() => _repeated('/floor', FloorPlan.fromJson, remember: 'floor');
+  /// The floor plan with every table's open checks; the last one read when nothing answers. [soon] for a box that
+  /// a tap opens ([_repeated]).
+  Future<FloorPlan> floor({bool soon = false}) =>
+      _repeated('/floor', FloorPlan.fromJson, remember: 'floor', soon: soon);
 
   /// [floor] as last answered ([_held]): what the map shows from its first frame as somebody signs in, while
   /// the hub is asked whether it still stands.
@@ -47,47 +44,44 @@ mixin _FloorApi on PosTransport {
   /// A host's word on tonight's turn for a table (docs/table-servers.md): [serverId] is in it ([on]) or out
   /// of it, says [staffId]. Answers with the turn as it stands: the staff ids of the people in it, whose
   /// turn it is first. The hub keeps the turn, so with no backend answering nothing is changed.
-  Future<List<String>> sayTurn(String staffId, String serverId, {required bool on}) async {
-    final json = await _post('/floor/turn', {'staff_id': staffId, 'server_id': serverId, 'on': on});
-    return [for (final id in json['turn'] as List? ?? const []) '$id'];
-  }
+  Future<List<String>> sayTurn(String staffId, String serverId, {required bool on}) => _post('/floor/turn', {
+    'staff_id': staffId,
+    'server_id': serverId,
+    'on': on,
+  }).read((json) => [for (final id in json['turn'] as List? ?? const []) '$id']);
 
   /// The location's table timers: whether the floor map draws a countdown ring on each table, and the
   /// minutes each stage is given.
-  Future<TableTimers> tableTimers() async => TableTimers.fromJson(await _get('/settings/table_timers'));
+  Future<TableTimers> tableTimers() => _get('/settings/table_timers').read(TableTimers.fromJson);
 
   /// A manager (token from [adminSession]) sets the table timers for every floor map.
-  Future<TableTimers> saveTableTimers(String token, TableTimers timers) async => TableTimers.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/table_timers'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(timers.toJson()),
-      ),
+  Future<TableTimers> saveTableTimers(String token, TableTimers timers) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/table_timers'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(timers.toJson()),
     ),
-  );
+  ).read(TableTimers.fromJson);
 
   /// The floor plan as the floor editor reads it: the rooms and tables, whether a manager drew it, and the
   /// tables in use just now.
-  Future<FloorPlanEdit> floorPlan() async => FloorPlanEdit.fromJson(await _get('/settings/floor_plan'));
+  Future<FloorPlanEdit> floorPlan() => _get('/settings/floor_plan').read(FloorPlanEdit.fromJson);
 
   /// A manager (token from [adminSession]) saves the floor as the floor editor drew it ([FloorEditor.toJson]).
   /// Every floor map redraws at once. Refused with the reason for a plan that cannot be (422), and while a
   /// table that is in use would go (409).
-  Future<FloorPlanEdit> saveFloorPlan(String token, Map<String, dynamic> plan) async => FloorPlanEdit.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/floor_plan'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(plan),
-      ),
+  Future<FloorPlanEdit> saveFloorPlan(String token, Map<String, dynamic> plan) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/floor_plan'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(plan),
     ),
-  );
+  ).read(FloorPlanEdit.fromJson);
 
   /// A manager puts the floor back to the plan the hub came with.
-  Future<FloorPlanEdit> resetFloorPlan(String token) async => FloorPlanEdit.fromJson(
-    await _withFailover((base) => _client.delete(Uri.parse('$base/settings/floor_plan'), headers: _bearer(token))),
-  );
+  Future<FloorPlanEdit> resetFloorPlan(String token) =>
+      _withFailover((base) => _client.delete(Uri.parse('$base/settings/floor_plan'), headers: _bearer(token)))
+          .read(FloorPlanEdit.fromJson);
 
   // The waitlist (docs/waitlist.md). ------------------------------------------------------------------------
 
@@ -122,7 +116,7 @@ mixin _FloorApi on PosTransport {
   /// a hub older than it, and nothing where no hub answers soon.
   Future<WaitSuggestions> waitSuggestions() async {
     try {
-      return WaitSuggestions.fromJson(await _get('/waitlist/suggest'));
+      return await _get('/waitlist/suggest').read(WaitSuggestions.fromJson);
     } on ApiException {
       return WaitSuggestions.none;
     }
@@ -149,9 +143,10 @@ mixin _FloorApi on PosTransport {
     int? quotedMinutes,
     String note = '',
     String? id,
-  }) async => Waitlist.fromJson(
-    await _post('/waitlist$_bonus', {..._party(staffId, name, size, phone, quotedMinutes, note), 'id': ?id}),
-  );
+  }) => _post('/waitlist$_bonus', {
+    ..._party(staffId, name, size, phone, quotedMinutes, note),
+    'id': ?id,
+  }).read(Waitlist.fromJson);
 
   /// Puts right what a waiting party told the host. Its place on the list stays. 409 `not_waiting` for a
   /// party that went off the list meanwhile.
@@ -163,28 +158,29 @@ mixin _FloorApi on PosTransport {
     String phone = '',
     int? quotedMinutes,
     String note = '',
-  }) async => Waitlist.fromJson(
-    await _put('/waitlist/$partyId$_bonus', _party(staffId, name, size, phone, quotedMinutes, note)),
-  );
+  }) => _put(
+    '/waitlist/$partyId$_bonus',
+    _party(staffId, name, size, phone, quotedMinutes, note),
+  ).read(Waitlist.fromJson);
 
   /// The party was told its table is ready; with [on] false, it was not after all.
-  Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true}) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/called$_bonus', {'staff_id': staffId, 'on': on}));
+  Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true}) =>
+      _post('/waitlist/$partyId/called$_bonus', {'staff_id': staffId, 'on': on}).read(Waitlist.fromJson);
 
   /// The party sat down at [table]; [orderId] is the check opened for it. A party another screen sat first
   /// stays where that screen put it: [Waitlist.party] says where.
-  Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''}) async =>
-      Waitlist.fromJson(
-        await _post('/waitlist/$partyId/seat$_bonus', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
-      );
+  Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''}) => _post(
+    '/waitlist/$partyId/seat$_bonus',
+    {'staff_id': staffId, 'table': table, 'order_id': orderId},
+  ).read(Waitlist.fromJson);
 
   /// The party went off the list without a table: [why] is `left` or `no_show`.
-  Future<Waitlist> partyLeft(String staffId, String partyId, {String why = 'left'}) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/left$_bonus', {'staff_id': staffId, 'why': why}));
+  Future<Waitlist> partyLeft(String staffId, String partyId, {String why = 'left'}) =>
+      _post('/waitlist/$partyId/left$_bonus', {'staff_id': staffId, 'why': why}).read(Waitlist.fromJson);
 
   /// A party that went off the list tonight is put back where it stood.
-  Future<Waitlist> partyBack(String staffId, String partyId) async =>
-      Waitlist.fromJson(await _post('/waitlist/$partyId/back$_bonus', {'staff_id': staffId}));
+  Future<Waitlist> partyBack(String staffId, String partyId) =>
+      _post('/waitlist/$partyId/back$_bonus', {'staff_id': staffId}).read(Waitlist.fromJson);
 
   // The reservation book (docs/reservations.md). -------------------------------------------------------------
 
@@ -196,13 +192,16 @@ mixin _FloorApi on PosTransport {
   /// With [bonus], the hub also says the bonus that is due each standing reservation of today
   /// ([Booking.backDue], [Booking.firstDue]; docs/points.md, "The bonus in the host's book"). It looks
   /// each number up for that, so only the book itself asks, and not the screens that count what is booked.
-  Future<Book?> reservations({String? day, bool bonus = false}) async {
+  ///
+  /// [soon] for a box that a tap opens ([_repeated]).
+  Future<Book?> reservations({String? day, bool bonus = false, bool soon = false}) async {
     try {
       return await _repeated(
         '/reservations',
         Book.fromJson,
         query: day == null && !bonus ? null : {'day': ?day, if (bonus) ..._withBonus},
         remember: day == null ? 'reservations' : null,
+        soon: soon,
       );
     } on ApiException catch (err) {
       if (err.status == 404) return null;
@@ -214,24 +213,26 @@ mixin _FloorApi on PosTransport {
   Book? get reservationsHeld => _held('/reservations');
 
   /// The tables the customer at [phone] has booked, today and ahead, the soonest first: for a call about
-  /// a reservation. Null when the number is too short to be a customer's, when nothing answers, and from a
-  /// hub older than this: a screen then works as it did before.
+  /// a reservation. None when the number is too short to be a customer's, and from a hub older than this: a
+  /// screen then works as it did before. Null when nothing answers, so whoever asked may ask again.
   Future<CallerTables?> callerTables(String? phone) async {
+    const none = (today: '', booked: <Booking>[]);
     final digits = phoneDigits(phone);
-    if (digits.length < customerDigits) return null;
+    if (digits.length < customerDigits) return none;
     try {
-      final json = await _get('/reservations/caller', query: {'phone': digits});
-      final booked = json['booked'];
-      if (booked is! List) return null;
-      return (
-        today: json['today'] as String? ?? '',
-        booked: [
-          for (final row in booked)
-            if (row is Map) Booking.fromJson(row.cast<String, dynamic>()),
-        ],
-      );
-    } on ApiException {
-      return null;
+      return await _get('/reservations/caller', query: {'phone': digits}).read((json) {
+        final booked = json['booked'];
+        if (booked is! List) return none;
+        return (
+          today: json['today'] as String? ?? '',
+          booked: [
+            for (final row in booked)
+              if (row is Map) Booking.fromJson(row.cast<String, dynamic>()),
+          ],
+        );
+      });
+    } on ApiException catch (err) {
+      return err.status == null ? null : none;
     }
   }
 
@@ -269,9 +270,10 @@ mixin _FloorApi on PosTransport {
     String note = '',
     String table = '',
     String? id,
-  }) async => Book.fromJson(
-    await _post('/reservations$_bonus', {..._booking(staffId, name, size, day, time, phone, note, table), 'id': ?id}),
-  );
+  }) => _post('/reservations$_bonus', {
+    ..._booking(staffId, name, size, day, time, phone, note, table),
+    'id': ?id,
+  }).read(Book.fromJson);
 
   /// Puts a standing reservation right. Answers the book of the day it is for now. 409 `not_booked` for
   /// one that sat down or was taken out of the book meanwhile.
@@ -285,26 +287,27 @@ mixin _FloorApi on PosTransport {
     String phone = '',
     String note = '',
     String table = '',
-  }) async => Book.fromJson(
-    await _put('/reservations/$bookingId$_bonus', _booking(staffId, name, size, day, time, phone, note, table)),
-  );
+  }) => _put(
+    '/reservations/$bookingId$_bonus',
+    _booking(staffId, name, size, day, time, phone, note, table),
+  ).read(Book.fromJson);
 
   /// The party of a reservation of today is here and waits for its table; with [on] false, it is not.
-  Future<Book> bookingArrived(String staffId, String bookingId, {bool on = true}) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/arrived$_bonus', {'staff_id': staffId, 'on': on}));
+  Future<Book> bookingArrived(String staffId, String bookingId, {bool on = true}) =>
+      _post('/reservations/$bookingId/arrived$_bonus', {'staff_id': staffId, 'on': on}).read(Book.fromJson);
 
   /// The party sat down at [table]; [orderId] is the check opened for it. A party another screen sat first
   /// stays where that screen put it: [Book.booking] says where.
-  Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''}) async =>
-      Book.fromJson(
-        await _post('/reservations/$bookingId/seat$_bonus', {'staff_id': staffId, 'table': table, 'order_id': orderId}),
-      );
+  Future<Book> seatBooking(String staffId, String bookingId, {required String table, String orderId = ''}) => _post(
+    '/reservations/$bookingId/seat$_bonus',
+    {'staff_id': staffId, 'table': table, 'order_id': orderId},
+  ).read(Book.fromJson);
 
   /// The reservation ended without a table: [why] is `cancelled` or `no_show`.
-  Future<Book> cancelBooking(String staffId, String bookingId, {String why = 'cancelled'}) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/cancel$_bonus', {'staff_id': staffId, 'why': why}));
+  Future<Book> cancelBooking(String staffId, String bookingId, {String why = 'cancelled'}) =>
+      _post('/reservations/$bookingId/cancel$_bonus', {'staff_id': staffId, 'why': why}).read(Book.fromJson);
 
   /// A reservation that ended stands in the book again, for the time it had.
-  Future<Book> bookingBack(String staffId, String bookingId) async =>
-      Book.fromJson(await _post('/reservations/$bookingId/back$_bonus', {'staff_id': staffId}));
+  Future<Book> bookingBack(String staffId, String bookingId) =>
+      _post('/reservations/$bookingId/back$_bonus', {'staff_id': staffId}).read(Book.fromJson);
 }

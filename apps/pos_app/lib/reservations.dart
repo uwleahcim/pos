@@ -1,3 +1,4 @@
+import 'clock.dart';
 import 'floor.dart' show TableHold, TableSpot;
 import 'points.dart' show bonusDueWords;
 import 'table_timers.dart' show TimerLevel;
@@ -138,6 +139,9 @@ class Booking implements ArrivingParty {
   final String day;
   final String time;
 
+  /// [time] as this device writes it: "6:30 PM".
+  String get clock => hubTimeWords(time);
+
   /// The table held for them; empty when none was picked.
   final String table;
   final String tableLabel;
@@ -244,7 +248,7 @@ class Book {
     return Book(
       day: _s(json['day']),
       today: _s(json['today']),
-      booked: [for (final row in _rows(json['booked'])) Booking.fromJson(row)],
+      booked: [for (final row in _rows(json['booked'] as List)) Booking.fromJson(row)],
       earlier: [for (final row in _rows(json['earlier'])) Booking.fromJson(row)],
       counts: json['counts'] is Map ? BookCounts.fromJson((json['counts'] as Map).cast()) : const BookCounts(),
       ahead: [
@@ -325,8 +329,8 @@ class Book {
 /// at the hub: what a screen that picks up a call is told of the caller's reservations.
 typedef CallerTables = ({String today, List<Booking> booked});
 
-/// When a caller's reservation is for: "Tomorrow at 18:30".
-String callerTableWhen(Booking booking, String today) => '${bookDayWords(booking.day, today)} at ${booking.time}';
+/// When a caller's reservation is for: "Tomorrow at 6:30 PM".
+String callerTableWhen(Booking booking, String today) => '${bookDayWords(booking.day, today)} at ${booking.clock}';
 
 /// What a caller's reservation is, under when it is for: "Table A8 booked · 4 guests". It says whose it
 /// is when that is not the name the caller goes by ([asName]): "Table booked for Chen · 10 guests".
@@ -346,8 +350,8 @@ String callerTableWhat(Booking booking, {String asName = ''}) {
 String bookedToComeWords(int tables) => tables == 1 ? '1 booked table to come' : '$tables booked tables to come';
 
 /// The next of today's reservations in a line, its time first so a narrow screen cuts what matters least:
-/// "Next at 18:30: Chen, 4 guests · table A8". "Here for 18:30: …" once the party came in and waits for its
-/// table, and "Due since 18:30: …" when the time is past with nobody seated.
+/// "Next at 6:30 PM: Chen, 4 guests · table A8". "Here for 6:30 PM: …" once the party came in and waits for its
+/// table, and "Due since 6:30 PM: …" when the time is past with nobody seated.
 String nextBookedWords(Booking booking, int nowMs) {
   final lead = booking.isHere
       ? 'Here for'
@@ -355,7 +359,7 @@ String nextBookedWords(Booking booking, int nowMs) {
       ? 'Due since'
       : 'Next at';
   return [
-    '$lead ${booking.time}: ${[if (booking.name.isNotEmpty) booking.name, guestWords(booking.size)].join(', ')}',
+    '$lead ${booking.clock}: ${[if (booking.name.isNotEmpty) booking.name, guestWords(booking.size)].join(', ')}',
     if (booking.tableLabel.isNotEmpty) 'table ${booking.tableLabel}',
   ].join(' · ');
 }
@@ -380,18 +384,16 @@ int? serviceMinute(String time) {
 /// A day of the book as a date ("2026-11-21"); null for words that are no day.
 DateTime? bookDay(String day) => DateTime.tryParse(day);
 
-/// A day of the book in words, as seen from the hub's [today]: "Today", "Tomorrow", "Sat 21 Nov".
+/// A day of the book in words, as seen from the hub's [today]: "Today", "Tomorrow", "Sat, Nov 21".
 String bookDayWords(String day, String today) {
   final on = bookDay(day), now = bookDay(today);
   if (on == null) return day;
-  if (now != null) {
-    final days = (DateTime.utc(on.year, on.month, on.day).difference(DateTime.utc(now.year, now.month, now.day)))
-        .inDays;
-    if (days == 0) return 'Today';
-    if (days == 1) return 'Tomorrow';
-    if (days == -1) return 'Yesterday';
-  }
-  return dayName(on);
+  return switch (now == null ? null : daysAfter(on, now)) {
+    0 => 'Today',
+    1 => 'Tomorrow',
+    -1 => 'Yesterday',
+    _ => dayName(on),
+  };
 }
 
 /// How a day's standing reservations add up: "3 reservations · 12 guests".

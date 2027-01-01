@@ -34,11 +34,12 @@ class PrintEvent {
 /// What a printer said went wrong, in a restaurant's words; the hub's own words when they are not known.
 String printerTrouble(String error) {
   final said = error.toLowerCase();
-  if (said.contains('timed out')) return 'the printer did not answer';
+  if (said.contains('timed out') || said.contains('timeout')) return 'the printer did not answer';
   if (said.contains('refused')) return 'the printer refused the connection';
   if (said.contains('no route') || said.contains('unreachable')) return 'the printer cannot be reached on the network';
   if (said.contains('reset') || said.contains('broken pipe')) return 'the printer hung up part way';
   if (said.contains('name or service') || said.contains('getaddrinfo')) return 'the printer\'s address is not known';
+  if (said.contains('not a printer address')) return 'what is set as the printer\'s address is not one';
   return error;
 }
 
@@ -359,7 +360,7 @@ class PrintPaper {
   factory PrintPaper.fromJson(Map<String, dynamic> json) => PrintPaper(
     entry: PrintEntry.fromJson(json),
     pages: [
-      for (final page in json['pages'] as List? ?? const [])
+      for (final page in json['pages'] as List)
         if (page is List)
           [
             for (final step in page)
@@ -391,7 +392,7 @@ class PrintLogPage {
 
   factory PrintLogPage.fromJson(Map<String, dynamic> json) => PrintLogPage(
     prints: [
-      for (final p in json['prints'] as List? ?? const [])
+      for (final p in json['prints'] as List)
         if (p is Map) PrintEntry.fromJson(p.cast<String, dynamic>()),
     ],
     next: json['next'] as String?,

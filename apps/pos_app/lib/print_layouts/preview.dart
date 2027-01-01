@@ -160,7 +160,7 @@ List<List<PaperStep>> buildInstantPreview(
     'phone': sample.phone,
     'delivery_note': sample.deliveryNote,
   };
-  const stamp = '$_sampleDay $_sampleClock:00';
+  const stamp = '$_sampleDay 18:42:00';
 
   String interp(String tpl) => tpl.replaceAllMapped(RegExp(r'\{([a-z0-9_]+)\}'), (m) => ctx[m[1]] ?? m[0]!);
 
@@ -654,10 +654,10 @@ List<List<PaperStep>> buildInstantPreview(
           final d = effScenario == 'delivery' ? 'Marcus Chen' : '4 guests';
           steps.add(ln(d, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'check_time':
-          steps.add(ln('6:42 PM', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
+          steps.add(ln(_sampleClock, size: el.size, bold: el.bold, invert: el.invert, align: el.align));
         case 'order_info':
           final left = effScenario == 'delivery' ? 'Order #88  Marcus Chen' : 'Table 12  4 guests';
-          steps.add(pair(left, '6:42 PM', size: el.size, bold: el.bold, invert: el.invert));
+          steps.add(pair(left, _sampleClock, size: el.size, bold: el.bold, invert: el.invert));
         case 'channel':
           if (effScenario == 'delivery') {
             steps.add(ln('Phone', size: el.size, bold: el.bold, invert: el.invert, align: el.align));
@@ -976,7 +976,7 @@ List<List<PaperStep>> buildInstantPreview(
 
 /// The day and the minute every sample paper says it was printed at.
 const _sampleDay = '2026-12-02';
-const _sampleClock = '18:42';
+const _sampleClock = '6:42 PM';
 
 /// What else goes into the bags of the sample pack sheet.
 const _packBag = ['20 x Chopsticks', '20 x Plates & Napkins', 'Serving tongs'];
@@ -1048,7 +1048,7 @@ _Sample _sampleOf(String docType, String kind) => switch (docType) {
       subtotal: '35.93',
       due: '38.45',
       phone: '(781) 555-0122',
-      promised: 'READY BY 19:02',
+      promised: 'READY BY 7:02 PM',
     ),
     'delivery' => const _Sample(
       orderId: '0193f2a7-sample-dlv',
@@ -1063,7 +1063,7 @@ _Sample _sampleOf(String docType, String kind) => switch (docType) {
       address: _elmStreet,
       phone: '(781) 555-0148',
       deliveryNote: 'Ring side buzzer',
-      promised: 'READY BY 19:17',
+      promised: 'READY BY 7:17 PM',
     ),
     'bar' => const _Sample(
       orderId: '0193f2a7-sample-bar',
@@ -1122,7 +1122,7 @@ _Sample _sampleOf(String docType, String kind) => switch (docType) {
     address: '500 Atlantic Ave, Floor 4, Boston, MA 02210',
     phone: '(781) 555-0177',
     deliveryNote: 'Set up by reception before 11:45',
-    promised: 'FOR 20:42  WED DEC 2',
+    promised: 'FOR 8:42 PM  WED DEC 2',
   ),
   _ => const _Sample(
     orderId: '0193f2a7-sample-lbl',
@@ -1132,7 +1132,7 @@ _Sample _sampleOf(String docType, String kind) => switch (docType) {
     subtotal: '35.93',
     address: _elmStreet,
     phone: '(781) 555-0148',
-    promised: 'READY BY 19:07',
+    promised: 'READY BY 7:07 PM',
   ),
 };
 

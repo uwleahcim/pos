@@ -30,7 +30,7 @@ Map<String, dynamic> _variant(String item) => {
 
 /// A dish as the hub lists it on the menu and describes it: [asks] is `name` for an off-menu dish, `price`
 /// for a market price.
-Map<String, dynamic> _entry(String item, String name, String asks) => {
+Map<String, dynamic> typedDish(String item, String name, String asks) => {
   'entry_id': 'dinner:$item',
   'item': item,
   'name': name,
@@ -42,7 +42,7 @@ Map<String, dynamic> _entry(String item, String name, String asks) => {
   'asks_$asks': true,
 };
 
-Map<String, dynamic> _detail(String item, String name, String asks) => {
+Map<String, dynamic> typedDetail(String item, String name, String asks) => {
   'item': item,
   'name': name,
   'kind': 'standard',
@@ -61,7 +61,7 @@ Map<String, dynamic> menuWithExtras() {
   (((menu['menus'] as List).first as Map)['sections'] as List).add({
     'section_id': 'dinner/extras',
     'name': 'Extras',
-    'entries': [_entry('FF', 'Open Food', 'name'), _entry('FISH', 'Fish of the day', 'price')],
+    'entries': [typedDish('FF', 'Open Food', 'name'), typedDish('FISH', 'Fish of the day', 'price')],
     'sections': <Map<String, dynamic>>[],
   });
   return menu;
@@ -73,8 +73,8 @@ Future<Terminal> pumpOrder(WidgetTester tester, {Size? size}) async {
   if (size != null) tester.view.physicalSize = size;
   t.hub
     ..menu = menuWithExtras()
-    ..items['FF'] = _detail('FF', 'Open Food', 'name')
-    ..items['FISH'] = _detail('FISH', 'Fish of the day', 'price')
+    ..items['FF'] = typedDetail('FF', 'Open Food', 'name')
+    ..items['FISH'] = typedDetail('FISH', 'Fish of the day', 'price')
     ..orders.add(table('o1', {}));
   await tester.pumpWidget(
     MaterialApp(
@@ -210,15 +210,15 @@ void main() {
   });
 
   test('the menu says which dishes ask, and such a dish has no price to show or to add at one tap', () {
-    final open = MenuEntry.fromJson(_entry('FF', 'Open Food', 'name'));
-    final market = MenuEntry.fromJson(_entry('FISH', 'Fish of the day', 'price'));
+    final open = MenuEntry.fromJson(typedDish('FF', 'Open Food', 'name'));
+    final market = MenuEntry.fromJson(typedDish('FISH', 'Fish of the day', 'price'));
     expect((open.asksPrice, open.asksName), (true, true)); // a dish that asks its name asks its price too
     expect((market.asksPrice, market.asksName), (true, false));
     expect((open.priceLabel, market.priceLabel), ('Ask', 'Ask'));
     expect((open.quickAdd, market.quickAdd), (false, false));
 
     // the dish as the hub describes it says the same, and so does a line reopened from the check
-    final detail = ItemDetail.fromJson(_detail('FF', 'Open Food', 'name'));
+    final detail = ItemDetail.fromJson(typedDetail('FF', 'Open Food', 'name'));
     expect((detail.asksPrice, detail.asksName), (true, true));
     final reopened = MenuEntry.fromDetail(detail, entryId: 'dinner:FF');
     expect((reopened.asksPrice, reopened.asksName), (true, true));
@@ -259,7 +259,7 @@ void main() {
     expect((plain.copy().price, plain.copy().name), (null, null));
 
     // with no hub this screen prices the dish itself: what was typed, not the menu's zero
-    final detail = ItemDetail.fromJson(_detail('FF', 'Open Food', 'name'));
+    final detail = ItemDetail.fromJson(typedDetail('FF', 'Open Food', 'name'));
     final estimate = localPrice('Lobster special', detail.variants, detail, request);
     expect(
       (estimate.name, estimate.unitPrice, estimate.estimated, estimate.ok),
@@ -396,6 +396,14 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(t.hub.opsFor('o1'), isEmpty);
 
+    // with the box emptied again there is no price, and no total of what stood in it
+    final total = find.descendant(of: find.byType(AlertDialog), matching: find.text(r'$29.50'));
+    await type(tester, priceBox, '29.5');
+    expect(total, findsOneWidget);
+    await type(tester, priceBox, '');
+    expect(total, findsNothing);
+    expect(button(tester, 'Add').onPressed, isNull);
+
     await type(tester, priceBox, '29.5');
     expect(t.hub.priced.last['price'], '29.50');
     expect(t.hub.priced.last.containsKey('name'), isFalse);
@@ -426,6 +434,23 @@ void main() {
     // nothing is typed any more: there is no price to have been refused
     await type(tester, priceBox, '');
     expect(said, findsNothing);
+    await stop(tester);
+  });
+
+  testWidgets('a price typed figure by figure is asked of the hub once, when the typing stops', (tester) async {
+    final t = await pumpOrder(tester);
+    await extras(tester);
+    await tester.tap(find.byKey(openFood));
+    await tester.pumpAndSettle();
+    await type(tester, nameBox, 'Lobster special');
+    for (final typed in ['3', '38', '38.', '38.5', '38.50']) {
+      await tester.enterText(find.byKey(priceBox), typed);
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(t.hub.requests.where((asked) => asked == 'POST /menu/price'), hasLength(1));
+    expect(button(tester, 'Add').onPressed, isNotNull);
     await stop(tester);
   });
 
@@ -463,7 +488,7 @@ void main() {
   testWidgets('the sheet fits a small phone with the keyboard up', (tester) async {
     final t = await terminal(tester);
     tester.view.physicalSize = const Size(320, 568);
-    t.hub.items['FF'] = _detail('FF', 'Open Food', 'name');
+    t.hub.items['FF'] = typedDetail('FF', 'Open Food', 'name');
     ChosenLine? chosen;
     await tester.pumpWidget(
       MaterialApp(
@@ -471,7 +496,7 @@ void main() {
           builder: (context) => TextButton(
             onPressed: () async => chosen = await showDialog<ChosenLine>(
               context: context,
-              builder: (_) => ItemSheet(api: t.api, entry: MenuEntry.fromJson(_entry('FF', 'Open Food', 'name'))),
+              builder: (_) => ItemSheet(api: t.api, entry: MenuEntry.fromJson(typedDish('FF', 'Open Food', 'name'))),
             ),
             child: const Text('open'),
           ),
@@ -574,7 +599,7 @@ void main() {
     ]);
 
     // a hub older than the list says nothing of it
-    final older = AdjustmentsReport.fromJson({'voids': <Map<String, dynamic>>[]});
+    final older = AdjustmentsReport.fromJson({'voids': <Object>[], 'discounts': <Object>[]});
     expect((older.hasTyped, older.typed.length, older.typedTotal, older.typedDishes), (false, 0, '0.00', 0));
   });
 

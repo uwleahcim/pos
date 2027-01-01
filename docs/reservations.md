@@ -35,14 +35,20 @@ November 2026 ([From the website](#from-the-website)).
 
 **Book a table**, at the bottom of the book.
 
-- **Name.** It cannot be left empty, and takes 24 letters.
+- **Name.** It cannot be left empty, and takes 40 letters (24 until 2026-12-27, which cut a guest's name in the
+  middle).
 - **How many guests.** A tap on 1 to 6 or 8, or minus and plus for any number up to 60. It starts at 2.
 - **When.** Today, Tomorrow, or **Another day** off a calendar, up to a year ahead. Then **Time**: a grid of
-  buttons, a row for each hour and a button for each quarter. It opens at five in the afternoon. Times are
-  on the 24-hour clock, like the rest of the app.
-- **Hold a table**, if they should have a certain one: a grid of the tables, each with its seats. A table
-  that is already held close to that time says for whom ("18:30 Chen"). It can still be picked. **No
-  table** takes the hold off.
+  buttons, a row for each hour and a button for each quarter. It opens at five in the afternoon. A time
+  is written as everywhere in the app ("6:30 PM"; `one-look.md`, "One clock, one way to write a day"). In the
+  grid the hour at the head of a row says AM or PM for the quarters after it ("6:00 PM", "6:15", "6:30"),
+  since 2026-12-27: said on all four, the words were squeezed to fit, each row's in a size of its own.
+- **Hold a table**, if they should have a certain one: a grid of the tables, each with its seats, and those
+  with too few seats for the party on a lighter button. A table that is already held close to that time says
+  when and for whom ("6:30 Chen"), or when alone where the name is too long for its button; the reservation
+  says both in full once the table is picked. It can still be picked. **No table** takes the hold off. (Until
+  2026-12-27 a long name was made so small that nobody could read it, and on the table picked it stood dark
+  red on dark blue.)
 - **Phone**, if they give one. Seven digits or more.
 - **Note**: birthday, high chair, by the window. 80 letters.
 
@@ -63,10 +69,10 @@ and "the form" below is those details. The call may be about a table and not abo
   order closes, leaving nothing behind, and the reservation form opens with the **name and the number already in it**: the name from
   the customer's earlier orders when the restaurant knows the number, the phone company's name for the
   caller otherwise. Both can be typed over. Pick the guests, the day and the time, and **Book**.
-- A line at the bottom says it is done ("Chen is booked for tomorrow at 18:30"), with **The book** beside
+- A line at the bottom says it is done ("Chen is booked for tomorrow at 6:30 PM"), with **The book** beside
   it for a look at that day. No order is started.
 - **A caller who has a table booked already** sees it on the form, under the number, as a card of two
-  lines: "Tomorrow at 18:30", and under it "Table A8 booked · 4 guests". When the reservation is in
+  lines: "Tomorrow at 6:30 PM", and under it "Table A8 booked · 4 guests". When the reservation is in
   another name than the one on the form, the card says whose it is ("Table booked for Chen · 10 guests").
   Every reservation still standing for today or a later day that was made with that number is listed, the
   soonest first. **A tap on a card** goes to the book of that day with the reservation open: Change,
@@ -99,8 +105,8 @@ waitlist, in the row at the top of the orders screen, says both.
 - With nothing booked for today there is no square, and the button is as it was.
 
 **On the waitlist**, a row at the top says the same in words: "5 booked tables to come", and under it the
-next one, its time first: "Next at 18:30: Chen, 4 guests · table A8". It reads "Here for 18:30: …" once
-the party is marked Here and waits for its table, and "Due since 18:30: …" when the time is past. A tap on
+next one, its time first: "Next at 6:30 PM: Chen, 4 guests · table A8". It reads "Here for 6:30 PM: …" once
+the party is marked Here and waits for its table, and "Due since 6:30 PM: …" when the time is past. A tap on
 the row opens the book. So a walk-in is told a wait with the book in sight.
 
 **On a phone** the button is in the row when it was before: while a party waits, and always for whoever
@@ -113,8 +119,8 @@ over when the night ends (4 AM). It is the app's part only: the hub already told
 ## Reading the book
 
 Across the top are the days: **Today**, **Tomorrow**, then every later day that has a table booked, each
-with how many ("Sat 21 Nov · 2"). **Another day** opens a calendar for any day. The line under the title
-adds the day up: "Today, Mon 16 Nov · 3 reservations · 12 guests".
+with how many ("Sat, Nov 21 · 2"). **Another day** opens a calendar for any day. The line under the title
+adds the day up: "Today · Mon, Nov 16 · 3 reservations · 12 guests".
 
 Each reservation is a row: how many they are in the square, the name, and under it the time, the table held
 ("table A7"), the guest's tags and the note.
@@ -136,7 +142,7 @@ another day's book, or while no bonus is set.
 - Only today's times are coloured.
 
 **Two reservations holding one table within an hour and a half** say so on both rows, in red: "A7 is also
-held for Garcia at 19:15". The book warns and does not refuse: you may well mean it.
+held for Garcia at 7:15 PM". The book warns and does not refuse: you may well mean it.
 
 **Today opens at once**, with the book as the app last read it, and the hub is asked all the same: what
 changed meanwhile comes in when it answers. **Another day is read when it is picked.** Until the hub has
@@ -155,7 +161,7 @@ number, the guest's tags under it, the bonus that is due them in full ("50 point
 next check they pay") and the note, over a grid of buttons.
 
 - **Seat**: the same as the Seat button on the row (below). Today's reservations only.
-- **Here**: the party has come and waits for its table. The row then says "here since 18:22", so nobody
+- **Here**: the party has come and waits for its table. The row then says "here since 6:22 PM", so nobody
   takes them for a no-show. The button becomes **Not here**, to take the mark off. Today only.
 - **Change**: the name, the guests, the day, the time, the table, the phone, the note. Moved to another
   day, the book follows it there.
@@ -222,14 +228,15 @@ told which: a reservation is read, judged and written as one step, as a party on
 **A table booked for today says so on the map**, from the morning on:
 
 - **A free table** shows a small calendar with the time it is booked for, and under it whose it is and how
-  many: "18:30", "Chen 4p". A long name is cut short.
+  many: "6:30", "Chen 4p". A long name is cut short. A table on the map is small, so AM and PM are left
+  away there.
 - **A table that is seated** shows the time under its check, without the name, once the table is wanted:
   from an hour and a half before. The people sitting there are in a booked party's way. It says nothing of
   a reservation hours off: whoever sat down at three is gone before a table booked for seven.
 - The time is drawn as in the book: **plain** until a quarter of an hour before it, **amber** from then,
   **red** from a quarter of an hour after it with nobody seated.
 - **"here"** in place of the time: the party was marked Here and waits for this table.
-- **"18:30 +1"**: the table is booked once more later today.
+- **"6:30 +1"**: the table is booked once more later today.
 - Under the map, **Booked** joins the legend on a day with a table booked, on tablets and Macs. A phone's
   legend is full, and the calendar on the table says it there.
 - **A table with no room for all of it says less, in letters as large** (`floor-map.md`): the time
@@ -247,7 +254,7 @@ marked. A reservation with no table held is in the book and not on the map.
 
 **A free table is kept for its party from an hour and a half before its time until an hour and a half after
 it.** Tapped in that time, it asks first: "A8 is booked", with the time, the party, and how far off it is
-("in 25 min", "20 min ago", "here since 18:22").
+("in 25 min", "20 min ago", "here since 6:22 PM").
 
 - **Seat**, beside the party: these are them. The check opens (a host is asked the guests, filled in, and
   the server, as for any party), and the book marks them seated at that table. It is the quickest way to seat a
@@ -268,7 +275,7 @@ they are gone by then. A table that is seated is never asked about: a tap opens 
 ## The ones that ended
 
 Under the standing reservations is a line that counts the day's others: "2 seated · 1 cancelled ·
-1 no-show". A tap opens the rows, the last to end first: "Seated at B6 · booked for 17:30 · Holly".
+1 no-show". A tap opens the rows, the last to end first: "Seated at B6 · booked for 5:30 PM · Holly".
 
 **Put back** on a row returns the reservation to the book as it was. For a party that was seated by
 mistake, the check opened at the table stays as it is: close or void it as any check opened by mistake.

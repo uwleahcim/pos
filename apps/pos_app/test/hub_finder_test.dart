@@ -231,7 +231,12 @@ void main() {
       await search.start();
       browse.fail(const SocketException('Local network access was refused'));
       await pumpEventQueue();
-      expect(search.value.trouble, isNotNull);
+      // (with the way on, and none of the device's own words for it)
+      expect(
+        search.value.trouble,
+        "This device could not look for hubs on its network: allow it in the device's settings, or type the address "
+        'below.',
+      );
       expect(search.value.looking, isFalse);
     });
 

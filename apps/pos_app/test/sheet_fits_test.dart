@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/screens/sheet.dart' show overSheet;
 
 import 'floor_test.dart' show floorJson;
 import 'hub.dart';
@@ -159,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapTable(tester, tester.getCenter(find.text('A7')));
     await tester.pumpAndSettle();
-    expect(tester.getRect(find.byType(BottomSheet)).top, 59);
+    expect(tester.getRect(find.byType(BottomSheet)).top, 59 + overSheet); // (a strip over it, where a tap closes it)
     await reach(tester, find.widgetWithText(ListTile, 'New check at this table'));
     await finish(tester, wire);
   });

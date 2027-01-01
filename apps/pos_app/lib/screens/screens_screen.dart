@@ -2,8 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../enrolled_screens.dart';
+import '../why_not.dart';
 import 'fold_away.dart';
+import 'one_line.dart';
+import 'row_with_button.dart';
 import 'say.dart';
+import 'unbroken_text.dart';
 
 /// What the hub's refusal of a change to the screens means, in words for whoever asked.
 String _refusal(ApiException err) {
@@ -14,8 +18,8 @@ String _refusal(ApiException err) {
     404 || 405 when words == null => 'This hub is older than screen keys. Update it first.',
     409 => words ?? 'Not from this screen.',
     503 => 'This hub is the standby: it takes no change. Ask the other one.',
-    null => 'The hub did not answer. Look whether it changed before trying again.',
-    _ => words ?? err.message,
+    null => notDone(err, 'nothing was changed', look: true),
+    _ => whyNot(err),
   };
 }
 
@@ -61,7 +65,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
 
   Future<void> _reload({String? said}) async {
     try {
-      final screens = await widget.api.enrolledScreens(widget.token);
+      final screens = await widget.api.orOnceMore(() => widget.api.enrolledScreens(widget.token));
       if (!mounted || screens == null) return;
       setState(() => _screens = screens);
       widget.onChanged?.call(screens);
@@ -79,6 +83,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
       builder: (context) => AlertDialog(
         key: const ValueKey('revoke-ask'),
         title: Text('Take back ${screen.name}\'s key?'),
+        scrollable: true,
         content: const Text(
           'That screen is turned away from its next call on, whatever it was doing. To use it again, a '
           'manager enrolls it afresh on the screen itself (Settings, This screen).',
@@ -144,7 +149,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
     final canTurnOn = _screens.thisEnrolled;
     final encryptedHere = widget.api.settings.hubAuthority != null && widget.api.notTrusted.value == null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Screens')),
+      appBar: AppBar(title: const OneLine('Screens')),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -212,18 +217,14 @@ class _ScreensScreenState extends State<ScreensScreen> {
                   child: Text('No screen is enrolled yet.', key: const ValueKey('screens-none'), style: quiet),
                 ),
               for (final screen in live)
-                ListTile(
+                RowWithButton(
                   key: ValueKey('screen:${screen.screenId}'),
                   leading: Icon(screen.thisScreen ? Icons.tablet_mac : Icons.tablet_outlined),
                   title: Text(screen.name),
-                  subtitle: Text(screen.line(now), maxLines: 3, overflow: TextOverflow.ellipsis),
-                  trailing: screen.thisScreen
-                      ? null
-                      : TextButton(
-                          key: ValueKey('revoke:${screen.screenId}'),
-                          onPressed: _busy ? null : () => _revoke(screen),
-                          child: const Text('Take back'),
-                        ),
+                  says: UnbrokenText(screen.line(now)),
+                  button: screen.thisScreen ? null : 'Take back',
+                  buttonKey: ValueKey('revoke:${screen.screenId}'),
+                  onPressed: _busy ? null : () => _revoke(screen),
                 ),
               if (_screens.unenrolled.isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -262,7 +263,7 @@ class _ScreensScreenState extends State<ScreensScreen> {
                           key: ValueKey('screen:${screen.screenId}'),
                           leading: const Icon(Icons.block_outlined),
                           title: Text(screen.name),
-                          subtitle: Text(screen.line(now), maxLines: 3, overflow: TextOverflow.ellipsis),
+                          subtitle: UnbrokenText(screen.line(now)),
                         ),
                     ],
                   ),

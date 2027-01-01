@@ -10,11 +10,11 @@ import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
-import 'package:pos_app/takeout.dart' show clockTime;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'floor_test.dart' show floorJson, roomy;
 import 'hub.dart';
+import 'pin_no_hub_test.dart' show deviceLetters;
 import 'table_moves_test.dart' show byAmy, byHolly, checkAt, floorThatMoves, sentTo;
 import 'table_servers_test.dart' show amy, holly, sentOne;
 import 'tabs_test.dart' show pumpSeating;
@@ -23,6 +23,9 @@ import 'waitlist_test.dart' show seatFromList;
 /// Reservations on the floor map (the Toast comparison's row 15, part two): a table booked for today says
 /// so on the map, with the time and whose it is; the time turns amber when it is near and red once it is
 /// past; and a free table that is being kept for a party asks before somebody else sits down there.
+///
+/// Measured in the letters a device draws them in: a test's own are squares, and the question about a booked
+/// table is twice as tall in those.
 
 const minute = 60000;
 
@@ -39,11 +42,11 @@ Future<void> tapKey(WidgetTester tester, String name) async {
 
 Finder mark(String table) => key('table-hold:$table');
 
-/// What a table's mark reads, "18:30" or "here"; on a table with the room for the mark alone, what the mark
-/// says in words ("booked for 18:30, Chen, party of 4"); null for a table with none.
+/// What a table's mark reads, "6:30" or "here"; on a table with the room for the mark alone, what the mark
+/// says in words ("booked for 6:30 PM, Chen, party of 4"); null for a table with none.
 String? markSays(WidgetTester tester, String table) {
   if (mark(table).evaluate().isEmpty) return null;
-  final words = find.descendant(of: mark(table), matching: find.byType(Text));
+  final words = find.descendant(of: mark(table), matching: find.bySubtype<Text>());
   return words.evaluate().isEmpty
       ? tester.widget<Icon>(find.descendant(of: mark(table), matching: find.byType(Icon))).semanticLabel
       : tester.widget<Text>(words.first).data;
@@ -92,7 +95,7 @@ Future<Hub> pumpMap(
 /// A table booked [inMinutes] from now by the real clock, which the orders screen goes by.
 Map<String, dynamic> bookedIn(String id, String name, int size, int inMinutes, String table, {int? arrivedMs}) {
   final at = DateTime.now().millisecondsSinceEpoch + inMinutes * minute;
-  return Hub.booking(id, name, size, time: clockTime(at), table: table, atMs: at, arrivedMs: arrivedMs);
+  return Hub.booking(id, name, size, time: Hub.timeAt(at), table: table, atMs: at, arrivedMs: arrivedMs);
 }
 
 /// The floor map of [who] on a hub with [bookings] in its book, nobody on its waitlist unless [parties]
@@ -119,6 +122,8 @@ Future<Terminal> pumpFloor(
 }
 
 void main() {
+  setUpAll(deviceLetters);
+
   group('the words', () {
     test('a hold is read with the moments the hub stamped, and counted against the clock', () {
       final hub = Hub()
@@ -198,7 +203,7 @@ void main() {
       final here = TableHold.fromJson(
         Hub.holdOf(Hub.booking('b2', 'Chen', 4, time: '18:30', table: 'A8', arrivedMs: at(18, 22))),
       );
-      expect(holdWhenWords(here, at(18, 50)), 'here since 18:22');
+      expect(holdWhenWords(here, at(18, 50)), 'here since 6:22 PM');
     });
 
     test('a hold is seated as the reservation it is', () {
@@ -222,7 +227,7 @@ void main() {
         bookings: [Hub.booking('b2', 'Chen', 4, time: '18:30', table: 'A8')],
         now: () => five,
       );
-      expect(markSays(tester, 'A8'), '18:30');
+      expect(markSays(tester, 'A8'), '6:30');
       expect(find.descendant(of: mark('A8'), matching: find.text('Chen 4p')), findsOneWidget);
       expect(mark('A9'), findsNothing);
       expect(mark('A7'), findsNothing);
@@ -265,7 +270,7 @@ void main() {
       expect(markLook(tester, 'A8'), (pos.timerWarn, false));
       await clock(at(18, 45));
       expect(markLook(tester, 'A8'), (pos.timerLate, false));
-      expect(markSays(tester, 'A8'), '18:30');
+      expect(markSays(tester, 'A8'), '6:30');
       await clock(at(19, 59));
       expect(mark('A8'), findsOneWidget);
       await clock(at(20));
@@ -285,8 +290,8 @@ void main() {
       final scheme = PosTheme.light().colorScheme;
       expect(markLook(tester, 'A8'), (scheme.primaryContainer, false));
       expect(
-        tester.widget<Text>(find.descendant(of: mark('A8'), matching: find.byType(Text)).first).semanticsLabel,
-        'booked for 18:30, Chen, party of 4, the party is here',
+        tester.widget<Text>(find.descendant(of: mark('A8'), matching: find.bySubtype<Text>()).first).semanticsLabel,
+        'booked for 6:30 PM, Chen, party of 4, the party is here',
       );
       await stop(tester);
     });
@@ -298,7 +303,7 @@ void main() {
         bookings: [Hub.booking('b2', 'Chen', 4, time: '18:30', table: 'A7')],
         now: () => five,
       );
-      expect(markSays(tester, 'A7'), '18:30');
+      expect(markSays(tester, 'A7'), '6:30');
       expect(find.text('Chen 4p'), findsNothing);
       expect(find.descendant(of: key('table-server:A7'), matching: find.text('Amy')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -317,11 +322,11 @@ void main() {
         now: () => now,
       );
       expect(mark('A7'), findsNothing); // whoever sits there at three is gone by half past six
-      expect(markSays(tester, 'A8'), '18:30'); // a free table says it from the morning on
+      expect(markSays(tester, 'A8'), '6:30'); // a free table says it from the morning on
       now = at(17);
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(markSays(tester, 'A7'), '18:30');
+      expect(markSays(tester, 'A7'), '6:30');
       await stop(tester);
     });
 
@@ -335,7 +340,7 @@ void main() {
         ],
         now: () => five,
       );
-      expect(markSays(tester, 'B5'), '17:45 +1');
+      expect(markSays(tester, 'B5'), '5:45 +1');
       expect(tester.getSize(find.text('B5')), tester.getSize(find.text('B7')));
       expect(tester.takeException(), isNull);
       await stop(tester);
@@ -351,13 +356,13 @@ void main() {
         ],
         now: () => now,
       );
-      expect(markSays(tester, 'A8'), '16:00 +1');
+      expect(markSays(tester, 'A8'), '4:00 +1');
       expect(find.text('Okafor 6p'), findsOneWidget);
       // Okafor never came: an hour and a half on, the table says Chen
       now = at(17, 30);
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
-      expect(markSays(tester, 'A8'), '18:30');
+      expect(markSays(tester, 'A8'), '6:30');
       expect(find.text('Chen 4p'), findsOneWidget);
       expect(find.text('Okafor 6p'), findsNothing);
       await stop(tester);
@@ -415,7 +420,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // told reads are a second apart at the least
       await tester.pump();
       await tester.pump();
-      expect(markSays(tester, 'A8'), '18:30');
+      expect(markSays(tester, 'A8'), '6:30');
       // and it goes when the party sat down somewhere, or the reservation was taken out of the book
       hub.bookings!.single['status'] = 'cancelled';
       live.changed(topics: ['reservations']);
@@ -466,9 +471,9 @@ void main() {
       expect(tester.takeException(), isNull);
       // a table this small has no room for the time: it wears the mark of its booking, in the colour the
       // time would have, and the mark says the rest to whoever has the screen read out
-      expect(markSays(tester, 'A8'), 'booked for 18:30, Featherstonehaugh, party of 12');
-      expect(markSays(tester, 'A7'), 'booked for 17:10, Garcia, party of 2, nearly its time');
-      expect(markSays(tester, 'K1'), 'booked for 16:00, Okafor, party of 6, the party is here');
+      expect(markSays(tester, 'A8'), 'booked for 6:30 PM, Featherstonehaugh, party of 12');
+      expect(markSays(tester, 'A7'), 'booked for 5:10 PM, Garcia, party of 2, nearly its time');
+      expect(markSays(tester, 'K1'), 'booked for 4:00 PM, Okafor, party of 6, the party is here');
       expect(markLook(tester, 'A7').$1, PosColors.dark.timerWarn);
       expect(key('legend-booked'), findsNothing); // the row under the map is full on a phone
       await stop(tester);
@@ -483,8 +488,8 @@ void main() {
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
       expect(find.text('A8 is booked'), findsOneWidget);
-      expect(tester.widget<Text>(key('booked-for:b2')).data, 'Chen, party of 4');
-      expect(tester.widget<Text>(key('booked-when:b2')).data, 'in 25 min');
+      expect(tester.widget<Text>(key('booked-for:b2')).data, 'Chen');
+      expect(tester.widget<Text>(key('booked-when:b2')).data, 'party of 4 · in 25 min');
       expect(find.text('Seat A8'), findsNothing); // nobody is seated before the answer
 
       // a server is asked nothing more: the party is at its table, as many as the book has them
@@ -573,8 +578,8 @@ void main() {
       );
       await tester.tap(find.text('A8'));
       await tester.pumpAndSettle();
-      expect(tester.widget<Text>(key('booked-when:b1')).data, '20 min ago');
-      expect(tester.widget<Text>(key('booked-when:b2')).data, anyOf('in 1 h', 'in 59 min'));
+      expect(tester.widget<Text>(key('booked-when:b1')).data, 'party of 6 · 20 min ago');
+      expect(tester.widget<Text>(key('booked-when:b2')).data, anyOf('party of 4 · in 1 h', 'party of 4 · in 59 min'));
       // the earlier one first, each with its own Seat
       expect(tester.getTopLeft(key('booked-for:b1')).dy, lessThan(tester.getTopLeft(key('booked-for:b2')).dy));
       expect(key('booked-seat:b1'), findsOneWidget);
@@ -725,7 +730,7 @@ void main() {
           reason: '$name $button',
         );
       }
-      expect(tester.widget<Text>(key('booked-when:b1')).data, startsWith('here since '));
+      expect(tester.widget<Text>(key('booked-when:b1')).data, startsWith('party of 6 · here since '));
       await stop(tester);
     });
   });

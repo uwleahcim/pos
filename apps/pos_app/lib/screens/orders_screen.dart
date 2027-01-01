@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../call_screen.dart';
 import '../camera.dart';
+import '../clock.dart';
 import '../coursing.dart';
-import '../customers.dart';
 import '../deliveries.dart';
 import '../desk_phone_watcher.dart';
 import '../floor.dart';
@@ -41,6 +41,7 @@ import '../texts.dart';
 import '../to_go_stages.dart';
 import '../reservations.dart';
 import '../waitlist.dart';
+import '../words.dart' show capital;
 import 'bar_note.dart';
 import 'booked_mark.dart';
 import 'booked_table_dialog.dart';
@@ -53,6 +54,7 @@ import 'display_dialog.dart';
 import 'driver_picker.dart';
 import 'expressive.dart';
 import 'floor_view.dart';
+import 'from_the_top.dart';
 import 'guests_screen.dart';
 import 'hand_over.dart';
 import 'home_bar.dart';
@@ -71,6 +73,7 @@ import 'row_card.dart';
 import 'rush.dart';
 import 'say.dart';
 import 'server_picker.dart';
+import 'sheet.dart';
 import 'shift_notes_dialog.dart';
 import 'shift_notes_screen.dart';
 import 'settings_screen.dart';
@@ -84,6 +87,7 @@ import 'turn_dialog.dart';
 import 'waste_screen.dart';
 import 'to_go_chips.dart';
 import 'reservations_screen.dart';
+import 'unbroken_text.dart';
 import 'waitlist_screen.dart';
 
 part 'orders/state.dart';
@@ -93,6 +97,7 @@ part 'orders/booking.dart';
 part 'orders/checks.dart';
 part 'orders/calls.dart';
 part 'orders/finding.dart';
+part 'orders/opening.dart';
 part 'orders/seating.dart';
 part 'orders/tables.dart';
 part 'orders/ways_out.dart';
@@ -160,6 +165,7 @@ class _OrdersScreenState extends _OrdersCore
     with
         _OrdersRoster,
         _OrdersReads,
+        _OrdersOpening,
         _OrdersBooking,
         _OrdersChecks,
         _OrdersCalls,
@@ -182,27 +188,6 @@ class _OrdersScreenState extends _OrdersCore
     _floor = widget.settings.opensOnFloor;
     _staffId = widget.session.staff?.staffId;
     _notesFor = _staffId;
-    // The bar's buttons and their marks follow from what the hub says (is there a waitlist, who drives, is
-    // the kitchen busy). Somebody who has just signed in is reaching for one of them: they stand from the
-    // first frame as the last person at this screen had them, and every one is read again at once, so
-    // nothing pops in beside the button a finger is on its way to (docs/nothing-shifts.md).
-    _quotes = widget.api.quotesHeld;
-    // The list of checks too: it used to stand empty, saying that no checks are open, until the hub
-    // answered, and the rows then took the place of those words at every sign-in.
-    if (widget.api.ordersHeld(status: 'open') case final held?) {
-      _orders = held;
-      _ordersRead = true;
-    }
-    _wait = widget.api.waitlistHeld;
-    _book = widget.api.reservationsHeld;
-    _shipday = widget.api.shipdayHeld;
-    if (alwaysRoles.contains(widget.session.staff?.role)) _online = widget.api.onlineStatusHeld;
-    final staff = widget.api.staffHeld;
-    if (staff != null) {
-      _roster = staff;
-      _rosterAsked = true;
-    }
-    _rosterRead = _readRoster();
     _orderRequests = widget.phone?.orderRequests ?? 0;
     _answers = widget.phone?.answers ?? 0;
     _deskCalls = widget.deskPhones?.calls ?? 0;
@@ -214,7 +199,9 @@ class _OrdersScreenState extends _OrdersCore
         _onlineStale.mark();
         if (_inFront) unawaited(_readOnline());
       }
-      if (_inFront && _poll.due()) unawaited(_reader.now(must: false));
+      // (checks a hub does not give are asked for whatever is in front: the card that says so may be, and it
+      // says that they are)
+      if ((_inFront || _behind.value != null) && _poll.due()) unawaited(_reader.now(must: false));
     });
     _live = widget.api.live.changes.listen((change) {
       if (change.settings || change.everything) _quotesStale.mark();
@@ -241,7 +228,7 @@ class _OrdersScreenState extends _OrdersCore
     widget.deskPhones?.addListener(_onDeskPhone);
     // A desk phone picked up just before someone signed in: its call is still waiting, if it is fresh.
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeDeskCall());
-    _refresh();
+    _openUp();
   }
 
   @override
@@ -255,6 +242,7 @@ class _OrdersScreenState extends _OrdersCore
   @override
   void dispose() {
     _timer?.cancel();
+    _holding?.cancel();
     _clock?.cancel();
     _find.dispose();
     _findFocus.dispose();

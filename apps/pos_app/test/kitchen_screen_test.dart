@@ -214,7 +214,7 @@ List<String> words(WidgetTester tester, String orderId) => [
       in find
           .descendant(
             of: find.byWidgetPredicate((w) => '${w.key}'.contains('kitchen-ticket:$orderId:')),
-            matching: find.byType(Text),
+            matching: find.bySubtype<Text>(),
           )
           .evaluate())
     if ((text.widget as Text).data case final said? when said.isNotEmpty) said,
@@ -269,7 +269,7 @@ void main() {
       expect(read.title, 'Wok · Fryer');
       expect([for (final t in read.tickets) t.title], ['Table 12', '#14 Linda', 'Table 7', 'Tab Priya']);
       expect(read.tickets[0].detail, 'Amy · 4 guests · Entrees');
-      expect(read.tickets[1].detail, 'Phone · ready 18:20');
+      expect(read.tickets[1].detail, 'Phone · ready 6:20 PM');
       expect(read.tickets[3].detail, '');
       expect(
         board([
@@ -385,7 +385,7 @@ void main() {
       expect(const KitchenMinutes().summary, 'Amber after 10 min, red after 20 min');
       expect(const KitchenMinutes(warn: 0, late: 15).summary, 'Red after 15 min');
       expect(const KitchenMinutes(warn: 8, late: 0).summary, 'Amber after 8 min');
-      expect(const KitchenMinutes(warn: 0, late: 0).summary, 'Tickets keep one colour however long they wait');
+      expect(const KitchenMinutes(warn: 0, late: 0).summary, 'Tickets keep one color however long they wait');
       expect(KitchenMinutes.fromJson(const {'warn': 5, 'late': 9}).toJson(), {'warn': 5, 'late': 9});
     });
   });
@@ -413,7 +413,7 @@ void main() {
       // the allergy before anything else, who else cooks for it, and only the wok's own dishes
       expect(words(tester, 'o2'), [
         '#14 Linda',
-        'Phone · ready 18:20',
+        'Phone · ready 6:20 PM',
         '12 min',
         'Allergy · Order: Peanuts',
         'Also at: Fryer',
@@ -868,7 +868,10 @@ void main() {
       final scheme = light.colorScheme;
       final news = tester.widget<Container>(pill('o9', 'new'));
       expect((news.decoration! as BoxDecoration).color, scheme.primary);
-      expect(tester.widget<Text>(find.descendant(of: pill('o9', 'new'), matching: find.byType(Text))).data, '0 min');
+      expect(
+        tester.widget<Text>(find.descendant(of: pill('o9', 'new'), matching: find.bySubtype<Text>())).data,
+        '0 min',
+      );
       // a minute on, the mark is gone and the minutes stand where they stood
       final stood = tester.getRect(pill('o9', 'new')), whole = tester.getRect(card('o9'));
       now = six.add(const Duration(minutes: 1, seconds: 1));
@@ -1498,7 +1501,7 @@ void main() {
 
     testWidgets('a hub older than the screens says so and has nothing to open', (tester) async {
       await pumpLocation(tester, older: true);
-      expect(rowWords(tester), startsWith('The hub has not answered about kitchen screens'));
+      expect(rowWords(tester), 'This hub is older than the kitchen screens: update it (sudo hubctl update)');
       await tester.tap(find.byKey(const ValueKey('kitchen-screens')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kitchen-minutes-save')), findsNothing);

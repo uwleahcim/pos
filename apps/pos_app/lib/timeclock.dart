@@ -7,6 +7,8 @@
 library;
 
 import 'api.dart' show Refusal;
+import 'clock.dart';
+import 'session.dart' show SignedIn;
 
 /// Whether the location uses the clock, and how its hours are counted.
 class ClockSetting {
@@ -194,7 +196,7 @@ class ClockShift {
 /// they are on or have just ended.
 class ClockStand {
   const ClockStand({
-    required this.staff,
+    required this.signedIn,
     required this.state,
     required this.nowMs,
     this.sinceMs,
@@ -205,7 +207,7 @@ class ClockStand {
   });
 
   factory ClockStand.fromJson(Map<String, dynamic> json) => ClockStand(
-    staff: (json['staff'] as Map?)?.cast<String, dynamic>() ?? const {},
+    signedIn: SignedIn.fromJson(json['staff'] as Map<String, dynamic>),
     state: json['state'] as String? ?? 'out',
     nowMs: (json['now_ms'] as num?)?.toInt() ?? 0,
     sinceMs: (json['since_ms'] as num?)?.toInt(),
@@ -215,8 +217,8 @@ class ClockStand {
     breaksPaid: json['breaks_paid'] as bool? ?? false,
   );
 
-  /// The person, as `POST /signin` answers: `staff_id`, `name`, `role`, `method`, `preferences`.
-  final Map<String, dynamic> staff;
+  /// The person, as `POST /signin` answers: their PIN here signs them in too, where they go on to the orders.
+  final SignedIn signedIn;
   final String state;
 
   /// The hub's clock when it answered: what "so far" is counted to.
@@ -233,8 +235,8 @@ class ClockStand {
   final String? punched;
   final bool breaksPaid;
 
-  String get name => staff['name'] as String? ?? '';
-  String get role => staff['role'] as String? ?? '';
+  String get name => signedIn.staff.name;
+  String get role => signedIn.staff.role;
 }
 
 /// What one person worked in the stretch a report covers.
@@ -295,11 +297,11 @@ class ClockReport {
     nowMs: (json['now_ms'] as num?)?.toInt() ?? 0,
     breaksPaid: json['breaks_paid'] as bool? ?? false,
     onNow: [for (final s in json['on_now'] as List? ?? const []) ClockShift.fromJson(s as Map<String, dynamic>)],
-    people: [for (final p in json['people'] as List? ?? const []) ClockPerson.fromJson(p as Map<String, dynamic>)],
+    people: [for (final p in json['people'] as List) ClockPerson.fromJson(p as Map<String, dynamic>)],
     workedMs: (json['worked_ms'] as num?)?.toInt() ?? 0,
     breakMs: (json['break_ms'] as num?)?.toInt() ?? 0,
     unended: (json['unended'] as num?)?.toInt() ?? 0,
-    shifts: [for (final s in json['shifts'] as List? ?? const []) ClockShift.fromJson(s as Map<String, dynamic>)],
+    shifts: [for (final s in json['shifts'] as List) ClockShift.fromJson(s as Map<String, dynamic>)],
     enabled: json['enabled'] as bool? ?? true,
     weekStarts: json['week_starts'] == 'sun' ? 'sun' : 'mon',
   );
@@ -338,12 +340,7 @@ DateTime clockWeek(DateTime at, String weekStarts) {
 }
 
 /// A length of time as people say it: `7 h 32 min`, `45 min`. Whole minutes, the seconds dropped.
-String hoursMinutes(int ms) {
-  final minutes = (ms < 0 ? 0 : ms) ~/ 60000;
-  final h = minutes ~/ 60, m = minutes % 60;
-  if (h == 0) return '$m min';
-  return m == 0 ? '$h h' : '$h h $m min';
-}
+String hoursMinutes(int ms) => lengthWords(ms ~/ 60000);
 
 /// The same as payroll takes it: hours with two decimals, `7.53`.
 String decimalHours(int ms) => ((ms < 0 ? 0 : ms) / 3600000).toStringAsFixed(2);

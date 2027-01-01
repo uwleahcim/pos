@@ -8,6 +8,7 @@ import 'package:pos_app/screens/dish_finder.dart';
 import 'package:pos_app/screens/grow_in.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_panel.dart' show EightySixDialog;
+import 'package:pos_app/screens/not_read.dart' show HubLink;
 import 'package:pos_app/screens/sales_screen.dart';
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/today_screen.dart';
@@ -18,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'day_report_test.dart' show evening, ms, openCheck, row, tapKey;
 import 'hub.dart';
 import 'location_rows.dart';
+import 'pin_no_hub_test.dart' show deviceLetters;
 import 'powers_test.dart' show everything, pumpLocation, pumpMenu, typePin;
 
 /// Today (docs/today.md): the night as it stands on one screen, made for the owner's phone. The hub does
@@ -74,6 +76,9 @@ Map<String, dynamic> tonight({
   'pace': {'now': now, 'before': before, 'before_ms': ms(21, 0, 9)},
 };
 
+/// A day with nothing sold and nothing paid, as far as the hub always says it.
+const empty = <String, dynamic>{'sales': <String, dynamic>{}, 'money': <String, dynamic>{}};
+
 /// A night with seven tables open, the oldest first.
 Map<String, dynamic> busy() => {
   ...tonight(),
@@ -123,6 +128,8 @@ String said(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(V
 Rect card(WidgetTester tester, String name) => tester.getRect(find.byKey(ValueKey('today-$name')));
 
 void main() {
+  setUpAll(deviceLetters); // a line says less where it has little room, and a test's own letters are twice as wide
+
   group('what the hub said', () {
     test('is read into names', () {
       final report = TodayReport.fromJson(tonight());
@@ -137,8 +144,8 @@ void main() {
       expect([for (final check in report.openChecks) check.orderId], ['y1', 'o3']);
     });
 
-    test('an answer with nothing in it reads as a day with nothing sold', () {
-      final report = TodayReport.fromJson(const {});
+    test('a day with nothing in it reads as one with nothing sold', () {
+      final report = TodayReport.fromJson(const {'day': empty});
       expect((report.day.net, report.paceNow, report.paceBefore, report.perCheck), ('0.00', '0.00', '0.00', null));
       expect(report.openCount, 0);
       expect(report.hours, isEmpty);
@@ -187,12 +194,6 @@ void main() {
       expect(sinceWords(ms(21), ms(19, 0, 14)), '2 days');
       expect(sinceWords(ms(21), ms(22)), '0 min'); // a clock that ran ahead says no nonsense
     });
-
-    test('hours worked', () {
-      expect(workedWords(45 * 60000), '45 min');
-      expect(workedWords(31 * 3600000 + 30 * 60000), '31 h 30 min');
-      expect(workedWords(0), '0 min');
-    });
   });
 
   group('the screen', () {
@@ -238,7 +239,7 @@ void main() {
         tester,
         today: {
           ...tonight(now: '0.00', before: '0.00'),
-          'day': {'day': '2026-11-16', 'today': true, 'now_ms': ms(11)},
+          'day': {...empty, 'day': '2026-11-16', 'today': true, 'now_ms': ms(11)},
           'before': {'first': '2026-11-09', 'last': '2026-11-09'},
           'per_check': null,
           'hours': <Object>[],
@@ -276,9 +277,9 @@ void main() {
       final top = tester.getTopLeft(find.byKey(const ValueKey('today-check:y1'))).dy;
       expect(top < tester.getTopLeft(find.byKey(const ValueKey('today-check:o3'))).dy, isTrue);
       expect(row(tester, 'today-check:y1'), containsAll(['Table 3', r'$2.68']));
-      expect(find.textContaining('from Nov 15 · open 26 h · 1 not sent', findRichText: true), findsOneWidget);
+      expect(find.textContaining('From Nov 15 · open 26 h · 1 not sent'), findsOneWidget);
       expect(row(tester, 'today-check:o3'), containsAll(['Table 5', r'$3.48']));
-      expect(find.textContaining('Amy · open 20 min · 1 not sent', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Amy · open 20 min · 1 not sent'), findsOneWidget);
       expect(find.byKey(const ValueKey('today-open-all')), findsNothing);
 
       // a tap reads the check's history, with the same PIN
@@ -337,7 +338,7 @@ void main() {
         tester,
         today: tonight(
           clock: {
-            'worked_ms': 6 * 3600000 + 30 * 60000,
+            'worked_ms': 6 * 3600000 + 30 * 60000 + 40000,
             'people': 3,
             'unended': 1,
             'on_now': [
@@ -350,6 +351,8 @@ void main() {
         ),
       );
       expect(row(tester, 'today-clock'), containsAllInOrder(['On the clock', '2', 'Amy, Ben']));
+      // whole minutes, as the time clock, the day report and its paper say them: until 2026-12-29 this row rounded
+      // up, and the same evening was a minute longer here than there
       expect(row(tester, 'today-worked'), containsAll(['Hours worked today', '6 h 30 min']));
       expect(find.textContaining('3 people', findRichText: true), findsOneWidget);
       expect(row(tester, 'today-per-hour'), containsAll(['Net sales per hour worked', r'$8.71']));
@@ -464,6 +467,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(t.hub.rushSet, [15, 0]);
       expect(said(tester, 'today-rush'), 'No rush: new to-go orders get the usual quote.');
+      await stop(tester);
+    });
+
+    testWidgets('writes a quote of more than an hour as the button of an order does', (tester) async {
+      await pumpToday(
+        tester,
+        before: (hub) => hub.quotes = {
+          ...hub.quotes,
+          'minutes': {...hub.quotes['minutes'] as Map, 'phone': 65},
+          'rush': null,
+        },
+      );
+      expect(said(tester, 'today-quotes'), 'Quoted now: 15 min at the counter, 1 h 5 min by phone.');
       await stop(tester);
     });
 
@@ -624,6 +640,61 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('a card whose own answer did not come says so in its line, and not that it is being read', (
+      tester,
+    ) async {
+      final t = await pumpToday(tester, before: (hub) => hub.failsOn.addAll(['/menu/86', '/settings/quotes']));
+      expect(said(tester, 'today-net'), r'$56.60', reason: 'the page stands on its figures');
+      // (why it did not come is said where there is room for it: not on a phone)
+      expect(said(tester, 'today-86-says'), 'What is sold out could not be read.');
+      expect(said(tester, 'today-rush'), 'The quote times could not be read.');
+      final tall = {
+        for (final name in ['86', 'kitchen']) name: card(tester, name).height,
+      };
+      tester.view.physicalSize = const Size(1100, 1600);
+      await tester.pumpAndSettle();
+      expect(said(tester, 'today-86-says'), 'What is sold out could not be read. Something went wrong on the hub.');
+      expect(said(tester, 'today-rush'), 'The quote times could not be read. Something went wrong on the hub.');
+      expect({for (final name in tall.keys) name: card(tester, name).height}, tall, reason: 'one line, either way');
+
+      t.hub.failsOn.clear();
+      await tester.tap(find.byKey(const ValueKey('today-refresh')));
+      await tester.pumpAndSettle();
+      expect(said(tester, 'today-86-none'), 'Nothing is sold out, and no dish has a number left.');
+      expect(said(tester, 'today-rush'), 'No rush: new to-go orders get the usual quote.');
+      await stop(tester);
+    });
+
+    testWidgets('what was lost on its way is asked for again after two seconds, and nothing else is', (tester) async {
+      final near = Near()..lost.addAll(['/menu/86', '/settings/quotes']);
+      final t = await terminal(tester, near: near);
+      t.hub.today = tonight();
+      await tester.pumpWidget(
+        HubLink(
+          api: t.api,
+          child: MaterialApp(
+            theme: PosTheme.light(),
+            home: TodayScreen(api: t.api, token: 'tok-admin', by: 'Mike', device: 't1'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 2100)); // (that long a call is out before it is given up)
+      await tester.pump();
+      expect(said(tester, 'today-86-says'), startsWith('What is sold out could not be read.'));
+      near
+        ..lost.clear()
+        ..asked.clear();
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(near.asked, isEmpty);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(near.asked, unorderedEquals(['/menu/86', '/settings/quotes']));
+      expect(said(tester, 'today-86-none'), 'Nothing is sold out, and no dish has a number left.');
+      expect(said(tester, 'today-rush'), 'No rush: new to-go orders get the usual quote.');
+      await stop(tester);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
     testWidgets('keeps the figures when the hour of the PIN is over, and reads on with another', (tester) async {
       final t = await pumpToday(tester);
       t.hub.refuseToday = 401;
@@ -695,7 +766,7 @@ void main() {
     testWidgets('says so when no hub answers, before the first figures and after', (tester) async {
       // (on a wide screen: the bar has room there for the whole line in the font of the tests too)
       final t = await pumpToday(tester, size: const Size(1100, 1600), before: (hub) => hub.down = true);
-      expect(said(tester, 'today-error'), 'The hub is not answering');
+      expect(said(tester, 'today-error'), "Today's figures could not be read. The hub is not answering.");
       t.hub.down = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -727,9 +798,8 @@ void main() {
       t.hub.down = true;
       await tester.tap(find.byKey(const ValueKey('today-refresh')));
       await tester.pumpAndSettle();
-      // (a phone's bar says it in fewer words where the whole line does not fit, as in the wide font of the
-      // tests: the hour is in the first line of the list either way)
-      expect(said(tester, 'today-away'), 'The hub is not answering');
+      // (a narrower bar says it in fewer words: the hour is in the first line of the list either way)
+      expect(said(tester, 'today-away'), 'The hub is not answering: figures of 9:00 PM');
       expect(said(tester, 'today-asof'), 'As of 9:00 PM. The hub is not answering.');
       expect((card(tester, 'sales'), tester.getRect(find.byKey(const ValueKey('today-asof')))), top);
       t.hub.down = false;

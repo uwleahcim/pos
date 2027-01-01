@@ -4,8 +4,8 @@ part of '../location_settings_screen.dart';
 /// to-go question, the delivery fee, live traffic, the list of addresses, and Shipday. Each row opens a
 /// dialog that saves by itself and says in one line how it stands; Shipday's two switches wait for the
 /// screen's Save.
-mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
-  Quotes? _quotes;
+mixin _LocationToGo on _LocationSettingsCore, _LocationAsking, _LocationSearch {
+  Quotes _quotes = const Quotes(); // as the hub has them: the page is not there without them (`loading.dart`)
   ShipdaySetting? _shipdayPickup; // the restaurant as Shipday is told it; null from a hub that sends it nothing
   BagQuestion? _bag; // the to-go question as the hub has it; null until it answers (an older hub)
   DeliveryFees? _fees; // what a delivery costs, as the hub has it; null until it answers (an older hub)
@@ -17,7 +17,7 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     final lit = _lit;
     final saved = await showDialog<Quotes>(
       context: context,
-      builder: (_) => lit(QuotesDialog(api: widget.api, token: widget.token, quotes: _quotes ?? const Quotes())),
+      builder: (_) => lit(QuotesDialog(api: widget.api, token: widget.token, quotes: _quotes)),
     );
     if (saved == null || !mounted) return;
     setState(() => _quotes = saved);
@@ -39,23 +39,23 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
     final lit = _lit;
     final saved = await showDialog<DeliveryFees>(
       context: context,
-      builder: (_) =>
-          lit(DeliveryFeeDialog(api: widget.api, token: widget.token, fees: _fees!, lookups: _lookups?.distance)),
+      builder: (_) => lit(
+        DeliveryFeeDialog(
+          api: widget.api,
+          token: widget.token,
+          fees: _fees!,
+          lookups: _lookups?.distance,
+          lookupsNot: _notInBox(_Ask.lookups),
+        ),
+      ),
     );
     // the order of the map services was saved before the prices: read as it stands whatever came of those
-    unawaited(_readLookups());
+    unawaited(_ask(_Ask.lookups));
     if (saved == null || !mounted) return;
     setState(() => _fees = saved);
     ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Delivery fee saved')));
-    unawaited(_readLive()); // the restaurant's address is live traffic's too
+    unawaited(_ask(_Ask.live)); // the restaurant's address is live traffic's too
   }
-
-  /// Which map services are asked about a delivery's drive, in which order, and how each stands today (with
-  /// no answer the dialogs show none).
-  Future<void> _readLookups() => _ask('the map services', widget.api.driveLookups, (lookups) => _lookups = lookups);
-
-  /// Live traffic as the hub has it, with what the hub says it still takes.
-  Future<void> _readLive() => _ask('live traffic', widget.api.liveDrive, (live) => _live = live);
 
   Future<void> _liveTraffic() async {
     final lit = _lit;
@@ -66,21 +66,18 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
           api: widget.api,
           token: widget.token,
           setting: _live!,
-          priced: _fees?.asks ?? false,
-          delivery: (_quotes ?? const Quotes()).baseFor('delivery'),
+          priced: _priced,
+          delivery: _quotes.baseFor('delivery'),
           lookups: _lookups?.traffic,
+          lookupsNot: _notInBox(_Ask.lookups),
         ),
       ),
     );
-    unawaited(_readLookups());
+    unawaited(_ask(_Ask.lookups));
     if (saved == null || !mounted) return;
     setState(() => _live = saved);
     ScaffoldMessenger.of(context).say(const SnackBar(content: Text('Live traffic saved')));
   }
-
-  /// The list of addresses as the hub has it, with whether the hub has a map service for it.
-  Future<void> _readAddressList() =>
-      _ask('the list of addresses', widget.api.addressList, (setting) => _addressList = setting);
 
   Future<void> _addressListSetting() async {
     final lit = _lit;
@@ -107,36 +104,33 @@ mixin _LocationToGo on _LocationSettingsCore, _LocationSearch {
   }
 
   /// One line on the to-go question: what it offers, or that nothing is asked.
-  String get _bagSummary {
-    final bag = _bag;
-    if (bag == null) return _noWord('the to-go question');
+  String _bagSummary(BagQuestion bag) {
     if (!bag.asks) return 'Off: a to-go order is sent with nothing asked';
     return 'Asked before a to-go order is sent: ${[for (final choice in bag.choices) choice.name].join(', ')}';
   }
 
   /// One line on what a delivery costs: the prices, or that nothing is charged.
-  String get _feesSummary {
-    final fees = _fees;
-    if (fees == null) return _noWord('the delivery fee');
+  String _feesSummary(DeliveryFees fees) {
     if (!fees.asks) return 'Off: nothing is added to a delivery for the trip';
     final prices = [for (final band in fees.bands) '${feeWords(band.fee)} up to ${band.upTo} ${feeUnit(fees.by)}'];
     return '${prices.join(', ')}${fees.offersCustom ? ', custom fee further out' : ''}'
         '${fees.taxed ? ' · taxed' : ''}${fees.lookup ? ' · distance looked up' : ''}';
   }
 
+  /// Whether a delivery has a price, as live traffic needs it. A fee that could not be read is not called off:
+  /// nobody knows, and the fee's own row says so.
+  bool get _priced => _fees?.asks ?? !_lacks(_Ask.fees);
+
   /// One line on live traffic: off, what a delivery for now is promised, or what is still missing for it.
-  String get _liveSummary {
-    final live = _live;
-    if (live == null) return _noWord('live traffic');
+  String _liveSummary(LiveDrive live) {
     if (!live.enabled) return 'Off: a delivery is promised the minutes set for Delivery';
-    final missing = LiveDriveDialog.missing(live, priced: _fees?.asks ?? false, lookups: _lookups?.traffic);
+    final missing = LiveDriveDialog.missing(live, priced: _priced, lookups: _lookups?.traffic);
     if (missing != null) return 'On, but not used yet. $missing';
     return 'On: a delivery for now is promised ${live.before} min and the drive as the roads are';
   }
 
   String get _quotesSummary {
     final quotes = _quotes;
-    if (quotes == null) return 'Loading…';
     final channels = [
       for (final c in const ['counter', 'phone', 'online', 'delivery', 'catering'])
         '${channelLabel(c)} ${quotes.baseFor(c)}',

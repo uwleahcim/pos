@@ -131,7 +131,8 @@ def text_for(
         no=number if number is not None else "?",
         location=location,
         pay=TEMPLATES["pay"][lang] if unpaid else "",
-        time=at.strftime("%H:%M") if at is not None else "",
+        # (in Chinese a time is written to 24 hours, as the texts of a restaurant there have it)
+        time="" if at is None else at.strftime("%H:%M") if lang == "zh" else localtime.clock_words(at),
     )
     return Message(to=phone, body=body, locale=lang, order_id=state.order_id, kind=kind, name=name)
 

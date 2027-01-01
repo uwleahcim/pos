@@ -66,6 +66,7 @@ from ..answers import READ, wrong
 from ..conftest import T0, office, own_dishes, server
 from ..hub.rig import REPO
 from ..identity import test_faces as faces
+from ..menu import test_history as history
 from ..menu import test_prices_ahead_api as prices_ahead
 from ..menu.test_price_changes import NOON, option, size
 from ..menu.test_price_changes_api import LATER as A_LATER_RAISE
@@ -1630,6 +1631,19 @@ def the_menu_editor() -> None:
     assert c.get("/admin/menu/audit", headers=auth).json() == {"changes": []}
 
 
+def the_menus_history() -> None:
+    """The three saves of a menu in words, the last two first and then the one before them. (This hub keeps its
+    menu in no database, so its log is made up, as tests/menu/test_history.py makes it; a real one is read there
+    too.)"""
+    c, auth, kept = history.a_hub(history.three_saves())
+    page = c.get("/admin/menu/history", params={"saves": 2}, headers=auth).json()
+    assert [line["did"] for line in page["saves"][0]["lines"]] == ["removed", "changed"] and page["older"]
+    older = c.get("/admin/menu/history", params={"before": page["saves"][-1]["save"]}, headers=auth).json()
+    assert [save["lines"][0]["did"] for save in older["saves"]] == ["added"] and not older["older"]
+    kept.starts = {page["saves"][0]["save"]: history.NOON}
+    assert c.get("/admin/menu/history", headers=auth).json()["saves"][0]["ahead"] is not None
+
+
 def the_prices_that_changed() -> None:
     """A morning's save took six prices up and one down, a later one raised one more, and one at noon
     touched a dish and an option that are gone from the menu since. The manager reads the three and prints
@@ -2243,6 +2257,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /addresses/whole": an_address_being_typed,
     "GET /admin/menu": the_menu_editor,
     "GET /admin/menu/audit": the_menu_editor,
+    "GET /admin/menu/history": the_menus_history,
     "POST /admin/menu/changes": the_menu_editor,
     "GET /admin/menu/price-changes": the_prices_that_changed,
     "POST /admin/menu/price-changes/print": the_prices_that_changed,

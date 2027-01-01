@@ -182,7 +182,7 @@ void main() {
       final mishaps = fresh();
       await pump(tester, mishaps);
       expect(find.text('What went wrong'), findsOneWidget);
-      expect(line(tester), 'Nothing since 18:05');
+      expect(line(tester), 'Nothing since 6:05 PM');
       expect(find.byKey(const ValueKey('mishap:0')), findsNothing);
     });
 
@@ -197,14 +197,14 @@ void main() {
       now = DateTime(2026, 12, 24, 19, 41, 7);
       mishaps.record(const FormatException('no such day'), null, where: 'outside the screens');
       await heard(tester);
-      expect(line(tester), '2 things since 18:05');
+      expect(line(tester), '2 things since 6:05 PM');
       String row(int n) => tester.widget<Text>(find.byKey(ValueKey('mishap:$n'))).data!;
-      expect(row(0), '19:41:07  outside the screens: FormatException: no such day');
-      expect(row(1), '19:30:02  drawing a screen, 2 times: Bad state: the dish has no name');
+      expect(row(0), '7:41:07 PM  outside the screens: FormatException: no such day');
+      expect(row(1), '7:30:02 PM  drawing a screen, 2 times: Bad state: the dish has no name');
 
       await tester.tap(find.byKey(const ValueKey('mishaps-reset')));
       await heard(tester);
-      expect(line(tester), 'Nothing since 19:41');
+      expect(line(tester), 'Nothing since 7:41 PM');
       expect(find.byKey(const ValueKey('mishap:0')), findsNothing);
     });
 

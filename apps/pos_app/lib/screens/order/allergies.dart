@@ -4,19 +4,22 @@ part of '../order_screen.dart';
 /// seat, and the word said aloud when a dish contains one.
 mixin _OrderAllergies on _OrderCore, _OrderSending {
   List<Allergen>? _allergens; // what the menu names; null until read, and on a hub older than allergies
-  Map<String, String> _allergenNames = const {};
+  Map<String, String> get _allergenNames => allergenNames(_allergens ?? const []);
+  bool _allergensAsked = false;
   final _warned = <String>{}; // the dishes whose allergy mark this screen has already said
 
-  Future<void> _readAllergens() async {
+  /// The allergens of the menu, once: with none there is no Allergy button. Nothing answers and nothing was saved:
+  /// false, and they are asked for again with the check.
+  Future<bool> _readAllergens() async {
+    if (_allergensAsked) return true;
+    _allergensAsked = true;
     try {
       final allergens = await widget.api.allergens();
-      if (!mounted || allergens == null) return;
-      setState(() {
-        _allergens = allergens;
-        _allergenNames = allergenNames(allergens);
-      });
-    } on ApiException {
-      // nothing answers and no list was saved: no Allergy chip until the screen is opened again
+      if (mounted && allergens != null && !identical(allergens, _allergens)) setState(() => _allergens = allergens);
+      return _fromHub('allergens');
+    } on ApiException catch (err) {
+      _allergensAsked = false;
+      return !err.away;
     }
   }
 

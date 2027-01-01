@@ -505,6 +505,17 @@ void main() {
       expect(tester.widget<TextField>(key('prices-ahead-price-box')).controller!.text, '12.50');
     });
 
+    testWidgets('nor is one whose answer this app cannot read', (tester) async {
+      final t = await pumpAhead(tester, waiting: [newYear()]);
+      t.hub.garbled = true;
+      await change(tester, wings, '12.50');
+      expect(said(tester, 'prices-ahead-refused-words'), pricesAheadChangeUnsure);
+      expect(t.hub.pricesChanged, hasLength(1), reason: 'sent once, not again to be sure');
+      t.hub.garbled = false;
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('where the hour is over the PIN is asked for once, and the same change goes with the new session', (
       tester,
     ) async {

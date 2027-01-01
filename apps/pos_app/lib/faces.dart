@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'session.dart' show SignedIn;
+
 /// Face sign-in as the hub reports it. The hub keeps the faces (as templates, never pictures) and does the
 /// recognising; the app only sends frames off its camera and shows what the hub says.
 @immutable
@@ -55,7 +57,10 @@ class FaceFrame {
     reason: json['reason'] as String?,
     candidate: json['candidate'] as String?,
     score: (json['score'] as num?)?.toDouble(),
-    signedIn: json['signed_in'] as Map<String, dynamic>?,
+    signedIn: switch (json['signed_in']) {
+      null => null,
+      final signedIn => SignedIn.fromJson(signedIn as Map<String, dynamic>),
+    },
     present: json['present'] as bool? ?? false,
   );
 
@@ -74,7 +79,7 @@ class FaceFrame {
   final double? score;
 
   /// The sign-in, in the shape `POST /signin` answers for a PIN, once the hub is sure of the person.
-  final Map<String, dynamic>? signedIn;
+  final SignedIn? signedIn;
 }
 
 /// A staff member as the back office lists them, with the face enrollment.

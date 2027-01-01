@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../clock.dart';
 import '../takeout.dart';
 
 /// The minutes a manager can add to every new quote while the kitchen is behind. 0 takes the rush off.

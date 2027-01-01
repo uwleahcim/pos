@@ -71,7 +71,7 @@ List<String?> dishesOf(WidgetTester tester, String category) => [
             ),
           )
           .evaluate())
-    tester.widget<Text>(find.descendant(of: find.byWidget(line.widget), matching: find.byType(Text)).first).data,
+    tester.widget<Text>(find.descendant(of: find.byWidget(line.widget), matching: find.bySubtype<Text>()).first).data,
 ];
 
 /// The count on the arrow of a category: how many of its dishes have a number of their own; null where the
@@ -335,7 +335,7 @@ void main() {
       // and every name starts where the others of its depth do, arrow or none
       // (the name is the last words of what is tapped: a mark on the arrow comes before it)
       double left(String code) => tester
-          .getTopLeft(find.descendant(of: key('food-cost-category-open:$code'), matching: find.byType(Text)).last)
+          .getTopLeft(find.descendant(of: key('food-cost-category-open:$code'), matching: find.bySubtype<Text>()).last)
           .dx;
       expect((left('apps'), left('mains'), left('drinks')), (left('catering'), left('catering'), left('catering')));
       expect(left('beer'), left('cocktails'));
@@ -511,7 +511,7 @@ void main() {
         final count = find.descendant(of: key('food-cost-category-dishes:apps'), matching: find.text('1'));
         // (the filled shape the count stands in)
         final shape = find.ancestor(of: count, matching: find.byType(Container)).first;
-        final name = find.descendant(of: key('food-cost-category-open:apps'), matching: find.byType(Text)).last;
+        final name = find.descendant(of: key('food-cost-category-open:apps'), matching: find.bySubtype<Text>()).last;
         expect(tester.widget<Text>(name).data, 'Appetizers');
         expect(tester.getRect(name).left - tester.getRect(shape).right, greaterThanOrEqualTo(6), reason: '$scale');
         // and it is clear of the arrow's own lines: up and to the right of its middle
@@ -585,7 +585,7 @@ void main() {
         expect(key('food-cost-category-dishes:$code'), findsNothing, reason: code);
         // (its name starts where its line does: no place is kept for an arrow)
         final line = key('food-cost-category-line:$code');
-        final name = find.descendant(of: line, matching: find.byType(Text)).first;
+        final name = find.descendant(of: line, matching: find.bySubtype<Text>()).first;
         final depth = switch (code) {
           'beer' || 'cocktails' => 1,
           'sake' => 2,

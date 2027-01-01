@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../delivery_fee.dart';
 import '../drive_lookups.dart';
 import '../takeout.dart';
+import '../why_not.dart';
 import 'service_badge.dart';
+import 'unbroken_text.dart';
 
 /// How far a form's delivery goes, asked of the hub (docs/delivery.md, "Looking the distance up"). The hub
 /// asks its map service, and is sent the address alone. A form asks when the address is done being typed,
@@ -77,7 +80,7 @@ class DistanceAsker extends ChangeNotifier {
       problem =
           (err.detail?['message'] as String?) ??
           (err.status == null
-              ? 'The hub is not answering. Pick the fee by hand.'
+              ? '${whyNot(err)}. Pick the fee by hand.'
               : 'The distance could not be looked up. Pick the fee by hand.');
     }
     if (_gone || turn != _turn) return null;
@@ -194,8 +197,8 @@ class FeeLookupLine extends StatelessWidget {
               );
         const measuredBy = ValueKey('fee-lookup-by'), saidBy = ValueKey('fee-lookup-now-by');
         if (now == null) return led(found.by, measuredBy, credited([line, if (credit != null) MapCredit(credit)]));
-        final traffic = Text(
-          'With traffic now: ${now.minutes} min',
+        final traffic = UnbrokenText(
+          'With traffic now: ${lengthWords(now.minutes)}',
           key: const ValueKey('fee-lookup-now'),
           style: theme.textTheme.bodyMedium,
         );

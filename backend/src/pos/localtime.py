@@ -50,6 +50,23 @@ def minute_of(wall_ms: int) -> int:
     return at.hour * 60 + at.minute
 
 
+def clock_words(at: datetime) -> str:
+    """The time of day as people here say it: "6:05 PM". Whatever the hub writes for somebody to read has it so,
+    a paper, a text to a customer, a sentence a screen shows (docs/one-look.md, "One clock, one way to write a
+    day"). What a screen is told and works with (a booking's "18:30") is no such words."""
+    return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
+
+
+def time_words(wall_ms: int) -> str:
+    """The same of a wall-clock stamp (milliseconds since the epoch), on the restaurant's clock."""
+    return clock_words(datetime.fromtimestamp(wall_ms / 1000, zone()))
+
+
+def day_words(day: date) -> str:
+    """A day as people here write it, with its weekday: "Sat, Nov 21"."""
+    return f"{day:%a}, {day:%b} {day.day}"
+
+
 def start_ms(day: date) -> int:
     """The wall-clock stamp (milliseconds since the epoch) at which a local calendar day begins."""
     return int(datetime.combine(day, time.min, zone()).timestamp() * 1000)

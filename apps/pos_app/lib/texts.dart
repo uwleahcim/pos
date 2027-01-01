@@ -7,9 +7,9 @@
 library;
 
 import 'api.dart' show Refusal;
+import 'clock.dart';
 import 'phone.dart' show formatPhoneNumber;
 import 'shift_notes.dart' show dayWords;
-import 'takeout.dart' show clockTime;
 import 'text_files.dart';
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
@@ -354,7 +354,7 @@ class TextInbox {
     number: _s(json['number']),
     listening: TextListening.fromJson(_map(json['listening'])),
     unread: _i(json['unread']),
-    threads: [for (final row in _rows(json['threads'])) TextThread.fromJson(row)],
+    threads: [for (final row in _rows(json['threads'] as List)) TextThread.fromJson(row)],
     sends: TextSends.fromJson(json['send']),
   );
 
@@ -408,7 +408,7 @@ class TextPage {
     return TextPage(
       on: json['on'] == true,
       thread: TextThread.fromJson(_map(json['thread'])),
-      texts: [for (final row in _rows(json['texts'])) TextMessage.fromJson(row)],
+      texts: [for (final row in _rows(json['texts'] as List)) TextMessage.fromJson(row)],
       more: json['more'] == true,
       before: _s(wrap['before']),
       after: _s(wrap['after']),
@@ -486,7 +486,7 @@ String? textNumber(String typed) {
   return null;
 }
 
-/// The day that stands over a day's texts in a conversation: "Today", "Yesterday", "Sat Nov 14".
+/// The day that stands over a day's texts in a conversation: "Today", "Yesterday", "Sat, Nov 14".
 String dayHeading(int atMs, DateTime now) {
   final day = dayWords(DateTime.fromMillisecondsSinceEpoch(atMs), now);
   return '${day[0].toUpperCase()}${day.substring(1)}';

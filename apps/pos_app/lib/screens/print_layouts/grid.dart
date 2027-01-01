@@ -38,6 +38,36 @@ mixin _PrintLayoutsGrid
       }
     }
 
+    final border = gridBorderLabels[row.border] ?? row.border;
+    final reshapes = <_Reshape>[
+      if (parentBoxId != null)
+        (
+          key: 'extract:${row.id}',
+          says: 'Move row out of bounding box',
+          inSettings: 'Move out of box',
+          icon: Icons.open_in_full_outlined,
+          onPressed: () => _updateActiveProfile(
+            profile.moveToFullWidthRow(row.id, beforeRowId: parentBoxId),
+            focusElementId: row.id,
+          ),
+        ),
+      if (row.cells.length < 4)
+        (
+          key: 'grid-add-col:${row.id}',
+          says: 'Add column',
+          inSettings: 'Add column',
+          icon: Icons.add_box_outlined,
+          onPressed: () => _updateActiveProfile(profile.addGridColumn(row.id), focusElementId: row.id),
+        ),
+      (
+        key: 'grid-unsplit:${row.id}',
+        says: 'Unsplit to full-width rows',
+        inSettings: 'Unsplit to full-width rows',
+        icon: Icons.view_agenda_outlined,
+        onPressed: () => _updateActiveProfile(profile.unsplitGridRow(row.id)),
+      ),
+    ];
+
     final draggedCand = _draggingElementId == null ? null : profile.findElement(_draggingElementId!);
     final draggingLeaf =
         _draggingElementId != null &&
@@ -71,113 +101,76 @@ mixin _PrintLayoutsGrid
                 child: Row(
                   children: [
                     _dragHandle(context, loaded, profile.docType, row),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 20,
-                          child: IconButton(
-                            key: ValueKey('up:${row.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 16,
-                            tooltip: 'Move grid row up',
-                            onPressed: index > 0
-                                ? () {
-                                    if (parentBoxId != null) {
-                                      _updateActiveProfile(
-                                        profile.moveInBox(parentBoxId, index, index - 1),
-                                        focusElementId: row.id,
-                                      );
-                                    } else {
-                                      _moveElement(index, index - 1);
+                    KeepsItsTaps(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 20,
+                            child: IconButton(
+                              key: ValueKey('up:${row.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 16,
+                              tooltip: 'Move grid row up',
+                              onPressed: index > 0
+                                  ? () {
+                                      if (parentBoxId != null) {
+                                        _updateActiveProfile(
+                                          profile.moveInBox(parentBoxId, index, index - 1),
+                                          focusElementId: row.id,
+                                        );
+                                      } else {
+                                        _moveElement(index, index - 1);
+                                      }
                                     }
-                                  }
-                                : null,
-                            icon: const Icon(Icons.keyboard_arrow_up),
+                                  : null,
+                              icon: const Icon(Icons.keyboard_arrow_up),
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 24,
-                          height: 20,
-                          child: IconButton(
-                            key: ValueKey('down:${row.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 16,
-                            tooltip: 'Move grid row down',
-                            onPressed: index < total - 1
-                                ? () {
-                                    if (parentBoxId != null) {
-                                      _updateActiveProfile(
-                                        profile.moveInBox(parentBoxId, index, index + 1),
-                                        focusElementId: row.id,
-                                      );
-                                    } else {
-                                      _moveElement(index, index + 1);
+                          SizedBox(
+                            width: 24,
+                            height: 20,
+                            child: IconButton(
+                              key: ValueKey('down:${row.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 16,
+                              tooltip: 'Move grid row down',
+                              onPressed: index < total - 1
+                                  ? () {
+                                      if (parentBoxId != null) {
+                                        _updateActiveProfile(
+                                          profile.moveInBox(parentBoxId, index, index + 1),
+                                          focusElementId: row.id,
+                                        );
+                                      } else {
+                                        _moveElement(index, index + 1);
+                                      }
                                     }
-                                  }
-                                : null,
-                            icon: const Icon(Icons.keyboard_arrow_down),
+                                  : null,
+                              icon: const Icon(Icons.keyboard_arrow_down),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 4),
                     Icon(Icons.view_column_outlined, size: 19, color: row.enabled ? scheme.primary : scheme.outline),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${row.cells.length}-column 2D row · $ratios',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: row.enabled ? null : scheme.outline,
-                            ),
-                          ),
-                          Text(
-                            row.enabled
-                                ? '${gridBorderLabels[row.border] ?? row.border} · ${gridValignLabels[row.valign] ?? row.valign} align'
-                                : 'Hidden',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
+                      child: _RowName(
+                        enabled: row.enabled,
+                        names: [
+                          '${row.cells.length}-column 2D row · $ratios',
+                          '${row.cells.length}-column 2D row',
+                          '${row.cells.length} columns',
+                          '${row.cells.length} cols',
                         ],
+                        set: ['$border · ${gridValignLabels[row.valign] ?? row.valign} align', border],
                       ),
                     ),
-                    if (parentBoxId != null)
-                      IconButton(
-                        key: ValueKey('extract:${row.id}'),
-                        tooltip: 'Move row out of bounding box',
-                        iconSize: 18,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _updateActiveProfile(
-                          profile.moveToFullWidthRow(row.id, beforeRowId: parentBoxId),
-                          focusElementId: row.id,
-                        ),
-                        icon: const Icon(Icons.open_in_full_outlined),
-                      ),
-                    if (row.cells.length < 4)
-                      IconButton(
-                        key: ValueKey('grid-add-col:${row.id}'),
-                        tooltip: 'Add column',
-                        iconSize: 19,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _updateActiveProfile(profile.addGridColumn(row.id), focusElementId: row.id),
-                        icon: const Icon(Icons.add_box_outlined),
-                      ),
-                    IconButton(
-                      key: ValueKey('grid-unsplit:${row.id}'),
-                      tooltip: 'Unsplit to full-width rows',
-                      iconSize: 19,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _updateActiveProfile(profile.unsplitGridRow(row.id)),
-                      icon: const Icon(Icons.view_agenda_outlined),
-                    ),
+                    if (_besideTheName(context))
+                      for (final it in reshapes) _ReshapeButton(it),
                     // (its columns are always out; this is the sign of its own settings, lit while they are)
                     Icon(Icons.tune_outlined, size: 19, color: rowOpen ? scheme.primary : scheme.onSurfaceVariant),
                     Switch(
@@ -284,7 +277,16 @@ mixin _PrintLayoutsGrid
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Divider(height: 1),
-                  Padding(padding: const EdgeInsets.all(12), child: _gridRowInspector(context, profile, row)),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!_besideTheName(context)) _ReshapeInSettings(reshapes),
+                        _gridRowInspector(context, profile, row),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -413,10 +415,9 @@ mixin _PrintLayoutsGrid
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: OneLine(
                       'Col ${colIndex + 1} · $pct%',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      shorter: '$pct%',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: scheme.onSurfaceVariant,
@@ -426,20 +427,22 @@ mixin _PrintLayoutsGrid
                   SizedBox(
                     width: 24,
                     height: 24,
-                    child: IconButton(
-                      key: ValueKey('cell-invert:${row.id}:${cell.id}'),
-                      padding: EdgeInsets.zero,
-                      iconSize: 15,
-                      tooltip: cell.invert ? 'Normal paper column' : 'White on black badge column',
-                      onPressed: () => _updateElement(
-                        row.id,
-                        (g) => g.copyWith(
-                          cells: [for (final c in g.cells) c.id == cell.id ? c.copyWith(invert: !c.invert) : c],
+                    child: Turns(
+                      child: IconButton(
+                        key: ValueKey('cell-invert:${row.id}:${cell.id}'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 15,
+                        tooltip: cell.invert ? 'Normal paper column' : 'White on black badge column',
+                        onPressed: () => _updateElement(
+                          row.id,
+                          (g) => g.copyWith(
+                            cells: [for (final c in g.cells) c.id == cell.id ? c.copyWith(invert: !c.invert) : c],
+                          ),
                         ),
-                      ),
-                      icon: Icon(
-                        cell.invert ? Icons.contrast : Icons.invert_colors_outlined,
-                        color: cell.invert ? scheme.primary : scheme.onSurfaceVariant,
+                        icon: Icon(
+                          cell.invert ? Icons.contrast : Icons.invert_colors_outlined,
+                          color: cell.invert ? scheme.primary : scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -517,98 +520,101 @@ mixin _PrintLayoutsGrid
         child: Material(
           color: selected ? scheme.secondaryContainer : scheme.surface,
           borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => setState(() {
-              final opening = !selected;
-              _lastFocusedElementId = sub.id;
-              _expandedElementId = opening ? sub.id : null;
-              if (opening) _ensureElementScenario(profile, sub);
-            }),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: selected
-                      ? scheme.primary
-                      : focused
-                      ? scheme.primary.withAlpha(150)
-                      : scheme.outlineVariant.withAlpha(140),
+          child: Semantics(
+            expanded: selected,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => setState(() {
+                final opening = !selected;
+                _lastFocusedElementId = sub.id;
+                _expandedElementId = opening ? sub.id : null;
+                if (opening) _ensureElementScenario(profile, sub);
+              }),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: selected
+                        ? scheme.primary
+                        : focused
+                        ? scheme.primary.withAlpha(150)
+                        : scheme.outlineVariant.withAlpha(140),
+                  ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  _dragHandle(context, loaded, profile.docType, sub, compact: true),
-                  Expanded(
-                    child: LongPressDraggable<String>(
-                      data: sub.id,
-                      dragAnchorStrategy: pointerDragAnchorStrategy,
-                      onDragStarted: () => setState(() {
-                        _draggingElementId = sub.id;
-                        _lastFocusedElementId = sub.id;
-                      }),
-                      onDragEnd: (_) => setState(() => _draggingElementId = null),
-                      onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
-                      feedback: _dragFeedback(context, loaded, profile.docType, sub),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _elementTitle(loaded, profile.docType, sub),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: sub.enabled ? null : scheme.outline,
+                child: Row(
+                  children: [
+                    _dragHandle(context, loaded, profile.docType, sub, compact: true),
+                    Expanded(
+                      child: LongPressDraggable<String>(
+                        data: sub.id,
+                        dragAnchorStrategy: pointerDragAnchorStrategy,
+                        onDragStarted: () => setState(() {
+                          _draggingElementId = sub.id;
+                          _lastFocusedElementId = sub.id;
+                        }),
+                        onDragEnd: (_) => setState(() => _draggingElementId = null),
+                        onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+                        feedback: _dragFeedback(context, loaded, profile.docType, sub),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            FewLines(
+                              _elementTitle(loaded, profile.docType, sub),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: sub.enabled ? null : scheme.outline,
+                              ),
                             ),
-                          ),
-                          Text(
-                            _elementSubtitle(loaded, profile.docType, sub),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (cell.elements.length > 1 && subIdx > 0)
-                    SizedBox(
-                      width: 20,
-                      height: 22,
-                      child: IconButton(
-                        key: ValueKey('cell-up:${sub.id}'),
-                        padding: EdgeInsets.zero,
-                        iconSize: 15,
-                        tooltip: 'Move up in column',
-                        onPressed: () => _updateActiveProfile(
-                          profile.moveInCell(row.id, cell.id, subIdx, subIdx - 1),
-                          focusElementId: sub.id,
+                            Text(
+                              _elementSubtitle(loaded, profile.docType, sub),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
                         ),
-                        icon: const Icon(Icons.keyboard_arrow_up),
                       ),
                     ),
-                  SizedBox(
-                    width: 26,
-                    height: 24,
-                    child: IconButton(
-                      key: ValueKey('toggle:${sub.id}'),
-                      padding: EdgeInsets.zero,
-                      iconSize: 17,
-                      tooltip: sub.enabled ? 'Hide field' : 'Show field',
-                      onPressed: () {
-                        final nextOn = !sub.enabled;
-                        if (nextOn) _ensureElementScenario(profile, sub);
-                        _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
-                      },
-                      icon: Icon(
-                        sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        color: sub.enabled ? scheme.primary : scheme.outline,
+                    if (cell.elements.length > 1 && subIdx > 0)
+                      SizedBox(
+                        width: 20,
+                        height: 22,
+                        child: IconButton(
+                          key: ValueKey('cell-up:${sub.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 15,
+                          tooltip: 'Move up in column',
+                          onPressed: () => _updateActiveProfile(
+                            profile.moveInCell(row.id, cell.id, subIdx, subIdx - 1),
+                            focusElementId: sub.id,
+                          ),
+                          icon: const Icon(Icons.keyboard_arrow_up),
+                        ),
+                      ),
+                    SizedBox(
+                      width: 26,
+                      height: 24,
+                      child: Turns(
+                        child: IconButton(
+                          key: ValueKey('toggle:${sub.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 17,
+                          tooltip: sub.enabled ? 'Hide field' : 'Show field',
+                          onPressed: () {
+                            final nextOn = !sub.enabled;
+                            if (nextOn) _ensureElementScenario(profile, sub);
+                            _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
+                          },
+                          icon: Icon(
+                            sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            color: sub.enabled ? scheme.primary : scheme.outline,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

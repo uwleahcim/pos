@@ -8,15 +8,16 @@ import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'print_log.dart';
+import 'why_not.dart';
 
 /// What the shelf has of one paper: the paper, or why the hub did not give it.
 @immutable
 class PaperRead {
   const PaperRead.has(PrintPaper this.paper) : problem = null;
-  const PaperRead.failed(String this.problem) : paper = null;
+  const PaperRead.failed(Unread this.problem) : paper = null;
 
   final PrintPaper? paper;
-  final String? problem;
+  final Unread? problem;
 }
 
 /// Reads the papers of a log's prints and keeps them. A print that is on the screen asks for its paper with
@@ -33,7 +34,7 @@ class PaperShelf {
   final Future<PrintPaper> Function(String job) _read;
 
   /// Why a paper was not given, in words for the screen.
-  final String Function(ApiException err) problem;
+  final Unread Function(ApiException err) problem;
   final int atOnce;
 
   final _slots = <String, ValueNotifier<PaperRead?>>{};

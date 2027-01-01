@@ -1,3 +1,4 @@
+import 'clock.dart';
 import 'points.dart' show bonusDueWords;
 import 'table_timers.dart' show TimerLevel;
 
@@ -218,7 +219,7 @@ class Waitlist {
     ];
     final party = json['party'];
     return Waitlist(
-      waiting: [for (final row in _rows(json['waiting'])) WaitParty.fromJson(row)],
+      waiting: [for (final row in _rows(json['waiting'] as List)) WaitParty.fromJson(row)],
       earlier: [for (final row in _rows(json['earlier'])) WaitParty.fromJson(row)],
       counts: json['counts'] is Map ? WaitCounts.fromJson((json['counts'] as Map).cast()) : const WaitCounts(),
       quotes: quotes.isEmpty ? standardQuotes : quotes,
@@ -339,9 +340,9 @@ class WaitSuggestion {
 
   bool fits(int size) => size >= from && size <= to;
 
-  /// "30 min", or "1 h 30 or more (about 1 h 50)" past the longest wait on offer.
+  /// "30 min", or "1 h 30 min or more (about 1 h 50 min)" past the longest wait on offer.
   String get words =>
-      aboutMinutes > minutes ? '${waitWords(minutes)} or more (about ${waitWords(aboutMinutes)})' : waitWords(minutes);
+      [lengthWords(minutes), if (aboutMinutes > minutes) 'or more (about ${lengthWords(aboutMinutes)})'].join(' ');
 
   /// Why, in a sentence: "3 parties of 3 to 4 are ahead, at about 6 min a party tonight." [most] is the
   /// largest party the list takes: a band that reaches it is "7 or more".
@@ -351,9 +352,9 @@ class WaitSuggestion {
         : from == to
         ? ' of $from'
         : ' of $from to $to';
-    if (byLongest) return 'A party$own ahead has waited ${waitWords(longestMinutes ?? aboutMinutes)} already.';
+    if (byLongest) return 'A party$own ahead has waited ${lengthWords(longestMinutes ?? aboutMinutes)} already.';
     final sizes = like ? own : '';
-    final each = waitWords(eachMinutes);
+    final each = lengthWords(eachMinutes);
     if (ahead == 0) {
       final nobody = like ? 'No party$sizes is' : 'Nobody is';
       return '$nobody waiting ahead. Tonight the first in line sat after about $each.';
@@ -379,10 +380,6 @@ class WaitSuggestions {
   /// The suggestion for a party of [size]; null where there is none.
   WaitSuggestion? forSize(int size) => rows.where((row) => row.fits(size)).firstOrNull;
 }
-
-/// A wait in words: "8 min", "1 h 05".
-String waitWords(int minutes) =>
-    minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
 
 /// How many guests in words: "1 guest", "4 guests".
 String guestWords(int guests) => guests == 1 ? '1 guest' : '$guests guests';

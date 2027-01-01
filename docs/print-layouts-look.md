@@ -48,8 +48,9 @@ is held by its own tests (`apps/pos_app/test/print_layouts_test.dart`).
 - **A field inside a column or a box** opens its settings under its row the same way. Another field of the
   same row picked while they are out is the same room with other settings in it, at once. Put away, they
   fold with the field's name still on them.
-- **A layout's matching rules** ("Edit when used") unfold under the layout the same way. The button keeps
-  the sign of settings whether they are out or not; its words say which.
+- **A layout's matching rules** ("Edit when used", "Hide when used" while they are out) unfold under the
+  layout the same way. The button keeps the sign of settings whether they are out or not; its words say
+  which. It stands under the layout's row and not beside its switch, where a small phone cut its words.
 - **A row is of one roundness** whichever kind it is (a field, a row of columns, a box) and whether or not
   it is the one worked on. The ring of the row worked on is drawn on the row's own edge. What unfolds in a
   row is cut at its corners.
@@ -63,6 +64,13 @@ is held by its own tests (`apps/pos_app/test/print_layouts_test.dart`).
   down to it. The editor under it is kept as it was: back from the paper it is scrolled where it was, with
   the row that was open still open. It used to start again from the top.
 - **The paper comes out of the slot as its pane comes up.**
+- **What changes the shape of a row stands in its settings**, as buttons with their names: a column more, a row of its
+  own again, out of its box, a box taken away. Beside the row's name stand the arrows, the switch and the arrow of its
+  settings, and the name is whole. From 440 across they stand beside the name as signs, as they always did. Until
+  2027-01-01 they did on a phone too, and left the name 30 of its width: a box was called "Bounding box · …", and a row
+  of columns in it "3-…".
+- **A name says as much as it has room for** (`_RowName`): "Bounding box · Double (===) (4)", "Bounding box (4)",
+  "Box (4)". How the row is set stands under it the same way, and "Hidden" where the row is off.
 
 ## Good to know
 
@@ -99,7 +107,8 @@ the list, where there is nothing to scroll back, the row goes up as it did.
   holds the tray (`layout-paper-stage`) and the feed; the phone's body (`view.dart`) is an
   `ExpressiveButtonGroup` (`layout-mobile-view`) over a `ComesOver`; `_elementCard`, `_gridRowCard` and
   `_boxCard` (`element_card.dart`, `grid.dart`, `box.dart`) share `_rowRadius` (`state.dart`) and unfold
-  with `Unfold`; the settings of a field inside a column or a box with `UnfoldLast`.
+  with `Unfold`; the settings of a field inside a column or a box with `UnfoldLast`. What changes a row's shape is a
+  `_Reshape`, drawn beside the name or in the settings, and the name a `_RowName` (`row_head.dart`).
 - The keys of the editor are as they were. New ones: `layout-paper-stage`, `layout-mobile-view`,
   `paper-slot`.
 - A row of the editor is laid out only near what shows: a test scrolls to a far row before it taps it.
@@ -120,8 +129,9 @@ device set to reduce motion. A row unfolding and folding back, frame by frame; t
 motion; no arrow of the editor's own and no tick, on a tablet and a phone; a row of columns' sign and its
 settings; a field inside a column, another one picked, and the fold with its name still on it; the one
 roundness of the three kinds of row and the ring; the matching rules' button. On a phone the two buttons
-and their place; the paper over the editor, which is found scrolled where it was with its row open; and a
-small phone with large type running off no edge.
+and their place; the paper over the editor, which is found scrolled where it was with its row open; a
+small phone with large type running off no edge; and what changes a row's shape, in its settings there and beside its
+name on a wide screen. A tap on an arrow that is gray, at the list's top or its foot, opens no settings.
 
 `motion_test.dart` holds `UnfoldLast` by itself and the scan for an arrow of a screen's own, which now
 allows none to the editor. `one_look_test.dart` scans for a ticked pair of buttons anywhere in `lib/`, and

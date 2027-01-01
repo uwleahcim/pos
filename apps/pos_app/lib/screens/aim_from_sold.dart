@@ -202,7 +202,7 @@ class AimsFromSold {
 
   Future<PricesAhead?> _waiting(String token) async {
     try {
-      return await api.pricesAhead(token);
+      return await api.orOnceMore(() => api.pricesAhead(token));
     } on ApiException {
       return null;
     }

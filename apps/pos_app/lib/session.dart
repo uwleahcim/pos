@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'why_not.dart';
 
 /// Who is signed in on this terminal. The backend decides; the app only remembers the answer.
 class Session extends ChangeNotifier {
@@ -71,20 +72,16 @@ class Session extends ChangeNotifier {
       if (enrollWords != null) return 'Screen not enrolled';
       if (err.status == 401) return 'Wrong PIN';
       if (err.status == 423) return tooManyTries(err);
-      return err.message;
-    } on TypeError {
-      // The hub answered, and not with a sign-in as this app reads one (a hub of another version): said on
-      // the pad like any other answer. It was an error of the program's own, and the pad took no key again.
-      return hubUnreadable;
+      return whyNot(err);
     }
   }
 
-  /// The sign-in as the backend answered it, by PIN or by face: who, and their own display settings.
-  void applySignIn(Map<String, dynamic> json) {
-    staff = Staff.fromJson(json);
-    api.signedInToken = json['token'] as String?; // none from a hub older than the token
+  /// The sign-in as the backend answered it, by PIN, by face or by tag: who, and their own display settings.
+  void applySignIn(SignedIn signedIn) {
+    staff = signedIn.staff;
+    api.signedInToken = signedIn.token;
     api.hubMachine.value = null;
-    prefs = DisplayPrefs.fromJson(json['preferences'] as Map<String, dynamic>?);
+    prefs = signedIn.prefs;
     lockedFrom = null;
     notifyListeners();
   }
@@ -100,7 +97,7 @@ class Session extends ChangeNotifier {
       await api.putPreferences(id, next.toJson());
       return null;
     } on ApiException catch (err) {
-      return err.message;
+      return whyNot(err);
     }
   }
 
@@ -112,6 +109,27 @@ class Session extends ChangeNotifier {
     prefs = const DisplayPrefs();
     notifyListeners();
   }
+}
+
+/// A sign-in as the hub answers it: to a PIN, a tag, a face, or a PIN at the time clock.
+@immutable
+class SignedIn {
+  const SignedIn(this.staff, {this.prefs = const DisplayPrefs(), this.token});
+
+  factory SignedIn.fromJson(Map<String, dynamic> json) => SignedIn(
+    Staff.fromJson(json),
+    prefs: DisplayPrefs.fromJson(json['preferences'] as Map<String, dynamic>?),
+    token: json['token'] as String?,
+  );
+
+  final Staff staff;
+
+  /// What they set for themselves.
+  final DisplayPrefs prefs;
+
+  /// What every call says who is acting by, from then on ([PosTransport.signedInToken]). Null from a hub older than
+  /// the token.
+  final String? token;
 }
 
 class Staff {

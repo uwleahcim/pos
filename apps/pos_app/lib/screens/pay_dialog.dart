@@ -152,9 +152,9 @@ class _PayDialogState extends State<PayDialog> {
   /// under the box stays where it is as the amount is typed.
   String _leaves(int? taking, int whole) {
     if (taking == null) return ' ';
-    final left = money(whole - taking);
-    if (widget.unpaid == null) return taking < whole ? 'A deposit: \$$left stays due' : ' ';
-    return taking < whole ? '\$$left due: the check stays open' : 'Paid in full: the check closes';
+    final left = dollars(money(whole - taking));
+    if (widget.unpaid == null) return taking < whole ? 'A deposit: $left stays due' : ' ';
+    return taking < whole ? '$left due: the check stays open' : 'Paid in full: the check closes';
   }
 
   /// Nobody paid: why, as the location's own reasons, laid out like those of a void.
@@ -200,18 +200,15 @@ class _PayDialogState extends State<PayDialog> {
     final taking = _taking;
     final whole = cents(widget.due);
     return AlertDialog(
-      insetPadding: boxInset(context, vertical: 20),
       titlePadding: boxTitle(context),
       contentPadding: boxInside(context),
       title: Text(
-        'Due \$${widget.due}',
+        'Due ${dollars(widget.due)}',
         style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular),
       ),
       content: SizedBox(
         // (a phone held sideways is wide and low: the reasons of "Not paid" stand side by side there)
-        width: onItsSide(context)
-            ? 600
-            : adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 440, expandedWidth: 480),
+        width: onItsSide(context) ? 600 : 480,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -251,9 +248,7 @@ class _PayDialogState extends State<PayDialog> {
                   decoration: InputDecoration(
                     labelText: 'Amount taken now',
                     prefixText: '\$ ',
-                    helperMaxLines: 2,
-                    errorMaxLines: 2,
-                    errorText: taking == null ? 'From 0.01 to ${widget.due}' : null,
+                    errorText: taking == null ? 'From \$0.01 to ${dollars(widget.due)}' : null,
                     helperText: _leaves(taking, whole),
                   ),
                   onChanged: _amountChanged,
@@ -305,7 +300,7 @@ class _PayDialogState extends State<PayDialog> {
                         ? ' '
                         : change == null
                         ? 'Not enough'
-                        : 'Change \$${money(change)}',
+                        : 'Change ${dollars(money(change))}',
                     key: const ValueKey('change'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: taking == null
@@ -340,4 +335,19 @@ class _PayDialogState extends State<PayDialog> {
       ],
     );
   }
+}
+
+/// The change to hand back, where more cash was handed over than was taken: it stands there until whoever is at the
+/// counter has counted it out. [due] is what was owed, and what was taken where [paid] names no amount.
+Future<void> showChange(BuildContext context, PayChoice paid, {required String due}) async {
+  final tendered = paid.tendered;
+  final change = tendered == null ? 0 : cents(tendered) - cents(paid.amount ?? due);
+  if (change <= 0) return;
+  await showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Change ${dollars(money(change))}', key: const ValueKey('change-due')),
+      actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
+    ),
+  );
 }

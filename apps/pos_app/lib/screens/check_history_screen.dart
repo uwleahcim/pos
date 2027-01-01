@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../check_history.dart';
+import '../clock.dart';
+import 'asked_for.dart';
 import 'expressive.dart';
 import 'not_read.dart';
+import 'read_bar.dart';
 import 'theme.dart';
 import 'tile_picture.dart';
+import 'unbroken_text.dart';
 
 /// A check's whole history, for a manager (docs/check-history.md): every step the hub keeps of it, oldest
 /// first, each with when it happened, who did it and at which screen, the manager who approved it where one
@@ -29,11 +33,12 @@ class CheckHistoryScreen extends StatefulWidget {
 
 class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
   CheckHistory? _history;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
-  /// Each picture is asked for once, however often its row is built.
-  final _photos = <String, Future<Uint8List?>>{};
+  /// What the hub said of each picture that was asked for: the picture itself, or null, which is gone. One that could
+  /// not be read is not in it.
+  final _photos = <String, Uint8List?>{};
 
   @override
   void initState() {
@@ -51,28 +56,33 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
       if (!mounted || ask != _asked) return;
       setState(
         () => _error = switch (err.status) {
-          401 => "The manager's hour here is over: go back and ask for the history again.",
+          401 => const Unread("The manager's hour here is over: go back and ask for the history again."),
           // the reports were handed to this person's role and the history was not (docs/roles.md)
-          403 => "Only ${widget.api.powers.value.whose('history')} can read a check's history.",
-          404 when err.word == Refusal.unknownId =>
+          403 => Unread("Only ${widget.api.powers.value.whose('history')} can read a check's history."),
+          404 when err.word == Refusal.unknownId => const Unread(
             'The hub has not heard of this check yet. If it was only just rung in, wait until it is sent.',
-          404 => 'This hub is older than the check history. Update the hub to see it here.',
-          null => 'The hub is not answering',
-          _ => (err.detail?['message'] as String?) ?? err.message,
+          ),
+          _ => unread(
+            err,
+            "This check's history",
+            older: 'This hub is older than the check history. Update the hub to see it here.',
+          ),
         },
       );
     }
   }
 
-  Future<Uint8List?> _photo(String id) => _photos.putIfAbsent(id, () => widget.api.eventPhoto(widget.token, id));
-
-  String _time(int ms) => TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(ms)).format(context);
+  /// The picture [id], asked of the hub until it has said something of it: once, however often its row is built.
+  Future<Uint8List?> _photo(String id) async {
+    if (!_photos.containsKey(id)) _photos[id] = await widget.api.eventPhoto(widget.token, id);
+    return _photos[id];
+  }
 
   /// A time of day; with the day in front when it is not the day of [beside] (an order rung for tomorrow).
   String _timeBeside(int ms, int beside) {
     final at = DateTime.fromMillisecondsSinceEpoch(ms), other = DateTime.fromMillisecondsSinceEpoch(beside);
     final sameDay = at.year == other.year && at.month == other.month && at.day == other.day;
-    return sameDay ? _time(ms) : '${MaterialLocalizations.of(context).formatShortMonthDay(at)}, ${_time(ms)}';
+    return sameDay ? clockTime(ms) : '${MaterialLocalizations.of(context).formatShortMonthDay(at)}, ${clockTime(ms)}';
   }
 
   void _open(String orderId) => Navigator.of(context).push(
@@ -101,7 +111,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text([_time(step.atMs), whoLine(step)].where((part) => part.isNotEmpty).join(' · ')),
+              child: UnbrokenText([clockTime(step.atMs), whoLine(step)].where((part) => part.isNotEmpty).join(' · ')),
             ),
             Align(
               alignment: Alignment.centerRight,
@@ -145,7 +155,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
       rows.add(
         _StepRow(
           key: ValueKey('history-step:$i'),
-          time: _time(step.atMs),
+          time: clockTime(step.atMs),
           words: words,
           who: whoLine(step),
           warn: step.cameOff,
@@ -154,7 +164,8 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
               ? null
               : _Photo(
                   key: ValueKey('history-photo:$i'),
-                  bytes: _photo(photo),
+                  ask: () => _photo(photo),
+                  gone: () => _photos.containsKey(photo),
                   onTap: (bytes) => _enlarge(step, bytes, words),
                 ),
         ),
@@ -162,13 +173,13 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
     }
     return [
       Text(order.where, key: const ValueKey('history-where'), style: theme.textTheme.titleLarge),
-      Text(
+      UnbrokenText(
         [
           order.standing,
           if (order.server.isNotEmpty) 'server ${order.server}',
           if (guests != null) '$guests ${guests == 1 ? 'guest' : 'guests'}',
           if (opened != null)
-            'opened ${local.formatShortMonthDay(DateTime.fromMillisecondsSinceEpoch(opened))}, ${_time(opened)}',
+            'opened ${local.formatShortMonthDay(DateTime.fromMillisecondsSinceEpoch(opened))}, ${clockTime(opened)}',
         ].join(' · '),
         key: const ValueKey('history-standing'),
         style: small,
@@ -192,8 +203,8 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
   Widget build(BuildContext context) {
     final history = _history;
     final Widget body;
-    if (_error != null) {
-      body = NotRead(words: _error!, wordsKey: const ValueKey('history-error'), onAgain: _load);
+    if (history == null && _error != null) {
+      body = NotRead.because(_error!, wordsKey: const ValueKey('history-error'), onAgain: _load);
     } else if (history == null) {
       body = const Center(child: ExpressiveLoadingIndicator());
     } else {
@@ -204,17 +215,7 @@ class _CheckHistoryScreenState extends State<CheckHistoryScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('History'),
-        actions: [
-          IconButton(
-            key: const ValueKey('history-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: readBar(context, 'History', prefix: 'history', failed: history == null ? null : _error, onRead: _load),
       body: Center(
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: body),
       ),
@@ -287,14 +288,17 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-/// The picture taken with a step, small; a tap shows it large. A quiet mark once the hub no longer has it.
+/// The picture taken with a step, small; a tap shows it large. A quiet mark once the hub no longer has it, and the sign
+/// of what could not be read where the hub did not give it: that one is asked for again, by itself and by a tap.
 class _Photo extends StatelessWidget {
-  const _Photo({super.key, required this.bytes, required this.onTap});
+  const _Photo({super.key, required this.ask, required this.gone, required this.onTap});
 
-  final Future<Uint8List?> bytes;
+  /// Asks for it: null where the hub no longer has it ([gone]).
+  final Future<Uint8List?> Function() ask;
+  final bool Function() gone;
   final void Function(Uint8List bytes) onTap;
 
-  static const _side = 44.0;
+  static const _side = 44.0, _icon = 20.0;
 
   @override
   Widget build(BuildContext context) {
@@ -306,34 +310,46 @@ class _Photo extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: child,
     );
-    final gone = Tooltip(
-      message: 'The picture is no longer kept',
-      child: box(Icon(Icons.no_photography_outlined, size: 20, color: scheme.outline)),
-    );
-    return FutureBuilder<Uint8List?>(
-      future: bytes,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) return box(null);
-        final jpeg = snapshot.data;
-        if (jpeg == null) return gone;
+    final none = Icon(Icons.no_photography_outlined, size: _icon, color: scheme.outline);
+    return AskedFor<Uint8List>(
+      ask: ask,
+      until: (context, how, again) {
+        if (how == Asking.reading) return box(null);
+        if (gone()) return Tooltip(message: 'The picture is no longer kept', child: box(none));
         return Tooltip(
-          message: 'Who was at the screen. Tap to see it large',
+          message: 'The picture could not be read. Tap to try again',
           child: InkWell(
-            onTap: () => onTap(jpeg),
+            onTap: again,
             child: box(
-              Image.memory(
-                jpeg,
-                width: _side,
-                height: _side,
-                fit: BoxFit.cover,
-                cacheWidth: tileDecodeWidth(context, _side),
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => Icon(Icons.no_photography_outlined, size: 20, color: scheme.outline),
+              Center(
+                child: how == Asking.again
+                    ? SizedBox.square(
+                        dimension: _icon,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: scheme.onSurfaceVariant),
+                      )
+                    : Icon(Icons.cloud_off_outlined, size: _icon, color: scheme.onSurfaceVariant),
               ),
             ),
           ),
         );
       },
+      given: (context, jpeg, _) => Tooltip(
+        message: 'Who was at the screen. Tap to see it large',
+        child: InkWell(
+          onTap: () => onTap(jpeg),
+          child: box(
+            Image.memory(
+              jpeg,
+              width: _side,
+              height: _side,
+              fit: BoxFit.cover,
+              cacheWidth: tileDecodeWidth(context, _side),
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => none,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

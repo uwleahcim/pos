@@ -204,7 +204,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order (a line in two colours as the one line it reads as).
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? text.textSpan?.toPlainText() ?? '',
 ];
@@ -259,13 +259,18 @@ void main() {
       expect((latest.kind, latest.net, latest.dishWords), ('takeout', '31.90', "2 Egg roll, General Tso's Chicken"));
       expect(detail.latest.map((visit) => visit.orderId), ['l5', 'l4', 'l3']);
       // no note: nobody wrote it, at no time
-      final bare = GuestDetail.fromJson({'guest': lindaRow()..['note'] = ''});
+      final bare = GuestDetail.fromJson({'guest': lindaRow()..['note'] = '', 'latest': <Object>[]});
       expect((bare.noteBy, bare.noteMs), ('', null));
       expect(bare.latest, isEmpty);
     });
 
     test('an answer with nothing in it lists nobody', () {
-      final report = GuestsReport.fromJson({'first': '2025-11-17', 'last': '2026-11-16'});
+      final report = GuestsReport.fromJson({
+        'first': '2025-11-17',
+        'last': '2026-11-16',
+        'totals': <String, Object>{},
+        'guests': <Object>[],
+      });
       expect(report.guests, isEmpty);
       expect((report.totals.guests, report.totals.spent, report.totals.perVisit), (0, '0.00', null));
       expect(
@@ -362,7 +367,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await bringUp(tester, 'guests-report');
-      expect(find.text('Phone customers: visits, what they spent, favourites'), findsOneWidget);
+      expect(find.text('Phone customers: visits, what they spent, favorites'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('guests-report')));
       await tester.pumpAndSettle();
       expect(find.byType(GuestsScreen), findsOneWidget);
@@ -503,7 +508,7 @@ void main() {
       await pumpGuests(tester);
       TextSpan last(String key) {
         final line = tester
-            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)))
+            .widgetList<Text>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()))
             .firstWhere((text) => text.textSpan != null);
         return (line.textSpan! as TextSpan).children!.last as TextSpan;
       }
@@ -521,10 +526,14 @@ void main() {
     testWidgets('a guest opens to their note, favourite dishes and latest visits, and closes again', (tester) async {
       final t = await pumpGuests(tester);
       expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
-      // what the list already knows is there at once; the visits come when the hub has read them
+      // the guest opens with what the hub says of them; where that takes long, with what the list already knows, and the
+      // visits come when the hub has read them
       final held = t.hub.guestHeld = Completer<void>();
       await tester.tap(find.byKey(const ValueKey('guest-row:$linda')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
       expect(t.hub.guestAsks, [linda]);
       expect(t.hub.guestsAuth, 'Bearer tok-admin');
@@ -533,7 +542,7 @@ void main() {
         'Note: Allergic to peanuts',
         'A guest since Mar 2, 2025 · 12 orders in all',
         r'$21.93 a visit · 4 visits in the last 90 days',
-        'Favourite dishes',
+        'Favorite dishes',
         'Egg roll',
         '6×',
         "General Tso's Chicken",
@@ -550,7 +559,7 @@ void main() {
         'Note: Allergic to peanuts (Amy, Nov 3)',
         'A guest since Mar 2, 2025 · 12 orders in all',
         r'$21.93 a visit · 4 visits in the last 90 days',
-        'Favourite dishes',
+        'Favorite dishes',
         'Egg roll',
         '6×',
         "General Tso's Chicken",
@@ -578,6 +587,53 @@ void main() {
       await tapKey(tester, 'guest-row:$linda');
       expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsOneWidget);
       expect(t.hub.guestAsks, [linda]);
+    });
+
+    testWidgets('a guest opens with their visits the moment the hub has given them', (tester) async {
+      final t = await pumpGuests(tester);
+      final held = t.hub.guestHeld = Completer<void>();
+      await tester.tap(find.byKey(const ValueKey('guest-row:$linda')));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      held.complete();
+      t.hub.guestHeld = null;
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a guest tapped again before they are open stays closed, and does not open by themselves later', (
+      tester,
+    ) async {
+      final t = await pumpGuests(tester);
+      final held = t.hub.guestHeld = Completer<void>();
+      final theirs = find.byKey(const ValueKey('guest-row:$linda'));
+      await tester.tap(theirs);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(theirs);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      held.complete();
+      t.hub.guestHeld = null;
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      // what was read meanwhile is there at the next tap
+      await tester.tap(theirs);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsOneWidget);
+      expect(t.hub.guestAsks, [linda]);
+      await tester.pumpAndSettle();
+      // and one that was about to open as the screen was left opens nothing on a screen that is gone
+      final left = t.hub.guestHeld = Completer<void>();
+      await tester.tap(find.byKey(const ValueKey('guest-row:$tess')));
+      await tester.pump(const Duration(milliseconds: 10));
+      await stop(tester);
+      await tester.pump(const Duration(seconds: 1));
+      left.complete();
+      await tester.pump();
+      await tester.pump();
     });
 
     testWidgets('a visit opens the history of its check', (tester) async {
@@ -616,6 +672,15 @@ void main() {
       expect(t.hub.guestAsks, [linda, linda, tess]);
     });
 
+    testWidgets('a guest who stands open without their visits closes at a tap like any other', (tester) async {
+      final t = await pumpGuests(tester, before: (hub) => hub.refuseGuest = 401);
+      await tapKey(tester, 'guest-row:$linda');
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsOneWidget);
+      await tapKey(tester, 'guest-row:$linda');
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      expect(t.hub.guestAsks, [linda], reason: 'nothing is asked for one who closes');
+    });
+
     testWidgets('Read again asks the hub for the list and for every guest that is open', (tester) async {
       final t = await pumpGuests(tester);
       await tapKey(tester, 'guest-row:$linda');
@@ -633,7 +698,16 @@ void main() {
           ],
         },
       };
+      // What is open stays as it was read until the hub has said it again: it fell shut around a reading mark, and
+      // opened once more under the finger.
+      final held = t.hub.guestHeld = Completer<void>();
       await tester.tap(find.byKey(const ValueKey('guests-refresh')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(t.hub.guestAsks, [linda, linda]);
+      expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsOneWidget);
+      held.complete();
+      t.hub.guestHeld = null;
       await tester.pumpAndSettle();
       expect(t.hub.guestsAsks, 2);
       expect(t.hub.guestAsks, [linda, linda]);
@@ -642,6 +716,27 @@ void main() {
       expect(find.byKey(const ValueKey('guest-visit:$linda:l6')), findsOneWidget);
       expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsNothing);
       expect(row(tester, 'guests-spent')[1], r'$337.45');
+    });
+
+    testWidgets('a guest who was closed as the list was read again is read anew when they are opened', (tester) async {
+      final t = await pumpGuests(tester);
+      await tapKey(tester, 'guest-row:$linda');
+      await tapKey(tester, 'guest-row:$linda');
+      expect(find.byKey(const ValueKey('guest-more:$linda')), findsNothing);
+      t.hub.guestDetails = {
+        linda: {
+          ...lindaClosely(),
+          'latest': [
+            visit('l6', 52, '2026-11-16', 'takeout', '31.00', [favourite('GTC', "General Tso's Chicken", 2)]),
+          ],
+        },
+      };
+      await tapKey(tester, 'guests-refresh');
+      expect(t.hub.guestAsks, [linda], reason: 'nobody looks at their visits');
+      await tapKey(tester, 'guest-row:$linda');
+      expect(t.hub.guestAsks, [linda, linda]);
+      expect(find.byKey(const ValueKey('guest-visit:$linda:l6')), findsOneWidget);
+      expect(find.byKey(const ValueKey('guest-visit:$linda:l5')), findsNothing, reason: 'as it was before');
     });
 
     testWidgets('another list or order starts from its top; reading again stays where it was', (tester) async {
@@ -701,7 +796,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('while the hub reads the year, the screen says so, and the lists wait for their counts', (
+    testWidgets('while the hub reads the year, the screen says so, and the lists come with the guests in them', (
       tester,
     ) async {
       final held = Completer<void>();
@@ -719,7 +814,8 @@ void main() {
       expect(find.byKey(const ValueKey('guests-reading')), findsOneWidget);
       expect(find.text('Many days can take some seconds the first time.'), findsOneWidget);
       expect(find.byKey(const ValueKey('guests-total')), findsNothing);
-      expect(chip(tester, 'regulars'), 'Regulars');
+      // (they stood there without their numbers, and moved as those came: nothing is known to choose from yet)
+      expect(find.byType(ChoiceChip), findsNothing);
       held.complete();
       t.hub.guestsHeld = null;
       await tester.pumpAndSettle();
@@ -742,14 +838,17 @@ void main() {
           ..refuseGuests = 409
           ..salesRefusal = 'The hub could not read its orders.',
       );
-      expect(find.text('The hub could not read its orders.'), findsOneWidget);
+      expect(
+        find.text('The guest list could not be read. The hub said: The hub could not read its orders.'),
+        findsOneWidget,
+      );
       refused.hub.refuseGuests = null;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('guests-error')), findsNothing);
       expect(row(tester, 'guests-total')[1], '5');
       final down = await pumpGuests(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The guest list could not be read. The hub is not answering.'), findsOneWidget);
       down.hub.down = false;
     });
 

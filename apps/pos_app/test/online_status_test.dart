@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/camera.dart';
+import 'package:pos_app/clock.dart' show clockTime;
 import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/outbox.dart';
 import 'package:pos_app/photos.dart';
@@ -14,7 +15,6 @@ import 'package:pos_app/screens/online_orders_screen.dart';
 import 'package:pos_app/screens/order_screen.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
-import 'package:pos_app/takeout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
@@ -117,7 +117,7 @@ void main() {
         ('Order 7781', 'NOT ON THE POS', false, false, ago(4)),
       );
       expect(status.alert, 'Online orders: 1 to look at');
-      expect(status.summary, 'Online orders: 1 to look at');
+      expect(status.summary, '1 to look at · today 12 came, 10 on the POS');
     });
 
     test('a restaurant with several accounts reads each by itself', () {
@@ -291,11 +291,54 @@ void main() {
         summary(Hub.onlineStatus(came: 12, placed: 11, failed: 1, look: [lost(isNew: false)])),
         'Today 12 came, 11 on the POS · 1 to look at',
       );
-      expect(summary(Hub.onlineStatus(came: 3, placed: 1, look: [lost(), short()])), 'Online orders: 2 to look at');
+      // new ones come first, and the row does not say its own name over again
+      expect(
+        summary(Hub.onlineStatus(came: 3, placed: 1, look: [lost(), short()])),
+        '2 to look at · today 3 came, 1 on the POS',
+      );
+      expect(summary(Hub.onlineStatus(look: [lost()])), '1 to look at');
       // none reaching the POS comes before everything else
       expect(
-        summary(Hub.onlineStatus(look: [lost()], trouble: [silent()])),
-        'Online orders are not reaching the POS since ${clockTime(ago(9))}',
+        summary(Hub.onlineStatus(came: 3, placed: 3, look: [lost()], trouble: [silent()])),
+        'Not arriving since ${clockTime(ago(9))}',
+      );
+      // of one account of several: whose, since the others' orders still come
+      final sushi = {...silent(), 'account': 'su01', 'store': 'Sushi site'};
+      expect(
+        summary(Hub.onlineStatus(came: 3, placed: 3, trouble: [sushi])),
+        'Sushi site: not arriving since ${clockTime(ago(9))}',
+      );
+      expect(
+        summary(
+          Hub.onlineStatus(
+            trouble: [
+              {...sushi, 'store': '', 'since_ms': 0},
+            ],
+          ),
+        ),
+        'The first account: not arriving',
+      );
+      expect(
+        summary(
+          Hub.onlineStatus(
+            came: 3,
+            placed: 3,
+            trouble: [
+              {'code': 'pushes_refused', 'since_ms': ago(9), 'reason': 'wrong key', 'urgent': false, 'count': 1},
+            ],
+          ),
+        ),
+        'Arriving a minute late',
+      );
+      expect(
+        summary(
+          Hub.onlineStatus(
+            trouble: [
+              {'code': 'tunnel_down', 'since_ms': 0, 'reason': 'the tunnel is not connected', 'urgent': false},
+            ],
+          ),
+        ),
+        'Something is wrong',
       );
       // the net is gone while the orders still arrive: said, and nobody is alerted
       final late = OnlineStatus.fromJson(Hub.onlineStatus(came: 2, placed: 2, trouble: [silent(urgent: false)]));
@@ -387,15 +430,15 @@ void main() {
       );
     });
 
-    test('an answer that is no status, and one from before the count of new ones, alert nobody wrongly', () {
-      final nothing = OnlineStatus.fromJson({'revision': 0});
+    test('one with nothing to say, and one from before the count of new ones, alert nobody wrongly', () {
+      final nothing = OnlineStatus.fromJson({'today': <String, Object>{}, 'trouble': <Object>[]});
       expect((nothing.isOn, nothing.alert, nothing.look.length, nothing.trouble.length), (false, null, 0, 0));
       expect(
         OnlineStatus.fromJson({
           'configured': true,
           'look': ['x', lost(), short(isNew: false)],
-          'trouble': 'none',
-          'today': 5,
+          'trouble': ['none'],
+          'today': {'came': 'five'},
           'push': null,
         }).news,
         1,
@@ -510,7 +553,7 @@ void main() {
       expect((shown('home-quick:online'), t.hub.onlineAsks), (0, 0));
 
       // a manager signs in on the same screen: alerted at once
-      t.session.applySignIn({'staff_id': 's9', 'name': 'Holly', 'role': 'owner', 'method': 'pin'});
+      t.session.applySignIn(SignedIn.fromJson({'staff_id': 's9', 'name': 'Holly', 'role': 'owner', 'method': 'pin'}));
       await tester.pumpAndSettle();
       expect(key('home-quick-mark:online'), findsOneWidget);
       await stop(tester);
@@ -615,7 +658,7 @@ void main() {
       );
       expect(rowWords(tester, 'online-pushes'), 'On · the last one came ${clockTime(ago(3))}');
       expect(rowWords(tester, 'online-asking'), 'On · GloriaFood last answered ${clockTime(ago(1))}');
-      final today = find.descendant(of: key('online-today'), matching: find.byType(Text));
+      final today = find.descendant(of: key('online-today'), matching: find.bySubtype<Text>());
       expect(tester.widgetList<Text>(today).map((text) => text.data), [
         '12',
         'came',
@@ -725,7 +768,7 @@ void main() {
         rowWords(tester, 'online-asking'),
         'Off: the hub has no key for it. Nothing brings an order that gets lost on the way.',
       );
-      final today = find.descendant(of: key('online-today'), matching: find.byType(Text));
+      final today = find.descendant(of: key('online-today'), matching: find.bySubtype<Text>());
       expect(tester.widgetList<Text>(today).map((text) => text.data), [
         '5',
         'came',
@@ -783,7 +826,7 @@ void main() {
         size: const Size(320, 780),
       );
       expect(tester.takeException(), isNull);
-      final today = find.descendant(of: key('online-today'), matching: find.byType(Text));
+      final today = find.descendant(of: key('online-today'), matching: find.bySubtype<Text>());
       expect(tester.widgetList<Text>(today).map((text) => text.data), [
         '5',
         'came',
@@ -840,7 +883,7 @@ void main() {
       expect(t.hub.onlineFetches, 1);
       expect((askedWords(tester), askedInRed(tester)), ('1 order came. 1 put on the POS.', false));
       // how they stand now came with the answer: the figures move with no second read
-      final today = find.descendant(of: key('online-today'), matching: find.byType(Text));
+      final today = find.descendant(of: key('online-today'), matching: find.bySubtype<Text>());
       expect(tester.widgetList<Text>(today).map((text) => text.data).take(4), ['2', 'came', '2', 'on the POS']);
       expect(rowWords(tester, 'online-asking'), 'On · GloriaFood last answered ${clockTime(ago(0))}');
       expect(t.hub.onlineAsks, reads);
@@ -883,9 +926,20 @@ void main() {
       await tapKey(tester, 'online-ask');
       expect(
         (askedWords(tester), askedInRed(tester), t.hub.onlineFetches),
-        ('The hub is not answering, so GloriaFood was not asked.', true, presses),
+        ('The hub is not answering: GloriaFood was not asked.', true, presses),
       );
       expect(shown('online-look:7781'), 1);
+      await stop(tester);
+    });
+
+    testWidgets('what the bar says of a read that failed goes with the answer to a press', (tester) async {
+      final t = await pumpScreen(tester, Hub.onlineStatus(answeredMs: ago(1)));
+      t.hub.onlineDown = true;
+      await tapKey(tester, 'online-refresh');
+      expect(shown('online-away'), 1);
+      t.hub.onlineDown = false;
+      await tapKey(tester, 'online-ask');
+      expect(shown('online-away'), 0, reason: 'the hub gave the whole page with it');
       await stop(tester);
     });
 
@@ -931,7 +985,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text('The online orders could not be read. The hub is not answering.'), findsOneWidget);
       t.hub.onlineDown = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -971,7 +1025,7 @@ void main() {
 
     testWidgets('the row says how they stand and opens the screen; coming back, it says it again', (tester) async {
       final t = await pumpLocation(tester, Hub.onlineStatus(came: 3, placed: 2, failed: 1, look: [lost()]));
-      expect(rowWords(tester, 'online-orders'), 'Online orders: 1 to look at');
+      expect(rowWords(tester, 'online-orders'), '1 to look at · today 3 came, 2 on the POS');
       await tapKey(tester, 'online-orders');
       expect(find.byType(OnlineOrdersScreen), findsOneWidget);
       expect(key('online-new:7781'), findsOneWidget); // new until this very look
@@ -986,7 +1040,7 @@ void main() {
       await pumpLocation(tester, null);
       expect(
         rowWords(tester, 'online-orders'),
-        'The hub has not answered about online orders (an older hub: update it)',
+        'This hub is older than the online orders: update it (sudo hubctl update)',
       );
       expect(tester.widget<ListTile>(key('online-orders')).onTap, isNull);
       await stop(tester);

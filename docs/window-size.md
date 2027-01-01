@@ -23,6 +23,10 @@ rail of sections beside the page on a wide window, a row of chips over it on a n
 - The page's list fills the frame (`fit: StackFit.expand` in `screens/settings/view.dart`), so the ground under a
   short page is the list's own: a finger dragged there, or a wheel turned there, is the list's.
 
+- **The page is the same one beside the rail and without it.** A search takes the rail away, and so does a window
+  made narrow: the page stands under a key of its own (`_page`), so it keeps where it was scrolled to and what was
+  typed on it.
+
 A new page in this frame hands it something that scrolls; the frame gives it the height.
 
 ## A screen follows its window

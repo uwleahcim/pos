@@ -50,7 +50,7 @@ List<String> waiting(WidgetTester tester) {
       (
         tester.getTopLeft(find.byWidget(element.widget)).dy,
         tester
-            .widget<Text>(find.descendant(of: find.byWidget(element.widget), matching: find.byType(Text)).at(1))
+            .widget<Text>(find.descendant(of: find.byWidget(element.widget), matching: find.bySubtype<Text>()).at(1))
             .data!,
       ),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
@@ -154,10 +154,6 @@ void main() {
       expect(chen.waitedAt(seven + minute), 1);
       expect(chen.waitedAt(seven + 75 * minute), 75);
       expect(chen.waitedAt(seven - 5000), 0); // a screen whose clock runs behind the hub's
-      expect(
-        (waitWords(0), waitWords(8), waitWords(60), waitWords(65), waitWords(130)),
-        ('0 min', '8 min', '1 h 00', '1 h 05', '2 h 10'),
-      );
       expect((guestWords(1), guestWords(4)), ('1 guest', '4 guests'));
       expect((chen.label, okafor.label), ('Chen, party of 4', 'Okafor, party of 1'));
       expect((leftWords('left'), leftWords('no_show')), ('Left', 'No-show'));
@@ -190,7 +186,7 @@ void main() {
       expect(Waitlist(waiting: [okafor]).nextLevelChange(seven), isNull);
     });
 
-    test('the hub\'s answer is read, and one this build does not know reads as an empty list', () {
+    test('the hub\'s answer is read, and one without its list is none, and never an empty one', () {
       final hub = Hub()
         ..parties = three(seven)
         ..clockNow = seven;
@@ -211,7 +207,8 @@ void main() {
       expect((list.earlier.single.isSeated, list.earlier.single.tableLabel), (true, 'A7'));
       expect((list.counts.guests, list.counts.averageWaitMinutes), (12, 17));
       expect(list.quotes, [10, 20]);
-      final empty = Waitlist.fromJson(const {'waiting': 'soon'});
+      expect(() => Waitlist.fromJson(const {'waiting': 'soon'}), throwsA(isA<TypeError>()));
+      final empty = Waitlist.fromJson(const {'waiting': <dynamic>[]});
       expect(empty.waiting, isEmpty);
       expect(empty.earlier, isEmpty);
       expect(empty.quotes, Waitlist.standardQuotes);
@@ -464,7 +461,7 @@ void main() {
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(
         tester.widget<Text>(key('party-problem')).data,
-        'The hub cannot be reached, and the list is kept there. Try again in a moment.',
+        'The hub took too long to answer. It may be done all the same: try again to be sure.',
       );
       expect(t.hub.parties, hasLength(1));
 
@@ -505,7 +502,7 @@ void main() {
       await tester.tap(find.text('Garcia'));
       await tester.pumpAndSettle();
       await tapKey(tester, 'party-do:left');
-      expect(find.textContaining('The hub cannot be reached'), findsOneWidget); // the line in the box
+      expect(find.text('The hub is not answering: nothing was changed.'), findsOneWidget); // the line in the box
       expect(waiting(tester), ['Garcia', 'Chen', 'Okafor']);
       // the hub is back: the next reading takes the words away
       t.hub.waitDown = false;
@@ -593,7 +590,7 @@ void main() {
         final rect = tester.getRect(key('party-seat:$id'));
         expect(rect.left >= 0 && rect.right <= screen.right, isTrue, reason: '$id $rect');
       }
-      expect(find.text('1 h 15'), findsOneWidget);
+      expect(find.text('1 h 15 min'), findsOneWidget);
       expect(find.text('called 3 min ago'), findsOneWidget);
       await tester.tap(find.text('Bartholomew-Fitzgerald X'));
       await tester.pumpAndSettle();
@@ -625,7 +622,7 @@ void main() {
     testWidgets('with nobody waiting the button has no number, and within the time told it is not red', (tester) async {
       await pumpFloorWith(tester, mike, parties: (_) => []);
       expect(find.byTooltip('Waitlist'), findsOneWidget);
-      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.bySubtype<Text>()), findsNothing);
       await stop(tester);
 
       await pumpFloorWith(tester, mike, parties: (now) => [Hub.waitParty('p1', 'Chen', 4, atMs: now, quoted: 20)]);
@@ -650,7 +647,7 @@ void main() {
       // list is in the menu too.
       await pumpFloorWith(tester, amy, parties: (_) => [], size: phone);
       expect(key('waitlist-open'), findsOneWidget);
-      expect(find.descendant(of: key('waitlist-open'), matching: find.byType(Text)), findsNothing);
+      expect(find.descendant(of: key('waitlist-open'), matching: find.bySubtype<Text>()), findsNothing);
       expect(tester.takeException(), isNull);
       await openHome(tester, 'waitlist');
       await tester.pumpAndSettle();
@@ -745,7 +742,7 @@ void main() {
       await tester.tap(find.text('A7'));
       await tester.pumpAndSettle();
       expect(find.text('A7 is seated'), findsOneWidget);
-      expect(find.textContaining('Does Garcia, party of 2 join the table? Its check then counts 6 guests.'), findsOne);
+      expect(find.textContaining('Does Garcia, party of 2, join the table? Its check then counts 6 guests.'), findsOne);
       await tapKey(tester, 'party-join');
 
       expect(sentTo(t.hub), [

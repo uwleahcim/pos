@@ -36,6 +36,7 @@ class HomeEntry {
     this.onTap, {
     this.section = HomeSection.service,
     this.note,
+    this.briefer = const [],
     this.count = 0,
     this.level = TimerLevel.ok,
     this.on = false,
@@ -54,6 +55,10 @@ class HomeEntry {
 
   /// A few words under the label on its tile: what is going on behind it ("3 waiting").
   final String? note;
+
+  /// The same in fewer words, longest first, for a [note] that is wider than a tile on a phone: the first that
+  /// fits is said (`firstThatFits`).
+  final List<String> briefer;
 
   /// A number on its tile (parties waiting), in the colour of its [level]; 0 shows none.
   final int count;
@@ -300,7 +305,7 @@ class HomeBar extends StatelessWidget implements PreferredSizeWidget {
             child: BarTitle(
               title: who(room),
               note: !named(room) ? null : words.where((said) => _wide(context, said, noteStyle) <= room).firstOrNull,
-              noteColor: capturing ? null : ((notice?.trouble ?? false) ? scheme.error : scheme.tertiary),
+              noteColor: capturing ? null : ((notice?.trouble ?? false) ? scheme.error : markedInk(context)),
               noteKey: ValueKey(capturing ? 'capture-note' : 'home-notice'),
             ),
           ),

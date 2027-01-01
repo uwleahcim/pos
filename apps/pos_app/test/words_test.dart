@@ -18,6 +18,14 @@ bool halved(String text) {
 }
 
 void main() {
+  test('words as a sentence: a capital first, a full stop where nothing ends it, and nothing of nothing', () {
+    expect(sentence('no such item'), 'No such item.');
+    expect(sentence(' The menu could not be read. '), 'The menu could not be read.');
+    expect(sentence('Now?'), 'Now?');
+    expect(sentence(''), '');
+    expect(sentence('  '), '');
+  });
+
   group('words cut to a length', () {
     test('a text that fits is handed back as it is', () {
       const note = 'no oyster sauce';
@@ -61,6 +69,52 @@ void main() {
       expect(halved(old), isTrue);
       expect(jsonEncode(old), contains(r'\ud83d')); // what a hub on PostgreSQL could not keep
       expect(halved(cut(note, 80)), isFalse);
+    });
+  });
+
+  group('a time, a date and a length of time in a line that is broken', () {
+    // (no-break spaces cannot be told from others where they are read)
+    String pieces(String words) => unbroken(words).split(' ').map((it) => it.replaceAll('\u00A0', '_')).join(' ');
+
+    test('stay in one piece', () {
+      expect(
+        pieces('3 items · fired · ready 7:34 PM · pay at pickup'),
+        '3 items · fired · ready 7:34_PM · pay at pickup',
+      );
+      expect(
+        pieces('Mon to Fri, 11 AM to 3 PM; Sat, 12:30 PM to 4 PM.'),
+        'Mon to Fri, 11_AM to 3_PM; Sat, 12:30_PM to 4_PM.',
+      );
+      expect(
+        pieces('Enrolled by Mike on Nov 18 · not heard from yet'),
+        'Enrolled by Mike on Nov_18 · not heard from yet',
+      );
+      expect(pieces('Mon, Nov 2 to Sun, Nov 8, 2026'), 'Mon, Nov_2 to Sun, Nov_8,_2026');
+      // (a day of last year says so: on a narrow row the time goes on in the next line, whole)
+      expect(pieces('Kim Lee · Nov 21, 2026, 6:20 PM'), 'Kim Lee · Nov_21,_2026, 6:20_PM');
+      expect(pieces('waited 41 min · told 1 h 5 min · 2 h'), 'waited 41_min · told 1_h_5_min · 2_h');
+      expect(pieces(r'$3.00 up to 2 mi, $5.00 up to 4.5 mi'), r'$3.00 up to 2_mi, $5.00 up to 4.5_mi');
+    });
+
+    test('and nothing else does', () {
+      const words = 'Table 12 · 3 items · 4 hot dishes · Mayo 2 · 10 minutes · PM 3';
+      expect(unbroken(words), words);
+      expect(unbroken(''), '');
+    });
+  });
+
+  group('what may be wider than its line', () {
+    // (a place to break a line, and one to hold two signs together, cannot be seen where they are read)
+    String seen(String words) => words.replaceAll('\u200B', '|').replaceAll('\u2060', '_');
+
+    test('goes on in the next one after a dot or a colon, not in the middle of a part', () {
+      expect(seen(inParts('pbx.example.com')), 'pbx.|example.|com');
+      expect(seen(inParts('3A:CC:7E')), '3A:|CC:|7E');
+      expect(inParts('pbx'), 'pbx');
+    });
+
+    test('and the dots before the end of a tag stay with it', () {
+      expect(seen(endingIn('4f2a')), '…_4f2a');
     });
   });
 

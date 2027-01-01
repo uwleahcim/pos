@@ -72,7 +72,7 @@ more than one station cooking. Each of their tickets then says so, last before t
 
 ```
 WOK 1
-#3412  dine in                             18:42
+#3412  dine in                           6:42 PM
 Table 12  4 guests
 Server Amy
 Course: Entrees
@@ -166,7 +166,7 @@ order's time less its quote has come, from the order as it stands at that moment
   updated or loses power in between prints all the same, and the hub that takes over has the same list.
   A hub that was off when a ticket was due prints it as soon as it is back. The first start with this list
   also takes on the orders that were sent ahead before hubs kept it.
-- **A ticket for another day says the day**: `READY BY 12:00  SAT NOV 21`. On its own day it says the
+- **A ticket for another day says the day**: `READY BY 12:00 PM  SAT NOV 21`. On its own day it says the
   time alone.
 
 Once its tickets have printed, the order is like any other: a dish added prints at once, a dish taken off
@@ -201,9 +201,10 @@ station that has some gets an ALLERGY ticket listing them. See `allergies.md`.
 
 In the menu editor, each dish has a **Prints at** section: its station (the category's unless set), with
 a line saying whether a printer serves that station, and **A new station…** to add one (Dessert, say) from
-the dish itself. In an option group, the printer button on each option says where else the dish prints
-when that option is chosen, and **On the tickets at** has one button per station: ticked, that station's
-ticket lists what is picked in the group; tap it off and the dish prints there without it.
+the dish itself: until it has a name, the box says the station the dish has. In an option group, the
+printer button on each option says where else the dish prints when that option is chosen, and **On the
+tickets at** has one button per station: ticked, that station's ticket lists what is picked in the group;
+tap it off and the dish prints there without it.
 
 ## Printers
 
@@ -491,8 +492,8 @@ bag labels, a test print), and keeps it for 14 days (`KEEP_DAYS` in `pos.printin
   **Collapse all**, which closes every one, the ones opened by a tap as well.
 - **Reprint**, under every paper: prints it again at the printer it was made for, or **At another
   printer** at any printer on the list. The paper that comes out is headed `*** REPRINT ***`, white on black,
-  with a line under it saying when the first came out ("FIRST PRINTED THU NOV 26 19:05") or that it never did
-  ("FIRST SENT THU NOV 26 19:05, DID NOT PRINT"), so a cook cannot take it for a new order. The log lists it as
+  with a line under it saying when the first came out ("FIRST PRINTED THU NOV 26 7:05 PM") or that it never did
+  ("FIRST SENT THU NOV 26 7:05 PM, DID NOT PRINT"), so a cook cannot take it for a new order. The log lists it as
   "Reprint · Ticket · Table 12" with who asked for it, and the first print's story says it was printed
   again. A reprint is the paper as it was, not the order as it is now: a dish voided since is still on it.
   A reprint of a reprint repeats the first paper and is headed once.

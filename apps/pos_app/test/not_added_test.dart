@@ -103,6 +103,7 @@ Map<String, dynamic> check(String id, Map<String, dynamic> fields) => {
   'fields': fields,
   'lines': <String, dynamic>{},
   'fired': <String, dynamic>{},
+  'payments': <String, dynamic>{},
 };
 
 class Desk {

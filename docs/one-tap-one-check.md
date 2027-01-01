@@ -40,6 +40,9 @@ out.
 **Only taps wait their turn.** A call that is picked up still opens the caller's order whatever else is
 opening (`lib/screens/orders/calls.dart`): the phone is not a second tap.
 
+A double tap on anything else in the app is in [a-second-tap.md](a-second-tap.md): what came up under the finger takes
+no tap in its first 0.3 seconds, and a box that asks the hub something first opens once.
+
 ## Two screens, one table
 
 One screen can stop its own second tap. It cannot stop another screen's. A floor map is as old as its last

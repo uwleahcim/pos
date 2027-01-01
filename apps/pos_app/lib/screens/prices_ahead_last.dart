@@ -77,6 +77,7 @@ Future<LastDayAsked?> askLastDay(BuildContext context, {required DateTime last, 
       builder: (context) => AlertDialog(
         key: const ValueKey('prices-ahead-last-ask'),
         title: const Text(pricesAheadLastTitle),
+        scrollable: true,
         content: Text(lastDayIsWords(last, now), key: const ValueKey('prices-ahead-last-says')),
         actions: [
           TextButton(

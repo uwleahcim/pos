@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/dish_names.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/reading_column.dart';
 import 'package:pos_app/screens/waste_dialog.dart';
 import 'package:pos_app/screens/waste_reasons_dialog.dart';
 import 'package:pos_app/screens/waste_screen.dart';
@@ -70,7 +71,7 @@ String words(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(
 /// A figure of the totals, on its tile: what it is, the figure, and what else is said of it.
 List<String> tile(WidgetTester tester, String which) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey('waste-figure:$which')), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey('waste-figure:$which')), matching: find.bySubtype<Text>()),
   ))
     text.data ?? '',
 ];
@@ -93,6 +94,8 @@ void main() {
         'entries': [
           {'id': 'w1', 'name': 'Rice', 'qty': 2, 'reason': 'Expired'},
         ],
+        'total': <String, dynamic>{},
+        'reasons': <String>[],
       });
       expect((day.entries.single.value, day.entries.single.struck, day.today), (null, false, true));
       expect((day.total.count, day.reasons.length, day.qtyMax), (0, 0, 999));
@@ -143,7 +146,7 @@ void main() {
           hub.down = true;
         },
       );
-      expect(words(tester, 'waste-error'), 'The hub is not answering. The waste log is kept on the hub.');
+      expect(words(tester, 'waste-error'), 'The waste log could not be read. The hub is not answering.');
       t.hub.down = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -231,7 +234,10 @@ void main() {
       t.hub.deaf = true; // the entry gets there; the answer does not
       await tapKey(tester, 'waste-save');
       expect(find.byType(WasteDialog), findsOneWidget);
-      expect(words(tester, 'waste-problem'), 'The hub is not answering, so this was not written down. Try again.');
+      expect(
+        words(tester, 'waste-problem'),
+        'The hub took too long to answer. It may be done all the same: try again to be sure.',
+      );
       expect(t.hub.waste, hasLength(before + 1));
 
       t.hub.deaf = false;
@@ -279,7 +285,8 @@ void main() {
       final row = find.byKey(const ValueKey('waste-dish:EGGROLL:regular'));
       // the name they read first, the other after it
       final names = [
-        for (final text in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) text.data,
+        for (final text in tester.widgetList<Text>(find.descendant(of: row, matching: find.bySubtype<Text>())))
+          text.data,
       ];
       expect(names.take(2), ['蛋卷', 'Egg roll']);
       await tester.tap(row);
@@ -305,7 +312,7 @@ void main() {
         ..refuseWaste = null
         ..down = true;
       await tapKey(tester, 'waste-save');
-      expect(words(tester, 'waste-problem'), 'The hub is not answering, so this was not written down. Try again.');
+      expect(words(tester, 'waste-problem'), 'The hub is not answering: this was not written down.');
       t.hub.down = false;
       await tapKey(tester, 'waste-save');
       expect(find.byType(WasteDialog), findsNothing);
@@ -431,7 +438,7 @@ void main() {
       await tester.pumpAndSettle();
       t.hub.down = true;
       await tapKey(tester, 'waste-day-back');
-      expect(words(tester, 'waste-error'), 'The hub is not answering. The waste log is kept on the hub.');
+      expect(words(tester, 'waste-error'), 'The waste log could not be read. The hub is not answering.');
       t.hub.down = false;
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
@@ -484,6 +491,34 @@ void main() {
       await pumpWaste(tester, staffId: 's3', token: 'tok-admin');
       expect(words(tester, 'waste-total'), 'Nothing wasted');
       expect(find.byKey(const ValueKey('waste-by-reason')), findsNothing);
+    });
+
+    testWidgets('on a wide screen the totals stand under their buttons, whatever the days hold', (tester) async {
+      Rect at(String key) => tester.getRect(find.byKey(ValueKey(key)));
+      // no waste at all: the page was one column in the middle, a hand's breadth in from the buttons over it
+      await pumpWaste(tester, staffId: 's3', token: 'tok-admin', size: const Size(1440, 900));
+      expect(at('waste-totals').width, 1316);
+      expect(at('waste-totals').left, at('waste:today').left - 16);
+
+      // seven days: why and which dish in the first column, each day in the second
+      await tester.pumpWidget(const SizedBox());
+      await pumpWaste(tester, staffId: 's3', token: 'tok-admin', size: const Size(1440, 900), hub: night);
+      expect(at('waste-by-dish').left, at('waste-by-reason').left);
+      expect(at('waste-by-day').left, greaterThan(at('waste-by-reason').right));
+      // one day has no list of days: which dish stands in the second column
+      await tapKey(tester, 'waste:today');
+      expect(at('waste-totals').width, 1316);
+      expect(find.byKey(const ValueKey('waste-by-day')), findsNothing);
+      expect(at('waste-by-dish').left, greaterThan(at('waste-by-reason').right));
+      expect(at('waste-by-dish').top, at('waste-by-reason').top);
+    });
+
+    testWidgets('the entries of a day stand in the column every list to read has', (tester) async {
+      await pumpWaste(tester, size: const Size(1440, 900), hub: night);
+      final list = tester.getRect(find.byKey(const ValueKey('waste-list')));
+      expect((list.width, list.center.dx), (ReadingColumn.atMost, 720));
+      await pumpWaste(tester, size: const Size(390, 844), hub: night);
+      expect(tester.getSize(find.byKey(const ValueKey('waste-list'))).width, 390);
     });
 
     testWidgets('an entry written in the log is in the totals at once', (tester) async {
@@ -624,10 +659,8 @@ void main() {
     testWidgets('a hub older than the log: the row says so and opens nothing', (tester) async {
       await pumpLocation(tester, older: true);
       await bringUp(tester, 'waste-reasons');
-      expect(
-        find.descendant(of: find.byKey(const ValueKey('waste-reasons')), matching: find.textContaining('an older hub')),
-        findsOneWidget,
-      );
+      const words = 'This hub is older than the waste reasons: update it (sudo hubctl update)';
+      expect(find.descendant(of: find.byKey(const ValueKey('waste-reasons')), matching: find.text(words)), findsOne);
       await tapKey(tester, 'waste-reasons');
       expect(find.byType(WasteReasonsDialog), findsNothing);
     });

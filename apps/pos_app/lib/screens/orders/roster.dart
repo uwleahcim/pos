@@ -5,19 +5,23 @@ mixin _OrdersRoster on _OrdersCore {
   // The staff as the hub last listed them: who a table can be given to, and who gives tables out.
   Roster _roster = Roster.none;
   bool _rosterAsked = false; // the staff list was asked for, whatever came of it
-  late Future<void> _rosterRead;
+  late Future<bool> _rosterRead; // the last time it was asked for, with the quote times (`reads.dart`) or by a seating
 
   /// The staff as the hub lists them now, or as this device last read them. A hub older than the list has
-  /// none: everyone seats their own tables there.
-  Future<void> _readRoster() async {
+  /// none: everyone seats their own tables there. False when the answer was lost on its way.
+  Future<bool> _readRoster() async {
+    var answered = true;
     try {
       final roster = await widget.api.staff();
-      if (mounted) _roster = roster;
-    } on ApiException {
-      // keeps what it has
+      // (the list already held, unless somebody was changed: whether there is anybody to take a delivery out decides
+      // whether its button is there)
+      if (mounted && !identical(roster, _roster)) setState(() => _roster = roster);
+    } on ApiException catch (err) {
+      answered = !err.away; // (it keeps what it has)
     }
     // The floor map offers "Mine" by what the list says of the person signed in.
     if (mounted && !_rosterAsked) setState(() => _rosterAsked = true);
+    return answered;
   }
 
   /// Who "Mine" on the floor map is offered to: the person signed in, when a table can be theirs. The hub's

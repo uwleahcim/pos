@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,11 @@ import '../api.dart';
 import '../call_player.dart';
 import '../text_files.dart';
 import '../texts.dart';
+import '../why_not.dart';
+import 'asked_for.dart';
+import 'compact.dart';
 import 'expressive.dart';
+import 'second_touch.dart' show Turns;
 import 'text_video.dart';
 import 'theme.dart';
 
@@ -46,58 +51,63 @@ class TextFiles {
   final VideoShow show;
 
   final _bytes = <String, Future<Uint8List?>>{};
-  final _cards = <String, Future<TextCard?>>{};
-  final _links = <String, Future<LinkPreview?>>{};
+  final _cards = <String, Future<TextCard>>{};
+  final _links = <String, Future<LinkPreview>>{};
   CallPlayer? _player;
   bool _disposed = false;
 
   /// Which sound is in the player (`<text>/<n>`); null while none is.
   final ValueNotifier<String?> playing = ValueNotifier(null);
 
-  /// A file of a text as it came: a picture.
-  Future<Uint8List?> picture(String textId, int n) => _bytes['$textId/$n'] ??= api.textPicture(staffId, textId, n);
+  /// A file of a text as it came: a picture. One that could not be had is asked for again the next time, as [made].
+  Future<Uint8List?> picture(String textId, int n) => _had('$textId/$n', () => api.textPicture(staffId, textId, n));
 
   /// A picture this screen just sent: shown from here, not fetched back from the hub.
   void keep(String textId, int n, Uint8List bytes) => _bytes['$textId/$n'] = Future.value(bytes);
 
   /// A file of a text as the hub makes it for a screen ([PosApi.textFile]). One that could not be had is
   /// asked for again the next time, not remembered as nothing.
-  Future<Uint8List?> made(String textId, int n, String as, {int page = 1}) {
-    final key = '$textId/$n/$as/$page';
-    return _bytes[key] ??= api.textFile(staffId, textId, n, as: as, page: page).then((bytes) {
-      if (bytes == null) unawaited(_bytes.remove(key));
-      return bytes;
-    });
-  }
+  Future<Uint8List?> made(String textId, int n, String as, {int page = 1}) =>
+      _had('$textId/$n/$as/$page', () => api.textFile(staffId, textId, n, as: as, page: page));
 
-  /// What a file that is no picture is. While no hub answers, or the hub is busy with other files, it is
-  /// asked again the next time.
-  Future<TextCard?> card(String textId, int n) {
-    final key = '$textId/$n';
-    return _cards[key] ??= api.textCard(staffId, textId, n).then((card) {
-      if (card == null || card.again) unawaited(_cards.remove(key));
-      return card;
-    });
-  }
+  Future<Uint8List?> _had(String key, Future<Uint8List?> Function() ask) =>
+      _once(_bytes, key, ask, (bytes) => bytes != null);
+
+  /// What a file that is no picture is. One that was lost, and one that the hub was too busy for, is asked for
+  /// again the next time.
+  Future<TextCard> card(String textId, int n) =>
+      _once(_cards, '$textId/$n', () => api.textCard(staffId, textId, n), (card) => !card.again);
 
   /// What a link of a text leads to.
-  Future<LinkPreview?> link(String textId, int n) {
-    final key = '$textId/$n';
-    return _links[key] ??= api.textLink(staffId, textId, n).then((found) {
-      if (found == null) unawaited(_links.remove(key));
-      return found;
-    });
+  Future<LinkPreview> link(String textId, int n) =>
+      _once(_links, '$textId/$n', () => api.textLink(staffId, textId, n), (_) => true);
+
+  /// Asks for something once and keeps it in [kept]: not what is not all there is ([whole]), nor that it was lost.
+  Future<T> _once<T>(Map<String, Future<T>> kept, String key, Future<T> Function() ask, bool Function(T it) whole) {
+    Future<T> asked() async {
+      var keep = false;
+      try {
+        final it = await ask();
+        keep = whole(it);
+        return it;
+      } finally {
+        if (!keep) unawaited(kept.remove(key));
+      }
+    }
+
+    return kept[key] ??= asked();
   }
 
   /// The picture that goes with a link.
   Future<Uint8List?> linkImage(String textId, int n) =>
-      _bytes['$textId/$n/link'] ??= api.textLinkImage(staffId, textId, n);
+      _had('$textId/$n/link', () => api.textLinkImage(staffId, textId, n));
 
   /// The player the screen's sounds go through.
   CallPlayer get player => _player ??= _makePlayer();
 
   /// Plays a text's sound from its start, in place of whatever played, and says how that went. A sound the
-  /// device could not play is nobody's to drag or pause: nothing is left as the one that plays.
+  /// device could not play is nobody's to drag or pause: nothing is left as the one that plays. An
+  /// [ApiException] where it never came.
   Future<SoundStart> play(String textId, int n) async {
     final mp3 = await made(textId, n, 'sound');
     if (mp3 == null || _disposed) return SoundStart.notMade;
@@ -167,9 +177,11 @@ class FilePlain extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (busy)
-            SizedBox(
-              width: 22,
-              height: 22,
+            // (as tall as the icon it takes turns with)
+            Container(
+              width: 24,
+              height: 24,
+              padding: const EdgeInsets.all(1),
               child: CircularProgressIndicator(strokeWidth: 2, color: scheme.onSurfaceVariant),
             )
           else
@@ -188,7 +200,7 @@ class FilePlain extends StatelessWidget {
 /// ([TextFiles.card]), by what the file holds and not by what it was called: a file a phone company called
 /// "some bytes" is asked about too. Until the hub has said, and for what it cannot read, the file is named
 /// and not opened.
-class TextFileTile extends StatefulWidget {
+class TextFileTile extends StatelessWidget {
   const TextFileTile({
     super.key,
     required this.files,
@@ -214,76 +226,61 @@ class TextFileTile extends StatefulWidget {
   /// Shows a picture large: a PDF's page.
   final void Function(Uint8List bytes) onPicture;
 
-  @override
-  State<TextFileTile> createState() => _TextFileTileState();
-}
+  String get _id => '${text.id}/${file.n}';
 
-class _TextFileTileState extends State<TextFileTile> {
-  late Future<TextCard?> _card = widget.files.card(widget.text.id, widget.file.n);
-
-  String get _id => '${widget.text.id}/${widget.file.n}';
-
-  void _again() => setState(() {
-    _card = widget.files.card(widget.text.id, widget.file.n);
-  });
+  Widget _notRead(String why, VoidCallback? again) => FilePlain(
+    key: ValueKey('text-file-again:$_id'),
+    icon: _iconOf(file.kind),
+    words: '${kindWords(file.kind)}. $why Tap to try again.',
+    busy: again == null,
+    onTap: again,
+  );
 
   @override
-  Widget build(BuildContext context) {
-    final kind = widget.file.kind;
-    return FutureBuilder<TextCard?>(
-      future: _card,
-      builder: (context, read) {
-        if (read.connectionState != ConnectionState.done) {
-          return FilePlain(icon: _iconOf(kind), words: kindWords(kind), busy: true);
-        }
-        final card = read.data;
-        if (card == null || card.again) {
-          final why = card == null || card.said.isEmpty ? 'The hub did not answer.' : card.said;
-          return FilePlain(
-            key: ValueKey('text-file-again:$_id'),
-            icon: _iconOf(kind),
-            words: '${kindWords(kind)}. $why Tap to try again.',
-            onTap: _again,
-          );
-        }
-        final files = widget.files, text = widget.text, n = widget.file.n;
-        if (card.isSound) return _SoundRow(key: ValueKey('text-sound:$_id'), files: files, id: _id, card: card);
-        if (card.isVideo) return _VideoTile(key: ValueKey('text-video:$_id'), files: files, id: _id, card: card);
-        if (card.isContact) {
-          return _ContactCard(key: ValueKey('text-contact:$_id'), id: _id, card: card, onText: widget.onText);
-        }
-        if (card.isPlace) {
-          return _PlaceCard(key: ValueKey('text-place:$_id'), files: files, id: _id, card: card, maps: widget.maps);
-        }
-        if (card.isInvite) return _InviteCard(key: ValueKey('text-invite:$_id'), card: card, now: widget.now);
-        if (card.isWords) return _WordsCard(key: ValueKey('text-words:$_id'), card: card);
-        if (card.isSheet) return _SheetCard(key: ValueKey('text-sheet:$_id'), card: card);
-        if (card.isPages) {
-          return _PagesTile(
-            key: ValueKey('text-pages:$_id'),
-            files: files,
-            textId: text.id,
-            n: n,
-            card: card,
-            onPicture: widget.onPicture,
-          );
-        }
-        if (card.isOld) {
-          return FilePlain(
-            key: ValueKey('text-file-old:$_id'),
-            icon: _iconOf(kind),
-            words: 'An Office file from before 2007, or one with a password. The POS does not open it.',
-          );
-        }
-        final why = card.said.isEmpty ? '' : ' ${card.said}';
-        return FilePlain(
-          key: ValueKey('text-file-unread:$_id'),
-          icon: _iconOf(kind),
-          words: kind == FileKind.file
-              ? 'A file the POS does not show (${widget.file.type}).$why'
-              : '${kindWords(kind)} the POS cannot open (${widget.file.type}).$why',
-        );
-      },
+  Widget build(BuildContext context) => AskedFor<TextCard>(
+    ask: () => files.card(text.id, file.n),
+    until: (context, how, again) => how == Asking.reading
+        ? FilePlain(icon: _iconOf(file.kind), words: kindWords(file.kind), busy: true)
+        : _notRead('It could not be read.', again),
+    given: (context, card, again) =>
+        card.again ? _notRead(card.said.isEmpty ? 'It could not be read.' : card.said, again) : _card(card),
+  );
+
+  Widget _card(TextCard card) {
+    final kind = file.kind;
+    if (card.isSound) return _SoundRow(key: ValueKey('text-sound:$_id'), files: files, id: _id, card: card);
+    if (card.isVideo) return _VideoTile(key: ValueKey('text-video:$_id'), files: files, id: _id, card: card);
+    if (card.isContact) return _ContactCard(key: ValueKey('text-contact:$_id'), id: _id, card: card, onText: onText);
+    if (card.isPlace) {
+      return _PlaceCard(key: ValueKey('text-place:$_id'), files: files, id: _id, card: card, maps: maps);
+    }
+    if (card.isInvite) return _InviteCard(key: ValueKey('text-invite:$_id'), card: card, now: now);
+    if (card.isWords) return _WordsCard(key: ValueKey('text-words:$_id'), card: card);
+    if (card.isSheet) return _SheetCard(key: ValueKey('text-sheet:$_id'), card: card);
+    if (card.isPages) {
+      return _PagesTile(
+        key: ValueKey('text-pages:$_id'),
+        files: files,
+        textId: text.id,
+        n: file.n,
+        card: card,
+        onPicture: onPicture,
+      );
+    }
+    if (card.isOld) {
+      return FilePlain(
+        key: ValueKey('text-file-old:$_id'),
+        icon: _iconOf(kind),
+        words: 'An Office file from before 2007, or one with a password. The POS does not open it.',
+      );
+    }
+    final why = card.said.isEmpty ? '' : ' ${card.said}';
+    return FilePlain(
+      key: ValueKey('text-file-unread:$_id'),
+      icon: _iconOf(kind),
+      words: kind == FileKind.file
+          ? 'A file the POS does not show (${file.type}).$why'
+          : '${kindWords(kind)} the POS cannot open (${file.type}).$why',
     );
   }
 }
@@ -315,12 +312,15 @@ class _CardBox extends StatelessWidget {
   }
 }
 
+/// What is said under a sound or a video that was pressed and never came.
+String _lost(ApiException err) => '${notRead(err, 'It')} Tap to try again.';
+
 /// How a press on a sound's play button came out.
 enum SoundStart {
   /// It plays.
   playing,
 
-  /// The hub could not make it playable, or did not answer.
+  /// The hub could not make it playable.
   notMade,
 
   /// The hub made it, and this device could not put it in a file or its player would not take it.
@@ -362,15 +362,20 @@ class _SoundRowState extends State<_SoundRow> {
       _failed = null;
     });
     final (textId, n) = _parts(widget.id);
-    final went = await widget.files.play(textId, n);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _failed = switch (went) {
+    String? failed;
+    try {
+      failed = switch (await widget.files.play(textId, n)) {
         SoundStart.playing => null,
         SoundStart.notMade => 'The hub could not make this playable. Tap to try again.',
         SoundStart.notPlayed => 'This device could not play it. Tap to try again.',
       };
+    } on ApiException catch (err) {
+      failed = _lost(err);
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _failed = failed;
     });
   }
 
@@ -426,13 +431,15 @@ class _SoundRowState extends State<_SoundRow> {
     final sounding = mine && playback.playing;
     return Row(
       children: [
-        IconButton(
-          key: ValueKey('text-sound-play:${widget.id}'),
-          tooltip: sounding ? 'Pause' : 'Play',
-          onPressed: _busy ? null : () => unawaited(_tap(mine, playback)),
-          icon: _busy
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-              : Icon(sounding ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 34),
+        Turns(
+          child: IconButton(
+            key: ValueKey('text-sound-play:${widget.id}'),
+            tooltip: sounding ? 'Pause' : 'Play',
+            onPressed: _busy ? null : () => unawaited(_tap(mine, playback)),
+            icon: _busy
+                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(sounding ? Icons.pause_circle_filled : Icons.play_circle_fill, size: 34),
+          ),
         ),
         Expanded(
           child: SliderTheme(
@@ -479,22 +486,27 @@ class _VideoTile extends StatefulWidget {
 
 class _VideoTileState extends State<_VideoTile> {
   late final (String, int) _at = _SoundRowState._parts(widget.id);
-  late final Future<Uint8List?> _still = widget.files.made(_at.$1, _at.$2, 'still');
   bool _busy = false;
-  bool _failed = false;
+  String? _failed; // why the last press showed nothing, in the screen's words
 
   Future<void> _play() async {
     if (_busy) return;
     setState(() {
       _busy = true;
-      _failed = false;
+      _failed = null;
     });
     widget.files.quiet(); // a voice clip does not go on under a video
-    final mp4 = await widget.files.made(_at.$1, _at.$2, 'video');
+    Uint8List? mp4;
+    var failed = 'The hub could not make this video playable. Tap to try again.';
+    try {
+      mp4 = await widget.files.made(_at.$1, _at.$2, 'video');
+    } on ApiException catch (err) {
+      failed = _lost(err);
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _failed = mp4 == null;
+      _failed = mp4 == null ? failed : null;
     });
     if (mp4 != null) await widget.files.show(context, mp4);
   }
@@ -520,18 +532,15 @@ class _VideoTileState extends State<_VideoTile> {
                 fit: StackFit.expand,
                 children: [
                   ColoredBox(color: scheme.surface),
-                  FutureBuilder<Uint8List?>(
-                    future: _still,
-                    builder: (context, read) {
-                      final data = read.data;
-                      if (data == null) return const SizedBox.shrink();
-                      return Image.memory(
-                        data,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      );
-                    },
+                  AskedFor<Uint8List>(
+                    ask: () => widget.files.made(_at.$1, _at.$2, 'still'),
+                    until: (_, _, _) => const SizedBox.shrink(),
+                    given: (_, still, _) => Image.memory(
+                      still,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
                   Center(
                     child: DecoratedBox(
@@ -571,17 +580,17 @@ class _VideoTileState extends State<_VideoTile> {
             ),
           ),
         ),
-        if (_busy || _failed)
+        if (_busy || _failed != null)
           SizedBox(
             width: 176,
             child: Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                _busy
-                    ? 'The hub is making it playable…'
-                    : 'The hub could not make this video playable. Tap to try again.',
+                _failed ?? 'The hub is making it playable…',
                 key: ValueKey('text-video-said:${widget.id}'),
-                style: theme.textTheme.bodySmall?.copyWith(color: _failed ? scheme.error : scheme.onSurfaceVariant),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: _failed != null ? scheme.error : scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -683,9 +692,6 @@ class _PlaceCard extends StatefulWidget {
 
 class _PlaceCardState extends State<_PlaceCard> {
   late final (String, int) _at = _SoundRowState._parts(widget.id);
-  late final Future<Uint8List?>? _map = widget.maps && widget.card.located
-      ? widget.files.made(_at.$1, _at.$2, 'map')
-      : null;
   bool _unopened = false;
 
   Uri? get _link {
@@ -708,7 +714,7 @@ class _PlaceCardState extends State<_PlaceCard> {
     final numbers = card.located ? placeNumbers(card.lat!, card.lng!) : '';
     return _PlaceBox(
       onTap: _link == null ? null : () => unawaited(_open()),
-      map: _map,
+      map: widget.maps && card.located ? () => widget.files.made(_at.$1, _at.$2, 'map') : null,
       heading: card.name.isEmpty ? 'A place on the map' : card.name,
       detail: card.address.isNotEmpty ? card.address : numbers,
       from: _link == null ? '' : 'Tap to open in maps',
@@ -729,7 +735,9 @@ class _PlaceBox extends StatelessWidget {
   });
 
   final VoidCallback? onTap;
-  final Future<Uint8List?>? map;
+
+  /// Asks for the small map; null where none is drawn.
+  final Future<Uint8List?> Function()? map;
   final String heading;
   final String detail;
   final String from;
@@ -748,7 +756,7 @@ class _PlaceBox extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (map != null) _Shot(bytes: map, ratio: 2, badge: null),
+          if (map != null) _Shot(ask: map, ratio: 2),
           Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
@@ -780,9 +788,9 @@ class _PlaceBox extends StatelessWidget {
 /// A picture across the top of a card, at one shape whatever the picture's own ([ratio], width to height),
 /// so the card does not jump when it arrives; nothing where the hub has none after all.
 class _Shot extends StatelessWidget {
-  const _Shot({required this.bytes, required this.ratio, required this.badge, this.from = Alignment.center});
+  const _Shot({required this.ask, required this.ratio, this.badge, this.from = Alignment.center});
 
-  final Future<Uint8List?> bytes;
+  final Future<Uint8List?> Function() ask;
   final double ratio;
   final IconData? badge;
 
@@ -790,44 +798,40 @@ class _Shot extends StatelessWidget {
   final Alignment from;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final badge = this.badge;
-    return FutureBuilder<Uint8List?>(
-      future: bytes,
-      builder: (context, read) {
-        final data = read.data;
-        if (read.connectionState == ConnectionState.done && data == null) return const SizedBox.shrink();
-        return AspectRatio(
-          aspectRatio: ratio,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              ColoredBox(color: scheme.surfaceContainerHigh),
-              if (data != null)
-                Image.memory(
-                  data,
-                  fit: BoxFit.cover,
-                  alignment: from,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
-              if (badge != null && data != null)
-                Center(
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Icon(badge, color: Colors.white, size: 28),
-                    ),
-                  ),
-                ),
-            ],
+  Widget build(BuildContext context) => AskedFor<Uint8List>(
+    ask: ask,
+    until: (context, how, _) => how == Asking.refused ? const SizedBox.shrink() : _room(context, const []),
+    given: (context, picture, _) => _room(context, [
+      Image.memory(
+        picture,
+        fit: BoxFit.cover,
+        alignment: from,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+      if (badge case final badge?)
+        Center(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Icon(badge, color: Colors.white, size: 28),
+            ),
           ),
-        );
-      },
-    );
-  }
+        ),
+    ]),
+  );
+
+  Widget _room(BuildContext context, List<Widget> over) => AspectRatio(
+    aspectRatio: ratio,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHigh),
+        ...over,
+      ],
+    ),
+  );
 }
 
 /// An invitation somebody sent: what, when and where.
@@ -1000,8 +1004,9 @@ class _SheetCard extends StatelessWidget {
 }
 
 /// A spreadsheet large: every sheet the hub read, one under the other, each under its name. A sheet is as
-/// wide as its cells need and is pushed sideways where the screen is narrower; only the rows on the screen
-/// are drawn, so a long sheet opens as fast as a short one.
+/// wide as its cells need and is pushed sideways where the screen is narrower, what is said of it is not: it
+/// takes more lines instead. Only the rows on the screen are drawn, so a long sheet opens as fast as a short
+/// one.
 class _SheetsLarge extends StatelessWidget {
   const _SheetsLarge({required this.card});
 
@@ -1018,30 +1023,37 @@ class _SheetsLarge extends StatelessWidget {
     return [for (final letters in longest) (letters * 8.0 + 22).clamp(64.0, 260.0)];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final edge = BorderSide(color: scheme.outlineVariant);
+  /// The sheets as the rows of one list, and how wide the widest of them is; [seen] is how much of that width the
+  /// screen shows at once.
+  (List<Widget> lines, double widest) _drawn(ThemeData theme, double seen) {
+    final edge = BorderSide(color: theme.colorScheme.outlineVariant);
     final lines = <Widget>[];
-    var widest = 280.0;
+    var widest = math.min(280.0, seen);
+    void say(String words, {Key? key, TextStyle? style, EdgeInsets around = EdgeInsets.zero}) => lines.add(
+      ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: seen),
+        child: Padding(
+          padding: around,
+          child: Text(words, key: key, style: style ?? theme.textTheme.bodySmall),
+        ),
+      ),
+    );
+
     for (final (s, sheet) in card.sheets.indexed) {
       final widths = _widths(sheet);
       final whole = widths.fold(0.0, (sum, width) => sum + width) + 1; // and the line down its left side
       if (whole > widest) widest = whole;
       if (sheet.name.isNotEmpty) {
-        lines.add(
-          Padding(
-            padding: EdgeInsets.fromLTRB(2, s == 0 ? 0 : 16, 48, 6),
-            child: Text(sheet.name, key: ValueKey('text-sheet-name:$s'), style: theme.textTheme.titleSmall),
-          ),
+        say(
+          sheet.name,
+          key: ValueKey('text-sheet-name:$s'),
+          style: theme.textTheme.titleSmall,
+          around: EdgeInsets.fromLTRB(2, s == 0 ? 0 : 16, 48, 6),
         );
       } else if (s == 0) {
         lines.add(const SizedBox(height: 40)); // room beside the button that closes it
       }
-      if (sheet.rows.isEmpty) {
-        lines.add(Text('Nothing is written in it', style: theme.textTheme.bodyMedium));
-      }
+      if (sheet.rows.isEmpty) say('Nothing is written in it', style: theme.textTheme.bodyMedium);
       for (final (r, row) in sheet.rows.indexed) {
         lines.add(
           Container(
@@ -1070,32 +1082,26 @@ class _SheetsLarge extends StatelessWidget {
         );
       }
       if (sheet.more) {
-        lines.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              'The sheet goes on: only its first rows and columns are shown.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-        );
+        say('The sheet goes on: only its first rows and columns are shown.', around: const EdgeInsets.only(top: 6));
       }
     }
     if (card.moreSheets > 0) {
-      lines.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Text(
-            card.moreSheets == 1 ? 'One more sheet is not shown.' : '${card.moreSheets} more sheets are not shown.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ),
+      say(
+        card.moreSheets == 1 ? 'One more sheet is not shown.' : '${card.moreSheets} more sheets are not shown.',
+        around: const EdgeInsets.only(top: 12),
       );
     }
-    final few = lines.length <= 40; // a short sheet makes a short window
+    return (lines, widest);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final tallest = MediaQuery.sizeOf(context).height * 0.86;
+    const beside = 12.0;
     return Dialog(
       key: const ValueKey('text-sheet-large'),
+      constraints: pictureBox,
       insetPadding: const EdgeInsets.all(12),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -1103,17 +1109,22 @@ class _SheetsLarge extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 960, maxHeight: tallest),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: widest,
-                child: ListView.builder(
-                  shrinkWrap: few,
-                  itemCount: lines.length,
-                  itemBuilder: (context, i) => Align(alignment: AlignmentDirectional.centerStart, child: lines[i]),
-                ),
-              ),
+            child: LayoutBuilder(
+              builder: (context, room) {
+                final (lines, widest) = _drawn(theme, room.maxWidth - 2 * beside);
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.all(beside),
+                  child: SizedBox(
+                    width: widest,
+                    child: ListView.builder(
+                      shrinkWrap: lines.length <= 40, // a short sheet makes a short window
+                      itemCount: lines.length,
+                      itemBuilder: (context, i) => Align(alignment: AlignmentDirectional.centerStart, child: lines[i]),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
           IconButton.filledTonal(
@@ -1150,6 +1161,7 @@ class _PagesTile extends StatelessWidget {
         context: context,
         builder: (context) => Dialog(
           key: const ValueKey('text-pages-large'),
+          constraints: pictureBox,
           insetPadding: const EdgeInsets.all(12),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -1175,7 +1187,7 @@ class _PagesTile extends StatelessWidget {
                         )
                       : _Page(
                           key: ValueKey('text-page:$textId/$n/${i + 1}'),
-                          bytes: files.made(textId, n, 'page', page: i + 1),
+                          ask: () => files.made(textId, n, 'page', page: i + 1),
                           onOpen: onPicture,
                         ),
                 ),
@@ -1208,7 +1220,7 @@ class _PagesTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Shot(bytes: files.made(textId, n, 'page'), ratio: 1, badge: null, from: Alignment.topCenter),
+              _Shot(ask: () => files.made(textId, n, 'page'), ratio: 1, from: Alignment.topCenter),
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Row(
@@ -1227,34 +1239,43 @@ class _PagesTile extends StatelessWidget {
   }
 }
 
-/// One page of a PDF in the list of them: a tap shows it large.
+/// One page of a PDF in the list of them: a tap shows it large. It has the room of a sheet of paper before it is
+/// there, or whoever reads the first page has it pushed away as the ones over it come.
 class _Page extends StatelessWidget {
-  const _Page({super.key, required this.bytes, required this.onOpen});
+  const _Page({super.key, required this.ask, required this.onOpen});
 
-  final Future<Uint8List?> bytes;
+  final Future<Uint8List?> Function() ask;
   final void Function(Uint8List bytes) onOpen;
+
+  /// Letter paper, upright.
+  static const _paper = 8.5 / 11;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return FutureBuilder<Uint8List?>(
-      future: bytes,
-      builder: (context, read) {
-        if (read.connectionState != ConnectionState.done) {
-          return const SizedBox(height: 200, child: Center(child: ExpressiveLoadingIndicator()));
-        }
-        final data = read.data;
-        if (data == null) {
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('This page could not be shown.', style: theme.textTheme.bodyMedium),
-          );
-        }
-        return InkWell(
-          onTap: () => onOpen(data),
-          child: Image.memory(data, fit: BoxFit.fitWidth, gaplessPlayback: true),
-        );
-      },
+    Widget sheet([Widget? child]) => AspectRatio(
+      aspectRatio: _paper,
+      child: ColoredBox(
+        color: theme.colorScheme.surfaceContainerHigh,
+        child: Center(child: child),
+      ),
+    );
+    Widget lost(String words) => sheet(Text(words, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium));
+    return AskedFor<Uint8List>(
+      ask: ask,
+      until: (context, how, again) => again == null
+          ? sheet(const ExpressiveLoadingIndicator())
+          : InkWell(onTap: again, child: lost('This page could not be shown. Tap to try again.')),
+      given: (context, bytes, _) => InkWell(
+        onTap: () => onOpen(bytes),
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.fitWidth,
+          gaplessPlayback: true,
+          frameBuilder: (_, page, frame, atOnce) => frame == null && !atOnce ? sheet() : page,
+          errorBuilder: (_, _, _) => lost('A page this device cannot show.'),
+        ),
+      ),
     );
   }
 }
@@ -1274,7 +1295,6 @@ class LinkCard extends StatefulWidget {
 }
 
 class _LinkCardState extends State<LinkCard> {
-  late final Future<LinkPreview?> _found = widget.files.link(widget.text.id, widget.n);
   bool _unopened = false;
 
   Future<void> _open(LinkPreview found) async {
@@ -1289,13 +1309,13 @@ class _LinkCardState extends State<LinkCard> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return FutureBuilder<LinkPreview?>(
-      future: _found,
-      builder: (context, read) {
-        final found = read.data;
-        if (found == null || found.isNone) return const SizedBox.shrink();
+    return AskedFor<LinkPreview>(
+      ask: () => widget.files.link(widget.text.id, widget.n),
+      until: (_, _, _) => const SizedBox.shrink(),
+      given: (context, found, _) {
+        if (found.isNone) return const SizedBox.shrink();
         final id = '${widget.text.id}/${widget.n}';
-        final image = found.image ? widget.files.linkImage(widget.text.id, widget.n) : null;
+        final image = found.image ? () => widget.files.linkImage(widget.text.id, widget.n) : null;
         if (found.isPlace) {
           return Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -1324,7 +1344,7 @@ class _LinkCardState extends State<LinkCard> {
               children: [
                 if (image != null)
                   _Shot(
-                    bytes: image,
+                    ask: image,
                     ratio: found.isVideo ? 16 / 9 : 1.91,
                     badge: found.isVideo ? Icons.play_arrow : null,
                   ),

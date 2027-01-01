@@ -2,6 +2,8 @@ import 'dart:io' show InternetAddress;
 
 import 'package:http/http.dart' as http;
 
+import 'clock.dart';
+
 /// Plain http is for the restaurant's own network. The hub answers plain http on the LAN, and every call
 /// carries who is signed in: sent in the clear to an address out on the internet, a sign-in and the orders
 /// behind it are anybody's on the way. An address out there is reached with https or not at all.
@@ -137,10 +139,6 @@ class NotTrustedException extends http.ClientException {
   bool get byDate => deviceSays != null;
 }
 
-/// The date and time a device has, as somebody reads it off its clock: "Dec 24, 2026 18:53". With the year:
+/// The date and time a device has, as somebody reads it off its clock: "Dec 24, 2026, 6:53 PM". With the year:
 /// a clock that lost its battery is years off, not hours.
-String deviceClockWords(DateTime at) {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${months[at.month - 1]} ${at.day}, ${at.year} ${two(at.hour)}:${two(at.minute)}';
-}
+String deviceClockWords(DateTime at) => '${monthDay(at)}, ${at.year}, ${timeWords(at)}';

@@ -457,7 +457,9 @@ class _RenderEdge extends RenderProxyBox {
 
 /// The arrow of something that opens under its line: it points down while that is away, and turns to point
 /// up as it comes out. The one arrow for it across the app ([FoldAway], [Unfold], and a list too long to
-/// unfold, whose arrow turns all the same).
+/// unfold, whose arrow turns all the same). It says of the line it stands in that it opens and shuts, and which it
+/// is now: to a screen reader, and to what keeps the second tap of a double tap from shutting it again
+/// (`SecondTouch`).
 class FoldArrow extends StatelessWidget {
   const FoldArrow({
     super.key,
@@ -480,14 +482,17 @@ class FoldArrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final turned = out ? 0.5 : 0.0;
-    return TweenAnimationBuilder<double>(
-      // It turns when what it opens is asked for or put away. An arrow first seen with that already out (a
-      // list scrolled back to a row left open) points up from the start: nobody asked it to move.
-      tween: Tween(begin: turned, end: turned),
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.fastDuration,
-      curve: PosMotion.fastSpatial,
-      builder: (context, turns, child) => Transform.rotate(angle: turns * 2 * math.pi, child: child),
-      child: Icon(icon, size: size, color: color, semanticLabel: semanticLabel),
+    return Semantics(
+      expanded: out,
+      child: TweenAnimationBuilder<double>(
+        // It turns when what it opens is asked for or put away. An arrow first seen with that already out (a
+        // list scrolled back to a row left open) points up from the start: nobody asked it to move.
+        tween: Tween(begin: turned, end: turned),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : PosMotion.fastDuration,
+        curve: PosMotion.fastSpatial,
+        builder: (context, turns, child) => Transform.rotate(angle: turns * 2 * math.pi, child: child),
+        child: Icon(icon, size: size, color: color, semanticLabel: semanticLabel),
+      ),
     );
   }
 }

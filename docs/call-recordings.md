@@ -12,8 +12,9 @@ want later, so nothing here has to be done twice.
 ## What it looks like
 
 - A to-go order with a phone number has a place for its calls under its header from the moment it opens:
-  **2 recorded calls · Listen**, or **No recorded calls yet** while there is none. Where the customer can
-  also be texted (`text-inbox.md`) the two share one line: the text on the left, the calls on the right
+  **2 recorded calls · Listen**, or **No recorded calls yet** while there is none. Where the hub could not
+  say, the line says **The recorded calls could not be read**, and asks again by itself. Where the customer
+  can also be texted (`text-inbox.md`) the two share one line: the text on the left, the calls on the right
   (on a phone the number alone, "2 · Listen"), and the calls' side is empty until there is one. The place
   is kept so that the call the order is being taken on, which is recorded a little after it ends, moves
   nothing on the screen when it shows up (`nothing-shifts.md`).

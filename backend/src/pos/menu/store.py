@@ -32,7 +32,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .. import db
-from . import kitchen_names
+from . import history_rows, kitchen_names
 from .ahead import EARLY, Add, CannotStart, Change, Kept, applied, last_after
 from .ahead import before as prices_before
 from .ahead_rows import WAITS as _WAITS
@@ -296,6 +296,12 @@ class MenuStore:
         """The latest changes, newest first."""
         with self._pool.connection() as conn:
             return conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT %s", (limit,)).fetchall()
+
+    def history(self, saves: int, before: int | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The rows of the last `saves` saves (before the one of the number `before`), and what everything they
+        name is called: what `pos.menu.history.told` says in words."""
+        with self._pool.connection() as conn:
+            return history_rows.read(conn, saves, before)
 
     def price_rows(self, saves: int = 20) -> list[dict[str, Any]]:
         """The rows of the last `saves` saves that changed a price (`pos.menu.price_changes`), newest save

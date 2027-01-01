@@ -78,6 +78,7 @@ class CheckList extends StatefulWidget {
     required this.onDrop,
     this.targets,
     this.onTarget,
+    this.end,
   });
 
   final List<CheckRow> rows;
@@ -96,6 +97,10 @@ class CheckList extends StatefulWidget {
   /// The lines in hand were let go over the target with that id. They stay where they were on the check.
   final void Function(String target, List<Line> lines)? onTarget;
 
+  /// What stands after the last row and scrolls with the rows, at the foot of the list where they leave it room: what
+  /// came off the check and what was paid, on a screen too low for that to stand under the list. Null for nothing.
+  final Widget? end;
+
   /// How tall the places to drop on are, across the foot of the check.
   static const targetBar = 56.0;
 
@@ -105,9 +110,9 @@ class CheckList extends StatefulWidget {
   /// The stack coming down onto its room and spreading into rows once let go.
   static const land = Duration(milliseconds: 220);
 
-  /// How much of each card behind the held one is hidden under the card in front of it: its top edge, so
-  /// that the dish and its quantity can still be read.
-  static const cover = 18.0;
+  /// How much of each card behind the held one is hidden under the card in front of it: its top edge, which is
+  /// the room over the box of its count, so that the dish and its quantity can be read whole.
+  static const cover = 3.0;
 
   /// How far each card behind the held one steps in from the sides, to sit behind the one before it.
   static const step = 4.0;
@@ -543,18 +548,34 @@ class CheckListState extends State<CheckList> with TickerProviderStateMixin {
       );
     }
     final targets = hold == null ? const <LotTarget>[] : _targets(hold);
-    if (hold != null) {
-      children.add(_room(hold, null));
-      // the end of the check can still be reached above the places to drop on
-      if (targets.isNotEmpty) children.add(const SizedBox(height: CheckList.targetBar));
-    }
+    if (hold != null) children.add(_room(hold, null));
+    final end = widget.end;
     return Stack(
       key: _viewport,
       children: [
-        SingleChildScrollView(
-          key: const ValueKey('check-list'),
-          controller: _scroll,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        LayoutBuilder(
+          builder: (context, room) => SingleChildScrollView(
+            key: const ValueKey('check-list'),
+            controller: _scroll,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: end == null ? 0 : room.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+                      ?end,
+                    ],
+                  ),
+                ),
+                // the end of the check can still be reached above the places to drop on
+                if (targets.isNotEmpty) const SizedBox(height: CheckList.targetBar),
+              ],
+            ),
+          ),
         ),
         if (hold != null) _stackInHand(context, hold, drag!),
         // over the stack, so the stack goes in under them and the place the finger is on can be read
@@ -684,8 +705,8 @@ class _TargetBar extends StatelessWidget {
   Widget _target(ThemeData theme, ColorScheme scheme, PosColors pos, LotTarget target) {
     final on = target.id == over;
     final dark = theme.brightness == Brightness.dark;
-    // a place that takes dishes off is the red of a void; the other is the theme's green, so the two are
-    // told apart at a glance and by more than their words
+    // a place that takes dishes off is the red of a void; the other is the green of good news, so the two are
+    // told apart at a glance and by more than their words, in every palette
     final (fill, ink) = switch ((target.danger, on)) {
       // filled in under the finger: the dark of the amber on a light check, its bright on a dark one
       _ when target.waits && on => (dark ? pos.waitingBorder : pos.waitingText, pos.waiting),
@@ -694,8 +715,8 @@ class _TargetBar extends StatelessWidget {
       _ when target.plain => (scheme.secondaryContainer, scheme.onSecondaryContainer),
       (true, true) => (scheme.error, scheme.onError),
       (true, false) => (scheme.errorContainer, scheme.onErrorContainer),
-      (false, true) => (scheme.tertiary, scheme.onTertiary),
-      (false, false) => (Color.alphaBlend(scheme.tertiary.withValues(alpha: 0.16), scheme.surface), scheme.tertiary),
+      (false, true) => (dark ? pos.firedBorder : pos.firedText, pos.fired),
+      (false, false) => (pos.fired, pos.firedText),
     };
     return AnimatedContainer(
       key: ValueKey('lot-target:${target.id}'),

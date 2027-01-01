@@ -161,6 +161,48 @@ void main() {
       expect(tester.getRect(key('settings-nav:all')).top, lessThan(40));
     });
 
+    testWidgets('the page is the same one beside the rail and without it: where it was scrolled to, and what was '
+        'typed on it', (tester) async {
+      final anchors = [GlobalKey(), GlobalKey()];
+      Widget pane({required bool searching}) => app(
+        Scaffold(
+          body: SettingsTwoPane(
+            categories: [
+              SettingsCategory(id: 'a', label: 'First', icon: Icons.looks_one_outlined, anchor: anchors[0]),
+              SettingsCategory(id: 'b', label: 'Second', icon: Icons.looks_two_outlined, anchor: anchors[1]),
+            ],
+            hideRail: searching,
+            onSelectCategory: (_) {},
+            child: SingleChildScrollView(
+              key: const ValueKey('page'),
+              child: Column(
+                children: [
+                  const SizedBox(height: 300),
+                  const TextField(),
+                  for (var i = 0; i < 30; i++) SizedBox(height: 60, child: Text('Row $i')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      const wide = Size(1200, 900), narrow = Size(440, 956);
+      window(tester, wide);
+      await tester.pumpWidget(pane(searching: false));
+      await tester.enterText(find.byType(TextField), 'typed');
+      await tester.drag(key('page'), const Offset(0, -200));
+      await tester.pumpAndSettle();
+      final was = scrolled(tester, key('page'));
+      expect(was, greaterThan(100));
+      for (final (size, searching) in [(wide, true), (wide, false), (narrow, false), (narrow, true), (wide, false)]) {
+        window(tester, size);
+        await tester.pumpWidget(pane(searching: searching));
+        await tester.pumpAndSettle();
+        expect(scrolled(tester, key('page')), was, reason: '$size, searching: $searching');
+        expect(find.text('typed'), findsOne, reason: '$size, searching: $searching');
+      }
+    });
+
     testWidgets('its list is as tall as the page, so the wheel moves it wherever under the chips the mouse is', (
       tester,
     ) async {

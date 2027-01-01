@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +13,7 @@ import '../bags.dart';
 import '../call_player.dart';
 import '../calls.dart';
 import '../check_order.dart';
+import '../clock.dart';
 import '../coursing.dart';
 import '../customers.dart';
 import '../delivery_fee.dart';
@@ -25,6 +27,7 @@ import '../local_order.dart';
 import '../menu.dart';
 import '../outbox.dart';
 import '../phone.dart';
+import '../roster.dart' show shortName;
 import '../texts.dart';
 import '../points.dart';
 import '../photos.dart';
@@ -61,12 +64,15 @@ import 'lot_comp_dialog.dart';
 import 'menu_editor.dart' show ManagerPinDialog;
 import 'menu_panel.dart';
 import 'not_read.dart';
+import 'one_line.dart';
+import 'one_tap.dart';
 import 'online_strip.dart';
 import 'order_details.dart';
 import 'pay_dialog.dart';
 import 'ready_mark.dart';
 import 'room_to_type.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'spend_points_dialog.dart';
 import 'split_screen.dart';
 import 'status_bar.dart';
@@ -74,6 +80,7 @@ import 'table_moves.dart';
 import 'tax_exempt_dialog.dart';
 import 'texts_screen.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 import 'void_dialog.dart';
 
 part 'order/state.dart';
@@ -92,6 +99,7 @@ part 'order/to_go.dart';
 part 'order/closing.dart';
 part 'order/details.dart';
 part 'order/exit.dart';
+part 'order/opening.dart';
 part 'order/reading.dart';
 part 'order/view.dart';
 part 'order/bar.dart';
@@ -132,7 +140,7 @@ class OrderScreen extends StatefulWidget {
     required this.photos,
     required this.orderId,
     this.coursing = Coursing.defaults,
-    this.ofTable,
+    this.known,
     this.seats = true,
     this.staffName,
     this.session,
@@ -167,7 +175,7 @@ class OrderScreen extends StatefulWidget {
 
   /// What time it is, for how long ago a dish was sent; the device's own clock unless a test names one.
   /// It is the clock that stamps what this screen sends and the one in the corner of the device, so "sent
-  /// 18:42, 23 min ago" adds up with what the server sees.
+  /// 6:42 PM, 23 min ago" adds up with what the server sees.
   final int Function()? now;
 
   /// The terminal's phone, when it is one, for the status icon.
@@ -177,12 +185,11 @@ class OrderScreen extends StatefulWidget {
   /// is for a table's check alone: a to-go order and a bar tab are never coursed (`Order.isCoursed`).
   final Coursing coursing;
 
-  /// What whoever opens the check already knows of it: whether it is a table's check, the one kind that is
-  /// coursed and has seats (`Order.isCoursed`, `Order.hasSeats`). It stands in until the check is read, so
-  /// that the bar over the menu offers from its first moment what it will keep: the seats and a line for the
-  /// courses on a table's check, neither on a to-go order or a bar tab (docs/nothing-shifts.md). Null where
-  /// nobody knows yet: it is then taken for a table's.
-  final bool? ofTable;
+  /// What whoever opens the check already has of it: the check as the list of checks last gave it, which says
+  /// everything but what its dishes cost and how they were chosen. The screen opens with it while the check is
+  /// read, so that its name, its buttons and the bar over the menu stand from the first frame where they will stay
+  /// (docs/nothing-shifts.md, "How a screen opens"). Null for a check that is on no list here.
+  final Order? known;
 
   /// Whether a table's guests are counted and it has seats here (the location's **Guests and seats**,
   /// docs/location-settings.md). Off, the bar offers no seats and shows no count of the guests, and every
@@ -221,6 +228,7 @@ class _OrderScreenState extends _OrderCore
         _OrderClosing,
         _OrderDetails,
         _OrderExit,
+        _OrderOpening,
         _OrderReading,
         _OrderView {
   Timer? _timer;
@@ -259,24 +267,23 @@ class _OrderScreenState extends _OrderCore
     // An outage that is known already is not waited out before a check read earlier shows: this device's
     // copy stands from the first frame, and the hub is asked behind it (docs/through-an-outage.md).
     final link = widget.api.connection.value;
-    if (link.endpoint == null && link.error != null) _takeCopy();
+    if (link.endpoint == null && link.error != null) _takeCopy(link.error!);
+    _allergens = widget.api.allergensHeld;
+    _waitForLines();
     _refresh();
-    unawaited(_readAllergens());
+    unawaited(_allOf([_readAllergens()]));
     final fresh = _order; // a to-go order opened here a moment ago: no hub has it yet
-    if (fresh != null) unawaited(_readQuotes(fresh));
-    if (fresh != null) unawaited(_readFees(fresh));
-    if (fresh != null) unawaited(_readTable()); // a party seated a moment ago: its check is open at once
-    // an order nothing is written of yet is never read from a hub: what its caller's number says is asked now
-    if (fresh != null && _opening != null) {
-      unawaited(_readCustomer(fresh));
-      unawaited(_readTexts(fresh));
-      if (fresh.isTakeout) unawaited(_bagQuestion());
-    }
+    if (fresh != null) unawaited(_readTerms(fresh));
+    // a party seated a moment ago: its check is open at once
+    if (fresh != null && !_tableAsked) unawaited(_readTable());
+    // (an order nothing is written of yet is never read from a hub, which would ask for it)
+    if (fresh != null && _opening != null && fresh.isTakeout) unawaited(_bagQuestion());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _waiting?.cancel();
     unawaited(_live?.cancel());
     _reader.cancel();
     widget.outbox.removeListener(_onOutbox);

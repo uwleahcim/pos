@@ -186,7 +186,9 @@ void main() {
       expect(tester.widget<Text>(key('waitlist-away')).data, 'This screen is not enrolled.');
       expect(find.textContaining('not answering'), findsNothing, reason: 'a hub answered');
       // where the bar has no room for all of it (a phone), it says the first of it: never that the hub is away
-      expect(tester.widget<BarTitle>(find.byType(BarTitle)).briefer, ['This screen is not enrolled']);
+      final briefer = tester.widget<BarTitle>(find.byType(BarTitle)).briefer;
+      expect(briefer.first, 'This screen is not enrolled');
+      expect(briefer.where((words) => words.toLowerCase().contains('hub')), isEmpty);
       expect(tester.getRect(key('party:p1')), first);
       expect(key('waitlist-not-read'), findsNothing, reason: 'the list is still up');
       // and it stops saying so when the hub gives the list again
@@ -481,7 +483,9 @@ void main() {
       await aMoment(tester);
       expect(tester.widget<Text>(key('book-away')).data, 'This screen is not enrolled.');
       expect(find.textContaining('not answering'), findsNothing, reason: 'a hub answered');
-      expect(tester.widget<BarTitle>(find.byType(BarTitle)).briefer, ['This screen is not enrolled']);
+      final briefer = tester.widget<BarTitle>(find.byType(BarTitle)).briefer;
+      expect(briefer.first, 'This screen is not enrolled');
+      expect(briefer.where((words) => words.toLowerCase().contains('hub')), isEmpty);
       expect(tester.getRect(key('booking:b1')), first);
       expect(key('book-not-read'), findsNothing, reason: 'the book is still up');
       slow.refuse = (_) => null;
@@ -536,7 +540,7 @@ void main() {
       slow.away = (url) => url.path == '/menu/86';
       await tester.pumpWidget(boardScreen(t));
       await aMoment(tester);
-      expect(middle(tester, 'board-not-read'), 'What is sold out could not be read.');
+      expect(middle(tester, 'board-not-read'), 'What is sold out could not be read. The hub is not answering.');
       expect(reading, findsNothing);
       slow.away = (_) => false;
       await tester.tap(again('board-not-read'));
@@ -578,7 +582,7 @@ void main() {
       expect(tester.getRect(find.text('Done')), done);
       slow.answer();
       await aMoment(tester);
-      expect(middle(tester, 'board-not-read'), 'What is sold out could not be read.');
+      expect(middle(tester, 'board-not-read'), 'What is sold out could not be read. The hub is not answering.');
       expect(tester.getRect(find.text('Done')), done);
     });
 

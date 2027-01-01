@@ -43,8 +43,10 @@ nothing is asked. One dish let go there is voided like a hold on its bin. The re
 void of its own, all with the same reason and the same manager.
 
 **Changing a sent dish** (its choices, a note) is not a void. It still voids the line and sends the changed
-dish in its place on one ticket, and nothing is asked, as long as the quantity does not go down. A change
-that lowers the price a little (a smaller size, an add-on taken off) is not treated as a void either.
+dish in its place on one ticket, and nothing is asked, as long as the quantity does not go down and the dish does
+not come to less: a smaller size, or an add-on taken off, takes money off the check and asks the two questions (see
+"What counts as a void"). **Update with nothing changed** leaves the dish alone. Until 28 December 2026 it voided the
+dish and sent the very same one again: a VOID and a new ticket at its station, for somebody who had only looked.
 
 **With no hub or cloud answering**, a sent dish cannot be voided where a manager must approve: nobody can
 check the PIN. The screen says so. Tell the kitchen by hand and void the dish when the connection is back.
@@ -341,6 +343,9 @@ where nobody paid, Close asks first how the check was paid.
   the rest, and the box says so before you tap ("$25.01 due: the check stays open"). A table that pays
   half in cash and half by card is two taps on Close.
 - **Cancel**, here or at the PIN, leaves the check as it was.
+- **Tapped twice, it asks once**, and the button that takes the place of Close takes no tap with it. The box
+  comes after 0.15 seconds at the latest: where the hub is slower than that, its reasons are those this
+  device read before (`a-second-tap.md`).
 
 A dish on the house is no unpaid check: take it off with a comp (`discounts.md`), and the check that owes
 nothing after it closes at the tap. **Pays later** keeps no account. The check is in that day's report as

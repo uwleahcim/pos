@@ -67,7 +67,16 @@ mixin _FloorMap on _FloorCore, _FloorClock, _FloorRooms {
               Positioned.fromRect(
                 key: ValueKey('room:${r.id}'),
                 rect: frame,
-                child: _RoomOutline(name: r.name, fadeIn: from == null ? null : _glided, onTap: () => _show(r.id)),
+                child: _RoomOutline(
+                  name: r.name,
+                  size: frame.size,
+                  tables: [
+                    for (final place in layout.places)
+                      if (place.bounds.overlaps(frame)) place.bounds.shift(-frame.topLeft),
+                  ],
+                  fadeIn: from == null ? null : _glided,
+                  onTap: () => _show(r.id),
+                ),
               ),
           // A table on its way off the screen keeps its look until it is gone, and takes no tap.
           for (final place in leaving)

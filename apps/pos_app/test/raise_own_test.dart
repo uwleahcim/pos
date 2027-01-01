@@ -798,6 +798,8 @@ void main() {
       await raise(tester, '10', category: "Only Late night's own prices");
       await tester.tap(find.byTooltip('Reload'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
       expect(said(tester, 'prices-count'), 'New price for 0 of 11 sizes');
       await openRaise(tester);
       expect(key('raise-back'), findsNothing);

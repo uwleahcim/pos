@@ -38,16 +38,6 @@ Future<bool> setToGoStage(
     fieldsOp(Changed([Fields.stage(stage)])),
     if (stage == 'picked_up') closeOp(),
   ]);
-  final tendered = paying?.tendered;
-  final change = tendered == null ? 0 : cents(tendered) - cents(paying?.amount ?? due ?? '0');
-  if (change > 0 && context.mounted) {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Change \$${money(change)}', key: const ValueKey('change-due')),
-        actions: [FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
-      ),
-    );
-  }
+  if (paying != null && due != null && context.mounted) await showChange(context, paying, due: due);
   return true;
 }

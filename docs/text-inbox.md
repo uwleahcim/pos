@@ -42,7 +42,7 @@ a hub that has the account has the conversations.
   reads the phone server's recordings, the same line carries the order's recorded calls at its right end
   (`call-recordings.md`).
 - **On a to-go order from the old DOS POS** the same line says what became of its ready text: "Ready text
-  delivered 18:12", "Ready text sent 18:12", or "Ready text failed 18:12" with the reason, in red. With none
+  delivered 6:12 PM", "Ready text sent 6:12 PM", or "Ready text failed 6:12 PM" with the reason, in red. With none
   it says why: "Not scanned: no text yet" (the text goes out when the QR code on the receipt is
   scanned), "No ready text was sent" once the order is closed, or "No phone number: no ready text". That
   text is not the hub's: the program that prints the website's orders sends it from the restaurant's number.
@@ -63,7 +63,7 @@ function". The screen is the same on a phone, a tablet and a Mac; only the room 
 - **Texts that go on from one another stand close.** A second text from the same side within five minutes
   of the one before it, on the same day, is drawn against it with the corners between them tight, and what
   is said under them is said once, under the last (`goesOn` in `lib/texts.dart`). Ours go on only while the
-  same person sent them, the same way, and the same became of them: "Amy · 15:45 · Delivered" under two
+  same person sent them, the same way, and the same became of them: "Amy · 3:45 PM · Delivered" under two
   texts means both. **A text that was not sent never joins another**: why is always said under it.
 - **The day stands once over the first text of each day**: "Today", "Yesterday", "Sat Nov 14"
   (`dayHeading`). No text says its day again, so what is under a text is short and the same on every day.
@@ -438,7 +438,7 @@ steps.
    the address, **HTTP POST**, Save. Where the POS sends from a Messaging Service (`MG...`), it goes on the
    service instead: Integration › **Send a webhook**, the same address.
 5. **Look.** Text the restaurant from your own phone. It is on the Texts screen at once, and the card says
-   "Twilio last called at 14:02". Then answer with a picture.
+   "Twilio last called at 2:02 PM". Then answer with a picture.
 
 Nothing has to be typed at Twilio for the delivery reports or the pictures: the hub hands Twilio the
 address for each with every text it sends.
@@ -602,7 +602,13 @@ hub itself.
   stopped. Send it again if it still matters ([below](#a-hub-that-stops-with-texts-in-its-line)).
   **"Not sent: the Twilio account was changed before it went"** is the same for a text that waited while
   a manager typed another account.
-- **The hub cannot be reached** as Send is tapped: the words stay in the box, and so do the pictures.
+- **The hub cannot be reached** as Send is tapped: the words stay in the box, and so do the pictures. They
+  stay with their own conversation: another one that is opened meanwhile has a box of its own, and what was
+  typed to this customer is there on the way back to them, as long as the Texts screen is open.
+- **"This conversation could not be read."** The hub could not be reached as it was opened. It comes by
+  itself once the hub is back, or by **Try again**. One that was opened before on the same screen shows as it
+  was read then, and the bar says that it may be behind. When a hub is there and will not give a conversation,
+  its own words stand there, and the list beside it goes on.
 - **A picture that cannot go** says why and stays by the box: more than five, too big together, not a
   picture a text carries, or a hub Twilio cannot fetch it from yet.
 - **A file that cannot go** is left out as it is chosen, and the line over the box says why: more than
@@ -615,13 +621,17 @@ hub itself.
   files under the smallest of them (600 KB), so it should be rare. There is no switch yet to send a small
   PDF as a link instead.
 - **A voice clip or a video that does not play**: "The hub could not make this playable. Tap to try
-  again." The hub was busy with two others, or the file is damaged. A tap asks again.
+  again." The hub was busy with two others, or the file is damaged. A tap asks again. **"It could not be read. The hub
+  took too long to answer. Tap to try again."**: it was lost on its way, as on bad Wi-Fi, and the file is as good as it
+  was. (Until 29 December 2026 that said, too, that the hub could not make it playable.)
 - **"This device could not play it. Tap to try again."** under a voice clip ("This device could not play
   the video." for a video): the hub made it, and the device could not put it in a file or its player would
   not take it. Say which device; the reason is in the app's log.
-- **"The hub did not answer. Tap to try again."** under a file: the hub could not be reached as the
-  conversation opened. **"The hub is busy with other files just now. Tap to try again."**: it was at work
-  on two others. A tap asks again.
+- **"It could not be read. Tap to try again."** in the place of a file, **"The picture could not be fetched. Tap to try
+  again."** in that of a picture: the hub did not give it. One that was lost on its way, as on bad Wi-Fi, comes by
+  itself two seconds later, and one asked for in an outage once a hub answers again; for one the hub would not give, a
+  tap asks again. (Until 28 December 2026 a picture that was lost once stayed so for as long as Texts was open, and a
+  tap did nothing.) **"The hub is busy with other files just now. Tap to try again."**: it was at work on two others.
 - **"This device could not open it"** on a link or a place: the device has nothing that opens such a link.
 - **A tap sent twice** (a slow network) is one text: each carries the screen's own name for it.
 - **No more than 300 texts an hour** leave the hub, the order texts counted in: the same guard as before.
@@ -803,7 +813,8 @@ draws the map. Twilio's way in: `backend/src/pos/online/twilio_way.py` (the
 word, the addresses, the marks), `online/file_links.py` (the token of a link to a file), `online/door.py`
 (what the door lets through), `online/wayin.py` (telling
 the door), `api/keys.py` (turning it on, trying it). In the app: `lib/texts.dart`, `lib/text_pictures.dart`
-(choosing a picture and making it fit, choosing a file, and which way a file goes), `lib/screens/texts_screen.dart`, its `HomeEntry` in
+(choosing a picture and making it fit, choosing a file, and which way a file goes),
+`lib/screens/texts_screen.dart` (one text as it is drawn: `texts/bubble.dart`), its `HomeEntry` in
 `lib/screens/orders/view.dart`, and `lib/screens/hub_keys/card.dart` and `texts_way.dart` for the card; `lib/text_files.dart`
 (the hub's answers about files and links, and the words for them), `lib/screens/text_files.dart` (the row of
 a sound, the tiles and cards, and `TextFiles`, which asks the hub once and owns the one player) and
@@ -813,7 +824,7 @@ Tests: `backend/tests/test_text_inbox.py`, `backend/tests/test_text_way.py`, `te
 `test_text_docs.py`, `test_text_files_out.py`,
 `apps/pos_app/test/texts_test.dart`, `texts_look_test.dart` (how it reads and what moves),
 `text_pictures_test.dart`, `texts_way_test.dart`, `text_files_test.dart`, `text_office_test.dart`,
-`text_files_out_test.dart`.
+`text_files_out_test.dart`, `texts_not_read_test.dart` (what a hub does not give, and the words in the box).
 
 ## An older hub, an older app
 

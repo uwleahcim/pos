@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../live.dart';
 import '../reservations.dart' show Book;
 import '../table_timers.dart' show TimerLevel;
-import '../takeout.dart' show clockTime;
 import '../waitlist.dart';
 import 'bar_note.dart';
 import 'bonus_due.dart';
@@ -16,11 +16,15 @@ import 'fold_away.dart';
 import 'guest_tag_mark.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'party_dialog.dart';
 import 'row_card.dart';
+import 'row_with_button.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'tag_guest.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// What the waitlist was left with when a party is to sit down: the floor map comes up, and the next table
 /// tapped is theirs.
@@ -86,9 +90,9 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
   late Book? _book = widget.book; // today's reservations, for the row of booked tables still to come
   bool _away = false; // no hub answers: the list is what was last read
   String? _refused; // a hub answers and will not give the list: in its words
-  // What the middle says of a list that could not be read (`notRead`), while there is none to show. Null
-  // while the hub is asked, and for good once it gave the list.
-  String? _notRead;
+  // Why the list could not be read, for the middle to say while there is none to show. Null while the hub is
+  // asked, and for good once it gave the list.
+  Unread? _notRead;
   bool _older = false; // the hub that answers has no waitlist
   bool _earlier = false; // the parties that went off the list are shown
   String? _busy; // the party a change is on its way for
@@ -132,7 +136,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       setState(() => _book = book);
       _armClock();
     } on ApiException {
-      // the row keeps what it showed
+      _poll.missed(); // the row keeps what it showed, until it is read again
     }
   }
 
@@ -159,17 +163,17 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       });
       _armClock();
     } on ApiException catch (err) {
+      _poll.missed();
       if (!mounted) return;
       // No hub answered, or one did and would not give the list: the bar says which. With no list to show,
       // the middle says that it could not be read, where "Nobody is waiting" would be a guess.
-      final away = err.status == null;
-      final refused = away ? null : (err.detail?['message'] as String?) ?? err.message;
-      final words = _list == null ? notRead(err, 'The waitlist') : null;
-      if (away == _away && refused == _refused && words == _notRead) return;
+      final refused = err.away ? null : whyNot(err);
+      final why = _list == null ? unread(err, 'The waitlist', said: true) : null;
+      if (err.away == _away && refused == _refused && why == _notRead) return;
       setState(() {
-        _away = away;
+        _away = err.away;
         _refused = refused;
-        _notRead = words;
+        _notRead = why;
       });
     }
   }
@@ -208,12 +212,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       return list;
     } on ApiException catch (err) {
       if (!mounted) return null;
-      _say(
-        err.status == null
-            ? 'The hub cannot be reached, and the list is kept there. Try again in a moment.'
-            : err.detail?['message'] as String? ?? err.message,
-        key: const ValueKey('waitlist-problem'),
-      );
+      _say(notDone(err, 'nothing was changed'), key: const ValueKey('waitlist-problem'));
       unawaited(_reader.now());
       return null;
     } finally {
@@ -257,11 +256,8 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
 
   /// A party was tapped: what can be done with it, as buttons.
   Future<void> _open(WaitParty party) async {
-    final picked = await showModalBottomSheet<_Do>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final picked = await showSheet<_Do>(
+      context,
       builder: (_) => _PartySheet(
         party: party,
         waited: party.waitedAt(_now()),
@@ -346,18 +342,14 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       appBar: AppBar(
         backgroundColor: awayBarColor(context, away: behind),
         title: BarTitle(
-          title: const Text('Waitlist'),
+          title: const OneLine('Waitlist'),
           // With no list to show there is nothing that may be behind: the bar says where the list is.
           note: behind
               ? (refused ?? (list == null ? 'The hub is not answering: the list is kept there' : awayWords))
               : waiting.isNotEmpty
               ? '${waiting.length == 1 ? '1 party' : '${waiting.length} parties'} · ${guestWords(counts.guests)}'
               : null,
-          briefer: !behind
-              ? const []
-              : refused == null
-              ? awayBriefer
-              : [firstOf(refused)],
+          briefer: behind ? brieferOf(refused ?? hubAway) : const [],
           noteKey: ValueKey(behind ? 'waitlist-away' : 'waitlist-count'),
           noteColor: behind ? null : scheme.onSurfaceVariant,
         ),
@@ -395,18 +387,17 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
           Expanded(
             child: _older
                 // a hub from before the waitlist: said as every such place says it
-                ? const NotRead(
+                ? const NotRead.because(
+                    Unread('This hub is older than the waitlist. Update the hub for it.', older: true),
                     key: ValueKey('waitlist-older'),
-                    older: true,
-                    words: 'This hub is older than the waitlist. Update the hub for it.',
                   )
                 : list == null
                 // Nothing a hub said yet: reading, or (no hub gave it) not read, with the way to ask again.
                 // Never "Nobody is waiting": that is for the hub to say (docs/one-look.md).
                 ? (_notRead != null
-                      ? NotRead(
+                      ? NotRead.because(
+                          _notRead!,
                           key: const ValueKey('waitlist-not-read'),
-                          words: _notRead!,
                           onAgain: () {
                             setState(() => _notRead = null); // reading again, and it shows
                             unawaited(_reader.now());
@@ -471,7 +462,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
                           ),
                           subtitle: counts.averageWaitMinutes == null
                               ? null
-                              : Text('Seated after ${waitWords(counts.averageWaitMinutes!)} on average'),
+                              : UnbrokenText('Seated after ${lengthWords(counts.averageWaitMinutes!)} on average'),
                           trailing: FoldArrow(out: _earlier),
                           onTap: () => setState(() => _earlier = !_earlier),
                         ),
@@ -481,27 +472,26 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               for (final party in earlier)
-                                ListTile(
+                                RowWithButton(
                                   key: ValueKey('earlier:${party.id}'),
                                   dense: true,
-                                  contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                                  padding: const EdgeInsets.only(left: 12, right: 4),
                                   leading: _SizeBadge(size: party.size, muted: true),
+                                  leadingWide: 40,
                                   title: Text(party.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                  subtitle: Text(
+                                  says: UnbrokenText(
                                     [
                                       if (party.isSeated)
                                         party.tableLabel.isEmpty ? 'Seated' : 'Seated at ${party.tableLabel}'
                                       else
                                         leftWords(party.leftWhy),
-                                      if (party.waitedMinutes != null) 'after ${waitWords(party.waitedMinutes!)}',
+                                      if (party.waitedMinutes != null) 'after ${lengthWords(party.waitedMinutes!)}',
                                       if (party.endedBy.isNotEmpty) party.endedBy,
                                     ].join(' · '),
                                   ),
-                                  trailing: TextButton(
-                                    key: ValueKey('party-back:${party.id}'),
-                                    onPressed: _busy != null ? null : () => _back(party),
-                                    child: const Text('Put back'),
-                                  ),
+                                  button: 'Put back',
+                                  buttonKey: ValueKey('party-back:${party.id}'),
+                                  onPressed: _busy != null ? null : () => _back(party),
                                 ),
                             ],
                           ),
@@ -598,9 +588,9 @@ class _PartyCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
               decoration: BoxDecoration(color: pill, borderRadius: BorderRadius.circular(8)),
               child: Text(
-                waitWords(waited),
+                lengthWords(waited),
                 semanticsLabel:
-                    'waited ${waitWords(waited)}'
+                    'waited ${lengthWords(waited)}'
                     '${level == TimerLevel.late
                         ? ', past the time told'
                         : level == TimerLevel.warn
@@ -613,10 +603,10 @@ class _PartyCard extends StatelessWidget {
                 ),
               ),
             ),
-            Text(quoted == null ? 'no time told' : 'told ${waitWords(quoted)}', style: small),
+            Text(quoted == null ? 'no time told' : 'told ${lengthWords(quoted)}', style: small),
             if (calledAgo != null)
               Text(
-                calledAgo == 0 ? 'called just now' : 'called ${waitWords(calledAgo!)} ago',
+                calledAgo == 0 ? 'called just now' : 'called ${lengthWords(calledAgo!)} ago',
                 key: ValueKey('party-called:${party.id}'),
                 style: small?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
               ),
@@ -694,11 +684,11 @@ class _PartySheet extends StatelessWidget {
           children: [
             Text(party.label, style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(
+            UnbrokenText(
               [
                 'Came at ${clockTime(party.atMs)}',
-                'waited ${waitWords(waited)}',
-                quoted == null ? 'no time told' : 'told ${waitWords(quoted)}',
+                'waited ${lengthWords(waited)}',
+                quoted == null ? 'no time told' : 'told ${lengthWords(quoted)}',
                 if (party.by.isNotEmpty) 'added by ${party.by}',
               ].join(' · '),
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),

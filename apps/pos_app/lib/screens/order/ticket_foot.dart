@@ -2,19 +2,20 @@ part of '../order_screen.dart';
 
 /// "Paid cash (tendered 20.00)", "Paid elsewhere · sending"; "Paid online" for what the website took.
 String _paymentLabel(Payment p) => [
-  paidOnline(p) ? paidOnlineNote : 'Paid ${p.method}${p.tendered != null ? ' (tendered ${p.tendered})' : ''}',
+  paidOnline(p) ? paidOnlineNote : 'Paid ${p.method}${p.tendered != null ? ' (tendered ${grouped(p.tendered!)})' : ''}',
   if (p.pending) 'sending',
 ].join(' · ');
 
-/// "Manager comp · on Peking Duck · Mike approved"; for a guest's points, "Points · 50 points · Mike approved".
-String _discountLabel(CheckDiscount d, Check check) {
+/// "Manager comp · on Peking Duck · Mike approved"; for a guest's points, "Points · 50 points · Mike approved". Then the
+/// same with less of it, for a narrow check: without who approved it, and its name alone.
+List<String> _discountForms(CheckDiscount d, Check check) {
   final on = d.lineId == null ? null : check.line(d.lineId!)?.name;
-  return [
+  final what = [
     d.name,
     if (on != null) 'on $on',
     if (d.spendsPoints && d.points != null) pointsWords(d.points!),
-    if (d.approvedBy != null) '${d.approvedBy} approved',
   ].join(' · ');
+  return [if (d.approvedBy case final by?) '$what · $by approved', what, d.name];
 }
 
 /// 7.00 -> 7, 6.25 -> 6.25.
@@ -22,6 +23,139 @@ String _rate(String pct) {
   final value = double.tryParse(pct);
   if (value == null) return pct;
   return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
+}
+
+/// The dishes of a check, and under them what it comes to, from the top: what came off it and what went on, with the
+/// tax ([sums]), the [total] with its buttons, what was [paid], and what is [due].
+///
+/// Where all of that would leave the dishes too little room (a phone on its side, a small phone with large type, a
+/// check that many paid a part of), [sums] and [paid] stand at the end of the dishes and scroll with them. The total,
+/// its buttons and what is due stay in view everywhere (docs/how-much-fits.md, "Under the dishes of a check").
+class _DishesAndFoot extends StatelessWidget {
+  const _DishesAndFoot({required this.dishes, this.sums = const [], this.total, this.paid = const [], this.due});
+
+  /// The list of the dishes, with what stands at its end (null for nothing).
+  final Widget Function(Widget? end) dishes;
+  final List<_FootRow> sums;
+
+  /// Null for a check that nothing has priced yet: its dishes stand alone.
+  final _FootRow? total;
+  final List<_FootRow> paid;
+  final _FootRow? due;
+
+  /// How much of the pane the dishes keep: three of them with nothing said under them.
+  static const _least = 150.0;
+
+  static const _border = 1.5;
+  static const _side = 14.0; // where the headings and the counts of the dishes begin, and their bins end
+  static const _inside = EdgeInsets.fromLTRB(_side, 10, _side, 14);
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final looks = BoxDecoration(
+      color: PosColors.of(context).checkFooter,
+      border: Border(
+        top: BorderSide(color: scheme.outlineVariant, width: _border),
+      ),
+    );
+    Widget pane({Widget? end, List<Widget>? foot, EdgeInsets inside = _inside}) => CustomMultiChildLayout(
+      delegate: _OverItsFoot(),
+      children: [
+        LayoutId(id: _Pane.dishes, child: dishes(end)),
+        if (foot != null)
+          LayoutId(
+            id: _Pane.foot,
+            // (of a foot taller than the pane, as a keyboard leaves one, the last of it is what is seen)
+            child: UnconstrainedBox(
+              constrainedAxis: Axis.horizontal,
+              alignment: Alignment.bottomCenter,
+              clipBehavior: Clip.hardEdge,
+              child: Container(
+                key: const ValueKey('check-foot'),
+                decoration: looks,
+                padding: inside,
+                child: Column(children: foot),
+              ),
+            ),
+          ),
+      ],
+    );
+    final total = this.total;
+    if (total == null) return LayoutBuilder(builder: (_, _) => pane());
+    final all = [...sums, const _FootGap.line(), total, ...paid, ?due];
+    // Each is made once for all the frames in which a keyboard rises, and so is what the rows take.
+    double? wide;
+    var tall = 0.0;
+    Widget? whole, low;
+    return LayoutBuilder(
+      builder: (_, room) {
+        if (wide != room.maxWidth) {
+          wide = room.maxWidth;
+          tall = _border + _inside.vertical;
+          for (final row in all) {
+            tall += row.tall(context, room.maxWidth - _inside.horizontal);
+          }
+        }
+        if (room.maxHeight - tall >= _least) return whole ??= pane(foot: all);
+        const slim = EdgeInsets.fromLTRB(_side, 8, _side, 8);
+        return low ??= pane(
+          end: Container(
+            key: const ValueKey('check-end'),
+            decoration: looks,
+            padding: slim,
+            child: Column(children: [...sums, if (paid.isNotEmpty) const _FootGap.line(), ...paid]),
+          ),
+          foot: [total, ?due],
+          inside: slim,
+        );
+      },
+    );
+  }
+}
+
+enum _Pane { dishes, foot }
+
+/// The foot takes what it needs, and never more than there is; the dishes have the rest.
+class _OverItsFoot extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    var foot = 0.0;
+    if (hasChild(_Pane.foot)) {
+      final most = BoxConstraints(minWidth: size.width, maxWidth: size.width, maxHeight: size.height);
+      foot = layoutChild(_Pane.foot, most).height;
+      positionChild(_Pane.foot, Offset(0, size.height - foot));
+    }
+    layoutChild(_Pane.dishes, BoxConstraints.tight(Size(size.width, size.height - foot)));
+    positionChild(_Pane.dishes, Offset.zero);
+  }
+
+  @override
+  bool shouldRelayout(_OverItsFoot old) => false;
+}
+
+/// A row under the dishes of a check. It says how tall it will be before it is placed: what has no room there stands
+/// at the end of the dishes ([_DishesAndFoot]).
+abstract class _FootRow extends StatelessWidget {
+  const _FootRow({super.key});
+
+  /// How tall the row is where it is [wide].
+  double tall(BuildContext context, double wide);
+}
+
+/// A little room between two rows, or ([_FootGap.line]) a line between what comes together and what it comes to.
+class _FootGap extends _FootRow {
+  const _FootGap(this._high) : _line = false;
+  const _FootGap.line() : _high = 13, _line = true;
+
+  final double _high;
+  final bool _line;
+
+  @override
+  double tall(BuildContext context, double wide) => _high;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(height: _high, child: _line ? const Divider(height: 1) : null);
 }
 
 /// The Bill button beside the total: a tap prints the guest's bill, a hold picks the printer this screen's
@@ -54,7 +188,7 @@ class _BillButton extends StatelessWidget {
           // as tall as a finger needs and no taller: the foot of the check is always on the screen
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 42),
+          minimumSize: const Size(0, _TotalFoot.buttonTall),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),
@@ -84,7 +218,7 @@ class _LabelsButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 42),
+          minimumSize: const Size(0, _TotalFoot.buttonTall),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),
@@ -98,6 +232,8 @@ class _PayButton extends StatelessWidget {
 
   final VoidCallback onTap;
 
+  static const tall = 38.0;
+
   @override
   Widget build(BuildContext context) {
     return FilledButton.tonal(
@@ -106,7 +242,7 @@ class _PayButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         visualDensity: VisualDensity.standard,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(0, 38),
+        minimumSize: const Size(0, tall),
         padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
       child: const Text('Pay'),
@@ -139,7 +275,7 @@ class _SplitButton extends StatelessWidget {
         style: OutlinedButton.styleFrom(
           visualDensity: VisualDensity.standard,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(0, 42),
+          minimumSize: const Size(0, _TotalFoot.buttonTall),
           padding: const EdgeInsets.symmetric(horizontal: 12),
         ),
       ),
@@ -152,9 +288,9 @@ class _SplitButton extends StatelessWidget {
 /// beside the total and cost no row. They never run off a narrow check: where they do not fit with their
 /// icons they are words alone (a small tablet shows the check on a third of its width), and where the words
 /// do not fit either they take the row above the total.
-class _TotalFoot extends StatelessWidget {
+class _TotalFoot extends _FootRow {
   const _TotalFoot({
-    required this.label,
+    required this.updating,
     required this.amount,
     required this.checks,
     required this.onSplit,
@@ -163,9 +299,11 @@ class _TotalFoot extends StatelessWidget {
     required this.buttons,
     this.labels = false,
     this.onLabels,
+    this.followed = false,
   });
 
-  final String label;
+  /// The total is this device's own, until a hub has priced the check.
+  final bool updating;
   final String amount;
   final int checks;
 
@@ -181,28 +319,57 @@ class _TotalFoot extends StatelessWidget {
   /// False for a check with no dish: nothing to bill, split or label.
   final bool buttons;
 
+  /// Something stands under it (what was paid, what is due), and stays clear of it.
+  final bool followed;
+
+  static const _updating = 'updating';
+  static const buttonTall = 42.0;
   static const _gap = 6.0;
   static const _around = 10.0; // on either side of the buttons, between the label and the amount
-  static const _labelRoom = 44.0; // what "Total" needs to stay a word
 
-  @override
-  Widget build(BuildContext context) {
-    if (!buttons) return _TotalRow(label, amount, strong: true);
+  _TotalRow get _line => _TotalRow(updating ? 'Total (updating)' : 'Total', amount, strong: true);
+
+  /// How the buttons stand where the row is [wide]: beside the total or over it, with their icons or as words alone,
+  /// and on how many rows.
+  ({bool beside, bool tight, int rows}) _stand(BuildContext context, double wide) {
     final theme = Theme.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    double wide(String text, TextStyle? style) => (TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout()).width;
-    final split = onSplit;
-    final words = [if (split != null) _SplitButton.words(checks), if (labels) 'Labels', 'Bill'];
-    final written = words.fold(0.0, (sum, word) => sum + wide(word, theme.textTheme.labelLarge));
+    final words = [if (onSplit != null) _SplitButton.words(checks), if (labels) 'Labels', 'Bill'];
+    final written = words.fold(0.0, (sum, word) => sum + wordsWide(context, word, theme.textTheme.labelLarge));
     // each button: its word, its padding and, with an icon, the icon and the space after it
     final plain = written + words.length * 2 * 12 + (words.length - 1) * _gap;
     final iconed = plain + words.length * (18 + 8);
-    final total = wide(amount, theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800));
+    final strong = _strong(theme);
+    final label = _TotalRow.labelWide(context, 'Total', strong, _updating);
+    final room = wide - wordsWide(context, grouped(amount), strong) - label - 2 * _around;
+    if (plain <= room) return (beside: true, tight: iconed > room, rows: 1);
+    return (beside: false, tight: iconed > wide, rows: plain > wide ? 2 : 1);
+  }
+
+  /// What stays free under it: a little, and what the small word hangs out under the buttons with large type.
+  double _under(BuildContext context, {bool beside = false}) => !followed
+      ? 0
+      : 4 + (beside ? _TotalRow.hangsOut(context, _updating, _strong(Theme.of(context)), from: buttonTall) : 0);
+
+  static TextStyle? _strong(ThemeData theme) => theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800);
+
+  @override
+  double tall(BuildContext context, double wide) {
+    final line = _line.tall(context, wide);
+    if (!buttons) return line + _under(context);
+    final stand = _stand(context, wide);
+    final under = _under(context, beside: stand.beside);
+    return under + (stand.beside ? math.max(buttonTall, line) : stand.rows * (buttonTall + _gap) + line);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!buttons) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: _under(context)),
+        child: _line,
+      );
+    }
+    final split = onSplit;
     // a Wrap, so that three buttons too wide for the check in large type take two rows and never run off it
     Widget row({required bool tight}) => Wrap(
       alignment: WrapAlignment.end,
@@ -217,33 +384,55 @@ class _TotalFoot extends StatelessWidget {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final room = constraints.maxWidth - total - _labelRoom - 2 * _around;
-        if (plain <= room) return _TotalRow(label, amount, strong: true, action: row(tight: iconed > room));
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            row(tight: iconed > constraints.maxWidth),
-            const SizedBox(height: 6),
-            _TotalRow(label, amount, strong: true),
-          ],
+        final stand = _stand(context, constraints.maxWidth);
+        return Padding(
+          padding: EdgeInsets.only(bottom: _under(context, beside: stand.beside)),
+          child: stand.beside
+              ? _TotalRow(
+                  'Total',
+                  amount,
+                  strong: true,
+                  under: _updating,
+                  hangs: updating,
+                  action: row(tight: stand.tight),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    row(tight: stand.tight),
+                    const SizedBox(height: _gap),
+                    _line,
+                  ],
+                ),
         );
       },
     );
   }
 }
 
-class _TotalRow extends StatelessWidget {
+class _TotalRow extends _FootRow {
   const _TotalRow(
     this.label,
     this.amount, {
     super.key,
+    this.shorter = const [],
     this.strong = false,
     this.onTap,
     this.action,
+    this.under,
+    this.hangs = false,
     this.offered = false,
   });
 
   final String label;
+
+  /// The same with less of it, for a check on which [label] takes more than two lines: the longest that does not.
+  final List<String> shorter;
+
+  /// A small word that hangs from the label while it [hangs]. Its room is kept all the time, so that nothing moves as
+  /// it comes and goes. Only beside an [action], which is taller than the label.
+  final String? under;
+  final bool hangs;
   final String amount;
   final bool strong;
 
@@ -256,39 +445,108 @@ class _TotalRow extends StatelessWidget {
   /// The row is not on the check yet, and [amount] is what a tap on it does, in the colour of a button.
   final bool offered;
 
+  static const _apart = 8.0; // a long label stays clear of the amount
+  static const _cross = 6.0 + 14.0; // what the cross takes (or the plus), with the room before it
+
+  /// The most lines a label takes: a church's whole name on a small phone in large type.
+  static const _lines = 3;
+
+  TextStyle? _style(ThemeData theme) => strong
+      ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)
+      : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+
+  static TextStyle? _small(ThemeData theme) =>
+      theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.1);
+
+  /// How far under the top of the label the small word begins.
+  static double _down(BuildContext context) => MediaQuery.textScalerOf(context).scale(21);
+
+  /// How wide a label is that the small word [under] may hang from: as wide as the wider of the two.
+  static double labelWide(BuildContext context, String label, TextStyle? style, String under) =>
+      columnWide(context, [under], _small(Theme.of(context)), least: columnWide(context, [label], style));
+
+  /// How far the small word hangs out under a row [from] high, the label in its middle.
+  static double hangsOut(BuildContext context, String under, TextStyle? style, {required double from}) {
+    final label = wordsSize(context, under, style).height;
+    final word = wordsSize(context, under, _small(Theme.of(context))).height;
+    return math.max(0, (from - label) / 2 + _down(context) + word - from);
+  }
+
+  TextStyle? _sumStyle(ThemeData theme, TextStyle? style) => offered
+      ? style?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)
+      : style?.copyWith(fontFeatures: PosTheme.tabular);
+
+  /// What the label says where the row is [wide], and how wide it may be.
+  (String, double) _said(BuildContext context, TextStyle? style, double wide) {
+    final sum = wordsWide(context, grouped(amount), _sumStyle(Theme.of(context), style));
+    final room = math.max(0.0, wide - _apart - sum.ceil() - (onTap == null ? 0 : _cross));
+    final said = [label, ...shorter].firstWhere(
+      (words) => wordsStand(context, words, style, room: room, lines: 2),
+      orElse: () => shorter.lastOrNull ?? label,
+    );
+    return (said, room);
+  }
+
+  @override
+  double tall(BuildContext context, double wide) {
+    final style = _style(Theme.of(context));
+    if (action != null) return math.max(_PayButton.tall, wordsSize(context, label, style).height);
+    final (said, room) = _said(context, style, wide);
+    return tallestOf(context, [said], style, room, lines: _lines) + (onTap == null ? 0 : 2 * 2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final baseStyle = strong
-        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)
-        : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final row = Row(
-      children: [
-        if (action == null)
-          Expanded(
-            child: Text(label, style: baseStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
-          )
-        else
-          // the button right after the label, the amount still at the edge; a narrow check shortens the label
+    final style = _style(theme);
+    final sum = Text(grouped(amount), style: _sumStyle(theme, style));
+    if (action != null) {
+      final under = this.under;
+      // the button right after the label, the amount still at the edge; a narrow check shortens the label
+      return Row(
+        children: [
           Expanded(
             child: Row(
               children: [
                 Flexible(
-                  child: Text(label, style: baseStyle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: under == null ? 0 : labelWide(context, label, style, under)),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Text(label, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        // it comes and goes with every dish, and the label stays where it is: it hangs from it
+                        if (under != null && hangs)
+                          PositionedDirectional(
+                            start: 0,
+                            top: _down(context),
+                            child: Text(under, style: _small(theme), maxLines: 1),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: action),
               ],
             ),
           ),
-        Text(
-          amount,
-          style: offered
-              ? baseStyle?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w700)
-              : baseStyle?.copyWith(fontFeatures: PosTheme.tabular),
+          sum,
+        ],
+      );
+    }
+    Widget row(String said) => Row(
+      // the amount beside the first line of a label that takes more of them
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(said, style: style, maxLines: _lines, overflow: TextOverflow.ellipsis),
         ),
+        const SizedBox(width: _apart),
+        sum,
         if (onTap != null)
           Padding(
-            padding: const EdgeInsets.only(left: 6),
+            // (in the middle of the first line)
+            padding: EdgeInsets.only(left: 6, top: (wordsSize(context, amount, style).height - 14) / 2),
             child: Icon(
               offered ? Icons.add : Icons.close,
               size: 14,
@@ -297,10 +555,13 @@ class _TotalRow extends StatelessWidget {
           ),
       ],
     );
-    if (onTap == null) return row;
+    final whole = shorter.isEmpty
+        ? row(label)
+        : LayoutBuilder(builder: (context, room) => row(_said(context, style, room.maxWidth).$1));
+    if (onTap == null) return whole;
     return InkWell(
       onTap: onTap,
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: row),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: whole),
     );
   }
 }

@@ -23,7 +23,7 @@ mixin _KitchenApi on PosTransport {
   /// hub older than the screens.
   Future<KitchenMinutes?> kitchenMinutes() async {
     try {
-      return KitchenMinutes.fromJson(await _get('/settings/kitchen_screens'));
+      return await _get('/settings/kitchen_screens').read(KitchenMinutes.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404 || err.status == 405) return null;
       rethrow;
@@ -31,15 +31,13 @@ mixin _KitchenApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) sets those minutes for every station's screen.
-  Future<KitchenMinutes> saveKitchenMinutes(String token, KitchenMinutes minutes) async => KitchenMinutes.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/kitchen_screens'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode(minutes.toJson()),
-      ),
+  Future<KitchenMinutes> saveKitchenMinutes(String token, KitchenMinutes minutes) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/kitchen_screens'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode(minutes.toJson()),
     ),
-  );
+  ).read(KitchenMinutes.fromJson);
 
   /// The prep list of [day] (a day of service, `2026-11-21`; docs/catering.md): what its orders ahead need
   /// made, added up for each station. Null from a hub older than the list.
@@ -55,14 +53,12 @@ mixin _KitchenApi on PosTransport {
   /// Prints the prep list of [day] at [printer] (the one this screen keeps for its bills, by id) or, without
   /// one, where the location's bills print. Returns the name of the printer it was sent to. 409 with a
   /// `message` when the day has no dish or the location has no printer.
-  Future<String> printPrep(String day, {String? printer}) async => _printedAt(
-    await _post(
-      '/orders/ahead/prep/print',
-      {'day': day, 'printer': ?printer},
-      timeout: const Duration(seconds: 6),
-      once: true,
-    ),
-  );
+  Future<String> printPrep(String day, {String? printer}) => _post(
+    '/orders/ahead/prep/print',
+    {'day': day, 'printer': ?printer},
+    timeout: const Duration(seconds: 6),
+    once: true,
+  ).read(_printedAt);
 
   /// The one-tap notes as this terminal last read them, for a dish's sheet opened before the hub answers
   /// again: the buttons are there at once.
@@ -85,15 +81,13 @@ mixin _KitchenApi on PosTransport {
 
   /// A manager (token from [adminSession]) lists the one-tap notes for every terminal.
   Future<KitchenNotes> saveKitchenNotes(String token, KitchenNotes notes) async {
-    final saved = KitchenNotes.fromJson(
-      await _withFailover(
-        (base) => _client.put(
-          Uri.parse('$base/settings/kitchen_notes'),
-          headers: {'content-type': 'application/json', ..._bearer(token)},
-          body: jsonEncode(notes.toJson()),
-        ),
+    final saved = await _withFailover(
+      (base) => _client.put(
+        Uri.parse('$base/settings/kitchen_notes'),
+        headers: {'content-type': 'application/json', ..._bearer(token)},
+        body: jsonEncode(notes.toJson()),
       ),
-    );
+    ).read(KitchenNotes.fromJson);
     kitchenNotesKnown = saved.notes;
     return saved;
   }
@@ -102,7 +96,7 @@ mixin _KitchenApi on PosTransport {
 
   /// One day of the waste log, the newest entry first, with the location's reasons: the day that is running,
   /// or [day] ("2026-11-16"). 404 from a hub older than the log.
-  Future<WasteDay> wasteDay({String? day}) async => WasteDay.fromJson(await _get('/waste', query: {'day': ?day}));
+  Future<WasteDay> wasteDay({String? day}) => _get('/waste', query: {'day': ?day}).read(WasteDay.fromJson);
 
   /// Somebody writes down food that was wasted: a dish of the menu ([variantId], which the hub names and
   /// prices itself) or something typed ([name]), how many, and a reason of the location's list. [id] is
@@ -118,36 +112,36 @@ mixin _KitchenApi on PosTransport {
     String note = '',
     String? device,
     String? id,
-  }) async => WasteEntry.fromJson(
-    await _post('/waste', {
-      'staff_id': staffId,
-      'variant_id': ?variantId,
-      'entry_id': ?entryId,
-      'name': name,
-      'qty': qty,
-      'reason': reason,
-      'note': note,
-      'device': device ?? '',
-      'id': ?id,
-    }),
-  );
+  }) => _post('/waste', {
+    'staff_id': staffId,
+    'variant_id': ?variantId,
+    'entry_id': ?entryId,
+    'name': name,
+    'qty': qty,
+    'reason': reason,
+    'note': note,
+    'device': device ?? '',
+    'id': ?id,
+  }).read(WasteEntry.fromJson);
 
   /// Strikes an entry out: the person who wrote it, the day they wrote it ([staffId]), or a manager any day
   /// ([token]). It stays in the log, readable, and counts in no total.
-  Future<WasteEntry> strikeWaste(String entryId, {String staffId = '', String? token}) async => WasteEntry.fromJson(
-    await _post('/waste/$entryId/strike', {'staff_id': staffId}, headers: token == null ? null : _bearer(token)),
-  );
+  Future<WasteEntry> strikeWaste(String entryId, {String staffId = '', String? token}) => _post(
+    '/waste/$entryId/strike',
+    {'staff_id': staffId},
+    headers: token == null ? null : _bearer(token),
+  ).read(WasteEntry.fromJson);
 
   /// The waste of a span of days added up by day, by reason and by dish (manager token). The days are asked
   /// as [salesReport] asks them. 404 from a hub older than the log.
-  Future<WasteReport> wasteReport(String token, {String? from, String? to}) async =>
-      WasteReport.fromJson(await _get('/reports/waste', query: {'from': ?from, 'to': ?to}, headers: _bearer(token)));
+  Future<WasteReport> wasteReport(String token, {String? from, String? to}) =>
+      _get('/reports/waste', query: {'from': ?from, 'to': ?to}, headers: _bearer(token)).read(WasteReport.fromJson);
 
   /// The location's reasons for the waste log, in the order the buttons show. Null from a hub older than
   /// the log.
   Future<WasteReasons?> wasteReasons() async {
     try {
-      return WasteReasons.fromJson(await _get('/settings/waste'));
+      return await _get('/settings/waste').read(WasteReasons.fromJson);
     } on ApiException catch (err) {
       if (err.status == 404) return null;
       rethrow;
@@ -155,13 +149,11 @@ mixin _KitchenApi on PosTransport {
   }
 
   /// A manager (token from [adminSession]) lists the reasons for every terminal.
-  Future<WasteReasons> saveWasteReasons(String token, List<String> reasons) async => WasteReasons.fromJson(
-    await _withFailover(
-      (base) => _client.put(
-        Uri.parse('$base/settings/waste'),
-        headers: {'content-type': 'application/json', ..._bearer(token)},
-        body: jsonEncode({'reasons': reasons}),
-      ),
+  Future<WasteReasons> saveWasteReasons(String token, List<String> reasons) => _withFailover(
+    (base) => _client.put(
+      Uri.parse('$base/settings/waste'),
+      headers: {'content-type': 'application/json', ..._bearer(token)},
+      body: jsonEncode({'reasons': reasons}),
     ),
-  );
+  ).read(WasteReasons.fromJson);
 }

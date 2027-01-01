@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../contests.dart';
 import '../bag.dart';
 import '../camera.dart';
 import '../cent_rounding.dart';
+import '../clock.dart' show onDayGone;
 import '../coursing.dart';
 import '../delivery_fee.dart';
 import '../desk_phone.dart';
@@ -29,7 +31,6 @@ import '../printers.dart';
 import '../restaurant.dart';
 import '../setting_search.dart';
 import '../shipday.dart';
-import '../side_by_side.dart';
 import '../staff_list.dart';
 import '../kitchen_screen.dart';
 import '../table_timers.dart';
@@ -39,6 +40,7 @@ import '../text_files.dart';
 import '../timeclock.dart';
 import '../voids.dart';
 import '../waste.dart';
+import '../words.dart' show endingIn, inParts;
 import 'adjustments_screen.dart';
 import 'address_list_dialog.dart';
 import 'bag_question_dialog.dart';
@@ -56,6 +58,7 @@ import 'food_cost_aim_dialog.dart';
 import 'food_cost_categories_screen.dart';
 import 'guest_display_dialog.dart';
 import 'guests_screen.dart';
+import 'kept_behind.dart';
 import 'kitchen_minutes_dialog.dart';
 import 'kitchen_notes_dialog.dart';
 import 'kitchen_times_screen.dart';
@@ -63,6 +66,7 @@ import 'live_drive_dialog.dart';
 import 'location_search.dart';
 import 'logbook_screen.dart';
 import 'not_read.dart';
+import 'one_line.dart';
 import 'online_orders_screen.dart';
 import 'points_dialog.dart';
 import 'hub_keys_screen.dart';
@@ -87,11 +91,14 @@ import 'theme.dart';
 import 'ticket_skips_dialog.dart';
 import 'time_clock_screen.dart';
 import 'today_screen.dart';
+import 'unbroken_text.dart';
 import 'void_rules_dialog.dart';
 import 'waste_reasons_dialog.dart';
 import 'waste_screen.dart';
+import 'words_room.dart';
 
 part 'location_settings/state.dart';
+part 'location_settings/asking.dart';
 part 'location_settings/search.dart';
 part 'location_settings/waiting.dart';
 part 'location_settings/courses.dart';
@@ -188,6 +195,7 @@ class LocationSettingsScreen extends StatefulWidget {
 /// (test/screens_shape_test.dart).
 class _LocationSettingsScreenState extends _LocationSettingsCore
     with
+        _LocationAsking,
         _LocationSearch,
         _LocationWaiting,
         _LocationCourses,
@@ -211,6 +219,7 @@ class _LocationSettingsScreenState extends _LocationSettingsCore
 
   @override
   void dispose() {
+    _holding?.cancel();
     HardwareKeyboard.instance.removeHandler(_searchKey);
     _find.dispose();
     _findFocus.dispose();

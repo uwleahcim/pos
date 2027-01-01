@@ -41,9 +41,10 @@ trades a guest's points for one of a listed dish on the check: a row Points on t
 At the foot of the sheet, under "Sales tax", **Tax exempt** marks the whole check exempt from sales tax for
 an organisation with a certificate, with a manager's PIN (`tax-exempt.md`).
 
-Every discount and charge is its own row under the subtotal, with who approved it. **Tap a row to take it
-off.** The automatic gratuity comes off only with a manager's PIN; a delivery fee or a charge staff added
-comes off freely.
+Every discount and charge is its own row under the subtotal. A discount says what it is on and who approved
+it where the check has room for that (`how-much-fits.md`, "Under the dishes of a check"); **History** says both
+on every screen. **Tap a row to take it off.** The automatic gratuity comes off only with a manager's PIN; a
+delivery fee or a charge staff added comes off freely.
 
 Discounts need a hub or the cloud: a screen taking orders offline (red cloud) cannot apply one, because
 nobody can check the PIN. Each discount takes the audit photo like a fire or a void.

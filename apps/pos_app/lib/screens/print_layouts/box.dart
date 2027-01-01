@@ -44,7 +44,6 @@ mixin _PrintLayoutsBox
     final boxOpen = _expandedElementId == boxEl.id;
     final boxFocused = _lastFocusedElementId == boxEl.id;
     final pct = _boxPrintablePct(profile, boxEl);
-    final showInlineUnbox = boxEl.elements.isNotEmpty && MediaQuery.sizeOf(context).width >= 430;
 
     LayoutElement? selectedNested;
     for (final sub in boxEl.elements) {
@@ -57,6 +56,24 @@ mixin _PrintLayoutsBox
     final visualInset = (boxEl.margin * 0.22).clamp(0.0, 24.0);
     final styleLabel = boxStyleLabels[boxEl.style] ?? boxEl.style;
     final countSuffix = boxEl.elements.isEmpty ? '' : ' (${boxEl.elements.length})';
+    final inverted = boxEl.invert ? ' · Inverted' : '';
+    final reshapes = <_Reshape>[
+      if (boxEl.elements.isNotEmpty)
+        (
+          key: 'box-unbox:${boxEl.id}',
+          says: 'Unbox (keep elements as normal rows)',
+          inSettings: 'Unbox (keep elements)',
+          icon: Icons.view_agenda_outlined,
+          onPressed: () => _updateActiveProfile(profile.unboxElement(boxEl.id)),
+        ),
+      (
+        key: 'delete:${boxEl.id}',
+        says: 'Remove bounding box',
+        inSettings: 'Remove',
+        icon: Icons.delete_outline,
+        onPressed: () => _removeElement(boxEl.id),
+      ),
+    ];
 
     return _wrapInsertedAnchor(
       boxEl.id,
@@ -83,59 +100,54 @@ mixin _PrintLayoutsBox
                 child: Row(
                   children: [
                     _dragHandle(context, loaded, profile.docType, boxEl),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 20,
-                          child: IconButton(
-                            key: ValueKey('up:${boxEl.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 16,
-                            tooltip: 'Move box up',
-                            onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
-                            icon: const Icon(Icons.keyboard_arrow_up),
+                    KeepsItsTaps(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 20,
+                            child: IconButton(
+                              key: ValueKey('up:${boxEl.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 16,
+                              tooltip: 'Move box up',
+                              onPressed: index > 0 ? () => _moveElement(index, index - 1) : null,
+                              icon: const Icon(Icons.keyboard_arrow_up),
+                            ),
                           ),
-                        ),
-                        SizedBox(
-                          width: 24,
-                          height: 20,
-                          child: IconButton(
-                            key: ValueKey('down:${boxEl.id}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 16,
-                            tooltip: 'Move box down',
-                            onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
-                            icon: const Icon(Icons.keyboard_arrow_down),
+                          SizedBox(
+                            width: 24,
+                            height: 20,
+                            child: IconButton(
+                              key: ValueKey('down:${boxEl.id}'),
+                              padding: EdgeInsets.zero,
+                              iconSize: 16,
+                              tooltip: 'Move box down',
+                              onPressed: index < total - 1 ? () => _moveElement(index, index + 1) : null,
+                              icon: const Icon(Icons.keyboard_arrow_down),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                     const SizedBox(width: 4),
                     Icon(Icons.crop_din_outlined, size: 19, color: boxEl.enabled ? scheme.tertiary : scheme.outline),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bounding box · $styleLabel$countSuffix',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: boxEl.enabled ? null : scheme.outline,
-                            ),
-                          ),
-                          Text(
-                            boxEl.enabled
-                                ? 'Margin ${boxEl.margin} dots · $pct% printable width${boxEl.invert ? ' · Inverted' : ''}'
-                                : 'Hidden',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
+                      child: _RowName(
+                        enabled: boxEl.enabled,
+                        names: [
+                          'Bounding box · $styleLabel$countSuffix',
+                          'Bounding box$countSuffix',
+                          'Box$countSuffix',
+                          'Box',
+                        ],
+                        set: [
+                          'Margin ${boxEl.margin} dots · $pct% printable width$inverted',
+                          '$pct% printable width$inverted',
+                          '$pct% printable width',
+                          '$pct% wide',
                         ],
                       ),
                     ),
@@ -147,23 +159,8 @@ mixin _PrintLayoutsBox
                       onPressed: () => _pickForBox(loaded, profile, boxEl.id),
                       icon: Icon(Icons.add_circle_outline, color: scheme.tertiary),
                     ),
-                    if (showInlineUnbox)
-                      IconButton(
-                        key: ValueKey('box-unbox:${boxEl.id}'),
-                        tooltip: 'Unbox (keep elements as normal rows)',
-                        iconSize: 19,
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _updateActiveProfile(profile.unboxElement(boxEl.id)),
-                        icon: const Icon(Icons.view_agenda_outlined),
-                      ),
-                    IconButton(
-                      key: ValueKey('delete:${boxEl.id}'),
-                      tooltip: 'Remove bounding box',
-                      iconSize: 19,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _removeElement(boxEl.id),
-                      icon: const Icon(Icons.delete_outline),
-                    ),
+                    if (_besideTheName(context))
+                      for (final it in reshapes) _ReshapeButton(it),
                     Icon(Icons.tune_outlined, size: 19, color: boxOpen ? scheme.primary : scheme.onSurfaceVariant),
                     Switch(
                       key: ValueKey('toggle:${boxEl.id}'),
@@ -259,7 +256,16 @@ mixin _PrintLayoutsBox
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Divider(height: 1),
-                  Padding(padding: const EdgeInsets.all(12), child: _boxInspector(context, profile, boxEl)),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (!_besideTheName(context)) _ReshapeInSettings(reshapes),
+                        _boxInspector(context, profile, boxEl),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -368,116 +374,121 @@ mixin _PrintLayoutsBox
         child: Material(
           color: selected ? scheme.secondaryContainer : scheme.surface,
           borderRadius: BorderRadius.circular(6),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => setState(() {
-              final opening = !selected;
-              _lastFocusedElementId = sub.id;
-              _expandedElementId = opening ? sub.id : null;
-              if (opening) _ensureElementScenario(profile, sub);
-            }),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: selected
-                      ? scheme.primary
-                      : focused
-                      ? scheme.primary.withAlpha(150)
-                      : scheme.outlineVariant.withAlpha(140),
+          child: Semantics(
+            expanded: selected,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              onTap: () => setState(() {
+                final opening = !selected;
+                _lastFocusedElementId = sub.id;
+                _expandedElementId = opening ? sub.id : null;
+                if (opening) _ensureElementScenario(profile, sub);
+              }),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: selected
+                        ? scheme.primary
+                        : focused
+                        ? scheme.primary.withAlpha(150)
+                        : scheme.outlineVariant.withAlpha(140),
+                  ),
                 ),
-              ),
-              child: Row(
-                children: [
-                  _dragHandle(context, loaded, profile.docType, sub, compact: true),
-                  Icon(_elementIcon(sub), size: 17, color: sub.enabled ? scheme.primary : scheme.outline),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: LongPressDraggable<String>(
-                      data: sub.id,
-                      dragAnchorStrategy: pointerDragAnchorStrategy,
-                      onDragStarted: () => setState(() {
-                        _draggingElementId = sub.id;
-                        _lastFocusedElementId = sub.id;
-                      }),
-                      onDragEnd: (_) => setState(() => _draggingElementId = null),
-                      onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
-                      feedback: _dragFeedback(context, loaded, profile.docType, sub),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _elementTitle(loaded, profile.docType, sub),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: sub.enabled ? null : scheme.outline,
+                child: Row(
+                  children: [
+                    _dragHandle(context, loaded, profile.docType, sub, compact: true),
+                    Icon(_elementIcon(sub), size: 17, color: sub.enabled ? scheme.primary : scheme.outline),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: LongPressDraggable<String>(
+                        data: sub.id,
+                        dragAnchorStrategy: pointerDragAnchorStrategy,
+                        onDragStarted: () => setState(() {
+                          _draggingElementId = sub.id;
+                          _lastFocusedElementId = sub.id;
+                        }),
+                        onDragEnd: (_) => setState(() => _draggingElementId = null),
+                        onDraggableCanceled: (_, _) => setState(() => _draggingElementId = null),
+                        feedback: _dragFeedback(context, loaded, profile.docType, sub),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _elementTitle(loaded, profile.docType, sub),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: sub.enabled ? null : scheme.outline,
+                              ),
                             ),
-                          ),
-                          Text(
-                            _elementSubtitle(loaded, profile.docType, sub),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (boxEl.elements.length > 1 && subIdx > 0)
-                    SizedBox(
-                      width: 22,
-                      height: 24,
-                      child: IconButton(
-                        key: ValueKey('box-up:${sub.id}'),
-                        padding: EdgeInsets.zero,
-                        iconSize: 16,
-                        tooltip: 'Move up in box',
-                        onPressed: () => _updateActiveProfile(
-                          profile.moveInBox(boxEl.id, subIdx, subIdx - 1),
-                          focusElementId: sub.id,
+                            Text(
+                              _elementSubtitle(loaded, profile.docType, sub),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
                         ),
-                        icon: const Icon(Icons.keyboard_arrow_up),
                       ),
                     ),
-                  if (boxEl.elements.length > 1 && subIdx < boxEl.elements.length - 1)
-                    SizedBox(
-                      width: 22,
-                      height: 24,
-                      child: IconButton(
-                        key: ValueKey('box-down:${sub.id}'),
-                        padding: EdgeInsets.zero,
-                        iconSize: 16,
-                        tooltip: 'Move down in box',
-                        onPressed: () => _updateActiveProfile(
-                          profile.moveInBox(boxEl.id, subIdx, subIdx + 1),
-                          focusElementId: sub.id,
+                    if (boxEl.elements.length > 1 && subIdx > 0)
+                      SizedBox(
+                        width: 22,
+                        height: 24,
+                        child: IconButton(
+                          key: ValueKey('box-up:${sub.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move up in box',
+                          onPressed: () => _updateActiveProfile(
+                            profile.moveInBox(boxEl.id, subIdx, subIdx - 1),
+                            focusElementId: sub.id,
+                          ),
+                          icon: const Icon(Icons.keyboard_arrow_up),
                         ),
-                        icon: const Icon(Icons.keyboard_arrow_down),
+                      ),
+                    if (boxEl.elements.length > 1 && subIdx < boxEl.elements.length - 1)
+                      SizedBox(
+                        width: 22,
+                        height: 24,
+                        child: IconButton(
+                          key: ValueKey('box-down:${sub.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          tooltip: 'Move down in box',
+                          onPressed: () => _updateActiveProfile(
+                            profile.moveInBox(boxEl.id, subIdx, subIdx + 1),
+                            focusElementId: sub.id,
+                          ),
+                          icon: const Icon(Icons.keyboard_arrow_down),
+                        ),
+                      ),
+                    SizedBox(
+                      width: 26,
+                      height: 24,
+                      child: Turns(
+                        child: IconButton(
+                          key: ValueKey('toggle:${sub.id}'),
+                          padding: EdgeInsets.zero,
+                          iconSize: 17,
+                          tooltip: sub.enabled ? 'Hide element' : 'Show element',
+                          onPressed: () {
+                            final nextOn = !sub.enabled;
+                            if (nextOn) _ensureElementScenario(profile, sub);
+                            _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
+                          },
+                          icon: Icon(
+                            sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                            color: sub.enabled ? scheme.primary : scheme.outline,
+                          ),
+                        ),
                       ),
                     ),
-                  SizedBox(
-                    width: 26,
-                    height: 24,
-                    child: IconButton(
-                      key: ValueKey('toggle:${sub.id}'),
-                      padding: EdgeInsets.zero,
-                      iconSize: 17,
-                      tooltip: sub.enabled ? 'Hide element' : 'Show element',
-                      onPressed: () {
-                        final nextOn = !sub.enabled;
-                        if (nextOn) _ensureElementScenario(profile, sub);
-                        _updateElement(sub.id, (c) => c.copyWith(enabled: nextOn));
-                      },
-                      icon: Icon(
-                        sub.enabled ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                        color: sub.enabled ? scheme.primary : scheme.outline,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -489,20 +500,10 @@ mixin _PrintLayoutsBox
   Widget _boxInspector(BuildContext context, LayoutProfile profile, LayoutElement boxEl) {
     final theme = Theme.of(context);
     final pct = _boxPrintablePct(profile, boxEl);
-    final showUnboxChip = boxEl.elements.isNotEmpty && MediaQuery.sizeOf(context).width < 430;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (showUnboxChip) ...[
-          ActionChip(
-            key: ValueKey('box-unbox:${boxEl.id}'),
-            avatar: const Icon(Icons.view_agenda_outlined, size: 16),
-            label: const Text('Unbox (keep elements)'),
-            onPressed: () => _updateActiveProfile(profile.unboxElement(boxEl.id)),
-          ),
-          const SizedBox(height: 10),
-        ],
         Text('Outline style', style: theme.textTheme.labelLarge),
         const SizedBox(height: 6),
         Wrap(

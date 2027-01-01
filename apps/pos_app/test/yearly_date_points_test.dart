@@ -280,7 +280,7 @@ void main() {
 
     /// The day a date's button says.
     String dayOn(WidgetTester tester, int i) =>
-        tester.widget<Text>(find.descendant(of: key('points-date-day:$i'), matching: find.byType(Text))).data!;
+        tester.widget<Text>(find.descendant(of: key('points-date-day:$i'), matching: find.bySubtype<Text>())).data!;
 
     testWidgets('a date comes back every year once a manager ticks it, and not before', (tester) async {
       final t = await pumpLocation(tester, points: Hub.pointsSpent);

@@ -313,7 +313,7 @@ def test_disabling_rearranging_resizing_and_splitting_atomic_delivery_fields():
     bc_step = next(s for s in script if s["k"] == "barcode")
     assert bc_step["sym"] == "datamatrix" and bc_step["data"] == "ORD:3412:12"
 
-    rep = reprinted([script], "FIRST PRINTED WED DEC 2 19:00")
+    rep = reprinted([script], "FIRST PRINTED WED DEC 2 7:00 PM")
     cleaned_rep = clean(rep)
     assert play(cleaned_rep, Builder)
     assert play(cleaned_rep, StarBuilder)
@@ -1084,7 +1084,7 @@ def test_2d_grid_rows_validation_compositor_collapse_and_print_log_search():
     assert all(img[0] == 576 and img[1] > 16 for img in decoded_esc.images)
     assert b"\x1b*rA" in star_bytes
     assert play(clean(script), Builder) == esc_bytes or len(play(clean(script), Builder)) > 200
-    assert len(play(reprinted(script, "first printed 18:42"), StarBuilder)) > 200
+    assert len(play(reprinted(script, "first printed 6:42 PM"), StarBuilder)) > 200
 
     rasters_by_border = {}
     for b_mode in GRID_BORDERS:

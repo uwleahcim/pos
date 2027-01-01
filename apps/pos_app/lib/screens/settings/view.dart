@@ -15,7 +15,8 @@ mixin _SettingsView
         _SettingsFaces,
         _SettingsCalls,
         _SettingsPrinting,
-        _SettingsLight {
+        _SettingsLight,
+        _SettingsOpening {
   /// The sections, as the rail of a wide screen lists them.
   List<SettingsCategory> get _categories => <SettingsCategory>[
     SettingsCategory(id: 'network', label: 'Terminal & network', icon: Icons.devices_outlined, anchor: _networkAnchor),
@@ -52,7 +53,7 @@ mixin _SettingsView
         'e.g. http://\u206010.27.1.81:8000';
     final trouble = _addressTrouble;
     return Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(ExpressiveCardGroup.side),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -84,7 +85,7 @@ mixin _SettingsView
             // in it, and moves inside itself: a hub found a moment later pushes nothing down)
             maxLines: _hubs != null && _defaults.fillsAddresses ? 3 : 6,
             decoration: InputDecoration(
-              labelText: 'Backend addresses',
+              labelText: 'Hub addresses',
               helper: const LineUnderBox(addressHelp),
               // (what is wrong with a line takes the help's place while it is typed: in the help's room)
               error: trouble == null ? null : LineUnderBox(trouble, also: const [addressHelp], mistake: true),
@@ -98,7 +99,6 @@ mixin _SettingsView
 
   /// Every section, one under the other, each a heading over a card of its rows.
   Widget _sections(ThemeData theme, ColorScheme scheme) {
-    final hasBillPrinters = _billSettings?.printers.isNotEmpty ?? false;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -129,7 +129,7 @@ mixin _SettingsView
               ),
               ExpressiveCardGroup(
                 key: const ValueKey('terminal:print-relay'),
-                children: [_relayRows(theme, scheme), if (hasBillPrinters) _billPrinterSection(theme, scheme)],
+                children: [_relayRows(theme, scheme), if (_billRow) _billPrinterSection(theme, scheme)],
               ),
             ],
           ),
@@ -212,14 +212,15 @@ mixin _SettingsView
                   icon: Icons.speed_outlined,
                   first: _selectedCategory != null,
                 ),
-                KeyedSubtree(
-                  key: const ValueKey('terminal:smoothness'),
-                  child: SmoothnessCard(frames: widget.frames ?? FrameWatch.shared),
-                ),
-                // last on the page: a line that comes into it pushes nothing down
-                KeyedSubtree(
-                  key: const ValueKey('terminal:mishaps'),
-                  child: MishapsCard(mishaps: widget.mishaps ?? Mishaps.shared),
+                ExpressiveCardGroup(
+                  children: [
+                    SmoothnessCard(
+                      key: const ValueKey('terminal:smoothness'),
+                      frames: widget.frames ?? FrameWatch.shared,
+                    ),
+                    // last on the page: a line that comes into it pushes nothing down
+                    MishapsCard(key: const ValueKey('terminal:mishaps'), mishaps: widget.mishaps ?? Mishaps.shared),
+                  ],
                 ),
               ],
             ),
@@ -244,7 +245,7 @@ mixin _SettingsView
               },
               onClose: _closeSearch,
             )
-          : Text(widget.firstRun ? 'Set up this terminal' : 'Settings'),
+          : OneLine(widget.firstRun ? 'Set up this terminal' : 'Settings'),
       actions: [
         if (!widget.firstRun)
           if (_searching)
@@ -273,7 +274,7 @@ mixin _SettingsView
     _waits = _differs;
     final finding = _searching && _find.text.trim().isNotEmpty;
     final found = finding ? findSettings(_find.text, _searchable) : const <SettingEntry>[];
-    final listContent = _sections(theme, scheme);
+    final page = _open ? _sections(theme, scheme) : const Center(child: ExpressiveLoadingIndicator());
 
     return SaveBarScaffold(
       appBar: _bar(found),
@@ -288,7 +289,7 @@ mixin _SettingsView
       unsaved: 'Your changes to this terminal\'s settings are not saved.',
       child: SettingsTwoPane(
         categories: _categories,
-        hideRail: finding,
+        hideRail: finding || !_open,
         selectedCategory: _selectedCategory,
         onSelectCategory: (id) => setState(() => _selectedCategory = id),
         child: Stack(
@@ -296,12 +297,9 @@ mixin _SettingsView
           // the mouse is
           fit: StackFit.expand,
           children: [
-            Offstage(
-              offstage: finding,
-              child: ExcludeFocus(
-                excluding: finding,
-                child: Spotlight(key: _spotlight, spot: widget.spot, child: listContent),
-              ),
+            KeptBehind(
+              behind: finding,
+              child: Spotlight(key: _spotlight, spot: widget.spot, child: page),
             ),
             if (finding)
               NotificationListener<ScrollMetricsNotification>(

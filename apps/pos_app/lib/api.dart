@@ -40,6 +40,8 @@ import 'kitchen_word.dart';
 import 'live.dart';
 import 'local_network.dart';
 import 'menu.dart';
+import 'menu_admin.dart' show MenuCatalog, Problem, problemsFrom;
+import 'menu_history.dart';
 import 'money.dart';
 import 'online_orders.dart';
 import 'orders_ahead.dart';
@@ -60,6 +62,7 @@ import 'roster.dart';
 import 'runs.dart';
 import 'sales_report.dart';
 import 'seated.dart';
+import 'session.dart' show SignedIn;
 import 'settings.dart';
 import 'shift_notes.dart';
 import 'shipday.dart';
@@ -157,16 +160,23 @@ class PosApi extends PosTransport
   Showing get showing => _showing ??= Showing(this);
   Showing? _showing;
 
-  /// A dish's sizes and choices ([_MenuApi.item]), from what this screen read since the menu last changed
-  /// when it has the dish ([ItemsSeen]): a dish tapped before opens with nothing asked of the hub.
+  /// A dish's sizes and choices ([_MenuApi.item]), from what this screen read since the menu last changed when it
+  /// has the dish ([ItemsSeen]): a dish tapped before opens with nothing asked of the hub. Any other is asked for,
+  /// and comes as this device saved it with the menu ([_itemSaved]) where the hub takes longer than a tap waits
+  /// ([tapPatience]): what the hub says then is what the next tap has (docs/taps-do-not-wait.md).
   @override
-  Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'}) async {
+  Future<ItemDetail> item(String itemId, {String? entryId, String locale = 'en'}) {
     final seen = _itemsSeen ??= ItemsSeen(live);
     final had = seen.of(itemId, entryId: entryId, locale: locale);
-    if (had != null) return had;
-    final detail = await super.item(itemId, entryId: entryId, locale: locale);
-    seen.keep(itemId, detail, entryId: entryId, locale: locale);
-    return detail;
+    if (had != null) return Future.value(had);
+    final asked = super.item(itemId, entryId: entryId, locale: locale).then((detail) {
+      // What a lost call hands over is this device's own copy: the next tap asks again.
+      if (identical(detail, _itemHeld(itemId, entryId, locale))) {
+        seen.keep(itemId, detail, entryId: entryId, locale: locale);
+      }
+      return detail;
+    });
+    return PosTransport.soonest(asked, () => _itemSaved(itemId, entryId, locale));
   }
 
   ItemsSeen? _itemsSeen;

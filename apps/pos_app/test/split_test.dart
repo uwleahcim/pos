@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/api.dart';
@@ -105,10 +106,18 @@ class Harness extends ChangeNotifier {
   }
 }
 
-Future<Harness> pumpSplit(WidgetTester tester, Order order, {Check? check, Size size = const Size(390, 800)}) async {
+Future<Harness> pumpSplit(
+  WidgetTester tester,
+  Order order, {
+  Check? check,
+  Size size = const Size(390, 800),
+  double type = 1,
+}) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  tester.platformDispatcher.textScaleFactorTestValue = type;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final table = Harness(order, check ?? hubCheck());
   await tester.pumpWidget(
     MaterialApp(
@@ -424,14 +433,14 @@ void main() {
 
     test('the check says how the table is split and what each check comes to', () {
       final check = hubCheck(split: bySeat, checks: seatChecks);
-      expect(check.splits, isTrue);
+      expect(check.does.splits, isTrue);
       expect(check.split, const SplitMode('seat'));
       expect([for (final p in check.parts) (p.number, p.total)], [(1, '19.63'), (2, '30.31'), (3, '30.31')]);
       expect(check.part(2)!.lines.last.shared, [1, 3]);
       expect(check.part(9), isNull);
       // a hub older than splitting says nothing of checks
       final old = Check.fromJson(const {'lines': [], 'subtotal': '0.00', 'tax': '0.00', 'total': '0.00'});
-      expect(old.splits, isFalse);
+      expect(old.does.splits, isFalse);
       expect(old.parts, isEmpty);
       expect(old.split, SplitMode.one);
     });
@@ -475,7 +484,7 @@ void main() {
       }
       // with the tick box gone a dish starts under the name of its check
       expect(
-        tester.getTopLeft(find.descendant(of: dish, matching: find.byType(Text)).first).dx,
+        tester.getTopLeft(find.descendant(of: dish, matching: find.bySubtype<Text>()).first).dx,
         tester.getTopLeft(find.descendant(of: card(1), matching: find.text('Check 1'))).dx,
       );
     });
@@ -529,6 +538,20 @@ void main() {
       expect(find.text('The table, on 3 checks'), findsOneWidget);
       expect(find.text('Print 3 bills'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('where nobody knows what the table comes to, no way of paying says a sum', (tester) async {
+      // (a check whose prices did not come has none: docs/through-an-outage.md, "A sum that is not known")
+      final order = threeSeats();
+      final unknown = estimateCheck(null, order, const {}, whole: false);
+      final table = await pumpSplit(tester, order, check: unknown);
+      expect(totalOf(tester, 1), '…');
+      expect(tester.widget<Text>(key('split-table-total')).data, '…');
+      await tap(tester, key('split-evenly'));
+      expect(find.descendant(of: key('even-part:1'), matching: find.text('…')), findsOneWidget);
+      table.hub(hubCheck());
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(key('split-table-total')).data, r'$80.25');
     });
 
     testWidgets('picked dishes go to another check, and its total waits for the hub again', (tester) async {
@@ -826,6 +849,35 @@ void main() {
       expect(tester.getTopLeft(card(2)).dx, tester.getTopLeft(card(1)).dx);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('how many of a dish stands on one line in large type, and every name begins at the same place', (
+      tester,
+    ) async {
+      final order = Order(
+        orderId: 'o1',
+        status: 'open',
+        fields: const {'table': '5', 'guests': 3, 'order_type': 'dine_in', 'split': bySeat},
+        lines: [dish('L1', 'Tea', seat: 1), dish('L2', 'Duck', seat: 2), dish('L3', 'Tea', seat: 3, qty: 25)],
+        fired: const {},
+      );
+      Rect at(int check, String line, String words) =>
+          tester.getRect(find.descendant(of: row(check, line), matching: find.text(words)));
+      for (final type in [1.0, 1.3]) {
+        await pumpSplit(tester, order, type: type);
+        await tester.scrollUntilVisible(card(3), 100, scrollable: find.byType(Scrollable).first);
+        // (as tall as the one of a single dish: the sign of a great many stood on a line of its own)
+        expect(at(3, 'L3', '25×').height, at(1, 'L1', '1×').height, reason: '$type');
+        final names = [at(1, 'L1', 'Tea').left, at(2, 'L2', 'Duck').left, at(3, 'L3', 'Tea').left];
+        expect(names.toSet(), hasLength(1), reason: '$type: $names');
+        // and the widest of them ends clear of the name after it
+        final count = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.text('25×'), matching: find.byType(RichText)),
+        );
+        final ends = count.localToGlobal(Offset(count.getMaxIntrinsicWidth(double.infinity), 0)).dx;
+        expect(names.first - ends, greaterThanOrEqualTo(6), reason: '$type');
+        expect(tester.takeException(), isNull);
+      }
+    });
   });
 
   group('on the order screen', () {
@@ -879,7 +931,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       if (size.width < 720) {
-        await tester.tap(find.textContaining('Check '));
+        await tester.tap(theCheckTab);
         await tester.pumpAndSettle();
       }
       return t;

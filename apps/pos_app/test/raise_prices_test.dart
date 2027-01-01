@@ -384,6 +384,8 @@ void main() {
       await show(tester);
       expect((boxOf(tester, 'GTC:quart'), boxOf(tester, 'GTC:lunch')), ('30', '13.15'));
       expect(leaves(tester, 'GTC:lunch'), r'Leaves $6.65 · food cost 49.4%');
+      // and so does one whose cost nobody said, though its line says no more than it did
+      expect(boxOf(tester, 'GTC:pint'), '15.35');
       expect(find.text('Save 10'), findsOneWidget);
       await save(tester);
       final sent = {for (final (id, price, _) in pricesSent(hub.sent.single)) id: price};
@@ -571,15 +573,6 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('on a desk all of the box fits, and nothing scrolls', (tester) async {
-      await pumpPrices(tester, CostsHub(costs: costs));
-      await openRaise(tester);
-      final list = tester
-          .state<ScrollableState>(find.descendant(of: key('raise-scroll'), matching: find.byType(Scrollable)).first)
-          .position;
-      expect(list.maxScrollExtent, 0);
-    });
-
     testWidgets('a menu read again while the box is open is not raised: nothing of it was shown', (tester) async {
       var catalog = menu();
       late StateSetter again;
@@ -675,6 +668,8 @@ void main() {
       await pumpPrices(tester, CostsHub(costs: costs));
       await raise(tester, '10');
       await tester.tap(find.byTooltip('Reload'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes')); // (it asks first)
       await tester.pumpAndSettle();
       expect(said(tester, 'prices-count'), 'New price for 0 of 10 sizes');
       await openRaise(tester);

@@ -46,7 +46,7 @@ class Roster {
   const Roster(this.staff);
 
   factory Roster.fromJson(Map<String, dynamic> json) =>
-      Roster([for (final s in json['staff'] as List? ?? const []) StaffMember.fromJson(s as Map<String, dynamic>)]);
+      Roster([for (final s in json['staff'] as List) StaffMember.fromJson(s as Map<String, dynamic>)]);
 
   /// Nobody: a hub older than the list, or one that has not answered yet. Everyone seats their own tables.
   static const none = Roster([]);

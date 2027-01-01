@@ -105,7 +105,8 @@ def render_pack(sheet: PackSheet, *, dots: int = 576, font: str | None = None, d
         b.line(f"{number}{sheet.customer}".strip().upper(), big=True, bold=True)
     if sheet.promised is not None:
         # always with its day: a sheet printed on Thursday to go over the order is for Saturday all the same
-        b.line(f"FOR {sheet.promised:%H:%M}  {sheet.promised:%a %b} {sheet.promised.day}".upper(), bold=True)
+        day = f"{sheet.promised:%a %b} {sheet.promised.day}".upper()
+        b.line(f"FOR {localtime.clock_words(sheet.promised)}  {day}", bold=True)
     how = HANDOVER_WORDS.get(sheet.handover, "")
     if how:
         b.line(how, big=True, bold=True)

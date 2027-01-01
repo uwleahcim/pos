@@ -5,7 +5,8 @@
 /// the hub's milliseconds, and only [tookWords] turns one into minutes for a person.
 library;
 
-import 'sales_report.dart' show Change, minutesWords;
+import 'clock.dart';
+import 'sales_report.dart' show Change;
 
 String _s(Object? value, [String or = '']) => value is String ? value : or;
 int _i(Object? value) => value is num ? value.toInt() : 0;
@@ -22,7 +23,7 @@ List<Map<String, dynamic>> _rows(Object? value) => [
 String tookWords(int? ms) {
   if (ms == null) return '–';
   final minutes = (ms / 60000).round();
-  return minutes == 0 ? 'under 1 min' : minutesWords(minutes);
+  return minutes == 0 ? 'under 1 min' : lengthWords(minutes);
 }
 
 /// How a time stands against the one before, in the minutes [tookWords] shows: "2 min quicker" (up: less
@@ -33,7 +34,7 @@ Change tookChange(int? now, int? before) {
   if (before == null) return (words: 'nothing before', up: null);
   final apart = (now / 60000).round() - (before / 60000).round();
   if (apart == 0) return (words: 'the same', up: null);
-  return (words: '${minutesWords(apart.abs())} ${apart < 0 ? 'quicker' : 'slower'}', up: apart < 0);
+  return (words: '${lengthWords(apart.abs())} ${apart < 0 ? 'quicker' : 'slower'}', up: apart < 0);
 }
 
 /// The times of some tickets: how many were timed, their average, the middle one and the longest; how many
@@ -199,7 +200,7 @@ class KitchenTimes {
   const KitchenTimes({required this.span, required this.before, this.lateMin = 0, this.maxDays = 92, this.nowMs = 0});
 
   factory KitchenTimes.fromJson(Map<String, dynamic> json) => KitchenTimes(
-    span: KitchenTimesSpan.fromJson(_map(json['span'])),
+    span: KitchenTimesSpan.fromJson(_map(json['span'] as Map)),
     before: KitchenTimesSpan.fromJson(_map(json['before'])),
     lateMin: _i(json['late_min']),
     maxDays: json['max_days'] is num ? _i(json['max_days']) : 92,

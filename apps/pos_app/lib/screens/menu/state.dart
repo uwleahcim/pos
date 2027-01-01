@@ -43,11 +43,20 @@ const _gridSpacing = 10.0;
 const _maxCrossAxisExtent = 185.0;
 const _childAspectRatio = 1.55;
 
+/// How tall a dish's tile is at the least: what stands around its words, and the words in type of the usual size. Those
+/// are its number and its price, and under them two lines of its name and one of its other name; or, for who reads the
+/// menu in Chinese, one line and up to three of the small English under it. Where three tiles stand side by side on a
+/// phone, and with larger type, 1.55 times as wide as tall is too low for them.
+const _aroundADish = 18.0, _wordsOfADish = 74.0, _wordsInChinese = 80.0;
+
+/// How much larger than usual the letters are, and never less than 1: a tile's words take so much more room. (Asked of
+/// letters as large as a name's: from Android 14 on, the larger letters are, the less they grow.)
+double _typeOf(BuildContext context) => math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+
 /// How tall a category's tile is in a grid of categories alone: its name on up to two lines over its count of
 /// dishes, with nothing empty between them, so that a long menu's categories take half the scrolling. As wide
 /// as a dish's tile, on every screen. A grid that also holds dishes keeps every tile at a dish's height.
 const _categoryTileHeight = 72.0;
-const _searchBarHeight = 56.0;
 const _itemsDividerHeight = 1.0;
 const _offerGrid = 'offer'; // the grid of the dishes that go with a dish: its tiles and their focus
 

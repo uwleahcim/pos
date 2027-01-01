@@ -7,6 +7,7 @@ import 'package:pos_app/phone_list.dart';
 import 'package:pos_app/reservations.dart';
 import 'package:pos_app/screens/booking_dialog.dart';
 import 'package:pos_app/screens/guest_number_dialog.dart';
+import 'package:pos_app/screens/one_line.dart';
 import 'package:pos_app/screens/party_dialog.dart';
 import 'package:pos_app/screens/phone_box.dart';
 import 'package:pos_app/screens/tap_focus.dart';
@@ -37,7 +38,7 @@ Future<void> type(WidgetTester tester, String digits, {String box = 'phone'}) as
 
 /// The lines of the list under the box as they read, the top one first. Empty when there is no list.
 List<String> lines(WidgetTester tester) => [
-  for (final line in tester.widgetList<Text>(find.descendant(of: key('phone-list'), matching: find.byType(Text))))
+  for (final line in tester.widgetList<Text>(find.descendant(of: key('phone-list'), matching: find.bySubtype<Text>())))
     if (line.textSpan != null) line.textSpan!.toPlainText().replaceAll(' ', ' '),
 ];
 
@@ -572,7 +573,7 @@ void main() {
       expect(text(tester, 'text-new-number'), '781 555 9321');
       expect(text(tester, 'text-new-name'), 'Rosa Alvarez');
       await tapKey(tester, 'text-new-open');
-      expect(tester.widget<Text>(key('text-thread-title')).data, 'Rosa Alvarez');
+      expect(tester.widget<OneLine>(key('text-thread-title')).words, 'Rosa Alvarez');
       await stop(tester);
     });
   });

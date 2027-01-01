@@ -253,10 +253,10 @@ void main() {
         seenMs: ms(DateTime(2026, 12, 6, 17, 56)),
         thisScreen: true,
       );
-      expect(screen.line(now), 'Enrolled by Mike today · heard 4 minutes ago · this screen');
+      expect(screen.line(now), 'Enrolled by Mike today · heard 4 min ago · this screen');
       expect(
         EnrolledScreen(screenId: 's2', name: 'mac1', enrolledMs: ms(DateTime(2026, 11, 20))).line(now),
-        'Enrolled Nov 20 · not heard from yet',
+        'Enrolled on Nov 20 · not heard from yet',
       );
       expect(
         EnrolledScreen(
@@ -267,7 +267,7 @@ void main() {
           revokedMs: ms(DateTime(2026, 12, 5)),
           revokedBy: 'Holly',
         ).line(now),
-        'Key taken back by Holly yesterday · Enrolled by Mike Nov 20',
+        'Key taken back by Holly yesterday · Enrolled by Mike on Nov 20',
       );
     });
 

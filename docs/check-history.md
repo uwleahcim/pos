@@ -100,6 +100,10 @@ reopening). The hub keeps them thirty days, on its own disk, through a restart a
 ones. A step whose picture is gone shows a small crossed-out camera, and so does one whose picture is on
 the location's other hub. The step itself, with its name and time, is never lost.
 
+One that could not be read just then (its answer was lost on the way, or the hub was busy) shows a small crossed-out
+cloud: it is asked for again by itself two seconds later, and by a tap. Before 2026-12-29 it said that the picture was
+no longer kept, for as long as the page was open.
+
 ## Good to know
 
 - Courses, discounts, charges and allergens are called by the names they have today.

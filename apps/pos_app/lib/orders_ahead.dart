@@ -128,7 +128,7 @@ class OrdersAhead {
 
   factory OrdersAhead.fromJson(Map<String, dynamic> json) => OrdersAhead(
     today: json['today'] as String? ?? '',
-    days: [for (final day in json['days'] as List? ?? const []) AheadDay.fromJson(day as Map<String, dynamic>)],
+    days: [for (final day in json['days'] as List) AheadDay.fromJson(day as Map<String, dynamic>)],
   );
 
   final String today;
@@ -136,8 +136,8 @@ class OrdersAhead {
 
   int get count => days.fold(0, (n, day) => n + day.orders.length);
 
-  /// The heading of [day]: "Today", "Tomorrow", "Sat 21 Nov", and for a day that is over, whose order nobody
-  /// closed, "Sat 14 Nov · not closed".
+  /// The heading of [day]: "Today", "Tomorrow", "Sat, Nov 21", and for a day that is over, whose order nobody
+  /// closed, "Sat, Nov 14 · not closed".
   String heading(AheadDay day) {
     final at = DateTime.tryParse(day.day);
     final from = DateTime.tryParse(today);

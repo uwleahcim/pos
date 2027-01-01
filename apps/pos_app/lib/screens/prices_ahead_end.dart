@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../prices_ahead.dart';
+import '../why_not.dart';
 import 'span_report.dart' show ReportLine;
 
 /// Ending a stretch of days before its last day (docs/prices-ahead.md, "End holiday prices early"): the
@@ -82,8 +83,7 @@ class NowWords {
     required this.oldHub,
     required this.unsure,
     required this.unsaved,
-    required this.down,
-    required this.could,
+    required this.stays,
     required this.says,
     required this.said,
   });
@@ -99,8 +99,7 @@ class NowWords {
     oldHub: pricesEndOldHub,
     unsure: pricesEndUnsure,
     unsaved: pricesEndUnsaved,
-    down: 'The hub is not answering: nothing was ended.',
-    could: 'The prices could not be ended',
+    stays: 'nothing was ended',
     says: endNowWords,
     said: endedSaid,
   );
@@ -113,8 +112,7 @@ class NowWords {
     oldHub: pricesStartOldHub,
     unsure: pricesStartUnsure,
     unsaved: pricesStartUnsaved,
-    down: 'The hub is not answering: nothing was started.',
-    could: 'The prices could not be started',
+    stays: 'nothing was started',
     says: startNowWords,
     said: startedSaid,
   );
@@ -126,9 +124,8 @@ class NowWords {
   /// this, of a press the hub took and did not answer, and while the editor holds changes nobody saved.
   final String stale, oldHub, unsure, unsaved;
 
-  /// What is said of a hub that was never reached, and what a refusal with no words of the hub's begins
-  /// with.
-  final String down, could;
+  /// What a press that came to nothing leaves as it is ([notDone]).
+  final String stays;
 
   /// What the box says over the prices, and what is said once the hub put that many on the menu.
   final String Function(PricesAheadSet set, DateTime now) says;
@@ -183,10 +180,9 @@ String notEnded(ApiException err, {required String hourOver, NowWords words = No
     401 || 403 => hourOver,
     404 when err.word != Refusal.noSuchSet => words.oldHub,
     405 => words.oldHub,
-    null when err.unsure => words.unsure,
-    null => words.down,
+    _ when err.unsure => words.unsure,
     409 when message == null => words.stale,
-    _ => message ?? '${words.could}: ${err.message}',
+    _ => notDone(err, words.stays),
   };
 }
 
@@ -221,7 +217,7 @@ class _EndBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), words = NowWords.of(set);
-    final title = theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary, letterSpacing: 0.6);
+    final title = theme.textTheme.labelLarge?.copyWith(letterSpacing: 0.6);
     var n = 0;
     Widget under(String words) => Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 2),

@@ -7,7 +7,28 @@
 /// no printer yet.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+
+/// A print the hub could not send itself, for a terminal that prints for it ([PrintRelay]): which printer, and the
+/// bytes for it.
+@immutable
+class PrintJob {
+  const PrintJob({required this.id, required this.printer, required this.bytes});
+
+  factory PrintJob.fromJson(Map<String, dynamic> json) => PrintJob(
+    id: json['job_id'] as String,
+    printer: json['printer'] as String,
+    bytes: base64Decode(json['data_b64'] as String),
+  );
+
+  final String id;
+
+  /// The printer's address.
+  final String printer;
+  final Uint8List bytes;
+}
 
 /// The languages a printer may speak, as the hub names them, with what the screen calls each.
 const dialectLabels = {'escpos': 'ESC/POS (Epson and most)', 'star': 'Star (StarPRNT)'};
@@ -166,9 +187,7 @@ class PrinterSettings {
   });
 
   factory PrinterSettings.fromJson(Map<String, dynamic> json) => PrinterSettings(
-    printers: [
-      for (final p in json['printers'] as List? ?? const []) PrinterConfig.fromJson((p as Map).cast<String, dynamic>()),
-    ],
+    printers: [for (final p in json['printers'] as List) PrinterConfig.fromJson((p as Map).cast<String, dynamic>())],
     takeoutStation: json['takeout_station'] as String?,
     bagStations: json['bag_stations'] is List
         ? [for (final code in json['bag_stations'] as List) code as String]
@@ -241,9 +260,7 @@ class StationList {
   const StationList({this.stations = const [], this.missing = const [], this.takeoutStation});
 
   factory StationList.fromJson(Map<String, dynamic> json) => StationList(
-    stations: [
-      for (final s in json['stations'] as List? ?? const []) StationInfo.fromJson((s as Map).cast<String, dynamic>()),
-    ],
+    stations: [for (final s in json['stations'] as List) StationInfo.fromJson((s as Map).cast<String, dynamic>())],
     missing: [for (final m in json['missing'] as List? ?? const []) m as String],
     takeoutStation: json['takeout_station'] as String?,
   );
@@ -375,7 +392,7 @@ class TicketSkips {
   const TicketSkips([this.screens = const {}]);
 
   factory TicketSkips.fromJson(Map<String, dynamic> json) => TicketSkips({
-    for (final entry in json['screens'] as List? ?? const [])
+    for (final entry in json['screens'] as List)
       if ((entry as Map)['device'] case final String device when device.isNotEmpty)
         device: [for (final code in entry['stations'] as List? ?? const []) code as String],
   });
@@ -431,8 +448,8 @@ class BillSettings {
 
   factory BillSettings.fromJson(Map<String, dynamic> json) => BillSettings(
     printer: json['printer'] as String?,
-    header: [for (final line in json['header'] as List? ?? const []) line as String],
-    footer: [for (final line in json['footer'] as List? ?? const []) line as String],
+    header: [for (final line in json['header'] as List) line as String],
+    footer: [for (final line in json['footer'] as List) line as String],
     printers: [
       for (final p in json['printers'] as List? ?? const []) BillPrinter.fromJson((p as Map).cast<String, dynamic>()),
     ],

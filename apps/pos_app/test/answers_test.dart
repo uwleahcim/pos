@@ -49,6 +49,7 @@ import 'package:pos_app/kitchen_screen.dart';
 import 'package:pos_app/kitchen_times.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/menu_admin.dart';
+import 'package:pos_app/menu_history.dart';
 import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
@@ -70,7 +71,6 @@ import 'package:pos_app/runs.dart';
 import 'package:pos_app/sales_report.dart';
 import 'package:pos_app/seated.dart';
 import 'package:pos_app/session.dart';
-import 'package:pos_app/settings.dart';
 import 'package:pos_app/shift_notes.dart';
 import 'package:pos_app/shipday.dart';
 import 'package:pos_app/staff_list.dart';
@@ -98,6 +98,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'AllergenNamed': Allergen.fromJson,
   'AnsweredCall': _answeredCall,
   'Appended': AppendResult.fromJson,
+  'BackOfficeSession': BackOffice.fromJson,
   'BagKept': BagQuestion.fromJson,
   'BillKept': BillSettings.fromJson,
   'BookingChanged': Book.fromJson,
@@ -124,7 +125,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'DriveLookupsKept': DriveLookups.fromJson,
   'EightySixed': BoardRow.fromJson,
   'FaceSample': EnrollStep.fromJson,
-  'FaceSeen': _faceSeen,
+  'FaceSeen': FaceFrame.fromJson,
   'FacesNow': FaceStatus.fromJson,
   'Floor': FloorPlan.fromJson,
   'FloorPlanKept': FloorPlanEdit.fromJson,
@@ -139,6 +140,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'History': _historyInWords,
   'HubKeysNow': HubKeys.fromJson,
   'MachineNow': HubMachine.fromJson,
+  'JobToCarry': PrintJob.fromJson,
   'KitchenNotesKept': KitchenNotes.fromJson,
   'KitchenPass': KitchenBoard.fromJson,
   'KitchenScreen': KitchenBoard.fromJson,
@@ -150,6 +152,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'LiveDriveKept': LiveDrive.fromJson,
   'LogEntry': LogEntry.fromJson,
   'Logbook': Logbook.fromJson,
+  'MenuHistory': MenuHistory.fromJson,
   'MenuRead': MenuCatalog.fromJson,
   'MyContests': MyContests.fromJson,
   'Note': ShiftNote.fromJson,
@@ -165,6 +168,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'OrdersAhead': OrdersAhead.fromJson,
   'PartyChanged': Waitlist.fromJson,
   'PbxExtension': PbxExtension.fromJson,
+  'PbxLink': PbxLink.fromJson,
   'PointsByHand': HandChanges.fromJson,
   'PointsKept': PointsRules.fromJson,
   'PowersKept': Powers.fromJson,
@@ -195,6 +199,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'Sales': SalesReport.fromJson,
   'SalesSheet': SalesSheet.fromJson,
   'SameAgain': Again.fromJson,
+  'ScreenEnrolled': ScreenKey.fromJson,
   'ScreenRow': EnrolledScreen.fromJson,
   'ScreenStanding': ScreenStanding.fromJson,
   'ScreensNow': EnrolledScreens.fromJson,
@@ -206,7 +211,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'ShipdayReadied': ShipdayChanged.fromJson,
   'ShipdaySend': ShipdaySent.fromJson,
   'ShipdayTried': HubKeys.fromJson,
-  'SignedIn': _signedIn,
+  'SignedIn': SignedIn.fromJson,
   'Spendable': SpendOffer.fromJson,
   'StaffAdded': StaffList.fromJson,
   'StaffEnrolled': StaffEntry.fromJson,
@@ -246,17 +251,6 @@ void _historyInWords(Map<String, dynamic> json) {
   }
 }
 
-/// A sign-in as the session takes it: who it is, what they set for themselves, and the token the screen
-/// sends with every call from then on.
-void _signedIn(Map<String, dynamic> json) =>
-    Session(PosApi(Settings(device: 't1', endpoints: ['http://hub:8000']))).applySignIn(json);
-
-/// A frame off the camera, and the sign-in it may carry, which the session takes as it takes a PIN's.
-void _faceSeen(Map<String, dynamic> json) {
-  final signedIn = FaceFrame.fromJson(json).signedIn;
-  if (signedIn != null) _signedIn(signedIn);
-}
-
 /// A call picked up on a desk phone, read against this device's clock as the screen that pops it does.
 void _answeredCall(Map<String, dynamic> json) => DeskPhoneCall.fromJson(json, now: DateTime(2026, 11, 16, 18));
 
@@ -269,6 +263,150 @@ void _paperPages(Map<String, dynamic> json) {
   }
 }
 
+/// What an answer is about: its lists (and tables by a key) without which the page it fills would say that there is
+/// nothing, "no reservations" or "no tickets", where the truth is that nobody knows, and a page of settings would
+/// send back nothing in place of what stands. The model that reads the answer throws where one of them is gone or is
+/// something else, and the page says that it could not be read (docs/hub-reliability.md, "An answer this app does not
+/// know"). A list that came to an answer later is not one of them: a hub from before it leaves it out.
+const Map<String, List<String>> own = {
+  'Adjustments': ['discounts'],
+  'Appended': ['accepted'],
+  'BagKept': ['choices'],
+  'BillKept': ['header', 'footer'],
+  'BookingChanged': ['booked'],
+  'Check': ['lines'],
+  'ClockReport': ['people', 'shifts'],
+  'ClockStanding': ['staff'],
+  'ContestsKept': ['contests'],
+  'DayBook': ['booked'],
+  'DayReport': ['sales', 'money'],
+  'DeliveryFeeKept': ['bands'],
+  'DeskPhonesKept': ['links'],
+  'Dish': ['variants', 'groups'],
+  'DishOnMenu': ['variants', 'groups'],
+  'DishesSold': ['span', 'dishes'],
+  'DriveLookupsKept': ['distance', 'traffic'],
+  'Floor': ['rooms', 'tables', 'status'],
+  'FloorPlanKept': ['rooms', 'tables'],
+  'FoodCostWeeks': ['weeks'],
+  'GuestClosely': ['guest', 'latest'],
+  'Guests': ['totals', 'guests'],
+  'History': ['order', 'steps'],
+  'HubKeysNow': ['keys'],
+  'KitchenNotesKept': ['notes'],
+  'KitchenPass': ['tickets'],
+  'KitchenScreen': ['tickets'],
+  'KitchenTimes': ['span'],
+  'LayoutPreviewed': ['pages'],
+  'ListedOrder': ['fields', 'lines', 'payments'],
+  'Logbook': ['entries'],
+  'MachineNow': ['trouble'],
+  'MenuHistory': ['saves'],
+  'MenuRead': ['catalog'],
+  'MyContests': ['contests'],
+  'NotesBoard': ['notes'],
+  'NotesUp': ['notes'],
+  'OnlineAccountAdded': ['keys'],
+  'OnlineStatus': ['today', 'trouble'],
+  'OpenMenu': ['sections'],
+  'Order': ['fields', 'lines', 'payments'],
+  'OrderCalls': ['calls'],
+  'OrdersAhead': ['days'],
+  'PartyChanged': ['waiting'],
+  'PointsByHand': ['changes'],
+  'PowersKept': ['roles'],
+  'PrepList': ['orders', 'stations'],
+  'PriceChanges': ['saves'],
+  'Priced': ['problems'],
+  'PricesAddedAhead': ['waiting'],
+  'PricesAhead': ['waiting'],
+  'PricesAheadChanged': ['waiting'],
+  'PricesAheadNamed': ['waiting'],
+  'PricesEndedNow': ['waiting'],
+  'PricesKeptAhead': ['waiting'],
+  'PricesPutBack': ['saves'],
+  'PricesStartedNow': ['waiting'],
+  'PricesTakenBack': ['waiting'],
+  'PricingRulesNow': ['discounts', 'charges'],
+  'PrintLayoutsKept': ['profiles'],
+  'PrintLogPage': ['prints'],
+  'PrintWithPaper': ['pages'],
+  'PrintersKept': ['printers'],
+  'QuotesKept': ['minutes'],
+  'RestaurantKept': ['address', 'hours'],
+  'Roster': ['staff'],
+  'Runs': ['drivers'],
+  'Sales': ['span'],
+  'SalesSheet': ['columns', 'rows', 'total'],
+  'SameAgain': ['lines', 'missing'],
+  'ScreensNow': ['screens'],
+  'ShipdayDeliveries': ['orders'],
+  'ShipdayTried': ['keys'],
+  'StaffAdded': ['staff'],
+  'StaffListNow': ['staff'],
+  'StationsPrinting': ['stations'],
+  'SuggestionsTaken': ['dishes', 'staff'],
+  'TableTimers': ['stages'],
+  'TagsOffered': ['tags'],
+  'TextThreads': ['threads'],
+  'TextTried': ['keys'],
+  'TextsWayTried': ['keys'],
+  'TextsWith': ['texts'],
+  'TicketSkipsKept': ['screens'],
+  'Today': ['day'],
+  'Tonight': ['waiting'],
+  'VoidsKept': ['reasons'],
+  'WasteDay': ['total', 'entries', 'reasons'],
+  'WasteReasonsKept': ['reasons'],
+  'WasteReport': ['total', 'days', 'reasons', 'dishes'],
+  'WayInTried': ['keys'],
+};
+
+/// The other answers that hold a list or a table the hub always sends, and why the app reads one without it.
+const Map<String, String> readWithout = {
+  'AddressListKept': 'a hub from before there were several map services names none, and stands for Google alone',
+  'AddressesSuggested': _aHelp,
+  'BackOfficeSession': 'a hub from before the table of who may do what says no powers',
+  'CallStanding': 'a hub from before the desk phones says only how the call stands',
+  'CallerBooking': _aRow,
+  'CentRoundingKept': 'a hub that lists no rules takes every one that the app knows',
+  'ClockShift': _aRow,
+  'ContestBoard': 'somebody who only sees their own place is told no others',
+  'CoursingKept': 'a hub from before the courses had names has the standard four',
+  'CustomerCard': _aRow,
+  'CustomerText': _aRow,
+  'FoodCostKept': 'a hub from before a category and a dish could have an aim of their own says one for all',
+  'GuestDisplay': 'the lines over the total: with none the guest still sees the check',
+  'GuestDisplayKept': 'the model reads what one screen has of its own too, which says only what differs there',
+  'GuestKept': _aRow,
+  'GuestsCheck': _aRow,
+  'JobToCarry': 'the other addresses of a printer: with none the paper goes to the first',
+  'NumbersMatched': _aHelp,
+  'OnlineAsked': 'how the online orders stand comes along with what the press did, and is read by itself too',
+  'PointsKept': 'each kind of points came with a hub of its own, and a hub from before says nothing of it',
+  'PrintLogged': _aRow,
+  'PrinterIdentity': 'a hub from before a printer was listened to says nothing of what it heard',
+  'Seated': 'a hub from before the names of a table\'s party says its tags alone',
+  'ShipdayAsked': _theBoardComesAlong,
+  'ShipdayDone': _theBoardComesAlong,
+  'ShipdayKept': 'a hub from before the pickup details says nothing of them',
+  'ShipdayReadied': _theBoardComesAlong,
+  'ShipdaySend': _theBoardComesAlong,
+  'SignedIn': 'a hub from before a person\'s own settings says none, and the usual ones stand',
+  'Spendable': 'a hub from before the points for a dish says nothing of them',
+  'StaffEnrolled': _aRow,
+  'WaitSuggestions': 'a help to who seats: with none the time is typed',
+};
+
+const _aHelp = 'a list under a box while somebody types, and no more: with none it is typed to the end';
+
+const _aRow =
+    'one row of a list, or what is said of one person: the mark or the line that comes from this list is left out, and '
+    'the row is there';
+
+const _theBoardComesAlong =
+    'the deliveries as they stand come along with what the press did, and are read by themselves too';
+
 /// For each call that declares its answer: the answers of [readers] that hold what the app reads of it.
 /// Where the call's own answer is a wrapper (`{orders: [...], cursor}`), the things inside it are named.
 /// A call the app never makes has none, and says so; so does one whose answer the app reads with no model
@@ -277,7 +415,8 @@ const Map<String, List<String>> reads = {
   'POST /addresses/suggest': ['AddressesSuggested'],
   'POST /addresses/whole': ['AddressParts'], // the parts, where the service said them
   'GET /admin/menu': ['MenuRead'],
-  'GET /admin/menu/audit': [], // read where it is asked: each change, for the editor's history
+  'GET /admin/menu/audit': [], // for an app from before the one after it
+  'GET /admin/menu/history': ['MenuHistory'],
   'GET /admin/menu/price-changes': ['PriceChanges'],
   'POST /admin/menu/price-changes/print': [], // read where it is asked: the printer that took it
   'POST /admin/menu/price-changes/{save}/back': ['PricesPutBack'], // the list from then on, and how many
@@ -292,15 +431,15 @@ const Map<String, List<String>> reads = {
   ], // the sets that wait, the one added to among them
   'POST /admin/menu/prices-ahead/{set_id}/start': ['PricesStartedNow'], // the sets that wait now, and what ran
   'POST /admin/menu/prices-ahead/print': [], // read where it is asked: the printer that took it
-  'POST /admin/menu/changes': [], // read where it is asked: the revision, and what the checks found
+  'POST /admin/menu/changes': [], // read where it is asked: what the checks warn of
   'POST /admin/menu/workbook': [], // the app never asks: a spreadsheet is sent from a browser
-  'POST /admin/session': [], // read where it is asked: the token, whose it is and what they hold
+  'POST /admin/session': ['BackOfficeSession'],
   'GET /admin/staff': ['StaffEnrolled'], // each person of the list
   'DELETE /admin/staff/{staff_id}/face': [], // read where it is asked: how many were forgotten
   'POST /admin/staff/{staff_id}/face/samples': ['FaceSample'],
   'DELETE /admin/staff/{staff_id}/tag': [], // read where it is asked: how many were forgotten
   'PUT /admin/staff/{staff_id}/tag': [], // read where it is asked: the tag's last characters
-  'POST /approvals': [], // read where it is asked: the approval, and whose it is
+  'POST /approvals': [], // read where it is asked: the approval
   'GET /contests': ['MyContests'],
   'GET /customers/lookup': ['CustomerCard'],
   'POST /customers/match': ['NumbersMatched'],
@@ -387,13 +526,13 @@ const Map<String, List<String>> reads = {
   'GET /phones/calls/{call_id}': ['CallStanding'],
   'GET /phones/extensions': ['PbxExtension'], // each extension of the list
   'GET /phones/recordings': [], // the app never asks: a person reads it at the hub's own terminal
-  'GET /phones/status': [], // read where it is asked: the link, as the page of the location shows it
+  'GET /phones/status': ['PbxLink'],
   'GET /pricing/rules': ['PricingRulesNow'],
   'POST /print/bill-sample': [], // read where it is asked: the printer that took it
   'POST /print/discover': ['PrinterIdentity'], // each printer that was found
   'POST /print/identify': ['PrinterIdentity'],
   'GET /print/jobs': [], // the app never asks: for a person looking into a fault
-  'POST /print/jobs/claim': [], // read where it is asked: the job's id, its printer and its bytes, by the relay
+  'POST /print/jobs/claim': ['JobToCarry'], // the job, where one waits
   'POST /print/jobs/{job_id}/done': [], // only whether the hub took it
   'POST /print/jobs/{job_id}/failed': [], // only whether the hub took it
   'POST /print/layouts/logo': ['LayoutLogoKept'],
@@ -405,10 +544,10 @@ const Map<String, List<String>> reads = {
   'GET /print/printers': [], // read where it is asked: each printer's name and address
   'GET /print/stations': ['StationsPrinting'],
   'POST /print/test': [], // read where it is asked: how many demo tickets were queued
-  'PUT /push/devices': [], // read where it is asked: whether the hub can push, and where Apple took the token
+  'PUT /push/devices': [], // read where it is asked: whether the hub has a key to push with
   'DELETE /push/devices/{token}': [], // only whether the hub took it
-  'GET /push/status': [], // read where it is asked: the relay, as the page of keys shows it
-  'POST /push/test': [], // read where it is asked: how many tokens, and how many pushes went
+  'GET /push/status': [], // read where it is asked: the screens that registered for notifications
+  'POST /push/test': [], // read where it is asked: how many went, and why the first did not
   'GET /reports/adjustments': ['Adjustments'],
   'GET /reports/contests/{contest_id}': ['ContestBoard'],
   'GET /reports/day': ['DayReport'],
@@ -439,7 +578,7 @@ const Map<String, List<String>> reads = {
   'POST /reservations/{booking_id}/cancel': ['BookingChanged'],
   'POST /reservations/{booking_id}/seat': ['BookingChanged'],
   'GET /screens': ['ScreensNow'],
-  'POST /screens/enroll': [], // read where it is asked: the key, and the hub's certificate
+  'POST /screens/enroll': ['ScreenEnrolled'], // and the hub's certificate, picked out where it is asked
   'GET /screens/me': ['ScreenStanding'],
   'GET /screens/rule': [], // the app never asks: the rules come with the list of screens
   'PUT /screens/rule': [], // read where it is asked: whether the rule is on
@@ -588,8 +727,7 @@ final Map<String, String> unnamed = {
       for (final key in rows.value) '$list.${rows.key}.$key': _alsoEveryRow,
   'FoodCostWeeks.weeks[].max_days': _alsoTheList,
   'FoodCostWeeks.weeks[].now_ms': _alsoTheList,
-  for (final key in ['courses', 'timers', 'status', 'moves', 'holds', 'turn', 'seated'])
-    'FloorPlanKept.$key': _alsoTheFloor,
+  for (final key in ['courses', 'timers', 'moves', 'holds', 'turn', 'seated']) 'FloorPlanKept.$key': _alsoTheFloor,
   'Floor.seated.*[].size': _alsoWholeParty,
   'Floor.seated.*[].note': _alsoWholeParty,
   'Floor.seated.*[].from': _alsoWholeParty,
@@ -958,6 +1096,8 @@ const Map<String, String> words = {
   // WeekFoodCost.of reads nothing more of a week whose days are no dates
   'Today.food_cost.first': '2026-03-02',
   'Today.food_cost.last': '2026-03-08',
+  // PrintJob reads the bytes of a paper, and an x is none
+  'JobToCarry.data_b64': 'G0BB',
 };
 
 Map<String, dynamic> _named(Map<String, dynamic> schema) {
@@ -998,6 +1138,16 @@ class _Told extends MapView<String, dynamic> {
   /// (A model that reads a thing inside through `cast` is still asking this map, not the plain one in it.)
   @override
   Map<RK, RV> cast<RK, RV>() => Map.castFrom<String, dynamic, RK, RV>(this);
+}
+
+/// The lists of an answer, and its tables by a key and things of several fields, that the hub always sends.
+Set<String> _always(String name) {
+  final schema = _named({r'$ref': '#/components/schemas/$name'});
+  final fields = schema['properties'] as Map<String, dynamic>? ?? const {};
+  return {
+    for (final key in (schema['required'] as List? ?? const []).cast<String>())
+      if (const ['array', 'object'].contains(_named(fields[key] as Map<String, dynamic>)['type'])) key,
+  };
 }
 
 /// The shapes a thing is one of, where it is declared as one of several things with keys of their own (a
@@ -1122,6 +1272,33 @@ void main() {
       reader.value(_made(schema, reader.key, <String>{}, whole: false) as Map<String, dynamic>);
     });
   }
+
+  for (final MapEntry(key: name, value: lists) in own.entries) {
+    final fields = _named({r'$ref': '#/components/schemas/$name'})['properties'] as Map<String, dynamic>;
+    for (final list in lists) {
+      test('$name: without its $list it could not be read, and is not empty', () {
+        final whole =
+            _made({r'$ref': '#/components/schemas/$name'}, name, <String>{}, whole: true) as Map<String, dynamic>;
+        expect(_always(name), contains(list), reason: 'the hub does not always send it, or it is no list');
+        final other = _named(fields[list] as Map<String, dynamic>)['type'] == 'array'
+            ? <String, dynamic>{}
+            : <dynamic>[];
+        expect(() => readers[name]!({...whole}), returnsNormally);
+        expect(() => readers[name]!({...whole}..remove(list)), throwsA(isA<TypeError>()), reason: 'gone');
+        expect(() => readers[name]!({...whole, list: other}), throwsA(isA<TypeError>()), reason: 'something else');
+      });
+    }
+  }
+
+  test('an answer with a list says which list it is about, or why the app reads it without', () {
+    final listing = {
+      for (final name in readers.keys)
+        if (_always(name).isNotEmpty) name,
+    };
+    expect(listing.difference({...own.keys, ...readWithout.keys}), isEmpty, reason: 'a line in `own` or `readWithout`');
+    expect({...own.keys, ...readWithout.keys}.difference(listing), isEmpty, reason: 'these hold no such list');
+    expect(own.keys.toSet().intersection(readWithout.keys.toSet()), isEmpty);
+  });
 
   test('every key in `unnamed` is one the app still asks for', () {
     expect(unnamed.keys.toSet().difference(strays), isEmpty, reason: 'take these out of `unnamed`');

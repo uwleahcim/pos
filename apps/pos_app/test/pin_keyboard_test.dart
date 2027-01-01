@@ -10,6 +10,7 @@ import 'package:pos_app/screens/reader_keys.dart';
 import 'package:pos_app/screens/signin_screen.dart';
 import 'package:pos_app/screens/tap_focus.dart';
 import 'package:pos_app/screens/text_arrows.dart';
+import 'package:pos_app/session.dart';
 import 'package:pos_app/tags.dart';
 
 import 'idle_lock_test.dart' show Desk, amy, pumpApp;
@@ -432,7 +433,7 @@ void main() {
         realPad: true,
         home: const Scaffold(body: Center(child: TextField(autofocus: true))),
       );
-      desk.session.applySignIn(amy);
+      desk.session.applySignIn(SignedIn.fromJson(amy));
       await tester.pumpAndSettle();
       desk.session.lock();
       await tester.pumpAndSettle();

@@ -668,9 +668,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
     suffixText: _amount ? null : '%',
     border: const OutlineInputBorder(),
     helperText: line,
-    helperMaxLines: 2,
     errorText: wrong ? line : null,
-    errorMaxLines: 2,
   );
 
   /// One of the two picks at the top of the box, as the rounding is picked: a button for each, the picked
@@ -775,11 +773,10 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
           );
     return AlertDialog(
       title: const Text('Raise or lower prices'),
-      insetPadding: boxInset(context),
       titlePadding: boxTitle(context),
-      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 8, 0)),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(24, 16, 12, 24)), // (the bar has the other 12)
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520) + 12,
+        width: boxWidth + 12,
         // On a screen too small for all of it the box scrolls, and what the raise comes to is at its foot:
         // the bar at its side says there is more (it is drawn only when there is more than fits).
         child: Scrollbar(
@@ -853,7 +850,10 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Of', isDense: true, border: OutlineInputBorder()),
                   items: [
-                    const DropdownMenuItem(value: _every, child: Text('Every category')),
+                    const DropdownMenuItem(
+                      value: _every,
+                      child: Text('Every category', overflow: TextOverflow.ellipsis),
+                    ),
                     for (final category in listed)
                       DropdownMenuItem(
                         value: (category: category.code, menu: null),

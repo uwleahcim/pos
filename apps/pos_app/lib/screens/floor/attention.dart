@@ -12,11 +12,8 @@ mixin _FloorAttention on _FloorCore, _FloorClock {
         if (only == null || only.contains(table.id))
           if (plan.countdownAt(table.id, now) case final at? when at.level != TimerLevel.ok) (table, at),
     ]..sort((a, b) => b.$2.moreUrgentThan(a.$2) ? 1 : (a.$2.moreUrgentThan(b.$2) ? -1 : 0));
-    final picked = await showModalBottomSheet<TableSpot>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true, // as tall as its tables, up to where some of the map is left to tap beside it
-      useSafeArea: true,
+    final picked = await showSheet<TableSpot>(
+      context,
       builder: (context) {
         final posColors = PosColors.of(context);
         return SafeArea(
@@ -40,8 +37,18 @@ mixin _FloorAttention on _FloorCore, _FloorClock {
                       child: Icon(stageIcon(at.stage), size: 20),
                     ),
                     title: Text('${table.label} · ${timerStageLabel(at.stage)}'),
-                    subtitle: Text(countdownInWords(at)),
-                    trailing: Text(plan.checksAt(table.id).firstOrNull?.server ?? ''),
+                    subtitle: UnbrokenText(countdownInWords(at)),
+                    // (a name has a part of the row and no more: a long one left the words no room at all)
+                    trailing: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 112),
+                      child: Text(
+                        shortName(plan.checksAt(table.id).firstOrNull?.server),
+                        textAlign: TextAlign.end,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                     onTap: () => Navigator.of(context).pop(table),
                   ),
               ],

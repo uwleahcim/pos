@@ -15,15 +15,15 @@ mixin _MenuView
         _MenuKeys,
         _MenuTiles {
   List<MenuSection> _lastOpen = const []; // kept while the items tray animates closed
-  (List<Menu>, String, Widget)? _tabsBuilt; // the tabs as last built, for which menus with which one on screen
+  (List<Menu>, String, double, Widget)? _tabsBuilt; // the tabs as last built: which, the one on screen, how tall
   var _trayOffered = false; // what the tray showed last: the dishes that go with one, not a dish's choices
   final _offerScroll = ScrollController();
 
-  Widget _tabsFor(List<Menu> menus, String selected) {
+  Widget _tabsFor(List<Menu> menus, String selected, double tall) {
     final last = _tabsBuilt;
-    if (last != null && identical(last.$1, menus) && last.$2 == selected) return last.$3;
-    final tabs = _MenuTabs(menus: menus, selected: selected, onSelected: _showMenu);
-    _tabsBuilt = (menus, selected, tabs);
+    if (last != null && identical(last.$1, menus) && last.$2 == selected && last.$3 == tall) return last.$4;
+    final tabs = _MenuTabs(menus: menus, selected: selected, tall: tall, onSelected: _showMenu);
+    _tabsBuilt = (menus, selected, tall, tabs);
     return tabs;
   }
 
@@ -34,9 +34,9 @@ mixin _MenuView
       if (failed == null) return const Center(child: ExpressiveLoadingIndicator());
       // Said as every place the hub could not fill says it (docs/one-look.md). It was a line of the
       // program's own words over a button called Retry.
-      return NotRead(
+      return NotRead.because(
+        failed,
         key: const ValueKey('menu-away'),
-        words: failed,
         onAgain: () {
           setState(() => _error = null); // reading again, and it shows
           unawaited(_load());
@@ -48,7 +48,9 @@ mixin _MenuView
         final usableWidth = math.max(1.0, constraints.maxWidth - _gridPadding * 2);
         final crossAxisCount = (usableWidth / (_maxCrossAxisExtent + _gridSpacing)).ceil().clamp(1, 99);
         final tileWidth = (usableWidth - _gridSpacing * (crossAxisCount - 1)) / crossAxisCount;
-        final tileHeight = tileWidth / _childAspectRatio;
+        final type = _typeOf(context);
+        final words = DishLanguage.chineseOf(context) ? _wordsInChinese : _wordsOfADish;
+        final tileHeight = math.max(tileWidth / _childAspectRatio, _aroundADish + words * type);
         _columns = crossAxisCount;
         _tileHeight = tileHeight;
         double gridHeightForRows(int rows) =>
@@ -58,20 +60,22 @@ mixin _MenuView
         if (open.isNotEmpty) {
           _lastOpen = open;
         }
+        // The top row holds the menu tabs (Food, Drinks; Lunch at lunch) and the search field. With tabs it
+        // stays while a category is open, so the other menu is always one tap away, and only the search field
+        // fades; with one menu there are no tabs and the row folds away to give the dishes its room.
+        final tabs = _openMenus.length > 1 ? _openMenus : const <Menu>[];
+        final line = _topLine(context, constraints.maxWidth, tabs);
         final searching = open.isEmpty && _search.text.trim().isNotEmpty;
         final depth = open.isEmpty ? 0 : open.length - 1;
         final here = open.lastOrNull;
         final siblings = depth == 0 ? _top : open[depth - 1].sections;
         final topEntries = depth == 0 ? _topEntries : const <MenuEntry>[]; // a single category's own dishes
 
-        // A grid of categories alone has their short tiles ([_categoryTileHeight], taller with larger type,
-        // never taller than a dish's). A grid that holds dishes as well keeps a dish's height for every tile:
-        // the top grid of a menu with one category, which shows that category's dishes, and the grid under an
-        // open category that has dishes of its own beside its categories (docs/how-much-fits.md).
-        final shortTileHeight = math.min(
-          tileHeight,
-          math.max(_categoryTileHeight, MediaQuery.textScalerOf(context).scale(_categoryTileHeight)),
-        );
+        // A grid of categories alone has their short tiles ([_categoryTileHeight], taller with larger type). A grid
+        // that holds dishes as well keeps a dish's height for every tile: the top grid of a menu with one category,
+        // which shows that category's dishes, and the grid under an open category that has dishes of its own beside
+        // its categories (docs/how-much-fits.md).
+        final shortTileHeight = _categoryTileHeight * type;
         final categoriesTileHeight = topEntries.isEmpty ? shortTileHeight : tileHeight;
         double tileHeightUnder(MenuSection open) =>
             open.entries.isEmpty && open.sections.isNotEmpty ? shortTileHeight : tileHeight;
@@ -85,7 +89,8 @@ mixin _MenuView
         final totalCategoryRows = ((siblings.length + topEntries.length) / crossAxisCount).ceil();
         final totalCategoriesContentHeight = categoriesHeightForRows(math.max(1, totalCategoryRows));
         final totalSearchRows = (found.length / crossAxisCount).ceil();
-        final totalSearchContentHeight = gridHeightForRows(math.max(1, totalSearchRows));
+        // (that nothing was found is said in the middle of all the room there is)
+        final totalSearchContentHeight = found.isEmpty ? constraints.maxHeight : gridHeightForRows(totalSearchRows);
         final topContentHeight = searching ? totalSearchContentHeight : totalCategoriesContentHeight;
         final minCategoriesHeight = math.min(
           topContentHeight,
@@ -110,7 +115,7 @@ mixin _MenuView
             neededRequiredHeight = _GoesWithSection.heightOver(context) + gridHeightForRows(rows);
           }
           _trayOffered = pending == null;
-          final minTopReserve = searching ? (_searchBarHeight + gridHeightForRows(1)) : minCategoriesHeight;
+          final minTopReserve = searching ? (line.high + gridHeightForRows(1)) : minCategoriesHeight;
           final minItemsReserve = here != null ? (_itemsDividerHeight + heightUnder(here, 1)) : 0.0;
           final maxRequiredHeight = math.max(0.0, constraints.maxHeight - minTopReserve - minItemsReserve);
           targetRequiredHeight = neededRequiredHeight.clamp(0.0, maxRequiredHeight);
@@ -125,11 +130,7 @@ mixin _MenuView
           targetItemsHeight = neededItemsHeight.clamp(0.0, maxItemsHeight);
         }
 
-        // The top row holds the menu tabs (Food, Drinks; Lunch at lunch) and the search field. With tabs it
-        // stays while a category is open, so the other menu is always one tap away, and only the search field
-        // fades; with one menu there are no tabs and the row folds away to give the dishes its room.
-        final tabs = _openMenus.length > 1 ? _openMenus : const <Menu>[];
-        double topHeight(double searchFactor) => tabs.isEmpty ? _searchBarHeight * searchFactor : _searchBarHeight;
+        double topHeight(double searchFactor) => tabs.isEmpty ? line.high * searchFactor : line.high;
         final targetSearchFactor = open.isEmpty ? 1.0 : 0.0;
         final availableForCategories = math.max(
           minCategoriesHeight,
@@ -141,7 +142,8 @@ mixin _MenuView
         final currentSearchFactor = ui.lerpDouble(_fromSearchFactor, targetSearchFactor, t)!.clamp(0.0, 1.0);
         final showSearch = !(currentSearchFactor <= 0.005 && open.isNotEmpty);
         final showTop = tabs.isNotEmpty || showSearch;
-        final currentSearchHeight = showTop ? topHeight(currentSearchFactor) : 0.0;
+        // (on a small phone on its side with large type the pane is lower than the row)
+        final currentSearchHeight = showTop ? math.min(topHeight(currentSearchFactor), constraints.maxHeight) : 0.0;
 
         final rawCategoriesHeight = math.max(0.0, ui.lerpDouble(_fromCategoriesHeight, targetCategoriesHeight, t)!);
         final double currentCategoriesHeight = rawCategoriesHeight.clamp(
@@ -245,9 +247,10 @@ mixin _MenuView
           opacity: currentSearchFactor,
           child: ExcludeFocusTraversal(
             excluding: going,
-            child: IgnorePointer(ignoring: going, child: _searchField(searching)),
+            child: IgnorePointer(ignoring: going, child: _level(_searchLevel, _searchField(line))),
           ),
         );
+        final alone = _searchAlone;
 
         // Each part has a key of its own: the top row and the trays come and go, and without keys the grids
         // after them would be taken for other widgets and built from nothing, every tile, in a single frame.
@@ -260,19 +263,28 @@ mixin _MenuView
                 child: ClipRect(
                   child: OverflowBox(
                     alignment: Alignment.topCenter,
-                    minHeight: _searchBarHeight,
-                    maxHeight: _searchBarHeight,
+                    minHeight: line.high,
+                    maxHeight: line.high,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                      child: tabs.isEmpty
-                          ? searchField
-                          : Row(
-                              children: [
-                                _tabsFor(tabs, _menu!.menu),
-                                const SizedBox(width: 8),
-                                Expanded(child: searchField),
-                              ],
+                      padding: const EdgeInsets.fromLTRB(_TopLine.side, _TopLine.over, _TopLine.side, _TopLine.under),
+                      // The field stands in the same place of this row whatever it shares the line with, so that
+                      // what is typed in it, and its keyboard, stay.
+                      child: Row(
+                        children: [
+                          ExcludeFocus(
+                            excluding: alone,
+                            child: Offstage(
+                              offstage: alone || tabs.isEmpty,
+                              child: SizedBox(
+                                width: line.menus,
+                                child: tabs.isEmpty ? null : _tabsFor(tabs, _menu!.menu, line.tall - 4),
+                              ),
                             ),
+                          ),
+                          SizedBox(width: alone || tabs.isEmpty ? 0 : _TopLine.between),
+                          Expanded(child: searchField),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -282,7 +294,13 @@ mixin _MenuView
               height: currentCategoriesHeight,
               child: _level(
                 _topLevel,
-                searching
+                searching && found.isEmpty
+                    ? const MiddleWords(
+                        key: ValueKey('menu-none'),
+                        icon: Icons.search_off,
+                        words: 'No dish on the menu is called that.',
+                      )
+                    : searching
                     ? _grid(
                         tiles: 'search',
                         focus: 'search',
@@ -420,21 +438,72 @@ mixin _MenuView
 
 /// The menus open now as M3 Expressive connected tabs (Food, Drinks; Lunch at lunch), the one on screen
 /// morphed into a stadium pill. One row shared with the search field: a tap switches the categories below,
-/// whatever was open on the other menu closes.
-class _MenuTabs extends StatelessWidget {
-  const _MenuTabs({required this.menus, required this.selected, required this.onSelected});
+/// whatever was open on the other menu closes. More of them than the line holds slide sideways, as the seats of a
+/// table do, and the one on screen is kept in view.
+class _MenuTabs extends StatefulWidget {
+  const _MenuTabs({required this.menus, required this.selected, required this.tall, required this.onSelected});
 
   final List<Menu> menus;
   final String selected;
+  final double tall;
   final ValueChanged<String> onSelected;
 
+  static double wide(BuildContext context, List<Menu> menus) =>
+      ExpressiveButtonGroup.wide(context, [for (final m in menus) m.name], compactPadding: true);
+
   @override
-  Widget build(BuildContext context) => ExpressiveButtonGroup<String>(
-    key: const ValueKey('menu-tabs'),
-    height: 40,
-    compactPadding: true,
-    segments: [for (final m in menus) ExpressiveSegment(value: m.menu, label: m.name)],
-    selected: selected,
-    onSelected: onSelected,
+  State<_MenuTabs> createState() => _MenuTabsState();
+}
+
+class _MenuTabsState extends State<_MenuTabs> {
+  final _slide = ScrollController();
+  final _tabs = <String, GlobalKey>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _bringIn(Duration.zero);
+  }
+
+  @override
+  void didUpdateWidget(_MenuTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selected != widget.selected) _bringIn(const Duration(milliseconds: 220));
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  /// Slides the menu on screen into view, as far as it has to; one that is in view stays where it is.
+  void _bringIn(Duration duration) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final tab = _tabs[widget.selected]?.currentContext?.findRenderObject();
+    if (!mounted || tab == null || !_slide.hasClients) return;
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      // (only this line: what else can be scrolled around the menu stays)
+      unawaited(_slide.position.ensureVisible(tab, duration: duration, curve: Curves.easeOut, alignmentPolicy: policy));
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: _slide,
+    scrollDirection: Axis.horizontal,
+    child: ExpressiveButtonGroup<String>(
+      key: const ValueKey('menu-tabs'),
+      height: widget.tall,
+      compactPadding: true,
+      segments: [
+        for (final m in widget.menus)
+          ExpressiveSegment(value: m.menu, label: m.name, segmentKey: _tabs.putIfAbsent(m.menu, GlobalKey.new)),
+      ],
+      selected: widget.selected,
+      onSelected: widget.onSelected,
+    ),
   );
 }

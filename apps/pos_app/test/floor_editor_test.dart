@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pos_app/screens/floor_editor.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
+import 'package:pos_app/screens/not_read.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
@@ -632,9 +633,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('This hub is older than the floor editor'), findsOneWidget);
     expect(find.textContaining('sudo hubctl update'), findsOneWidget);
-    // updated, it reads at the next try
+    // updated, it reads what it could not before
     t.hub.floorEditor = true;
-    await tester.tap(find.text('Try again'));
+    tester.widget<NotRead>(find.byType(NotRead)).onAgain!();
     await tester.pumpAndSettle();
     expect(find.text('ADD A TABLE'), findsOneWidget);
     await stop(tester);

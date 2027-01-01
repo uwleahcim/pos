@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../phone.dart';
+import 'bar_note.dart' show wordsWide;
 import 'guest_tag_mark.dart';
+import 'second_touch.dart' show Turns;
 import 'theme.dart';
 
 /// How far from the top of the screen (under the status bar) a form that opens during a call starts, so
@@ -165,8 +168,11 @@ class _RingingBanner extends StatelessWidget {
 
   final PhoneClient client;
 
-  /// The tags on the caller's number, under it.
+  /// The tags on the caller's number: the last line of the banner.
   final List<String> tags;
+
+  /// Between the ringing phone and the number.
+  static const double _besideTheIcon = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -180,70 +186,78 @@ class _RingingBanner extends StatelessWidget {
       color: scheme.inverseSurface,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          runSpacing: 8,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.ring_volume, color: scheme.inversePrimary),
-                const SizedBox(width: 12),
-                // Flexible, so that a line of tags wraps inside the banner on a narrow phone.
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        formatPhoneNumber(client.callerNumber),
-                        style: theme.textTheme.titleMedium?.copyWith(color: scheme.onInverseSurface),
-                      ),
-                      if (name.isNotEmpty)
-                        Text(name, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onInverseSurface)),
-                      if (tags.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(
-                            key: const ValueKey('ringing-tags'),
-                            spacing: 6,
-                            runSpacing: 4,
-                            children: [for (final tag in tags) GuestTagMark(tag, key: ValueKey('ringing-tag:$tag'))],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            // A Wrap, so that on a narrow phone with large type Decline goes under Answer and not off the
-            // screen.
             Wrap(
-              spacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
-                  onPressed: waiting ? null : client.answer,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PosColors.of(context).firedBorder,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.call),
-                  label: Text(waiting ? 'Answering…' : 'Answer'),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.ring_volume, color: scheme.inversePrimary),
+                    const SizedBox(width: _besideTheIcon),
+                    // Flexible, so that a long name wraps inside the banner on a narrow phone.
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            formatPhoneNumber(client.callerNumber),
+                            style: theme.textTheme.titleMedium?.copyWith(color: scheme.onInverseSurface),
+                          ),
+                          if (name.isNotEmpty)
+                            Text(name, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onInverseSurface)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                OutlinedButton.icon(
-                  onPressed: waiting ? null : client.decline,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: scheme.onInverseSurface,
-                    side: BorderSide(color: scheme.onInverseSurface.withValues(alpha: 0.5)),
-                  ),
-                  icon: const Icon(Icons.call_end),
-                  label: const Text('Decline'),
+                // A Wrap, so that on a narrow phone with large type Decline goes under Answer and not off the
+                // screen.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: waiting ? null : client.answer,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.of(context).firedBorder,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.call),
+                      label: Text(waiting ? 'Answering…' : 'Answer'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: waiting ? null : client.decline,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: scheme.onInverseSurface,
+                        side: BorderSide(color: scheme.onInverseSurface.withValues(alpha: 0.5)),
+                      ),
+                      icon: const Icon(Icons.call_end),
+                      label: const Text('Decline'),
+                    ),
+                  ],
                 ),
               ],
             ),
+            // The hub is asked for them while the phone rings, so they come a moment after the banner: under
+            // everything in it, in line with the number. Answer does not step away from the finger.
+            if (tags.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: 8, left: (IconTheme.of(context).size ?? 24) + _besideTheIcon),
+                child: Wrap(
+                  key: const ValueKey('ringing-tags'),
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [for (final tag in tags) GuestTagMark(tag, key: ValueKey('ringing-tag:$tag'))],
+                ),
+              ),
           ],
         ),
       ),
@@ -251,6 +265,11 @@ class _RingingBanner extends StatelessWidget {
   }
 }
 
+/// The strip of a call: who it is and for how long, and its buttons.
+///
+/// The number stands in it whole: the time goes under it where the two have no room beside each other (a phone with
+/// large type), and the sign of a call away where the number needs its room too (a small phone). The time has the
+/// room of the widest thing it says, so a call that is put on hold moves no button from under the finger.
 class _CallStrip extends StatelessWidget {
   const _CallStrip({required this.client, this.onOrder, required this.more, required this.onMore});
 
@@ -258,6 +277,10 @@ class _CallStrip extends StatelessWidget {
   final VoidCallback? onOrder;
   final bool more;
   final VoidCallback onMore;
+
+  /// How tall the strip is inside: a button. The call's own words never make it taller, for a form that opens under
+  /// it starts at [callStripRoom].
+  static const _tall = 48.0;
 
   static String _clock(Duration? d) {
     if (d == null) return '0:00';
@@ -273,6 +296,50 @@ class _CallStrip extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final onDark = scheme.onInverseSurface;
+    final number = Text(
+      formatPhoneNumber(client.callerNumber),
+      maxLines: 1,
+      style: theme.textTheme.titleSmall?.copyWith(color: onDark),
+    );
+    final timeStyle = theme.textTheme.bodySmall?.copyWith(
+      color: client.held ? scheme.inversePrimary : onDark,
+      fontFeatures: PosTheme.tabular,
+    );
+    final timeWide = math.max(wordsWide(context, 'On hold', timeStyle), wordsWide(context, '0:00:00', timeStyle));
+    final time = SizedBox(
+      width: timeWide,
+      child: Text(client.held ? 'On hold' : _clock(client.callDuration), maxLines: 1, style: timeStyle),
+    );
+    // No tooltips: the strip sits above the navigator (MaterialApp.builder), where a tooltip finds no overlay to
+    // open in, which is a red box in a debug build and an exception on hover in a release.
+    final buttons = [
+      if (onOrder != null)
+        IconButton(
+          onPressed: onOrder,
+          color: onDark,
+          icon: const Icon(Icons.shopping_bag_outlined, semanticLabel: 'To go'),
+        ),
+      Turns(
+        child: IconButton(
+          onPressed: client.toggleHold,
+          color: client.held ? scheme.inversePrimary : onDark,
+          icon: Icon(client.held ? Icons.play_arrow : Icons.pause, semanticLabel: client.held ? 'Resume' : 'Hold'),
+        ),
+      ),
+      IconButton(
+        onPressed: client.hangUp,
+        color: PosColors.dark.timerLate,
+        icon: const Icon(Icons.call_end, semanticLabel: 'Hang up'),
+      ),
+      Semantics(
+        expanded: more,
+        child: IconButton(
+          onPressed: onMore,
+          color: more ? scheme.inversePrimary : onDark,
+          icon: const Icon(Icons.more_horiz, semanticLabel: 'More'),
+        ),
+      ),
+    ];
     return Material(
       elevation: 4,
       color: scheme.inverseSurface,
@@ -281,54 +348,39 @@ class _CallStrip extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 2, 4, 2),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.phone_in_talk, size: 18, color: scheme.inversePrimary),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  formatPhoneNumber(client.callerNumber),
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall?.copyWith(color: onDark),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                client.held ? 'On hold' : _clock(client.callDuration),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: client.held ? scheme.inversePrimary : onDark,
-                  fontFeatures: PosTheme.tabular,
-                ),
-              ),
-              const SizedBox(width: 4),
-              // No tooltips: the strip sits above the navigator (MaterialApp.builder), where a tooltip finds no
-              // overlay to open in, which is a red box in a debug build and an exception on hover in a release.
-              if (onOrder != null)
-                IconButton(
-                  onPressed: onOrder,
-                  color: onDark,
-                  icon: const Icon(Icons.shopping_bag_outlined, semanticLabel: 'To go'),
-                ),
-              IconButton(
-                onPressed: client.toggleHold,
-                color: client.held ? scheme.inversePrimary : onDark,
-                icon: Icon(
-                  client.held ? Icons.play_arrow : Icons.pause,
-                  semanticLabel: client.held ? 'Resume' : 'Hold',
-                ),
-              ),
-              IconButton(
-                onPressed: client.hangUp,
-                color: PosColors.dark.timerLate,
-                icon: const Icon(Icons.call_end, semanticLabel: 'Hang up'),
-              ),
-              IconButton(
-                onPressed: onMore,
-                color: more ? scheme.inversePrimary : onDark,
-                icon: const Icon(Icons.more_horiz, semanticLabel: 'More'),
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, box) {
+              const sign = 18.0 + 8, beside = 8.0, after = 4.0;
+              final room = box.maxWidth - buttons.length * kMinInteractiveDimension - after;
+              final wide = wordsWide(context, number.data!, number.style);
+              final inOneLine = sign + wide + beside + timeWide <= room;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (inOneLine || sign + math.max(wide, timeWide) <= room) ...[
+                    Icon(Icons.phone_in_talk, size: 18, color: scheme.inversePrimary),
+                    const SizedBox(width: 8),
+                  ],
+                  if (inOneLine) ...[
+                    number,
+                    const SizedBox(width: beside),
+                    time,
+                  ] else
+                    Flexible(
+                      child: SizedBox(
+                        height: _tall,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [number, time]),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: after),
+                  ...buttons,
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -372,7 +424,8 @@ class _MorePanel extends StatelessWidget {
                       child: TextButton(
                         key: ValueKey('key:$key'),
                         onPressed: () => client.type(key),
-                        style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
+                        // (a key is all digit: with large type the room round it was not there)
+                        style: TextButton.styleFrom(foregroundColor: scheme.onSurface, padding: EdgeInsets.zero),
                         child: Text(key, style: theme.textTheme.titleMedium),
                       ),
                     ),
@@ -380,39 +433,49 @@ class _MorePanel extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            SizedBox(
-              width: 164,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          typed.isEmpty ? 'Type a number' : typed,
-                          overflow: TextOverflow.ellipsis,
-                          style: typed.isEmpty
-                              ? theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)
-                              : theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.5),
+            // as wide as a small phone leaves it beside the keys
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 164),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          // a long number is drawn smaller: cut, it hid the digit typed last
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              typed.isEmpty ? 'Type a number' : typed,
+                              maxLines: 1,
+                              style: typed.isEmpty
+                                  ? theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)
+                                  : theme.textTheme.titleMedium?.copyWith(letterSpacing: 1.5),
+                            ),
+                          ),
                         ),
+                        IconButton(
+                          onPressed: typed.isEmpty ? null : client.backspace,
+                          icon: const Icon(Icons.backspace_outlined, semanticLabel: 'Backspace'),
+                        ),
+                      ],
+                    ),
+                    FilledButton(onPressed: typed.isEmpty ? null : client.transfer, child: const Text('Transfer')),
+                    const SizedBox(height: 6),
+                    OutlinedButton(onPressed: typed.isEmpty ? null : client.sendTones, child: const Text('Send tones')),
+                    const SizedBox(height: 6),
+                    Turns(
+                      child: TextButton.icon(
+                        onPressed: client.toggleMute,
+                        icon: Icon(client.muted ? Icons.mic_off : Icons.mic),
+                        label: Text(client.muted ? 'Unmute' : 'Mute'),
                       ),
-                      IconButton(
-                        onPressed: typed.isEmpty ? null : client.backspace,
-                        icon: const Icon(Icons.backspace_outlined, semanticLabel: 'Backspace'),
-                      ),
-                    ],
-                  ),
-                  FilledButton(onPressed: typed.isEmpty ? null : client.transfer, child: const Text('Transfer')),
-                  const SizedBox(height: 6),
-                  OutlinedButton(onPressed: typed.isEmpty ? null : client.sendTones, child: const Text('Send tones')),
-                  const SizedBox(height: 6),
-                  TextButton.icon(
-                    onPressed: client.toggleMute,
-                    icon: Icon(client.muted ? Icons.mic_off : Icons.mic),
-                    label: Text(client.muted ? 'Unmute' : 'Mute'),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

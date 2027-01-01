@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart';
 import 'package:pos_app/food_cost_aim.dart';
 import 'package:pos_app/screens/adjustments_screen.dart';
 import 'package:pos_app/screens/check_history_screen.dart';
@@ -32,11 +33,13 @@ import 'package:pos_app/screens/runs_screen.dart';
 import 'package:pos_app/screens/sales_screen.dart';
 import 'package:pos_app/screens/shift_notes_screen.dart';
 import 'package:pos_app/screens/suggestions_screen.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/screens/time_clock_screen.dart';
 import 'package:pos_app/screens/today_screen.dart';
 import 'package:pos_app/screens/waste_screen.dart';
 import 'package:pos_app/screens/who_paid.dart';
 
+import 'back_by_itself_test.dart' show findTheHub, loseTheHub;
 import 'catering_test.dart' show week;
 import 'hub.dart';
 import 'option_cost_test.dart' show optionsCatalog;
@@ -73,8 +76,8 @@ void main() {
       var asked = 0;
       await show(
         tester,
-        NotRead(
-          words: 'The report could not be read.',
+        NotRead.because(
+          const Unread('The report could not be read.'),
           wordsKey: const ValueKey('report-error'),
           onAgain: () => asked++,
         ),
@@ -91,16 +94,131 @@ void main() {
     testWidgets('a hub too old to have it gets the sign of an update, and no button where asking again is no use', (
       tester,
     ) async {
-      await show(tester, const NotRead(words: 'This hub is older than the report. Update it first.', older: true));
+      await show(
+        tester,
+        NotRead.because(const Unread('This hub is older than the report. Update it first.', older: true)),
+      );
       expect(tester.widget<MiddleWords>(find.byType(MiddleWords)).icon, Icons.system_update_alt);
       expect(find.byType(OutlinedButton), findsNothing);
       expect(find.text('Try again'), findsNothing);
     });
 
     testWidgets('in a dialog it is as tall as what it says', (tester) async {
-      await show(tester, NotRead(words: 'The dishes could not be read.', onAgain: () {}, snug: true));
+      await show(tester, NotRead.because(const Unread('The dishes could not be read.'), onAgain: () {}, snug: true));
       expect(tester.widget<MiddleWords>(find.byType(MiddleWords)).snug, isTrue);
       expect(tester.getSize(find.byType(MiddleWords)).height, lessThan(300));
+    });
+  });
+
+  // Three boxes each kept their own height while the hub was asked again, or did not: now one piece does.
+  group('A box the hub could not fill', () {
+    /// A box as its screen builds it: [words] is null while the hub is asked.
+    Future<void> box(WidgetTester tester, String? words, {PosTransport? api, VoidCallback? onAgain}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: PosTheme.light(),
+            builder: (context, child) => api == null ? child! : HubLink(api: api, child: child!),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  child: BoxNotRead(
+                    why: words == null ? null : Unread(words),
+                    saidKey: const ValueKey('said'),
+                    onAgain: onAgain ?? () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    Size size(WidgetTester tester) => tester.getSize(find.byType(BoxNotRead));
+
+    testWidgets('shows the reading mark, then why with Try again; asked again it stays as tall as it was', (
+      tester,
+    ) async {
+      var asked = 0;
+      await box(tester, null);
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(find.byType(NotRead), findsNothing);
+
+      await box(tester, 'What is sold out could not be read. The hub is not answering.', onAgain: () => asked++);
+      final said = tester.widget<NotRead>(find.byKey(const ValueKey('said')));
+      expect((said.snug, said.words), (true, 'What is sold out could not be read. The hub is not answering.'));
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Try again'));
+      expect(asked, 1);
+      final tall = size(tester);
+
+      await box(tester, null, onAgain: () => asked++);
+      expect(find.byType(ExpressiveLoadingIndicator), findsOneWidget);
+      expect(size(tester), tall, reason: 'nothing moves under the finger that pressed');
+      expect(find.byKey(const ValueKey('said')), findsNothing);
+      expect(find.text('Try again').hitTestable(), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('could not be read')), findsNothing, reason: 'nor are they read out');
+      await box(tester, null, onAgain: () => asked++);
+      expect(size(tester), tall, reason: 'nor where the box is drawn again meanwhile');
+
+      await box(tester, 'What is sold out could not be read. The hub is not answering.');
+      expect(size(tester), tall);
+      expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
+    });
+
+    testWidgets('asks by itself when a hub answers again, and not a second time while it is being asked', (
+      tester,
+    ) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      await t.api.health();
+      await loseTheHub(t, slow);
+      final asked = <String>[];
+      await box(tester, 'What is sold out could not be read.', api: t.api, onAgain: () => asked.add('said'));
+      // somebody pressed Try again just before the hub came back
+      await box(tester, null, api: t.api, onAgain: () => asked.add('asking'));
+      await findTheHub(t, slow);
+      expect(asked, isEmpty);
+      await loseTheHub(t, slow);
+      await box(tester, 'What is sold out could not be read.', api: t.api, onAgain: () => asked.add('said'));
+      await findTheHub(t, slow);
+      expect(asked, ['said']);
+    });
+  });
+
+  // A guest's visits and a print's paper stand in a row that is opened: there is no middle to say it in.
+  group('A row the hub could not fill', () {
+    testWidgets('says so in its line with Try again beside it, and asks by itself like every such place', (
+      tester,
+    ) async {
+      final (t, slow) = await slowTerminal(tester, (_) => false);
+      await t.api.health();
+      await loseTheHub(t, slow);
+      var asked = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PosTheme.light(),
+          builder: (context, child) => HubLink(api: t.api, child: child!),
+          home: Scaffold(
+            body: ListView(
+              children: [
+                NotRead.line(
+                  const Unread('The visits could not be read. The hub is not answering.'),
+                  wordsKey: const ValueKey('said'),
+                  onAgain: () => asked++,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(MiddleWords), findsNothing);
+      final said = find.byKey(const ValueKey('said')), again = find.widgetWithText(TextButton, 'Try again');
+      expect(tester.widget<Text>(said).data, 'The visits could not be read. The hub is not answering.');
+      expect(tester.getCenter(again).dy, moreOrLessEquals(tester.getCenter(said).dy, epsilon: 1));
+      expect(tester.getTopLeft(again).dx, greaterThanOrEqualTo(tester.getTopRight(said).dx));
+      expect(tester.getSize(find.byType(NotRead)).height, lessThan(60));
+      await tester.tap(again);
+      expect(asked, 1);
+      await findTheHub(t, slow);
+      expect(asked, 2);
     });
   });
 
@@ -122,8 +240,10 @@ void main() {
         await tester.pumpWidget(MaterialApp(home: screen(t)));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.byType(NotRead), findsOneWidget);
-        expect(find.text('The hub is not answering.'), findsOneWidget);
+        expect(
+          tester.widget<NotRead>(find.byType(NotRead)).words,
+          endsWith(' could not be read. The hub is not answering.'),
+        );
         final again = find.widgetWithText(OutlinedButton, 'Try again');
         expect(again, findsOneWidget);
 
@@ -187,7 +307,10 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.widget<NotRead>(find.byType(NotRead)).words, 'The hub is not answering');
+      expect(
+        tester.widget<NotRead>(find.byType(NotRead)).words,
+        'The menu could not be read. The hub is not answering.',
+      );
       final again = find.widgetWithText(OutlinedButton, 'Try again');
       expect(again, findsOneWidget);
 
@@ -200,7 +323,7 @@ void main() {
       slow.answer();
       await tester.pumpAndSettle();
       expect(find.byType(NotRead), findsNothing);
-      expect(find.textContaining('Menu editor · revision'), findsOneWidget);
+      expect(find.textContaining('revision '), findsOneWidget);
       await stop(tester);
     });
   });
@@ -250,7 +373,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         final said = tester.widget<NotRead>(find.byType(NotRead));
         expect(said.older, isFalse, reason: 'no hub answered: none can be too old');
-        expect(said.words, contains(RegExp('not answering|could not be read|[Nn]o hub answered')));
+        expect(said.words, endsWith(' could not be read. The hub is not answering.'));
         expect(
           find.descendant(of: find.byType(NotRead), matching: find.byIcon(Icons.cloud_off_outlined)),
           findsOneWidget,
@@ -277,7 +400,7 @@ void main() {
 
   // Two screens learned that the hub is too old for them and drew it as any other failure.
   group('A hub too old for the screen', () {
-    testWidgets('the floor editor: the sign of an update, and Try again for after the update', (tester) async {
+    testWidgets('the floor editor: the sign of an update, and no button, since it would say the same', (tester) async {
       final t = await terminal(tester);
       t.hub.floorEditor = false;
       await tester.pumpWidget(
@@ -290,7 +413,7 @@ void main() {
       expect(said.words, startsWith('This hub is older than the floor editor.'));
       expect(find.descendant(of: find.byType(NotRead), matching: find.byIcon(Icons.system_update_alt)), findsOneWidget);
       expect(find.byIcon(Icons.cloud_off_outlined), findsNothing, reason: 'the hub answered: it is not away');
-      expect(find.widgetWithText(OutlinedButton, 'Try again'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing, reason: 'after an update it asks by itself (back_by_itself_test)');
       await stop(tester);
     });
 
@@ -306,7 +429,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       t.hub.down = true;
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Try again'));
+      tester.widget<NotRead>(find.byType(NotRead)).onAgain!();
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.system_update_alt), findsNothing);
       expect(
@@ -374,12 +497,13 @@ void main() {
         await tester.pumpWidget(MaterialApp(home: screen));
         await tester.pumpAndSettle();
         final said = tester.widget<NotRead>(find.byType(NotRead));
-        expect((said.words, said.older, said.onAgain), (words, true, null));
+        expect((said.words, said.older), (words, true));
+        expect(find.text('Try again'), findsNothing);
         await stop(tester);
       }
     });
 
-    testWidgets('the waste log: the sign of an update, and no button, since asking again is no use', (tester) async {
+    testWidgets('the waste log: the sign of an update, and no button', (tester) async {
       final t = await terminal(tester);
       t.hub.waste = null;
       // as the kitchen opens it, to write down what was wasted (a manager's totals are a report, drawn as one)
@@ -414,18 +538,14 @@ void main() {
           if (!file.path.endsWith('screens/not_read.dart') && file.readAsStringSync().contains("Text('Try again')"))
             file.path,
       };
-      // each of these is a line of a list or of a card, with its button at the line's end: no middle to stand in
       expect(own, {
-        'lib/screens/guests_screen.dart', // a guest's visits, in the guest's card
-        'lib/screens/print_log_screen.dart', // one paper of the print log, where its picture would be
         'lib/screens/status_bar.dart', // what the hub did not take, sent again from the cloud's card
-        'lib/screens/who_paid.dart', // one check of the list of who paid
       });
     });
 
     test('a report that failed is drawn by it too', () {
       final report = File('lib/screens/span_report.dart').readAsStringSync();
-      expect(inside(report, 'Widget build(BuildContext context) => NotRead('), isNotEmpty);
+      expect(inside(report, 'Widget build(BuildContext context) => NotRead.because('), isNotEmpty);
     });
   });
 }

@@ -6,7 +6,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   /// The dishes in hand were let go over Comp or Void at the foot of the check: one reason and, where one
   /// is needed, one manager's PIN for all of them, sent as one change (so the kitchen gets one VOID ticket).
   /// Over Move they go to another check, and over Hold they are kept back from the next fire.
-  Future<void> _lot(String target, List<Line> picked) async {
+  Future<void> _lot(String target, List<Line> picked) => _oneTap('lot', () async {
     final lines = [
       for (final line in picked)
         if (line.isActive) line,
@@ -16,7 +16,7 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     if (target == 'void') return _voidLot(lines);
     if (target == 'move') return _moveLot(lines);
     if (target == 'hold') return _holdLot(lines);
-  }
+  });
 
   /// The lot goes to another table's check: asked which, then each dish goes over as it is, with its
   /// choices, its price and its comp, sent or not. Nothing is voided and the kitchen cooks nothing twice.
@@ -24,9 +24,9 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
   Future<void> _moveLot(List<Line> lines) async {
     final FloorPlan plan;
     try {
-      plan = await widget.api.floor();
-    } on ApiException {
-      _say('The tables cannot be read right now, so the dishes stay here.');
+      plan = await widget.api.floor(soon: true);
+    } on ApiException catch (err) {
+      _say('${notRead(err, 'The tables')} The dishes stay here.');
       return;
     }
     final order = _order;
@@ -36,11 +36,8 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
       return;
     }
     final what = lines.length == 1 ? lines.single.item : dishes(lines.length);
-    final to = await showModalBottomSheet<(TableSpot, TableCheck)>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final to = await showSheet<(TableSpot, TableCheck)>(
+      context,
       builder: (context) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
@@ -75,14 +72,8 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     // points traded for a dish stay behind when it moves: said, so nobody takes the dish for free
     final traded = hasTrade(order, lines);
     // what a dish costs goes along with it: the other check has its price while no hub answers, too
-    final costs = {for (final line in lines) line.lineId: _localFor(line).toJson()};
-    final known = {
-      for (final (_, batch) in ops)
-        for (final (_, data) in batch)
-          if (data case {'line_id': final String id, 'from': {'line_id': final String was}}) id: ?costs[was],
-    };
     for (final (orderId, batch) in ops) {
-      await widget.outbox.addAll(orderId, batch, known: known);
+      await widget.outbox.addAll(orderId, batch, known: knownAlong(batch, lines, _localFor));
     }
     if (mounted) {
       _say(
@@ -140,14 +131,12 @@ mixin _OrderLot on _OrderCore, _OrderSending, _OrderKitchen, _OrderLines {
     try {
       rules = await widget.api.pricingRules();
     } on ApiException catch (err) {
-      _say(err.message);
+      _say(notRead(err, 'The comps'));
       return;
     }
     if (!mounted) return;
     final order = _order;
-    final check = order == null
-        ? _readCheck
-        : estimateCheck(_readCheck ?? widget.api.savedTaxesFor(order.orderType), order, _local);
+    final check = order == null ? _readCheck : _checkOf(order);
     final chosen = await showDialog<LotComp>(
       context: context,
       builder: (_) => LotCompDialog(

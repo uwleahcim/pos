@@ -80,7 +80,7 @@ void main() {
       expect([for (final tag in box.tags) (tag.tag, tag.guests)], [('VIP', 2), ('Friend of the house', 0)]);
       expect((box.tagMax, box.tagsMost, box.phone, box.tagsBy, box.tagsMs), (20, 4, linda, 'Mike', 5));
       expect(box.carried, ['VIP']);
-      final bare = TagBox.fromJson(const {});
+      final bare = TagBox.fromJson(const {'tags': <dynamic>[]});
       expect(bare.tags, isEmpty);
       expect(bare.carried, isEmpty);
       expect((bare.tagMax, bare.tagsMost, bare.phone, bare.tagsMs), (24, 6, '', null));

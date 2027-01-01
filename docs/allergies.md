@@ -52,7 +52,7 @@ station carries the block, right under the header, the word ALLERGY big and whit
 
 ```
 WOK 1
-#3412  dine in                             18:42
+#3412  dine in                           6:42 PM
 Table 12  2 guests
 Server Amy
 ------------------------------------------------

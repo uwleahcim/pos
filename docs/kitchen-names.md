@@ -17,6 +17,10 @@ Open a dish. Under its English and Chinese names there are two boxes where there
   the menu calls it.
 - **On the kitchen ticket, Chinese**: `腰果蝦`. Left empty, the dish has no Chinese name on its ticket.
 
+What each box is stands on its edge, whether it is empty or not, and an empty one says in grey what that means:
+"same as the name", "none". (Inside the box the two read alike on a small phone with large type: "On the kitchen
+ticket, …".)
+
 Only a dish has them. A size keeps its one short word (`Qt`), and an option keeps its one kitchen label.
 
 ## In a ticket layout

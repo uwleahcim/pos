@@ -111,7 +111,7 @@ def _problems(tokens: Tokens, state: OrderState, op: Op, data: dict[str, Any], m
         data[FIELD] = None
         return []
     if not isinstance(wanted, Mapping):
-        return [{"code": "bad_request", "message": "an exemption names the organisation and its certificate"}]
+        return [{"code": "bad_request", "message": "an exemption names the organization and its certificate"}]
     problems = []
     organisation, certificate = _words(wanted.get("organisation")), _words(wanted.get("certificate"))
     if not organisation:

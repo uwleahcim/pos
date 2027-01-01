@@ -53,7 +53,9 @@ price of Lunch's own was.
   way there. Put it right and it counts again.
 - **A price typed back to what the menu has** is no change, and is not counted or sent.
 - **Search** finds a dish by its name or its code and shows it with its category open, and an option the
-  same way, under its group.
+  same way, under its group. **What was found stands first**, with this page's buttons under it (since 28
+  December 2026): on a phone they left room for one price over the keyboard. With the search empty again, the
+  page is back where it was.
 - **Nothing is kept until you press Save**, the same Save as the rest of the menu editor. It says how many
   things you changed ("Save 14"), one for each new price, and sends them in one go, with anything else you
   changed in the editor. After it, the page is still open where you were, and each line says the new price as

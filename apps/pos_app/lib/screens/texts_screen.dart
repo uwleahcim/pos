@@ -11,17 +11,25 @@ import '../phone_list.dart';
 import '../text_files.dart';
 import '../text_pictures.dart';
 import '../texts.dart';
+import 'asked_for.dart';
 import 'bar_note.dart';
 import 'comes_over.dart';
+import 'compact.dart';
 import 'expressive.dart';
+import 'from_the_top.dart';
 import 'middle_words.dart';
+import 'not_read.dart';
+import 'one_line.dart';
 import 'phone_box.dart';
 import 'say.dart';
+import 'sheet.dart';
 import 'text_files.dart';
 import 'theme.dart';
 import 'tile_picture.dart';
+import 'unbroken_text.dart';
 
 part 'texts/attached.dart';
+part 'texts/bubble.dart';
 part 'texts/new_text.dart';
 
 /// What the Texts screen was left with when the customer of a conversation wants food: a to-go order is
@@ -116,15 +124,24 @@ class TextsScreen extends StatefulWidget {
 }
 
 class _TextsScreenState extends State<TextsScreen> {
-  TextInbox? _inbox;
+  TextInbox? _inbox; // every conversation
+  // Those that have the words looked for, as the hub said last. Null where it said none yet: every conversation
+  // stays until then, and is back at once when the words are gone.
+  ({String words, TextInbox inbox})? _found;
+  TextInbox? get _latest => _found?.inbox ?? _inbox;
   String? _open; // the number of the conversation that is open (+17815550142)
   String _openName = ''; // what this screen knows them by, until the hub says
-  TextPage? _page; // the open conversation as last read
-  String? _problem; // why there is nothing to show: said in the middle of the screen
-  bool _away = false; // no hub answers: what shows is what was last read
+  // The conversations read here, by their number, each as it was last read: one that is opened again stands from
+  // the first frame, and while no hub answers as well.
+  final _pages = <String, TextPage>{};
+  TextPage? get _page => _pages[_open]; // the open one
+  ApiException? _listWrong; // why the list was not read the last time; null when it was
+  ApiException? _openWrong; // the same for the open conversation
+  bool _asking = false; // "Try again" was tapped, and no answer came yet
   bool _sending = false;
   bool _picking = false; // the device's photos or files are open, or what was chosen is being made to fit
   final _picked = <TextAttachment>[]; // the pictures and files that go with the text in the box
+  final _left = <String, ({String words, List<TextAttachment> picked})>{}; // what stood in the box of one left since
   String? _pickSaid; // what came of choosing them, over the box: it must not cover the box as a bar would
   bool _fetching = false; // the texts before the oldest shown are on their way
   Set<String> _fresh = const {}; // the texts a reading or a send added that no frame has shown yet
@@ -152,7 +169,6 @@ class _TextsScreenState extends State<TextsScreen> {
     final open = widget.open == null ? null : textNumber(widget.open!);
     _open = open;
     _openName = widget.openName.trim();
-    if (widget.only && open == null) _problem = 'This is not a number a text can go to.';
     _timer = Timer.periodic(const Duration(seconds: 2), (_) {
       if (_poll.due()) unawaited(_reader.now(must: false));
     });
@@ -186,58 +202,87 @@ class _TextsScreenState extends State<TextsScreen> {
     ScaffoldMessenger.of(context).say(SnackBar(key: key, content: Text(words)));
   }
 
-  /// The words for a hub that would not answer the texts: who may not read them, a hub older than them.
-  static String _refusal(ApiException err) => switch (err.status) {
+  /// Why a hub that answers does not give the texts, where asking it again is of no use: who may not read them, a
+  /// hub older than them. Null for anything else.
+  static String? _refusal(ApiException err) => switch (err.status) {
     403 => 'You may not read the texts here. A manager changes that under Location › Who may do what.',
     404 => 'This hub is older than texts with customers. Update the hub for them.',
-    _ => err.detail?['message'] as String? ?? err.message,
+    _ => null,
   };
 
+  /// The list, and the open conversation. One that a hub will not give does not hold up the other; with no hub
+  /// answering the second is not asked for, since the first waited for one already.
   Future<void> _read() async {
     _poll.asked();
-    final open = _open;
-    try {
-      TextInbox? inbox;
-      if (!widget.only) inbox = await widget.api.texts(widget.staffId, q: _q.text);
-      TextPage? page;
-      if (open != null) page = await widget.api.textsWith(widget.staffId, open);
-      if (!mounted) return;
-      setState(() {
-        if (inbox != null) _inbox = inbox;
-        // the conversation may have been left, or another opened, while the hub answered
-        if (page != null && _open == open) {
-          final had = _page;
-          final now = page.keeping(had);
-          // what came while it was open comes in softly; what it opened with is simply there
-          final known = {for (final text in had?.texts ?? const <TextMessage>[]) text.id};
-          _comeIn(
-            had == null
-                ? const {}
-                : {
-                    ..._fresh,
-                    for (final text in now.texts)
-                      if (!known.contains(text.id)) text.id,
-                  },
-          );
-          _page = now;
-        }
-        _problem = null;
-        _away = false;
-      });
-      if (page != null && _open == open && page.thread.unread > 0) unawaited(_markRead(open!));
-    } on ApiException catch (err) {
-      if (!mounted) return;
-      if (err.status == null) {
-        // nothing answers: what was read stays, and it is said that it may be old
-        if (_inbox == null && _page == null) {
-          setState(() => _problem = 'The hub cannot be reached, and the texts are kept there.');
-        } else if (!_away) {
-          setState(() => _away = true);
-        }
-      } else {
-        setState(() => _problem = _refusal(err));
+    final open = _open, words = _q.text.trim();
+    TextInbox? inbox;
+    TextPage? page;
+    ApiException? listWrong, openWrong;
+    if (!widget.only) {
+      try {
+        inbox = await widget.api.texts(widget.staffId, q: words);
+      } on ApiException catch (err) {
+        listWrong = err;
       }
     }
+    if (open != null) {
+      if (listWrong?.away ?? false) {
+        openWrong = listWrong;
+      } else {
+        try {
+          page = await widget.api.textsWith(widget.staffId, open);
+        } on ApiException catch (err) {
+          openWrong = err;
+        }
+      }
+    }
+    if ((listWrong ?? openWrong) != null) _poll.missed();
+    if (!mounted) return;
+    setState(() {
+      _asking = false;
+      _listWrong = listWrong;
+      if (inbox != null && words.isEmpty) _inbox = inbox;
+      // (the box may have been emptied while the hub answered)
+      if (inbox != null && words.isNotEmpty && _finding) _found = (words: words, inbox: inbox);
+      if (listWrong != null && _refusal(listWrong) != null) _inbox = _found = null; // not theirs to read any more
+      // the conversation may have been left, or another opened, while the hub answered
+      if (_open != open || open == null) return;
+      _openWrong = openWrong;
+      if (openWrong != null && _refusal(openWrong) != null) _pages.remove(open);
+      if (page == null) return;
+      final had = _page;
+      final now = page.keeping(had);
+      // what came while it was open comes in softly; what it opened with is simply there
+      final known = {for (final text in had?.texts ?? const <TextMessage>[]) text.id};
+      _comeIn(
+        had == null
+            ? const {}
+            : {
+                ..._fresh,
+                for (final text in now.texts)
+                  if (!known.contains(text.id)) text.id,
+              },
+      );
+      _pages[open] = now;
+    });
+    if (page != null && _open == open && page.thread.unread > 0) unawaited(_markRead(open!));
+  }
+
+  /// The place of what was not read yet ([what]: "The texts"): the reading mark, or, once the reading failed
+  /// ([wrong]), why it is empty, with **Try again**.
+  Widget _notHere(ApiException? wrong, String what, {required Key key}) {
+    if (wrong == null || _asking) return const Center(child: ExpressiveLoadingIndicator());
+    final refusal = _refusal(wrong);
+    return NotRead.because(
+      refusal == null ? unread(wrong, what, said: true) : Unread(refusal, older: wrong.status == 404),
+      key: key,
+      onAgain: refusal != null
+          ? null
+          : () {
+              setState(() => _asking = true);
+              unawaited(_reader.now());
+            },
+    );
   }
 
   /// These texts come in softly (`_Arrives`) in the frame that is drawn next, the first to show them. After
@@ -262,12 +307,14 @@ class _TextsScreenState extends State<TextsScreen> {
     if (phone == _open) return;
     _files.quiet(); // a voice clip does not go on under another conversation
     setState(() {
+      _leaveBox();
       _open = phone;
       _openName = name.trim();
-      _page = null;
-      _draft.clear();
-      _picked.clear();
-      _pickSaid = null;
+      _openWrong = null;
+      if (_left.remove(phone) case final left?) {
+        _draft.text = left.words;
+        _picked.addAll(left.picked);
+      }
     });
     unawaited(_reader.now());
   }
@@ -275,19 +322,31 @@ class _TextsScreenState extends State<TextsScreen> {
   void _closeThread() {
     _files.quiet();
     setState(() {
+      _leaveBox();
       _open = null;
-      _page = null;
-      _draft.clear();
-      _picked.clear();
-      _pickSaid = null;
+      _openWrong = null;
     });
     unawaited(_reader.now());
   }
 
+  /// The box is emptied for another conversation: what stood in it is kept with the one it was typed to.
+  void _leaveBox() {
+    if (_open case final open? when _draft.text.trim().isNotEmpty || _picked.isNotEmpty) {
+      _left[open] = (words: _draft.text, picked: [..._picked]);
+    }
+    _draft.clear();
+    _picked.clear();
+    _pickSaid = null;
+  }
+
+  bool get _finding => _q.text.trim().isNotEmpty;
+
   void _onSearch(String _) {
     _typing?.cancel();
     _typing = Timer(const Duration(milliseconds: 300), () => unawaited(_reader.now()));
-    setState(() {}); // the cross in the box
+    setState(() {
+      if (!_finding) _found = null;
+    });
   }
 
   /// **New text**: a number is asked for, and its conversation comes up, empty or not.
@@ -343,11 +402,8 @@ class _TextsScreenState extends State<TextsScreen> {
     // fitted like one from the photos.
     PictureFrom? from = sends.filesKnown ? null : PictureFrom.library;
     if (takesPhotos) {
-      final chosen = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true, // as tall as its rows, on a phone held sideways too
-        useSafeArea: true,
+      final chosen = await showSheet<String>(
+        context,
         builder: (context) => SafeArea(
           child: SingleChildScrollView(
             child: Column(
@@ -497,14 +553,19 @@ class _TextsScreenState extends State<TextsScreen> {
         _files.keep(text.id, n, picture);
       }
       setState(() {
-        _draft.clear();
-        _picked.clear();
-        _pickSaid = null;
-        final page = _page;
+        // it went out, so it is no longer in its box; another conversation's, opened meanwhile, is left alone
+        if (_open == open) {
+          _draft.clear();
+          _picked.clear();
+          _pickSaid = null;
+        } else {
+          _left.remove(open);
+        }
+        final page = _pages[open];
         // shown at once, as the hub wrote it down; the reading that follows says the rest
-        if (page != null && _open == open && !page.texts.any((had) => had.id == text.id)) {
-          _page = page.withTexts([...page.texts, text]);
-          _comeIn({..._fresh, text.id});
+        if (page != null && !page.texts.any((had) => had.id == text.id)) {
+          _pages[open] = page.withTexts([...page.texts, text]);
+          if (_open == open) _comeIn({..._fresh, text.id});
         }
       });
       unawaited(_reader.now());
@@ -518,9 +579,9 @@ class _TextsScreenState extends State<TextsScreen> {
       };
       _say(switch (err.message) {
         _ when err.unsure => tookTooLong(err, may: 'The text may still have been sent', again: 'sending')!,
-        _ when err.status == null => 'The hub cannot be reached. The text was not sent: $kept.',
+        _ when err.status == null => notDone(err, 'the text was not sent, $kept'),
         Refusal.noWay => files.isEmpty ? _noPictures : _noFiles,
-        final word => textRefusal(word) ?? err.detail?['message'] as String? ?? 'The text was not sent ($word).',
+        final word => textRefusal(word) ?? whyNot(err),
       }, key: const ValueKey('text-not-sent'));
       unawaited(_reader.now());
     } finally {
@@ -536,9 +597,9 @@ class _TextsScreenState extends State<TextsScreen> {
     try {
       final older = await widget.api.textsWith(widget.staffId, open, beforeMs: page.texts.first.atMs);
       if (!mounted || _open != open) return;
-      setState(() => _page = (_page ?? page).withOlder(older));
-    } on ApiException {
-      if (mounted) _say('The earlier texts could not be read. Try again in a moment.');
+      setState(() => _pages[open] = (_page ?? page).withOlder(older));
+    } on ApiException catch (err) {
+      if (mounted) _say(notRead(err, 'The earlier texts'));
     } finally {
       if (mounted) setState(() => _fetching = false);
     }
@@ -550,6 +611,7 @@ class _TextsScreenState extends State<TextsScreen> {
         context: context,
         builder: (context) => Dialog(
           key: const ValueKey('text-picture-large'),
+          constraints: pictureBox,
           clipBehavior: Clip.antiAlias,
           child: Stack(
             alignment: Alignment.topRight,
@@ -574,14 +636,24 @@ class _TextsScreenState extends State<TextsScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final wide = !widget.only && width >= 720;
     final open = _open;
-    final inbox = _inbox;
+    final inbox = _latest;
     final conversation = widget.only || (!wide && open != null);
     final from = inbox == null || inbox.number.isEmpty ? '' : formatPhoneNumber(inbox.number);
-    final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final problem = _problem;
+    final said = _barSays(conversation: conversation);
+    // under the title while all is well: a conversation's number where its title is a name, or the restaurant's own
+    final usual = conversation
+        ? (open == null || _name.isEmpty ? null : formatPhoneNumber(open))
+        : (from.isEmpty ? null : 'The restaurant is $from');
+    final listWrong = _listWrong;
     final Widget body;
-    if (problem != null && (widget.only || inbox == null)) {
-      body = MiddleWords(key: const ValueKey('texts-problem'), icon: Icons.sms_failed_outlined, words: problem);
+    if (widget.only && open == null) {
+      body = const MiddleWords(
+        key: ValueKey('texts-problem'),
+        icon: Icons.sms_failed_outlined,
+        words: 'This is not a number a text can go to.',
+      );
+    } else if (listWrong != null && inbox == null && _page == null) {
+      body = _notHere(listWrong, 'The texts', key: const ValueKey('texts-not-read'));
     } else if (wide) {
       body = Row(
         children: [
@@ -619,27 +691,18 @@ class _TextsScreenState extends State<TextsScreen> {
       },
       child: Scaffold(
         // While the hub cannot be reached the bar says so, in its colour and in the line under its title:
-        // the list and the thread under it stay where they are (bar_note.dart).
+        // the list and the thread under it stay where they are, and so does the title (bar_note.dart).
         appBar: AppBar(
-          backgroundColor: awayBarColor(context, away: _away),
-          title: conversation && open != null
-              ? _title(context)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Texts'),
-                    if (_away)
-                      Text(
-                        awayWords,
-                        key: const ValueKey('texts-away'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: small?.copyWith(color: awayInk(context), fontWeight: FontWeight.w700),
-                      )
-                    else if (from.isNotEmpty)
-                      Text('The restaurant is $from', key: const ValueKey('texts-from'), style: small),
-                  ],
-                ),
+          backgroundColor: awayBarColor(context, away: said != null),
+          title: BarTitle(
+            title: conversation && open != null
+                ? OneLine(_name.isEmpty ? formatPhoneNumber(open) : _name, key: const ValueKey('text-thread-title'))
+                : const OneLine('Texts'),
+            note: said ?? usual,
+            briefer: said == null ? const [] : brieferOf(said),
+            noteKey: ValueKey(said != null ? 'texts-away' : (conversation ? 'text-thread-number' : 'texts-from')),
+            noteColor: said != null ? null : scheme.onSurfaceVariant,
+          ),
           actions: [
             if (!widget.only && (inbox?.on ?? false))
               IconButton(
@@ -655,8 +718,20 @@ class _TextsScreenState extends State<TextsScreen> {
     );
   }
 
-  /// A conversation's name and number, as the title of the screen or, with [pane], the head of its pane.
-  Widget _title(BuildContext context, {bool pane = false}) {
+  /// What the bar says of the last reading, over the list or, with [conversation], over that; null when it was
+  /// read. A place that has nothing to show says itself why: all the bar adds then is that no hub answers, and
+  /// nothing of what may be behind.
+  String? _barSays({required bool conversation}) {
+    final wrong = conversation ? _openWrong : _listWrong ?? (_page == null ? null : _openWrong);
+    if (wrong == null) return null;
+    final shown = conversation ? _page != null : _latest != null;
+    if (wrong.away) return shown ? awayWords : wrong.message;
+    return shown ? whyNot(wrong) : null;
+  }
+
+  /// The open conversation's name and number at the head of its pane, beside the list: two lines from the start, so
+  /// that nothing under them steps down as the hub says whose number it is.
+  Widget _head(BuildContext context) {
     final theme = Theme.of(context);
     final number = formatPhoneNumber(_open);
     final name = _name;
@@ -664,15 +739,15 @@ class _TextsScreenState extends State<TextsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
+        OneLine(
           name.isEmpty ? number : name,
           key: const ValueKey('text-thread-title'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: pane ? theme.textTheme.titleMedium : null,
+          style: theme.textTheme.titleMedium,
         ),
-        if (name.isNotEmpty)
-          Text(number, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        Text(
+          name.isEmpty ? '' : number,
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
       ],
     );
   }
@@ -681,7 +756,7 @@ class _TextsScreenState extends State<TextsScreen> {
   /// said of the account, and stays as it was while the hub cannot be reached (the bar says that, where it
   /// moves nothing).
   Widget? _note(BuildContext context) {
-    final inbox = _inbox;
+    final inbox = _latest;
     final String words;
     if (inbox != null && !inbox.on) {
       words =
@@ -693,22 +768,19 @@ class _TextsScreenState extends State<TextsScreen> {
     } else {
       return null;
     }
-    final scheme = Theme.of(context).colorScheme;
+    final colors = PosColors.of(context);
     return Material(
       key: const ValueKey('texts-note'),
-      color: scheme.tertiaryContainer,
+      color: colors.waiting,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.info_outline, size: 16, color: scheme.onTertiaryContainer),
+            Icon(Icons.info_outline, size: 16, color: colors.waitingText),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                words,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onTertiaryContainer),
-              ),
+              child: Text(words, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.waitingText)),
             ),
           ],
         ),
@@ -717,10 +789,9 @@ class _TextsScreenState extends State<TextsScreen> {
   }
 
   Widget _list(BuildContext context) {
-    final inbox = _inbox;
+    final inbox = _latest;
     final threads = inbox?.threads ?? const <TextThread>[];
     final now = _now();
-    final finding = _q.text.trim().isNotEmpty;
     return Column(
       children: [
         ?_note(context),
@@ -734,8 +805,8 @@ class _TextsScreenState extends State<TextsScreen> {
             decoration: InputDecoration(
               isDense: true,
               prefixIcon: const Icon(Icons.search, size: 20),
-              hintText: 'Find a name, a number or a word',
-              suffixIcon: finding
+              hintText: 'Name, number or word',
+              suffixIcon: _finding
                   ? IconButton(
                       tooltip: 'Clear',
                       icon: const Icon(Icons.close, size: 18),
@@ -749,33 +820,36 @@ class _TextsScreenState extends State<TextsScreen> {
           ),
         ),
         Expanded(
-          child: inbox == null
-              ? const Center(child: ExpressiveLoadingIndicator())
-              : threads.isEmpty
-              ? MiddleWords(
-                  key: const ValueKey('texts-none'),
-                  icon: Icons.sms_outlined,
-                  words: finding
-                      ? 'No conversation has that in it.'
-                      : inbox.on
-                      ? 'No texts yet. What a customer texts the restaurant shows here, and New text starts one.'
-                      : 'No texts yet.',
-                )
-              : ListView.builder(
-                  key: const ValueKey('texts-list'),
-                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
-                  itemCount: threads.length,
-                  itemBuilder: (context, i) {
-                    final thread = threads[i];
-                    return _ThreadRow(
-                      key: ValueKey('text-thread:${thread.phone}'),
-                      thread: thread,
-                      now: now,
-                      picked: thread.phone == _open,
-                      onTap: () => _openThread(thread.phone, name: thread.name),
-                    );
-                  },
-                ),
+          child: FromTheTop(
+            of: _found?.words,
+            child: inbox == null
+                ? _notHere(_listWrong, 'The texts', key: const ValueKey('texts-not-read'))
+                : threads.isEmpty
+                ? MiddleWords(
+                    key: const ValueKey('texts-none'),
+                    icon: _found != null ? Icons.search_off : Icons.sms_outlined,
+                    words: _found != null
+                        ? 'No conversation has that in it.'
+                        : inbox.on
+                        ? 'No texts yet. What a customer texts the restaurant shows here, and New text starts one.'
+                        : 'No texts yet.',
+                  )
+                : ListView.builder(
+                    key: const ValueKey('texts-list'),
+                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
+                    itemCount: threads.length,
+                    itemBuilder: (context, i) {
+                      final thread = threads[i];
+                      return _ThreadRow(
+                        key: ValueKey('text-thread:${thread.phone}'),
+                        thread: thread,
+                        now: now,
+                        picked: thread.phone == _open,
+                        onTap: () => _openThread(thread.phone, name: thread.name),
+                      );
+                    },
+                  ),
+          ),
         ),
       ],
     );
@@ -813,11 +887,11 @@ class _TextsScreenState extends State<TextsScreen> {
         if (header)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Row(children: [Expanded(child: _title(context, pane: true))]),
+            child: Row(children: [Expanded(child: _head(context))]),
           ),
         Expanded(
           child: page == null
-              ? const Center(child: ExpressiveLoadingIndicator())
+              ? _notHere(_openWrong, 'This conversation', key: const ValueKey('text-thread-not-read'))
               : texts.isEmpty
               ? MiddleWords(
                   key: const ValueKey('text-thread-empty'),
@@ -955,21 +1029,24 @@ class _TextsScreenState extends State<TextsScreen> {
                                 _picked.removeAt(i);
                                 _pickSaid = null;
                               });
-                        if (!one.isPicture) {
-                          return _PickedFile(
-                            key: ValueKey('text-picked:$i'),
-                            n: i,
-                            file: one,
-                            link: links[i],
-                            onRemove: off,
-                          );
-                        }
-                        return _PickedTile(
-                          key: ValueKey('text-picked:$i'),
-                          n: i,
-                          bytes: one.bytes,
-                          onOpen: () => _showPicture(one.bytes),
-                          onRemove: off,
+                        // (each keeps a cross of its own as those before it go: docs/a-second-tap.md)
+                        return KeyedSubtree(
+                          key: ObjectKey(one),
+                          child: one.isPicture
+                              ? _PickedTile(
+                                  key: ValueKey('text-picked:$i'),
+                                  n: i,
+                                  bytes: one.bytes,
+                                  onOpen: () => _showPicture(one.bytes),
+                                  onRemove: off,
+                                )
+                              : _PickedFile(
+                                  key: ValueKey('text-picked:$i'),
+                                  n: i,
+                                  file: one,
+                                  link: links[i],
+                                  onRemove: off,
+                                ),
                         );
                       },
                     ),
@@ -1057,6 +1134,7 @@ class _TextsScreenState extends State<TextsScreen> {
                                     focusedErrorBorder: InputBorder.none,
                                     contentPadding: EdgeInsets.fromLTRB(sends.known ? 2 : 18, 13, 16, 13),
                                     hintText: _name.isEmpty ? 'Text this customer' : 'Text $_name',
+                                    hintMaxLines: 1, // the bar has the whole name; the room is the messages'
                                     // said only near the end: a text is short
                                     counterText: letters > textMax - 200 ? '$letters / $textMax' : null,
                                     errorText: tooLong ? 'Too long for one text' : null,
@@ -1247,235 +1325,6 @@ class _ThreadRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// One text: the customer's on the left, ours on the right, with its pictures, its other files, what its
-/// links lead to and what became of it.
-///
-/// Texts that go on from one another ([goesOn]) stand close, with the corners between them drawn tight, and
-/// what is said under them ([under]) is said once, under the last. The day stands over the first text of
-/// each day ([day]), so no text has to say it.
-class _Bubble extends StatelessWidget {
-  const _Bubble({
-    super.key,
-    required this.text,
-    required this.now,
-    required this.room,
-    required this.files,
-    required this.previews,
-    required this.onText,
-    required this.onPicture,
-    this.readsFiles = false,
-    this.day,
-    this.under,
-    this.joinsBefore = false,
-    this.joinsAfter = false,
-    this.fresh = false,
-  });
-
-  /// How wide a conversation is drawn at most: a column the eye reads down without swinging from one edge
-  /// of a wide screen to the other.
-  static const column = 720.0;
-
-  final TextMessage text;
-  final DateTime now;
-
-  /// How wide the conversation is: a text takes most of it and no more.
-  final double room;
-  final TextFiles files;
-
-  /// Whether the hub looks at links and draws maps.
-  final TextPreviews previews;
-
-  /// The hub looks at what a file is that came as "some bytes" (a PDF, a contact, an Office file under no
-  /// name of its own), so such a file is asked of it. A hub from before that shows none of them.
-  final bool readsFiles;
-  final void Function(String number, String name)? onText;
-  final void Function(Uint8List bytes) onPicture;
-
-  /// The day, over this text: it is the first of its day on the screen. Null on the others.
-  final String? day;
-
-  /// What is said under the text; null where the next one goes on from it and says it for both.
-  final String? under;
-
-  /// Whether this text goes on from the one before it, and the one after it from this.
-  final bool joinsBefore, joinsAfter;
-
-  /// The text came, or was sent, while the conversation was open: it comes in softly ([_Arrives]).
-  final bool fresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final ours = !text.inbound;
-    final failed = text.failed;
-    final fill = failed
-        ? scheme.errorContainer
-        : ours
-        ? scheme.primaryContainer
-        : scheme.surfaceContainerHighest;
-    final ink = failed
-        ? scheme.onErrorContainer
-        : ours
-        ? scheme.onPrimaryContainer
-        : scheme.onSurface;
-    final coming = text.picturesN - text.pictures.length;
-    final widest = ((room < column ? room : column) * 0.8).clamp(160.0, 520.0);
-    final under = this.under, day = this.day;
-    // round, but for the corners on its own side where another text of the same run is against it
-    const round = Radius.circular(18), tight = Radius.circular(5);
-    final corners = BorderRadius.only(
-      topLeft: !ours && joinsBefore ? tight : round,
-      bottomLeft: !ours && joinsAfter ? tight : round,
-      topRight: ours && joinsBefore ? tight : round,
-      bottomRight: ours && joinsAfter ? tight : round,
-    );
-    return _Arrives(
-      fresh: fresh,
-      child: Center(
-        child: Container(
-          // the whole column, however short the text: its side of the column is where it stands
-          width: double.infinity,
-          constraints: const BoxConstraints(maxWidth: column),
-          padding: EdgeInsets.only(top: joinsBefore ? 1 : 4, bottom: joinsAfter ? 1 : 4),
-          child: Column(
-            crossAxisAlignment: ours ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              if (day != null)
-                Align(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6, bottom: 10),
-                    child: Text(
-                      day,
-                      key: ValueKey('text-day:${text.id}'),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: widest),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  decoration: BoxDecoration(color: fill, borderRadius: corners),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (text.pictures.isNotEmpty)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: text.body.isEmpty ? 0 : 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final one in text.pictures)
-                                _Named(
-                                  id: '${text.id}/${one.n}',
-                                  file: one,
-                                  ink: ink,
-                                  // a picture is shown as it is; anything else is asked of the hub, which
-                                  // reads it by what it holds (a hub from before the kinds calls every
-                                  // other file a file, and shows none of them)
-                                  child: one.kind == FileKind.picture || (one.kind == FileKind.file && !readsFiles)
-                                      ? _PictureTile(
-                                          key: ValueKey('text-picture:${text.id}/${one.n}'),
-                                          picture: one,
-                                          bytes: one.image ? files.picture(text.id, one.n) : null,
-                                          onOpen: onPicture,
-                                        )
-                                      : TextFileTile(
-                                          key: ValueKey('text-file:${text.id}/${one.n}'),
-                                          files: files,
-                                          text: text,
-                                          file: one,
-                                          now: now,
-                                          maps: previews.maps,
-                                          onText: onText,
-                                          onPicture: onPicture,
-                                        ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (coming > 0)
-                        Text(
-                          '${picturesWords(coming)} still coming from Twilio',
-                          style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                        ),
-                      if (text.body.isNotEmpty)
-                        SelectableText(text.body, style: theme.textTheme.bodyLarge?.copyWith(color: ink)),
-                      if (previews.links)
-                        for (final n in Iterable<int>.generate(text.links.length))
-                          LinkCard(key: ValueKey('text-link-card:${text.id}/$n'), files: files, text: text, n: n),
-                    ],
-                  ),
-                ),
-              ),
-              if (under != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 3, 6, 2),
-                  child: Text(
-                    under,
-                    key: ValueKey('text-under:${text.id}'),
-                    textAlign: ours ? TextAlign.end : TextAlign.start,
-                    style: theme.textTheme.labelSmall?.copyWith(color: failed ? scheme.error : scheme.onSurfaceVariant),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A text that came, or was sent, while its conversation was open comes in softly: it is not there in one
-/// frame and whole in the next. Only that: it does not slide and nothing else moves for it (the older texts
-/// go up by its height at once, as they always did). A text the conversation opened with is simply there,
-/// and so is every text where the device asks for less motion.
-class _Arrives extends StatefulWidget {
-  const _Arrives({required this.fresh, required this.child});
-
-  final bool fresh;
-  final Widget child;
-
-  @override
-  State<_Arrives> createState() => _ArrivesState();
-}
-
-class _ArrivesState extends State<_Arrives> with SingleTickerProviderStateMixin {
-  AnimationController? _in;
-  bool _asked = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_asked) return; // whether it comes in softly is settled as it first comes
-    _asked = true;
-    if (!widget.fresh || MediaQuery.disableAnimationsOf(context)) return;
-    _in = AnimationController(vsync: this, duration: PosMotion.defaultDuration)..forward();
-  }
-
-  @override
-  void dispose() {
-    _in?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final coming = _in;
-    if (coming == null) return widget.child;
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: coming, curve: PosMotion.effects),
-      child: widget.child,
     );
   }
 }

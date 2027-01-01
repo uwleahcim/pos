@@ -179,7 +179,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// Every text inside the row with that key, in order.
 List<String> row(WidgetTester tester, String key) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.bySubtype<Text>()),
   ))
     text.data ?? '',
 ];
@@ -255,7 +255,7 @@ void main() {
     });
 
     test('a hub that says little reads as zeroes, and a check names itself', () {
-      final report = DayReport.fromJson({'day': '2026-11-16', 'today': true});
+      final report = DayReport.fromJson({'day': '2026-11-16', 'today': true, 'sales': {}, 'money': {}});
       expect(
         (report.gross, report.total, report.takenTotal, report.due, report.allClosed),
         ('0.00', '0.00', '0.00', '0.00', true),
@@ -322,7 +322,7 @@ void main() {
       expect(find.text('1 check still open'), findsOneWidget);
       expect(row(tester, 'day-check:o3'), ['Table 5', 'Amy · opened 8:40 PM · 1 dish not sent', r'$3.48']);
       expect(find.text('Closed, but not paid in full'), findsOneWidget);
-      expect(row(tester, 'day-check:o4'), ['Table 7', 'opened 8:00 PM', r'$17.06']);
+      expect(row(tester, 'day-check:o4'), ['Table 7', 'Opened 8:00 PM', r'$17.06']);
       expect(find.text('Open from earlier days'), findsOneWidget);
       expect(row(tester, 'day-check:y1'), ['Table 3', 'Nov 15 · opened 7:00 PM · 1 dish not sent', r'$2.68']);
       expect(find.text('2 dishes were never sent to the kitchen.'), findsOneWidget);
@@ -346,7 +346,7 @@ void main() {
       );
       expect(row(tester, 'day-check:o4'), [
         'Table 7',
-        'opened 8:00 PM · Left without paying · approved by Mike',
+        'Opened 8:00 PM · Left without paying · approved by Mike',
         r'$17.06',
       ]);
     });
@@ -601,6 +601,15 @@ void main() {
         find.text('The hub took too long to answer. The day may still have printed: look before printing again.'),
         findsOneWidget,
       );
+      d.t.hub
+        ..deaf = false
+        ..garbled = true; // nor of an answer this app cannot read
+      await tapKey(tester, 'day-print');
+      expect(d.t.hub.dayPrints, hasLength(2));
+      expect(
+        find.text("The hub's answer could not be read. The day may still have printed: look before printing again."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('no printer: the hub\'s words, and nothing else changes', (tester) async {
@@ -626,7 +635,7 @@ void main() {
       expect(tester.widget<IconButton>(find.byKey(const ValueKey('day-print'))).onPressed, isNull);
 
       await pumpDay(tester, before: (hub) => hub.down = true);
-      expect(find.text('The hub is not answering'), findsOneWidget);
+      expect(find.text("The day's report could not be read. The hub is not answering."), findsOneWidget);
     });
 
     testWidgets('where the time clock is used: who is still on it, and the hours', (tester) async {

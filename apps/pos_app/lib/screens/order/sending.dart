@@ -4,6 +4,7 @@ part of '../order_screen.dart';
 /// order is opened with, the silent photo some of them take, and the manager's PIN some of them need.
 mixin _OrderSending on _OrderCore {
   bool _flushing = false; // what was typed in the details is being written
+  String? _openedFor; // the digits of the number an order was opened with here, once it is one
 
   /// The fields a new order is opened with, as they are sent: quoted from this minute if it is a to-go
   /// order, and saying only what was filled in. An order the customer comes for says nothing of how it
@@ -82,6 +83,7 @@ mixin _OrderSending on _OrderCore {
       }
     }
     final opening = _opening;
+    if (opening != null) _openedFor = phoneDigits(opening.of(Fields.phone));
     _opening = null;
     final ops = [
       if (opening != null) createOp(_opened(opening)),

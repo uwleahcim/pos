@@ -36,7 +36,7 @@ String? saysCourse(WidgetTester tester, String id) =>
 
 /// The words under a dish that says its own time.
 Finder lineSent(String lineId) =>
-    find.descendant(of: find.byKey(ValueKey('sent:$lineId')), matching: find.byType(Text));
+    find.descendant(of: find.byKey(ValueKey('sent:$lineId')), matching: find.bySubtype<Text>());
 String? saysLine(WidgetTester tester, String lineId) =>
     lineSent(lineId).evaluate().isEmpty ? null : tester.widget<Text>(lineSent(lineId)).data;
 
@@ -72,18 +72,18 @@ void main() {
   group('the words', () {
     test('say the time, and on an open check how long ago, in whole minutes by the clock', () {
       final sent = at(18, 42, 50);
-      expect(sentWords(sent), 'sent 18:42');
-      expect(sentWords(sent, nowMs: at(18, 42, 58)), 'sent 18:42, just now');
-      expect(sentWords(sent, nowMs: at(18, 43, 5)), 'sent 18:42, 1 min ago'); // the clock says 18:43
-      expect(sentWords(sent, nowMs: at(19, 5)), 'sent 18:42, 23 min ago');
-      expect(sentWords(sent, nowMs: at(20, 41, 59)), 'sent 18:42, 119 min ago');
-      expect(sentWords(sent, nowMs: at(20, 42)), 'sent 18:42, 2 h ago');
-      expect(sentWords(sent, nowMs: at(20, 47)), 'sent 18:42, 2 h 5 min ago');
-      expect(sentWords(at(9, 5), nowMs: at(9, 6)), 'sent 09:05, 1 min ago');
+      expect(sentWords(sent), 'sent 6:42 PM');
+      expect(sentWords(sent, nowMs: at(18, 42, 58)), 'sent 6:42 PM, just now');
+      expect(sentWords(sent, nowMs: at(18, 43, 5)), 'sent 6:42 PM, 1 min ago'); // the clock says 18:43
+      expect(sentWords(sent, nowMs: at(19, 5)), 'sent 6:42 PM, 23 min ago');
+      expect(sentWords(sent, nowMs: at(20, 41, 59)), 'sent 6:42 PM, 119 min ago');
+      expect(sentWords(sent, nowMs: at(20, 42)), 'sent 6:42 PM, 2 h ago');
+      expect(sentWords(sent, nowMs: at(20, 47)), 'sent 6:42 PM, 2 h 5 min ago');
+      expect(sentWords(at(9, 5), nowMs: at(9, 6)), 'sent 9:05 AM, 1 min ago');
     });
 
     test('a screen whose clock is behind the one that sent says just now, never minutes to come', () {
-      expect(sentWords(at(18, 42), nowMs: at(18, 40)), 'sent 18:42, just now');
+      expect(sentWords(at(18, 42), nowMs: at(18, 40)), 'sent 6:42 PM, just now');
     });
   });
 
@@ -112,7 +112,7 @@ void main() {
         ]),
         two,
       );
-      expect(said(rows), ['[1 sent 18:42]', 'roll -', 'soup -', 'wings sent 18:55', 'tea -', '[2 -]', 'duck -']);
+      expect(said(rows), ['[1 sent 6:42 PM]', 'roll -', 'soup -', 'wings sent 6:55 PM', 'tea -', '[2 -]', 'duck -']);
     });
 
     test('a void neither sets the header\'s time while a dish is left, nor says its own', () {
@@ -125,7 +125,7 @@ void main() {
         two,
       );
       // the entrees hold only a void: the header still says when it went
-      expect(said(rows), ['[1 sent 18:42]', 'roll -', 'soup -', '[2 sent 18:50]', 'duck -']);
+      expect(said(rows), ['[1 sent 6:42 PM]', 'roll -', 'soup -', '[2 sent 6:50 PM]', 'duck -']);
     });
 
     test('a hub that does not say when a dish was sent leaves the check as it was', () {
@@ -177,9 +177,9 @@ void main() {
         'L4': line('Spring roll', course: '1'),
         'L5': line('Duck', course: '2'),
       }, now: () => at(19, 5, 20));
-      expect(saysCourse(tester, '1'), 'sent 18:42, 23 min ago');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM, 23 min ago');
       expect(find.text('1 to fire'), findsOneWidget); // the state keeps its badge beside the time
-      expect(saysLine(tester, 'L3'), 'sent 18:55, 10 min ago');
+      expect(saysLine(tester, 'L3'), 'sent 6:55 PM, 10 min ago');
       expect(saysLine(tester, 'L1'), isNull); // it went when the header says
       expect(saysLine(tester, 'L2'), isNull);
       expect(find.text('not sent yet'), findsOneWidget);
@@ -194,12 +194,12 @@ void main() {
         'L1': line('Egg roll', course: '1', sentMs: at(18, 42)),
         'L3': line('Wings', course: '1', sentMs: at(18, 55)),
       }, now: () => now);
-      expect(saysCourse(tester, '1'), 'sent 18:42, 23 min ago');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM, 23 min ago');
       now = at(19, 6, 1);
       await tester.pump(const Duration(seconds: 5)); // the check looks at the clock every few seconds
       await tester.pump();
-      expect(saysCourse(tester, '1'), 'sent 18:42, 24 min ago');
-      expect(saysLine(tester, 'L3'), 'sent 18:55, 11 min ago');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM, 24 min ago');
+      expect(saysLine(tester, 'L3'), 'sent 6:55 PM, 11 min ago');
       await stop(tester);
     });
 
@@ -208,7 +208,7 @@ void main() {
         'L1': line('Egg roll', course: '1', sentMs: at(18, 42)),
         'L3': {...line('Wings', course: '1', sentMs: at(18, 55)), 'modified_after_fire': true, 'note': 'extra crispy'},
       }, now: () => at(19, 5));
-      expect(saysLine(tester, 'L3'), 'sent 18:55, 10 min ago · added after fire · extra crispy');
+      expect(saysLine(tester, 'L3'), 'sent 6:55 PM, 10 min ago · added after fire · extra crispy');
       await stop(tester);
     });
 
@@ -227,7 +227,7 @@ void main() {
       await tester.tap(find.text('Fire Appetizers'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(saysCourse(tester, '1'), 'sent 18:42, just now');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM, just now');
       expect(saysCourse(tester, '2'), isNull);
 
       t.hub.down = false;
@@ -235,7 +235,7 @@ void main() {
       await tester.pump(const Duration(seconds: 30)); // the outbox tries again and the screen reads back
       await tester.pumpAndSettle();
       expect(((t.hub.orders.single['lines'] as Map)['L1'] as Map)['sent_ms'], at(18, 42, 5));
-      expect(saysCourse(tester, '1'), 'sent 18:42, 3 min ago');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM, 3 min ago');
       await stop(tester);
     });
 
@@ -246,8 +246,8 @@ void main() {
         now: () => at(22, 0),
         status: 'closed',
       );
-      expect(saysCourse(tester, '1'), 'sent 18:42');
-      expect(saysLine(tester, 'L3'), 'sent 18:55');
+      expect(saysCourse(tester, '1'), 'sent 6:42 PM');
+      expect(saysLine(tester, 'L3'), 'sent 6:55 PM');
       await stop(tester);
     });
 
@@ -259,7 +259,7 @@ void main() {
         coursing: const Coursing(enabled: false),
       );
       expect(find.text('Items'), findsOneWidget);
-      expect(saysCourse(tester, ''), 'sent 18:42, 8 min ago');
+      expect(saysCourse(tester, ''), 'sent 6:42 PM, 8 min ago');
       await stop(tester);
     });
 
@@ -287,10 +287,10 @@ void main() {
           courses: [Course('long', 'Soups, salads and small plates to share'), Course('none', 'Entrees')],
         ),
       );
-      await tester.tap(find.textContaining('Check'));
+      await tester.tap(theCheckTab);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull); // nothing overflowed
-      expect(saysCourse(tester, 'long'), 'sent 16:42, 2 h 23 min ago');
+      expect(saysCourse(tester, 'long'), 'sent 4:42 PM, 2 h 23 min ago');
       expect(find.text('2 to fire'), findsOneWidget);
       final row = tester.getRect(find.byKey(const ValueKey('course-row:long')));
       final name = tester.getRect(find.text('Soups, salads and small plates to share'));

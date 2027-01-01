@@ -12,16 +12,18 @@ mixin _PrintersPapers on _PrintersCore, _PrintersNames {
   Future<void> _test(_PrinterRow row) async {
     setState(() => _message = null);
     try {
-      final queued = await widget.api.testPrint(row.id);
+      final count = await widget.api.testPrint(row.id);
       if (!mounted) return;
-      // a printer that prints a ticket for each station prints the demo once for each, headed as they will be
-      final count = (queued['tickets'] as num?)?.toInt() ?? 1;
       final what = count > 1 ? '$count demo tickets' : 'Demo ticket';
       ScaffoldMessenger.of(context).say(SnackBar(content: Text('$what queued for the ${_title(row)}')));
     } on ApiException catch (err) {
       if (!mounted) return;
-      final unknown = err.status == 404;
-      setState(() => _message = unknown ? 'Save the printers first, then test.' : err.message);
+      setState(
+        () => _message = err.status == 404
+            ? 'Save the printers first, then test.'
+            : tookTooLong(err, may: 'The demo ticket may still have printed', again: 'printing') ??
+                  notDone(err, 'nothing was printed'),
+      );
     }
   }
 }

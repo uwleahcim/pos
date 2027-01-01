@@ -31,12 +31,12 @@ typed into it (it waits for the typing to pause). Numbers match by their digits:
   Where a manager typed the guest's name in the guest list, that name stands, whatever the orders say
   (`guest-list.md`, "A guest's name, e-mail and address"). The same goes for their e-mail and their
   address.
-- **One line on how well the restaurant knows them**: `12 orders since Mar 2025, the last on 3 Nov`, or
+- **One line on how well the restaurant knows them**: `12 orders since Mar 2025, the last on Nov 3`, or
   `No orders from this number yet`. A voided order does not count; one opened and left empty does.
   A table's check or a bar tab with their number typed on it counts too (`guest-list.md`, "A walk-in's
   number"), though a call from that number never opens it: a table's check is not a caller's order.
   For a customer of the list from before this POS the orders they placed before are counted in, and
-  said: `40 orders since Mar 2012, the last on 3 Nov, 38 of them before this POS` (`customer-list.md`).
+  said: `40 orders since Mar 2012, the last on Nov 3, 38 of them before this POS` (`customer-list.md`).
 - **Their tags**, each a small label ("VIP", "Catering client"), when a manager has put some on them in the
   guest list (`guest-list.md`, "Tags and the note"). Since 2026-11-23. They are read here and not changed:
   a tag is put on and taken off in the guest list.
@@ -121,8 +121,8 @@ screen says, while the customer is still on the call:
 - **A price that is not what it was**: `General Tso's Chicken (Qt) is $13.95 now, was $12.95.` Dishes are
   always sold at today's menu, never at the old price.
 - **A dish that was left off, and why**: `NOT added: California roll. It is sold out today.` The reasons:
-  it is sold out or off the menu today, it is no longer on the menu, one of its choices is sold out or no
-  longer offered, its choices have changed since, or it was typed in by hand and never came from the menu.
+  it is sold out today, it is no longer on the menu, one of its choices is sold out or no longer offered,
+  its choices have changed since, or it was typed in by hand and never came from the menu.
   Ring it in by hand or tell the customer.
 
 Nothing is sent to the kitchen by Same again: the dishes are on the check like any others, to change, take
@@ -158,13 +158,14 @@ Anyone who takes the call or the order sees the customer's tags too, and nobody 
 tags are put on by a manager in the guest list, so **a tag is something the whole staff may read**: "VIP"
 and "Catering client", not an opinion of a guest.
 
-**While the call still rings** the strip at the top of the screen shows the caller's tags under the number
-and the phone company's name, on every screen where somebody is signed in, so whoever picks up knows who
-it is first. Nothing else about the customer is on the strip: the name the restaurant knows, the note and
-the past orders come with the to-go form once the call is answered. The sign-in pad and a locked screen
-show the number alone, and so does a screen whose hub is not answering or is older than this. The same
-tags show on the customer's reservation and on their line of the waitlist (`guest-list.md`, "Where the
-tags show").
+**While the call still rings** the strip at the top of the screen shows the caller's tags, on every screen
+where somebody is signed in, so whoever picks up knows who it is first. The hub is asked for them as the
+phone rings, so they come a moment after the strip: as its last line, under the number and the buttons, and
+**Answer** stays where it was. Nothing else about the customer is on the strip: the name the restaurant
+knows, the note and the past orders come with the to-go form once the call is answered. The sign-in pad and
+a locked screen show the number alone, and so does a screen whose hub is not answering or is older than
+this. The same tags show on the customer's reservation and on their line of the waitlist (`guest-list.md`,
+"Where the tags show").
 
 All the customers on one screen, with their visits, what they spent and their favourite dishes, are for a
 manager: Location › **Guests** (`guest-list.md`). A manager can write the note there too, and put tags on

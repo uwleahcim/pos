@@ -269,7 +269,7 @@ void main() {
       // name is the new one, as the location names it.
       expect(title(tester), 'Sushi bar');
       expect(standing(tester), isEmpty);
-      expect(tester.widget<Text>(find.byKey(k('kitchen-none'))).data, 'The hub is not answering yet.');
+      expect(tester.widget<Text>(find.byKey(k('kitchen-none'))).data, 'The tickets could not be read.');
       expect(find.byKey(k('kitchen-away')), findsOneWidget);
       d.t.hub.down = false;
       await tester.pump(const Duration(seconds: 4));

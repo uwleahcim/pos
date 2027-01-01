@@ -43,7 +43,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.detail?['message'] as String? ?? err.message);
+      setState(() => _error = notDone(err, 'it is as it was'));
     }
   }
 
@@ -65,7 +65,7 @@ class _EightySixDialogState extends State<EightySixDialog> {
       });
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = err.detail?['message'] as String? ?? err.message);
+      setState(() => _error = notDone(err, 'it is as it was'));
     }
   }
 
@@ -94,14 +94,15 @@ class _EightySixDialogState extends State<EightySixDialog> {
               ),
               if (v.counts)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(top: 4, bottom: 8),
                   // on a phone the sheet is too narrow for all three: taking the number off goes underneath
                   child: Wrap(
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       SizedBox(
-                        width: 132,
+                        // as wide as its label, which stands in the empty box
+                        width: labelWide(context, 'Number left', least: 132),
                         child: TextField(
                           key: ValueKey('left:${v.variantId}'),
                           controller: _number[v.variantId],

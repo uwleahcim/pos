@@ -117,7 +117,7 @@ Future<void> save(WidgetTester tester) async {
 /// What the bar at the foot of the screen says once a number is kept; null where there is none.
 String? saved(WidgetTester tester) => key('category-aim-saved').evaluate().isEmpty
     ? null
-    : tester.widget<Text>(find.descendant(of: key('category-aim-saved'), matching: find.byType(Text))).data;
+    : tester.widget<Text>(find.descendant(of: key('category-aim-saved'), matching: find.bySubtype<Text>())).data;
 
 /// Where the box, the line under it and the buttons stand: what must not move while somebody types.
 (Rect, Rect, Size) stands(WidgetTester tester) => (
@@ -128,7 +128,7 @@ String? saved(WidgetTester tester) => key('category-aim-saved').evaluate().isEmp
 
 /// Which category the button of the categories names: the one the list is showing.
 String shown(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: key('dishes-category'), matching: find.byType(Text)).first).data!;
+    tester.widget<Text>(find.descendant(of: key('dishes-category'), matching: find.bySubtype<Text>()).first).data!;
 
 /// What the box says of a category, but for what it goes by with the box empty.
 String about(String otherwise) =>
@@ -488,7 +488,7 @@ void main() {
       await ownOf(tester, 'dinner:sides');
       await type(tester, '28');
       await save(tester);
-      expect(wrong(tester), 'No hub answered, so it is not saved');
+      expect(wrong(tester), 'The hub is not answering: nothing was saved.');
       expect((holds(tester), saved(tester), d.t.hub.dishesAsks.length), ('28', null, 1));
       // the hub is back: the same box saves
       d.t.hub.dishFoodCostDown = false;
@@ -505,7 +505,7 @@ void main() {
       await ownOf(tester, 'dinner:sides');
       await type(tester, '28');
       await save(tester);
-      expect(wrong(tester), 'Update the hub first: it is older than this button');
+      expect(wrong(tester), 'This hub is older than this button. Update it first.');
       // (no PIN is asked for it: the hub did not say the session was nobody's)
       expect(find.text('Manager PIN'), findsNothing);
       expect(d.t.hub.pins, isEmpty);

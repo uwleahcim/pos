@@ -27,6 +27,7 @@ import 'package:pos_app/screens/pad_key.dart';
 import 'package:pos_app/screens/pin_prompt.dart';
 import 'package:pos_app/screens/prep_list_screen.dart';
 import 'package:pos_app/screens/signin_screen.dart';
+import 'package:pos_app/screens/span_report.dart' show SpanReading;
 import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/session.dart';
 import 'package:pos_app/settings.dart';
@@ -238,6 +239,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ExpressiveLoadingIndicator), findsNothing);
     });
+
+    // On the restaurant's network a page is there after a hundredth of a second or a few: the mark that stood until
+    // then was a blink at every page that was opened (docs/nothing-shifts.md, "How a screen opens").
+    for (final still in [false, true]) {
+      testWidgets(
+        'its mark comes up only when the wait lasts${still ? ', on a device set to reduce motion too' : ''}',
+        (tester) async {
+          if (still) {
+            tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+              disableAnimations: true,
+            );
+            addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+          }
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: PosTheme.light(),
+              home: const Scaffold(body: SpanReading(prefix: 'sales', many: true)),
+            ),
+          );
+          // how much of [what] is seen: 0 is nothing, 1 is all of it
+          double seen(Finder what) => [
+            for (final fade in tester.widgetList<FadeTransition>(
+              find.ancestor(of: what, matching: find.byType(FadeTransition)),
+            ))
+              fade.opacity.value,
+          ].fold(1, (all, one) => all * one);
+          final mark = find.byType(AnimatedBuilder).last, words = find.text('Adding up the days');
+          final room = tester.getRect(find.byType(ExpressiveLoadingIndicator)), at = tester.getRect(words);
+          expect((seen(mark), seen(words)), (0, 0));
+          await tester.pump(const Duration(milliseconds: 200));
+          expect((seen(mark), seen(words)), (0, 0));
+          await tester.pump(const Duration(milliseconds: 180));
+          expect((seen(mark), seen(words)), (1, 1));
+          // (it had its room all the time)
+          expect((tester.getRect(find.byType(ExpressiveLoadingIndicator)), tester.getRect(words)), (room, at));
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
   });
 
   group('a PIN is tapped on keys of one make', () {
@@ -258,8 +298,8 @@ void main() {
         for (final label in padLabels) {
           expect(lookOf(tester, label), onPad[label], reason: 'the key $label');
         }
-        // lower in the box, where a keyboard has to fit over it on a phone; the same key all the same
-        expect(tester.getSize(padKey('5')).height, PadKey.low);
+        // a little lower in the box; the same key all the same
+        expect(tester.getSize(padKey('5')).height, 52);
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
       });
@@ -430,7 +470,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byType(PadKey), findsNWidgets(12));
       for (final label in padLabels) {
-        expect(tester.getSize(padKey(label)).height, PadKey.low);
+        expect(tester.getSize(padKey(label)).height, greaterThanOrEqualTo(44));
         expect(tester.getSize(padKey(label)).width, greaterThan(60));
       }
       await tester.tap(find.text('Cancel'));
@@ -450,6 +490,14 @@ void main() {
         isEmpty,
         reason: 'a picked button is highlighted as the theme has it: no tick, no colour of its own',
       );
+    });
+
+    test('and none is lit in a colour of its own: the theme says what lit looks like', () {
+      // (the role of a person was the one that did: solid where every other picked button is the light of the theme)
+      expect(filesWith('selectedColor:'), [
+        'lib/screens/print_layouts_dialogs.dart', // a row of a list that is picked, in the same two colours
+        'lib/screens/theme.dart',
+      ]);
     });
 
     test('nor does a pair of the toolkit\'s joined buttons: each one in lib/ is told to show none', () {

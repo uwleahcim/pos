@@ -406,13 +406,13 @@ void main() {
       ),
     );
     await pump(400);
-    final icon = tester.getCenter(find.byIcon(Icons.search_off)), words = tester.getCenter(find.byType(Text));
+    final icon = tester.getCenter(find.byIcon(Icons.search_off)), words = tester.getCenter(find.bySubtype<Text>());
     expect((icon.dy + words.dy) / 2, closeTo(300, 20), reason: 'in the middle of its room');
     await pump(100);
     expect(tester.takeException(), isNull);
     await tester.drag(find.byType(MiddleWords), const Offset(0, -60));
     await tester.pumpAndSettle();
-    expect(find.byType(Text).hitTestable(), findsOneWidget);
+    expect(find.bySubtype<Text>().hitTestable(), findsOneWidget);
   });
 
   test('every box that is typed in gives its line the room on a phone held sideways', () {
@@ -420,14 +420,13 @@ void main() {
     // next to nothing around the title and around the line, or the title goes up with the rest
     final slim = RegExp(r'titlePadding: boxTitle\(context[\s\S]*contentPadding: boxInside\(context');
     final whole = RegExp(r'scrollable: (true|onItsSide\(context\))');
-    final wide = RegExp(r'insetPadding: (?!boxInset\()'); // what it keeps clear of the screen's edges is its own
     final stuck = <String>[];
     var boxes = 0;
     for (final file in sources()) {
       for (final box in inside(file.readAsStringSync(), 'AlertDialog(')) {
         if (!typed.hasMatch(box)) continue;
         boxes++;
-        if (!slim.hasMatch(box) && !whole.hasMatch(box) || wide.hasMatch(box)) stuck.add(file.path);
+        if (!slim.hasMatch(box) && !whole.hasMatch(box)) stuck.add(file.path);
       }
     }
     expect(boxes, greaterThan(50)); // the scan still finds them

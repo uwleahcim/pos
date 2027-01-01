@@ -351,7 +351,7 @@ void main() {
       expect(
         [
           for (final kept in tester.widgetList<Text>(
-            find.descendant(of: key('raise-options-says-room'), matching: find.byType(Text)),
+            find.descendant(of: key('raise-options-says-room'), matching: find.bySubtype<Text>()),
           ))
             kept.data,
         ],
@@ -584,6 +584,8 @@ void main() {
       await pumpPrices(tester, AddsHub());
       await raiseAll(tester, '10');
       await tester.tap(find.byTooltip('Reload'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard changes')); // (it asks first)
       await tester.pumpAndSettle();
       expect(said(tester, 'prices-count'), 'New price for 0 of 11 sizes');
       await openRaise(tester);

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import 'between_the_sides.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'opened_from.dart';
 import 'wheel.dart';
@@ -697,6 +698,11 @@ abstract final class PosTheme {
         filled: true,
         fillColor: baseScheme.surfaceContainerLowest,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        // The help under a field, and what is wrong with what is typed in it, are read to their end, on the
+        // narrowest box in the largest type: by itself a field gives them one line and three dots
+        // (docs/how-much-fits.md, "Help is never cut").
+        helperMaxLines: 8,
+        errorMaxLines: 8,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: baseScheme.outlineVariant, width: lineWidth),
@@ -726,6 +732,11 @@ abstract final class PosTheme {
         backgroundColor: baseScheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
+        // How far a box stays from the edge of the screen and how wide it is at the most, said once for all of
+        // them (docs/one-look.md, "A box has one shape"). A phone's box has the phone's width; on a tablet and a
+        // Mac a question is read in short lines, however long the name of the dish in its title.
+        insetPadding: const EdgeInsets.all(16),
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: boxWidth + 48),
         // M3 Expressive extraLargeIncreased (32dp) dialog shape
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(32),
@@ -750,6 +761,16 @@ abstract final class PosTheme {
       dividerTheme: DividerThemeData(color: baseScheme.outlineVariant, thickness: lineWidth, space: 1),
     );
   }
+}
+
+/// What the device's calendar for some days is built in (`showDateRangePicker`): its months have the whole window,
+/// as a picture has ([pictureBox]).
+Widget wholeWindow(BuildContext context, Widget? child) {
+  final theme = Theme.of(context);
+  return Theme(
+    data: theme.copyWith(dialogTheme: theme.dialogTheme.copyWith(constraints: pictureBox)),
+    child: child!,
+  );
 }
 
 /// The colours of a category tile: the hue the menu gives the category (`#RRGGBB`), or one from a vibrant
@@ -822,12 +843,42 @@ class _PressableScaleState extends State<PressableScale> {
   }
 }
 
+/// The ink of good news on the page's own ground, for a tick or for words: the green of a dish that is with the
+/// kitchen, dark on a light page and light on a dark one. It is the same green in every palette, as the amber
+/// of [markedInk] and the red of trouble are the same everywhere; a palette's third colour says nothing
+/// (docs/one-look.md, "What a colour says").
+Color goodInk(BuildContext context) {
+  final colors = PosColors.of(context);
+  return Theme.of(context).brightness == Brightness.dark ? colors.firedBorder : colors.firedText;
+}
+
 /// The ink of words a manager is to look at, on the page's own ground: the amber of a table that waits,
 /// dark on a light page and light on a dark one. The words say what is wrong themselves (a food cost over
 /// the one aimed for); the ink only helps the eye find them.
 Color markedInk(BuildContext context) {
   final colors = PosColors.of(context);
   return Theme.of(context).brightness == Brightness.dark ? colors.waitingBorder : colors.waitingText;
+}
+
+/// On a phone the name of a page stands right beside the arrow back, 56 from the edge, as Material draws it, and
+/// may go on to the first button. A bar leaves 16 more on both sides by itself: on the smallest phone that is all
+/// the room that four buttons leave the name (docs/how-much-fits.md, "A top bar on a phone").
+class _NameByTheArrow extends StatelessWidget {
+  const _NameByTheArrow({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // (a page nothing is under has no arrow: its name keeps off the edge. The page stands in a Theme either way,
+    // so that it stays what it is when its window gets narrower)
+    final close = compact(context) && (ModalRoute.canPopOf(context) ?? false);
+    return Theme(
+      data: close ? theme.copyWith(appBarTheme: theme.appBarTheme.copyWith(titleSpacing: 0)) : theme,
+      child: child,
+    );
+  }
 }
 
 /// The way a screen comes in and leaves (docs/one-look.md, docs/motion.md): every screen the app pushes is
@@ -848,7 +899,9 @@ class PosPageRoute<T> extends PageRouteBuilder<T> {
         reverseTransitionDuration: const Duration(milliseconds: 240),
         // (a wheel turned beside the screen's list moves it, and a phone's camera cuts nothing off it:
         // docs/window-size.md)
-        pageBuilder: (context, _, _) => BetweenTheSides(child: WheelBesideAList(child: builder(context))),
+        pageBuilder: (context, _, _) => BetweenTheSides(
+          child: WheelBesideAList(child: _NameByTheArrow(child: builder(context))),
+        ),
       );
 
   RenderBox? _opener; // what was touched to open this screen, while it is on the screen under it

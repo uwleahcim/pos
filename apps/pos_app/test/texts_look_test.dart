@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/screens/one_line.dart';
 import 'package:pos_app/screens/theme.dart';
 
 import 'hub.dart';
@@ -92,10 +93,10 @@ void main() {
       await pumpTexts(tester, hub: aRun, open: pat);
       expect(under(tester, 't1'), isNull);
       expect(under(tester, 't2'), isNull);
-      expect(under(tester, 't3'), '15:43');
+      expect(under(tester, 't3'), '3:43 PM');
       expect(under(tester, 't4'), isNull);
-      expect(under(tester, 't5'), 'Amy · 15:45 · Delivered');
-      expect(under(tester, 't6'), 'Ben · 15:46 · Delivered', reason: 'somebody else sent it: it is said');
+      expect(under(tester, 't5'), 'Amy · 3:45 PM · Delivered');
+      expect(under(tester, 't6'), 'Ben · 3:46 PM · Delivered', reason: 'somebody else sent it: it is said');
       const round = Radius.circular(18), tight = Radius.circular(5);
       // the customer's are on the left, and the corners between them are the tight ones
       expect(
@@ -139,16 +140,16 @@ void main() {
           Hub.aText('d5', pat, 'Hello?', atMs: on(0, 9, 30)),
         ]),
       );
-      expect(day(tester, 'd1'), 'Sat Nov 14');
+      expect(day(tester, 'd1'), 'Sat, Nov 14');
       expect(day(tester, 'd2'), isNull);
       expect(day(tester, 'd3'), 'Yesterday');
       expect(day(tester, 'd4'), 'Today');
       expect(day(tester, 'd5'), isNull);
       // no text says its day again, and one does not go on from another across midnight
-      expect(under(tester, 'd1'), '18:05');
-      expect(under(tester, 'd2'), 'Amy · 18:09 · Delivered');
-      expect(under(tester, 'd3'), '23:58');
-      expect(under(tester, 'd4'), '00:01');
+      expect(under(tester, 'd1'), '6:05 PM');
+      expect(under(tester, 'd2'), 'Amy · 6:09 PM · Delivered');
+      expect(under(tester, 'd3'), '11:58 PM');
+      expect(under(tester, 'd4'), '12:01 AM');
       await stop(tester);
     });
 
@@ -171,9 +172,9 @@ void main() {
           Hub.aText('f3', pat, 'Did you get my text?', atMs: at(15, 42), inbound: false, by: 'Amy'),
         ]),
       );
-      expect(under(tester, 'f1'), 'Amy · 15:40 · Delivered');
-      expect(under(tester, 'f2'), 'Amy · 15:41 · Not sent: Not a mobile number');
-      expect(under(tester, 'f3'), 'Amy · 15:42 · Delivered');
+      expect(under(tester, 'f1'), 'Amy · 3:40 PM · Delivered');
+      expect(under(tester, 'f2'), 'Amy · 3:41 PM · Not sent: Not a mobile number');
+      expect(under(tester, 'f3'), 'Amy · 3:42 PM · Delivered');
       expect(corners(tester, 'f2'), BorderRadius.circular(18), reason: 'it is not drawn as part of what went');
       await stop(tester);
     });
@@ -326,7 +327,7 @@ void main() {
       );
       expect(key('texts-list'), findsNothing, reason: 'wholly covered, the list is not drawn');
       expect(find.byKey(const ValueKey('texts-list'), skipOffstage: false), findsOneWidget, reason: 'but it is kept');
-      expect(tester.widget<Text>(key('text-thread-title')).data, startsWith('Guest'));
+      expect(tester.widget<OneLine>(key('text-thread-title')).words, startsWith('Guest'));
       // back: it goes down, takes no touch on its way, and the list is where it was
       await tester.pageBack();
       await tester.pump();

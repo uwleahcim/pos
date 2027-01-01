@@ -43,7 +43,7 @@ String says(WidgetTester tester, String name) => tester.widget<Text>(key(name)).
 
 /// What the bar at the bottom says, and the button on it.
 String barSays(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: key('call-booking'), matching: find.byType(Text)).first).data!;
+    tester.widget<Text>(find.descendant(of: key('call-booking'), matching: find.bySubtype<Text>()).first).data!;
 
 /// The form with [phone] typed into it, and the hub asked about the number.
 Future<void> typeNumber(WidgetTester tester, String phone) async {
@@ -114,34 +114,34 @@ void main() {
       );
       expect((await t.api.callerTables('781 555 0000'))!.booked, isEmpty);
       expect(t.hub.callersAsked, ['7815551234', '7815550000']);
-      expect(await t.api.callerTables('555 12'), isNull);
-      expect(await t.api.callerTables(null), isNull);
+      expect((await t.api.callerTables('555 12'))!.booked, isEmpty);
+      expect((await t.api.callerTables(null))!.booked, isEmpty);
       expect(t.hub.callersAsked, hasLength(2)); // neither was asked
       await stop(tester);
     });
 
-    testWidgets('a hub without the call, one older than the book and one that is away all answer nothing', (
+    testWidgets('a hub without the call and one older than the book have none booked; one that is away says nothing', (
       tester,
     ) async {
       final t = await pump(tester);
       t.hub.callersOld = true;
-      expect(await t.api.callerTables('781 555 1234'), isNull);
+      expect((await t.api.callerTables('781 555 1234'))!.booked, isEmpty);
       t.hub
         ..callersOld = false
-        ..bookDown = true;
-      expect(await t.api.callerTables('781 555 1234'), isNull);
-      t.hub
-        ..bookDown = false
         ..bookings = null;
-      expect(await t.api.callerTables('781 555 1234'), isNull);
+      expect((await t.api.callerTables('781 555 1234'))!.booked, isEmpty);
+      t.hub
+        ..bookings = []
+        ..bookDown = true;
+      expect(await t.api.callerTables('781 555 1234'), isNull, reason: 'whoever asked may ask again');
       await stop(tester);
     });
 
     test('a reservation in two lines: when it is for, and what it is', () {
       final b = Booking.fromJson(book().first), lunch = Booking.fromJson(book()[1]);
-      expect(callerTableWhen(b, mon), 'Tomorrow at 18:30');
-      expect(callerTableWhen(b, tue), 'Today at 18:30');
-      expect(callerTableWhen(lunch, mon), 'Sat 21 Nov at 12:00');
+      expect(callerTableWhen(b, mon), 'Tomorrow at 6:30 PM');
+      expect(callerTableWhen(b, tue), 'Today at 6:30 PM');
+      expect(callerTableWhen(lunch, mon), 'Sat, Nov 21 at 12:00 PM');
       // whose it is only when the caller goes by another name
       expect(callerTableWhat(b, asName: ' chen '), 'Table A8 booked · 4 guests');
       expect(callerTableWhat(b, asName: 'Wei Chen'), 'Table A8 booked for Chen · 4 guests');
@@ -176,7 +176,7 @@ void main() {
         (body['staff_id'], body['name'], body['phone'], body['size'], body['day'], body['time']),
         ('s4', 'Dana Whitfield', '781 555 0142', 2, mon, '19:30'),
       );
-      expect(barSays(tester), 'Dana Whitfield is booked for today at 19:30');
+      expect(barSays(tester), 'Dana Whitfield is booked for today at 7:30 PM');
       expect(t.hub.sent, isEmpty); // no order was started: a reservation is no check
       expect(t.hub.requests.where((r) => r.startsWith('POST /orders')), isEmpty);
       await stop(tester);
@@ -190,12 +190,12 @@ void main() {
       await tapKey(tester, 'booking-time');
       await tapKey(tester, 'time:18:00');
       await tapKey(tester, 'booking-save');
-      expect(barSays(tester), 'Dana Whitfield is booked for tomorrow at 18:00');
+      expect(barSays(tester), 'Dana Whitfield is booked for tomorrow at 6:00 PM');
 
       await tester.tap(find.widgetWithText(SnackBarAction, 'The book'));
       await tester.pumpAndSettle();
       expect(find.byType(ReservationsScreen), findsOneWidget);
-      expect(says(tester, 'book-count'), startsWith('Tomorrow, Tue 17 Nov'));
+      expect(says(tester, 'book-count'), startsWith('Tomorrow · Tue, Nov 17'));
       expect(find.text('Dana Whitfield'), findsOneWidget);
       expect(find.byType(BottomSheet), findsNothing); // the book, with nothing opened in it
       await stop(tester);
@@ -203,9 +203,10 @@ void main() {
 
     testWidgets('a name the book cannot keep whole is cut, and the form closed leaves nothing behind', (tester) async {
       final t = await pump(tester, bookings: []);
-      await pickUp(tester, number: '+17815550142', name: '  WINCHESTER   FAMILY DENTAL ASSOCIATES ');
+      await pickUp(tester, number: '+17815550142', name: '  WINCHESTER   FAMILY DENTAL ASSOCIATES OF MASSACHUSETTS ');
       await tapKey(tester, 'takeout-book');
-      expect(typed(tester, 'booking-name'), 'WINCHESTER FAMILY DENTAL'); // 24 letters, as the book keeps
+      // (40 letters, as the book keeps)
+      expect(typed(tester, 'booking-name'), 'WINCHESTER FAMILY DENTAL ASSOCIATES OF M');
       await tester.tap(find.descendant(of: find.byType(BookingDialog), matching: find.text('Cancel')));
       await tester.pumpAndSettle();
       expect(find.byType(BookingDialog), findsNothing);
@@ -258,7 +259,7 @@ void main() {
       await tapKey(tester, 'channel:phone');
       await tapKey(tester, 'takeout-book');
       expect(find.byType(BookingDialog), findsNothing);
-      expect(barSays(tester), startsWith('The hub cannot be reached'));
+      expect(barSays(tester), 'The reservation book could not be read. The hub is not answering.');
       await stop(tester);
     });
   });
@@ -269,12 +270,12 @@ void main() {
       await pickUp(tester);
       expect(t.hub.callersAsked, ['7815551234']);
       expect(key('caller-tables'), findsOneWidget);
-      expect(says(tester, 'caller-table:b1'), 'Tomorrow at 18:30');
+      expect(says(tester, 'caller-table:b1'), 'Tomorrow at 6:30 PM');
       expect(
         says(tester, 'caller-table-what:b1'),
         'Table A8 booked for Chen · 4 guests',
       ); // the caller ID says WEI CHEN
-      expect(says(tester, 'caller-table:b2'), 'Sat 21 Nov at 12:00');
+      expect(says(tester, 'caller-table:b2'), 'Sat, Nov 21 at 12:00 PM');
       expect(says(tester, 'caller-table-what:b2'), 'Table booked for Chen · 10 guests');
       expect(key('caller-table:b3'), findsNothing); // Garcia's, with another number
       // once the name in the box is the one the table is booked under, it is not said twice
@@ -292,7 +293,7 @@ void main() {
       expect(find.byKey(const ValueKey('order-details')), findsNothing);
       expect(find.byType(ReservationsScreen), findsOneWidget);
       expect(t.hub.bookAsks.last, tue);
-      expect(says(tester, 'book-count'), startsWith('Tomorrow, Tue 17 Nov'));
+      expect(says(tester, 'book-count'), startsWith('Tomorrow · Tue, Nov 17'));
       // the reservation is open as if it had been tapped: what is known of it, over what can be done
       expect(tester.widget<SelectableText>(key('booking-sheet-phone')).data, contains('781 555 1234'));
       expect(says(tester, 'booking-sheet-note'), 'Booth');
@@ -309,10 +310,10 @@ void main() {
     testWidgets('a table booked for today opens today\'s book, with Seat among what can be done', (tester) async {
       final t = await pump(tester);
       await pickUp(tester, number: '+16175550199', name: 'Garcia');
-      expect(says(tester, 'caller-table:b3'), 'Today at 19:00');
+      expect(says(tester, 'caller-table:b3'), 'Today at 7:00 PM');
       expect(says(tester, 'caller-table-what:b3'), 'Table booked · 2 guests');
       await tapKey(tester, 'caller-table-open:b3');
-      expect(says(tester, 'book-count'), startsWith('Today, Mon 16 Nov'));
+      expect(says(tester, 'book-count'), startsWith('Today · Mon, Nov 16'));
       expect(key('booking-do:seat'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20)); // the sheet is put away: today's book is under it
       await tester.pumpAndSettle();
@@ -330,7 +331,7 @@ void main() {
       t.hub.bookings!.firstWhere((b) => b['id'] == 'b1').addAll({'status': 'cancelled', 'ended_ms': t.hub.clockNow});
       await tapKey(tester, 'caller-table-open:b1');
       expect(find.byType(ReservationsScreen), findsOneWidget);
-      expect(says(tester, 'book-count'), startsWith('Tomorrow, Tue 17 Nov'));
+      expect(says(tester, 'book-count'), startsWith('Tomorrow · Tue, Nov 17'));
       expect(key('booking-do:change'), findsNothing);
       expect(key('book-earlier'), findsOneWidget); // it is among the ones that ended
       await stop(tester);
@@ -344,7 +345,7 @@ void main() {
       expect(key('caller-table:b1'), findsOneWidget);
       await typeNumber(tester, '617 555 0199');
       expect(key('caller-table:b1'), findsNothing);
-      expect(says(tester, 'caller-table:b3'), 'Today at 19:00');
+      expect(says(tester, 'caller-table:b3'), 'Today at 7:00 PM');
       await typeNumber(tester, '617 555');
       expect(key('caller-tables'), findsNothing);
       expect(t.hub.callersAsked, ['7815551234', '6175550199']); // six digits are no number: not asked

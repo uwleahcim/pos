@@ -7,9 +7,10 @@ POST   /addresses/whole  200  whole_address  8f1c7b9921eb
 GET    /admin/menu  200  read_catalog  cd7af94cbd84
 GET    /admin/menu/audit  200  read_audit  9f3e3eeead2f
 POST   /admin/menu/changes  200  change_menu  a6b4c15e068a
-GET    /admin/menu/price-changes  200  read_price_changes  a6731364490a
+GET    /admin/menu/history  200  read_history  52b450c07e72
+GET    /admin/menu/price-changes  200  read_price_changes  11facd5620a5
 POST   /admin/menu/price-changes/print  202  print_price_changes  69e762e3a8aa
-POST   /admin/menu/price-changes/{save}/back  200  put_prices_back  1d42d558d3bf
+POST   /admin/menu/price-changes/{save}/back  200  put_prices_back  010136d86e2f
 GET    /admin/menu/prices-ahead  200  read_prices_ahead  5b6b8e465029
 POST   /admin/menu/prices-ahead  201  keep_prices_ahead  a5697f1b7697
 POST   /admin/menu/prices-ahead/print  202  print_prices_ahead  8547de918c59

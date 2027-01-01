@@ -1009,8 +1009,8 @@ took off.
 2. **Discount › Spend points.** The box says whose points they are, how many the guest has, what 100 are
    worth, and the most this check takes. It starts at the most; type fewer to spend fewer.
 3. **A manager puts in their PIN**, where you ask for one.
-4. The check gets a row **Points** with what came off, how many points, and who approved it. The guest's
-   count beside their name goes down at once.
+4. The check gets a row **Points** with what came off and, where the check has room for it, how many points and
+   who approved it. The guest's count beside their name goes down at once.
 
 **A tap on the Points row takes it off again**, and the points are the guest's again. To spend another
 amount, take it off and spend again.
@@ -1120,8 +1120,8 @@ The Points row under Location says how many dishes are listed ("2 dishes for poi
    how many, and cannot be tapped.
 3. **Trade**, beside the dish.
 4. **A manager puts in their PIN**, where you ask for one (the same switch as for spending points).
-5. The check gets a row **Points** under that dish with what came off, how many points, and who approved
-   it. The guest's count beside their name goes down at once.
+5. The check gets a row **Points** with what came off and, where the check has room for it, the dish, how many
+   points and who approved it. The guest's count beside their name goes down at once.
 
 **A tap on the Points row takes it off again**, and the points are the guest's again.
 
@@ -1187,8 +1187,8 @@ them. **It is off until you turn it on**, and until then no bill says a word abo
 ### Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**:
-**Points on the bill**. Save. The next bill printed goes by it. The Points row under Location then ends
-with "on the bill".
+**Points on the bill**. Save. The next bill printed goes by it. The Points row under Location then says "on
+the bill", and what else a bill names with it: "on the bill with free dishes and slow days".
 
 ### What the bill says
 
@@ -1255,7 +1255,8 @@ until you list a dish ("A free dish for points" above).
 
 Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**: **Free
 dishes on the bill**. Save. The next bill printed goes by it. The Points row under Location then says
-"free dishes on the bill", where a dish is listed.
+"free dishes on the bill" ("on the bill with free dishes" where the bill says the points too), where a dish is
+listed.
 
 It is a switch of its own, beside "Points on the bill" and "Ask for a number on the bill". Turn on any of
 the three, in any mix: with "Points on the bill" off, the bill names the dishes and says no count.
@@ -1424,8 +1425,8 @@ until you turn it on.**
 ### Turning it on
 
 Orders screen › **Location** (manager PIN) › **Points**, at the foot, under **On the bill**: **Slow days
-on the bill**. Save. The next bill printed goes by it. The Points row under Location then ends with
-"slow days on the bill".
+on the bill**. Save. The next bill printed goes by it. The Points row under Location then says "slow days on
+the bill" ("on the bill with slow days" where the bill says the points too).
 
 Under the switch it says what a bill will say, by the slow times as they stand in the box: "Under what a
 check earns, the bill says "Double points on Mondays"".
@@ -1571,7 +1572,8 @@ Orders screen › **Location** (manager PIN) › **Guests**. Open the guest, and
   last day they count ("they count until Nov 15, 2027", or "they count no more").
 - **All of them together**: once anybody's points were changed by hand, the head of the guest list says
   so in a line, "By hand: 3 changes · 80 given · 20 taken". Tap it for **Points by hand**: every change
-  of the last 12 months, the newest first, with whose points, why, which manager, the day and the time.
+  of the last 12 months, the newest first, with whose points, why, which manager, the day and the time
+  (a day of another year than the guest list ends in says its year, as the list does).
   It is there to read. Nothing on it changes anything.
 
 ### Who can

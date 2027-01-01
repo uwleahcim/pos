@@ -48,10 +48,6 @@ def _amount(value: Any, *, off: bool = False) -> str:
     return f"-{amount:,.2f}" if off and amount else f"{amount:,.2f}"
 
 
-def _clock(at: datetime) -> str:
-    return f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
-
-
 def _hour(hour: int | None) -> str:
     return "No time kept" if hour is None else f"{hour % 12 or 12} {'AM' if hour < 12 else 'PM'}"
 
@@ -186,7 +182,7 @@ def day_paper(
         rows = [("Nothing: every check is closed and paid", "")]
     blocks.append(Block("STILL OPEN", tuple(rows)))
 
-    notes = [f"Printed {_clock(at)}{' by ' + by if by else ''}"]
+    notes = [f"Printed {localtime.clock_words(at)}{' by ' + by if by else ''}"]
     if report.get("today"):
         notes.append("The day is still running")
     return DayPaper(

@@ -2,6 +2,7 @@
 /// to-go dialog collects, and what the pay-first dialog hands back.
 library;
 
+import 'clock.dart';
 import 'delivery_fee.dart';
 import 'order_fields.dart';
 import 'voids.dart' show VoidReason;
@@ -48,9 +49,7 @@ class Quotes {
   factory Quotes.fromJson(Map<String, dynamic> json) {
     final big = json['big_orders'] as Map? ?? const {};
     return Quotes(
-      minutes: {
-        for (final e in (json['minutes'] as Map? ?? const {}).entries) e.key as String: (e.value as num).toInt(),
-      },
+      minutes: {for (final e in (json['minutes'] as Map).entries) e.key as String: (e.value as num).toInt()},
       payAtPickup: List<String>.from(json['pay_at_pickup'] as List? ?? const []),
       rush: Rush.fromJson(json['rush']),
       bigDishes: (big['dishes'] as num? ?? 0).toInt(),
@@ -154,13 +153,6 @@ class Quotes {
     if (takesBigOrders) 'big_orders': {'dishes': bigDishes, 'minutes': bigMinutes},
     if (takesPresets) 'presets': presets,
   };
-}
-
-/// A time button of a to-go order in words: "15 min", "1 hr", "1 hr 30", "2 hr".
-String presetLabel(int minutes) {
-  if (minutes < 60) return '$minutes min';
-  final rest = minutes % 60;
-  return rest == 0 ? '${minutes ~/ 60} hr' : '${minutes ~/ 60} hr $rest';
 }
 
 /// How long before it must start cooking an order for later is marked on the list of checks.
@@ -319,39 +311,26 @@ String channelLabel(String channel) => switch (channel) {
   _ => channel,
 };
 
-/// 18:05 for a promised time, on the terminal's clock.
-String clockTime(int ms) {
-  final at = DateTime.fromMillisecondsSinceEpoch(ms);
-  return '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
-}
+/// "Sat, Nov 21": a day an order is for, with its weekday, since that is what a customer names.
+String dayName(DateTime day) => weekdayDay(day);
 
-const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/// The day [day] is, as seen from [now]: "today", "tomorrow", or "Sat, Nov 21".
+String dayAhead(DateTime day, DateTime now) => switch (daysAfter(day, now)) {
+  0 => 'today',
+  1 => 'tomorrow',
+  _ => dayName(day),
+};
 
-/// "Sat 21 Nov": a day an order is for, with its weekday, since that is what a customer names.
-String dayName(DateTime day) => '${_weekdays[day.weekday - 1]} ${day.day} ${_months[day.month - 1]}';
-
-/// The day [day] is, as seen from [now]: "today", "tomorrow", or "Sat 21 Nov".
-String dayAhead(DateTime day, DateTime now) {
-  final days = DateTime(day.year, day.month, day.day).difference(DateTime(now.year, now.month, now.day)).inHours / 24;
-  return switch (days.round()) {
-    0 => 'today',
-    1 => 'tomorrow',
-    _ => dayName(day),
-  };
-}
-
-/// When an order is for, as a list says it at [now]: "18:05" today, "tomorrow 12:00", "Sat 21 Nov 12:00".
+/// When an order is for, as a list says it at [now]: "6:05 PM" today, "tomorrow 12:00 PM", "Sat, Nov 21, 12:00 PM".
 String whenFor(int ms, DateTime now) {
   final day = dayAhead(DateTime.fromMillisecondsSinceEpoch(ms), now);
-  return day == 'today' ? clockTime(ms) : '$day ${clockTime(ms)}';
+  return day == 'today' ? clockTime(ms) : onDay(day, clockTime(ms));
 }
 
-/// The same in the fewest letters, for a line with little room: "18:05" today, "Sat 18:05" any other day.
+/// The same in the fewest letters, for a line with little room: "6:05 PM" today, "Sat 6:05 PM" any other day.
 String whenShort(int ms, DateTime now) {
   final at = DateTime.fromMillisecondsSinceEpoch(ms);
-  final today = at.year == now.year && at.month == now.month && at.day == now.day;
-  return today ? clockTime(ms) : '${_weekdays[at.weekday - 1]} ${clockTime(ms)}';
+  return daysAfter(at, now) == 0 ? clockTime(ms) : '${weekdayShort(at)} ${clockTime(ms)}';
 }
 
 /// A to-go order's stage in words. One that was brought to the customer ([delivery]) was not picked up.

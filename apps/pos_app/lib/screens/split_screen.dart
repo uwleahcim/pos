@@ -7,7 +7,10 @@ import '../local_order.dart';
 import '../menu.dart';
 import '../split.dart';
 import 'expressive.dart';
+import 'one_line.dart';
+import 'sheet.dart';
 import 'theme.dart';
+import 'words_room.dart';
 
 /// The order and its check as the order screen has them at this moment, and whether a bill is on its way.
 class SplitView {
@@ -16,6 +19,10 @@ class SplitView {
   final Order order;
   final Check? check;
   final bool billing;
+
+  /// [check] where it says what the table comes to; one whose prices did not come does not (docs/through-an-outage.md,
+  /// "A sum that is not known").
+  Check? get sums => check?.withSums;
 }
 
 /// Splitting a check: how the table pays. Three ways stand at the top as buttons: **By seat** (a check for
@@ -79,11 +86,8 @@ class _SplitScreenState extends State<SplitScreen> {
     if (lines.isEmpty) return;
     final placed = placedOn(order);
     final now = placed.on[lines.first.lineId] ?? numbers;
-    final between = await showModalBottomSheet<List<int>>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
+    final between = await showSheet<List<int>>(
+      context,
       builder: (_) => _ShareSheet(
         numbers: numbers,
         selected: now.length > 1 ? now : numbers,
@@ -103,12 +107,11 @@ class _SplitScreenState extends State<SplitScreen> {
         final view = widget.read();
         if (view == null) {
           return Scaffold(
-            appBar: AppBar(title: const Text('Split the check')),
+            appBar: AppBar(title: const OneLine('Split the check')),
             body: const Center(child: ExpressiveLoadingIndicator()),
           );
         }
         final order = view.order;
-        final check = view.check;
         final open = order.isOpen;
         final mode = splitOf(order);
         final placed = placedOn(order);
@@ -123,7 +126,7 @@ class _SplitScreenState extends State<SplitScreen> {
         final count = checksOf(order);
         return Scaffold(
           appBar: AppBar(
-            title: Text(
+            title: OneLine(
               order.isTakeout
                   ? 'Split the check'
                   : order.isTab
@@ -188,7 +191,7 @@ class _SplitScreenState extends State<SplitScreen> {
                 child: mode.isEven
                     ? _EvenParts(
                         ways: mode.ways,
-                        check: check,
+                        check: view.sums,
                         onWays: open ? (ways) => _send(evenOps(order, ways)) : null,
                         onBill: view.billing ? null : widget.onBill,
                       )
@@ -222,6 +225,8 @@ class _SplitScreenState extends State<SplitScreen> {
     final order = view.order;
     final theme = Theme.of(context);
     final hint = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    // the names begin at the same place on every check, after the widest "25×" there is and clear of it
+    final counts = columnWide(context, order.activeLines.map(_count), _countStyle(theme), least: 24) + 6;
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 10.0;
@@ -248,7 +253,7 @@ class _SplitScreenState extends State<SplitScreen> {
                 runSpacing: gap,
                 children: [
                   for (final number in numbers)
-                    SizedBox(width: width, child: _card(context, view, placed, number, numbers)),
+                    SizedBox(width: width, child: _card(context, view, placed, number, counts)),
                 ],
               ),
             ],
@@ -258,9 +263,15 @@ class _SplitScreenState extends State<SplitScreen> {
     );
   }
 
+  /// How many of a dish: "2×".
+  static String _count(Line line) => '${line.qty}×';
+
+  static TextStyle? _countStyle(ThemeData theme) =>
+      theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, fontFeatures: PosTheme.tabular);
+
   /// One check: its number and what it comes to, a button for its own bill, and its dishes. A shared dish
-  /// shows with this check's part of it.
-  Widget _card(BuildContext context, SplitView view, Placed placed, int number, List<int> numbers) {
+  /// shows with this check's part of it. How many there are of each stands in a column [counts] wide.
+  Widget _card(BuildContext context, SplitView view, Placed placed, int number, double counts) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final order = view.order;
@@ -270,7 +281,7 @@ class _SplitScreenState extends State<SplitScreen> {
       for (final line in order.activeLines)
         if (!split || (placed.on[line.lineId] ?? const []).contains(number)) line,
     ];
-    final total = split ? _reckoned(check, placed, number, lines) : check?.total;
+    final total = split ? _reckoned(check, placed, number, lines) : view.sums?.total;
     final part = split ? check?.part(number) : null;
     final owes = total != null && part != null && cents(part.paid) > 0 ? part.due : null;
     return Material(
@@ -299,7 +310,7 @@ class _SplitScreenState extends State<SplitScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      total == null ? '…' : '\$$total',
+                      total == null ? '…' : dollars(total),
                       key: ValueKey('split-total:$number'),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
@@ -326,7 +337,7 @@ class _SplitScreenState extends State<SplitScreen> {
             ),
           ),
           const Divider(height: 1),
-          for (final line in lines) _dish(context, view, placed, number, line),
+          for (final line in lines) _dish(context, view, placed, number, line, counts),
           if (lines.isEmpty) const Padding(padding: EdgeInsets.all(14), child: Text('Nothing on this check.')),
         ],
       ),
@@ -345,7 +356,7 @@ class _SplitScreenState extends State<SplitScreen> {
   }
 
   /// A dish on a check: a tap picks it up or puts it back. Its amount is this check's part of it.
-  Widget _dish(BuildContext context, SplitView view, Placed placed, int number, Line line) {
+  Widget _dish(BuildContext context, SplitView view, Placed placed, int number, Line line, double counts) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final priced = view.check?.line(line.lineId);
@@ -360,49 +371,50 @@ class _SplitScreenState extends State<SplitScreen> {
       if (line.seat != null && !byBag && (view.order.isTakeout || view.order.hasSeats))
         view.order.isTakeout ? 'bag ${line.seat}' : 'seat ${line.seat}',
       if (others.isNotEmpty)
-        '1/${on.length}${priced == null ? '' : ' of ${priced.total}'}, shared with '
+        '1/${on.length}${priced == null ? '' : ' of ${grouped(priced.total)}'}, shared with '
             '${byBag ? 'bag' : 'check'}${others.length == 1 ? '' : 's'} ${others.join(', ')}',
     ];
-    return InkWell(
-      key: ValueKey('split-line:$number:${line.lineId}'),
-      onTap: view.order.isOpen
-          ? () => setState(() => picked ? _picked.remove(line.lineId) : _picked.add(line.lineId))
-          : null,
-      child: Container(
-        color: picked ? scheme.secondaryContainer : null,
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 30,
-              child: Text(
-                '${line.qty}×',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: PosTheme.tabular,
+    return Semantics(
+      button: true,
+      selected: picked,
+      child: InkWell(
+        key: ValueKey('split-line:$number:${line.lineId}'),
+        onTap: view.order.isOpen
+            ? () => setState(() => picked ? _picked.remove(line.lineId) : _picked.add(line.lineId))
+            : null,
+        child: Container(
+          color: picked ? scheme.secondaryContainer : null,
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: counts,
+                child: Text(_count(line), style: _countStyle(theme)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (DishLanguage.chineseOf(context) ? line.zhName : null) ?? priced?.name ?? line.item,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    if (words.isNotEmpty)
+                      Text(
+                        words.join(' · '),
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                  ],
                 ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    (DishLanguage.chineseOf(context) ? line.zhName : null) ?? priced?.name ?? line.item,
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  if (words.isNotEmpty)
-                    Text(words.join(' · '), style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                ],
+              const SizedBox(width: 8),
+              Text(
+                priced == null ? '' : grouped(partOf(priced.total, on, number)),
+                style: theme.textTheme.bodyMedium?.copyWith(fontFeatures: PosTheme.tabular),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              priced == null ? '' : partOf(priced.total, on, number),
-              style: theme.textTheme.bodyMedium?.copyWith(fontFeatures: PosTheme.tabular),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -413,15 +425,21 @@ class _SplitScreenState extends State<SplitScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final order = view.order;
-    final check = view.check;
+    final sums = view.sums;
     final inHand = _inHand(order);
     final placed = placedOn(order);
     final Widget child;
     if (inHand.isEmpty || splitOf(order).isEven) {
-      child = Row(
-        children: [
-          Expanded(
-            child: Column(
+      child = SizedBox(
+        width: double.infinity,
+        // side by side, or on a small phone with large type the button under the total
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -435,7 +453,7 @@ class _SplitScreenState extends State<SplitScreen> {
                   style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
                 Text(
-                  check == null ? '…' : '\$${check.total}',
+                  sums == null ? '…' : dollars(sums.total),
                   key: const ValueKey('split-table-total'),
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -444,14 +462,14 @@ class _SplitScreenState extends State<SplitScreen> {
                 ),
               ],
             ),
-          ),
-          FilledButton.icon(
-            key: const ValueKey('split-bill-all'),
-            onPressed: view.billing || order.activeLines.isEmpty ? null : () => widget.onBill(null),
-            icon: const Icon(Icons.receipt_long_outlined),
-            label: Text(count > 1 ? 'Print $count bills' : 'Print the bill'),
-          ),
-        ],
+            FilledButton.icon(
+              key: const ValueKey('split-bill-all'),
+              onPressed: view.billing || order.activeLines.isEmpty ? null : () => widget.onBill(null),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(count > 1 ? 'Print $count bills' : 'Print the bill'),
+            ),
+          ],
+        ),
       );
     } else {
       final style = OutlinedButton.styleFrom(
@@ -537,11 +555,7 @@ class _Way extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final child = Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 20),
-        const SizedBox(height: 2),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ],
+      children: [Icon(icon, size: 20), const SizedBox(height: 2), OneLine(label)],
     );
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
     const padding = EdgeInsets.symmetric(horizontal: 6, vertical: 8);
@@ -644,7 +658,7 @@ class _EvenParts extends StatelessWidget {
                           children: [
                             Expanded(child: Text('Part $n of $ways', style: theme.textTheme.bodyMedium)),
                             Text(
-                              parts == null ? '…' : '\$${parts[n - 1]}',
+                              parts == null ? '…' : dollars(parts[n - 1]),
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                                 fontFeatures: PosTheme.tabular,

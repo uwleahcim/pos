@@ -11,6 +11,7 @@ import 'package:pos_app/local_order.dart';
 import 'package:pos_app/screens/cent_rounding_dialog.dart';
 import 'package:pos_app/screens/location_settings_screen.dart';
 import 'package:pos_app/screens/menu_panel.dart';
+import 'package:pos_app/screens/theme.dart';
 import 'package:pos_app/settings.dart';
 
 import 'api_transport_test.dart' show ok, refused;
@@ -44,7 +45,7 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 /// side of the arrow, and as the pair is read aloud ("2.345 is 2.35").
 List<(String, String)> examples(WidgetTester tester, String rule) => [
   for (final text in tester.widgetList<Text>(
-    find.descendant(of: find.byKey(ValueKey('cent-examples:$rule')), matching: find.byType(Text)),
+    find.descendant(of: find.byKey(ValueKey('cent-examples:$rule')), matching: find.bySubtype<Text>()),
   ))
     (text.textSpan!.toPlainText(includePlaceholders: false), text.semanticsLabel!),
 ];
@@ -183,6 +184,7 @@ void main() {
       if (size != null) tester.view.physicalSize = size;
       await tester.pumpWidget(
         MaterialApp(
+          theme: PosTheme.light(), // (how wide a box is on a phone is the theme's)
           home: LocationSettingsScreen(api: t.api, token: 'tok-admin', device: 't1'),
         ),
       );
@@ -330,7 +332,7 @@ void main() {
 
     testWidgets('a hub older than the choice says so on the row, which opens nothing', (tester) async {
       await pumpLocation(tester, rule: null);
-      expect(rowWords(tester), 'The hub has not answered about rounding (an older hub: update it)');
+      expect(rowWords(tester), 'This hub is older than the rounding: update it (sudo hubctl update)');
       await tapKey(tester, 'cent-rounding');
       expect(find.byType(CentRoundingDialog), findsNothing);
     });

@@ -20,6 +20,7 @@ import 'package:http/testing.dart';
 import 'package:pos_app/api.dart';
 import 'package:pos_app/cache.dart';
 import 'package:pos_app/local_order.dart';
+import 'package:pos_app/menu.dart' show CheckDoes;
 import 'package:pos_app/settings.dart';
 
 import 'hub.dart' show fixture;
@@ -377,5 +378,65 @@ void main() {
     expect(restarted.savedTaxesFor('dine_in')!.taxRatePct, '7.00');
     api.dispose();
     restarted.dispose();
+  });
+
+  test('what a hub does for a check is known to the first one after a start of the app: that it splits it, moves a '
+      'dish, holds one back, marks it tax exempt and knows bags, and that it reads recorded calls', () async {
+    final folder = await Directory.systemTemp.createTemp('pos_api_transport');
+    addTearDown(() => folder.delete(recursive: true));
+    const all = {'checks': <dynamic>[], 'moves': true, 'on_hold': true, 'exempts': true, 'bags': true};
+    var does = <String, dynamic>{...all}; // what the hub says of itself
+    Future<PosApi> device() async => PosApi(
+      Settings(device: 't1', endpoints: const [hub]),
+      cache: await ReadCache.open(folder),
+      client: MockClient(
+        (request) async => switch (request.url.path) {
+          '/orders/o1/check' => ok({
+            for (final MapEntry(:key, :value) in fixture('check').entries)
+              if (!all.containsKey(key)) key: value,
+            ...does,
+          }),
+          '/orders/o1/calls' => ok({'linked': does.isNotEmpty, 'calls': <dynamic>[], 'may_listen': <dynamic>[]}),
+          _ => http.Response('{"detail": "no such thing"}', 404),
+        },
+      ),
+    );
+    String said(CheckDoes it) => [
+      if (it.splits) 'checks',
+      if (it.moves) 'moves',
+      if (it.holds) 'on_hold',
+      if (it.exempts) 'exempts',
+      if (it.bags) 'bags',
+    ].join(' ');
+    final everything = all.keys.join(' ');
+
+    final api = await device();
+    expect((said(api.checksDo), api.recordsCalls), ('', false), reason: 'no hub said so yet');
+    await api.check('o1');
+    await api.orderCalls('o1');
+    expect((said(api.checksDo), api.recordsCalls), (everything, true));
+    api.dispose();
+
+    final restarted = await device();
+    expect((said(restarted.checksDo), restarted.recordsCalls), (everything, true));
+    expect(said(restarted.savedTaxes!.does), said(restarted.checksDo), reason: 'what a check with no hub goes by');
+    // each stands for itself, and the hub's last word goes, whatever was kept
+    for (final one in all.keys) {
+      does = {one: all[one]};
+      await restarted.check('o1');
+      expect(said(restarted.checksDo), one);
+      final next = await device();
+      expect(said(next.checksDo), one, reason: 'as it was kept');
+      next.dispose();
+    }
+    does = {};
+    await restarted.check('o1');
+    await restarted.orderCalls('o1');
+    expect((said(restarted.checksDo), restarted.recordsCalls), ('', false));
+    restarted.dispose();
+
+    final again = await device();
+    expect((said(again.checksDo), again.recordsCalls), ('', false));
+    again.dispose();
   });
 }

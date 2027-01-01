@@ -97,11 +97,13 @@ Future<Adjustment?> showCompMenu(
       PopupMenuItem<Object>(
         enabled: false,
         height: 36,
-        child: Text(
-          price.isEmpty ? dish : '$dish · $price',
-          style: theme.textTheme.labelLarge,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        // (a long name takes the lines it needs, and never the price's room)
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(dish, style: theme.textTheme.labelLarge)),
+            if (price.isNotEmpty) Text(' · $price', style: theme.textTheme.labelLarge),
+          ],
         ),
       ),
       for (final d in onItem)

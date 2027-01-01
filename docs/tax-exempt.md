@@ -15,7 +15,7 @@ marked it and when.
 On an open check: **Discount**, then **Tax exempt** under "Sales tax" at the foot of the sheet (it has a
 lock, like a reason that needs a manager).
 
-1. **Who it is for.** Type the **organisation** (60 letters at most) and the **certificate number** (40 at
+1. **Who it is for.** Type the **Organization** (60 letters at most) and the **Certificate number** (40 at
    most), from their certificate of exemption. Neither can be left empty.
 2. **Manager PIN.** A manager types their PIN on the spot, as for a comp. A server's PIN is refused, unless
    the location handed the servers "Approve a tax-exempt check" under Location › Who may do what
@@ -99,8 +99,9 @@ Kitchen tickets are the same as for any check.
   `tax` is what was not charged. `GET /orders/{id}/check` says `exempts: true`, so an app knows the hub can.
 - Reports: `tax_exempt: {count, sales, tax}` in `GET /reports/sales` (per span) and in `GET /reports/day`,
   which adds `checks`. History steps `tax_exempt` and `tax_exempt_removed` (`pos/orders/history.py`).
-- App: `TaxExempt`, `Check.exempt` and `Check.exempts` (`lib/menu.dart`); `DiscountSheet.taxExempt` and
-  `DiscountSheet.exemptOp`; `TaxExemptDialog`; `_markExempt` and `_removeExempt` in the order screen;
+- App: `TaxExempt` (`lib/check_tax.dart`), `Check.exempt` and `CheckDoes.exempts` (`lib/menu.dart`);
+  `DiscountSheet.taxExempt` and `DiscountSheet.exemptOp`; `TaxExemptDialog`; `_markExempt` and
+  `_removeExempt` in the order screen;
   `TaxExempts` and `DayExempt` (`lib/day_report.dart`). `estimateCheck` charges no tax on an exempt check
   while a new dish waits for the hub's price.
 - Tests: `backend/tests/orders/test_exempt.py`, `apps/pos_app/test/tax_exempt_test.dart`.

@@ -1264,7 +1264,7 @@ class PrintService:
         began = found if not entry.reprint_of else self.log.get(first_id)
         first_ms = (began[0].printed_ms or began[0].at_ms) if began is not None else entry.first_ms
         when = local_of(first_ms)
-        day = f" {when:%a %b} {when.day} {when:%H:%M}" if when is not None else ""
+        day = f" {when:%a %b} {when.day} {localtime.clock_words(when)}" if when is not None else ""
         if began is not None and began[0].printed:
             first = f"first printed{day}"
         else:

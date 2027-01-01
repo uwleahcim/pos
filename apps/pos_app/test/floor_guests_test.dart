@@ -29,7 +29,7 @@ Finder key(String name) => find.byKey(ValueKey(name));
 /// What a table says of who sits there ("Chen", "Omar +1"); null for a table that names nobody.
 String? named(WidgetTester tester, String table) => key('table-guest:$table').evaluate().isEmpty
     ? null
-    : tester.widget<Text>(find.descendant(of: key('table-guest:$table'), matching: find.byType(Text))).data;
+    : tester.widget<Text>(find.descendant(of: key('table-guest:$table'), matching: find.bySubtype<Text>())).data;
 
 bool starred(WidgetTester tester, String table) => key('table-guest-tagged:$table').evaluate().isNotEmpty;
 
@@ -195,7 +195,9 @@ void main() {
       expect(find.textContaining('Window'), findsNothing);
       // a screen reader is told the tags too
       expect(
-        tester.widget<Text>(find.descendant(of: key('table-guest:A7'), matching: find.byType(Text))).semanticsLabel,
+        tester
+            .widget<Text>(find.descendant(of: key('table-guest:A7'), matching: find.bySubtype<Text>()))
+            .semanticsLabel,
         'seated here: Linda P., tagged Catering client, VIP',
       );
       // the table still says what it said: its server, its party and what it ran up
@@ -233,7 +235,9 @@ void main() {
       );
       expect((named(tester, 'A7'), starred(tester, 'A7')), ('Omar +1', true));
       expect(
-        tester.widget<Text>(find.descendant(of: key('table-guest:A7'), matching: find.byType(Text))).semanticsLabel,
+        tester
+            .widget<Text>(find.descendant(of: key('table-guest:A7'), matching: find.bySubtype<Text>()))
+            .semanticsLabel,
         'seated here: Omar; Linda P., tagged VIP',
       );
       await stop(tester);

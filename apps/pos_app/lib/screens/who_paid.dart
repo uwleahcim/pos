@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../clock.dart';
 import '../day_report.dart' show dollars, kindLabel;
 import '../paid_checks.dart';
-import 'compact.dart';
+import 'comes_up_whole.dart';
+import 'not_read.dart';
+import 'read_bar.dart';
 import 'span_report.dart';
 
 /// Who paid a check, said afterwards from the guest list (docs/guest-list.md, "Who paid, said afterwards").
@@ -16,10 +19,9 @@ import 'span_report.dart';
 /// written on the check.
 
 /// What to say when the hub did not take or give who paid.
-String _why(ApiException err, String what) => switch (err.status) {
-  null => 'The hub is not answering: $what',
+String _why(ApiException err, String stays) => switch (err.status) {
   401 || 403 => "The manager's hour here is over: go back and open Location again.",
-  _ => (err.detail?['message'] as String?) ?? 'The hub did not take it (${err.message}).',
+  _ => notDone(err, stays),
 };
 
 /// One check and its guests, each a button: tap the guest who paid. The one who paid is lit; a tap on
@@ -76,7 +78,7 @@ class _WhoPaidCardState extends State<WhoPaidCard> {
       if (!mounted) return;
       setState(() {
         _saying = null;
-        _error = _why(err, 'who paid stays as it is.');
+        _error = _why(err, 'who paid stays as it is');
       });
     }
   }
@@ -100,10 +102,7 @@ class _WhoPaidCardState extends State<WhoPaidCard> {
             check.table.isNotEmpty ? 'Table ${check.table}' : kindLabel(check.kind),
           ].join(' · '),
           dollars(check.net),
-          under: [
-            if (opened != null) local.formatTimeOfDay(TimeOfDay.fromDateTime(opened)),
-            if (check.orderNo != null) '#${check.orderNo}',
-          ].join(' · '),
+          under: [if (opened != null) timeWords(opened), if (check.orderNo != null) '#${check.orderNo}'].join(' · '),
           strong: true,
         ),
         Padding(
@@ -166,7 +165,7 @@ class WhoPaidScreen extends StatefulWidget {
 
 class _WhoPaidScreenState extends State<WhoPaidScreen> {
   List<PaidCheck>? _checks;
-  String? _error;
+  Unread? _error;
   int _asked = 0;
 
   @override
@@ -184,7 +183,7 @@ class _WhoPaidScreenState extends State<WhoPaidScreen> {
       setState(() => _checks = checks);
     } on ApiException catch (err) {
       if (!mounted || ask != _asked) return;
-      setState(() => _error = _why(err, 'the checks could not be read.'));
+      setState(() => _error = unread(err, 'The checks', hour: 'Location'));
     }
   }
 
@@ -194,8 +193,8 @@ class _WhoPaidScreenState extends State<WhoPaidScreen> {
     final small = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final checks = _checks;
     final Widget body;
-    if (_error != null) {
-      body = SpanError(prefix: 'who-paid', message: _error!, onRetry: _load);
+    if (checks == null && _error != null) {
+      body = SpanError(prefix: 'who-paid', why: _error!, onRetry: _load);
     } else if (checks == null) {
       body = const SpanReading(prefix: 'who-paid', many: true);
     } else {
@@ -230,17 +229,7 @@ class _WhoPaidScreenState extends State<WhoPaidScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Who paid?'),
-        actions: [
-          IconButton(
-            key: const ValueKey('who-paid-refresh'),
-            tooltip: 'Read again',
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
+      appBar: readBar(context, 'Who paid?', prefix: 'who-paid', failed: checks == null ? null : _error, onRead: _load),
       body: Center(
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: body),
       ),
@@ -249,7 +238,7 @@ class _WhoPaidScreenState extends State<WhoPaidScreen> {
 }
 
 /// One check, read from the hub and shown with its guests to tap: what a guest's visit at a table of
-/// several guests opens. True when a word was taken while it was open.
+/// several guests opens, once the check is there ([ComesUpWhole]). True when a word was taken while it was open.
 Future<bool> showWhoPaid(
   BuildContext context, {
   required PosApi api,
@@ -259,26 +248,7 @@ Future<bool> showWhoPaid(
   var said = false;
   await showDialog<void>(
     context: context,
-    builder: (context) => AlertDialog(
-      key: const ValueKey('who-paid-dialog'),
-      title: const Text('Who paid?'),
-      // a phone keeps its width for the names
-      insetPadding: boxInset(context),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: _OneCheck(api: api, token: token, orderId: orderId, onSaid: () => said = true),
-        ),
-      ),
-      actions: [
-        TextButton(
-          key: const ValueKey('who-paid-done'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Done'),
-        ),
-      ],
-    ),
+    builder: (context) => _OneCheck(api: api, token: token, orderId: orderId, onSaid: () => said = true),
   );
   return said;
 }
@@ -297,7 +267,7 @@ class _OneCheck extends StatefulWidget {
 
 class _OneCheckState extends State<_OneCheck> {
   PaidCheck? _check;
-  String? _error;
+  Unread? _error;
 
   @override
   void initState() {
@@ -313,30 +283,34 @@ class _OneCheckState extends State<_OneCheck> {
       setState(() => _check = check);
     } on ApiException catch (err) {
       if (!mounted) return;
-      setState(() => _error = _why(err, 'the check could not be read.'));
+      setState(() => _error = unread(err, 'This check', hour: 'Location'));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final check = _check;
-    if (_error != null) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(_error!, key: const ValueKey('who-paid-one-error')),
-          TextButton(onPressed: _load, child: const Text('Try again')),
+    return ComesUpWhole(
+      ready: check != null || _error != null,
+      child: AlertDialog(
+        key: const ValueKey('who-paid-dialog'),
+        title: const Text('Who paid?'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: check == null
+                ? BoxNotRead(why: _error, saidKey: const ValueKey('who-paid-one-error'), onAgain: _load)
+                : WhoPaidCard(api: widget.api, token: widget.token, check: check, onSaid: (_) => widget.onSaid()),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('who-paid-done'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Done'),
+          ),
         ],
-      );
-    }
-    if (check == null) {
-      return const Padding(
-        key: ValueKey('who-paid-one-reading'),
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: LinearProgressIndicator(),
-      );
-    }
-    return WhoPaidCard(api: widget.api, token: widget.token, check: check, onSaid: (_) => widget.onSaid());
+      ),
+    );
   }
 }

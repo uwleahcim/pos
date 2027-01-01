@@ -100,6 +100,7 @@ class ItemEditor extends StatelessWidget {
                 for (final s in catalog.stations()) s['code'] as String: nameOf(s),
                 _newStation: 'A new station…',
               },
+              asks: _newStation,
               onChanged: (v) async {
                 if (v == _newStation) {
                   final code = await newStation(context, catalog);
@@ -155,6 +156,8 @@ class ItemEditor extends StatelessWidget {
         const SizedBox(height: 10),
         for (final v in sizes) ...[
           LayoutBuilder(
+            // (a size of its own, bin and all, that moves up under the finger: docs/a-second-tap.md)
+            key: ValueKey('${v['id']}/row'),
             builder: (context, box) {
               // A price that waits for its day says so at its box, with the amount and the day
               // (docs/prices-ahead.md, "What waits, where a price is typed"). Where the page is wide the
@@ -288,6 +291,7 @@ class ItemEditor extends StatelessWidget {
         const SizedBox(height: 6),
         for (final e in entries) ...[
           Padding(
+            key: ValueKey('${e['id']}/row'),
             padding: const EdgeInsets.only(bottom: 8),
             child: Wrap(
               spacing: 12,
@@ -299,7 +303,7 @@ class ItemEditor extends StatelessWidget {
                   child: _text('${e['id']}/number', 'Number', e['number'] as String? ?? '', (t) {
                     e['number'] = t.trim().isEmpty ? null : t.trim();
                     onChanged();
-                  }),
+                  }, labelOver: true),
                 ),
                 _dropdown<String>(
                   label: 'Section',
@@ -418,6 +422,7 @@ class ItemEditor extends StatelessWidget {
           children: [
             for (final a in own)
               InputChip(
+                key: ValueKey(keyOf('attachment', a)),
                 label: Text(nameOf(catalog.get('group', a['group'] as String))),
                 onDeleted: () {
                   catalog.delete('attachment', keyOf('attachment', a));
@@ -562,6 +567,7 @@ class ItemEditor extends StatelessWidget {
                 context: context,
                 builder: (context) => AlertDialog(
                   title: Text('Delete ${nameOf(item)}?'),
+                  scrollable: true,
                   content: const Text(
                     'It goes from every menu with its sizes. Old checks keep it. '
                     'To stop selling it for now, switch "On sale" off instead.',

@@ -306,8 +306,8 @@ class BonjourSearch extends ValueNotifier<HubsFound> implements HubSearch {
     final HubBrowse browse;
     try {
       browse = _open(hubServiceType);
-    } catch (err) {
-      _failed(err);
+    } on Object {
+      _failed();
       return;
     }
     _browse = browse;
@@ -321,10 +321,10 @@ class BonjourSearch extends ValueNotifier<HubsFound> implements HubSearch {
         await _letGo(browse);
         return;
       }
-      _events = browse.events.listen(_heard, onError: _failed);
+      _events = browse.events.listen(_heard, onError: (Object _) => _failed());
       await browse.start();
-    } catch (err) {
-      _failed(err);
+    } on Object {
+      _failed();
     }
   }
 
@@ -382,9 +382,14 @@ class BonjourSearch extends ValueNotifier<HubsFound> implements HubSearch {
     _say(looking: false);
   }
 
-  void _failed(Object err, [StackTrace? _]) {
+  void _failed() {
     if (_stopped) return;
-    _say(looking: false, trouble: 'This device could not look for hubs on its network ($err).');
+    _say(
+      looking: false,
+      trouble:
+          "This device could not look for hubs on its network: allow it in the device's settings, or type the address "
+          'below.',
+    );
   }
 
   void _say({bool? looking, String? trouble}) {

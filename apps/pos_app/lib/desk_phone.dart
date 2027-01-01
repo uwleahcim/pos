@@ -33,15 +33,44 @@ class DeskPhoneLink {
 class DeskPhoneLinks {
   const DeskPhoneLinks([this.links = const []]);
 
-  factory DeskPhoneLinks.fromJson(Map<String, dynamic> json) => DeskPhoneLinks([
-    for (final link in json['links'] as List? ?? const []) DeskPhoneLink.fromJson(link as Map<String, dynamic>),
-  ]);
+  factory DeskPhoneLinks.fromJson(Map<String, dynamic> json) =>
+      DeskPhoneLinks([for (final link in json['links'] as List) DeskPhoneLink.fromJson(link as Map<String, dynamic>)]);
 
   final List<DeskPhoneLink> links;
 
   Map<String, dynamic> toJson() => {
     'links': [for (final link in links) link.toJson()],
   };
+}
+
+/// How the hub stands with the PBX (`GET /phones/status`): whether it has one to watch and reaches it, and what it
+/// has seen there since it started.
+@immutable
+class PbxLink {
+  const PbxLink({
+    this.configured = false,
+    this.connected = false,
+    this.host,
+    this.answers = 0,
+    this.pops = 0,
+    this.lastError,
+  });
+
+  factory PbxLink.fromJson(Map<String, dynamic> json) => PbxLink(
+    configured: json['configured'] as bool? ?? false,
+    connected: json['connected'] as bool? ?? false,
+    host: json['host'] as String?,
+    answers: (json['answers'] as num?)?.toInt() ?? 0,
+    pops: (json['pops'] as num?)?.toInt() ?? 0,
+    lastError: json['last_error'] as String?,
+  );
+
+  final bool configured, connected;
+  final String? host;
+
+  /// The calls taken on a desk phone, and those of them that opened on a screen.
+  final int answers, pops;
+  final String? lastError;
 }
 
 /// An extension on the PBX as the hub lists it (`GET /phones/extensions`): its number, and whether a phone is

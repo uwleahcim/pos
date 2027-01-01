@@ -10,6 +10,8 @@ mixin _MenuFocus on _MenuPanelCore, _MenuMotion {
   final _focus = <String, FocusNode>{};
   final _dishOf = <FocusNode, MenuEntry>{}; // the dish on each dish tile's node
   final _searchFocus = FocusNode(debugLabel: 'menu search');
+  // the search's box with its cross: a press of the cross takes the focus from the words to the cross
+  final _searchLevel = FocusNode(debugLabel: 'menu search box', canRequestFocus: false, skipTraversal: true);
   final _topLevel = FocusNode(debugLabel: 'menu top', canRequestFocus: false, skipTraversal: true);
   final _dishLevel = FocusNode(debugLabel: 'menu dishes', canRequestFocus: false, skipTraversal: true);
   final _choiceLevel = FocusNode(debugLabel: 'menu choices', canRequestFocus: false, skipTraversal: true);

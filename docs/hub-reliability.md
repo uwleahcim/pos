@@ -147,6 +147,36 @@ What this does not cure:
 - **A lock that keeps readers out as well** (`ACCESS EXCLUSIVE` on the log's table, which nothing in the
   hub takes while it serves) holds up what is read inside PostgreSQL, as before.
 
+## An answer this app does not know
+
+A hub is updated in a minute, and a screen is rebuilt when somebody gets to it: for an evening or a week the
+two are of different versions. What a newer hub adds to an answer is passed over by an app that does not
+know it, and what an older hub leaves out has a value of its own in the app
+(`apps/pos_app/test/answers_test.dart` holds both). What is left is an answer the app can make nothing of:
+a field that is gone, or that holds something else than it did.
+
+- **It is a failure of the call, whichever call it was** (audit of 2026-12-24): "The menu could not be read.
+  The hub and this app may be of different versions." In most of the app's 223 calls it was an error of the
+  program's own, which no screen is written for: a page stood on its loading mark for good, a Save button
+  never came back.
+- **Of something that was done nobody says that it was not.** The hub said yes, and only its words were not
+  understood: "The hub's answer could not be read. It may be done all the same: try again to be sure." For
+  what is sent once (a print, a text): "The prices may still have printed: look before printing again."
+- **There is one way to read an answer**: `.read(...)`, inside the call (`_Answer`,
+  `apps/pos_app/lib/api/transport.dart`). A call hands a screen a thing of the app's own (`SignedIn`,
+  `BackOffice`, `MenuHistory`), and never the answer: a screen that took one apart by itself met the same
+  error on its own.
+- **A page never says that there is nothing because its list did not come.** The list a page is about (the
+  kitchen's tickets, the day's reservations, the rooms of the floor, the reasons of a setting) was read as an
+  empty one where it was gone from the answer: "No reservations" where nobody knew, and a page of settings
+  could send nothing back in place of what stands. Such an answer could not be read, like any other. What
+  hangs on a row (tags, a picture), and what came with a later hub, is passed over as before.
+- What the app tripped over is kept with the failure (`ApiException.cause`), for whoever looks into it.
+
+`apps/pos_app/test/odd_answers_test.dart` has one call of each kind, `own` in
+`apps/pos_app/test/answers_test.dart` the lists that no answer is read without, and `Hub.garbled` in the app's
+stand-in hub does what it is sent and answers what no app can read.
+
 ## Memory
 
 - **A print job that printed lets go of its bytes.** It is known by its id for six hours, so that asked

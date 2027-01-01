@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../call_player.dart';
 import '../calls.dart';
-import '../customers.dart' show dayLabel;
+import '../clock.dart';
 import '../live.dart';
-import '../takeout.dart' show clockTime;
+import '../why_not.dart';
+import '../words.dart' show capital, sentence;
 import 'menu_editor.dart' show ManagerPinDialog;
+import 'second_touch.dart' show Turns;
+import 'sheet.dart';
 import 'theme.dart';
+import 'unbroken_text.dart';
 
 /// The session somebody opened to listen to an order's calls, kept by the order's screen while it is open:
 /// the second call, and the sheet opened again, do not ask for the PIN again.
@@ -28,11 +32,8 @@ Future<void> showCalls(
   required CallsAccess access,
   CallPlayer Function()? player,
   DateTime Function()? now,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true, // as tall as its calls, on a phone held sideways too
-  useSafeArea: true,
-  constraints: const BoxConstraints(maxWidth: 560),
+}) => showSheet<void>(
+  context,
   builder: (_) => CallsSheet(api: api, orderId: orderId, calls: calls, access: access, player: player, now: now),
 );
 
@@ -123,9 +124,12 @@ class _CallsSheetState extends State<CallsSheet> {
   }
 
   Future<void> _read() async {
-    final calls = await widget.api.orderCalls(widget.orderId);
-    if (!mounted || calls == null || calls == _calls) return;
-    setState(() => _calls = calls);
+    try {
+      final calls = await widget.api.orOnceMore(() => widget.api.orderCalls(widget.orderId));
+      if (mounted && calls != null && calls != _calls) setState(() => _calls = calls);
+    } on ApiException {
+      // the calls that stand here stay: the hub says again when there is another
+    }
   }
 
   /// The session to listen with: the one this order's screen already has, or a PIN now.
@@ -178,8 +182,7 @@ class _CallsSheetState extends State<CallsSheet> {
           404 when err.word == Refusal.gone => 'The phone server no longer has that recording.',
           404 => 'That call is not on this order any more.',
           424 => 'The phone server did not answer. Try again in a moment.',
-          null => 'The hub is not answering.',
-          _ => (err.detail?['message'] as String?) ?? err.message,
+          _ => sentence(whyNot(err)),
         };
         if (err.status == 403) widget.access.token = null;
         if (err.status == 404) unawaited(_read());
@@ -207,72 +210,61 @@ class _CallsSheetState extends State<CallsSheet> {
     final calls = _calls.calls;
     final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-          child: Column(
-            key: const ValueKey('calls-sheet'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          key: const ValueKey('calls-sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Recorded calls', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (calls.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('No recorded calls with this number.', style: theme.textTheme.bodyMedium),
+              ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
                 children: [
-                  Expanded(child: Text('Recorded calls', style: theme.textTheme.titleLarge)),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
-                  ),
+                  for (final call in calls)
+                    _CallRow(
+                      key: ValueKey('call-${call.id}'),
+                      call: call,
+                      now: now,
+                      loading: _loading == call.id,
+                      player: _current == call.id ? _player : null,
+                      onPress: () => unawaited(_press(call)),
+                    ),
                 ],
               ),
-              if (calls.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No recorded calls with this number.', style: theme.textTheme.bodyMedium),
-                ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(right: 8),
-                  children: [
-                    for (final call in calls)
-                      _CallRow(
-                        key: ValueKey('call-${call.id}'),
-                        call: call,
-                        now: now,
-                        loading: _loading == call.id,
-                        player: _current == call.id ? _player : null,
-                        onPress: () => unawaited(_press(call)),
-                      ),
-                  ],
+            ),
+            if (_message != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _message!,
+                  key: const ValueKey('calls-message'),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
                 ),
               ),
-              if (_message != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 8),
-                  child: Text(
-                    _message!,
-                    key: const ValueKey('calls-message'),
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-                  ),
+            if (calls.any((call) => call.stereo))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Stereo: the customer is on the left, the restaurant on the right.', style: small),
+              ),
+            if (_calls.problem != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'The phone server did not answer the hub just now: a call of the last few minutes may be missing.',
+                  key: const ValueKey('calls-behind'),
+                  style: small,
                 ),
-              if (calls.any((call) => call.stereo))
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 8),
-                  child: Text('Stereo: the customer is on the left, the restaurant on the right.', style: small),
-                ),
-              if (_calls.problem != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 8),
-                  child: Text(
-                    'The phone server did not answer the hub just now: a call of the last few minutes may be missing.',
-                    key: const ValueKey('calls-behind'),
-                    style: small,
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -303,8 +295,6 @@ class _CallRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final day = dayLabel(call.startedMs, now);
-    final when = day == 'today' ? clockTime(call.startedMs) : '$day ${clockTime(call.startedMs)}';
     final seconds = call.seconds;
     final under = [
       if (seconds != null) callLength(Duration(seconds: seconds)),
@@ -336,8 +326,8 @@ class _CallRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '$when · ${call.who}',
+                    UnbrokenText(
+                      '${capital(whenGone(call.startedMs, now))} · ${call.who}',
                       style: theme.textTheme.titleSmall?.copyWith(fontFeatures: PosTheme.tabular),
                     ),
                     if (under.isNotEmpty)
@@ -372,11 +362,13 @@ class _PlayButton extends StatelessWidget {
   final VoidCallback onPress;
 
   @override
-  Widget build(BuildContext context) => IconButton.filledTonal(
-    key: ValueKey('call-play-$id'),
-    tooltip: playing ? 'Pause' : 'Play',
-    onPressed: onPress,
-    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+  Widget build(BuildContext context) => Turns(
+    child: IconButton.filledTonal(
+      key: ValueKey('call-play-$id'),
+      tooltip: playing ? 'Pause' : 'Play',
+      onPressed: onPress,
+      icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+    ),
   );
 }
 

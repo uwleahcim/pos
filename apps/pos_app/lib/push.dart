@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'call_screen.dart';
 import 'settings.dart';
+import 'why_not.dart';
 
 /// Keeps the hub's registry of this screen's push tokens right, so the hub can wake it: the `voip` token
 /// (iOS) while the phone is on here, with the extension it registers as, so the hub marks that extension on
@@ -150,13 +151,13 @@ class PushRegistrar extends ChangeNotifier {
         await api.unregisterPush(had.token);
         _registered.remove(kind);
       } on ApiException catch (err) {
-        error = '$err';
+        error = whyNot(err);
       }
       if (_disposed) return; // closed while the hub was asked: nothing more is sent, nobody is told
     }
     for (final e in wanted.entries) {
       try {
-        final answer = await api.registerPush(
+        final configured = await api.registerPush(
           device: e.value.device,
           platform: platform,
           kind: e.key,
@@ -164,9 +165,9 @@ class PushRegistrar extends ChangeNotifier {
           extension: e.value.extension,
         );
         _registered[e.key] = e.value;
-        _configured = answer['configured'] as bool?;
+        _configured = configured;
       } on ApiException catch (err) {
-        error = '$err';
+        error = whyNot(err);
       }
       if (_disposed) return;
     }

@@ -40,7 +40,7 @@ void main() {
     // a required choice still open on the chosen dish is a problem named for that dish
     gtc.selections.remove('rice');
     expect(localPrice('Combination Plate', c5.variants, c5, request).problems, [
-      "Choose choice of rice for General Tso's Chicken",
+      "Choose rice for General Tso's Chicken",
     ]);
   });
 
@@ -215,14 +215,13 @@ void main() {
       lines: [
         hubLine('L1'),
         const Line(lineId: 'L2', item: 'California Roll', qty: 1, status: 'active', pending: true),
-        const Line(lineId: 'L3', item: 'Typed elsewhere', qty: 1, status: 'active', pending: true),
       ],
       fired: const {},
     );
     final check = estimateCheck(read, order, {
       'L2': const LocalLine(unitPrice: '8.50', modifiers: [CheckModifier('no cucumber')]),
     });
-    expect(check.estimated, isTrue);
+    expect((check.estimated, check.summed), (true, true));
     expect(check.lines.map((l) => (l.lineId, l.total)), [('L1', '25.95'), ('L2', '8.50')]);
     expect(check.line('L2')!.modifiers.map((m) => m.label), ['no cucumber']);
     // 34.45: 6.25% = 2.153 -> 2.15, 0.75% = 0.258 -> 0.26, the hub's own answer for this table
@@ -307,6 +306,102 @@ void main() {
     expect((odd.unitPrice, odd.modifiers.length, odd.zhName), (null, 0, null));
   });
 
+  group('what a check comes to is said only where it is known', () {
+    const rolls = Line(lineId: 'L1', item: 'California Roll', qty: 2, status: 'active', unitPrice: '8.50');
+    const tea = Line(lineId: 'L2', item: 'Hot tea', qty: 1, status: 'active', pending: true);
+    const rates = Check(lines: [], subtotal: '0.00', taxLines: taxes, tax: '0.00', taxRatePct: '7.00', total: '0.00');
+    Order order(List<Line> lines) =>
+        Order(orderId: 'o1', status: 'open', fields: const {}, lines: lines, fired: const {});
+    Object sums(Check check) => (check.summed, check.subtotal, check.tax, check.total, check.paid, check.due);
+    const none = (false, notKnown, notKnown, notKnown, '0.00', notKnown); // what was paid stands on the order
+
+    test('one that a hub has and did not give: its dishes stand at their prices, and it has no sum', () {
+      // (it said 0.00, and nothing was asked for: what this device has are the rates of the check it read before)
+      final check = estimateCheck(rates, order([rolls]), const {}, whole: false);
+      expect(check.line('L1')!.total, '17.00');
+      expect(sums(check), none);
+      expect(check.withSums, isNull);
+      expect(sums(estimateCheck(rates, order(const []), const {}, whole: false)), none);
+      expect(sums(estimateCheck(null, order(const []), const {}, whole: false)), none);
+    });
+
+    test('one with a dish nobody here has a price for has none, until somebody has', () {
+      final check = estimateCheck(rates, order([rolls, tea]), const {});
+      expect(check.lines.map((l) => (l.lineId, l.total)), [('L1', '17.00')]);
+      expect(sums(check), none);
+      final priced = estimateCheck(rates, order([rolls, tea]), {'L2': const LocalLine(unitPrice: '2.50')});
+      expect(sums(priced), (true, '19.50', '1.37', '20.87', '0.00', '20.87'));
+      expect(priced.withSums, same(priced));
+    });
+
+    test('nor is it said what a percentage takes off or adds then', () {
+      const read = Check(
+        lines: [],
+        subtotal: '0.00',
+        taxLines: taxes,
+        tax: '0.00',
+        taxRatePct: '7.00',
+        total: '0.00',
+        discounts: [
+          CheckDiscount(discountId: 'D1', reason: 'r', name: 'Friends', kind: 'percent', value: '10', amount: '0.00'),
+        ],
+        charges: [
+          CheckCharge(chargeId: 'C1', name: 'Gratuity', kind: 'percent', value: '18', amount: '0.00'),
+          CheckCharge(chargeId: 'C2', name: 'Delivery', kind: 'amount', value: '4.00', amount: '4.00'),
+        ],
+      );
+      List<String> says(Check check) => [
+        for (final discount in check.discounts) discount.amount,
+        for (final charge in check.charges) charge.amount,
+      ];
+      expect(says(estimateCheck(read, order([rolls, tea]), const {})), [notKnown, notKnown, '4.00']);
+      expect(says(estimateCheck(read, order([rolls]), const {})), ['1.70', '2.75', '4.00']);
+    });
+
+    test('a check that is tax exempt has no tax, whatever its dishes come to', () {
+      const pta = TaxExempt(organisation: 'PTA', certificate: '1', approvedBy: 'Mike', by: 'Mike');
+      const read = Check(
+        lines: [],
+        subtotal: '0.00',
+        taxLines: taxes,
+        tax: '0.00',
+        taxRatePct: '7.00',
+        total: '0.00',
+        exempt: pta,
+        does: CheckDoes(exempts: true),
+      );
+      final check = estimateCheck(read, order([rolls, tea]), const {});
+      expect((check.summed, check.tax, check.total), (false, '0.00', notKnown));
+    });
+
+    test('on a device no hub ever told a tax rate the dishes are added up, and no more is said', () {
+      // (34.40 stood there as the total, with no tax in it)
+      final check = estimateCheck(null, order([rolls]), const {});
+      expect(sums(check), (false, '17.00', notKnown, notKnown, '0.00', notKnown));
+      expect(check.withSums, isNull);
+    });
+
+    test('an empty check comes to nothing, and that is known', () {
+      expect(sums(estimateCheck(null, order(const []), const {})), (true, '0.00', '0.00', '0.00', '0.00', '0.00'));
+    });
+  });
+
+  test('what was damaged in the queue\'s file is left out, whatever stands in its place, and a price that is none', () {
+    final damaged = LocalLine.of(const {
+      'unit_price': '18.5o',
+      'item_id': 5,
+      'entry_id': 'dinner:C5',
+      'modifiers': [
+        'Brown rice',
+        {'label': 7, 'depth': 0},
+        {'label': 'Add shrimp', 'price': 4, 'depth': 'x'},
+        {'label': 'No scallions', 'price': '0.00', 'amount': '0.00', 'depth': 1},
+      ],
+    });
+    expect((damaged.unitPrice, damaged.itemId, damaged.entryId), (null, null, 'dinner:C5'));
+    expect(damaged.modifiers.map((m) => (m.label, m.price, m.depth)), [('No scallions', '0.00', 1)]);
+  });
+
   test('a price change reads with its sign, and what a discount took off in parentheses', () {
     expect(priceChange('0.50'), '+0.50');
     expect(priceChange('-2.00'), '(2.00)');
@@ -314,6 +409,7 @@ void main() {
     expect(priceChange('0'), '');
     expect(inParens('30.00'), '(30.00)');
     expect(inParens('-30.00'), '(30.00)');
+    expect(inParens(notKnown), notKnown); // (it said that nothing came off)
   });
 
   test('a check line reads its choices from a hub that sends labels alone or with what each adds', () {

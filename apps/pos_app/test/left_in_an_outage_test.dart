@@ -12,7 +12,7 @@ import 'delivery_test.dart' show key;
 import 'hub.dart';
 import 'lot_test.dart' as lot show dropOn, pickUp;
 import 'own_course_test.dart' show eggRoll, ring, tea;
-import 'reading_nothing_failed_test.dart' show Slow, slowTerminal;
+import 'reading_nothing_failed_test.dart' show RatesKept, Slow, slowTerminal;
 import 'table_moves_test.dart' show checkAt, floorThatMoves, seated;
 
 /// A check taken while no hub answers, left and opened again (docs/through-an-outage.md). What a dish costs was
@@ -23,6 +23,10 @@ import 'table_moves_test.dart' show checkAt, floorThatMoves, seated;
 
 /// The check these tests take in the outage.
 const mine = 'o9';
+
+/// What the device has kept of the last check it read, of a place that takes no tax: without that it says what the
+/// dishes come to and no total.
+const atWork = RatesKept({'tax_lines': <Map<String, dynamic>>[], 'tax_rate_pct': '0.00'});
 
 /// The hub is gone. (A device has the menu and the floor on its disk. These terminals have none, so the hub
 /// still tells those two.)
@@ -38,7 +42,7 @@ List<String> said(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(
       of: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_TicketPanel'),
-      matching: find.byType(Text),
+      matching: find.bySubtype<Text>(),
     ),
   ))
     if (text.data ?? text.textSpan?.toPlainText() case final words? when words.trim().isNotEmpty) words,
@@ -49,7 +53,7 @@ String total(WidgetTester tester) => said(tester).last;
 
 void main() {
   testWidgets('it says the same total and the same prices when it is opened again', (tester) async {
-    final (t, slow) = await slowTerminal(tester, (_) => false);
+    final (t, slow) = await slowTerminal(tester, (_) => false, cache: atWork);
     cut(slow);
     await openedHere(t, mine, 'B2');
     await open(tester, t, mine);
@@ -64,7 +68,7 @@ void main() {
   });
 
   testWidgets('and when the app was closed meanwhile', (tester) async {
-    final (t, slow) = await slowTerminal(tester, (_) => false);
+    final (t, slow) = await slowTerminal(tester, (_) => false, cache: atWork);
     cut(slow);
     await openedHere(t, mine, 'B2');
     await open(tester, t, mine);
@@ -84,7 +88,7 @@ void main() {
   });
 
   testWidgets('dishes that go to another check are charged there', (tester) async {
-    final (t, slow) = await slowTerminal(tester, (_) => false);
+    final (t, slow) = await slowTerminal(tester, (_) => false, cache: atWork);
     t.hub
       ..check = {
         'lines': [
