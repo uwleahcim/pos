@@ -71,6 +71,9 @@ is held by its own tests (`apps/pos_app/test/print_layouts_test.dart`).
   of columns in it "3-…".
 - **A name says as much as it has room for** (`_RowName`): "Bounding box · Double (===) (4)", "Bounding box (4)",
   "Box (4)". How the row is set stands under it the same way, and "Hidden" where the row is off.
+- **What is moved out of its box or its row of columns stands over that from then on, its settings out, and the list
+  goes there with it** (`_moveOut`), as it goes to a row that was just added. Until 2027-01-01 that button broke the
+  page.
 
 ## Good to know
 

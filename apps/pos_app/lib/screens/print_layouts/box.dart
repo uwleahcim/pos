@@ -321,10 +321,7 @@ mixin _PrintLayoutsBox
                                           visualDensity: VisualDensity.compact,
                                           avatar: const Icon(Icons.open_in_full_outlined, size: 15),
                                           label: const Text('Move out of box'),
-                                          onPressed: () => _updateActiveProfile(
-                                            profile.moveToFullWidthRow(selectedNested!.id, beforeRowId: boxEl.id),
-                                            focusElementId: selectedNested.id,
-                                          ),
+                                          onPressed: () => _moveOut(profile, selectedNested!.id, from: boxEl.id),
                                         ),
                                         if (!selectedNested.isField)
                                           ActionChip(

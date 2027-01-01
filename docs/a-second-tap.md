@@ -85,7 +85,9 @@ every other tap left out. The ticket that was not cleared is still there.
 - A tooltip listens for a finger too, one that stays, and inside a chip it is a hair smaller than the chip.
   `SecondTouch` passes over it: what is tapped is the button it speaks of. Until 1 January 2027 a chip with a `tooltip`
   (**Mine** on the floor, **Problems** in the print log) was turned and turned back.
-- Where a second tap means one more, nothing says `selected`: a `ChoiceTile` that `counts`.
+- Where a second tap means one more, nothing says `selected`: a `ChoiceTile` that `counts`. Every other one stands in
+  `Turns`, for what a dish comes with is lit as "Medium" and as "No Medium" alike: that it is picked tells nobody that
+  it was turned. Until 1 January 2027 two taps left it off and put it back.
 - A button that says by its name only what the next tap does (**Hold**, then **Resume**) stands in `Turns`
   (`lib/screens/second_touch.dart`).
 - `test/turns_test.dart` goes through the code for whatever a tap turns, and fails for one that does not say so. What is

@@ -311,6 +311,77 @@ void main() {
       }
     });
 
+    // The row whose settings fold as a field leaves it stands one further down from then on, and was asked where it
+    // stands before it had its place there: the page broke (until 2027-01-01). What was moved stands over what it was
+    // in, whose head may be far over the top of the screen: the list goes there with it.
+    for (final (what, field, from) in const [
+      ('a field out of its box', 'field:course', box),
+      ('a field out of its row of columns', 'field:ticket_number', columns),
+      ('a row of columns out of its box', columns, box),
+    ]) {
+      for (final size in const [tablet, phone]) {
+        testWidgets('$what: it stands before that one, in view, its settings out (${size.width.round()} wide)', (
+          tester,
+        ) async {
+          await showLayouts(tester, size: size, fill: from == box ? boxedHead : null);
+          await reach(tester, rowOf(from));
+          final inside = find.descendant(of: rowOf(from), matching: rowOf(field));
+          await tester.tap(find.descendant(of: inside, matching: find.byType(InkWell)).first);
+          await tester.pumpAndSettle();
+          await Scrollable.ensureVisible(tester.element(key('extract:$field'))); // (its button at the top of the list)
+          await tester.pump();
+
+          await tester.tap(key('extract:$field'));
+          for (var n = 0; n < 20; n++) {
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(tester.takeException(), isNull);
+          }
+          await tester.pumpAndSettle();
+          expect(inside, findsNothing);
+          expect(missing(head(field).hitTestable()), isFalse, reason: 'where it went is seen');
+          final set = field == columns ? key('grid-unsplit:$columns') : key('size-slider:$field');
+          expect(find.descendant(of: rowOf(field), matching: set), findsOneWidget);
+          await reach(tester, rowOf(from));
+          final ids = [
+            for (final row in find.byType(Card, skipOffstage: false).evaluate())
+              if (row.widget.key case ValueKey<String>(:final value)
+                  when {'element:$field', 'element:$from'}.contains(value))
+                value,
+          ];
+          expect(ids, ['element:$field', 'element:$from']);
+        });
+      }
+    }
+
+    testWidgets('in a box stands as far from the next as any other does', (tester) async {
+      await showLayouts(tester, fill: boxedHead);
+      Rect drawn(String id) =>
+          tester.getRect(find.descendant(of: rowOf(id), matching: find.byType(Material, skipOffstage: false)).first);
+      final rows = [
+        for (final id in const ['field:station_header', columns, 'field:server', 'field:course']) drawn(id),
+      ];
+      expect([for (var n = 1; n < rows.length; n++) rows[n].top - rows[n - 1].bottom], [4, 4, 4]);
+    });
+
+    testWidgets('a row added above the one that is open folds that one', (tester) async {
+      await showLayouts(tester);
+      await reach(tester, rowOf(dishes));
+      await tester.tap(head(dishes));
+      await tester.pumpAndSettle();
+      await reach(tester, key('down:$columns')); // (the row worked on last is the one a new row comes under)
+      await tester.tap(key('down:$columns'));
+      await tester.pumpAndSettle();
+      await reach(tester, key('layout-element-add'));
+      await tester.tap(key('layout-element-add'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('add-kind:divider'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      await reach(tester, rowOf(dishes));
+      expect(key('size-slider:$dishes'), findsNothing);
+    });
+
     testWidgets('hidden, it says so in the place of how it is set', (tester) async {
       await showLayouts(tester, fill: boxedHead);
       for (final row in const [columns, box]) {

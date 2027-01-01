@@ -87,6 +87,10 @@ finger.
   asked to fold too, those go away with the row's, whole: one edge moves, and what the list goes back by is
   what the row's settings stood. If the row is asked for again before it is gone, what was put away in it
   is away.
+- **A row that is put elsewhere in its list as it folds moves no list.** A field moved out of its box in the print
+  layout editor stands before that box as a row of its own, and a row that is added under another puts the ones below
+  it one further down. Flutter has no place for such a row until the list is laid out anew, and throws when it is asked
+  for one: the page broke (until 1 January 2027). Nor does one that is only kept, out of sight, for the cursor in it.
 - **The list is told once it is over**, so the bar at the top is no longer tinted over a list that now
   stands at its top.
 - **A device set to reduce motion** has the fold gone at once and the tapped row where it was, in the next

@@ -46,10 +46,7 @@ mixin _PrintLayoutsGrid
           says: 'Move row out of bounding box',
           inSettings: 'Move out of box',
           icon: Icons.open_in_full_outlined,
-          onPressed: () => _updateActiveProfile(
-            profile.moveToFullWidthRow(row.id, beforeRowId: parentBoxId),
-            focusElementId: row.id,
-          ),
+          onPressed: () => _moveOut(profile, row.id, from: parentBoxId),
         ),
       if (row.cells.length < 4)
         (
@@ -80,7 +77,8 @@ mixin _PrintLayoutsGrid
       row.id,
       Card(
         key: ValueKey('element:${row.id}'),
-        margin: const EdgeInsets.only(bottom: 8),
+        // (in a box as far from the next as its other rows are)
+        margin: parentBoxId == null ? const EdgeInsets.only(bottom: 8) : EdgeInsets.only(top: index == 0 ? 0 : 4),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(_rowRadius),
           side: BorderSide(color: scheme.primary.withAlpha(rowFocused ? 170 : 90), width: rowFocused ? 1.4 : 1.0),
@@ -335,13 +333,8 @@ mixin _PrintLayoutsGrid
                                           visualDensity: VisualDensity.compact,
                                           avatar: const Icon(Icons.open_in_full_outlined, size: 15),
                                           label: const Text('Full-width row'),
-                                          onPressed: () => _updateActiveProfile(
-                                            profile.moveToFullWidthRow(
-                                              selectedNested!.id,
-                                              beforeRowId: parentBoxId ?? row.id,
-                                            ),
-                                            focusElementId: selectedNested.id,
-                                          ),
+                                          onPressed: () =>
+                                              _moveOut(profile, selectedNested!.id, from: parentBoxId ?? row.id),
                                         ),
                                         if (!selectedNested.isField)
                                           ActionChip(

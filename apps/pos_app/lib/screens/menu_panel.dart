@@ -27,6 +27,7 @@ import 'number_room.dart';
 import 'one_line.dart';
 import 'one_of_each.dart';
 import 'say.dart';
+import 'second_touch.dart' show Turns;
 import 'tap_focus.dart';
 import 'text_arrows.dart';
 import 'theme.dart';

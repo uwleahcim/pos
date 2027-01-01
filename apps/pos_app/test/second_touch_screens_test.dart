@@ -419,6 +419,13 @@ void main() {
     ('a dish taken in hand', named('a check split'), null, dish, (_) => shown(find.text('1 dish picked. Put it on:'))),
     ('a choice of a dish', named("a dish's options"), null, mild, (tester) => tester.widget<ChoiceTile>(mild).selected),
     (
+      'what the dish comes with, left off',
+      named("a dish's options"),
+      null,
+      keyed('choice:spice:medium@0'),
+      (_) => shown(find.text('No Medium')),
+    ),
+    (
       'a word that waits for a choice',
       named("a dish's options"),
       null,

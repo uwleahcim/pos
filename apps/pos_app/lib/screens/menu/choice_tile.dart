@@ -50,8 +50,8 @@ class ChoiceTile extends StatelessWidget {
   final bool available;
   final bool selected;
 
-  /// Another tap on it takes one more of it. One that does not is taken off again by that tap, and says that it is
-  /// picked, so a double tap leaves it picked ([SecondTouch]).
+  /// Another tap on it takes one more of it. One that does not is turned by each tap: picked and taken off, or, where
+  /// the dish comes with it, "Medium" and "No Medium", which are both picked. A double tap turns it once ([Turns]).
   final bool counts;
 
   /// The choice is a dish of the menu: marked, since a hold opens it.
@@ -67,7 +67,9 @@ class ChoiceTile extends StatelessWidget {
   final FocusNode? focusNode;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => counts ? _tile(context) : Turns(child: _tile(context));
+
+  Widget _tile(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final bg = !available
