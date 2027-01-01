@@ -16,6 +16,7 @@ mixin _OrdersBooking on _OrdersCore, _OrdersReads {
           list: _wait,
           book: _book,
           device: widget.settings.device,
+          texts: widget.api.powers.value.holds(staff.role, 'texts'),
         ),
       ),
     );

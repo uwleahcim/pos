@@ -44,7 +44,7 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -101,7 +101,7 @@ ELSEWHERE = "elsewhere"
 program, or Twilio's own answer to STOP and HELP."""
 STAFF = ""
 """The kind of a text a person typed at a terminal. The POS's own texts carry theirs (`ready`, `out`,
-`delayed`: `pos.messaging`)."""
+`delayed`, and `table`, which a host's tap sends: `pos.messaging`)."""
 
 RESTARTED = "the hub restarted before it went"
 """Why a text did not go that still waited in the line when the hub stopped: a reason as the others are
@@ -276,6 +276,18 @@ class Text:
         own = [f"/f/{picture.link}/" for picture in self.pictures if picture.link]
         return [url for url in links_in(self.body) if not any(mine in url for mine in own)]
 
+    def in_short(self) -> dict[str, Any]:
+        """As a list says it: the words, when, and where it stands."""
+        return {
+            "body": self.body,
+            "at_ms": self.at_ms,
+            "inbound": self.inbound,
+            "state": self.state,
+            "pictures_n": self.pictures_n,
+            "kinds": [kind_of(picture.type) for picture in self.pictures],
+            "kind": self.kind,
+        }
+
     def as_json(self) -> dict[str, Any]:
         return {
             "id": self.text_id,
@@ -310,7 +322,6 @@ class Thread:
     unread: int = 0
 
     def as_json(self) -> dict[str, Any]:
-        last = self.last
         return {
             "phone": self.phone,
             "digits": phone_digits(self.phone),
@@ -318,17 +329,7 @@ class Thread:
             "unread": self.unread,
             "read_by": self.read_by,
             "stopped_ms": self.stopped_ms,
-            "last": None
-            if last is None
-            else {
-                "body": last.body,
-                "at_ms": last.at_ms,
-                "inbound": last.inbound,
-                "state": last.state,
-                "pictures_n": last.pictures_n,
-                "kinds": [kind_of(picture.type) for picture in last.pictures],
-                "kind": last.kind,
-            },
+            "last": None if self.last is None else self.last.in_short(),
         }
 
 
@@ -466,6 +467,14 @@ class TextStore:
         found.sort(key=lambda t: (t.at_ms, t.seq))
         return found[-limit:]
 
+    def since(self, phones: Collection[str], since_ms: int) -> list[Text]:
+        """The texts of several conversations from a moment on, in the order they were written down: what a
+        list of people says of each one's (`pos.api.party_texts`), read in one go."""
+        with self._lock:
+            return sorted(
+                (t for t in self._texts.values() if t.phone in phones and t.at_ms >= since_ms), key=lambda t: t.seq
+            )
+
     def newest_ms(self) -> int | None:
         """When the newest text the hub knows of was sent: from where Twilio is asked after a restart."""
         with self._lock:
@@ -483,6 +492,13 @@ class TextStore:
         with self._lock:
             thread = self._threads.get(phone)
             return None if thread is None else self._thread(thread)
+
+    def bare(self, phones: Collection[str]) -> dict[str, Thread]:
+        """What was written on several conversations themselves, by their numbers: the name, how far each was
+        read, and STOP. Without the newest text and the count of what is unread, which are worked out from
+        the texts (`last`, `unread` say nothing here)."""
+        with self._lock:
+            return {phone: self._threads[phone] for phone in phones if phone in self._threads}
 
     def threads(self, *, q: str = "", limit: int = THREADS) -> list[Thread]:
         """The conversations, the one with the newest text first; with `q`, those that hold every word of it
@@ -802,6 +818,7 @@ class Texts:
         pictures: Sequence[bytes] = (),
         files: Sequence[tuple[str, bytes]] = (),
         link: Callable[[str, int], tuple[str, str]] | None = None,
+        kind: str = STAFF,
     ) -> tuple[Text, bool]:
         """A text a person typed, written down as waiting to go: the text, and whether it is new (False for
         one a screen sent twice under the same id: it is not sent again). `pictures` go with it and are kept
@@ -813,6 +830,11 @@ class Texts:
         one, of the file's name as a link may hold it and of until when it is to be good (seconds), and
         gives the link's token and the link. A text's pictures come first in what it carries, then the
         files that went in it, then the ones that went as links.
+
+        `kind`: the words are the POS's own and a person only tapped (`pos.messaging`, `table`). Such a text
+        says by itself whom it is from, so the first one to a number has no name put in front of it. Nobody
+        read the conversation to send it, so what the customer wrote in it stays unread. And `name` is then
+        only what to call a conversation that has no name: it does not take the place of one.
 
         Refused for no number, neither words nor a picture nor a file, too many of them, a picture that is
         none a text carries, an empty file, a file that needs a link where none can be made (`no_way`), and
@@ -862,6 +884,8 @@ class Texts:
                 held.append(data)
                 links.append(url)
             before, after = self.wrap(phone)
+            if kind != STAFF:
+                before = ""  # the POS's own words name the restaurant themselves
             said = "\n".join([words, *links]).strip()
             # a picture alone still says who it is from the first time: the name without its colon
             head = f"{before}{said}" if said else before.rstrip().removesuffix(":")
@@ -878,11 +902,16 @@ class Texts:
                 channel="mms" if pictures or went_in else "sms",
                 pictures=tuple(carried),
                 pictures_n=len(carried),
+                kind=kind,
                 by_id=by_id,
                 by_name=by_name,
                 device=device[:80],
             )
-            kept = self.store.add(text, name=clean_name(name) or self._name(phone))
+            if kind == STAFF:
+                known_as = clean_name(name) or self._name(phone)
+            else:
+                known_as = "" if thread is not None and thread.name else self._name(phone) or clean_name(name)
+            kept = self.store.add(text, name=known_as)
             if kept is None:
                 raise Refused("bad_id", "That id is another text's.")
             self._mine(kept)
@@ -895,10 +924,19 @@ class Texts:
             except Exception:
                 self.store.drop(kept.text_id)  # a text whose pictures the hub does not hold cannot go
                 raise
-            # whoever answers has read what they answer
-            self.store.set_thread(phone, read_seq=self.store.top_seq(phone), read_by=by_name)
+            if kind == STAFF:
+                # whoever answers has read what they answer
+                self.store.set_thread(phone, read_seq=self.store.top_seq(phone), read_by=by_name)
         self.tell()
         return kept, True
+
+    def unsay(self, text_id: str) -> None:
+        """Takes a text that was taken back before it went (`pos.twilio.TwilioMessenger.take_back`) out of
+        its conversation: nobody was sent it, and the next text to a number that never had one is the first
+        again (`wrap`)."""
+        with self._lock:
+            self.store.drop(text_id)
+        self.tell()
 
     @staticmethod
     def _sorted(

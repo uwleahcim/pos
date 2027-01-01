@@ -32,6 +32,7 @@ from __future__ import annotations
 
 REFUSALS: dict[str, tuple[int, ...]] = {
     "already_in": (409,),
+    "already_sent": (409,),
     "already_waits": (409,),
     "bad_action": (422,),
     "bad_base64": (422,),

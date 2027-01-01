@@ -47,7 +47,7 @@ A change holds on every screen from the moment it is saved.
 | **Take tables** | A table can be theirs, and a host can seat a party for them (`table-servers.md`) | Servers, bartenders |
 | **Give tables out** | Seat a party for another server, hand a table over, and say who is in tonight's turn (`table-servers.md`) | Hosts |
 | **Take deliveries out** | A delivery can be handed to them: they are offered as a driver (`delivery.md`) | Drivers |
-| **Text with customers** | Read what customers text the restaurant, answer them, and start a conversation (`text-inbox.md`) | Servers, bartenders, hosts, cashiers |
+| **Text with customers** | Read what customers text the restaurant, answer them, start a conversation (`text-inbox.md`), and text a waiting party that its table is ready (`waitlist.md`) | Servers, bartenders, hosts, cashiers |
 | **Set the kitchen rush** | Add minutes to every new quote while the kitchen is behind | Nobody |
 | **Write the notes for the shift** | Put a note up for everybody, change it, take it down, and see who has read it (`shift-notes.md`) | Nobody |
 | **Keep the manager's log** | Read and write what happened in a shift | Nobody |

@@ -56,6 +56,7 @@ from .. import test_keys as hub_keys
 from .. import test_notes as shift_notes
 from .. import test_screens as screens
 from .. import test_staff_api as staff_list
+from .. import test_table_text as table_text
 from .. import test_text_attachments as text_files
 from .. import test_text_inbox as inbox
 from .. import test_text_way as texts_way
@@ -1806,6 +1807,22 @@ def the_waitlist() -> None:
     assert tonight["counts"] == {"waiting": 1, "guests": 2, "seated": 2, "left": 0, "average_wait_minutes": 10}
 
 
+def a_party_that_is_texted() -> None:
+    """The host taps that a waiting party's table is ready: the party is texted, answers, and is texted once
+    more, by mistake, which is taken back."""
+    door = table_text.Door()
+    chen = door.add(quoted_minutes=15)
+    told = door.tap(chen, table_text.A)
+    assert told["held"]["words"].startswith("Hi Chen, your table at China Sky is ready.")
+    door.arrives()
+    door.writes("Parking now")
+    text = door.c.get("/waitlist", params=HOLLY).json()["waiting"][0]["text"]
+    assert (text["state"], text["wrote"]["body"], text["unread"]) == ("delivered", "Parking now", 1)
+    door.tap(chen, table_text.B, again=True)
+    back = door.undo(chen, table_text.B).json()
+    assert back["held"] is None and back["party"]["text"]["state"] == "delivered"
+
+
 def the_shift_notes() -> None:
     """A manager puts up two notes, changes one and takes the other down; a server reads hers and says she
     saw it; and the manager writes two entries in the log and strikes one out."""
@@ -2511,6 +2528,7 @@ EXAMPLES: dict[str, Callable[[], None]] = {
     "POST /waitlist/{party_id}/called": the_waitlist,
     "POST /waitlist/{party_id}/left": the_waitlist,
     "POST /waitlist/{party_id}/seat": the_waitlist,
+    "POST /waitlist/{party_id}/text": a_party_that_is_texted,
     "GET /waste": a_day_of_the_waste_log,
     "POST /waste": a_day_of_the_waste_log,
     "POST /waste/{entry_id}/strike": a_day_of_the_waste_log,

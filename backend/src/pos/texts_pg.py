@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -348,6 +348,15 @@ class PgTextStore(TextStore):
         )
         return [_text_of(row) for row in reversed(rows)]
 
+    def since(self, phones: Collection[str], since_ms: int) -> list[Text]:
+        if not phones:
+            return []
+        rows = self._read(
+            f"SELECT {_TEXT} FROM text_message WHERE phone = ANY(%s) AND at_ms >= %s ORDER BY seq",
+            (list(phones), since_ms),
+        )
+        return [_text_of(row) for row in rows]
+
     def newest_ms(self) -> int | None:
         rows = self._read("SELECT max(at_ms) FROM text_message")
         return int(rows[0][0]) if rows and rows[0][0] is not None else None
@@ -405,13 +414,17 @@ class PgTextStore(TextStore):
         rows = self._read(f"{sql} WHERE t.phone = %s", (phone,))
         if rows:
             return self._thread_of(rows[0])
-        bare = self._read(
-            "SELECT phone, name, read_seq, read_by, stopped_ms FROM text_thread WHERE phone = %s", (phone,)
+        return self.bare([phone]).get(phone)
+
+    def bare(self, phones: Collection[str]) -> dict[str, Thread]:
+        if not phones:
+            return {}
+        rows = self._read(
+            "SELECT phone, name, read_seq, read_by, stopped_ms FROM text_thread WHERE phone = ANY(%s)", (list(phones),)
         )
-        if not bare:
-            return None
-        row = bare[0]
-        return Thread(row[0], row[1], int(row[2]), row[3], None if row[4] is None else int(row[4]))
+        return {
+            row[0]: Thread(row[0], row[1], int(row[2]), row[3], None if row[4] is None else int(row[4])) for row in rows
+        }
 
     def threads(self, *, q: str = "", limit: int = THREADS) -> list[Thread]:
         from psycopg import errors
