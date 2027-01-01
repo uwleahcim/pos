@@ -1,4 +1,5 @@
 import 'clock.dart';
+import 'party_text.dart';
 import 'points.dart' show bonusDueWords;
 import 'table_timers.dart' show TimerLevel;
 
@@ -45,6 +46,7 @@ class WaitParty implements ArrivingParty {
     this.tags = const [],
     this.backDue = 0,
     this.firstDue = 0,
+    this.text,
     this.atMs = 0,
     this.by = '',
     this.calledMs,
@@ -69,6 +71,7 @@ class WaitParty implements ArrivingParty {
     tags: _words(json['tags']),
     backDue: _i(json['back_due']),
     firstDue: _i(json['first_due']),
+    text: PartyText.of(json['text']),
     atMs: _i(json['at_ms']),
     by: _s(json['by']),
     calledMs: _ms(json['called_ms']),
@@ -115,6 +118,10 @@ class WaitParty implements ArrivingParty {
   /// The bonus that is due the party, in full: "50 points for coming back, on the next check they pay".
   /// Null where none is.
   String? get dueSaid => bonusDueWords(back: backDue, first: firstDue);
+
+  /// The texts with the guest (docs/waitlist.md, "A text when the table is ready"). Null where none can go to
+  /// them, for a party off the list, and from a hub older than this.
+  final PartyText? text;
 
   /// When they were put on the list, and who by.
   final int atMs;

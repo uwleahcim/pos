@@ -72,6 +72,7 @@ import 'pay_dialog.dart';
 import 'ready_mark.dart';
 import 'room_to_type.dart';
 import 'say.dart';
+import 'seat_sheet.dart';
 import 'sheet.dart';
 import 'spend_points_dialog.dart';
 import 'split_screen.dart';

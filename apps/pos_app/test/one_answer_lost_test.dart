@@ -24,7 +24,11 @@ import 'reading_nothing_failed_test.dart' show slowTerminal;
 /// ([Unread.lost]).
 
 /// What a screen does not find again by itself, and why that is so.
-const _leftToAHand = <(String, String), String>{};
+const _leftToAHand = {
+  // the tap itself sends it, and may not be sent twice by a screen of its own accord: whoever tapped is told that
+  // the guest may have been texted all the same, and taps again
+  ('a party of the waitlist just texted that its table is ready', '/waitlist/*/text'): 'a text is sent by a tap alone',
+};
 
 /// What opens once the hub has given it, on a device that has no copy of it yet: the page of a dish. (A dish tapped on
 /// the menu is among the screens, in `menu_in_use.dart`.) Lost once, it waited for a second tap.

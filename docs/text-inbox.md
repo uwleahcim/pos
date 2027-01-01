@@ -52,6 +52,9 @@ a hub that has the account has the conversations.
 - The POS's own texts to an order (ready, on its way, a new time: `texts.md`) are in the same
   conversation, marked "The POS: order ready". So a customer who answers "5 minutes away" to the ready text
   is answering in a place somebody reads.
+- **On the waitlist** (`waitlist.md`, "A text when the table is ready"): what became of the text that a
+  party's table is ready, and what its guest answers, stand beside the name, and the button beside Seat opens
+  the conversation. Such a text is marked with who tapped for it: "Holly: table ready".
 
 Opening a conversation reads it for everybody: the dot goes on every screen.
 
@@ -699,8 +702,8 @@ calls to the hub. Cloudflare's tunnel is free; the domain name is a few dollars 
 - Checking Twilio's signature with an account used through an API key: see "How it is kept safe".
 - A way in without a domain name of your own (Cloudflare's throwaway addresses change with every start,
   and Twilio would have to be told each time).
-- A text to a party on the waitlist that its table is ready, or to confirm a reservation, sent by itself.
-  Somebody can type either.
+- A text that confirms a reservation, sent by itself. Somebody can type one. (A waiting party is texted that
+  its table is ready with a tap, since January 2027: `waitlist.md`.)
 - Ready-made answers ("We open at 11"), and an answer when the restaurant is closed.
 - A sound or a notification when a text comes: the dot on More and the number on the tile are all.
 - Deleting a conversation, or keeping texts only so long.
@@ -767,7 +770,7 @@ type each: `is` says which of the other keys are there.
 | --- | --- |
 | `GET /texts?staff_id=&q=&limit=` | The conversations, the one with the newest text first: `phone` (+17815550142), `digits`, `name`, `unread`, `stopped_ms`, `last`. Beside them `on` (the hub has a Twilio account), `number` (what the restaurant texts from), `unread` (conversations not read), `listening` (`ok`, `at_ms`, `said`) and `send` (`pictures`: a picture can go now; `most`, `bytes`: how many pictures and files and how heavy together; `files`: a file can go now; `carried`: the endings of the kinds that go in a text; `file_bytes`: how heavy those may be together; `link_days`: how long a link works) |
 | `GET /texts/unread?staff_id=` | `on` and `unread` alone, for the button |
-| `GET /texts/with/{number}?staff_id=&before_ms=&limit=` | One conversation: `thread`, `texts` the oldest first (the newest hundred, or those before `before_ms`; a page never ends in the middle of the texts of one second and is then longer than `limit`, so the page before it leaves none out), `more`, `send` as above, and `wrap` (`before`, `after`): what a first text goes with around it. A text: `id`, `inbound`, `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`, `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code`, `said`, `kind` (empty: typed; `ready`, `out`, `delayed`: the POS's own; `elsewhere`), `order_id`, `by`. Each of `pictures` also says its `kind` (`picture`, `sound`, `video`, `card`, `invite`, `pages`, `words`, `sheet`, `doc`, `slides`, `file`), the `name` of a file the staff sent and whether it went as a `link`; a text its `links` (the first two `https` links in its words, a link to its own file not counted), a conversation's `last` the `kinds` of its files, and the answer `previews` (`links`, `maps`: what the location has on) |
+| `GET /texts/with/{number}?staff_id=&before_ms=&limit=` | One conversation: `thread`, `texts` the oldest first (the newest hundred, or those before `before_ms`; a page never ends in the middle of the texts of one second and is then longer than `limit`, so the page before it leaves none out), `more`, `send` as above, and `wrap` (`before`, `after`): what a first text goes with around it. A text: `id`, `inbound`, `body`, `at_ms`, `state` (`received`, `waiting`, `sent`, `delivered`, `read`, `failed`), `channel` (`sms`, `mms`, `rcs`), `pictures` (`n`, `type`, `image`), `code`, `said`, `kind` (empty: typed; `ready`, `out`, `delayed`: the POS's own; `table`: a host's tap told a waiting party that its table is ready; `elsewhere`), `order_id`, `by`. Each of `pictures` also says its `kind` (`picture`, `sound`, `video`, `card`, `invite`, `pages`, `words`, `sheet`, `doc`, `slides`, `file`), the `name` of a file the staff sent and whether it went as a `link`; a text its `links` (the first two `https` links in its words, a link to its own file not counted), a conversation's `last` the `kinds` of its files, and the answer `previews` (`links`, `maps`: what the location has on) |
 | `POST /texts/with/{number}` | `{staff_id, body, device, id, name, pictures, files}`: sends. `pictures` are JPEG, PNG or GIF as base64; `files` are `{name, data}` with the file as base64; five of both together at the most, and with one, `body` may be empty. The hub decides which file goes in the text and which as a link, and adds the links to the words. The answer is the text, `waiting`, its `pictures` in the order pictures, files in the text, linked files. 409 `no_service`, 409 `stopped`, 409 `no_way` (a picture or a file, and the hub cannot be reached from the internet), 422 `no_number`, `no_text`, `too_long` (the links counted), `bad_id`, `too_many`, `too_big`, `bad_picture`, `bad_file` (empty, or not base64) |
 | `POST /texts/with/{number}/read` | `{staff_id}`: the conversation was opened |
 | `GET /texts/picture/{id}/{n}?staff_id=` | A picture of a text, a customer's or one the staff sent. 404 `unknown_picture`, 502 `not_fetched` |

@@ -138,8 +138,9 @@ class TextMessage {
   final int? code;
   final String said;
 
-  /// Empty: a person typed it. `ready`, `out`, `delayed`: the POS's own text to an order. `elsewhere`:
-  /// sent from the restaurant's number by something that is not the POS.
+  /// Empty: a person typed it. `ready`, `out`, `delayed`: the POS's own text to an order. `table`: a host's
+  /// tap told a waiting party that its table is ready. `elsewhere`: sent from the restaurant's number by
+  /// something that is not the POS.
   final String kind;
   final String orderId;
 
@@ -595,21 +596,29 @@ ReadyText? readyTextOf(
     return ReadyText(open ? 'Not scanned: no text yet' : 'No ready text was sent');
   }
   final text = found.reduce((a, b) => b.atMs >= a.atMs ? b : a);
-  final time = clockTime(text.atMs);
-  return switch (text.state) {
+  return becameOfReady(text.state, text.atMs, text.said);
+}
+
+/// What became of a ready text of ours, by its [state], when it was sent and why it did not go ([said]): an
+/// order's, or the one that tells a waiting party that its table is ready.
+ReadyText becameOfReady(String state, int atMs, String said) {
+  final time = clockTime(atMs);
+  return switch (state) {
     'delivered' => ReadyText('Ready text delivered $time'),
     'read' => ReadyText('Ready text read, sent $time'),
     'waiting' => const ReadyText('Ready text is going out'),
-    'failed' => ReadyText('Ready text failed $time${text.said.isEmpty ? '' : ': ${text.said}'}', failed: true),
+    'failed' => ReadyText('Ready text failed $time${said.isEmpty ? '' : ': $said'}', failed: true),
     _ => ReadyText('Ready text sent $time'),
   };
 }
 
-/// Who or what sent a text of ours, under it: the person, or the POS for its own texts to an order.
+/// Who or what sent a text of ours, under it: the person, or the POS for its own texts to an order. The text
+/// that a waiting party's table is ready is the POS's own too, and went because a person tapped.
 String senderWords(TextMessage text) => switch (text.kind) {
   'ready' => 'The POS: order ready',
   'out' => 'The POS: order on its way',
   'delayed' => 'The POS: a new time',
+  'table' => '${text.by.isEmpty ? 'The POS' : text.by}: table ready',
   'elsewhere' => "From the restaurant's number, not the POS",
   _ => text.by,
 };

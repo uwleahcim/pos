@@ -355,6 +355,7 @@ def test_a_starting_hub_takes_on_the_orders_sent_ahead_that_nothing_holds(monkey
     assert release(new) == ["held:o1:wok", "held:o1:sushi", "held:o1:takeout"]
 
     # and a hub does it by itself as it starts (by its own clock, on which neither order's time has come)
+    monkeypatch.setattr("pos.sync.hlc.time.time", lambda: (T0 + 100) / 1000)
     monkeypatch.setenv("POS_PRINT_DIRECT", "0")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     settings = SettingStore()

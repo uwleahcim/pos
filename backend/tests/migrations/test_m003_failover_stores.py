@@ -181,7 +181,7 @@ def test_the_jobs_and_photos_count_on_after_a_backup_was_put_back(scratch: Scrat
             marks = ", ".join(["%s"] * len(row))
             another.run(f"INSERT INTO {table} ({columns}) OVERRIDING SYSTEM VALUE VALUES ({marks})", row)
         another.run(f"SELECT setval(pg_get_serial_sequence('{table}', 'seq'), (SELECT max(seq) FROM {table}))")
-    jobs = PgJobStore(another.url)
+    jobs = PgJobStore(another.url, clock=lambda: 1_800_000_000.0)  # (a printed job goes after six hours)
     try:
         jobs.create("10.0.0.1", b"x", job_id="j3")
         assert [job.job_id for job in jobs.all()] == ["j1", "j2", "j3"]

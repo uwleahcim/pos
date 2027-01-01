@@ -692,6 +692,8 @@ const mayBeCut = {
   'Dine-in · 38 dishes · Crispy Aromatic Szechuan Peppercorn Chicken': 'the same dish and another: which ticket it is',
   // the beginning of something that stands whole elsewhere
   'Running ten minutes late, please hold our table.': 'the last text of a guest: whole in their conversation',
+  'New text: Could you hold it for ten more minutes please?': 'the same on an opened party, whose line opens it',
+  'To Garcia: Hi Garcia, your table at China Sky is ready.': 'what a guest was texted just now: whole there too',
   '12 Main Street, Winchester, MA 01890': 'what an empty box goes by: whole in the line under it',
   'Add shrimp, Extra sauce, No MSG, Add scallops': 'the options of a group: whole on its own page',
   'Large · Bold · Inverted · center': 'how a piece of a layout is set: whole in its own box',

@@ -553,7 +553,7 @@ void main() {
     await tester.tap(find.byTooltip('Remove seat 1'));
     await tester.pumpAndSettle();
     expect(sent().last, op('set_field', {'guests': 1}));
-    expect(find.text('Seat 1 still has 31 dishes. Take them off first.'), findsOneWidget);
+    expect(find.text('Seat 1 still has 31 dishes. Move them to another seat first.'), findsOneWidget);
     await tester.tap(find.byTooltip('Add a seat'));
     await tester.pumpAndSettle();
     expect(sent().last, op('set_field', {'guests': 2}));

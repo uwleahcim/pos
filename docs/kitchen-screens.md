@@ -57,7 +57,8 @@ Each ticket has:
   "Only a table's check has seats"). A part of a combination says "with
   Pu Pu Platter". The choices a station does not read (`station-choices.md`) are left off, as on its paper.
 - **VOID**, white on black as on paper, on a dish voided after it was sent, with its name struck out.
-- **CHANGED** on a dish changed after it was sent.
+- **CHANGED** on a dish changed after it was sent. A dish that goes to another seat is not changed: its
+  ticket just says the new seat (`moves.md`, "Moving dishes to another seat").
 
 ## Marking what is made
 

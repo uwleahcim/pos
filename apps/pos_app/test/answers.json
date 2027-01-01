@@ -222,6 +222,7 @@
   "POST /waitlist/{party_id}/called": "PartyChanged",
   "POST /waitlist/{party_id}/left": "PartyChanged",
   "POST /waitlist/{party_id}/seat": "PartyChanged",
+  "POST /waitlist/{party_id}/text": "PartyTexted",
   "POST /waste": "WasteEntry",
   "POST /waste/{entry_id}/strike": "WasteEntry",
   "PUT /admin/menu/prices-ahead/{set_id}": "PricesAheadChanged",
@@ -15944,6 +15945,16 @@
      },
      "type": "array"
     },
+    "text": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PartyText"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
     "waited_minutes": {
      "anyOf": [
       {
@@ -16036,6 +16047,125 @@
     "name_max",
     "note_max",
     "party"
+   ],
+   "type": "object"
+  },
+  "PartyText": {
+   "properties": {
+    "at_ms": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "can": {
+     "type": "boolean"
+    },
+    "said": {
+     "type": "string"
+    },
+    "state": {
+     "type": "string"
+    },
+    "stopped": {
+     "type": "boolean"
+    },
+    "unread": {
+     "type": "integer"
+    },
+    "wrote": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/ThreadLast"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "can",
+    "stopped",
+    "state",
+    "at_ms",
+    "said",
+    "wrote",
+    "unread"
+   ],
+   "type": "object"
+  },
+  "PartyTexted": {
+   "properties": {
+    "counts": {
+     "$ref": "#/components/schemas/WaitCounts"
+    },
+    "earlier": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "held": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/TextHeld"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "most": {
+     "type": "integer"
+    },
+    "most_guests": {
+     "type": "integer"
+    },
+    "name_max": {
+     "type": "integer"
+    },
+    "note_max": {
+     "type": "integer"
+    },
+    "party": {
+     "$ref": "#/components/schemas/Party"
+    },
+    "quotes": {
+     "items": {
+      "type": "integer"
+     },
+     "type": "array"
+    },
+    "waiting": {
+     "items": {
+      "$ref": "#/components/schemas/Party"
+     },
+     "type": "array"
+    },
+    "whys": {
+     "items": {
+      "$ref": "#/components/schemas/NamedById"
+     },
+     "type": "array"
+    }
+   },
+   "required": [
+    "waiting",
+    "earlier",
+    "counts",
+    "quotes",
+    "whys",
+    "most",
+    "most_guests",
+    "name_max",
+    "note_max",
+    "party",
+    "held"
    ],
    "type": "object"
   },
@@ -27787,6 +27917,25 @@
     "kind",
     "name",
     "link"
+   ],
+   "type": "object"
+  },
+  "TextHeld": {
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "seconds": {
+     "type": "integer"
+    },
+    "words": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "words",
+    "seconds"
    ],
    "type": "object"
   },

@@ -27,7 +27,10 @@ whose check was paid and closed while the step was on its way.
 
 **A screen that has not seen it go** still shows the dish on the old check. What it says of it there (taken
 off, more of it, a note, a comp, changed for another) reached nothing that anybody pays for or cooks, and
-nobody was told. It is refused with where the dish is now (`left_ops`).
+nobody was told. It is refused with where the dish is now (`left_ops`). So is what it says of a dish that another
+screen has changed for another meanwhile, or taken off: the change it makes would stand on the check beside that
+one, or bring back a dish that a manager took off. And so is what it says of a dish at the table it had put it on,
+where the hub did not take it over.
 
 **A check is emptied into another when nothing is left on it** (`emptied_ops`). A merge is every dish of a
 check moved, then `merged_into` and a `close`. With a dish still on the check (rung in meanwhile, or come
@@ -45,12 +48,13 @@ is the MOVED slip (`pos.printing.service`).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..sync.oplog import LINE_FIELDS, Line, Op, OpStore, OrderState, apply, table_in_words, whole_number
+from .changes import Dish, NeverCame, rung_in
 from .check import POINTS
 from .history import dish_name
 from .voids import counts_as_sent
@@ -230,51 +234,163 @@ ABOUT_A_DISH = {
 taken off names itself: the dish is the one it was given on)."""
 
 
-def left_ops(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[dict[str, Any]]]:
-    """`ops` without what a screen says of a dish that has left the check for another: taken off, changed in
-    any way, comped or its comp taken off (what the other check's guest pays goes by that check), or changed
-    for another dish (`replaces`), which would be cooked and charged beside it. Each is refused with where the
-    dish is now. Its place in the list alone (`rank`) is passed over: a drag moves the lines around it down,
-    and that one is not among them."""
+def left_ops(
+    store: OpStore | PgOpStore, ops: list[Op], never_came: NeverCame, known: Sequence[Op] = ()
+) -> tuple[list[Op], list[dict[str, Any]]]:
+    """`ops` without what a screen says of a dish that does not stand on the check as that screen shows it, since
+    another one had it in hand meanwhile: taken off, changed in any way, comped or its comp taken off, or changed for
+    another dish (`replaces`), which would be cooked and charged beside it. Each is refused with where or how the
+    dish is now:
+
+    - **It went to another check** (`moved_away`): what that check's guest pays goes by that check.
+    - **It was to come to this one and did not** (`not_arrived`): it is still on the one it was to come from.
+    - **Another screen changed it**, by a line that took its place, or brought it here itself (`changed_meanwhile`).
+      Until 2026-12-29 the first change stood and the second came beside it, so one chicken was two on the check and
+      two in the kitchen. A comp goes on the dish as it is now.
+    - **Another screen took it off** (`taken_off`). A dish that a manager took off does not come back by a change
+      somebody makes who has not seen that. Who takes it off as well has what they want: nothing is said, and the
+      first void stands, with its reason and who approved it.
+
+    A screen says several things in a row, and names the dish by what it had made of it: the step after a change that
+    is refused here names a dish that never comes. It is a word about the dish that one was to be, and so is one about
+    a dish this hub refused earlier (`never_came`).
+
+    What this very call did is no other screen's doing. One that is sent again, its answer was lost, brings the steps
+    the hub refused the first time (`known` are the ones the log has): where another step of the call has put a dish
+    in that place, or taken it off for good, they are refused as `overtaken`. And one that is judged while the first
+    is still being stored finds its own dishes on the check.
+
+    A dish's place in the list alone (`rank`) is passed over: a drag moves the lines around it down, and that one is
+    not among them. A dish of this check that nobody has heard of is left to the other rules."""
     kept: list[Op] = []
     refused: list[dict[str, Any]] = []
     views: dict[str, OrderState | None] = {}  # each check as the hub holds it, read once
+    own = rung_in(ops).keys()
+    for_good = _taken_off(ops) - {(op.order_id, op.data.get("replaces")) for op in ops if op.kind == "add_line"}
+    earlier = rung_in(known).keys() | _taken_off(known)
+    never: dict[Dish, Dish] = {}  # the dishes that do not come by this, each with the one it was to be
+
+    def view(order_id: str) -> OrderState | None:
+        if order_id not in views:
+            views[order_id] = store.view(order_id)  # shared: read, never changed
+        return views[order_id]
+
     for op in ops:
-        about = op.data.get(ABOUT_A_DISH[op.kind]) if op.kind in ABOUT_A_DISH else None
-        if not isinstance(about, str) or (op.kind == "set_line" and LINE_FIELDS & op.data.keys() == {"rank"}):
+        named = _about(view, op)
+        if named is None:
             kept.append(op)
             continue
-        if op.order_id not in views:
-            views[op.order_id] = store.view(op.order_id)
-        view = views[op.order_id]
-        line = _spoken_of(view, op.kind, about) if view is not None else None
-        if line is None or not line.moved:
-            kept.append(op)
+        dish = never[named] if named in never else never_came.meant(store, named, own)
+        now, line = _now(view, dish)
+        if now in own:
+            kept.append(op)  # a dish of this very call, which the log may have by now
             continue
-        problem = {"code": "moved_away", "message": f"That dish went to {_whereabouts(store, line)}. Change it there."}
+        off = line is not None and not line.active
+        here = not off and now[0] == op.order_id
+        if off and (op.kind == "void_line" or dish in for_good):
+            continue  # it is off, as this wants it
+        if op.kind == "remove_discount" and (off or here):
+            kept.append(op)  # it comes off the dish as that is now
+            continue
+        if here and (op.kind == "discount" or now == dish):
+            kept.append(replace(op, data={**op.data, ABOUT_A_DISH[op.kind]: now[1]}))
+            continue
+        if now in earlier:
+            problem = OVERTAKEN
+        elif off:
+            if _took_off(store, op.device, now):
+                kept.append(op)  # no news to this screen: the other rules judge what it says, as ever
+                continue
+            problem = TAKEN_OFF
+        elif here:
+            problem = CHANGED_MEANWHILE if now == _by_changes(view, dish) else BROUGHT_MEANWHILE
+        else:
+            code, went = ("not_arrived", "is still on") if now[0] == dish[0] else ("moved_away", "went to")
+            problem = {"code": code, "message": f"That dish {went} {_in_words(view(now[0]))}. Change it there."}
         error = "invalid_adjustment" if op.kind.endswith("discount") else "invalid_line"
-        refused.append({"op_id": op.op_id, "error": error, "problems": [problem]})
+        refused.append({"op_id": op.op_id, "error": error, "problems": [dict(problem)]})
+        if op.kind == "add_line" and isinstance(op.data.get("line_id"), str):
+            never[(op.order_id, op.data["line_id"])] = dish
     return kept, refused
 
 
-def _spoken_of(view: OrderState, kind: str, name: str) -> Line | None:
-    """The dish a step of `ABOUT_A_DISH` is about. A discount goes with its dish through every change to it."""
-    if kind == "remove_discount":
-        given = view.discounts.get(name)
-        name = given.line_id if given is not None and given.line_id else ""
-    return view.lines.get(view.current_line(name) if kind.endswith("discount") else name)
+CHANGED_MEANWHILE = {
+    "code": "changed_meanwhile",
+    "message": "That dish was changed at another screen meanwhile. See how it stands now, and change it again.",
+}
+BROUGHT_MEANWHILE = {
+    "code": "changed_meanwhile",
+    "message": "That dish was brought here at another screen meanwhile. See how it stands now, and change it again.",
+}
+TAKEN_OFF = {
+    "code": "taken_off",
+    "message": "That dish was taken off at another screen meanwhile. Ring it in again if the guest wants it.",
+}
+OVERTAKEN = {
+    "code": "overtaken",
+    "message": "That dish was changed again or taken off after this. The check shows how it stands now.",
+}
 
 
-def _whereabouts(store: OpStore | PgOpStore, line: Line) -> str:
-    """The check a dish is on now, in the words a screen calls it by, through as many moves as it made."""
-    met: set[tuple[str, str]] = set()
-    where = _where(line.moved_to)
-    state: OrderState | None = None
-    while where is not None and where not in met:
-        met.add(where)
-        state = store.view(where[0])
-        there = state.lines.get(where[1]) if state is not None else None
-        where = _where(there.moved_to) if there is not None else None
+def _taken_off(ops: Sequence[Op]) -> set[Dish]:
+    """The dishes these operations take off their checks."""
+    return {
+        (op.order_id, op.data["line_id"])
+        for op in ops
+        if op.kind == "void_line" and isinstance(op.data.get("line_id"), str)
+    }
+
+
+View = Callable[[str], OrderState | None]
+"""A check as the hub holds it, by its id; None for one it does not know."""
+
+
+def _about(view: View, op: Op) -> Dish | None:
+    """The dish a step of `ABOUT_A_DISH` says something of, by the name it gives it. None for any other step, for one
+    that says only where in the list a dish stands, and for a discount that this check does not know."""
+    name = op.data.get(ABOUT_A_DISH[op.kind]) if op.kind in ABOUT_A_DISH else None
+    if not isinstance(name, str) or (op.kind == "set_line" and LINE_FIELDS & op.data.keys() == {"rank"}):
+        return None
+    if op.kind == "remove_discount":
+        state = view(op.order_id)
+        given = state.discounts.get(name) if state is not None else None
+        name = given.line_id if given is not None else None
+    return (op.order_id, name) if name else None
+
+
+def _took_off(store: OpStore | PgOpStore, screen: str, dish: Dish) -> bool:
+    """Whether this screen took the dish off itself, in a call before: what it says of it then it says knowing that.
+    (The two halves of a change may come in two calls.)"""
+    return any(
+        op.kind == "void_line" and op.device == screen and op.data.get("line_id") == dish[1]
+        for op in store.for_order(dish[0])
+    )
+
+
+def _by_changes(view: View, dish: Dish) -> Dish:
+    """The dish by the name it has now on its own check, through every change to it there."""
+    state = view(dish[0])
+    return dish if state is None else (dish[0], state.current_line(dish[1]))
+
+
+def _now(view: View, dish: Dish) -> tuple[Dish, Line | None]:
+    """The check a dish is on by now and the name it has there, through every change to it and every table it went to,
+    and how it stands: a line that is active, or the last one that was. None for a dish nobody here has heard of, and
+    for one on a check that this hub does not know."""
+    met: set[Dish] = set()
+    while True:
+        met.add(dish)
+        dish = _by_changes(view, dish)
+        state = view(dish[0])
+        line = state.lines.get(dish[1]) if state is not None else None
+        onto = _where(line.moved_to) if line is not None else None
+        if onto is None or onto in met:
+            return dish, line
+        dish = onto
+
+
+def _in_words(state: OrderState | None) -> str:
+    """A check in the words a screen calls it by."""
     if state is None:
         return "another check"
     if table := table_in_words(state.fields):
@@ -309,7 +425,11 @@ def let_go(store: OpStore | PgOpStore, ops: list[Op]) -> tuple[list[Op], list[di
         if state is None:
             state = states[op.order_id] = store.state(op.order_id)
         named = (op.order_id, op.data.get("line_id"))
-        if named in never and op.kind in ("set_line", "void_line", "discount"):
+        if op.kind in ("set_line", "void_line", "discount") and named in never:
+            refuse(op, "dish_refused", "That dish was not added to the check.")
+            continue
+        if op.kind == "add_line" and (op.order_id, op.data.get("replaces")) in never:
+            never.add(named)  # it would have taken the place of one that does not come
             refuse(op, "dish_refused", "That dish was not added to the check.")
             continue
         came = _where(op.data.get("from")) if _takes(op) else None

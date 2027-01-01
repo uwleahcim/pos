@@ -75,9 +75,10 @@ const watched = {'the guest display', 'the guest display with an order'};
 }
 
 /// Whether anybody sees [element]: not what is laid out and left undrawn, and not yet what is still growing out
-/// of nothing (the entrance of a floating button is motion, not a step aside).
+/// of nothing (a floating button, or a message at the foot, that comes in is motion, not a step aside).
 bool _drawn(Element element) {
   if (element.widget case ScaleTransition(:final scale) when scale.value != 1) return false;
+  if (element.widget case SnackBar(:final animation?) when !animation.isCompleted) return false;
   if (element is! RenderObjectElement) return true;
   final drawn = element.renderObject;
   if (drawn is RenderOpacity) return drawn.opacity > 0;

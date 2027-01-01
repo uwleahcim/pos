@@ -305,7 +305,8 @@ mixin _OrderLines on _OrderCore, _OrderSending, _OrderBags {
       final left = order.activeLines.where((l) => l.seat == current).length;
       if (left > 0) {
         _say(
-          'Seat $current still has ${left == 1 ? 'a dish' : '$left dishes'}. Take ${left == 1 ? 'it' : 'them'} off first.',
+          'Seat $current still has ${left == 1 ? 'a dish' : '$left dishes'}. '
+          'Move ${left == 1 ? 'it' : 'them'} to another seat first.',
         );
         return;
       }

@@ -53,6 +53,7 @@ import 'package:pos_app/menu_history.dart';
 import 'package:pos_app/online_orders.dart';
 import 'package:pos_app/orders_ahead.dart';
 import 'package:pos_app/paid_checks.dart';
+import 'package:pos_app/party_text.dart';
 import 'package:pos_app/phone.dart';
 import 'package:pos_app/phone_list.dart';
 import 'package:pos_app/points.dart';
@@ -167,6 +168,7 @@ final Map<String, void Function(Map<String, dynamic>)> readers = {
   'OrderCalls': OrderCalls.fromJson,
   'OrdersAhead': OrdersAhead.fromJson,
   'PartyChanged': Waitlist.fromJson,
+  'PartyTexted': PartyTexted.fromJson,
   'PbxExtension': PbxExtension.fromJson,
   'PbxLink': PbxLink.fromJson,
   'PointsByHand': HandChanges.fromJson,
@@ -313,6 +315,7 @@ const Map<String, List<String>> own = {
   'OrderCalls': ['calls'],
   'OrdersAhead': ['days'],
   'PartyChanged': ['waiting'],
+  'PartyTexted': ['waiting'],
   'PointsByHand': ['changes'],
   'PowersKept': ['roles'],
   'PrepList': ['orders', 'stations'],
@@ -687,6 +690,7 @@ const Map<String, List<String>> reads = {
   'POST /waitlist/{party_id}/called': ['PartyChanged'],
   'POST /waitlist/{party_id}/left': ['PartyChanged'],
   'POST /waitlist/{party_id}/seat': ['PartyChanged'],
+  'POST /waitlist/{party_id}/text': ['PartyTexted'],
   'GET /waste': ['WasteDay'],
   'POST /waste': ['WasteEntry'],
   'POST /waste/{entry_id}/strike': ['WasteEntry'],

@@ -87,6 +87,27 @@ def request_from(data: Mapping[str, Any]) -> LineRequest:
     )
 
 
+def same_choices(one: Any, other: Any) -> bool:
+    """Whether two requests ask for the same dish made the same way, in whatever order they name the choices.
+    How many is the line's own field and no choice. Two that name nothing are alike."""
+    return bool(_in_order(_of_one(one)) == _in_order(_of_one(other)))
+
+
+def _of_one(request: Any) -> Any:
+    return {k: v for k, v in request.items() if k != "qty"} if isinstance(request, Mapping) else request
+
+
+def _in_order(said: Any) -> Any:
+    """What a request says, put one way: its choices in one order, and without what says nothing (no choices,
+    no note, one of a choice)."""
+    if isinstance(said, Mapping):
+        parts = [(str(k), _in_order(v)) for k, v in said.items() if not (k == "qty" and v == 1)]
+        return tuple(sorted((part for part in parts if part[1] is not None), key=repr)) or None
+    if isinstance(said, list | tuple):
+        return tuple(sorted((_in_order(each) for each in said), key=repr)) or None
+    return None if said == "" else said
+
+
 def load_definitions(source: str | None = None) -> Definitions:
     """`POS_MENU`: `gloriafood` (the restaurant's own menu from its online-ordering export, the default),
     `restaurant` (the sample full-service menu), `example` (the spec's worked example), a GloriaFood JSON

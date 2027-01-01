@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pos_app/api.dart' show Order;
 import 'package:pos_app/bag.dart';
 import 'package:pos_app/calls.dart';
 import 'package:pos_app/camera.dart' show NoCamera;
@@ -47,6 +48,7 @@ import 'package:pos_app/screens/print_layouts_screen.dart';
 import 'package:pos_app/screens/printers_screen.dart';
 import 'package:pos_app/screens/reservations_screen.dart';
 import 'package:pos_app/screens/rush.dart' show RushSheet;
+import 'package:pos_app/screens/seat_sheet.dart';
 import 'package:pos_app/screens/settings_screen.dart';
 import 'package:pos_app/screens/sheet.dart';
 import 'package:pos_app/screens/shift_notes_dialog.dart';
@@ -295,6 +297,20 @@ FloorPlan _floor() => FloorPlan.fromJson(
   }),
 );
 
+/// A table of eight: three dishes of one guest, one of a guest with an allergy, and one for everybody.
+Order _seated() => readOrder({
+  ...table('o1', {
+    'L1': {...line(longDish, fired: true, rank: 1), 'seat': 1},
+    'L2': {...line('Egg roll', rank: 2), 'seat': 1},
+    'L3': {...line('Hot tea', rank: 3), 'seat': 1},
+    'L4': {...line('Miso Soup', rank: 4), 'seat': 2},
+    'L5': {...line('Fried rice', rank: 5), 'seat': null},
+  }),
+  'allergies': [
+    {'seat': 2, 'allergens': <String>[], 'note': 'no peanuts, no sesame, no shellfish'},
+  ],
+});
+
 TableSpot _table(String label) => _floor().tables.firstWhere((table) => table.label == label);
 
 /// A call on the bar that stands over every screen: ringing, or [taken] with its keypad open.
@@ -466,6 +482,22 @@ final boxes = <Scene>[
     service: true,
     then: openBox,
     shows: '1 dish · ',
+  ),
+
+  Scene(
+    'dishes moved to another seat',
+    (t) => _opens((context) {
+      final order = _seated();
+      unawaited(
+        showSheet<ToSeat>(
+          context,
+          builder: (_) => SeatSheet(order: order, lines: [order.lines.first], seats: 9, allergenNames: const {}),
+        ),
+      );
+    }),
+    service: true,
+    then: openBox,
+    shows: 'New seat',
   ),
 
   // to-go orders

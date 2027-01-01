@@ -158,11 +158,15 @@ def _may_take(state: OrderState, op: Op, counts: Collection[str]) -> bool:
 
 def _partners(ops: list[Op]) -> dict[str, Op]:
     """A changed dish is a void and the line that takes its place (`replaces`): each one's other half, by
-    operation id, for the pairs this batch holds whole."""
+    operation id, for the pairs this batch holds whole. Not where the batch takes the new one off again and puts
+    nothing there: the old one is to go then, whether any of the new one is left or not."""
     voids = {(op.order_id, op.data.get("line_id")): op for op in ops if op.kind == "void_line"}
+    replaced = {(op.order_id, op.data.get("replaces")) for op in ops if op.kind == "add_line"}
     out: dict[str, Op] = {}
     for op in ops:
         if op.kind != "add_line" or not isinstance(op.data.get("replaces"), str):
+            continue
+        if (new := (op.order_id, op.data.get("line_id"))) in voids and new not in replaced:
             continue
         void = voids.get((op.order_id, op.data["replaces"]))
         if void is not None and void.op_id not in out:

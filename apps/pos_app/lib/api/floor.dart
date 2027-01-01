@@ -167,6 +167,21 @@ mixin _FloorApi on PosTransport {
   Future<Waitlist> partyCalled(String staffId, String partyId, {bool on = true}) =>
       _post('/waitlist/$partyId/called$_bonus', {'staff_id': staffId, 'on': on}).read(Waitlist.fromJson);
 
+  /// Texts the party that its table is ready (docs/waitlist.md, "A text when the table is ready"). Answers
+  /// the list as it stands, and the text while it can still be taken back ([PartyTexted.held]). One that was
+  /// texted already is texted no second time without [again], unless the text before did not go. [id] is what
+  /// the screen calls the text (`MadeOnce`): sent twice, it is one text. 403 for somebody who may not text
+  /// with guests; 409 and 422 with the hub's reason where no text can go to this one.
+  Future<PartyTexted> textParty(String staffId, String partyId, {required String id, bool again = false}) => _post(
+    '/waitlist/$partyId/text$_bonus',
+    {'staff_id': staffId, 'again': again, 'id': id},
+  ).read(PartyTexted.fromJson);
+
+  /// Takes the text [id] to the party back before it goes, as if nobody had sent it. 409 `already_sent` once
+  /// it went.
+  Future<Waitlist> takePartyTextBack(String staffId, String partyId, {required String id}) =>
+      _post('/waitlist/$partyId/text$_bonus', {'staff_id': staffId, 'on': false, 'id': id}).read(Waitlist.fromJson);
+
   /// The party sat down at [table]; [orderId] is the check opened for it. A party another screen sat first
   /// stays where that screen put it: [Waitlist.party] says where.
   Future<Waitlist> seatParty(String staffId, String partyId, {required String table, String orderId = ''}) => _post(

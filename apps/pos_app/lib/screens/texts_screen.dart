@@ -1329,21 +1329,31 @@ class _ThreadRow extends StatelessWidget {
   }
 }
 
-/// On a to-go order: the way to the conversation with its customer, and whether they wrote something
-/// nobody has read. Plain, like the customer's line.
+/// On a to-go order, and on an opened party of the waitlist: the way to the conversation with its customer,
+/// and whether they wrote something nobody has read. Plain, like the customer's line.
 class TextStrip extends StatelessWidget {
-  const TextStrip({super.key, required this.name, required this.thread, this.ready, required this.onTap});
+  const TextStrip({
+    super.key,
+    required this.name,
+    required this.thread,
+    this.ready,
+    this.lines = 1,
+    required this.onTap,
+  });
 
   /// The customer's name as the order has it.
   final String name;
 
   /// The conversation; null on an order from the old DOS POS with no number a text can go to, whose line says
-  /// so ([ready]) and opens nothing.
+  /// so ([ready]) and opens nothing, and for somebody who may not read what the party's guest wrote.
   final TextThread? thread;
 
-  /// What became of the ready text of an order from the old DOS POS. It stands in place of the newest text,
-  /// until the customer writes something nobody has read.
+  /// What became of the ready text of an order from the old DOS POS, or of the one that told a party its table
+  /// is ready. It stands in place of the newest text, until the customer writes something nobody has read.
   final ReadyText? ready;
+
+  /// The most lines the words take: one over a check, where a text that comes may move nothing.
+  final int lines;
   final VoidCallback onTap;
 
   @override
@@ -1393,7 +1403,7 @@ class TextStrip extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                child: Text(words, maxLines: lines, overflow: TextOverflow.ellipsis, style: style),
               ),
               if (thread != null) ...[
                 Text(unread ? 'Read' : 'Text', style: style?.copyWith(color: accent)),

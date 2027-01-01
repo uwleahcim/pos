@@ -5,6 +5,9 @@ time is pushed back. Until 26 November 2026 those texts were only written to the
 had no texting service to send them with. Now it sends them through the restaurant's own **Twilio** account,
 once a manager has typed that account in the app. Until then nothing changes: no text goes out.
 
+Since January 2027 a host's tap texts a party on the waitlist that its table is ready, through the same
+account ([A table is ready](#a-table-is-ready)).
+
 It was asked for by Mike on 2026-11-26: "For ready orders, send a SMS text since gloriafood does not send SMS
 text". So an order marked ready in GloriaFood's app gets the POS's ready text too.
 
@@ -27,6 +30,20 @@ text". So an order marked ready in GloriaFood's app gets the POS's ready text to
 - The texts are in the customer's language, English or Chinese, as the order says.
 - The restaurant's name in them is `POS_LOCATION` in the hub's own file.
 
+### A table is ready
+
+A party on the waitlist that left a number is texted when a host taps **Table ready** beside its name, and
+never by itself (`waitlist.md`, "A text when the table is ready"):
+
+> Hi Chen, your table at China Sky is ready. Please see the host. Need a few more minutes? Reply to this
+> text.
+
+It goes through the same account and under the same guard of 300 texts an hour, with the same reasons when it
+does not go. Four things are its own: it waits seven seconds in the hub's line, so that the host can take it
+back; it is in English only; the first text to a number says "Reply STOP to opt out." under it, since that
+guest may never have heard from the restaurant; and the same words can go twice within ten minutes, because
+somebody tapped **Text again**.
+
 ## Ready in GloriaFood's app
 
 GloriaFood sends its customers no text message when an order is marked ready. With the integration set to
@@ -48,8 +65,10 @@ United States the phone companies deliver a business's texts only from a registe
 A2P 10DLC). The restaurant has one already.
 
 The registration at Twilio names what kind of texts the number sends. These are order updates to a customer
-who gave their number with an order. If the registration was made for something else alone (offers, say),
-add order updates to it in Twilio's console, or the phone companies may filter these.
+who gave their number with an order, and the word to a waiting guest, who gave it at the door, that the table
+is ready. If the registration was made for something else alone (offers, say), add both to it in Twilio's
+console, or the phone companies may filter these. A campaign of the kind Customer Care, or Low Volume Mixed,
+covers the two and the staff's own answers (`text-inbox.md`, "What it is for, and what it is not for").
 
 1. On a terminal: the Orders screen, **More**, **Location**, a manager's PIN, **Keys and
    connections**, and the card **Texts to customers (Twilio)**.
@@ -94,7 +113,7 @@ Sending never holds an order up. Ready answers at once on the screen; the text g
 | The number to send from is not one of this Twilio account's that can text (21606, 21659, 21660) | Correct **Send from** |
 | This Twilio account is a trial (21608) | A trial account texts only the numbers verified in its console: upgrade it |
 | The customer answered STOP to an earlier text (21610) | Nothing: Twilio sends that number no more until they text START |
-| The number on the order is not one a text can be sent to (21211, 21217, 21601), or is no mobile number (21614) | Nothing: it was typed wrong, or it is a landline |
+| The number is not one a text can be sent to (21211, 21217, 21601), or is no mobile number (21614) | Nothing: it was typed wrong, or it is a landline |
 | Twilio may not text that country (21408) | Twilio's console, Messaging, Settings, Geo permissions |
 | The number to send from is not registered for business texts yet (30034) | Twilio's console, Messaging, Regulatory Compliance. Twilio takes such a text and the phone company drops it, which is why the hub asks after every text |
 | The phone company took it for spam (30007), blocked it (30004), does not know the number (30005), or it is a landline (30006) | Mostly nothing. Many 30007s: look at the registration in Twilio's console |
@@ -118,7 +137,9 @@ Sending never holds an order up. Ready answers at once on the screen; the text g
 Only once an account is typed in, and only to Twilio:
 
 - **The customer's phone number and the text itself**: the customer's name as the order has it, the order's
-  number, and the restaurant's name. Nothing else of the order: no dishes, no prices, no address.
+  number, and the restaurant's name. Nothing else of the order: no dishes, no prices, no address. For a
+  party on the waitlist its number, its name as the host typed it and the restaurant's name: not how many
+  they are, and not the note.
 - For a try: the number the manager typed, used for that one text and kept nowhere.
 
 What the hub keeps of a text changed on 27 November 2026, with the conversations (`text-inbox.md`, "What
@@ -136,7 +157,8 @@ answer shows on the POS: Texts behind More on the home screen, in the conversati
 under the order text they answered (`text-inbox.md`). Twilio handles STOP, START and HELP by itself; the
 POS reads STOP and marks the conversation, and the hub is told "the customer answered STOP" when it tries
 such a number again. The order texts themselves do not say "Reply STOP to opt out": they are the words the
-POS always had.
+POS always had. The first text somebody types to a number says it, and so does the first one that a table is
+ready.
 
 ## What it costs
 
@@ -150,8 +172,8 @@ Each hub sends the texts for what its own screens write. Both use the same accou
 
 ## What is not built
 
-- A text when a table is ready for a party on the waitlist (`waitlist.md`), and anything for a reservation.
-- A switch for each kind of text: with an account all three go, without one none.
+- Anything for a reservation (`reservations.md`), and a text to a waiting party that nobody tapped for.
+- A switch for each kind of text: with an account all three of an order's go, without one none.
 - An alert to a manager, or a mark on the order, when a text did not go.
 - Setting the account from the hub's terminal: it is typed in the app only.
 
@@ -174,7 +196,8 @@ All of them a manager's or an owner's, like every key's.
 `GET /messages` lists what a hub without a texting service would have sent (the bench's view). With an
 account it lists nothing: what went is in the conversations (`GET /texts`, `text-inbox.md`).
 
-The code: `backend/src/pos/messaging.py` words the texts and decides when one is due,
+The code: `backend/src/pos/messaging.py` words the texts and decides when an order's is due,
+`backend/src/pos/api/party_texts.py` sends a waiting party's and takes it back,
 `backend/src/pos/twilio.py` sends them, `backend/src/pos/api/keys.py` puts a typed account to work, and
 `backend/src/pos/online/after.py` (`news`) says whether what GloriaFood tells of an order is still news.
 

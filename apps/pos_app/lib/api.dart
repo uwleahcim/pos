@@ -46,6 +46,7 @@ import 'money.dart';
 import 'online_orders.dart';
 import 'orders_ahead.dart';
 import 'paid_checks.dart';
+import 'party_text.dart';
 import 'prep_list.dart';
 import 'print_layouts.dart';
 import 'print_log.dart';
@@ -98,11 +99,9 @@ part 'api/transport.dart';
 
 /// Everything the app asks of its backends, as the one object the screens hold.
 ///
-/// The calls are written in `lib/api/`, in a file for each part of the restaurant: `orders.dart`, `menu.dart`,
-/// `floor.dart`, `kitchen.dart`, `printing.dart`, `staff.dart`, `guests.dart`, `delivery.dart`, `calls.dart`,
-/// `texts.dart`, `online.dart`, `settings.dart` and `reports.dart`, each a mixin on [PosTransport]. A new call
-/// goes into the file of its part, not here. `order.dart` holds what they hand back most: [Order], [Line],
-/// [Payment].
+/// The calls are written in `lib/api/`, in a file for each part of the restaurant, each a mixin on [PosTransport].
+/// A new call goes into the file of its part, not here. `order.dart` holds what they hand back most: [Order],
+/// [Line], [Payment].
 ///
 /// How a call goes out is [PosTransport] (`transport.dart`): failover between addresses, which address the
 /// terminal is on ([connection]), the read with nothing new, what is sent once, who is signed in, and no
