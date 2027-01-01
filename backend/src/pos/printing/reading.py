@@ -68,7 +68,7 @@ def kitchen_changes(before: OrderState | None, after: OrderState) -> tuple[list[
     return sent, voided
 
 
-def changes_of(state: OrderState, lines: Iterable[Line]) -> frozenset[str]:
+def changes_of(state: OrderState, lines: Iterable[Line], *, had_ms: int = 0) -> frozenset[str]:
     """Which of these dishes are a change to one the kitchen has, by line id: what a ticket marks `CHG` and a
     kitchen screen CHANGED. A dish is one when it went in the place of a dish that had gone (a change takes the
     old dish off and puts the new one in its place, `pos.orders.voids.counts_as_sent`), and when its quantity
@@ -77,14 +77,22 @@ def changes_of(state: OrderState, lines: Iterable[Line]) -> frozenset[str]:
     A dish that only came late is none: the next round of a tab, one more of a dish on the table, an entree
     rung in after the entrees went. The cook has never had it, and it stands on a ticket of its own; a word
     that says "changed" would send them looking for what it was before. That it came late is said on the check
-    (`Line.modified_after_fire`), to whoever stands at the table."""
+    (`Line.modified_after_fire`), to whoever stands at the table.
+
+    `had_ms` is since when the kitchen has them, where that is later than they were sent: an order sent ahead
+    of its time. It had nothing of the order until then, so only what changed since is a change to it. (Paper
+    takes the mark off the dishes of such an order itself, as it prints them.)"""
     out = set()
     for line in lines:
         went = line.fired_at
         if went is None or not line.modified_after_fire:
-            continue  # (a ticket whose dishes the kitchen sees for the first time clears the mark itself)
-        another = any(line.stamps.get(name, went) > went for name in KITCHEN_FIELDS - {"course"})
-        if another or counts_as_sent(state, replace(line, fired_at=None)):
+            continue
+        said = [line.stamps.get(name, went) for name in KITCHEN_FIELDS - {"course"}]
+        if had_ms > went.wall_ms:
+            changed = any(stamp.wall_ms >= had_ms for stamp in said)
+        else:
+            changed = any(stamp > went for stamp in said) or counts_as_sent(state, replace(line, fired_at=None))
+        if changed:
             out.add(line.line_id)
     return frozenset(out)
 

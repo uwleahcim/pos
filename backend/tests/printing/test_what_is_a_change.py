@@ -3,22 +3,25 @@
 
 Until 2027-01-01 the mark stood on every dish rung in after its course had gone too: each drink of a tab's
 second round, one more of a dish on the table, a table's entrees after its starters went with "Fire
-everything". The cook had never had any of them, and the ticket told them to look for what it was before."""
+everything". The cook had never had any of them, and the ticket told them to look for what it was before.
+
+An order sent ahead of its time came onto the kitchen screens with the marks of whatever had changed before
+that, and with the dishes that were taken off by then, where its paper has neither."""
 
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from pos.printing.reading import changes_of
-from pos.sync.oplog import replay
+from pos.printing.reading import SOON_MS, changes_of
+from pos.sync.oplog import OpStore, replay
 
 from ..conftest import T0, make_op, servers_void
 from ..orders.test_menu_orders import payload
 from .test_bags import dishes, post, wait, words
-from .test_held import CATERING, START, hub, release
+from .test_held import CATERING, DAY, START, hub, release
 from .test_other_stations import BEER, CHICKEN, ROLL, kitchen
 from .test_paid_tickets import PHONE
-from .test_screen import screen
+from .test_screen import MINUTE, clocked, screen
 
 TABLE = {"table": "12", "guests": 4, "order_type": "dine_in"}
 TAB = {"tab": True, "customer_name": "Linda", "order_type": "dine_in"}
@@ -43,6 +46,12 @@ def changed_for(old: str, new: str, at: int, **more) -> list[dict]:
 def marked(c: TestClient, station: str = "wok") -> list[str]:
     """The dishes the station's screen says CHANGED of, by line id."""
     return [line["line_id"] for ticket in screen(c, station)["tickets"] for line in ticket["lines"] if line["changed"]]
+
+
+def seen(c: TestClient, station: str) -> list[str]:
+    """Every dish on the station's screen by line id, with the mark it has."""
+    lines = [line for ticket in screen(c, station)["tickets"] for line in ticket["lines"]]
+    return [f"{line['line_id']}{' VOID' * line['void']}{' CHANGED' * line['changed']}" for line in lines]
 
 
 def late(c: TestClient, line_id: str) -> bool:
@@ -212,3 +221,57 @@ def test_a_changed_dish_that_is_taken_off_says_void_and_no_more():
     assert marked(c) == ["L1"]
     post(c, payload("off", "void_line", 30, line_id="L1", reason="guest-changed-mind", **BY))
     assert dishes(c, "off:wok") == [f"VOID 1 x {WOK_DISH}"] and marked(c) == []
+
+
+# --- an order sent ahead of its time ----------------------------------------------------------------------
+
+
+def test_an_order_sent_ahead_comes_onto_the_screens_as_it_stands_at_its_time():
+    clock = [T0 + 100]
+    c = hub(clock, log=OpStore(physical=lambda: clock[0]), settings=servers_void())
+    both = [rung("L3", 3, BEER), rung("L4", 4, BEER, qty=6)]
+    # sent on Tuesday for Saturday, and on Wednesday the customer thinks again
+    post(c, payload("open", "create", 0, **CATERING), rung("L1", 1), rung("L2", 2, ROLL), *both, fire("f1", 5))
+    clock[0] = T0 + DAY
+    post(c, payload("off", "void_line", DAY, line_id="L1", reason="guest-changed-mind", **BY))
+    post(c, *changed_for("L3", "L5", DAY + 10, request=BEER, qty=2), fire("f2", DAY + 20))
+    post(c, payload("note", "set_line", DAY + 30, line_id="L2", note="no wasabi"))
+    clock[0] = START
+    assert "f1:bar" in release(c)
+    assert dishes(c, "f1:bar") == ["6 x Tsingtao", "2 x Tsingtao"]
+    # the screens say what the paper says: no cook ever had the chicken, or the one beer
+    assert (seen(c, "wok"), seen(c, "sushi"), seen(c, "bar")) == ([], ["L2"], ["L4", "L5"])
+    assert seen(c, "takeout") == ["L2", "L4", "L5"]
+    # they have it now, and whatever changes from here on is a change
+    clock[0] = START + 5 * MINUTE
+    now = clock[0] - T0
+    post(c, payload("note2", "set_line", now, line_id="L2", note="no wasabi, no rice"))
+    post(c, *changed_for("L5", "L6", now + 10, request=BEER, qty=3), fire("f3", now + 20))
+    assert (seen(c, "sushi"), seen(c, "bar")) == (["L2 CHANGED"], ["L4", "L5 VOID", "L6 CHANGED"])
+
+
+def test_the_time_an_order_was_sent_ahead_for_says_what_the_kitchen_had_of_it():
+    due = START - SOON_MS
+    clock = [T0 + 100]
+    c = clocked(clock, settings=servers_void())  # (nothing prints here: its time alone brings it to the kitchen)
+    four = [rung(f"L{n}", n) for n in (1, 2, 3, 4)]
+    post(c, payload("open", "create", 0, **CATERING), *four, fire("f1", 5))
+    for line_id, at in (("L1", due - 1), ("L2", due)):
+        clock[0] = at
+        off = payload(f"off-{line_id}", "void_line", at - T0, line_id=line_id, reason="guest-changed-mind", **BY)
+        note = payload(f"note-{line_id}", "set_line", at - T0, line_id=f"L{int(line_id[1]) + 2}", note="mild")
+        post(c, off, note)
+    assert seen(c, "wok") == ["L2 VOID", "L3", "L4 CHANGED"]
+
+
+def test_an_order_moved_to_a_later_time_comes_back_without_what_was_taken_off_meanwhile():
+    clock = [T0 + 100]
+    c = clocked(clock, settings=servers_void())
+    soon = {**PHONE, "promised_at": T0 + 30 * MINUTE, "quoted_minutes": 30}
+    post(c, payload("open", "create", 0, **soon), rung("L1", 1), rung("L2", 2), fire("f1", 5))
+    post(c, payload("off", "void_line", 20, line_id="L1", reason="guest-changed-mind", **BY))
+    assert seen(c, "wok") == ["L1 VOID", "L2"]  # the cook has both on the board, and is to leave one
+    post(c, payload("later", "set_field", 30, promised_at=T0 + 180 * MINUTE))
+    assert seen(c, "wok") == []
+    clock[0] = T0 + 180 * MINUTE
+    assert seen(c, "wok") == ["L2"]
