@@ -4,8 +4,8 @@ website's menu and on a printed one.
 
 It is a paper of blocks like the day's report (`DayPaper`), under a title of its own and filed in the print
 log under a sort of its own (`prices`): a block for each category the save touched, in menu order, a row for
-each price ("Chicken Wings, 6 pieces" and "9.95 to 10.95"), then the options by their group. The same
-renderer prints it.
+each price ("Chicken Wings, 6 pieces" and "9.95 to 10.95"), then a block for each menu of whose own prices it
+changed ("ON LUNCH"), then the options by their group. The same renderer prints it.
 """
 
 from __future__ import annotations
@@ -39,10 +39,13 @@ def went(up: int, down: int) -> str:
 
 def _dish(line: Mapping[str, Any]) -> str:
     """A price's row: the dish, and its size where the dish has more than one. A dish that is gone from the
-    menu is the size the log has of it, under the block that says so."""
+    menu is the size the log has of it, under the block that says so; and there, where no block says which
+    menu's own price it was, the row does ("..., on Lunch")."""
     if line["dish"] is None:
-        return str(line["size"] or "A dish")
-    return f"{line['dish']}, {line['size']}" if line["size"] else str(line["dish"])
+        dish = str(line["size"] or "A dish")
+    else:
+        dish = f"{line['dish']}, {line['size']}" if line["size"] else str(line["dish"])
+    return f"{dish}, on {line['menu']}" if line["category"] is None and line.get("menu") else dish
 
 
 def _rows(lines: Sequence[Mapping[str, Any]], *, options: bool = False) -> tuple[tuple[str, str], ...]:

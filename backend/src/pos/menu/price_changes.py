@@ -1,11 +1,13 @@
 """The prices that saves of the menu changed (docs/price-changes.md): each save that changed what a size
-sells for or what an option adds, newest first, with every such price before and after, in menu order.
-For whoever has to say the same on the website's menu and on a printed one: the POS changes neither.
+sells for, what an option adds or a price a menu has of its own for a size, newest first, with every such
+price before and after, in menu order. For whoever has to say the same on the website's menu and on a
+printed one: the POS changes neither.
 
 The audit log keeps every row a save changed, before and after (`MenuStore.save`), and every row of one
 save was written at one moment. `MenuStore.price_rows` picks the rows of sizes and options whose price is
-another, each with the code its dish or its group has now; `saves` here makes of them what a screen and a
-paper say. Nothing is kept here and nothing is changed: it is the log, read.
+another, each with the code its dish or its group has now, and of the dishes on a menu each price of that
+menu's own that is; `saves` here makes of them what a screen and a paper say. Nothing is kept here and
+nothing is changed: it is the log, read.
 """
 
 from __future__ import annotations
@@ -17,9 +19,12 @@ from decimal import Decimal
 from typing import Any
 
 from .defs import Definitions
+from .priced import MENU, OPTION, SIZE, Priced
 
 IMPORT = "an import of the menu"
 NOBODY = "nobody named"
+NO_MENU = "a menu that is gone"
+"""What a price a menu had of its own is said to be on, once that menu is gone: the log has no name for it."""
 
 _NUMBER = re.compile(r" \([^()]*\)$")
 """The staff number the editor writes after the name of who saved: "Mike (s3)"."""
@@ -33,6 +38,12 @@ def by_whom(actor: str | None) -> str:
     if actor.startswith("import"):
         return IMPORT
     return _NUMBER.sub("", actor)
+
+
+def on_menu(name: str) -> str:
+    """The heading the prices a menu has of its own stand under, where the others stand under their
+    category: "On Lunch"."""
+    return f"On {name}"
 
 
 def _amount(value: Decimal) -> str:
@@ -54,7 +65,9 @@ def saves(
 ) -> list[dict[str, Any]]:
     """The saves the `rows` are of, newest first. A save says when and by whom, how many prices it took up
     and how many down, the sizes whose price it changed in the order of the menu (category, dish, size)
-    and the options likewise (group, option). `save` is the largest number the log gave a row of it, which
+    and the options likewise (group, option). A price a menu has of its own for a size is a line of the sizes
+    after all of theirs, menu by menu in the order of the tabs: it says the menu (`menu`: "Lunch"), and where
+    the others say their category, "On Lunch". `save` is the largest number the log gave a row of it, which
     names the save to whoever wants one of them printed. A save that nobody pressed Save for that day, the
     start of prices kept for a day (`pos.menu.ahead`; `ahead` has those saves by their number), says when
     its prices were kept (`ahead`): they were saved then, by the same person, to start the day of `at`.
@@ -79,6 +92,7 @@ def saves(
     no dish and no category (or no group) where the log cannot say.
     """
     text = defs.localizer.text
+    menus = Priced(defs)
 
     def asked_by(row: Mapping[str, Any]) -> dict[str, Any]:
         # A row that says what the menu engine calls its size or its option (`key`) says so on its line
@@ -99,7 +113,7 @@ def saves(
         category = defs.categories.get(item.category) if item is not None else None
         variant = defs.variants.get(f"{row['owner']}:{row['code']}") if item is not None else None
         order = (
-            (1, row["id"])
+            (2, row["id"], row["code"] or "")
             if item is None
             else (
                 0,
@@ -108,7 +122,7 @@ def saves(
                 item.sort,
                 item.code,
                 variant.sort if variant is not None else 0,
-                row["code"],
+                row["code"] or "",
             )
         )
         only = variant is not None and sizes_of.get(variant.item) == 1
@@ -120,6 +134,16 @@ def saves(
             "was": _amount(row["was"]),
             "now": _amount(row["now"]),
         }
+
+    def own_line(row: Mapping[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
+        # A price a menu has of its own: what the line of its size says, after all of those and under the name
+        # of that menu; and with what is gone, once that menu or the dish is.
+        order, line = size_line(row)
+        menu = defs.menus.get(row["menu"]) if row["menu"] is not None else None
+        name = menus.menu(menu.code, locale) if menu is not None else NO_MENU
+        if menu is None or line["dish"] is None:
+            return (3, *order), {**line, "category": None, "menu": name}
+        return (1, -menu.priority, menu.code, *order), {**line, "category": on_menu(name), "menu": name}
 
     def option_line(row: Mapping[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
         group = defs.groups.get(row["owner"]) if row["owner"] is not None else None
@@ -140,8 +164,14 @@ def saves(
     out = []
     for at in sorted(grouped, reverse=True):
         of_save = grouped[at]
-        sizes = sorted((size_line(row) for row in of_save if row["kind"] == "size"), key=lambda line: line[0])
-        options = sorted((option_line(row) for row in of_save if row["kind"] == "option"), key=lambda line: line[0])
+        sizes = sorted(
+            [
+                *(size_line(row) for row in of_save if row["kind"] == SIZE),
+                *(own_line(row) for row in of_save if row["kind"] == MENU),
+            ],
+            key=lambda line: line[0],
+        )
+        options = sorted((option_line(row) for row in of_save if row["kind"] == OPTION), key=lambda line: line[0])
         number = max(row["id"] for row in of_save)
         kept = (ahead or {}).get(number)
         last = (changed or {}).get(number) if kept is not None else None

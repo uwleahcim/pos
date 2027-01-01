@@ -184,7 +184,8 @@ The numbers are the design's own.
 ### 15. Operations and quality
 
 - **Runs.** `hubctl update`, which backs the database up first and goes back to the version before when
-  the API does not come up; nightly backups and a restore; the firewall; services that can do no more than
+  the API does not come up; nightly backups and a restore; a copy of the whole hub on another computer every hour, and
+  a new hub from it (`docs/hub-copies.md`); the firewall; services that can do no more than
   they were started with (`docs/hub-operations.md`, `docs/hub-reliability.md`). The offline runbook, in
   the app and to print (`docs/offline-runbook.md`). Worked examples, property tests, the sync simulation
   and the contracts between the app and the hub (`backend/tests/contract`).

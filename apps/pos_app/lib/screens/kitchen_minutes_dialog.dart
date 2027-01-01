@@ -102,7 +102,7 @@ class _KitchenMinutesDialogState extends State<KitchenMinutesDialog> {
         );
     return AlertDialog(
       title: const Text('Kitchen screens'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520),

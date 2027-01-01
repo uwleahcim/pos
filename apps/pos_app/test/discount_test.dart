@@ -114,11 +114,13 @@ final check = {
 };
 
 /// The order screen on a pretend hub that records what it is sent and approves PIN 9999. It serves [serves]
-/// for the check ([check] by default), and with [slow] it holds its answer to what it is sent until that is
-/// done: the screen has changed the order, and the hub's check is still the one from before.
+/// for the check ([check] by default) of a table for [fields], and with [slow] it holds its answer to what it
+/// is sent until that is done: the screen has changed the order, and the hub's check is still the one from
+/// before.
 Future<(List<Map<String, dynamic>>, List<String>)> pump(
   WidgetTester tester, {
   Map<String, dynamic>? serves,
+  Map<String, dynamic> fields = const {'table': 'A1', 'guests': 6},
   Completer<void>? slow,
 }) async {
   SharedPreferences.setMockInitialValues({});
@@ -133,7 +135,7 @@ Future<(List<Map<String, dynamic>>, List<String>)> pump(
         case '/orders/o1':
           return json({
             'order_id': 'o1',
-            'fields': {'table': 'A1', 'guests': 6},
+            'fields': fields,
             'lines': {'L1': line('Egg roll'), 'L2': line('Peking Duck', fired: true)},
           });
         case '/orders/o1/check':

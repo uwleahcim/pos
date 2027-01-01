@@ -155,14 +155,14 @@ would let these three rules count the whole chain as well.
 
 ## The modules at the root
 
-Thirty-seven modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
+Thirty-eight modules stand at the root of `pos`, beside the packages. Until the audit of 2026-12-08 (item 10)
 nothing said which of them may know of which, beyond the rules for the map services above. Each is of a
 group now, and each group has its rules. A group is a list of modules in a contract, not a folder: the
 modules stand where they stood.
 
 | Group | Its modules | Among themselves | May not import |
 |---|---|---|---|
-| What everything stands on | `cleaning`, `db`, `devices`, `files`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
+| What everything stands on | `cleaning`, `copies`, `db`, `devices`, `files`, `internet`, `localtime`, `migrations`, `money`, `restaurant`, `words` | | every other part |
 | Places | `maps`, `addresses`, `roads` | `roads` over `addresses` over `maps` | the guests, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tls` |
 | Guests | `guest_details`, `guest_tags`, `customers`, `check_guests`, `customers_before`, `phone_list`, `point_changes` | `customers_before`, `phone_list` and `point_changes` over `customers` and `check_guests` over `guest_details` and `guest_tags` | `orders`, `addresses`, `roads`, texting, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |
 | Texting | `text_docs`, `text_links`, `text_media`, `text_out`, `texts`, `texts_pg`, `messaging`, `twilio` | `twilio` over `texts_pg` (the texts kept in PostgreSQL, and which store a hub takes) over `texts` and `messaging` over `text_out` over `text_links` and `text_media` over `text_docs` | `orders`, the guests, places, the books, the guest display; `floor`, `identity`, `keys`, `menu`, `online`, `phones`, `printing`, `push`, `settings`, `shipday`, `tax`, `tls` |

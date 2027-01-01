@@ -261,6 +261,7 @@ class _WaitlistScreenState extends State<WaitlistScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _PartySheet(
         party: party,
         waited: party.waitedAt(_now()),

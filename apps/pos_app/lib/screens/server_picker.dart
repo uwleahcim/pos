@@ -7,9 +7,16 @@ import 'theme.dart';
 /// A party being sat: how many (null where the location counts no guests), and whose table it is when a
 /// host or manager said so (null when whoever seats it takes it themselves).
 class Seating {
-  const Seating(this.guests, [this.server]);
+  const Seating(this.guests, [this.server]) : guessed = 0;
+
+  /// Nobody was asked and nobody said: as many guests as the table has [seats].
+  const Seating.unasked(int seats) : guests = seats, guessed = seats, server = null;
 
   final int? guests;
+
+  /// How many of the [guests] nobody counted: no charge goes on the check for them by itself
+  /// (`Fields.guestsGuessed`).
+  final int guessed;
   final StaffMember? server;
 }
 

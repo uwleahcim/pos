@@ -8,6 +8,10 @@ part of '../location_settings_screen.dart';
 abstract class _LocationSettingsCore extends State<LocationSettingsScreen> {
   Coursing? _coursing;
   String? _loadError;
+  bool _drawn = false; // the page is up: what it shows is in, or is not waited for any longer (`loading.dart`)
+  // What the hub was asked about, by the rows' own words for it, once that is over: whether it answered (if
+  // only that it knows no such thing: an older hub), or gave no answer in time.
+  final _asked = <String, bool>{};
   bool _enabled = true;
   List<_Row> _rows = [];
   String? _defaultKey;
@@ -47,4 +51,27 @@ abstract class _LocationSettingsCore extends State<LocationSettingsScreen> {
 
   /// Whether the PIN that opened this screen may do [power]: its rows show, the others do not.
   bool _may(String power) => widget.holds?.contains(power) ?? true;
+
+  /// The hub asked [about] one thing this screen shows: [put] takes the answer. A hub that gives none leaves
+  /// what the screen has: the row says so ([_noWord], by the same words for it), or is not there.
+  Future<void> _ask<T>(String about, Future<T> Function() read, void Function(T answer) put) async {
+    var answered = true;
+    try {
+      final answer = await read();
+      if (mounted) setState(() => put(answer));
+    } on ApiException catch (err) {
+      answered = err.status == 404;
+    } finally {
+      if (mounted) setState(() => _asked[about] = answered);
+    }
+  }
+
+  /// What a row says that has no word from the hub [about] what it is for: that the hub is asked, as long as
+  /// it is, and once it was, that there is no answer. Most often that is a hub from before the setting;
+  /// [older] is false where even the first hubs knew it, or where the row knows an older hub itself.
+  String _noWord(String about, {bool older = true}) => switch (_asked[about]) {
+    null => 'Asking the hub…',
+    false => 'The hub did not answer. Go back and open this screen again.',
+    true => 'The hub has not answered about $about${older ? ' (an older hub: update it)' : ''}',
+  };
 }

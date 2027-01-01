@@ -11,49 +11,25 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
   PrintLayoutsSettings? _printLayouts; // customizable ticket and bill profiles; null from an older hub
   TicketSkips? _ticketSkips; // the stations each screen prints no ticket at; null from an older hub
 
-  Future<void> _loadPrinters() async {
-    try {
-      final printers = await widget.api.printerSettings();
-      final stations = await widget.api.printStations();
-      if (!mounted) return;
-      setState(() {
-        _printers = printers;
-        _stations = stations;
-      });
-    } on ApiException {
-      // an older hub without printer settings: the card says so
-    }
-    try {
-      final words = await widget.api.ticketWords();
-      if (mounted) setState(() => _ticketWords = words);
-    } on ApiException {
-      // an older hub prints none of the lines: the card shows no switch for them
-    }
-    try {
-      final bill = await widget.api.billSettings();
-      if (mounted) setState(() => _bill = bill);
-    } on ApiException {
-      // nothing answered about the bill: the card shows no row for it
-    }
-    try {
-      final restaurant = await widget.api.restaurantDetails();
-      if (mounted) setState(() => _restaurant = restaurant);
-    } on ApiException {
-      // nothing answered about the restaurant's details: the card shows no row for them
-    }
-    try {
-      final layouts = await widget.api.printLayouts();
-      if (mounted) setState(() => _printLayouts = layouts);
-    } on ApiException {
-      // nothing answered about paper layouts: the card shows no row for them
-    }
-    try {
-      final skips = await widget.api.ticketSkips();
-      if (mounted) setState(() => _ticketSkips = skips);
-    } on ApiException {
-      // nothing answered about the screens that skip a station: the card shows no row for them
-    }
+  /// What the card shows, each asked of the hub by itself. The printers say so when there is no answer; the
+  /// rest is not there then.
+  List<Future<void> Function()> get _printerReads {
+    final api = widget.api;
+    return [
+      // in one step: the row says which stations have no printer
+      () => _ask('printers', () async => (await api.printerSettings(), await api.printStations()), (read) {
+        _printers = read.$1;
+        _stations = read.$2;
+      }),
+      () => _ask('what the tickets say', api.ticketWords, (words) => _ticketWords = words),
+      () => _ask('the bill', api.billSettings, (bill) => _bill = bill),
+      () => _ask("the restaurant's details", api.restaurantDetails, (restaurant) => _restaurant = restaurant),
+      () => _ask('the print layouts', api.printLayouts, (layouts) => _printLayouts = layouts),
+      () => _ask('the stations a screen skips', api.ticketSkips, (skips) => _ticketSkips = skips),
+    ];
   }
+
+  Future<void> _loadPrinters() => sideBySide(_printerReads);
 
   String get _printLayoutsLine {
     final layouts = _printLayouts!;
@@ -147,7 +123,7 @@ mixin _LocationPrinters on _LocationSettingsCore, _LocationSearch {
   /// One line on the printers: how many, and the stations the menu prints at that have none.
   String get _printersLine {
     final printers = _printers;
-    if (printers == null) return 'The hub has not answered about printers (an older hub: update it)';
+    if (printers == null) return _noWord('printers');
     final count = printers.printers.length;
     final head = count == 0
         ? 'No printer yet'

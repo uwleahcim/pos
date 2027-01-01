@@ -124,6 +124,7 @@ class _SearchPickDialogState extends State<_SearchPickDialog> {
         if (q.isEmpty || e.value.toLowerCase().contains(q) || e.key.toLowerCase().contains(q)) e,
     ];
     return AlertDialog(
+      scrollable: onItsSide(context),
       title: Text(widget.title),
       content: SizedBox(
         width: 420,

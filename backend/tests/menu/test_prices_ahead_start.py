@@ -298,7 +298,10 @@ def test_prices_that_wait_are_started_at_a_press_and_ring_at_once():
     assert (h.menu.revision, h.told) == (revision + 1, told + 1)  # one save, told to the screens as a save is
     assert h.heard == ["menu", "prices_ahead"]  # the menu changed, and so did the list of what waits
     # the answer is what the screen reads from now on: nothing waits, and nothing ran
-    assert set(answer) == {"started", "waiting", "ran", "revision"} and answer == {"started": kept_["id"], **read(h)}
+    assert set(answer) == {"started", "waiting", "ran", "revision", "kinds"} and answer == {
+        "started": kept_["id"],
+        **read(h),
+    }
     assert (answer["waiting"], answer["ran"], answer["revision"]) == ([], [], h.menu.revision)
     # and what the hub keeps of the set says whose press it was, and the day it is on the menu from
     (row,) = h.menu._ahead._rows

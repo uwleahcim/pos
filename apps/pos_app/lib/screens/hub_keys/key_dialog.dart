@@ -129,6 +129,8 @@ class _HubKeyDialogState extends State<HubKeyDialog> {
     final quiet = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final ids = [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), LengthLimitingTextInputFormatter(10)];
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(widget.info.title),
       content: SizedBox(
         width: 380,

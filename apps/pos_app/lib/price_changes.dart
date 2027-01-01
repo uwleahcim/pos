@@ -22,11 +22,14 @@ List<Map<String, dynamic>> _rows(Object? value) => [
 /// "$9.95 to $10.95": a price before a save and after it, as the paper says it ("9.95 to 10.95").
 String wasToNow(String was, String now) => '${dollars(was)} to ${dollars(now)}';
 
-/// What a size of a dish sold for before a save, and what it sells for since.
+/// What a size of a dish sold for before a save, and what it sells for since. A price a menu has of its own for
+/// a size (docs/menus.md, "A price of its own on a menu") is one too, listed after the sizes under that menu's
+/// name: "On Lunch" ([menu]).
 class PriceOfSize {
   const PriceOfSize({
     this.id = '',
     this.category,
+    this.menu,
     this.dish,
     this.size,
     required this.was,
@@ -38,6 +41,7 @@ class PriceOfSize {
   factory PriceOfSize.fromJson(Map<String, dynamic> json) => PriceOfSize(
     id: _s(json['id']),
     category: _named(json['category']),
+    menu: _named(json['menu']),
     dish: _named(json['dish']),
     size: _named(json['size']),
     was: _s(json['was']),
@@ -52,8 +56,13 @@ class PriceOfSize {
   /// a hub older than changing what waits (in a save's list: older than putting prices back).
   final String id;
 
-  /// The dish's category as the menu names it now; none for a dish that is gone from the menu since.
+  /// The dish's category as the menu names it now; none for a dish that is gone from the menu since. Of a
+  /// price a menu has of its own, that menu, "On Lunch": such prices stand together, by menu.
   final String? category;
+
+  /// The menu whose own price it is, "Lunch"; none for what a size sells for as usual, and from a hub older
+  /// than listing the prices menus have of their own.
+  final String? menu;
 
   /// The dish as the menu names it now; none for one that is gone from the menu since.
   final String? dish;
@@ -83,6 +92,16 @@ class PriceOfSize {
     (null, final size?) => size,
     (null, null) => 'A dish',
   };
+
+  /// The same where no heading says which menu's own price it is: "Chicken Wings, 6 pieces, on Lunch".
+  String get whole => menu == null ? what : '$what, on $menu';
+
+  /// What its line in a list says, under the heading of its [category]: [what]. One that stands under no
+  /// category, as it is gone from the menu, says the menu it was on itself.
+  String get listed => category == null ? whole : what;
+
+  /// It at [price], as the hub is asked to keep it for a day or to put it back.
+  PriceToKeep at(String price) => menu == null ? PriceToKeep.size(id, price) : PriceToKeep.menu(id, price, menu: menu!);
 
   String get prices => wasToNow(was, now);
 }
@@ -224,7 +243,7 @@ class PriceSave {
   /// exactly these on the menu, or nothing.
   List<PriceToKeep> get backs => [
     for (final size in sizes)
-      if (size.back case final back? when size.id.isNotEmpty) PriceToKeep.size(size.id, back),
+      if (size.back case final back? when size.id.isNotEmpty) size.at(back),
     for (final option in options)
       if (option.back case final back? when option.id.isNotEmpty) PriceToKeep.option(option.id, back),
   ];

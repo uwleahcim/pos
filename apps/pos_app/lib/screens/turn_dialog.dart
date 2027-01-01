@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../roster.dart';
+import 'compact.dart';
 import 'theme.dart';
 
 /// Tells the hub that [server] is in tonight's turn for a table ([on]) or out of it, and answers with the
@@ -74,7 +75,7 @@ class _TurnDialogState extends State<TurnDialog> {
     ];
     return AlertDialog(
       title: const Text("Tonight's turn"),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

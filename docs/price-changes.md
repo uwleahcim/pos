@@ -15,6 +15,10 @@ Since 25 December 2026 a save's old prices can be **put back** from the list, at
 showed every one of them: "Put the old prices back", below. It is the one thing on this page that changes
 the menu of the POS. That part needs the hub and the app of that day; no migration.
 
+Since 28 December 2026 (the owner's pick) **the prices a menu has of its own** (Lunch's) are listed, printed
+and put back with the others, under that menu's name: "On Lunch". The hub first, then the apps; no migration.
+The log has always held them, so the saves made before that day list them too.
+
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page** › **Prices that changed**, the last of the
@@ -35,10 +39,15 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
   each with the price before and after: "Chicken Wings, 6 pieces" and "$9.95 to $10.95". A dish with one
   size is named alone: "Egg Roll (2)". After the dishes come **the options**, by their group, with what
   each added before and adds now: "OPTIONS: ADD ONS", "Extra shrimp", "$3.00 to $3.50".
+- **The prices a menu has of its own** (`menus.md`, "A price of its own on a menu") stand between the dishes
+  and the options, under that menu's name: "ON LUNCH", "General Tso's Chicken, Pint", "$9.95 to $10.45". The
+  dishes under it are in the order of your categories, and they are counted with the others in "12 prices went
+  up". One you changed on the dish's own page is listed like one that a raise took along.
 - **Names are the ones your menu has today.** A dish you renamed since is listed by its new name, in the
   category it is in now.
 - **A dish or an option you deleted since** is still listed, after the rest, under "No longer on the menu"
-  (for an option, "Options no longer on the menu"), by what the log has of it: the name its size had.
+  (for an option, "Options no longer on the menu"), by what the log has of it: the name its size had. A
+  menu's own price of such a dish says the menu too: "Large, on Lunch".
 - **Who saved** is the name of the person whose PIN the menu editor was opened with. A save that was made
   by reading the menu's files in on the hub (`hubctl menu import`) says "an import of the menu".
 - **A save that was the start of prices kept for a day** (`prices-ahead.md`) says so in place of "Saved
@@ -61,7 +70,8 @@ The list is of what was **saved**. A price typed on the page and not saved yet i
 - The paper is headed with your restaurant's name and **PRICES CHANGED**, with the day the prices were
   saved. Under that it says when they were saved and by whom, how many prices went up and down, and when
   it was printed and by whom. Then a block for each category with a row for each price ("Chicken Wings,
-  6 pieces" and "9.95 to 10.95"), and the options by their group.
+  6 pieces" and "9.95 to 10.95"), a block for each menu whose own prices changed ("ON LUNCH"), and the options
+  by their group.
 - The **print log** lists it as a "Price list", under **Other**, and it can be printed again from
   there like any paper.
 - With no printer set up the page says so and nothing is printed. If the hub does not answer, the page
@@ -79,6 +89,8 @@ under an open save, puts every price of that save back to what it was before it.
   since stays as it is, so nobody's later work is undone by the way. The box lists what stays under the
   prices that go back, each with why: "Changed again since", "Has its old price already", "No longer on the
   menu".
+- **A menu's own prices go back with the rest**, under "ON LUNCH" in the box. One that was taken off since, so
+  that Lunch charges the usual price again, stays off: "Has no price of its own there now".
 - **What goes back is one save of yours.** It is listed at the top of the page like any save, "Saved by"
   whoever pressed, with each price from what it was to what it is again. It prints like any save. And it
   can be put back in its turn, which brings the raise back.
@@ -101,8 +113,10 @@ under an open save, puts every price of that save back to what it was before it.
 
 ## Good to know
 
-- **It lists what a size sells for and what an option adds.** A price a menu has of its own for a size
-  (a lunch price) is not in the list yet: see "Not built".
+- **It lists what a size sells for, what a menu charges for it in place of that, and what an option adds.**
+- **The first price a menu is given for a size is not listed**, and neither is one that is taken off again:
+  that menu had no price of its own before the one, and has none after the other. The menu's History in the
+  editor says both.
 - A **size that is new** has no price before, so it is not listed as a change; neither is a size that was
   deleted. The menu's History in the editor says both.
 - An **option that is free** is not listed, whatever number it keeps, and neither is an option in the save
@@ -124,7 +138,9 @@ under an open save, puts every price of that save back to what it was before it.
   editor says what those were.
 - **Sending the list**: by e-mail, to the website, or to a printer's file. It is read on the screen or
   printed on the receipt printer.
-- **A menu's own prices** (what Lunch rings a size at) and **what a word costs** (Extra, Light) in the list.
+- **What a word costs** (Extra, Light) in the list.
+- **The first price a menu is given for a size**, or one taken off again, listed with the usual price beside
+  it. **One menu's prices alone** printed or put back.
 - **New and deleted sizes** in the list, with the one price they have.
 - **Several saves printed as one paper**, or the changes between two days added up ("from 9.95 on Monday to
   11.95 today" where two saves each raised it).
@@ -135,10 +151,11 @@ under an open save, puts every price of that save back to what it was before it.
 ## For developers
 
 - **The hub decides everything.** `MenuStore.price_rows(saves)` (`backend/src/pos/menu/store.py`) reads the
-  rows of `audit_log` whose price is another before and after (`item_variant.base_price`; and
+  rows of `audit_log` whose price is another before and after (`item_variant.base_price`;
   `modifier_option.price` where the option's `price_mode` is `delta` or `absolute` and the same before and
-  after), for the newest `saves` moments of the log, each with the code its dish or group has now. Every
-  row of one save has one `at`: a save is one transaction.
+  after; and each key of `menu_entry.price_overrides` that has an amount both before and after), for the
+  newest `saves` moments of the log, each with the code its dish or group has now. Every row of one save has
+  one `at`: a save is one transaction.
   `pos.menu.price_changes.saves(rows, defs)` makes the list: newest first, each
   save `{save, at, by, up, down, sizes[{category, dish, size, was, now}], options[{group, option, was,
   now}]}` in menu order, with the names the menu has now. `save` is the largest row number of the save and
@@ -148,6 +165,17 @@ under an open save, puts every price of that save back to what it was before it.
   `ahead_back_from` is the day the prices it ended had started, for a save that put prices back after a
   stretch of days, else null. `MenuService.price_changes`
   answers nothing where the menu is kept in no database (the hub in memory, as the tests run it).
+- **A menu's own prices** are the third `kind` of price beside `size` and `option`: `menu`, with the `id`
+  "lunch:WINGS@WINGS:6pc", the dish's place on that menu (the entry) and the size (`own_key`). One row of the
+  log can be several of them, as an entry holds the price of every size it has one for: the third part of
+  `PRICES` in `pos/menu/price_rows.py`. `pos.menu.priced.Priced` reads what a menu has for each kind;
+  `price_changes`, `put_back` and `ahead` ask it. In the answer they are further rows of `sizes`, after the
+  sizes' own (and what is gone since after all of those), by menu in the order of the tabs, with "On Lunch"
+  as their `category` and one key more, `menu` ("Lunch"). So an app from before that key shows them under the
+  right heading and with the right prices; what it asks to have put back names them as sizes, which is not
+  what the hub would put back, and the hub answers 409 `stale` and changes nothing. In the app the key is
+  `PriceOfSize.menu`: `whole` says the menu where no heading does, and `at` names the line as the hub is
+  asked for it.
 - **The calls** (`backend/src/pos/api/price_changes.py`, power `menu`): `GET /admin/menu/price-changes?saves=20`
   (1 to 100) answers `PriceChanges`; `POST /admin/menu/price-changes/print {save, printer}` answers 202
   `PricePaperPrinted`, 409 `no_printer`, 404 `no_such_save`. Money is written as the hub writes money.
@@ -224,3 +252,10 @@ box; a small phone with large type, where both boxes keep the phone's width, and
 runs the window's width; a menu saved at another terminal and the end of a stretch taken back there, each
 as a mark on Read again, and this terminal's own press marking nothing; the button waiting while the list
 is read; and the editor behind reading its menu again.
+
+The prices a menu has of its own: `backend/tests/menu/test_own_prices.py` has what is a price of one and what
+is none, one row of the log that is several prices, their block and their order, a dish and a menu that are
+gone since, the first one and one taken off listed nowhere, the paper, and against PostgreSQL a raise of them
+listed, put back, changed again since and taken off since. `apps/pos_app/test/own_prices_ahead_test.dart` has
+them read, listed under their menu, put back under the kind the hub knows, and the line of one that has no
+price there any more.

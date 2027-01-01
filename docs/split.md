@@ -100,7 +100,8 @@ check it is for, and each check then says what was paid on it and what it still 
 - The order: field `split` (`{by: seat}`, `{by: dish}`, `{by: even, ways: n}`; anything else is one check)
   and, on a line, `checks` (a list of check numbers 1 to 20; set with `set_line`, null puts the dish back
   where the split places it). `checks` is in `LINE_FIELDS` and not in `KITCHEN_FIELDS`. An `add_line` with
-  `replaces` inherits the replaced line's `checks`. A `pay` may carry `check`.
+  `replaces` inherits the replaced line's `checks`; one more of a dish the kitchen has (`more_of`) is rung in
+  with them. A `pay` may carry `check`.
 - `backend/src/pos/orders/split.py`: `split_of(fields)`, `placed(state, split)` (which checks there are and
   which each dish is on), `parts` (equal parts), `prorate` (in proportion, largest remainder) and
   `split_checks`, which `check_for` calls. `GET /orders/{id}/check` gains `split` and `checks`: per check

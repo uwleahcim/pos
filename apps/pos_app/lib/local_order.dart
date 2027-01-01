@@ -10,18 +10,47 @@ import 'dart:math' as math;
 
 import 'allergies.dart';
 import 'api.dart';
+import 'delivery_fee.dart';
 import 'floor.dart';
 import 'kitchen_word.dart';
 import 'menu.dart';
 import 'money.dart';
+import 'order_fields.dart' show guessedGuests;
 import 'outbox.dart';
 
 export 'money.dart';
 
 /// What the screen knew about a line it added: the price the menu showed, the choices picked, and the dish,
-/// so the line can be shown priced and reopened before the backend has answered.
+/// so the line can be shown priced and reopened before the backend has answered. It is kept with the step that
+/// adds the line ([toJson], `Outbox.known`), so the check says the same when it is left and opened again.
 class LocalLine {
   const LocalLine({this.unitPrice, this.modifiers = const [], this.itemId, this.entryId, this.zhName, this.taxClass});
+
+  /// What [toJson] wrote, read back. What is not as it writes it is not known.
+  factory LocalLine.of(Map<String, dynamic> json) {
+    String? word(String key) => switch (json[key]) {
+      final String said => said,
+      _ => null,
+    };
+    return LocalLine(
+      unitPrice: word('unit_price'),
+      taxClass: word('tax_class'),
+      modifiers: [if (json['modifiers'] case final List<dynamic> said) ...said.map(CheckModifier.fromJson)],
+      itemId: word('item_id'),
+      entryId: word('entry_id'),
+      zhName: word('zh_name'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'unit_price': ?unitPrice,
+    'tax_class': ?taxClass,
+    if (modifiers.isNotEmpty) 'modifiers': [for (final modifier in modifiers) modifier.toJson()],
+    'item_id': ?itemId,
+    'entry_id': ?entryId,
+    'zh_name': ?zhName,
+  };
+
   final String? unitPrice;
 
   /// The class the dish is taxed as (the menu's `tax_class`: food, an alcoholic drink, a gift card), where
@@ -69,15 +98,19 @@ LocalLine knownOf(Line line, {LocalLine? mine, CheckLine? priced}) {
 /// marks it. The first [accepted] of [ops] are the ones a hub has already taken (`Outbox.accepted`). They
 /// are laid over the read like the rest, since a read that began before the hub's answer may not show them,
 /// but they mark nothing: the hub has them. (A read that began before the answer is not counted as showing
-/// them, so they stay laid over until a later read, which can be half a minute away. Marked, a line whose
-/// count or place had changed kept its mark all that time: Mike, 2026-12-01.)
-Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0}) {
+/// them, so they stay laid over until a later read, which can be half a minute away when the hub goes again.
+/// Marked, a line whose count or place had changed kept its mark all that time: Mike, 2026-12-01.)
+///
+/// [fees] is the location's list of what a delivery costs, as this device read it last: a price that was picked
+/// here has its amount from it until the hub has written it ([DeliveryFees.priced]).
+Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 0, DeliveryFees? fees}) {
   if (ops.isEmpty) return order;
   var status = order.status;
   final fields = {...order.fields};
   final lines = {for (final l in order.lines) l.lineId: l};
   final payments = [...order.payments];
   final allergies = [...order.allergies];
+  final more = <String>{}; // the dishes laid here as more of one the kitchen has, until a send takes them
   var due = order.due;
   for (final (place, op) in ops.indexed) {
     final waits = place >= accepted; // still to reach a hub
@@ -85,7 +118,9 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
     final data = (op['data'] as Map?)?.cast<String, dynamic>() ?? const {};
     switch (op['kind']) {
       case 'create' || 'set_field':
+        if (data.containsKey('guests')) fields.remove('guests_guessed'); // somebody counted them, as the hub takes it
         fields.addAll(data);
+        if (fees?.priced(data['delivery_fee']) case final fee?) fields['delivery_fee'] = fee;
       case 'add_line':
         final id = data['line_id'] as String;
         if (lines.containsKey(id)) continue; // the backend has it already
@@ -99,11 +134,11 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
           seat: data['seat'] as int?,
           course: data['course'] as String?,
           note: data['note'] as String? ?? '',
-          // after everything on the check, as the hub places it
-          rank: (data['rank'] as num?)?.toDouble() ?? lines.values.fold(0.0, (top, l) => math.max(top, l.rank)) + 1,
+          rank: (data['rank'] as num?)?.toDouble() ?? _last(lines),
           entryId: req?.entryId,
           request: req,
           replaces: data['replaces'] as String?,
+          moreOf: data['more_of'] as String?,
           by: data['by'] as String? ?? '',
           byId: data['by_id'] as String?,
           // an edit voids a dish and adds the changed one: it stays on the checks the dish was put on
@@ -116,7 +151,9 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
         );
       case 'set_line':
         final line = lines[data['line_id']];
-        if (line != null && line.isActive) {
+        if (line != null && line.isActive && line.fired && _saysHowMany(data)) {
+          _asMany(lines, line, op, data, laid: more, waits: waits);
+        } else if (line != null && line.isActive) {
           lines[line.lineId] = line.copyWith(
             qty: data['qty'] as int?,
             note: data['note'] as String?,
@@ -161,6 +198,7 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
           }
         }
         if (went) {
+          more.clear();
           for (final line in lines.values.toList()) {
             if (line.onHold) lines[line.lineId] = line.copyWith(onHold: false);
           }
@@ -215,6 +253,118 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
   );
 }
 
+/// The place after everything on the check, where the hub puts a dish that names none.
+double _last(Map<String, Line> lines) => lines.values.fold(0.0, (top, line) => math.max(top, line.rank)) + 1;
+
+/// Whether a `set_line` says how many of the dish there are and nothing else of it.
+bool _saysHowMany(Map<String, dynamic> data) =>
+    data['qty'] is int && !const ['seat', 'course', 'note', 'rank', 'checks', 'on_hold'].any(data.containsKey);
+
+/// [lines] once [op] has said how many there are to be of [sent], a dish the kitchen has, for a screen that
+/// showed it as nobody's having sent it. The hub leaves the dish as it was sent, and what is more than that is
+/// a dish of its own, named by the operation, which waits for a send (docs/voids.md, "More of a dish the
+/// kitchen has"; `pos.orders.more`, held to the same examples: test/golden_contract_test.dart). The number is
+/// the whole one, so what is on the check as more of it counts: laid over a read that shows it already, the
+/// operation changes nothing. Before, the check showed three of the dish and beside it the two that waited.
+/// [laid] are the dishes put on so by the operations before this one.
+void _asMany(
+  Map<String, Line> lines,
+  Line sent,
+  Map<String, dynamic> op,
+  Map<String, dynamic> data, {
+  required Set<String> laid,
+  required bool waits,
+}) {
+  bool isMore(Line line) {
+    final met = <String>{};
+    for (var of = line.moreOf; of != null && met.add(of); of = lines[of]?.moreOf) {
+      if (of == sent.lineId) return true;
+    }
+    return false;
+  }
+
+  final beside = [
+    for (final line in lines.values)
+      if (line.isActive && isMore(line)) line,
+  ];
+  final open = beside.where((line) => !line.fired || laid.contains(line.lineId)).firstOrNull;
+  final rest = beside.fold((data['qty'] as int) - sent.qty, (n, line) => identical(line, open) ? n : n - line.qty);
+  final id = op['op_id'] as String? ?? '';
+  if (rest < 0) return; // fewer than the kitchen has is a void, and the hub asks for one
+  if (open != null) {
+    lines[open.lineId] = rest == 0
+        ? open.copyWith(status: 'removed', pending: waits ? true : null)
+        : open.copyWith(qty: rest, pending: waits ? true : null);
+  } else if (rest > 0 && id.isNotEmpty && !lines.containsKey(id)) {
+    laid.add(id);
+    // said by a screen out of reach before the dish was sent: it goes with that send, as it would have
+    final at = int.tryParse((op['hlc'] as String? ?? '').split('-').first);
+    final went = at != null && sent.sentMs != null && at < sent.sentMs!;
+    lines[id] = Line(
+      lineId: id,
+      item: sent.item,
+      qty: rest,
+      status: 'active',
+      seat: sent.seat,
+      course: sent.course,
+      note: sent.note,
+      rank: _last(lines),
+      fired: went,
+      sentMs: went ? sent.sentMs : null,
+      request: sent.request,
+      itemId: sent.itemId,
+      entryId: sent.entryId,
+      zhName: sent.zhName,
+      moreOf: sent.lineId,
+      by: data['by'] as String? ?? '',
+      byId: data['by_id'] as String?,
+      checks: sent.checks,
+      pending: waits,
+    );
+  }
+}
+
+/// The guests [order] says it has: none where it says no number.
+int _guests(Order order) => switch (order.fields['guests']) {
+  final int guests => guests,
+  _ => 0,
+};
+
+/// How many of them somebody counted, or its dishes count: as many as there are seats with a dish. The hub goes
+/// by the same (`pos.orders.party`, held to the same examples: test/golden_contract_test.dart).
+int _counted(Order order) {
+  final guests = _guests(order), guessed = guessedGuests(order.fields);
+  if (guessed == 0) return guests;
+  final served = {
+    for (final line in order.activeLines)
+      if ((line.seat ?? 0) > 0) line.seat,
+  };
+  return math.min(guests, math.max(guests - guessed, served.length));
+}
+
+/// What bringing [order] to the customer costs, as the row the hub puts on its check: only while it is a
+/// delivery, and only where there is something to charge (`fee_charged` of `pos.orders.delivery_fee`). It goes by
+/// the order on this screen, where another price was picked or the customer comes for it after all. [had] is the
+/// row the check has: it stays where it charges the same, and where nobody here knows what the new price is.
+CheckCharge? _deliveryFee(Order order, CheckCharge? had, TaxTable? table) {
+  if (!order.isDelivery) return null;
+  final fee = order.deliveryFee;
+  if (fee == null) return order.fields['delivery_fee'] == null ? null : had;
+  if (cents(fee.amount) == 0) return null;
+  if (had != null && cents(had.value) == cents(fee.amount)) return had;
+  const taxClass = 'delivery_fee';
+  final taxed = fee.taxed && (table == null || table.ratesOn(taxClass).isNotEmpty);
+  return CheckCharge(
+    chargeId: CheckCharge.deliveryFee,
+    name: 'Delivery fee',
+    kind: 'amount',
+    value: fee.amount,
+    amount: fee.amount,
+    taxed: taxed,
+    taxClass: taxed ? taxClass : null,
+  );
+}
+
 /// The backend's check, worked out again for the lines this screen added or took off since: `estimated`
 /// until the backend has priced them.
 ///
@@ -237,9 +387,18 @@ Order withLocalOps(Order order, List<Map<String, dynamic>> ops, {int accepted = 
 Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   final active = order.activeLines;
   final known = {for (final l in check?.lines ?? const <CheckLine>[]) l.lineId: l};
+  // the charges the location puts on by itself go by the party as this screen has it: somebody has counted
+  // the guests, or one has come or gone
+  final guests = _guests(order), counted = _counted(order);
+  final own = check?.own?.map((c) => c.at(guests: guests, counted: counted)).toList();
+  final table = check?.taxTable;
+  final hadFee = check?.charges.where((c) => c.isDeliveryFee).firstOrNull;
+  final fee = _deliveryFee(order, hadFee, table); // and what a delivery costs by the order as it is here
   final changed =
       active.any((l) => known[l.lineId]?.qty != l.qty) ||
       known.keys.any((id) => !active.any((l) => l.lineId == id)) ||
+      (own ?? const []).indexed.any((c) => c.$2.stands != check!.own![c.$1].stands) ||
+      !identical(fee, hadFee) ||
       order.payments.length != (check?.payments.length ?? 0);
   if (check != null && !changed) return check;
 
@@ -260,7 +419,11 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
       );
       continue;
     }
-    final mine = local[line.lineId];
+    // more of a dish the kitchen has costs what that dish does, where no screen put it on by itself ([_asMany])
+    final dish = line.moreOf == null ? null : order.lines.where((l) => l.lineId == line.moreOf).firstOrNull;
+    final mine =
+        local[line.lineId] ??
+        (dish == null ? null : knownOf(dish, mine: local[dish.lineId], priced: known[dish.lineId]));
     final price = mine?.unitPrice;
     if (mine == null || price == null) continue; // added on another device: its price comes with the next read
     lines.add(
@@ -279,7 +442,6 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
   }
   final subtotal = lines.fold(0, (sum, l) => sum + cents(l.total));
 
-  final table = check?.taxTable;
   final net = {for (final l in lines) l.lineId: cents(l.total)}; // what each line is worth after its discounts
   final classes = {for (final l in lines) l.lineId: l.taxClass ?? _food};
   final qty = {for (final l in lines) l.lineId: l.qty};
@@ -318,7 +480,17 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
 
   final charges = <CheckCharge>[];
   var chargeTotal = 0;
-  for (final c in check?.charges ?? const <CheckCharge>[]) {
+  for (final c in [
+    for (final c in own ?? const <OwnCharge>[])
+      if (c.stands == 'on') c.charge,
+    // the ones that do not go by the list: somebody put them on, or it is the one fee the location has for every
+    // delivery, which gives way to the price picked for this one
+    for (final c in check?.charges ?? const <CheckCharge>[])
+      if (!c.isDeliveryFee &&
+          (own == null || !(c.automatic && fee != null) && !own.any((o) => o.chargeId == c.chargeId)))
+        c,
+    ?fee,
+  ]) {
     final amount = c.kind == 'percent' ? percentOf(discounted, c.value, rule) : cents(c.value, rule);
     chargeTotal += amount;
     charges.add(c.withAmount(money(amount)));
@@ -362,6 +534,7 @@ Check estimateCheck(Check? check, Order order, Map<String, LocalLine> local) {
     discountTotal: money(discountTotal),
     charges: charges,
     chargeTotal: money(chargeTotal),
+    own: own,
     taxLines: taxLines,
     tax: money(tax),
     taxRatePct: ratePct,
@@ -519,6 +692,7 @@ Map<String, List<TableCheck>> queuedChecks(Outbox outbox) {
           TableCheck(
             orderId: id,
             guests: order.fields['guests'] as int?,
+            guessed: guessedGuests(order.fields),
             server: order.fields['server'] as String?,
             serverId: order.fields['server_id'] as String?,
             openedMs: opened[id],

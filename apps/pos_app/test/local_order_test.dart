@@ -78,6 +78,62 @@ void main() {
     ]);
   });
 
+  test('more of a dish the kitchen has costs what the dish does, before the hub has priced it', () {
+    // another screen sent the beer a moment ago; this one had said three (golden.json, `more`)
+    final read = Order(
+      orderId: 'o1',
+      status: 'open',
+      fields: const {},
+      lines: [
+        const Line(
+          lineId: 'L1',
+          item: 'Tsingtao',
+          qty: 1,
+          status: 'active',
+          seat: 2,
+          course: '1',
+          note: 'cold',
+          fired: true,
+        ),
+      ],
+      fired: const {},
+    );
+    final check = Check.fromJson(const {
+      'lines': [
+        {
+          'line_id': 'L1',
+          'name': 'Tsingtao',
+          'qty': 1,
+          'unit_price': '8.50', // with its choices
+          'total': '8.50',
+          'tax_class': 'alcohol',
+          'modifiers': [
+            {'label': 'In a glass', 'price': '1.00', 'amount': '1.00'},
+          ],
+        },
+      ],
+      'subtotal': '8.50',
+      'tax_rate_pct': '7.00',
+      'tax': '0.60',
+      'total': '9.10',
+    });
+    final order = withLocalOps(read, [
+      {
+        ...op('set_line', {'line_id': 'L1', 'qty': 3, 'by': 'Amy', 'by_id': 's1'}),
+        'op_id': 'n1',
+      },
+    ]);
+    final extra = order.lines.last;
+    expect((extra.lineId, extra.item, extra.qty, extra.fired, extra.moreOf), ('n1', 'Tsingtao', 2, false, 'L1'));
+    expect((extra.seat, extra.course, extra.note, extra.by, extra.byId), (2, '1', 'cold', 'Amy', 's1'));
+    final sums = estimateCheck(check, order, const {});
+    expect(
+      [for (final l in sums.lines) (l.lineId, l.qty, l.total, l.taxClass)],
+      [('L1', 1, '8.50', 'alcohol'), ('n1', 2, '17.00', 'alcohol')],
+    );
+    expect(sums.line('n1')!.modifiers.single.amount, '2.00');
+  });
+
   test('a new check shows its table and dishes before the hub has heard of it', () {
     final order = withLocalOps(const Order.empty('o1'), [
       op('create', {'table': 'A7', 'guests': 4}),
@@ -220,6 +276,35 @@ void main() {
     expect(knownOf(line, mine: mine).unitPrice, '12.00');
     expect(knownOf(line).unitPrice, isNull);
     expect(knownOf(line).modifiers, isEmpty);
+  });
+
+  test('what a screen knew of a dish it rang in reads back whole from the words it is kept in', () {
+    // kept beside the step while that waits (Outbox.known), on the disk too: the choices with what each costs,
+    // the class it is taxed as, its Chinese name
+    const chicken = LocalLine(
+      unitPrice: '26.45',
+      taxClass: 'prepared_food',
+      itemId: 'GTC',
+      entryId: 'dinner:87',
+      zhName: '\u5de6\u5b97\u9e21',
+      modifiers: [
+        CheckModifier('Brown rice', price: '1.00', amount: '2.00'),
+        CheckModifier('no shrimp'),
+        CheckModifier('Spicy mayo', price: '0.50', amount: '0.50', depth: 1),
+      ],
+    );
+    final back = LocalLine.of(jsonDecode(jsonEncode(chicken.toJson())) as Map<String, dynamic>);
+    expect((back.unitPrice, back.taxClass, back.zhName), ('26.45', 'prepared_food', '\u5de6\u5b97\u9e21'));
+    expect((back.itemId, back.entryId), ('GTC', 'dinner:87'));
+    expect(back.modifiers.map((m) => (m.label, m.price, m.amount, m.depth)), [
+      ('Brown rice', '1.00', '2.00', 0),
+      ('no shrimp', '0.00', '0.00', 0),
+      ('Spicy mayo', '0.50', '0.50', 1),
+    ]);
+    // a dish whose price nobody knew says none, and what is of no use is passed over
+    expect(const LocalLine(itemId: 'C5').toJson(), {'item_id': 'C5'});
+    final odd = LocalLine.of(const {'unit_price': 3.5, 'modifiers': 'none', 'zh_name': 7});
+    expect((odd.unitPrice, odd.modifiers.length, odd.zhName), (null, 0, null));
   });
 
   test('a price change reads with its sign, and what a discount took off in parentheses', () {

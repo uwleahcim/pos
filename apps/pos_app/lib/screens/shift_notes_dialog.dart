@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../shift_notes.dart';
+import 'compact.dart';
 
 /// A note's words, and under them who wrote it, when, and how long it is up.
 class NoteWords extends StatelessWidget {
@@ -55,7 +56,7 @@ class ShiftNotesDialog extends StatelessWidget {
     final theme = Theme.of(context);
     return AlertDialog(
       key: const ValueKey('shift-notes'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       icon: const Icon(Icons.sticky_note_2_outlined),
       title: Text(notes.length == 1 ? 'A note for the shift' : '${notes.length} notes for the shift'),
       content: ConstrainedBox(

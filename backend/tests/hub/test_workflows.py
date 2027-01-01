@@ -4,6 +4,8 @@ actions they run, which are other people's code with that token in hand."""
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
 import re
 import subprocess
 import sys
@@ -103,6 +105,31 @@ def test_the_reading_of_a_fetch_knows_one_when_it_sees_one(tmp_path):
     tried(FETCH, CHECK, OPEN)
     tried("curl -fsS http://127.0.0.1:8000/health")
     tried("test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/x)\" = 404")
+
+
+def a_shell_s(path: Path) -> bool:
+    first = path.read_bytes()[:200].split(b"\n")[0]
+    return re.match(rb"#!.*\b(ba|da)?sh\b|# shellcheck shell=", first) is not None
+
+
+def test_every_script_of_the_hub_is_linted():
+    """`infra/hub/copies` came with two, and the step names its files one by one."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())
+    lint = next(step["run"] for step in told["jobs"]["hub"]["steps"] if "shellcheck" in step.get("run", ""))
+    there = [path for path in (REPO / "infra" / "hub").rglob("*") if path.is_file() and a_shell_s(path)]
+    assert len(there) >= 8 and {str(path.relative_to(REPO)) for path in there} <= set(lint.split())
+
+
+def test_what_runs_on_a_mac_is_tried_on_a_mac():
+    """`pos-copies` runs in the `sh` of a Mac, with a Mac's own `sed`, `find` and `df`: no Linux machine says that
+    it works there."""
+    told = yaml.safe_load((REPO / ".github" / "workflows" / "apple-build.yml").read_text())
+    job = told["jobs"]["apple"]
+    assert job["runs-on"].startswith("macos-") and told[True]["schedule"]
+    step = next(step for step in job["steps"] if "tests/hub/test_copies_there.py" in step.get("run", ""))
+    assert "--require-hashes" in step["run"]
+    # (with the app's build broken, too)
+    assert step["if"] == "${{ !cancelled() }}"
 
 
 def test_the_image_is_scanned_as_a_hub_would_build_it_today():
@@ -208,6 +235,62 @@ def test_a_machine_with_nothing_to_run_is_red_and_does_not_run_everything(tmp_pa
     assert shard(2, 2, ".", "test_*.py", cwd=tmp_path).returncode != 0
     assert shard(3, 2, ".", "test_*.py", cwd=tmp_path).returncode != 0
     assert shard(1, 2, ".", "test_*.py", cwd=tmp_path).stdout == "test_one.py\n"
+
+
+@pytest.fixture
+def pushed(tmp_path: Path) -> Path:
+    """A clone as a job has it, one commit after the one that is on `origin`."""
+    git = ["git", "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "init.defaultBranch=main"]
+    subprocess.run([*git, "init", "-q", "--bare", str(tmp_path / "origin")], check=True)
+    subprocess.run([*git, "clone", "-q", str(tmp_path / "origin"), str(tmp_path / "here")], check=True)
+    here = tmp_path / "here"
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "before"], cwd=here, check=True)
+    subprocess.run([*git, "push", "-q", "origin", "HEAD:main"], cwd=here, check=True)
+    return here
+
+
+@pytest.mark.parametrize(
+    ("touched", "kinds"),
+    [
+        ("backend/src/pos/api/machine.py", ["arm64"]),
+        ("apps/pos_app/pubspec.lock", ["arm64"]),
+        ("docs/requirements.lock", ["arm64"]),
+        ("backend/Dockerfile", ["arm64", "x86-64"]),
+        ("backend/requirements.lock", ["arm64", "x86-64"]),
+        ("backend/requirements-dev.lock", ["arm64", "x86-64"]),
+        ("infra/hub/docker-compose.yml", ["arm64", "x86-64"]),
+        ("infra/hub/ci/hub-check.sh", ["arm64", "x86-64"]),
+        (".github/workflows/ci.yml", ["arm64", "x86-64"]),
+        (None, ["arm64", "x86-64"]),  # what it is compared with is not there: a branch pushed anew
+    ],
+)
+def test_the_hub_is_tried_on_the_kinds_of_processor_a_change_may_matter_to(pushed, tmp_path, touched, kinds):
+    """The restaurant's hub is a virtual machine on a Mac (arm64), a mini PC is x86-64, and a part of the image
+    that is not made for one of them is a hub that cannot build its update. The code is the same on both."""
+    jobs = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())["jobs"]
+    [step] = [step for step in jobs["changes"]["steps"] if step.get("id") == "processors"]
+    if touched:
+        (pushed / touched).parent.mkdir(parents=True, exist_ok=True)
+        (pushed / touched).write_text("x")
+        subprocess.run(["git", "add", "."], cwd=pushed, check=True)
+        who = ["-c", "user.name=x", "-c", "user.email=x@example.com"]
+        subprocess.run(["git", *who, "commit", "-q", "-m", "after"], cwd=pushed, check=True)
+    said = tmp_path / "said"
+    env = {**os.environ, "BASE": "main" if touched else "0" * 40, "GITHUB_OUTPUT": str(said)}
+    subprocess.run(["bash", "-e", "-c", step["run"]], cwd=pushed, env=env, check=True, capture_output=True)
+    name, _, value = said.read_text().strip().partition("=")
+    assert (name, json.loads(value)) == ("processors", kinds)
+
+
+def test_the_hub_is_tried_on_both_kinds_of_processor_when_nobody_says():
+    """A run started by hand asks nothing beforehand."""
+    hub = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text())["jobs"]["hub"]
+    otherwise = re.fullmatch(
+        r"\$\{\{ fromJSON\(needs\.changes\.outputs\.processors \|\| '(.*)'\) \}\}",
+        hub["strategy"]["matrix"]["processor"],
+    )
+    assert otherwise and json.loads(otherwise[1]) == ["arm64", "x86-64"]
+    assert hub["runs-on"] == "${{ matrix.processor == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}"
 
 
 READER = REPO / ".github" / "pip_audit.py"

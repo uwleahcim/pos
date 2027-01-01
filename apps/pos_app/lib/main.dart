@@ -29,7 +29,10 @@ import 'push.dart';
 import 'queue_store.dart';
 import 'ringer.dart';
 import 'screen_light.dart';
+import 'screens/between_the_sides.dart';
+import 'screens/compact.dart';
 import 'screens/lock_layer.dart';
+import 'screens/one_of_each.dart';
 import 'screens/opened_from.dart';
 import 'screens/orders_screen.dart';
 import 'screens/phone_bar.dart';
@@ -40,6 +43,7 @@ import 'screens/standing_gate.dart';
 import 'screens/tap_focus.dart';
 import 'screens/text_arrows.dart';
 import 'screens/theme.dart';
+import 'screens/typed_in_sight.dart';
 import 'screens/wheel.dart';
 import 'session.dart';
 import 'settings.dart';
@@ -408,7 +412,9 @@ class _PosAppState extends State<PosApp> {
                                 onBoard: toBoard,
                               ),
                             ),
-                            child: child ?? const SizedBox.shrink(),
+                            // Every box over a screen takes less for itself on a phone held sideways, and what
+                            // is typed in one stays in sight as the keyboard comes up under it.
+                            child: SlimBoxes(child: TypedInSight(child: child ?? const SizedBox.shrink())),
                           ),
                         ),
                       ),
@@ -484,13 +490,17 @@ class _PosAppState extends State<PosApp> {
                   finder: widget.finder,
                 );
               }
-              // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it)
-              return WheelBesideAList(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: screen,
+              // (the first screen is as every screen pushed over it: a wheel turned beside its list moves it,
+              // and a phone's camera cuts nothing off it)
+              return BetweenTheSides(
+                child: WheelBesideAList(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: oneOfEach(),
+                    child: screen,
+                  ),
                 ),
               );
             },

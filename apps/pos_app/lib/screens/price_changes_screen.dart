@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../live.dart';
 import '../price_changes.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'fold_away.dart';
 import 'middle_words.dart';
@@ -131,7 +132,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       '${save.save}',
       save.by,
       '${save.ends}',
-      for (final size in save.sizes) '${size.category}/${size.what}/${size.prices}/${size.has}/${size.back}',
+      for (final size in save.sizes) '${size.category}/${size.whole}/${size.prices}/${size.has}/${size.back}',
       for (final option in save.options)
         '${option.group}/${option.option}/${option.prices}/${option.has}/${option.back}',
     ],
@@ -219,7 +220,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
     context: context,
     builder: (context) => AlertDialog(
       key: const ValueKey('price-changes-refused'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: Text(title),
       // (as wide as the app's boxes are, on a desk too: left to themselves the words take the window's width)
       content: SizedBox(
@@ -285,7 +286,7 @@ class _PriceChangesScreenState extends State<PriceChangesScreen> {
       var n = 0;
       for (final (category, sizes) in save.byCategory) {
         lines.add(_Title(save, n++, category ?? 'No longer on the menu'));
-        lines.addAll([for (final size in sizes) _Price(save, n++, size.what, size.prices)]);
+        lines.addAll([for (final size in sizes) _Price(save, n++, size.listed, size.prices)]);
       }
       for (final (group, options) in save.byGroup) {
         lines.add(_Title(save, n++, group == null ? 'Options no longer on the menu' : 'Options: $group'));

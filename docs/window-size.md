@@ -57,6 +57,25 @@ the form it opened in until it is closed.
 The window has no least size (`macos/Runner/MainFlutterWindow.swift`). Every screen is laid out down to a
 phone's width; a window dragged narrower than that is not looked after.
 
+## A phone's camera
+
+A phone held sideways has its camera at one side and round corners at both, and says how much of each side
+that takes: 59 of an iPhone 16's 852. What is drawn there is cut into.
+
+- **Every screen stands between the two strips** and is laid out for the width it has there, 734
+  (`BetweenTheSides`, `lib/screens/between_the_sides.dart`, which `PosPageRoute` puts around every screen
+  and `main.dart` around the first). The strips are the screen's own ground, so a box or a sheet that comes
+  up over the screen dims them with it.
+- **A phone that is turned keeps what is open on its screen.** It is the same screen, laid out again.
+- **A sheet from the bottom edge says `useSafeArea: true`** and keeps clear of the strips, and of the clock
+  at the top, by itself (`how-much-fits.md`).
+- Upright, on a tablet and on a Mac nothing is taken at the sides, and nothing is different.
+
+Until 2026-12-27 only the bar at the top kept clear. A check's headings and its total ran under the camera.
+The rows of the check do keep clear by themselves, and did so inside a column that has no room for it: a
+dish was named with a letter or two to the line. No test had a phone with a camera until then;
+`test/phone_on_its_side_test.dart` has.
+
 ## The mouse's wheel
 
 Whatever a finger scrolls up and down, the wheel already moved while the mouse was over it. Two places it

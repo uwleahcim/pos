@@ -17,6 +17,7 @@ from typing import Any
 
 from pos.menu import ahead
 from pos.menu.ahead import InMemory
+from pos.menu.priced import KINDS
 
 from .test_price_changes import menu
 from .test_prices_ahead import NEW_YEAR, SAVED, option, size
@@ -217,9 +218,9 @@ def by_hand(h: Hub, key: str, price: str) -> None:
 
 def test_a_hub_no_stretch_has_run_on_lists_none_and_says_the_revision_of_its_menu():
     h = Hub()
-    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}
+    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision, "kinds": list(KINDS)}
     waits = h.kept("2027-01-05", ROLL)
-    assert read(h) == {"waiting": [waits], "ran": [], "revision": h.menu.revision}
+    assert read(h) == {"waiting": [waits], "ran": [], "revision": h.menu.revision, "kinds": list(KINDS)}
 
 
 def test_a_stretch_is_listed_from_the_day_after_its_last_day_and_not_before():
@@ -477,7 +478,7 @@ def test_days_that_will_not_do_and_a_stretch_with_nothing_left_are_refused_as_fo
 @needs_database
 def test_on_a_database_a_stretch_that_ran_is_listed_and_kept_again_as_a_row_of_its_own(stored: Hub):  # noqa: F811
     h = stored
-    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}
+    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision, "kinds": list(KINDS)}
     first = held_for_the_holiday(h)
     assert ran(h) == []
     h.at = EVE_DAWN
@@ -604,13 +605,18 @@ def test_on_a_database_the_columns_or_the_table_have_not_reached_none_ran_and_no
         assert answer["ran"] == [] and [one["id"] for one in answer["waiting"]] == [waits["id"]]
         assert answer["revision"] == h.menu.revision and h.menu.store.ahead_ran(date(2028, 1, 1), 12) == []
         with_psycopg("DROP TABLE prices_ahead, schema_migrations")
-        assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}
+        assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision, "kinds": list(KINDS)}
         assert h.menu.store.ahead_ran(date(2028, 1, 1), 12) == []
     finally:
         with_psycopg("DROP TABLE IF EXISTS prices_ahead, schema_migrations")
         for step in (m009_prices_ahead, m010_prices_ahead_changes, m011_prices_ahead_last_day):
             with_psycopg(step.SQL)
-    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}  # the steps arrive: read as before
+    assert read(h) == {
+        "waiting": [],
+        "ran": [],
+        "revision": h.menu.revision,
+        "kinds": list(KINDS),
+    }  # the steps arrive: read as before
 
 
 def with_psycopg(sql: str) -> None:

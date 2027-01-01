@@ -7,6 +7,7 @@ import '../made_once.dart';
 import '../menu.dart';
 import '../menu_search.dart';
 import '../waste.dart';
+import 'compact.dart';
 
 /// One size of one dish, as the search offers it.
 class _Dish {
@@ -170,8 +171,9 @@ class _WasteDialogState extends State<WasteDialog> {
     final typedOnly = picked == null && _what.text.trim().isNotEmpty && found.isEmpty;
     return AlertDialog(
       title: const Text('Log waste'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      insetPadding: boxInset(context, vertical: 12), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(

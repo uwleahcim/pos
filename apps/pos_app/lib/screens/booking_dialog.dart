@@ -7,6 +7,7 @@ import '../phone_list.dart';
 import '../reservations.dart';
 import '../takeout.dart' show dayName;
 import '../words.dart';
+import 'compact.dart';
 import 'guests_picker.dart';
 import 'phone_bar.dart' show callStripRoom;
 import 'phone_box.dart';
@@ -221,9 +222,9 @@ class _BookingDialogState extends State<BookingDialog> {
     final held = _table.isEmpty ? null : _held[_table];
     return AlertDialog(
       title: Text(booking == null ? 'Book a table' : 'Change ${booking.name}'),
-      // a phone keeps its width
-      insetPadding: EdgeInsets.fromLTRB(16, widget.underCall ? callStripRoom : 24, 16, 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      insetPadding: boxInset(context).copyWith(top: widget.underCall ? callStripRoom : null),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(
@@ -429,7 +430,7 @@ class _TimeGridState extends State<TimeGrid> {
     String two(int n) => n.toString().padLeft(2, '0');
     return AlertDialog(
       title: const Text('Time'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 320,
@@ -521,7 +522,7 @@ class TablePicker extends StatelessWidget {
     final scale = MediaQuery.textScalerOf(context);
     return AlertDialog(
       title: const Text('Table to hold'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
       contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       content: SizedBox(
         width: 380,

@@ -27,7 +27,10 @@ mixin _OrderReading on _OrderCore, _OrderQuote, _OrderCustomer, _OrderAllergies,
     setState(() {});
     _sayIfBig();
     final waiting = widget.outbox.pendingOps.any((op) => op['order_id'] == widget.orderId);
-    if (!waiting && widget.outbox.localOps(widget.orderId).isNotEmpty) _refresh();
+    // One more read follows one under way: that one was asked for before the hub's answer, so it is not known
+    // to show what the hub has just taken. This device's steps stayed laid over the check, and its total
+    // "(updating)", until the next read, half a minute later.
+    if (!waiting && widget.outbox.localOps(widget.orderId).isNotEmpty) unawaited(_reader.now());
   }
 
   /// Reads the order unless a read is already under way (that one will do: what this screen sent is read

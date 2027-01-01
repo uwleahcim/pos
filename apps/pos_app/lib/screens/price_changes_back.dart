@@ -4,6 +4,7 @@ import '../api.dart';
 import '../day_report.dart' show dollars;
 import '../price_changes.dart';
 import '../prices_ahead.dart' show startDayWords;
+import 'compact.dart';
 import 'span_report.dart' show ReportLine;
 
 /// Putting the old prices of a save back (docs/price-changes.md, "Put the old prices back"): "Put prices
@@ -88,15 +89,29 @@ class BackLine {
       BackLine(what, wasToNow(from, back));
 
   /// One whose price stays as it is, with why: the menu has it no longer, or prices it another way than
-  /// that save did ([has] is none); it has the old price already; a later save priced it again; or what it
-  /// was is no price the hub puts on a menu.
-  factory BackLine.stays(String what, {required bool gone, String? has, required String was, required String now}) =>
-      switch (has) {
-        null => BackLine(what, '', why: gone ? 'No longer on the menu' : 'Priced another way now'),
-        _ when has == was => BackLine(what, dollars(has), why: 'Has its old price already'),
-        _ when has != now => BackLine(what, dollars(has), why: 'Changed again since'),
-        _ => BackLine(what, dollars(has), why: 'Its old price cannot be put back'),
-      };
+  /// that save did ([has] is none; of a price a menu had of its own, [own], it has none there now); it has
+  /// the old price already; a later save priced it again; or what it was is no price the hub puts on a menu.
+  factory BackLine.stays(
+    String what, {
+    required bool gone,
+    bool own = false,
+    String? has,
+    required String was,
+    required String now,
+  }) => switch (has) {
+    null => BackLine(
+      what,
+      '',
+      why: gone
+          ? 'No longer on the menu'
+          : own
+          ? 'Has no price of its own there now'
+          : 'Priced another way now',
+    ),
+    _ when has == was => BackLine(what, dollars(has), why: 'Has its old price already'),
+    _ when has != now => BackLine(what, dollars(has), why: 'Changed again since'),
+    _ => BackLine(what, dollars(has), why: 'Its old price cannot be put back'),
+  };
 
   final String what;
   final String amount;
@@ -114,7 +129,16 @@ class BackLine {
       if (size.back case final back? when size.id.isNotEmpty) {
         under.add(BackLine.goes(size.what, from: size.has ?? size.now, back: back));
       } else {
-        stays.add(BackLine.stays(size.what, gone: size.dish == null, has: size.has, was: size.was, now: size.now));
+        stays.add(
+          BackLine.stays(
+            size.whole, // (under no heading of its own it says which menu's own price it is)
+            gone: size.dish == null,
+            own: size.menu != null,
+            has: size.has,
+            was: size.was,
+            now: size.now,
+          ),
+        );
       }
     }
     if (under.isNotEmpty) goes.add((category ?? 'Dishes', under));
@@ -206,7 +230,7 @@ class _BackBox extends StatelessWidget {
     ];
     return AlertDialog(
       key: const ValueKey('prices-back-box'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: const Text(pricesBackTitle),
       content: SizedBox(
         width: 360,

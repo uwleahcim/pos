@@ -1,12 +1,17 @@
-# POS hub: installing a mini PC
+# POS hub: installing one
 
 A hub is a small fanless Linux PC in the restaurant that runs the whole POS backend for that location: the
-API the terminals talk to, PostgreSQL, printing, and sync to the cloud. Two per location is the recommended
-shape. This guide installs one; it takes about fifteen minutes, most of it downloads.
+API the terminals talk to, PostgreSQL, printing, and sync to the cloud. A virtual machine on a Mac does as well.
+Two per location is the recommended shape. This guide installs one; it takes about fifteen minutes, most of it
+downloads.
 
 ## Hardware
 
 - A fanless mini PC, x86-64, 8 GB RAM, a 128 GB or larger SSD, wired gigabit Ethernet. About $300 to $500.
+- Or a virtual machine on a Mac: 8 GB of memory, a 128 GB disk, four processors, and an address of its own on the
+  network ("bridged"). The steps below are the same, with Ubuntu Server for ARM on a Mac with an Apple chip. A Mac
+  sleeps, updates and waits for passwords as no mini PC does: what to set on it, once, is in
+  `docs/hub-on-a-mac.md`.
 - Its own small UPS, shared with the switch and router. The two hubs of a location sit in different spots.
 - For the phase 0 lab one hub is enough. The second hub and a Raspberry Pi witness come with the failover
   spike (`spikes/hub-failover`).
@@ -31,7 +36,9 @@ from Docker's own repository when it carries the release, otherwise from the dis
 
 ## 2. Get the repository onto the hub
 
-The repository is private, so the hub needs its own read-only key. On the hub:
+The hub fetches every update from GitHub by itself, with a read-only key of its own. (While the repository is public
+it would get it without one. Made private one day, it is closed from then on to a hub that has none: `hubctl
+update` says it cannot fetch, and the hub stays at the version it has.) On the hub:
 
 ```
 sudo apt update && sudo apt install -y git openssh-server
@@ -64,7 +71,8 @@ firewall rule nor the nightly backup on by itself (`docs/hub-operations.md`).
    at 100 MB.
 3. Makes the hub the clock for the POS network: chrony serves time to the LAN, and keeps serving it from
    its own clock when the internet is down. Every terminal and printer syncs to the hub, which keeps the
-   order log's timestamps honest.
+   order log's timestamps honest. A machine that was installed on UTC, as Ubuntu Server is, is put on the
+   restaurant's time.
 4. Turns on unattended security updates, with a reboot (only when one is needed) at a quiet hour that goes
    by the hub's number: `pos-hub1` at 04:30, `pos-hub2` at 04:50, so the two hubs of a location are never
    down together.
@@ -130,7 +138,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | PostgreSQL data | Docker volume `pos_pos-db` |
 | What the watch did (`watch.log`), what the API said last before it was started again (`last-words.log`), what the last update, way back or restore said (`hubctl.log`) | `/opt/pos/`, root's alone |
 | How the machine is: the disk, the newest backup, when the hub was started again. The watch writes it every minute, for the app of a manager (`docs/hub-operations.md`, "What a manager sees of it in the app"); the API only reads it | `/opt/pos/machine/state.json` |
-| Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub only until copies are sent away (`docs/hub-operations.md`, "A copy somewhere else") |
+| Backups from `hubctl backup` | `/var/backups/pos/`, root's alone; on this hub's own disk, and gone with it |
+| Copies of the whole hub from `hubctl copies`, one an hour (`docs/hub-copies.md`) | On a Mac of the restaurant, locked, in the folder `POS copies`. The recovery key that opens them, where they go and what each Mac has: `/opt/pos/copies/`, root's alone |
 | The version from before the last update, for `hubctl rollback` | The image `pos-backend:previous`, and the commit it was built from in `/opt/pos/previous-commit` |
 | Compose file | `infra/hub/docker-compose.yml` in the clone |
 
@@ -146,6 +155,8 @@ names; the address works everywhere. Run the backend's own test suite against th
 | `hubctl watch` / `off` / `on` | What the watch did last: it looks at the hub every minute and starts again what stopped (`docs/hub-operations.md`, "The watch") / turn it off, to stop a service on purpose / on again |
 | `hubctl backup` | A compressed SQL dump of the database, whole or not there; `list` shows them, `nightly on` makes one every night, `try` says whether the newest can be put back |
 | `hubctl restore latest` | Put the database back to a backup, after asking; `hubctl restore undo` takes that back |
+| `hubctl copies to mike@mikes-mac.local` | A copy of the whole hub to that Mac every hour, locked with a recovery key that goes on paper; `hubctl copies` says how they stand (`docs/hub-copies.md`) |
+| `hubctl copies back mike@mikes-mac.local` | On a new computer: it becomes the hub that is gone, from its last copy |
 | `hubctl firewall status` / `on 172.19.1.0/24` / `off` | Which networks reach the API's port, and which addresses did in the last day / only these from now on / everybody who reaches the hub, as before |
 | `hubctl psql` | A database shell |
 | `hubctl staff` | Everybody on the staff: id, name, role and where their PIN is from, never the PIN; and whether the list is kept in the app or is still the hub's own (`docs/staff.md`) |

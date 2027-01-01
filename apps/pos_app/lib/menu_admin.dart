@@ -129,6 +129,26 @@ class MenuCatalog {
 
   bool get dirty => changes().isNotEmpty;
 
+  /// How many changes those are, as the Save button counts them, and the word that they were saved: one for
+  /// each definition. A dish's place on a menu holds every price that menu has of its own for the dish, each
+  /// typed in a box of its own: it counts one for each of them that is another, and one for the rest of it.
+  int get changed {
+    Map<String, dynamic> without(Map<String, dynamic> entry) => {...entry}..remove('price_overrides');
+    var count = 0;
+    for (final change in changes()) {
+      final now = change['kind'] == 'entry' ? change['data'] as Map<String, dynamic>? : null;
+      final was = now == null ? null : saved('entry', keyOf('entry', now));
+      if (now == null || was == null) {
+        count++; // (a dish put on a menu is one change, whatever it sells for there, and so is one taken off)
+        continue;
+      }
+      final has = now['price_overrides'] as Map? ?? const {}, had = was['price_overrides'] as Map? ?? const {};
+      final own = {...has.keys, ...had.keys}.where((size) => has[size] != had[size]).length;
+      count += own == 0 || !_same(without(now), without(was)) ? own + 1 : own;
+    }
+    return count;
+  }
+
   // --- the shapes the screens list ---------------------------------------------------------------------
 
   List<Map<String, dynamic>> categories() => _sorted(all('category'));

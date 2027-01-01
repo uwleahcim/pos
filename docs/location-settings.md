@@ -25,6 +25,26 @@ takes effect as it is changed.**
 
 A device's own **Settings** (the gear) work the same way: the bar with Save comes up with the first change.
 
+## How the page is read
+
+The page asks the hub about some forty things, each by itself, so that a hub too old for one of them still
+fills the other rows. It asks for them side by side, six on their way at a time, and **comes up whole**: the
+reading mark stands until the rows have their answers, so no row grows once it is there and moves the ones
+below it (`nothing-shifts.md`).
+
+- The courses, the quote times and the desk phones are asked for first. With no answer to those there is no
+  page: it says why, with **Try again**, and nothing else is asked for.
+- The rows are waited for one second at the most. A row whose answer takes longer says "Asking the hub…"
+  until it is in, and holds up no other.
+- A row says that the hub is an older one only of a hub that was asked and does not know the setting. One
+  that gave no answer in time says "The hub did not answer. Go back and open this screen again."
+- Somebody who was handed the reports and no settings waits only for what their page shows.
+
+Until December 2026 the page came up with its rows unanswered and asked for one thing after another. For
+three seconds on a quick network, and seven on a slow one, two dozen rows said "The hub has not answered
+about … (an older hub: update it)" of a hub that had not been asked yet, took no tap, and moved as the
+answers came in.
+
 ## Where
 
 Orders screen › **Location** (the manager PIN again, like the menu editor). The settings are a manager's
@@ -213,6 +233,10 @@ The screen is in parts (`apps/pos_app/README.md`, "The seven biggest screens"). 
 the same folder (`to_go.dart`, `rules.dart`, `staff.dart`, `reports.dart`, ...), and a setting that waits
 for the screen's own Save gets its line in `waiting.dart` and in `_save` (`saving.dart`). Nothing goes into
 the State in `location_settings_screen.dart` (`test/screens_shape_test.dart`).
+
+What the row shows is asked for by a line in `loading.dart` (`_ask`, with the words for what it is about), or
+in the list of its card (`_printerReads`, `_faceReads`). A row with no answer says so with `_noWord` and the
+same words, never with a sentence of its own (`test/location_asked_test.dart`).
 
 Two tests keep the list and the screen together (`test/location_search_test.dart`): every row of the screen
 with a key must be in the list, and every line of the list must open and land on its setting on a

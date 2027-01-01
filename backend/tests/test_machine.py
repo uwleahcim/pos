@@ -34,6 +34,7 @@ def note(folder: Path, **what: Any) -> None:
         "at": now - 40,
         "disk": {"used": 34, "full": False},
         "backup": {"nightly": True, "at": now - 8 * 3600, "old": False, "read_back": True},
+        "copy": {"to": 1, "at": now - 900, "old": False},
         "again": [],
     }
     for name, value in what.items():
@@ -59,6 +60,7 @@ def test_a_hub_that_is_well(folder):
     assert (said["known"], said["watched"], said["trouble"]) == (True, True, [])
     assert (said["disk_used"], said["nightly"], said["again"]) == (34, True, [])
     assert abs(said["backup_ms"] - (time.time() - 8 * 3600) * 1000) < 5000
+    assert said["copies"] == 1 and abs(said["copy_ms"] - (time.time() - 900) * 1000) < 5000
 
 
 @pytest.mark.parametrize(
@@ -69,15 +71,34 @@ def test_a_hub_that_is_well(folder):
         ({"backup": {"old": True, "at": None}}, ["no_backup"]),
         ({"backup": {"read_back": False}}, ["backup_unreadable"]),
         ({"backup": {"read_back": None}}, []),
+        ({"copy": {"old": True}}, ["copy_old"]),
+        ({"copy": {"old": True, "at": None}}, ["copy_old"]),
         (
-            {"disk": {"full": True}, "backup": {"old": True, "read_back": False}},
-            ["backup_old", "backup_unreadable", "disk_full"],
+            {"disk": {"full": True}, "backup": {"old": True, "read_back": False}, "copy": {"old": True}},
+            ["backup_old", "backup_unreadable", "copy_old", "disk_full"],
         ),
     ],
 )
 def test_what_is_wrong_is_named(folder, what, trouble):
     note(folder, **what)
     assert told()["trouble"] == trouble
+
+
+@pytest.mark.parametrize(
+    ("copy", "copies"),
+    [
+        ({"to": 0, "at": None, "old": False}, 0),  # nobody asked for any: said, and no trouble
+        ({"to": 2, "at": None, "old": False}, 2),  # the first is on its way
+        (None, None),  # a hub whose hubctl knows of none
+        ("odd", None),
+        ({"to": "two", "at": "now", "old": 1}, None),
+    ],
+)
+def test_where_no_copy_has_got_to_yet(folder, copy, copies):
+    note(folder)
+    said = json.loads((folder / "state.json").read_text())
+    (folder / "state.json").write_text(json.dumps({**said, "copy": copy}))
+    assert (told()["copies"], told()["copy_ms"], told()["trouble"]) == (copies, None, [])
 
 
 def test_a_start_is_told_for_a_week_and_is_no_trouble_by_itself(folder):
@@ -93,12 +114,28 @@ def test_three_in_a_week_are(folder):
     assert told()["trouble"] == ["often"]
 
 
+def test_a_computer_that_sleeps_under_the_hub_is_trouble_the_first_time(folder):
+    """It sleeps again tomorrow: one setting ends that. Two days without, and the setting is believed."""
+    note(folder, again=again(0.5, why="asleep"))
+    assert told()["trouble"] == ["asleep"]
+    note(folder, again=again(2.1, why="asleep"))
+    said = told()
+    assert (said["trouble"], [once["why"] for once in said["again"]]) == ([], ["asleep"])
+
+
+def test_a_week_of_nights_asleep_is_said_once_and_not_as_a_hub_that_stops(folder):
+    note(folder, again=again(0.4, 1.4, 2.4, 3.4, why="asleep") + again(3.5, 4.5))
+    assert told()["trouble"] == ["asleep"]
+    note(folder, again=again(0.4, 1.4, why="asleep") + again(3, 3.5, 4.5))
+    assert told()["trouble"] == ["often", "asleep"]
+
+
 def test_a_note_nobody_writes_any_more_says_nothing_but_that(folder):
     """The watch is off, or the hub went back to a version without it. How the disk was then is not how it is."""
     note(folder, at=int(time.time()) - 3600, disk={"used": 99, "full": True}, again=again(0.1, 1, 2))
     said = told()
     assert (said["known"], said["watched"], said["trouble"], said["again"]) == (True, False, [], [])
-    assert (said["disk_used"], said["backup_ms"]) == (None, None)
+    assert (said["disk_used"], said["backup_ms"], said["copies"], said["copy_ms"]) == (None,) * 4
 
 
 def test_no_note_on_a_hub_that_should_have_one(folder):

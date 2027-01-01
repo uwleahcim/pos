@@ -32,22 +32,29 @@ mixin _PrintLayoutsSaving on _PrintLayoutsCore, _PrintLayoutsLoading {
     if (loaded.printers.length > 1) {
       chosenPrinter = await showModalBottomSheet<String>(
         context: context,
+        isScrollControlled: true, // as tall as its printers, on a phone held sideways too
+        useSafeArea: true,
         builder: (context) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text('Print sample "${profile.name}" at…', style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
-              const Divider(height: 1),
-              for (final p in loaded.printers)
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 ListTile(
-                  key: ValueKey('sample-printer:${p.id}'),
-                  leading: const Icon(Icons.print_outlined),
-                  title: Text(p.name),
-                  onTap: () => Navigator.of(context).pop(p.id),
+                  title: Text(
+                    'Print sample "${profile.name}" at…',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
-            ],
+                const Divider(height: 1),
+                for (final p in loaded.printers)
+                  ListTile(
+                    key: ValueKey('sample-printer:${p.id}'),
+                    leading: const Icon(Icons.print_outlined),
+                    title: Text(p.name),
+                    onTap: () => Navigator.of(context).pop(p.id),
+                  ),
+              ],
+            ),
           ),
         ),
       );

@@ -161,8 +161,8 @@ layers = [
 name = "What everything stands on knows of nothing built on it"
 type = "forbidden"
 source_modules = [
-  "pos.cleaning", "pos.db", "pos.devices", "pos.files", "pos.internet", "pos.localtime", "pos.migrations",
-  "pos.money", "pos.restaurant", "pos.words",
+  "pos.cleaning", "pos.copies", "pos.db", "pos.devices", "pos.files", "pos.internet", "pos.localtime",
+  "pos.migrations", "pos.money", "pos.restaurant", "pos.words",
 ]
 forbidden_modules = [
   "pos.addresses", "pos.api", "pos.check_guests", "pos.customers", "pos.customers_before", "pos.floor",
@@ -392,8 +392,8 @@ forbidden_modules = [
 name = "Only the server starts the API: no part of the hub reaches into its routes"
 type = "forbidden"
 source_modules = [
-  "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.customers", "pos.customers_before", "pos.db",
-  "pos.devices", "pos.files", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags",
+  "pos.addresses", "pos.check_guests", "pos.cleaning", "pos.copies", "pos.customers", "pos.customers_before",
+  "pos.db", "pos.devices", "pos.files", "pos.floor", "pos.guest_details", "pos.guest_display", "pos.guest_tags",
   "pos.identity", "pos.internet", "pos.keys", "pos.localtime", "pos.maps", "pos.menu", "pos.messaging", "pos.migrations",
   "pos.money", "pos.notes", "pos.oldpos", "pos.online", "pos.orders", "pos.phone_list", "pos.phones",
   "pos.point_changes", "pos.printing", "pos.push",

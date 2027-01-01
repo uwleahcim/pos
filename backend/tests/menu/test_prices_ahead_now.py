@@ -361,7 +361,10 @@ def test_a_stretch_is_ended_at_a_press_and_the_prices_from_before_ring_at_once()
     assert (h.menu.revision, h.told) == (revision + 1, told + 1)  # one save, told to the screens as a save is
     assert h.heard == ["menu", "prices_ahead"]  # the menu changed, and so did the list of what waits
     # the answer is what the screen reads from now on: nothing waits, and the stretch is among what ran
-    assert set(answer) == {"ended", "waiting", "ran", "revision"} and answer == {"ended": back["id"], **read(h)}
+    assert set(answer) == {"ended", "waiting", "ran", "revision", "kinds"} and answer == {
+        "ended": back["id"],
+        **read(h),
+    }
     assert answer["waiting"] == [] and answer["revision"] == h.menu.revision
     (over,) = answer["ran"]
     assert (over["id"], over["day"], over["last"]) == (kept_["id"], NEW_YEARS_EVE, NEW_YEARS_EVE)
@@ -882,4 +885,4 @@ def test_on_a_database_the_table_has_not_reached_nothing_is_ended_and_nothing_fa
         with_psycopg("DROP TABLE IF EXISTS prices_ahead, schema_migrations")
         for step in (m009_prices_ahead, m010_prices_ahead_changes, m011_prices_ahead_last_day, m012_prices_ahead_name):
             with_psycopg(step.SQL)
-    assert read(h) == {"waiting": [], "ran": [], "revision": h.menu.revision}  # the steps arrive: read as before
+    assert (read(h)["waiting"], read(h)["ran"], read(h)["revision"]) == ([], [], h.menu.revision)  # the steps arrive

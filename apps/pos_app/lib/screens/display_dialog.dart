@@ -182,7 +182,7 @@ class DisplayDialog extends StatelessWidget {
 
         return AlertDialog(
           title: const Text('Display & theme'),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          insetPadding: boxInset(context, vertical: 12),
           content: spot == null ? content : Spotlight(spot: spot, child: content),
           actions: [FilledButton.tonal(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
         );

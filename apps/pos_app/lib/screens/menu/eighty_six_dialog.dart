@@ -75,6 +75,8 @@ class _EightySixDialogState extends State<EightySixDialog> {
     final scheme = theme.colorScheme;
     final sizes = widget.entry.variants.length > 1;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text('86 ${widget.entry.name}'),
       content: SingleChildScrollView(
         child: Column(

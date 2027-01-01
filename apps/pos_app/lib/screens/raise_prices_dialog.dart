@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../menu_admin.dart';
 import '../money.dart';
+import '../own_prices.dart';
 import 'compact.dart';
 import 'menu_costs.dart';
 import 'menu_editor.dart' show asksPrice, optionName;
@@ -20,9 +21,11 @@ import 'menu_editor.dart' show asksPrice, optionName;
 /// A raise is reckoned from the price the menu has, never from a price a raise before it put in a box: 3%
 /// asked twice is 3%, and 5% asked after 3% is 5%. A price somebody typed here is theirs and stays.
 ///
-/// What the options add goes up with the prices only where somebody turns the box's switch on ("What
-/// options add, too"), and only with every category: an option is shared by the dishes of several. It is
-/// the same raise, reckoned the same way ([raiseOptionsPlan]), and the box says what it comes to in a
+/// The prices menus have of their own, such as Lunch's, go with the usual ones unless somebody turns that
+/// off ("Lunch's own prices, too"), and one menu's can be raised alone ("Only Lunch's own prices"); what the
+/// options add goes up with the prices only where somebody turns the box's switch on ("What options add,
+/// too"), and only with every category: an option is shared by the dishes of several. Each is the same
+/// raise, reckoned the same way ([raiseOwnPlan], [raiseOptionsPlan]), and the box says what it comes to in a
 /// sentence of its own before anything is shown.
 
 /// How a raised price is rounded: to the cent it comes to, to the nearest 25 cents, to the nearest dollar,
@@ -152,6 +155,46 @@ class RaisePlan {
   int get all => up + same + typed + nothing;
 }
 
+/// A price a raise can reach: the id it goes by, what the menu has it at ([was]), what stands in its box
+/// ([has]), and what it is called where it is the one shown as an example ([RaiseLike]).
+typedef _Reached = ({String id, String was, Object? has, String dish, String size});
+
+/// What is asked of [prices] as [how] says, rounded as [round] says, would do to them, in their order. A price
+/// that is neither the menu's nor what a raise before this one put in its box ([raised], by id) was typed by
+/// somebody, and is left as typed.
+RaisePlan _planOf(Iterable<_Reached> prices, RaiseHow how, RaiseRound round, Map<String, String> raised) {
+  final becomes = <String, String>{};
+  var up = 0, same = 0, typed = 0, nothing = 0;
+  RaiseLike? like;
+  for (final (:id, :was, :has, :dish, :size) in prices) {
+    if (has != was && has != raised[id]) {
+      typed++;
+      continue;
+    }
+    final changed = changedPrice(cents(was), how, round);
+    // (one that would go to nothing stays: its box says the menu's price, as one that rounds back does)
+    final now = changed == null || changed == cents(was) ? was : money(changed);
+    becomes[id] = now;
+    if (changed == null) {
+      nothing++;
+    } else if (now == was) {
+      same++;
+    } else {
+      up++;
+      like ??= (dish: dish, size: size, was: money(cents(was)), now: now);
+    }
+  }
+  return RaisePlan(prices: becomes, up: up, same: same, typed: typed, like: like, nothing: nothing, down: how.down);
+}
+
+/// The dishes of [categories] that have a price to raise, or of the one [category] (its code).
+Iterable<CostDish> _dishes(Iterable<CostCategory> categories, String? category) => [
+  for (final listed in categories)
+    if (category == null || listed.code == category)
+      for (final dish in listed.dishes)
+        if (!asksPrice(dish.item)) dish,
+];
+
 /// What a raise of [percent] rounded as [round] would do, or what is asked as [how] says where it is more
 /// than a raise by a percent (one of the two is given): to every size the page of every price has a box
 /// for, or to those of the one [category] (its code). A size that is new has no price in the menu and is
@@ -167,41 +210,67 @@ RaisePlan raisePlan(
   Map<String, String> raised = const {},
 }) {
   assert((percent == null) != (how == null), 'a percent, or how the prices change: one of the two');
-  final asked = how ?? raiseBy(percent!);
-  final prices = <String, String>{};
-  var up = 0, same = 0, typed = 0, nothing = 0;
-  RaiseLike? like;
-  for (final listed in categories) {
-    if (category != null && listed.code != category) continue;
-    for (final dish in listed.dishes) {
-      if (asksPrice(dish.item)) continue;
-      for (final size in dish.sizes) {
-        final id = size['id'] as String;
-        final was = catalog.saved('variant', id)?['base_price'] as String?;
-        if (was == null) continue;
-        final has = size['base_price'];
-        if (has != was && has != raised[id]) {
-          typed++;
-          continue;
-        }
-        final changed = changedPrice(cents(was), asked, round);
-        // (one that would go to nothing stays: its box says the menu's price, as one that rounds back does)
-        final now = changed == null ? was : money(changed);
-        prices[id] = now;
-        if (changed == null) {
-          nothing++;
-          continue;
-        }
-        if (now == was) {
-          same++;
-          continue;
-        }
-        up++;
-        like ??= (dish: nameOf(dish.item), size: nameOf(size), was: was, now: now);
-      }
-    }
-  }
-  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like, nothing: nothing, down: asked.down);
+  return _planOf(
+    [
+      for (final dish in _dishes(categories, category))
+        for (final size in dish.sizes)
+          if (catalog.saved('variant', size['id'] as String)?['base_price'] case final String was)
+            (id: size['id'] as String, was: was, has: size['base_price'], dish: nameOf(dish.item), size: nameOf(size)),
+    ],
+    how ?? raiseBy(percent!),
+    round,
+    raised,
+  );
+}
+
+/// The prices menus have of their own that a raise can reach, each with its dish and its size, in the order
+/// of the page: of every category or of the one [category] (its code), and of every menu or of the one [menu]
+/// (its code). One typed since the menu was read is new there, and has no price in the menu.
+List<({CostDish dish, Map<String, dynamic> size, OwnPrice own})> raisableOwn(
+  MenuCatalog catalog,
+  Iterable<CostCategory> categories, {
+  String? category,
+  String? menu,
+}) {
+  final by = ownPricesBySize(catalog);
+  return [
+    for (final dish in _dishes(categories, category))
+      for (final size in dish.sizes)
+        for (final own in by[size['id']] ?? const <OwnPrice>[])
+          if (own.was != null && (menu == null || own.menuCode == menu)) (dish: dish, size: size, own: own),
+  ];
+}
+
+/// What the same raise would do to the prices menus have of their own, as [raisePlan] says it of the usual
+/// ones: each reckoned from the price that menu has, by what the price is called ([OwnPrice.id]). Where more
+/// menus than one have any, the example says which menu's it is, also of a category where one menu alone has:
+/// the sentence it stands in calls them "Other menus' own prices" ([raiseOwnSays]).
+RaisePlan raiseOwnPlan(
+  MenuCatalog catalog,
+  Iterable<CostCategory> categories, {
+  required RaiseHow how,
+  required RaiseRound round,
+  String? category,
+  String? menu,
+  Map<String, String> raised = const {},
+}) {
+  final all = raisableOwn(catalog, categories, category: category, menu: menu);
+  final several = raisableOwn(catalog, categories, menu: menu).map((one) => one.own.menu).toSet().length > 1;
+  return _planOf(
+    [
+      for (final (:dish, :size, :own) in all)
+        (
+          id: own.id,
+          was: own.was!,
+          has: own.price,
+          dish: nameOf(dish.item),
+          size: nameOf(size) + (several ? ', on ${own.menu}' : ''),
+        ),
+    ],
+    how,
+    round,
+    raised,
+  );
 }
 
 /// The options of [groups] (as the page of every price lists them) that add more than nothing in the menu:
@@ -235,32 +304,21 @@ RaisePlan raiseOptionsPlan(
   Map<String, String> raised = const {},
 }) {
   assert((percent == null) != (how == null), 'a percent, or how the amounts change: one of the two');
-  final asked = how ?? raiseBy(percent!);
-  final prices = <String, String>{};
-  var up = 0, same = 0, typed = 0, nothing = 0;
-  RaiseLike? like;
-  for (final (:group, :option, :was) in _adding(catalog, groups)) {
-    final id = option['id'] as String;
-    final has = option['price'];
-    if (has != was && has != raised[id]) {
-      typed++;
-      continue;
-    }
-    final changed = changedPrice(cents(was), asked, round);
-    final now = changed == null ? was : money(changed);
-    prices[id] = now;
-    if (changed == null) {
-      nothing++;
-      continue;
-    }
-    if (now == was) {
-      same++;
-      continue;
-    }
-    up++;
-    like ??= (dish: nameOf(group.group), size: optionName(catalog, option), was: was, now: now);
-  }
-  return RaisePlan(prices: prices, up: up, same: same, typed: typed, like: like, nothing: nothing, down: asked.down);
+  return _planOf(
+    [
+      for (final (:group, :option, :was) in _adding(catalog, groups))
+        (
+          id: option['id'] as String,
+          was: was,
+          has: option['price'],
+          dish: nameOf(group.group),
+          size: optionName(catalog, option),
+        ),
+    ],
+    how ?? raiseBy(percent!),
+    round,
+    raised,
+  );
 }
 
 String _stay(int n) => n == 1 ? '1 stays as it is after rounding.' : '$n stay as they are after rounding.';
@@ -290,19 +348,20 @@ String raiseSays(RaisePlan plan) {
   ].join(' ');
 }
 
-/// What the box says a raise comes to for what the options add ([raiseOptionsPlan]), under what it says of
-/// the prices: how many go up, one of them to see, and how many stay.
-String raiseOptionsSays(RaisePlan plan) {
+/// What a raise comes to for the amounts called [of] ("What options add"), under what the box says of the
+/// usual prices: how many go up, one of them to see, and how many stay. [rounded] is what it says where each
+/// rounds back to what it is now, and [none] where some would go to nothing and no other changes.
+String _comesTo(RaisePlan plan, {required String of, required String rounded, required String none}) {
   final like = plan.like;
   return [
     if (like != null) ...[
-      'What options add: ${plan.up} of ${plan.all} ${plan.up == 1 ? 'goes' : 'go'} ${plan.down ? 'down' : 'up'}, '
+      '$of: ${plan.up} of ${plan.all} ${plan.up == 1 ? 'goes' : 'go'} ${plan.down ? 'down' : 'up'}, '
           'like ${like.dish}, ${like.size}: \$${like.was} becomes \$${like.now}.',
       if (plan.same > 0) _stay(plan.same),
     ] else if (plan.nothing == 0)
-      plan.down ? _optionsNoneDown : _optionsNoneUp
+      rounded
     else ...[
-      'What options add does not go down.',
+      none,
       if (plan.same > 0) _stay(plan.same),
     ],
     if (plan.nothing > 0) _nothing(plan.nothing),
@@ -310,16 +369,45 @@ String raiseOptionsSays(RaisePlan plan) {
   ].join(' ');
 }
 
+/// What the box says of prices the raise leaves as they are ([stay]: "What options add stays as it is"):
+/// [standing] of them hold what a raise before this one put there, and go on holding it. Where what was asked
+/// before lowered one of them ([lowered]), it is a change and not a raise that left them.
+String _left(String stay, int standing, {required bool lowered}) => standing == 0
+    ? '$stay.'
+    : '$stay, $standing of them as the ${lowered ? 'change' : 'raise'} before left ${standing == 1 ? 'it' : 'them'}.';
+
+/// What the box says a raise comes to for what the options add ([raiseOptionsPlan]).
+String raiseOptionsSays(RaisePlan plan) => _comesTo(
+  plan,
+  of: 'What options add',
+  rounded: plan.down ? _optionsNoneDown : _optionsNoneUp,
+  none: 'What options add does not go down.',
+);
+
 const _optionsNoneUp = 'What options add does not go up: rounded, each adds what it adds now.';
 const _optionsNoneDown = 'What options add does not go down: rounded, each adds what it adds now.';
 
-/// What it says of the options where the raise leaves them as they are (the switch is off, or one category
-/// is picked): [standing] of them hold what a raise before this one put there, and go on holding it. Where
-/// what was asked before lowered one of them ([lowered]), it is a change and not a raise that left them.
-String raiseOptionsStay(int standing, {bool lowered = false}) => standing == 0
-    ? 'What options add stays as it is.'
-    : 'What options add stays as it is, $standing of them as the ${lowered ? 'change' : 'raise'} before left '
-          '${standing == 1 ? 'it' : 'them'}.';
+/// What it says of the options where the raise leaves them as they are: the switch is off, or it is not of
+/// every category.
+String raiseOptionsStay(int standing, {bool lowered = false}) =>
+    _left('What options add stays as it is', standing, lowered: lowered);
+
+/// What the box says a raise comes to for the prices menus have of their own ([raiseOwnPlan]): of the menus
+/// named ([menus]), "Lunch's own prices: 40 of 42 go up, like ...".
+String raiseOwnSays(RaisePlan plan, Iterable<String> menus) {
+  final of = ownPricesCalled(menus);
+  final none = '$of do not go ${plan.down ? 'down' : 'up'}';
+  return _comesTo(plan, of: of, rounded: '$none: rounded, each is the price it has now.', none: '$none.');
+}
+
+/// What it says of them where the raise leaves them as they are: the switch is off, or the category picked
+/// has none.
+String raiseOwnStay(Iterable<String> menus, int standing, {bool lowered = false}) =>
+    _left('${ownPricesCalled(menus)} stay as they are', standing, lowered: lowered);
+
+/// What it says of the usual prices, where one menu's own are raised alone.
+String raiseUsualStay(int standing, {bool lowered = false}) =>
+    _left('The usual prices stay as they are', standing, lowered: lowered);
 
 /// The longest sentences the box can come to say of the options for this menu, which it keeps room for
 /// from the start: first what a raise comes to at its longest ([raiseOptionsSays], reckoned as
@@ -336,32 +424,59 @@ List<String> longestRaiseOptionsSays(MenuCatalog catalog, Iterable<CostGroup> gr
   }
   // (a menu with no option to raise says only that they stay)
   if (n == 0) return [raiseOptionsStay(0)];
-  String wide(String words) => words.replaceAll(RegExp(r'\d'), '0');
+  final comes = _longestComesTo('What options add', n, name, price);
   return [
-    wide('What options add: $n of $n goes up, like ') +
-        name +
-        wide(
-          ': \$$price becomes \$0$price. $n stay as they are after rounding. '
-          '$n you typed yourself stays as typed.',
-        ),
-    wide(raiseOptionsStay(n < 2 ? 2 : n)),
+    comes.first,
+    _wide(raiseOptionsStay(n < 2 ? 2 : n)),
     _optionsNoneUp,
-    // The same where the amounts go down, and some would go to nothing; and where they go up by an amount
-    // of money, which can make one two figures longer ($0.50 and $99.99 are $100.49).
-    wide('What options add: $n of $n goes down, like ') +
-        name +
-        wide(
-          ': \$$price becomes \$$price. $n stay as they are after rounding. '
-          '$n would go to nothing and stay as they are. $n you typed yourself stays as typed.',
-        ),
-    wide('What options add: $n of $n goes up, like ') +
-        name +
-        wide(
-          ': \$$price becomes \$00$price. $n stay as they are after rounding. '
-          '$n you typed yourself stays as typed.',
-        ),
-    wide(raiseOptionsStay(n < 2 ? 2 : n, lowered: true)),
+    ...comes.sublist(1),
+    _wide(raiseOptionsStay(n < 2 ? 2 : n, lowered: true)),
     _optionsNoneDown,
+  ];
+}
+
+String _wide(String words) => words.replaceAll(RegExp(r'\d'), '0');
+
+/// The longest [_comesTo] can come to for [n] amounts called [of], the longest [name] and the longest [price]
+/// among them: as they go up, as they go down where some would go to nothing, and as they go up by an amount
+/// of money, which can make one two figures longer ($0.50 and $99.99 are $100.49).
+List<String> _longestComesTo(String of, int n, String name, String price) => [
+  for (final (way, becomes, nothing) in [
+    ('up', '0$price', ''),
+    ('down', price, '$n would go to nothing and stay as they are. '),
+    ('up', '00$price', ''),
+  ])
+    _wide('$of: $n of $n goes $way, like ') +
+        name +
+        _wide(
+          ': \$$price becomes \$$becomes. $n stay as they are after rounding. '
+          '$nothing$n you typed yourself stays as typed.',
+        ),
+];
+
+/// The sentences whose room the box keeps for what it says of the prices menus have of their own ([owned],
+/// [raisableOwn]): what a raise comes to at its longest, and that they stay. Where more menus than one have
+/// any, those of all of them together: one menu's alone are shorter, with its name where these say "Other
+/// menus'" and none after it in the example. (None has a line to spare, as those of the options have: the
+/// longest says at once that some stay after rounding and that some would go to nothing, which it takes prices
+/// of a few cents to come to, so it has the one of the two to spare.)
+List<String> raiseOwnRoom(List<({CostDish dish, Map<String, dynamic> size, OwnPrice own})> owned) {
+  final menus = {for (final one in owned) one.own.menu};
+  String longest(Iterable<String> words) => words.reduce((a, b) => b.length > a.length ? b : a);
+  return [
+    ..._longestComesTo(
+      ownPricesCalled(menus),
+      owned.length,
+      longest([
+        for (final (:dish, :size, :own) in owned)
+          '${nameOf(dish.item)}, ${nameOf(size)}${menus.length > 1 ? ', on ${own.menu}' : ''}',
+      ]),
+      longest([for (final one in owned) money(cents(one.own.was))]),
+    ),
+    for (final lowered in const [false, true])
+      _wide(raiseOwnStay(menus, owned.length < 2 ? 2 : owned.length, lowered: lowered)),
+    for (final down in const [false, true])
+      raiseOwnSays(RaisePlan(prices: const {}, up: 0, same: 1, typed: 0, down: down), menus),
   ];
 }
 
@@ -382,6 +497,14 @@ const raiseOptionsNone = 'No option of the menu adds to a price.';
 String raiseOptionsCanSay({required bool amount, required bool down}) =>
     'Each amount an option adds goes ${down ? 'down' : 'up'} by the same ${amount ? 'amount' : 'percent'}, '
     'rounded the same way.';
+
+/// What the switch for the prices menus have of their own says under its name: what it does, that it is no
+/// choice while one menu's are picked alone, and why it cannot be turned.
+String raiseOwnCanSay({required bool amount, required bool down}) =>
+    'Each price a menu has of its own goes ${down ? 'down' : 'up'} by the same ${amount ? 'amount' : 'percent'}, '
+    'rounded the same way.';
+const raiseOwnAlone = 'Only these change, as picked above. The usual prices stay.';
+const raiseOwnNone = 'No menu has a price of its own in this category.';
 
 /// What it says before a percent is typed, and before an amount is.
 const raiseAsks = 'Type the percent to see what it comes to.';
@@ -429,9 +552,19 @@ sealed class RaiseAnswer {
 
 class RaiseBy extends RaiseAnswer {
   /// [options] counts only where the raise is of every category: an option is shared by the dishes of
-  /// several, so a raise of one category never takes the options with it, whatever is asked for here.
-  const RaiseBy(this.by, this.round, this.category, {bool options = false, this.amount = false, this.down = false})
-    : options = options && category == null;
+  /// several, so a raise of one category never takes the options with it, whatever is asked for here; nor
+  /// does one of a [menu]'s own prices alone, which takes nothing but those.
+  const RaiseBy(
+    this.by,
+    this.round,
+    this.category, {
+    this.menu,
+    bool own = false,
+    bool options = false,
+    this.amount = false,
+    this.down = false,
+  }) : own = own || menu != null,
+       options = options && category == null && menu == null;
 
   /// The percent as it was typed, or the amount of money where [amount] says so; and whether the prices go
   /// down by it ([down]) and not up.
@@ -445,6 +578,12 @@ class RaiseBy extends RaiseAnswer {
 
   /// The code of the one category it is for; null for every category.
   final String? category;
+
+  /// The code of the one menu whose own prices alone it is for, and no usual price; null for the usual ones.
+  final String? menu;
+
+  /// The prices menus have of their own go up too.
+  final bool own;
 
   /// What the options add goes up too: never with one [category].
   final bool options;
@@ -461,6 +600,7 @@ class RaisePricesDialog extends StatefulWidget {
     required this.categories,
     this.groups = const [],
     this.raised = const {},
+    this.raisedOwn = const {},
     this.raisedOptions = const {},
   });
 
@@ -470,22 +610,34 @@ class RaisePricesDialog extends StatefulWidget {
   final List<CostCategory> categories;
   final List<CostGroup> groups;
 
-  /// The prices a raise before this one put in the page's boxes, by size, and the amounts it put in the
-  /// boxes of the options, by option: where there are any, the box offers to take that raise back.
+  /// The prices a raise before this one put in the page's boxes, by size, those it put in the boxes of the
+  /// menus' own prices, by what each is called ([OwnPrice.id]), and the amounts it put in the boxes of the
+  /// options, by option: where there are any, the box offers to take that raise back.
   final Map<String, String> raised;
+  final Map<String, String> raisedOwn;
   final Map<String, String> raisedOptions;
 
   @override
   State<RaisePricesDialog> createState() => _RaisePricesDialogState();
 }
 
+/// What a raise is of: every price, the prices of one category (its code), or one menu's own prices alone.
+typedef _Of = ({String? category, String? menu});
+
 class _RaisePricesDialogState extends State<RaisePricesDialog> {
   final _box = TextEditingController();
   final _scroll = ScrollController();
   RaiseRound _round = RaiseRound.cent;
-  String? _category; // the code of the one category; null is every category
 
-  /// The switch as somebody turned it: off each time the box opens. It counts only with every category.
+  static const _Of _every = (category: null, menu: null);
+  _Of _of = _every;
+
+  /// The switch for the prices menus have of their own as somebody turned it: on each time the box opens, so
+  /// that a raise of every price leaves none behind.
+  bool _own = true;
+
+  /// The switch for the options as somebody turned it: off each time the box opens. It counts only with
+  /// every category.
   bool _options = false;
 
   /// Up or down, and by a percent or by an amount of money: a raise by a percent each time the box opens.
@@ -502,7 +654,9 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
   void _show() {
     final by = changeTyped(_box.text, amount: _amount);
     if (by != null) {
-      Navigator.of(context).pop(RaiseBy(by, _round, _category, options: _options, amount: _amount, down: _down));
+      Navigator.of(context).pop(
+        RaiseBy(by, _round, _of.category, menu: _of.menu, own: _own, options: _options, amount: _amount, down: _down),
+      );
     }
   }
 
@@ -551,38 +705,79 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
       for (final category in widget.categories)
         if (category.dishes.any((dish) => !asksPrice(dish.item))) category,
     ];
+    // (what was asked before lowered a price where its box holds less than the menu has for it)
+    bool lowered(Map<String, String> put, String? Function(String id) was) =>
+        put.entries.any((one) => cents(one.value) < cents(was(one.key)));
     final says = how == null
         ? (_amount ? amountAsks : raiseAsks)
+        : _of.menu != null
+        ? raiseUsualStay(
+            widget.raised.length,
+            lowered: lowered(widget.raised, (id) => widget.catalog.saved('variant', id)?['base_price'] as String?),
+          )
         : raiseSays(
             raisePlan(
               widget.catalog,
               widget.categories,
               how: how,
               round: _round,
-              category: _category,
+              category: _of.category,
               raised: widget.raised,
             ),
+          );
+    // The prices menus have of their own: the switch can be turned where there are any in what is raised, and
+    // is no choice where one menu's are picked alone. It is drawn as what counts. A menu with none at all has
+    // no switch and no word of them.
+    final owned = raisableOwn(widget.catalog, widget.categories);
+    final menus = {
+      for (final menu in widget.catalog.menus())
+        if (owned.any((one) => one.own.menuCode == menu['code'])) '${menu['code']}': nameOf(menu),
+    };
+    final canOwn =
+        _of.menu == null &&
+        (_of.category == null || raisableOwn(widget.catalog, widget.categories, category: _of.category).isNotEmpty);
+    final own = _of.menu != null || (canOwn && _own);
+    final theirs = _of.menu == null ? menus.values : [menus[_of.menu]!];
+    final ownSays = how == null
+        ? ''
+        : own
+        ? raiseOwnSays(
+            raiseOwnPlan(
+              widget.catalog,
+              widget.categories,
+              how: how,
+              round: _round,
+              category: _of.category,
+              menu: _of.menu,
+              raised: widget.raisedOwn,
+            ),
+            theirs,
+          )
+        : raiseOwnStay(
+            theirs,
+            widget.raisedOwn.length,
+            lowered: lowered(widget.raisedOwn, (id) => owned.where((one) => one.own.id == id).firstOrNull?.own.was),
           );
     // The options: the switch can be turned where the raise is of every category and an option adds
     // something; what it is turned to counts only then, and it is drawn as what counts.
     final reach = raisableOptions(widget.catalog, widget.groups);
-    final can = reach > 0 && _category == null;
+    final can = reach > 0 && _of == _every;
     final options = can && _options;
-    // (what was asked before lowered an option where its box holds less than the menu has it add)
-    final loweredBefore = widget.raisedOptions.entries.any(
-      (put) => cents(put.value) < cents(widget.catalog.saved('option', put.key)?['price'] as String?),
-    );
     final optionsSay = how == null
         ? ''
         : options
         ? raiseOptionsSays(
             raiseOptionsPlan(widget.catalog, widget.groups, how: how, round: _round, raised: widget.raisedOptions),
           )
-        : raiseOptionsStay(widget.raisedOptions.length, lowered: loweredBefore);
+        : raiseOptionsStay(
+            widget.raisedOptions.length,
+            lowered: lowered(widget.raisedOptions, (id) => widget.catalog.saved('option', id)?['price'] as String?),
+          );
     return AlertDialog(
       title: const Text('Raise or lower prices'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 8, 0),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 8, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 340, mediumWidth: 460, expandedWidth: 520) + 12,
         // On a screen too small for all of it the box scrolls, and what the raise comes to is at its foot:
@@ -652,20 +847,25 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                 ),
                 // (clear of the line under the percent box, also where large type wraps it)
                 const SizedBox(height: 20),
-                DropdownButtonFormField<String>(
+                DropdownButtonFormField<_Of>(
                   key: const ValueKey('raise-of'),
-                  initialValue: _category ?? '',
+                  initialValue: _of,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Of', isDense: true, border: OutlineInputBorder()),
                   items: [
-                    const DropdownMenuItem(value: '', child: Text('Every category')),
+                    const DropdownMenuItem(value: _every, child: Text('Every category')),
                     for (final category in listed)
                       DropdownMenuItem(
-                        value: category.code,
+                        value: (category: category.code, menu: null),
                         child: Text(nameOf(category.category), overflow: TextOverflow.ellipsis),
                       ),
+                    for (final MapEntry(key: code, value: menu) in menus.entries)
+                      DropdownMenuItem(
+                        value: (category: null, menu: code),
+                        child: Text('Only ${ownPricesCalled([menu])}', overflow: TextOverflow.ellipsis),
+                      ),
                   ],
-                  onChanged: (code) => setState(() => _category = code == null || code.isEmpty ? null : code),
+                  onChanged: (of) => setState(() => _of = of ?? _every),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -696,8 +896,37 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                     style: small,
                   ),
                 ),
-                // The switch for what the options add, as any switch of the app. Under its name it says what
-                // it does, or why it cannot be turned, in the room of the longest of those.
+                // The switch for the prices menus have of their own, as any switch of the app: there where a
+                // menu has one. Under its name it says what it does, or why it cannot be turned, in the room
+                // of the longest of those.
+                if (owned.isNotEmpty)
+                  SwitchListTile(
+                    key: const ValueKey('raise-own'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${ownPricesCalled(menus.values)}, too'),
+                    subtitle: _Kept(
+                      key: const ValueKey('raise-own-about-room'),
+                      longest: [
+                        for (final amount in const [false, true])
+                          for (final down in const [false, true]) raiseOwnCanSay(amount: amount, down: down),
+                        raiseOwnAlone,
+                        raiseOwnNone,
+                      ],
+                      style: small,
+                      child: Text(
+                        _of.menu != null
+                            ? raiseOwnAlone
+                            : canOwn
+                            ? raiseOwnCanSay(amount: _amount, down: _down)
+                            : raiseOwnNone,
+                        key: const ValueKey('raise-own-about'),
+                        style: small,
+                      ),
+                    ),
+                    value: own,
+                    onChanged: canOwn ? (on) => setState(() => _own = on) : null,
+                  ),
+                // The switch for what the options add, drawn the same way.
                 SwitchListTile(
                   key: const ValueKey('raise-options'),
                   contentPadding: EdgeInsets.zero,
@@ -733,13 +962,24 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
                     longestRaiseSays(widget.categories, amount: true),
                     raiseAsks,
                     amountAsks,
+                    if (owned.isNotEmpty)
+                      for (final lowered in const [false, true]) _wide(raiseUsualStay(10000, lowered: lowered)),
                   ],
                   style: theme.textTheme.bodyMedium!,
                   child: Text(says, key: const ValueKey('raise-says'), style: theme.textTheme.bodyMedium),
                 ),
                 const SizedBox(height: 8),
-                // What it comes to for the options, in a sentence of its own with room of its own
-                // ([raiseOptionsRoom]).
+                // What it comes to for the prices menus have of their own, in a sentence of its own with room of
+                // its own ([raiseOwnRoom]), and for the options in another ([raiseOptionsRoom]).
+                if (owned.isNotEmpty) ...[
+                  _Kept(
+                    key: const ValueKey('raise-own-says-room'),
+                    longest: raiseOwnRoom(owned),
+                    style: theme.textTheme.bodyMedium!,
+                    child: Text(ownSays, key: const ValueKey('raise-own-says'), style: theme.textTheme.bodyMedium),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _Kept(
                   key: const ValueKey('raise-options-says-room'),
                   longest: raiseOptionsRoom(widget.catalog, widget.groups),
@@ -753,7 +993,7 @@ class _RaisePricesDialogState extends State<RaisePricesDialog> {
         ),
       ),
       actions: [
-        if (widget.raised.isNotEmpty || widget.raisedOptions.isNotEmpty)
+        if (widget.raised.isNotEmpty || widget.raisedOwn.isNotEmpty || widget.raisedOptions.isNotEmpty)
           TextButton(
             key: const ValueKey('raise-back'),
             onPressed: () => Navigator.of(context).pop(const RaiseBack()),

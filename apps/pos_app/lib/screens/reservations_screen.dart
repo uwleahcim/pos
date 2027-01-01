@@ -325,6 +325,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) =>
           _BookingSheet(booking: booking, book: book, tags: widget.device != null && canTagGuest(booking.phone)),
     );

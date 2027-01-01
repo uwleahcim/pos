@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pos_app/api.dart';
+import 'package:pos_app/delivery_fee.dart';
 import 'package:pos_app/local_order.dart';
 import 'package:pos_app/menu.dart';
 import 'package:pos_app/points.dart';
@@ -46,6 +47,7 @@ Map<String, dynamic> seen(Check check) => {
   'charges': [
     for (final c in check.charges) {'charge_id': c.chargeId, 'amount': c.amount},
   ],
+  'waiting': [for (final c in check.waiting) c.chargeId],
   'tax_lines': [
     for (final t in check.taxLines) {'component': t.component, 'rate_pct': t.ratePct, 'amount': t.amount},
   ],
@@ -187,6 +189,31 @@ void main() {
     }
   });
 
+  group('a number said of a dish the kitchen has', () {
+    for (final c in rows(cases['more'])) {
+      test('as the hub reads it: ${c['name']}', () {
+        final read = Order(
+          orderId: 'o1',
+          status: 'open',
+          fields: const {'table': '12'},
+          fired: const {},
+          lines: [
+            for (final MapEntry(:key, :value) in part(c, 'lines').entries)
+              Line.fromJson(key, (value as Map).cast<String, dynamic>()),
+          ],
+        );
+        final says = rows(c['says']);
+        List<Map<String, dynamic>> on(Order order) => [
+          for (final l in order.activeLines) {'line_id': l.lineId, 'qty': l.qty, 'fired': l.fired},
+        ];
+        final laid = withLocalOps(read, says);
+        expect(on(laid), c['after']);
+        // laid over a read that shows it already, it changes nothing: the hub's answer is not counted twice
+        expect(on(withLocalOps(laid, says, accepted: says.length)), c['after']);
+      });
+    }
+  });
+
   group('what a discount may be', () {
     final pricing = part(cases, 'pricing');
     final rules = PricingRules.fromJson(part(pricing, 'rules'));
@@ -290,6 +317,20 @@ void main() {
     );
   });
 
+  group('what a delivery costs, by the price somebody picked, before the hub has written it', () {
+    for (final c in rows(cases['delivery_fee'])) {
+      test(c['name'] as String, () {
+        final fees = DeliveryFees.fromJson(part(c, 'setting'));
+        for (final pick in rows(c['picks'])) {
+          final kept = pick['kept'] as Map?;
+          final said = OrderFee.of(fees.priced(pick['picked']));
+          expect(said, OrderFee.of(kept), reason: '${pick['picked']}');
+          expect(said == null, kept == null, reason: '${pick['picked']}');
+        }
+      });
+    }
+  });
+
   group('what a check comes to while no hub answers', () {
     for (final c in rows(cases['estimate'])) {
       test(c['name'] as String, () {
@@ -297,7 +338,7 @@ void main() {
         final order = Order(
           orderId: 'o1',
           status: 'open',
-          fields: const {},
+          fields: part(held, 'fields'),
           fired: const {},
           lines: [
             for (final l in rows(held['lines']))

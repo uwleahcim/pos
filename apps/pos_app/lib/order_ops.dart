@@ -51,20 +51,31 @@ Op reopenOp({String? by, String? byId, String? approval}) =>
 /// The fields of an order that [changed] (lib/order_fields.dart), and who changed them.
 Op fieldsOp(Changed changed, {String? by, String? byId}) => ('set_field', {...changed.carried, ..._who(by, byId)});
 
-/// How many guests sit at the table.
-Op guestsOp(int guests, {String? by, String? byId}) => ('set_field', {'guests': guests, ..._who(by, byId)});
+/// How many guests sit at the table, and how many of them nobody counted ([guessed]): the seats of a table that
+/// was opened with a tap, where another party or table joins it.
+Op guestsOp(int guests, {int guessed = 0, String? by, String? byId}) =>
+    ('set_field', {'guests': guests, if (guessed > 0) 'guests_guessed': guessed, ..._who(by, byId)});
 
 /// The check is [server]'s from now on.
 Op serverOp({required String server, required String serverId, String? by, String? byId}) =>
     ('set_field', {'server': server, 'server_id': serverId, ..._who(by, byId)});
 
-/// A tab sits down at [table] as a check of its own: with how many guests where that was asked, and whose
-/// the check is where both the name and the person are known.
-Op seatOp({required String table, int? guests, String? server, String? serverId, String? by, String? byId}) => (
+/// A tab sits down at [table] as a check of its own: with how many guests where they are counted, how many
+/// of them nobody counted ([guessed]), and whose the check is where both the name and the person are known.
+Op seatOp({
+  required String table,
+  int? guests,
+  int guessed = 0,
+  String? server,
+  String? serverId,
+  String? by,
+  String? byId,
+}) => (
   'set_field',
   {
     'table': table,
     'guests': ?guests,
+    if (guessed > 0) 'guests_guessed': guessed,
     if (server != null && serverId != null) ...{'server': server, 'server_id': serverId},
     ..._who(by, byId),
   },

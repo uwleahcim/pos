@@ -33,6 +33,22 @@ The copy is in the app's memory, not on the disk: it is there for the checks ope
 the app was started (the app keeps the 64 answers it used last, of every kind, and a check is two of them).
 A check never opened here, and any check after the app was closed and opened again, has no copy.
 
+## What is rung in keeps its price
+
+What a dish costs, and what each of its choices adds, was known to the screen it was rung in on and to nobody
+else until a hub had priced it. So a table that was opened in an outage, sent, left, and opened again to pay
+stood there with every dish on it and no price: "Subtotal 0.00", "Total 0.00". Nobody could tell the table
+what it owed, the choices were gone from under the dishes, there was no button for the bill, and Close took it
+for a check that owes nothing (seen on the app's own screens in the shift test, 27 December 2026).
+
+- **The check says the same whenever it is opened on this device**: the price of each dish, its choices, the
+  tax, the gratuity, the total.
+- **Also after the app was closed**, or a tablet ran out of power: it is on the disk with what waits to be sent.
+- **A dish that goes to another table's check has its price there.** A comp on it shows there only once a hub
+  has answered.
+- **The hub is told none of this.** It prices each dish itself when it is back, and its price is the one that
+  counts from then on (`outbox.md`, "What a dish costs").
+
 ## A check this device never read says so
 
 With no copy and no hub, the place of the check says **This check could not be read. What you add is kept.**
@@ -93,4 +109,5 @@ the outage lasted.
 ## What holds it
 
 `test/through_an_outage_test.dart`: every sentence above with a test that was written first and seen to
-fail. The pictures of each state, before and after, were looked at for the pull request.
+fail; `test/left_in_an_outage_test.dart` for the prices. The pictures of each state, before and after, were
+looked at for the pull request.

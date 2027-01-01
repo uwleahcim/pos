@@ -19,6 +19,7 @@ import pytest
 
 from .rig import DUMP, HUB, mode
 from .test_bootstrap import a_machine
+from .test_copies import TO, Copies
 
 
 @pytest.mark.parametrize("script", ["hubctl", "bootstrap.sh", "pbx/pos-recordings", "pbx/pos-stereo"])
@@ -76,3 +77,37 @@ def test_a_backup_is_roots_alone_where_the_umask_counts_for_nothing(hub):
     assert done.returncode == 0, done.stderr
     (file,) = hub.backup_files()
     assert (mode(hub.backups), mode(file)) == ("0o700", "0o600")
+
+
+def test_the_keys_of_the_copies_are_roots_alone_where_the_umask_counts_for_nothing(hub):
+    """The hub's key for the Macs, which ssh does not use while others may read it (CI's machine found it,
+    2026-12-28: ssh-keygen leaves the mode to the umask), and the recovery key."""
+    copies = Copies(hub)
+    hub.open_by_default()
+    copies.set_up()
+    assert len(copies.there()) == 1
+    assert (mode(copies.state / "id_ed25519"), mode(copies.state / "key")) == ("0o600", "0o600")
+    assert mode(copies.state) == "0o700"
+
+
+def test_a_key_of_the_copies_that_was_left_open_is_closed_by_setting_them_up_again(hub):
+    """What `hubctl copies` says to do when the Mac does not take the hub's key."""
+    copies = Copies(hub)
+    copies.set_up()
+    (copies.state / "id_ed25519").chmod(0o644)
+    copies.another_day()  # (a copy made in the same second is the one the Mac has: nothing would be sent)
+    assert hub.hubctl("copies", "now").returncode == 1
+    assert "hubctl copies to it once more" in hub.hubctl("copies").stdout
+    copies.set_up()
+    assert mode(copies.state / "id_ed25519") == "0o600"
+
+
+def test_a_computer_that_takes_copies_lets_the_hub_in_where_its_umask_counts_for_nothing(hub):
+    """Nor does sshd go by a list of keys, or a folder of it, that others may write. The program that the hub's key
+    runs, and the copies, are that person's alone too."""
+    copies = Copies(hub)
+    there = copies.macs / TO
+    hub.open_by_default(there)
+    copies.set_up()
+    assert (mode(there / ".ssh"), mode(there / ".ssh" / "authorized_keys")) == ("0o700", "0o600")
+    assert (mode(there / ".pos-copies"), mode(there / "POS copies")) == ("0o700", "0o700")

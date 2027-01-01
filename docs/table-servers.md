@@ -14,7 +14,8 @@ A table gets its server in one of two ways (Mike, 2026-11-13).
 
 A server, a bartender or a manager taps a free table and is in its check: nothing is asked
 (`order-details.md`, since 29 November 2026). The check is theirs. It counts as many guests as the table has
-seats (one at a counter seat), and the count is changed on the check.
+seats (one at a counter seat), and the count is changed on the check. Nobody has counted them yet, so a big
+party's gratuity waits for a word (`discounts.md`, "A big party's gratuity").
 
 Where the location turned **Guests and seats** off (`location-settings.md`, "Guests and seats") the check
 counts no guests, and a host is asked only whose table it is.
@@ -27,6 +28,7 @@ the floor right now ("3 tables · 11 guests", "No tables"), so the next party go
 it.
 
 - A host has nobody picked, and **Seat** waits until they pick: a host does not serve tables.
+- The number a host seats a party with is counted: a party of six has its gratuity on from the start.
 - **A manager or owner holds the free table down** to give it to somebody else: the same box, starting on
   their own name. (Their plain tap opens their own check, like a server's.)
 - When the table goes to someone else, the screen stays on the floor map for the next party and says

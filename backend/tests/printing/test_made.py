@@ -239,9 +239,12 @@ def test_the_floor_counts_the_dishes_ready_at_each_check_until_they_go_out():
 
 def test_two_of_a_dish_count_as_two():
     c = kitchen("wok")
-    send(c, "o1", CHICKEN)
-    more = op("t1", "o1-more", "set_line", 55, line_id="L0-1", qty=2)
-    assert c.post("/orders/o1/ops", json=[more]).json()["refused"] == []
+    two = [
+        op("t1", "o1-open", "create", 0, table="12", order_type="dine_in"),
+        op("t1", "o1-two", "add_line", 1, line_id="L0-1", item="?", qty=2, request=CHICKEN),
+        op("t1", "o1-fire", "fire", 50, course="*"),
+    ]
+    assert c.post("/orders/o1/ops", json=two).json()["refused"] == []
     mark(c, "o1", "wok", "L0-1", at=60)
     assert floor(c) == [{"ready": 2, "ready_ms": T0 + 60}]
 

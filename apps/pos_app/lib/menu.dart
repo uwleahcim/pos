@@ -784,6 +784,9 @@ class CheckModifier {
   /// combination), listed under it; and so on. The check indents each level.
   final int depth;
 
+  /// As the hub writes one, and [CheckModifier.fromJson] reads it.
+  Map<String, dynamic> toJson() => {'label': label, 'price': price, 'amount': amount, 'depth': depth};
+
   /// It costs something: the check shows its amount on its line.
   bool get charged => cents(price) != 0;
 }
@@ -971,7 +974,10 @@ class CheckCharge {
 
   /// What a delivery costs the customer (docs/delivery.md, "The delivery fee"): picked with how the order
   /// leaves, not put on or taken off like a charge.
-  bool get isDeliveryFee => chargeId == 'fee:delivery';
+  bool get isDeliveryFee => chargeId == deliveryFee;
+
+  /// The id the hub gives the row of that fee.
+  static const deliveryFee = 'fee:delivery';
 
   CheckCharge withAmount(String amount) => CheckCharge(
     chargeId: chargeId,
@@ -985,6 +991,57 @@ class CheckCharge {
     appliedBy: appliedBy,
     taxClass: taxClass,
   );
+}
+
+/// A charge the location puts on a check by itself, and where it stands on this one (docs/discounts.md, "A big
+/// party's gratuity"). A screen works its own estimate from these while no hub answers, as from the [TaxTable].
+class OwnCharge {
+  const OwnCharge({required this.charge, this.minParty, this.stands = ''});
+
+  /// The charges [value] lists, of what a hub sent or this device kept: one that says no name of its own is
+  /// left out. Null where there is no list: a hub from before it, or a check that is not open.
+  static List<OwnCharge>? listOf(Object? value) => value is! List
+      ? null
+      : [
+          for (final row in value)
+            if (row case {'charge_id': String _, 'name': String _})
+              OwnCharge(
+                charge: CheckCharge.fromJson({...row.cast<String, dynamic>(), 'automatic': true}),
+                minParty: switch (row['min_party']) {
+                  final int guests => guests,
+                  _ => null,
+                },
+                stands: '${row['stands'] ?? ''}',
+              ),
+        ];
+
+  /// The charge as it stands on a check, but for what it comes to there.
+  final CheckCharge charge;
+
+  /// From how many guests on; null: whatever the party.
+  final int? minParty;
+
+  /// On the check the hub answered with: `on`; `off`, taken off; `waits`, for as many guests as the check says
+  /// it has, and nobody counted them; or `few`, for a larger party. Empty where no hub said.
+  final String stands;
+
+  String get chargeId => charge.chargeId;
+  String get name => charge.name;
+  bool get waits => stands == 'waits';
+
+  /// Where it stands on a check that says [guests], of which somebody counted [counted]. One that was taken
+  /// off stays off.
+  OwnCharge at({required int guests, required int counted}) {
+    final least = minParty ?? 0;
+    final now = stands == 'off'
+        ? stands
+        : counted >= least
+        ? 'on'
+        : guests >= least
+        ? 'waits'
+        : 'few';
+    return now == stands ? this : OwnCharge(charge: charge, minParty: minParty, stands: now);
+  }
 }
 
 class TaxLine {
@@ -1231,6 +1288,7 @@ class Check {
     this.discountTotal = '0.00',
     this.charges = const [],
     this.chargeTotal = '0.00',
+    this.own,
     this.payments = const [],
     this.paid = '0.00',
     this.due = '0.00',
@@ -1258,6 +1316,7 @@ class Check {
         .map((c) => CheckCharge.fromJson(c as Map<String, dynamic>))
         .toList(),
     chargeTotal: json['charge_total'] as String? ?? '0.00',
+    own: OwnCharge.listOf(json['charge_table']),
     taxLines: (json['tax_lines'] as List? ?? const []).map((t) => TaxLine.fromJson(t as Map<String, dynamic>)).toList(),
     tax: json['tax'] as String? ?? '0.00',
     taxRatePct: json['tax_rate_pct'] as String? ?? '',
@@ -1288,6 +1347,14 @@ class Check {
   final String discountTotal;
   final List<CheckCharge> charges;
   final String chargeTotal;
+
+  /// The charges the location puts on a check like this by itself, and where each stands on this one: what
+  /// [estimateCheck] puts on and takes off as the party grows and shrinks. Null from a hub older than the list,
+  /// where the estimate keeps the charges the hub had on, and on a check that is not open.
+  final List<OwnCharge>? own;
+
+  /// The ones that would be on if somebody had counted the guests: the check offers them (docs/discounts.md).
+  Iterable<OwnCharge> get waiting => (own ?? const <OwnCharge>[]).where((c) => c.waits);
   final List<TaxLine> taxLines;
   final String tax;
   final String taxRatePct; // the combined rate, e.g. 7.00: customers see one tax line

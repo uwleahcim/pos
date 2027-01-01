@@ -31,6 +31,7 @@ Future<void> showCalls(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true, // as tall as its calls, on a phone held sideways too
+  useSafeArea: true,
   constraints: const BoxConstraints(maxWidth: 560),
   builder: (_) => CallsSheet(api: api, orderId: orderId, calls: calls, access: access, player: player, now: now),
 );

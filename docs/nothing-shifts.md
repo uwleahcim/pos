@@ -266,6 +266,16 @@ scrolled away with the dishes.
 A new box: if words can come under it while somebody types, give them one of these three, and measure it
 in a test as `under_a_box_test.dart` does.
 
+## Behind a box that is typed in
+
+A box that is typed in brings up a phone's keyboard, and the screen behind it gave way to that as well: under
+the dimmed glass the menu folded and the map of tables was drawn again at another size, there and back, for
+every PIN, number and note. Nobody types on that screen. So **the check and the map of tables stand still
+behind a box** (since 2026-12-27, on every device): they give way to the keyboard only while something on the
+screen itself is typed in (`RoomToType`, `lib/screens/room_to_type.dart`, which tells the screen's `Scaffold`
+when). What a phone held sideways does with the room is in `how-much-fits.md`, "Typing on a phone held
+sideways".
+
 ## Motion
 
 The owner, 2026-12-04: "Animations should be used to help guide function." Motion and this rule want the
@@ -358,6 +368,9 @@ boxes that ask for a manager's PIN (an approval on a check, the back office) wit
 hub is not answering" stands in the line where "Wrong PIN" does, and the box, its keys and Cancel are where
 they were. It measures in the letters a device draws, since a test's square letters give those words a
 second line that no phone gives them.
+
+`typed_on_its_side_test.dart` measures the check and the map of tables behind a box with the keyboard up, on
+a phone held sideways, an upright one and a tablet.
 
 ## Not done yet
 

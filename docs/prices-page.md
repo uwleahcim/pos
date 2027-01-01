@@ -16,11 +16,17 @@ Since 25 December 2026 (the owner's pick) the same box **lowers** prices too, an
 an amount of money** in place of a percent, 50 cents on everything: "Raised or lowered, by a percent or by
 an amount" below. The app only again.
 
+Since 28 December 2026 (the owner's pick) **the prices a menu has of its own** (Lunch's) have a box here too,
+under the size each is a price of, and a raise takes them along: "The prices a menu has of its own" and "A
+menu's own prices, raised too" below. **This one is the hub as well as the app**: the hub is what keeps them
+for a day, lists them as prices that changed and puts them back.
+
 ## Opening it
 
 A manager: the **menu editor** › **All the prices on one page**, the second line of the list of dishes,
 under "All the costs on one page". The line says how many prices wait to be saved: "New price for 3 of 564
-sizes", and "and 2 options" after it once what an option adds was changed.
+sizes", and after it "and 2 options" once what an option adds was changed, and "and 2 Lunch prices" once a
+price of Lunch's own was.
 
 ## The page
 
@@ -49,10 +55,12 @@ sizes", and "and 2 options" after it once what an option adds was changed.
 - **Search** finds a dish by its name or its code and shows it with its category open, and an option the
   same way, under its group.
 - **Nothing is kept until you press Save**, the same Save as the rest of the menu editor. It says how many
-  things you changed ("Save 14") and sends them in one go, with anything else you changed in the editor.
-  After it, the page is still open where you were, and each line says the new price as the menu's.
-- **Only the sizes whose price you changed are sent**, each with its new price, and the options whose
-  amount you changed. No cost changes, no name, no other dish.
+  things you changed ("Save 14"), one for each new price, and sends them in one go, with anything else you
+  changed in the editor. After it, the page is still open where you were, and each line says the new price as
+  the menu's.
+- **Only the sizes whose price you changed are sent**, each with its new price, the options whose amount you
+  changed, and a dish's place on a menu where that menu's own price for it changed. No cost changes, no name,
+  no other dish.
 - **Dishes**, top left, or Back goes back to the list of dishes. A price typed on this page is the price on
   the dish's own page, and the other way round: it is one menu.
 - **A new price counts for what is rung from then on.** What is rung already keeps its price. Every screen
@@ -118,18 +126,51 @@ lists the options too, **after the last of the dishes**, under "What the options
 - On a hub from before it kept what an option costs, the options are listed and typed all the same, and
   say nothing of what they leave.
 
+## The prices a menu has of its own
+
+Since 28 December 2026 (the owner's pick). A dish that stands on two menus can have a price of its own on one
+of them: a size that sells for $13.95 rings at $9.95 from the Lunch tab (`menus.md`, "A price of its own on a
+menu"). A raise that leaves Lunch at its old prices is half a raise, so each of those prices has a line here,
+**under the size it is a price of**, and moves with the rest.
+
+- **The line says the menu**, "On Lunch", then **the price that menu has**, a box that holds the price, and
+  what that price leaves of what the size costs you. It stands in from the line of the size, so you see whose
+  price it is. A size that two menus have a price of their own for has two lines, in the order of the menus'
+  tabs.
+- **The box works as a size's box does.** It is never empty, takes digits and a point, Enter goes on to the
+  next box, and what is no price is said in red and not kept: that menu then keeps the price it has. A price
+  typed back to what that menu has is no change.
+- **It is a price of that menu alone.** Typed here, the size keeps its usual price and every other menu keeps
+  its own; and the other way round, a new usual price leaves what Lunch charges as it is.
+- **There is a line only where a menu has such a price.** The first one is typed on the dish's own page, and
+  so is going back to the usual price (empty the box there). The note at the top of this page says where, on
+  a menu where a dish stands on more menus than one. One typed there and not saved yet has its line here at
+  once, says "new price" where that menu's price would stand, and is not counted: that menu had none before.
+- **They are counted by themselves** in the line at the top and on the editor's tile, after the sizes: "New
+  price for 3 of 564 sizes and 2 Lunch prices", or "5 prices on other menus" where they are not all one
+  menu's. **A category's heading counts them with its sizes**: "new price for 3 of 14". The Save button counts
+  each of them as one change, two of one dish on one menu too.
+- **They are held to no food cost.** The line says what the price leaves and its food cost, and nothing in
+  amber; neither a flag nor the filter nor "over your 30%" counts it. A lunch price is lower on purpose: what
+  is held to your number is the size, by its usual price.
+- **One that rings nowhere now is listed all the same**, "On Lunch (off sale)": the menu is turned off, does
+  not show the dish, or does not offer that size. It is raised with the rest, so it comes back in step.
+- A size nobody typed a cost for says so on its own line, and the line of a menu's price under it then has
+  nothing to say.
+- **A dish whose price is typed when it is rung** has none here, whatever the spreadsheet says.
+- **Search** finds them with their dish. The name of a menu finds nothing.
+
 ## Good to know
 
 - **A dish whose price is typed when it is rung** (market price) is on the list with a box that takes
   nothing, and says "Its price is typed when it is rung, so there is none to type here." It is not counted
   among the sizes.
-- **A price a menu has of its own for a size** (a lunch price, typed on the dish's own page) is said after
-  what the size leaves, "· $9.95 on Lunch stays", and is left as it is. The box holds the size's own price.
 - **A size you added and have not saved yet** says "new size" where the menu's price would stand. Its
   price is typed here like any other, and it is not counted as a new price: it had no other before.
 - **Nothing on the page moves by itself while you type.** The line beside a box has its room before there
   is anything to say, enough for the tallest of the sentences it can come to say for that size, so a small
-  phone cuts none short. The line at the top has the room of the longest thing it can say for your menu.
+  phone cuts none short. The line at the top has the room of the longest thing it can say for your menu, up
+  to four lines on a small phone with large type.
 - **It fits a phone**: there the bar keeps only icons, how many changes wait is a red number on Save, and
   what a size leaves goes under its name with the box beside them.
 - **The menu on your website and a printed menu are not changed from here.**
@@ -181,16 +222,17 @@ the page fill with the raised prices, you look them over and type over any you l
     sale at a price in step with the rest.
   - **Not** a dish whose price is typed when it is rung, and **not** a size you added and have not saved:
     it has no price in the menu to raise.
+  - **The prices a menu has of its own** (Lunch's) go with the rest unless you turn their switch off ("A
+    menu's own prices, raised too", below), since 28 December 2026. Before that they stayed.
   - **What an option adds only where you turn the switch on** ("What the options add, raised too",
-    below). **Not a price a menu has of its own for a size** (a lunch price): the line still says that one
-    stays.
+    below).
   - **Not the menu on your website, and not a printed menu.**
 - **Nothing in the box moves while you type**: the sentences have their room from the start, for the
   longest they can come to for your menu.
 - **On a screen too small for all of the box** (a small phone, or large type) the box scrolls, and a bar at
   its side says there is more: what the raise comes to is at its foot.
 - **The box opens the same each time**: empty, on "Every category" and "To the cent", with the switch for
-  the options off. Nothing of the last time is remembered.
+  the options off and the one for the menus' own prices on. Nothing of the last time is remembered.
 
 ### What the options add, raised too
 
@@ -226,6 +268,35 @@ opens**, and while it is off no option changes.
   adds to a price."
 - **Nothing in the box moves** while you type or turn the switch: the switch's line and the sentence for
   the options have their room from the start.
+
+### A menu's own prices, raised too
+
+Since 28 December 2026 (the owner's pick). Where a menu has prices of its own the box has a switch for them,
+over the one for the options: **Lunch's own prices, too**, or "Other menus' own prices, too" where more menus
+than one have some. **It is on each time the box opens**, so that a raise of everything leaves no menu at its
+old prices. On a menu with no such price there is no switch and no word of it.
+
+- **Each goes up by the same percent, rounded the same way, reckoned from the price that menu has** and not
+  from the usual price: a Lunch price of $9.95 raised 5% is $10.45, whatever the dish sells for at dinner.
+  Lowered, or by an amount, it goes the same way as the rest.
+- **The box says what it comes to in a sentence of its own**, between the prices and the options: "Lunch's own
+  prices: 40 of 42 go up, like General Tso's Chicken, Pint: $9.95 becomes $10.45." With several menus the
+  example says which: "Other menus' own prices: 4 of 4 go up, like Egg Roll (2), Regular, on Lunch: $4.50
+  becomes $4.73." It counts apart those that stay after rounding, those that would go to nothing, and those
+  you typed yourself, as the other sentences do.
+- **With one category picked** the raise takes the menus' own prices of its dishes. Where no menu has one
+  there, the switch cannot be turned and says "No menu has a price of its own in this category."
+- **One menu's own prices alone:** "Of" ends with "Only Lunch's own prices", a line for each menu that has
+  some. Then the usual prices stay, and so do the options and every other menu's prices, and the box says so:
+  "The usual prices stay as they are."
+- **With the switch off** they stay, also where a raise before this one stands in them: "Lunch's own prices
+  stay as they are, 3 of them as the raise before left them."
+- **Show the new prices** writes them into their boxes under the sizes. The line at the top counts them, each
+  line still says what that menu has, and you can type over any of them. **Nothing is kept until you press
+  Save.** A price you typed yourself stays as typed.
+- **Take the new prices back** takes them back with the rest.
+- **Nothing in the box moves** while you type, pick or turn a switch: the switch's words and the sentence have
+  their room from the start.
 
 ### Raised or lowered, by a percent or by an amount
 
@@ -278,7 +349,7 @@ prices" and "Prices that changed", keeps them for a day you pick: until then eve
 price it has, and on that day the POS puts them on the menu by itself. The boxes then go back to the
 prices of today. While prices wait, the button is marked with how many sets do, **each price that waits
 says so beside its box** ("$10.95 waits for Fri, Jan 1, 2027") and a heading says under its count how many
-of its prices wait. All of it is in `prices-ahead.md`.
+of its prices wait. A menu's own prices can wait too. All of it is in `prices-ahead.md`.
 
 ## A box that holds no amount
 
@@ -306,18 +377,21 @@ dish stood at $2.00 with an empty box, and Save sent that.
 
 - **An amount a dish charges of its own for an option**, and **what a word costs** (Extra, Light), typed
   here. An option that takes money off has no box here either.
-- **A price a menu has of its own for a size**, typed here: the line says it and leaves it. It is typed on
-  the dish's own page (`menus.md`, "A price of its own on a menu").
+- **The first price a menu has of its own for a size**, typed here, or a menu's price taken off again: both
+  are done on the dish's own page (`menus.md`, "A price of its own on a menu"). **Every dish of one menu
+  listed with a box**, to type all of Lunch's prices in one sitting, and those boxes filled from the usual
+  prices, are not built either; nor is a menu's own price held to a food cost.
 - **A price filled in for you to meet your food cost**, for one size or for all that are over.
 - **Prices raised or lowered for one dish**, for several categories picked together, or for the sizes
   over your food cost alone. (Lowered, and by an amount, are built since 25 December 2026.)
 - **An amount over 99.99**, **a price lowered to nothing** (type it in its box), **one amount for the
   dishes and another for the options**, and **an amount that is a different one for each category** in one
   go: ask once for each category.
-- **What options add raised for one category alone**, or without the prices. **A menu's own prices**
-  raised.
-- **A raise remembered** from one opening of the box to the next, or the picks of the last time. What each save changed, price by
-  price, is a list of its own: **Prices that changed**, the button beside the raise
+- **What options add raised for one category alone**, or without the prices. **One menu's own prices of one
+  category alone**, or one percent for the usual prices and another for Lunch's in one go: ask twice, the
+  second time for "Only Lunch's own prices".
+- **A raise remembered** from one opening of the box to the next, or the picks of the last time. What each
+  save changed, price by price, is a list of its own: **Prices that changed**, the button beside the raise
   (`price-changes.md`). A raise that was saved is taken back from that list: "Put prices back" under its
   save.
 - **A new price that comes on by the clock** (lunch prices). New prices that come on at a day are built:
@@ -329,7 +403,9 @@ dish stood at $2.00 with an empty box, and Save sent that.
 ## For developers
 
 - **App only: no route, no call, no setting, no model and no migration.** The page edits the editor's own
-  `MenuCatalog`, and the editor's Save sends `POST /admin/menu/changes` as it always did.
+  `MenuCatalog`, and the editor's Save sends `POST /admin/menu/changes` as it always did. (What the hub does
+  for a menu's own prices once they are saved, or kept for a day, is in `price-changes.md` and
+  `prices-ahead.md`.)
 - **`SizesPage` and `SizesPageState`** (`lib/screens/menu_costs.dart`) are what the page of every cost did
   that this page does too: the categories that open in place, Search, the filter, the line at the top, the
   headings with their flags, and the room everything keeps. A page is the state that says the rest:
@@ -348,9 +424,21 @@ dish stood at $2.00 with an empty box, and Save sent that.
   a box that takes nothing.
 - **`MenuCatalog.saved(kind, key)`** (`lib/menu_admin.dart`) reads a definition as the hub had it when the
   menu was read.
+- **`lib/own_prices.dart`** is what the app says of the prices menus have of their own, all of them at once.
+  `OwnPrice` is one price of one size on one menu: it reads and writes the entry's `price_overrides` through
+  `setOwnPrice` (`lib/menu_hours.dart`), as the dish's own page does. **Its `id` is `ownPriceId`, the entry
+  and the size, "lunch:GTC@GTC:quart"**, the name the hub has for it too (`own_key`,
+  `pos/menu/priced.py`): it is built and looked up, never taken apart. `ownPricesBySize` lists them for a
+  page in one pass over the menus; `isNew`, `kept` and `set` hold that the amount the menu has, written
+  another way ("9.5"), is no other price; `ownPricesCounted`, `ownPricesCalled` and `onMenu` are the words.
+- **`SizesPageState.ownOf` and `ownRow`** list a size's own prices after its line and draw each. The page of
+  every cost has none. `ownRow` is a `CostRow` whose `row` is the entry's own prices, whose `field` is the
+  size, and which stands `under` the line before it.
+- **`MenuCatalog.changed`** is what the Save button counts: a definition each, and for an entry one for each
+  own price that is another. What is sent is still `changes()`, an entry whole.
 - The words of a price are the box's (`lib/screens/dish_price_dialog.dart`): `priceTyped`,
-  `priceLeavesWords`, and `longestPriceWords`, which takes what stays after it now. `ownPrices` and
-  `staysWords` say the prices menus have of their own, for the box and the page alike.
+  `priceLeavesWords` and `longestPriceWords`. `ownPrices` and `staysWords` say the prices menus have of their
+  own in the box of Dishes sold, which types none of them.
 - In the editor: `_prices` in `menu_editor/state.dart`, the tile `prices-tile` in `list.dart`, and the page
   in the place of the lists in `view.dart`, as the page of every cost is.
 - **Every price raised by a percent** is `lib/screens/raise_prices_dialog.dart`: `raisedPrice` (one price),
@@ -379,6 +467,13 @@ dish stood at $2.00 with an empty box, and Save sent that.
   for the options keeps the room `raiseOptionsRoom` says: the longest it can say, each **with a line to
   spare**, since a sentence of fewer letters can break into a line more than a longer one where it has a
   long word (an option's name), and a line the room did not have would be cut off.
+- **A menu's own prices in a raise** are the same file's `raisableOwn` (those a raise can reach, with their
+  dish and size) and `raiseOwnPlan` (a `RaisePlan` by `OwnPrice.id`, reckoned from the price that menu has,
+  whose `like` names the menu where more than one has any). `RaiseBy.own` takes them along and `RaiseBy.menu`
+  is one menu's alone: **with a menu, `own` is true and `options` false whatever it is made with**, and the
+  page then raises no usual price. The dialog is given `raisedOwn`, and the page keeps `_raisedOwn` beside
+  `_raised`. The sentence is `raiseOwnSays` or `raiseOwnStay`, the usual prices' where they stay
+  `raiseUsualStay`, and the room `raiseOwnRoom`, reckoned as the options' is.
 - **`SizesPageState.underNote`** is where a page puts something to do to all its categories at once, under
   the note at the top of its list; the page of every cost has nothing there. The page of every price has
   the raise there and, where the editor gives `PricesPage.onList`, the way to the prices that changed;
@@ -395,8 +490,8 @@ dish stood at $2.00 with an empty box, and Save sent that.
 `apps/pos_app/test/prices_page_test.dart`: what the page reckons; the tile; a line for each size; a price
 typed, counted and saved alone; what is no price, a key at a time too; a price typed back; a dish whose
 price is typed when it is rung; Enter and what is selected; Search; one menu with the page of every cost
-and the dish's own page; Reload; a save the hub refuses; leaving with prices typed; a menu's own price; a
-new size; a long menu; that the options come after the dishes and are searched for; the food cost aimed
+and the dish's own page; Reload; a save the hub refuses; leaving with prices typed; a new size; a long
+menu; that the options come after the dishes and are searched for; the food cost aimed
 for, its flags and its filter; that nothing moves while a price is typed, on seven screens; and the page on
 four phones and a tablet. `apps/pos_app/test/costs_page_test.dart` holds what the two pages share, and that
 a cost box that holds no amount leaves the cost the menu has, also in a line that was built anew.
@@ -417,10 +512,22 @@ turned, on seven screens.
 percent that is one; what a raise does to a menu, one category or all; what the box says; the button; that
 nothing is sent before Save and only raised sizes after; a price typed before and after a raise; a box on
 screen that follows the raise; a raise after a raise; the raise taken back; Cancel and Enter; after a save
-and after Reload; that Search and the filter do not narrow it; a menu's own price; a menu read again while
-the box is open; the bar of a box that scrolls; and that nothing in the box moves while it is typed in, on
-seven screens. `costs_page_test.dart` holds the row by itself: its box follows an amount put into its row,
-and is left as it is by any other rebuild.
+and after Reload; that Search and the filter do not narrow it; a menu read again while the box is open; the
+bar of a box that scrolls; and that nothing in the box moves while it is typed in, on seven screens.
+`costs_page_test.dart` holds the row by itself: its box follows an amount put into its row, and is left as
+it is by any other rebuild.
+`apps/pos_app/test/own_prices_test.dart`: which prices are a menu's own, in what order, and which are off
+sale there; what they are called and how they are counted, by the Save button too; the line at the top and
+its longest; the line under a size, what it says and where it stands; one typed, counted and saved with the
+dish's place on that menu alone; what is no price; the amount typed back, also as the spreadsheet wrote it;
+Enter; no food cost held against it; Search; a hub that keeps no cost; the first one typed on the dish's page
+and one emptied there; Reload; and that nothing moves while one is typed, on seven screens.
+`apps/pos_app/test/raise_own_test.dart`: what a raise does to them, of every category, of one, and of one
+menu alone; one typed and one a raise put there; every sentence the box says of them, and that each has its
+room at any width; the switch, on as the box opens; "Only Lunch's own prices"; the prices shown, typed over
+and saved, and the next raise reckoned from those; a raise after a raise, and taken back; and that nothing in
+the box moves, on seven screens. Kept for a day, listed and put back they are in
+`apps/pos_app/test/own_prices_ahead_test.dart` (`prices-ahead.md`, `price-changes.md`).
 `apps/pos_app/test/prices_lowered_test.dart`: what a price lowered by a percent comes to, each way of
 rounding; that rounding never takes it over the price it has; that it is never lowered to nothing, by what
 is taken off or by the rounding; an amount on top and taken off; what sells for nothing; that a raise by a

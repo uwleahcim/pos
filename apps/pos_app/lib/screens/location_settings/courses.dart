@@ -75,7 +75,7 @@ mixin _LocationCourses on _LocationSettingsCore, _LocationWaiting {
       title: const Text('Guests and seats'),
       subtitle: Text(
         seats == null
-            ? 'The hub has not answered about the guests and seats (an older hub: update it)'
+            ? _noWord('the guests and seats')
             : seats
             ? 'Opening a table asks how many guests; each dish is rung in for a seat, or for the whole table'
             : 'A table opens without asking how many guests; its order shows no guest count and no seats',

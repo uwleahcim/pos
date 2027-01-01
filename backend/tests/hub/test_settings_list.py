@@ -83,7 +83,8 @@ SAID: dict[str, tuple[str, str]] = {
     ),
     "POS_TIMEZONE": (
         HUB_ITSELF,
-        "The restaurant's time zone: the day that order numbers, reports and the time clock count through.",
+        "The restaurant's time zone: the day that order numbers, reports and the time clock count through. "
+        "The hub's own machine is put on it, where it was left on UTC.",
     ),
     "POS_LOCATION": (
         HUB_ITSELF,

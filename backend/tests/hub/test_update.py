@@ -632,4 +632,4 @@ def test_status_goes_on_to_the_end_when_the_clock_does_not_answer(hub):
     hub.rule("chronyc", code=1, err="506 Cannot talk to daemon\n")
     done = hub.hubctl("status")
     assert done.returncode == 0, done.stderr
-    assert "time: unknown" in done.stdout and "disk:" in done.stdout and "backup:" in done.stdout
+    assert "; unknown (chronyc" in done.stdout and "disk:" in done.stdout and "backup:" in done.stdout

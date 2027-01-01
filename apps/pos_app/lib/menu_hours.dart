@@ -78,10 +78,11 @@ String daysWords(Set<int> days) {
   if (sorted.length == 7) return 'every day';
   final names = [for (final day in sorted) menuDays[day]!];
   if (sorted.length >= 3 && sorted.last - sorted.first == sorted.length - 1) return '${names.first} to ${names.last}';
-  return _listed(names);
+  return listed(names);
 }
 
-String _listed(List<String> words) =>
+/// "Mon, Wed and Fri": words in a sentence, one after the other.
+String listed(List<String> words) =>
     words.length < 2 ? words.join() : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
 
 /// "Mon to Sat, 11 AM to 3 PM"; "Sun, all day". Hours that end before they begin are said as the hub holds
@@ -147,7 +148,7 @@ String menusLine(MenuCatalog catalog) {
   return [
     for (final menu in menus)
       if (hasHours(menu)) '${nameOf(menu)}: ${hoursWords(menu)}.',
-    if (always.isNotEmpty) '${_listed(always)}: always.',
+    if (always.isNotEmpty) '${listed(always)}: always.',
   ].join(' ');
 }
 

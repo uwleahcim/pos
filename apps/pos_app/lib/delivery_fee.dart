@@ -130,6 +130,26 @@ class DeliveryFees {
     return null;
   }
 
+  /// What the hub will write on the order for [picked], a price as a form sends it ([FeePick.field]): what it
+  /// costs by this list, as the list was read last. A screen that waits for the hub, or reaches none, reckons
+  /// its own total by it (docs/offline-totals.md); the hub is sent the pick alone, and goes by its own list.
+  /// Null for what is no pick (the hub's own word, once it has written it) and for a price this list does not
+  /// have. The hub's rule is `fee_ops` of `pos.orders.delivery_fee`, held to the same examples
+  /// (test/golden_contract_test.dart).
+  Map<String, dynamic>? priced(Object? picked) {
+    if (picked is! Map || picked.containsKey('amount')) return null;
+    final typed = picked['custom'], upTo = picked['up_to'], measured = picked['measured'];
+    if (typed != null) {
+      final amount = offersCustom ? FeePick.money('$typed') : null;
+      return amount == null ? null : {'by': OrderFee.typed, 'amount': amount, 'taxed': taxed, 'measured': ?measured};
+    }
+    if (upTo == null) return {'amount': '0.00', 'measured': ?measured}; // no fee, on purpose
+    final listed = asks ? band('$upTo') : null;
+    return listed == null
+        ? null
+        : {'by': by, 'up_to': listed.upTo, 'amount': listed.fee, 'taxed': taxed, 'measured': ?measured};
+  }
+
   /// As a manager saves it. What the hub says of its map service is the hub's to say, and is not sent. Nor
   /// is [custom] to a hub that said nothing of it: it would not know the word.
   Map<String, dynamic> toJson() => {

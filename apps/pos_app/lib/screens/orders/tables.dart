@@ -34,6 +34,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) =>
           HeldSheet(table: table, plan: plan, servers: roster.servers, current: current, moves: plan.moves),
     );
@@ -139,8 +140,10 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       final picked = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
+        isScrollControlled: true, // as tall as its rows, on a phone held sideways too
+        useSafeArea: true,
         builder: (context) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -191,6 +194,7 @@ mixin _OrdersTables on _OrdersCore, _OrdersRoster, _OrdersChecks, _OrdersSeating
       Changed([
         Fields.table(table.id),
         if (seating.guests case final guests?) Fields.guests(guests),
+        if (seating.guessed > 0) Fields.guestsGuessed(seating.guessed),
         Fields.orderType('dine_in'),
       ]),
       for_: seating.server,

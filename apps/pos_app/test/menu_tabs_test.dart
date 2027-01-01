@@ -193,6 +193,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the search box takes no tap from the moment a category opens, and takes one again once it is back', (
+    tester,
+  ) async {
+    await mount(tester, menus);
+    final box = find.byType(TextField), at = tester.getCenter(box);
+    bool typed() => tester.widget<TextField>(box).focusNode!.hasFocus;
+    await tester.tap(find.text('Appetizers'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60)); // it is on its way out, and still there to see
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(typed(), isFalse, reason: 'a phone\'s keyboard would be up for a box that nobody sees');
+
+    await tester.tap(find.text('Appetizers')); // shut again
+    await tester.pumpAndSettle();
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(typed(), isTrue);
+  });
+
   testWidgets('one menu open shows no tabs, and the search row folds away as before', (tester) async {
     await mount(tester, () => fixture('menu'));
     expect(find.byKey(const ValueKey('menu-tabs')), findsNothing);

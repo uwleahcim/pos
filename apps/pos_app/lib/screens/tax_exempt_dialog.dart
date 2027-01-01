@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../menu.dart';
+import 'compact.dart';
 
 /// Who a tax-exempt check is for: the organisation and the number of its certificate of exemption, both
 /// typed. The hub keeps them with the check, prints them on the bill and lists them in the day's report, so
@@ -38,6 +39,8 @@ class _TaxExemptDialogState extends State<TaxExemptDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text('Tax exempt'),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),

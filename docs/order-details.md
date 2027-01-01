@@ -165,7 +165,13 @@ the name and the number as they stand, or faintly "Name" and "Phone" while they 
 
 (The owner, 29 November 2026: "for mobile displays that don't have a lot of room, have relevant fields be
 hidden or just barely readable/visible and expand and editable when clicked on".) A screen 600 points wide
-or wider, a tablet or a Mac, always shows the boxes.
+or wider and 480 high or higher, a tablet or a Mac, always shows the boxes.
+
+**A phone held sideways is a phone still** (since 27 December 2026). It is 667 to 956 wide there and 375 to
+440 high. By its width it had a tablet's boxes with the buttons and the day under them, some 150 of that
+height, and an order for later with an allergy had half a row of the menu left. It has the slim row now, and
+what comes out under the row lies over the menu as on an upright phone. The row is as wide there as what it
+opens (520), so the arrow stands at the end of it.
 
 ## An email address
 
@@ -192,6 +198,11 @@ docs/nothing-shifts.md, "Under a box".)
 from the tap. Its check counts as many guests as the table has seats (one at a counter seat), or as many as
 the party is when it is seated off the waitlist or the reservation book; the count is changed on the check
 with **−** and **+**, as before. Where the location turned **Guests and seats** off, the check counts none.
+
+**The seats of a table are nobody's count.** They are what dishes are put on, and the check knows that nobody
+has said how many guests sit there. The gratuity for a big party therefore does not go on by itself at a table
+for six until somebody has: the check offers it with **Add** in the meantime (`discounts.md`, "A big party's
+gratuity"). A tab seated at a free table counts its seats the same way.
 
 One box is left, for the one case somebody has to answer before the check exists: **whose table it is**.
 
@@ -262,6 +273,12 @@ still shows its pop-ups and its For later switch.
   knows.
 - Seating: `_askSeating` in `lib/screens/orders/seating.dart` answers at once for whoever takes tables, and
   shows `_GuestsDialog` (`orders/guests_dialog.dart`) for a host and for a held table (`give: true`).
+- **A number of guests nobody said carries `guests_guessed`** beside `guests`: how many of them are a guess
+  (`Seating.unasked`, `guestsOp(guessed: …)`, `Fields.guestsGuessed`; `pos/orders/party.py` on the hub). It is
+  a number and not a yes or no, because two tables put together may be half counted. A number of guests that
+  comes without it was counted, and ends the guess: whatever sets `guests` from now on either knows how many
+  there are and says so plainly, or carries the guess along. An app from before this says nothing, and its
+  numbers count as counted.
 - Tests: `test/details.dart` has what a test needs to drive the details (`newToGo`, `openDetails`,
   `closeDetails`, `pickWhen`, `whenLit`, `leaveOrder`, `ringDish`, `missing`, `written`);
   `test/order_details_test.dart` is the behaviour above, `test/details_fold_test.dart` the touch elsewhere,

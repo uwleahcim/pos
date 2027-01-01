@@ -119,8 +119,9 @@ class _BillDialogState extends State<BillDialog> {
     final hint = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return AlertDialog(
       title: const Text('The bill'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 12, 20, 0)),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 360, mediumWidth: 500, expandedWidth: 580),
         child: SingleChildScrollView(

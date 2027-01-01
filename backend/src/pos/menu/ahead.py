@@ -2,7 +2,8 @@
 they start. Until that day everything rings at the price the menu has; on it the hub puts the new ones on
 the menu by itself, as a save like any other (`MenuService.refresh` looks, `MenuStore.ahead_start` writes).
 
-What is kept is a set: a day, who kept it and when, and the new price of each size and each option in it.
+What is kept is a set: a day, who kept it and when, and the new price of each size and each option in it,
+and of each price a menu has of its own for a size (`pos.menu.priced` has what those three are called).
 Nothing of the menu changes when a set is kept, and nothing is sent anywhere. A set can be taken back any
 time before its day. This file holds the rules, with no database in them:
 
@@ -12,7 +13,8 @@ time before its day. This file holds the rules, with no database in them:
 - `free_of`: a size or an option waits for one new price at a time. A second raise would be reckoned from
   the price the menu has now, not from the one that waits, and the later day could then bring the lower
   price: so the first is taken back before another is kept.
-- `applied`: the menu with a set's prices on it. A size or an option that is gone by then is passed over.
+- `applied`: the menu with a set's prices on it. A size or an option that is gone by then is passed over,
+  and so is a price a menu has no more of its own.
 - `listed`: the sets as a screen and a paper say them, each price as the menu has it now and as it will be,
   named and ordered as the menu names and orders things now.
 - `changed`: a set that waits, changed: one of its prices, a price taken out of it, or its day. A price can
@@ -67,7 +69,8 @@ from .. import localtime
 from ..words import one_line
 from . import price_changes
 from .admin import copy_of
-from .defs import Definitions, Option
+from .defs import Definitions
+from .priced import KINDS, MENU, OPTION, SIZE, Priced, charged
 
 MOST_DAYS = 366
 """How far ahead a day may be: a year, and the day more of a leap year."""
@@ -79,10 +82,6 @@ CENT = Decimal("0.01")
 
 _DIGITS = re.compile(r"\d+(\.\d*)?|\.\d+")
 """A price as it is written: digits, with a point among them or none."""
-
-CHARGED = ("delta", "absolute")
-"""The ways of pricing in which an option's own number is what the guest is charged (`Option.price_mode`):
-an option that is free, or that rings at the price of another dish, has no price to keep ahead."""
 
 
 class Refused(ValueError):
@@ -238,22 +237,8 @@ def _amount(value: object) -> Decimal | None:
     return amount.quantize(CENT)
 
 
-def charged(option: Option) -> bool:
-    """Whether what an option's own number says is what a guest is charged."""
-    return option.price_mode in CHARGED
-
-
-def _what(defs: Definitions, kind: str, key: str, locale: str = "en") -> str:
-    """What a sentence calls a size or an option: "Chicken Wings, 6 pieces", "Egg Roll (2)" for a dish with
-    one size, an option by its own name."""
-    text = defs.localizer.text
-    if kind == "size":
-        variant = defs.variants[key]
-        item = defs.items.get(variant.item)
-        dish = text(item.names, locale) if item is not None else variant.item
-        several = sum(1 for one in defs.variants.values() if one.item == variant.item) > 1
-        return f"{dish}, {text(variant.names, locale)}" if several else dish
-    return text(defs.option_names(defs.options[key]), locale)
+NEITHER = "A price was sent for neither a size nor an option."
+"""What a row is refused with that names nothing that can have a price (`pos.menu.priced.KINDS`)."""
 
 
 def asked(defs: Definitions, prices: object) -> list[dict[str, Any]]:
@@ -261,35 +246,32 @@ def asked(defs: Definitions, prices: object) -> list[dict[str, Any]]:
     with each price as dollars and cents ("10.95") and the names the size or the option has now. A price
     the menu has already is left out: it is no new price. Refused (`Refused`) where a row is of nothing
     the menu has, names an option whose number nobody is charged, is there twice or has no price, and
-    where nothing is left."""
+    where nothing is left. A price of a menu's own is kept only where the menu has one: the first one it is
+    given is a save's to make."""
     if not isinstance(prices, Sequence) or isinstance(prices, (str, bytes)):
         raise Refused("bad_price", "No prices were sent.")
+    menu = Priced(defs)
     out: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for row in prices:
         kind, key = (row.get("kind"), row.get("id")) if isinstance(row, Mapping) else (None, None)
-        if kind not in ("size", "option") or not isinstance(key, str):
-            raise Refused("bad_price", "A price was sent for neither a size nor an option.")
-        if kind == "size":
-            variant = defs.variants.get(key)
-            if variant is None:
-                raise Refused("bad_price", f"The menu has no size {key!r} any more. Reload the menu.")
-            has, names = variant.base_price, variant.names
-        else:
-            option = defs.options.get(key)
-            if option is None:
-                raise Refused("bad_price", f"The menu has no option {key!r} any more. Reload the menu.")
-            if not charged(option):
-                raise Refused("bad_price", f"{_what(defs, kind, key)} has no price of its own to change.")
-            has, names = option.price, option.names
+        if kind not in KINDS or not isinstance(key, str):
+            raise Refused("bad_price", NEITHER)
+        has = menu.has(kind, key)
+        if has is None:
+            if kind == OPTION and menu.lists(kind, key):
+                raise Refused("bad_price", f"{menu.what(kind, key)} has no price of its own to change.")
+            thing = f"price {key!r} of a menu's own" if kind == MENU else f"{kind} {key!r}"
+            raise Refused("bad_price", f"The menu has no {thing} any more. Reload the menu.")
         if (kind, key) in seen:
-            raise Refused("bad_price", f"{_what(defs, kind, key)} was sent twice.")
+            raise Refused("bad_price", f"{menu.what(kind, key)} was sent twice.")
         seen.add((kind, key))
         amount = _amount(row.get("price"))
         if amount is None:
-            raise Refused("bad_price", f"{_what(defs, kind, key)}: {row.get('price')!r} is not a price.")
+            raise Refused("bad_price", f"{menu.what(kind, key)}: {row.get('price')!r} is not a price.")
         if amount != has:
-            out.append({"kind": kind, "id": key, "price": format(amount, "f"), "names": dict(names)})
+            names = dict(menu.names(kind, key))
+            out.append({"kind": kind, "id": key, "price": format(amount, "f"), "names": names})
     if not out:
         raise Refused("nothing_new", "None of these is another price than the menu has now.")
     return out
@@ -305,7 +287,7 @@ def free_of(rows: Sequence[Mapping[str, Any]], waiting: Iterable[Kept], defs: De
     first = again[0]
     day = waits[first["kind"], first["id"]].day
     others = len(again) - 1
-    who = _what(defs, first["kind"], first["id"])
+    who = Priced(defs).what(first["kind"], first["id"])
     have = "already has a new price" if not others else f"and {others} more already have a new price"
     raise Refused(
         "already_waits",
@@ -314,23 +296,30 @@ def free_of(rows: Sequence[Mapping[str, Any]], waiting: Iterable[Kept], defs: De
 
 
 def applied(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> Definitions:
-    """The menu with these prices on it: a copy, in which each size sells for its new price and each option
-    adds its new one. A size or an option that is gone from the menu is passed over, and so is an option
-    whose number nobody is charged any more. Nothing else of the menu is another."""
-    new = copy_of(defs)
+    """The menu with these prices on it: a copy, in which each size sells for its new price, each option
+    adds its new one, and each price a menu has of its own is the new one. A size or an option that is gone
+    from the menu is passed over, and so are an option whose number nobody is charged any more and a price a
+    menu has no more of its own (that menu rings the size at its usual price). Nothing else of the menu is
+    another."""
+    new, menu = copy_of(defs), Priced(defs)
     for price in prices:
         amount = _amount(price.get("price"))
-        key = price.get("id")
+        kind, key = price.get("kind"), price.get("id")
         if amount is None or not isinstance(key, str):
             continue
-        if price.get("kind") == "size":
+        if kind == SIZE:
             variant = new.variants.get(key)
             if variant is not None and variant.base_price != amount:
                 new.variants[key] = replace(variant, base_price=amount)
-        elif price.get("kind") == "option":
+        elif kind == OPTION:
             option = new.options.get(key)
             if option is not None and charged(option) and option.price != amount:
                 new.options[key] = replace(option, price=amount)
+        elif kind == MENU:
+            own = menu.own.get(key)
+            if own is not None and own.price != amount:
+                entry = new.entries[own.place]  # (with what a price before this one made of it)
+                new.entries[own.place] = replace(entry, price_overrides={**entry.price_overrides, own.size.id: amount})
     return new
 
 
@@ -339,17 +328,18 @@ def before(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> list[dict[
     (`{kind, id, price, names}`, in the order given): the prices that come back after a stretch of days. A
     size or an option that is gone from the menu has none, and neither has one the menu sells at that price
     already: the start changes nothing there, and the end has nothing to put back."""
+    menu = Priced(defs)
     out: list[dict[str, Any]] = []
     for price in prices:
         amount = _amount(price.get("price"))
         kind, key = price.get("kind"), price.get("id")
-        if amount is None or kind not in ("size", "option") or not isinstance(key, str):
+        if amount is None or kind not in KINDS or not isinstance(key, str):
             continue
-        has = _has(defs, kind, key)
+        has = menu.has(kind, key)
         if has is None or has == amount:
             continue
-        names = defs.variants[key].names if kind == "size" else defs.options[key].names
-        out.append({"kind": kind, "id": key, "price": format(has.quantize(CENT), "f"), "names": dict(names)})
+        names = dict(menu.names(kind, key))
+        out.append({"kind": kind, "id": key, "price": format(has.quantize(CENT), "f"), "names": names})
     return out
 
 
@@ -363,13 +353,14 @@ def moves(defs: Definitions, prices: Iterable[Mapping[str, Any]]) -> dict[tuple[
     these would have, by what it is (`("size", "GTC:quart")`). One that is gone from the menu is not among
     them, nor an option whose number nobody is charged any more, nor what the menu has at that price
     already: they are the lines a list shows of a set (`listed`)."""
+    menu = Priced(defs)
     out: dict[tuple[str, str], Decimal] = {}
     for price in prices:
         amount = _amount(price.get("price"))
         kind, key = price.get("kind"), price.get("id")
-        if amount is None or kind not in ("size", "option") or not isinstance(key, str):
+        if amount is None or kind not in KINDS or not isinstance(key, str):
             continue
-        has = _has(defs, kind, key)
+        has = menu.has(kind, key)
         if has is not None and has != amount:
             out[kind, key] = amount
     return out
@@ -385,8 +376,8 @@ def shown_of(prices: object) -> dict[tuple[str, str], Decimal]:
     out: dict[tuple[str, str], Decimal] = {}
     for row in prices:
         kind, key = (row.get("kind"), row.get("id")) if isinstance(row, Mapping) else (None, None)
-        if kind not in ("size", "option") or not isinstance(key, str):
-            raise Refused("bad_price", "A price was sent for neither a size nor an option.")
+        if kind not in KINDS or not isinstance(key, str):
+            raise Refused("bad_price", NEITHER)
         amount = _amount(row.get("price"))
         if amount is None:
             raise Refused("bad_price", f"{kind} {key!r}: {row.get('price')!r} is not a price.")
@@ -476,7 +467,7 @@ def added(
     here = [row for row in rows if (row["kind"], row["id"]) in has]
     if here:
         others = len(here) - 1
-        who = _what(defs, here[0]["kind"], here[0]["id"])
+        who = Priced(defs).what(here[0]["kind"], here[0]["id"])
         have = "already has a new price" if not others else f"and {others} more already have a new price"
         raise Refused("already_waits", f"{who} {have} among these prices. To change one, press it in the list.")
     free_of(rows, (one for one in waiting if one.id != kept.id), defs, today)
@@ -485,24 +476,14 @@ def added(
     return new, entry
 
 
-def _called(defs: Definitions, price: Mapping[str, Any], locale: str = "en") -> str:
-    """What a sentence calls a price of a set: as the menu names the size or the option now (`_what`), and
-    for one that is gone from the menu the name it had when it was kept."""
-    kind, key = price.get("kind"), price.get("id")
-    if isinstance(key, str) and (key in defs.variants if kind == "size" else key in defs.options):
-        return _what(defs, str(kind), key, locale)
+def _called(menu: Priced, price: Mapping[str, Any], locale: str = "en") -> str:
+    """What a sentence calls a price of a set: as the menu names the size or the option now (`Priced.what`),
+    and for one that is gone from the menu the name it had when it was kept."""
+    kind, key = str(price.get("kind")), price.get("id")
+    if isinstance(key, str) and menu.lists(kind, key):
+        return menu.what(kind, key, locale)
     names = price.get("names")
-    return defs.localizer.text(names, locale) if isinstance(names, Mapping) and names else str(key)
-
-
-def _has(defs: Definitions, kind: object, key: str) -> Decimal | None:
-    """What the menu has now for a size or an option of a set; None for one that is gone from it, and for an
-    option whose number nobody is charged any more."""
-    if kind == "size":
-        variant = defs.variants.get(key)
-        return variant.base_price if variant is not None else None
-    option = defs.options.get(key)
-    return option.price if option is not None and charged(option) else None
+    return menu.defs.localizer.text(names, locale) if isinstance(names, Mapping) and names else str(key)
 
 
 def changed(
@@ -549,6 +530,7 @@ def changed(
         prices = ()
     if not isinstance(prices, Sequence) or isinstance(prices, (str, bytes)):
         raise Refused("bad_price", "No prices were sent.")
+    menu = Priced(defs)
     new = [dict(price) for price in kept.prices]
     place = {(price.get("kind"), price.get("id")): n for n, price in enumerate(new)}
     out: set[int] = set()
@@ -556,12 +538,12 @@ def changed(
     seen: set[tuple[str, str]] = set()
     for row in prices:
         kind, key = (row.get("kind"), row.get("id")) if isinstance(row, Mapping) else (None, None)
-        if kind not in ("size", "option") or not isinstance(key, str):
-            raise Refused("bad_price", "A price was sent for neither a size nor an option.")
+        if kind not in KINDS or not isinstance(key, str):
+            raise Refused("bad_price", NEITHER)
         n = place.get((kind, key))
         if n is None:
             raise Refused("bad_price", f"These prices have none for {kind} {key!r}. Read the list again.")
-        who = _called(defs, new[n])
+        who = _called(menu, new[n])
         if (kind, key) in seen:
             raise Refused("bad_price", f"{who} was sent twice.")
         seen.add((kind, key))
@@ -571,7 +553,7 @@ def changed(
             amount = _amount(row.get("price"))
             if amount is None:
                 raise Refused("bad_price", f"{who}: {row.get('price')!r} is not a price.")
-            has = _has(defs, kind, key)
+            has = menu.has(kind, key)
             if has is None:
                 raise Refused("bad_price", f"{who} is not on the menu any more: its price can only be taken out.")
             if amount == has:
@@ -593,8 +575,8 @@ def changed(
 def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[dict[str, Any]]:
     """The sets as a screen and a paper say them, in the order given. Each says its day, when and by whom it
     was kept, and its prices as "the prices that changed" lists a save's (`price_changes.saves`): the sizes
-    in the order of the menu, then the options, each with what the menu has now (`was`) and what it will be
-    from the day (`now`), and how many go up and how many down.
+    in the order of the menu, the prices menus have of their own after them, then the options, each with what
+    the menu has now (`was`) and what it will be from the day (`now`), and how many go up and how many down.
 
     It is what the day would do to the menu as it stands: a size or an option that is gone is not listed,
     and neither is one the menu has at that price already. A set of which nothing is left lists nothing.
@@ -605,43 +587,30 @@ def listed(sets: Iterable[Kept], defs: Definitions, locale: str = "en") -> list[
     (`last`), and one of prices that come back says the day the prices it ends were kept for (`back_from`);
     both None for every other set. A set that was given a name says it (`name`), and so do the prices that
     come back after it; None where nobody named it."""
+    menu = Priced(defs)
     out = []
     for one in sets:
-        rows = []
+        rows: list[dict[str, Any]] = []
         for n, price in enumerate(one.prices):
             amount = _amount(price.get("price"))
-            key = price.get("id")
-            if amount is None or not isinstance(key, str):
+            kind, key = price.get("kind"), price.get("id")
+            if amount is None or kind not in KINDS or not isinstance(key, str):
                 continue
-            row = {"id": n, "key": key, "at": one.saved_at, "actor": one.saved_by, "now": amount}
-            if price.get("kind") == "size":
-                variant = defs.variants.get(key)
-                if variant is None or variant.base_price == amount:
-                    continue
-                rows.append(
-                    {
-                        **row,
-                        "kind": "size",
-                        "owner": variant.item,
-                        "code": variant.code,
-                        "names": variant.names,
-                        "was": variant.base_price,
-                    }
-                )
-            elif price.get("kind") == "option":
-                option = defs.options.get(key)
-                if option is None or not charged(option) or option.price == amount:
-                    continue
-                rows.append(
-                    {
-                        **row,
-                        "kind": "option",
-                        "owner": option.group,
-                        "code": option.code,
-                        "names": option.names,
-                        "was": option.price,
-                    }
-                )
+            has = menu.has(kind, key)
+            if has is None or has == amount:
+                continue
+            row = {"id": n, "key": key, "at": one.saved_at, "actor": one.saved_by, "kind": kind}
+            row |= {"was": has, "now": amount}
+            if kind == OPTION:
+                option = defs.options[key]
+                row |= {"owner": option.group, "code": option.code, "names": option.names}
+            else:
+                own = menu.own[key] if kind == MENU else None
+                size = own.size if own is not None else defs.variants[key]
+                row |= {"owner": size.item, "code": size.code, "names": size.names}
+                if own is not None:
+                    row |= {"menu": own.entry.menu, "entry": own.entry.id}
+            rows.append(row)
         made = price_changes.saves(rows, defs, locale)
         lines = made[0] if made else {"up": 0, "down": 0, "sizes": [], "options": []}
         last = one.changes[-1] if one.changes else None

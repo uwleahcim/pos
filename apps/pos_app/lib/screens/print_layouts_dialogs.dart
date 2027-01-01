@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../print_layouts.dart';
 import '../print_log.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
@@ -84,6 +85,8 @@ class _NewLayoutProfileDialogState extends State<NewLayoutProfileDialog> {
     final scheme = theme.colorScheme;
     final clones = _sameType;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text('New paper profile'),
       content: SizedBox(
         width: 380,
@@ -486,6 +489,8 @@ class _LogoCreatorDialogState extends State<LogoCreatorDialog> {
     final scheme = Theme.of(context).colorScheme;
     final logo = _preview;
     return AlertDialog(
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text('Add monochrome logo'),
       content: SizedBox(
         width: 400,
@@ -714,6 +719,7 @@ class _PickExistingTicketDialogState extends State<PickExistingTicketDialog> {
     final items = _filtered;
 
     return AlertDialog(
+      scrollable: onItsSide(context),
       title: const Text('Preview with existing ticket'),
       content: SizedBox(
         width: 440,

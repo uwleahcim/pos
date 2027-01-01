@@ -130,6 +130,10 @@ class Outbox extends ChangeNotifier {
   static const legacyKey = 'outbox';
   static const idField = 'op_id';
 
+  /// Where an operation that adds a dish carries what this device knew of the dish ([known]). It is for this
+  /// device's own screens, on its disk with the rest, and is not sent ([_sent]).
+  static const knownField = 'known';
+
   /// The most operations a backend takes in one call (`OPS_MOST` in `pos.api.limits`): a check with more
   /// waiting goes in several calls.
   static const most = 2000;
@@ -391,8 +395,14 @@ class Outbox extends ChangeNotifier {
       (await addAll(orderId, [(kind, data)])).single;
 
   /// Stamps and queues several operations that belong together (a change: void, add, fire), so they reach
-  /// the backend in one batch and the kitchen gets one ticket. Returns the op ids.
-  Future<List<String>> addAll(String orderId, List<(String, Map<String, dynamic>)> ops) async {
+  /// the backend in one batch and the kitchen gets one ticket. Returns the op ids. [known] is what this device
+  /// knows of the dishes they add, by line id: it stays beside the operation until a read shows the dish
+  /// ([Outbox.known]).
+  Future<List<String>> addAll(
+    String orderId,
+    List<(String, Map<String, dynamic>)> ops, {
+    Map<String, Map<String, dynamic>> known = const {},
+  }) async {
     final added = <Map<String, dynamic>>[];
     // Taken while no backend answered (ADR 6): the backend heads the kitchen ticket "late" and the day's
     // report lists it.
@@ -414,6 +424,7 @@ class Outbox extends ChangeNotifier {
           if (staff != null && !named && !data.containsKey('by_id')) 'by_id': staff.staffId,
           if (offline) 'offline': true,
         },
+        if (kind == 'add_line') knownField: ?known[data['line_id']],
       });
     }
     final ids = [for (final op in added) op['op_id'] as String];
@@ -470,7 +481,7 @@ class Outbox extends ChangeNotifier {
       final orderId = batch.first['order_id'] as String;
       final AppendResult result;
       try {
-        result = await api.appendOps(orderId, batch);
+        result = await api.appendOps(orderId, [for (final op in batch) _sent(op)]);
       } on ApiException catch (err) {
         if (_disposed) return;
         if (err.faulted) {
@@ -565,6 +576,16 @@ class Outbox extends ChangeNotifier {
       _pending.removeWhere(sent.contains);
       _went(orderId);
       final (gone, kept) = _keep(refused);
+      // A check that was closed, and that the hub opened again for what this call put on it: news, and nothing
+      // to keep. It is back on the floor map with what is owed (docs/outbox.md, "A check that opened again").
+      _tell([
+        for (final MapEntry(key: id, value: message) in result.reopened.entries)
+          {
+            'order_id': id,
+            'reopened': {'at_ms': at, 'message': message},
+            'check': _checkOf(id, batch),
+          },
+      ]);
       // Written where it is kept before it leaves the queue's file: a crash between the two leaves it in
       // both, and it is taken as waiting (`restore`).
       await _write(() async {
@@ -577,6 +598,10 @@ class Outbox extends ChangeNotifier {
     }
     if (_pending.isEmpty) _cut = most;
   }
+
+  /// [op] as a backend is sent it: what this device knew of the dish stays here. The backend prices it itself.
+  static Map<String, dynamic> _sent(Map<String, dynamic> op) =>
+      op.containsKey(knownField) ? ({...op}..remove(knownField)) : op;
 
   /// The steps that go in the next call: the first that may go, and what follows it of the same check up
   /// to the next step of another, as they were rung in. A check in [passed], and one a hub failed on whose
@@ -711,9 +736,9 @@ class Outbox extends ChangeNotifier {
     return (gone, kept);
   }
 
-  /// [entries] were refused or set aside just now: news, until a screen says them ([takeNews]). The newest
-  /// [notAddedMost] of it: on a device where no screen ever does (a kitchen screen has no cloud) it does
-  /// not pile up.
+  /// [entries] were refused or set aside just now, or are checks the hub opened again: news, until a screen
+  /// says them ([takeNews]). The newest [notAddedMost] of it: on a device where no screen ever does (a kitchen
+  /// screen has no cloud) it does not pile up.
   void _tell(List<Map<String, dynamic>> entries) {
     _news.addAll(entries);
     if (_news.length > notAddedMost) _news.removeRange(0, _news.length - notAddedMost);
@@ -733,9 +758,10 @@ class Outbox extends ChangeNotifier {
     if (!_disposed && diskTrouble != trouble) notifyListeners();
   }
 
-  /// What was refused by a rule or set aside in this run and no screen has said yet, oldest first. It is
-  /// said from now on: one line is said of a refusal however many screens are up, and what was refused
-  /// with none up that could say it (the PIN pad) waits here for the next that can.
+  /// What was refused by a rule or set aside in this run, and the checks the hub opened again (`reopened`),
+  /// that no screen has said yet, oldest first. It is said from now on: one line is said of a refusal however
+  /// many screens are up, and what was refused with none up that could say it (the PIN pad) waits here for
+  /// the next that can.
   List<Map<String, dynamic>> takeNews() {
     final news = List.of(_news);
     _news.clear();
@@ -908,6 +934,15 @@ class Outbox extends ChangeNotifier {
     for (final op in _pending)
       if (op['order_id'] == orderId) op,
   ];
+
+  /// What this device knew of the dishes among an order's [localOps], by line id, as it was given with them
+  /// ([addAll]): the price and the choices, which nobody else says until a read shows the dish. A screen that
+  /// opens the check has them from here, whichever screen rang the dish in, and also after a restart.
+  Map<String, Map<String, dynamic>> known(String orderId) => {
+    for (final op in localOps(orderId))
+      if ((op['data'], op[knownField]) case ({'line_id': final String line}, final Map<String, dynamic> about))
+        line: about,
+  };
 
   /// How many of an order's [localOps] a backend has accepted: they come first in it. They are laid over a
   /// read like the rest, since a read that began before the answer may not show them. But nothing of them

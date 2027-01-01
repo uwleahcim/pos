@@ -24,8 +24,7 @@ class AddressListDialog extends StatefulWidget {
   final AddressListSetting setting;
 
   /// One line on the list for the Location screen.
-  static String summary(AddressListSetting? setting) {
-    if (setting == null) return 'The hub has not answered about the list of addresses (an older hub: update it)';
+  static String summary(AddressListSetting setting) {
     final on = setting.on, asking = setting.asking;
     if (on.isEmpty) return 'Your own earlier deliveries are listed while an address is typed';
     if (asking.isEmpty) {
@@ -339,7 +338,7 @@ class _AddressListDialogState extends State<AddressListDialog> {
     final drags = _drags;
     final any = _on.values.any((on) => on);
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       title: const Text('Address list'),
       content: SizedBox(
         width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 520, expandedWidth: 620),

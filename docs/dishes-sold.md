@@ -350,8 +350,8 @@ Reports › **Dishes sold** › tap the dish › **Price**, the last of the butt
 - **A dish whose price is typed when it is rung** (a market price, Open Food) has no price to change: the
   box says so.
 - **Where one of your menus rings a size at a price of its own**, the line says so ("$9.95 on Lunch
-  stays"), and that price is left as it is. It is typed on the dish's own page in the menu editor
-  (`menus.md`).
+  stays"), and that price is left as it is. It has a box on the dish's own page in the menu editor
+  (`menus.md`) and on the page of every price (`prices-page.md`).
 - **If somebody saved the menu while the box was open**, **if the manager's hour is over**, and **with no
   hub answering**, the box does what the box of the cost does (`cost-per-dish.md`, "A dish's cost from
   Dishes sold"): nothing is saved, and what you typed is kept in its boxes.

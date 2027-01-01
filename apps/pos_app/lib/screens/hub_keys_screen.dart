@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../address_list.dart' show counted;
 import '../api.dart';
 import '../hub_keys.dart';
+import 'compact.dart';
 
 part 'hub_keys/state.dart';
 part 'hub_keys/saying.dart';

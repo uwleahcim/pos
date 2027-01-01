@@ -625,7 +625,7 @@ final Map<String, String> unnamed = {
   'Order.seated': _alsoBrief,
   'PointsByHand.changes[].until': _alsoOwnChanges,
   for (final answer in ['PricesAddedAhead', 'PricesAheadChanged', 'PricesKeptAhead', 'PricesTakenBack'])
-    for (final key in ['ran', 'revision']) '$answer.$key': _alsoWhatRan,
+    for (final key in ['kinds', 'ran', 'revision']) '$answer.$key': _alsoWhatRan,
   // a price of a set that waits or that ran, in each answer that lists such sets
   for (final (sets, answers) in [
     (
@@ -682,9 +682,9 @@ const _alsoWhatWasSaved =
 
 const _alsoWhatRan =
     'PricesAhead.fromJson reads the list of what waits itself too, which says with it the prices that ran for '
-    'a stretch of days and the revision of the menu they were said against; the answer to keeping, changing, '
-    'adding to or taking back a set names what waits alone, and the screen keeps what the list said ran '
-    '(PricesAhead.after)';
+    'a stretch of days, the revision of the menu they were said against, and what the hub can keep a price of; '
+    'the answer to keeping, changing, adding to or taking back a set names what waits alone, and the screen '
+    'keeps what the list said of the rest (PricesAhead.after)';
 
 const _alsoStanding =
     'Contest.fromJson reads a contest on a person\'s own screen and one with its board too, which say '

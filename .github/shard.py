@@ -11,8 +11,12 @@ from __future__ import annotations
 import pathlib
 import sys
 
-SLOWER = {"tests/contract/test_old_logs.py": 10}
-"""How many times longer a file takes than one of its size does: an eighth of all the hub's tests, in one of 350
+SLOWER = {
+    "tests/contract/test_old_logs.py": 10,
+    "tests/orders/test_a_year_of_history.py": 9,
+    "tests/hub/test_copies.py": 5,
+}
+"""How many times longer a file takes than one of its size does: a fifth of all the hub's tests, in three of 350
 files (December 2026: `pytest -n 4 --junitxml`)."""
 
 

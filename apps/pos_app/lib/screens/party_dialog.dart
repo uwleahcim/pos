@@ -4,6 +4,7 @@ import '../api.dart';
 import '../made_once.dart';
 import '../phone_list.dart';
 import '../waitlist.dart';
+import 'compact.dart';
 import 'guests_picker.dart';
 import 'phone_box.dart';
 import 'under_a_box.dart';
@@ -146,8 +147,9 @@ class _PartyDialogState extends State<PartyDialog> {
     final suggested = _suggested.forSize(_size);
     return AlertDialog(
       title: Text(party == null ? 'Add to the waitlist' : 'Change ${party.name}'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
-      contentPadding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context, const EdgeInsets.fromLTRB(20, 4, 20, 0)),
       content: SizedBox(
         width: 380,
         child: SingleChildScrollView(

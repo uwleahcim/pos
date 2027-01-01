@@ -4,8 +4,10 @@ Docker, git or systemd is read back from the calls; what it wrote is read from t
 
 from __future__ import annotations
 
+import ast
 import gzip
 import json
+import marshal
 import os
 import shutil
 import struct
@@ -40,6 +42,7 @@ STOOD_IN = (
     "usermod",
     "logger",
     "chronyc",
+    "systemd-detect-virt",
     "date",
     "df",
     "systemd-run",
@@ -110,7 +113,7 @@ class Hub:
             (self.root / folder).mkdir(parents=True)
         self._rules: list[dict] = []
         self._ids = 0
-        (self.rig / "calls.jsonl").write_text("")
+        (self.rig / "calls").write_text("")
         # as on a hub that is well: the database gives a whole dump, the API says it is up, the clone is root's
         self.rule("runuser", after="--")
         self.rule("docker", has=["exec", "pg_dump"], out=DUMP)
@@ -126,13 +129,13 @@ class Hub:
         """A rule for a stand-in; the one given last is tried first."""
         self._ids += 1
         self._rules.insert(0, {"prog": prog, "id": self._ids, **what})
-        (self.rig / "rules.json").write_text(json.dumps(self._rules))
+        (self.rig / "rules").write_bytes(marshal.dumps(self._rules, 4))
 
     def calls(self, prog: str | None = None, *has: str) -> list[dict]:
         """What was asked of the stand-ins, in order: all of it, one program's, or its calls with these words."""
         # whole lines only: with a script still at work the last one may be half written
-        written = (self.rig / "calls.jsonl").read_text().rpartition("\n")[0]
-        calls = [json.loads(line) for line in written.splitlines()]
+        written = (self.rig / "calls").read_text().rpartition("\n")[0]
+        calls = [ast.literal_eval(line) for line in written.split("\n") if line]
         return [c for c in calls if (prog is None or c["prog"] == prog) and all(word in c["argv"] for word in has)]
 
     def asked(self, prog: str | None = None, *has: str) -> list[str]:
@@ -140,7 +143,7 @@ class Hub:
         return [" ".join([c["prog"], *c["argv"]]) for c in self.calls(prog, *has)]
 
     def forget(self) -> None:
-        (self.rig / "calls.jsonl").write_text("")
+        (self.rig / "calls").write_text("")
 
     # --- running a script --------------------------------------------------------------------------------
 
@@ -247,16 +250,17 @@ class Hub:
         """The images that Docker has: each name, and the id it carries."""
         return {file.name: file.read_text().strip() for file in sorted((self.rig / "images").iterdir())}
 
-    def open_by_default(self) -> None:
+    def open_by_default(self, *more: Path) -> None:
         """A machine that makes a new file readable by everybody whatever the umask says: its folders carry a
         default ACL (`setfacl -d`), which a new file takes its mode from, and a new folder hands on. The umask
-        counts for nothing there, so a secret is only its owner's when its mode is said."""
+        counts for nothing there, so a secret is only its owner's when its mode is said. `more`: folders of
+        another computer that does so."""
         # the ACL as the kernel keeps it: version 2, then who (owner, group, others), what they may, and no id
         may = {1: 0o7, 4: 0o5, 32: 0o5}
         acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", who, what, 0xFFFFFFFF) for who, what in may.items())
         (self.root / "var" / "backups").mkdir(parents=True, exist_ok=True)
         folders = [path for path in self.root.rglob("*") if path.is_dir() and not path.is_symlink()]
-        for folder in [self.root, *folders]:
+        for folder in [self.root, *folders, *more]:
             os.setxattr(folder, "system.posix_acl_default", acl)
         probe = self.home / "probe"
         subprocess.run(["bash", "-c", 'umask 077; : > "$1"', "probe", str(probe)], check=True)

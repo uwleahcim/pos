@@ -43,10 +43,14 @@ def holding(lock: AbstractContextManager[Any], ops: Sequence[Op]) -> AbstractCon
     so does everything the rules of a void judge by it (`pos.orders.voids`): a dish taken off, fewer of a
     dish, the void of a whole check. Sent in between, the dish came off with no reason and no manager while
     its ticket printed, and a check was voided whole with a dish at the wok (the shift test of 2026-12-25:
-    two screens on one check in the same moment, 10 of 60 dishes and 49 of 60 checks)."""
+    two screens on one check in the same moment, 10 of 60 dishes and 49 of 60 checks).
+
+    And so does a dish that goes to another check (`pos.orders.moves`): it arrives there as sent or not, and
+    sent in between it would arrive as not sent, and be cooked again from there."""
     held = any(
         op.kind in ("fire", "void_line", "void_order")
         or (op.kind == "set_line" and (op.data.get(ON_HOLD) is True or "qty" in op.data))
+        or (op.kind == "add_line" and "from" in op.data)
         for op in ops
     )
     return lock if held else nullcontext()

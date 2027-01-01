@@ -68,7 +68,7 @@ class _GuestsDialogState extends State<_GuestsDialog> {
     final sayTurn = widget.plan.turn == null ? null : widget.onSayTurn; // a hub older than the turn keeps none
     return AlertDialog(
       title: Text(widget.title ?? 'Seat ${widget.table.label}'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,

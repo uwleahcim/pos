@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../food_cost_aim.dart';
 import '../menu_admin.dart';
 import '../money.dart';
+import '../own_prices.dart';
 import 'fold_away.dart';
 import 'menu_editor.dart'
     show asksPrice, leavesLine, leavesOfAPriceTyped, leavesWords, longestLeavesWords, meetsAimWords, optionName;
@@ -247,19 +248,28 @@ class CostsPage extends SizesPage {
   State<CostsPage> createState() => _CostsPageState();
 }
 
-/// A line of the page's list: a category's heading, one size of a dish, the words that begin the options,
-/// an option group's heading, or one option.
+/// A line of the page's list: a category's heading, one size of a dish, a price a menu has of its own for the
+/// size over it, the words that begin the options, an option group's heading, or one option.
 class _Line {
   const _Line.head(CostCategory this.category, {required this.open})
     : dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       option = null,
       options = false;
   const _Line.size(CostDish this.dish, Map<String, dynamic> this.size, {required this.first})
     : category = null,
       open = false,
+      own = null,
+      group = null,
+      option = null,
+      options = false;
+  const _Line.own(CostDish this.dish, Map<String, dynamic> this.size, OwnPrice this.own)
+    : category = null,
+      open = false,
+      first = false,
       group = null,
       option = null,
       options = false;
@@ -269,6 +279,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       option = null,
       options = true;
@@ -277,6 +288,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       option = null,
       options = false;
   const _Line.option(Map<String, dynamic> this.option)
@@ -285,6 +297,7 @@ class _Line {
       dish = null,
       size = null,
       first = false,
+      own = null,
       group = null,
       options = false;
 
@@ -295,6 +308,9 @@ class _Line {
 
   /// The first line of its dish, which says the dish's name.
   final bool first;
+
+  /// The price a menu has of its own for the [size], where the line is that price's.
+  final OwnPrice? own;
 
   final CostGroup? group;
   final Map<String, dynamic>? option;
@@ -311,16 +327,21 @@ class _Line {
       ? ValueKey('$keys-group:${group!.code}')
       : option != null
       ? ValueKey('$keys-option-row/${option!['id']}')
+      : own != null
+      ? ValueKey('$keys-own-row/${own!.id}')
       : ValueKey('$keys-row/${size!['id']}');
 }
+
+/// The most lines the line at the top of those pages takes, on a small phone with large type.
+const _countLines = 4;
 
 /// What the page of every cost and the page of every price do alike. A page is the state that says the
 /// rest: what its keys begin with ([keys]), the option groups it lists after the dishes ([groupsOf]), the
 /// line at its top ([line], [longestLine]), its filter ([filter], [filtered]), what it says where it has
 /// nothing to list ([none], [noneIcon]), the note over its lines ([note]), what a category's heading counts
-/// ([headCount], [longestHeadCount]), the line of one size ([sizeRow]), and of the options: the words that
-/// begin them ([optionsTitle], [optionsNote]), what a group's heading counts ([groupCount]) and the line of
-/// one option ([optionRow]).
+/// ([headCount], [longestHeadCount]), the line of one size ([sizeRow]) and of the prices menus have of their
+/// own for it ([ownOf], [ownRow]), and of the options: the words that begin them ([optionsTitle],
+/// [optionsNote]), what a group's heading counts ([groupCount]) and the line of one option ([optionRow]).
 abstract class SizesPageState<W extends SizesPage> extends State<W> {
   String get keys;
   List<CostGroup> groupsOf(MenuCatalog catalog);
@@ -377,6 +398,19 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
     required int? held,
   });
 
+  /// The prices menus have of their own for a [size], each a line under the size's ([ownRow]): none on a page
+  /// that has no box for them.
+  List<OwnPrice> ownOf(Map<String, dynamic> size) => const [];
+
+  /// The line of one of them ([own]), for a [size] of a [dish].
+  Widget ownRow({
+    required Key key,
+    required CostDish dish,
+    required Map<String, dynamic> size,
+    required OwnPrice own,
+    required bool wide,
+  }) => SizedBox.shrink(key: key);
+
   // The categories opened, by code, and the option groups, as "group:" and their code: the page begins
   // with the categories and the groups alone.
   final _open = <String>{};
@@ -407,7 +441,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
       if (!open) continue;
       for (final dish in dishes) {
         for (final (n, size) in dish.sizes.indexed) {
-          lines.add(_Line.size(dish, size, first: n == 0));
+          lines
+            ..add(_Line.size(dish, size, first: n == 0))
+            ..addAll(asksPrice(dish.item) ? const [] : ownOf(size).map((own) => _Line.own(dish, size, own)));
         }
       }
     }
@@ -495,20 +531,21 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                   Expanded(
                     // The room the longest thing it can say takes, from the start: the line grows as costs
                     // are typed ("and 1 option"), and where that takes it on to another line on a phone,
-                    // what is under it must not move. Three lines at the most, which hold it in the app's
-                    // type on the smallest phone with large type; the page is not given over to it.
+                    // what is under it must not move. Four lines at the most, which hold it in the app's
+                    // type on a small phone with large type, every price of a large menu another and the
+                    // prices of its other menus with them; the page is not given over to it.
                     child: _Room(
                       style: count,
                       lines: 1,
                       longest: longestLine(categories, groups),
-                      longestLines: 3,
+                      longestLines: _countLines,
                       alignment: Alignment.centerRight,
                       textAlign: TextAlign.end,
                       child: Text(
                         line(categories, groups),
                         key: ValueKey('$keys-count'),
                         textAlign: TextAlign.end,
-                        maxLines: 3,
+                        maxLines: _countLines,
                         overflow: TextOverflow.ellipsis,
                         style: count,
                       ),
@@ -632,6 +669,9 @@ abstract class SizesPageState<W extends SizesPage> extends State<W> {
                         }
                         final option = line.option;
                         if (option != null) return optionRow(key: line.key(keys), option: option, wide: wide);
+                        if (line.own case final own?) {
+                          return ownRow(key: line.key(keys), dish: line.dish!, size: line.size!, own: own, wide: wide);
+                        }
                         final item = line.dish!.item;
                         // what it is held to: the dish's own number, else what its category is (its own, the
                         // one above it, or the location's)
@@ -967,6 +1007,7 @@ class CostRow extends StatefulWidget {
     this.selects = false,
     this.saved,
     this.locked = false,
+    this.under = false,
   });
 
   /// The size or the option: its [field] is what the box holds.
@@ -1046,6 +1087,10 @@ class CostRow extends StatefulWidget {
   /// What the box holds is selected whenever the box is entered other than by a tap in it, so that typing
   /// takes its place: for a box that is never empty. Otherwise it is as the device does it.
   final bool selects;
+
+  /// The row is a part of the one over it, a price a menu has of its own under the size it is a price of: its
+  /// words stand in from that one's, and its box under that one's box.
+  final bool under;
 
   @override
   State<CostRow> createState() => _CostRowState();
@@ -1199,6 +1244,7 @@ class _CostRowState extends State<CostRow> {
             ],
           );
 
+    final stands = EdgeInsets.only(left: widget.under ? 16 : 0);
     if (widget.wide) {
       return Padding(
         padding: EdgeInsets.fromLTRB(widget.inset, first ? 10 : 2, widget.inset, 2),
@@ -1214,7 +1260,13 @@ class _CostRowState extends State<CostRow> {
                 child: Text(price, textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis),
               )
             else ...[
-              SizedBox(width: 120, child: Text(sizeName, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              SizedBox(
+                width: 120,
+                child: Padding(
+                  padding: stands,
+                  child: Text(sizeName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+              ),
               const SizedBox(width: 12),
               SizedBox(
                 width: 84,
@@ -1238,12 +1290,19 @@ class _CostRowState extends State<CostRow> {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sizeName.isEmpty ? price : '$sizeName · $price', maxLines: 2, overflow: TextOverflow.ellipsis),
-                    said,
-                  ],
+                child: Padding(
+                  padding: stands,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sizeName.isEmpty ? price : '$sizeName · $price',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      said,
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 12),

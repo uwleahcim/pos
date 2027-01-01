@@ -81,7 +81,9 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     );
     if (join != true || !mounted) return; // still seating: another table can be tapped
     if (counted) {
-      await widget.outbox.addAll(first.orderId, [guestsOp(guests, by: staff?.name, byId: staff?.staffId)]);
+      await widget.outbox.addAll(first.orderId, [
+        guestsOp(guests, guessed: first.guessed, by: staff?.name, byId: staff?.staffId),
+      ]);
       if (!mounted) return;
     }
     setState(() => _seatingParty = null);
@@ -185,6 +187,7 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
             seatOp(
               table: to.id,
               guests: asked.guests,
+              guessed: asked.guessed,
               server: server?.name ?? staff?.name,
               serverId: server?.staffId ?? staff?.staffId,
               by: staff?.name,
@@ -257,9 +260,10 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
 
   /// How a party sits down at the free [table] (docs/order-details.md): nothing is asked of somebody who
   /// takes tables (a server, a bartender, a manager). The table is theirs at once, and its check opens
-  /// counting as many guests as the table has seats (one at a counter seat), or as the party is when
-  /// [guests] says so (a party off the waitlist); the count is changed on the check. Where the location
-  /// turned **Guests and seats** off (docs/location-settings.md) the check counts none.
+  /// counting as many guests as the table has seats (one at a counter seat; nobody counted them, and the
+  /// check says so), or as the party is when [guests] says so (a party off the waitlist); the count is
+  /// changed on the check. Where the location turned **Guests and seats** off (docs/location-settings.md)
+  /// the check counts none.
   ///
   /// One box is left, for whoever has to say whose table it is: a host, who gives tables out and takes
   /// none, and a manager who held the table down to give it to somebody else ([give]). It asks the server,
@@ -270,7 +274,8 @@ mixin _OrdersSeating on _OrdersCore, _OrdersRoster, _OrdersReads, _OrdersChecks 
     final me = roster.byId(widget.session.staff?.staffId);
     final gives = me?.assignsTables ?? false;
     if (!gives || (!give && me!.takesTables)) {
-      return Seating(counted ? guests ?? (table.kind == 'counter' ? 1 : table.seats) : null);
+      if (!counted || guests != null) return Seating(counted ? guests : null);
+      return Seating.unasked(table.kind == 'counter' ? 1 : table.seats);
     }
     return showDialog<Seating>(
       context: context,

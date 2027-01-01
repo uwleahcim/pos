@@ -248,7 +248,8 @@ def test_a_discount_that_came_over_with_its_dish_says_so():
         applied_by="Amy",
     )
     h.table("o2", at(17, 7), table="20")
-    h.op("o2", "add_line", at(17, 8), line_id="M1", item="?", **{"from": {"order_id": "o1", "line_id": "L1"}})
+    came = {"from": {"order_id": "o1", "line_id": "L1"}, "moved_by": "Ben", "moved_by_id": "s2"}
+    h.op("o2", "add_line", at(17, 8), line_id="M1", item="?", **came)
     h.op(
         "o2",
         "discount",
@@ -259,7 +260,7 @@ def test_a_discount_that_came_over_with_its_dish_says_so():
         by_id="s2",
         **{"from": {"order_id": "o1", "discount_id": "D1"}},
     )
-    own, came = steps(h)[-1], steps(h, "o2")[-1]
+    (own,), came = [s for s in steps(h) if s["what"] == "discount"], steps(h, "o2")[-1]
     assert said(own, "what", "dish", "carried", "by") == ("discount", "Chicken wings", False, "Amy")
     assert said(came, "what", "dish", "kind", "value", "carried", "by") == (
         "discount",

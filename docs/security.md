@@ -74,7 +74,7 @@ the call says about itself (`staff_id`, `by`) decides nothing:
 | `PUT /customers/{phone}`, `POST /menu/86`, `POST /online/seen` | the name written down as `by` |
 | `POST /customers/match` | that somebody is signed in: the list of numbers while one is typed (`customers.md`) names guests by the first digits of their numbers |
 | `PUT /staff/{id}/preferences` | only that person changes their own (403 `not_yours`) |
-| `POST /orders/{id}/ops` | who did each operation (`by`, `by_id`; a discount's `applied_by`), where the screen sent a sign-in: what the check's history, the void report and the dishes taken off say. See "An order's operations" below for what comes with no sign-in |
+| `POST /orders/{id}/ops` | who did each operation (`by`, `by_id`; a discount's `applied_by`; the `moved_by` of a dish that came from another check), where the screen sent a sign-in: what the check's history, the void report and the dishes taken off say. See "An order's operations" below for what comes with no sign-in |
 
 Without a token these answer **401 `signed_out`**, and so does a token that is forged, expired, an
 approval's, or of somebody who left. The app locks the screen on that answer, exactly as the idle lock does:
@@ -338,7 +338,8 @@ says what is wrong and where (`type`, `loc`, `msg`, `ctx`), and the sender has w
 
 The hub has one secret: `POS_SECRET` in its file where there is one (a new hub is installed with 256
 random bits; two hubs of a location share it, `infra/hub/FAILOVER.md`), and otherwise a file it made for
-itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database).
+itself (`/keys/vault.key`, in a Docker volume of its own and in no backup of the database). A copy of the whole hub on
+another computer holds it, and is locked before it leaves the hub ("A copy that leaves the hub" below).
 
 Five keys are made from it, each for one thing, and none opens or signs for another
 (`pos.keys.derived`). The secret itself is the key to nothing:
@@ -365,6 +366,24 @@ start, so every restart of the hub signed every screen out. It is made from the 
 - whoever learns one of the four keys has not learned the other three, nor the secret.
 
 (`pos.keys`, `pos.identity.tokens`, `pos.identity.faces`; `tests/test_hub_secret.py`, `tests/test_keys.py`.)
+
+## A copy that leaves the hub
+
+`hubctl copies` sends the whole hub to a Mac every hour (`hub-copies.md`): the customers, every key of the house, and
+the secret above. So:
+
+- **It leaves the hub locked**, in age's format (scrypt, ChaCha20-Poly1305), with a recovery key of sixteen letters and
+  digits that the hub made (74 bits, never one that a person picked) and that is on paper. The hub keeps that key too,
+  root's alone, since it locks a copy every hour: whoever has the hub has what is in the copies anyway.
+- **The hub's key on that Mac brings copies and does nothing else** (`command=` and `restrict` in `authorized_keys`).
+  It reads none back, and a hub that somebody broke into cannot push out the copies of the days before: a new one must
+  be newer than those and not of a day to come, and of each day one stays.
+- **What takes a person:** that Mac's password to read a copy, the recovery key to open it, and a word at the terminal
+  to put it into a computer. `hubctl copies back` puts nothing in while the hub that the copy is of still answers.
+- **What is locked is made and opened in a container** that reaches no network, writes no file of its own and is gone
+  afterwards. What is unlocked for a moment is root's alone, on the hub's own disk, and is deleted at the end.
+
+(`infra/hub/copies/`, `pos.copies`; `tests/test_copies.py`, `tests/hub/test_copies.py`, `tests/hub/test_copies_there.py`.)
 
 ## Plain http
 

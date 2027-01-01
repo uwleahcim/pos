@@ -40,6 +40,16 @@ It waits for nothing else. Until 2026-12-01 it stayed until the screen had read 
 answer, and a line whose count or place had changed could keep it for half a minute although the hub had
 the change (see "For whoever changes this").
 
+## What a dish costs
+
+A step that adds a dish has beside it what this device knew of the dish as it was rung in: the price of one,
+its choices with what each adds, the class it is taxed as, its Chinese name. The check on the screen goes by
+that until a hub has priced the dish, whichever screen of this device shows it, and also after the app was
+closed and opened again (`through-an-outage.md`, "What is rung in keeps its price").
+
+It is not sent. The hub prices every dish itself, from its own menu, and a screen has no say in it. It goes
+with the step: once a read shows the dish as the hub has it, nothing of it is kept.
+
 ## The clock
 
 Steps are stamped by the **hub's** clock as the screen last heard it (every answer carries the time), not
@@ -104,11 +114,8 @@ voided at another screen meanwhile (audit of 2026-12-24, part 3). Now:
 - **A table that turned out to have a check** (`docs/one-tap-one-check.md`) is not listed where its screen
   shows that check instead: nothing was lost there.
 
-A check that was **closed** at another screen meanwhile refuses nothing. What was rung in lands on it,
-the kitchen gets its ticket, and the hub opens the check again by itself, so it is back on the floor map
-with what is owed (`voids.md`, "A closed check that takes a dish"). The hub's answer says so (`reopened`),
-and the screen reads the check again after its steps went, as always, so it shows the check open. The app
-does not yet say it in words of its own.
+A check that was **closed** at another screen meanwhile refuses nothing. What happens there is the next
+section.
 
 Nothing is sent again from this list. A rule that said no says no again; what the server does about it
 (ring the dishes on another check, tell the table) is theirs. On the device it is the file
@@ -117,6 +124,38 @@ Nothing is sent again from this list. A rule that said no says no again; what th
 Not done: no **Dismiss all** (each check is read by itself); the list does not say who rang the step in,
 though the step carries it; a kitchen screen has no cloud, so there the line is said when the device
 next shows a screen that has one (the newest 500 wait for that, no more).
+
+## A check that opened again
+
+What is rung in on a check that was closed at another screen meanwhile lands on it, the kitchen gets its
+ticket, and the hub opens the check again by itself (`voids.md`, "A closed check that takes a dish"). It is
+back on the floor map, with what is owed.
+
+The screen that sent the dish says so in the same line that says what was not added, with the check's name
+and the hub's words:
+
+> Table A4: this check was already closed. It is open again, with what is owed.
+
+- **It stays until Dismiss is tapped.** The guest has paid and may be putting their coat on, and there is a
+  dessert to pay for. Whoever sent it is the one who can say so in time.
+- **The screen whose close came late says it too**, in other words: "Table A4: something was added at another
+  screen meanwhile. This check is open again, with what is owed."
+- **Several at once**, after an outage, are one line: "2 checks were closed and are open again, with what is
+  owed: Table A4, #12 Linda".
+- **A dish whose box is open just then goes on it all the same.** The check closes at another screen, the menu
+  under the box gives way to "This check is closed. Reopen it to add items.", and the box stays: nothing
+  closes by itself under a finger. Add puts the dish on the check as it did a moment before, and the line above
+  says that the check is open again. 86 in that box opens the dish's board. (Until 2026-12-27 both did nothing:
+  the dish somebody had just picked the choices of was on no check, and nobody was told.
+  `test/menu_gone_test.dart`.)
+- **Nothing is kept of it.** It is no refusal, so the cloud gets no mark and the status card no row: the check
+  is among the open checks, and its history says when it opened and after what.
+
+The hub has said it in its answer since 2026-12-25 (`reopened`, in `voids.md`), and the app read past it: an
+app that was not rebuilt since shows the check open and says nothing.
+
+(`AppendResult.reopened` in `lib/api/order.dart`; `newsWords` in `lib/not_added.dart`;
+`test/opened_again_test.dart`.)
 
 ## A check the hub fails on
 
@@ -271,6 +310,9 @@ hub, and the next save is tried as if nothing had happened.
   500 steps that left, so a list that never empties does not grow its file for ever. The list written is
   the one at the moment it was asked for: a step rung in while the disk was busy has a line of its own,
   and is there once. Written out, every step is a line of its own.
+- A step that adds a dish has `known` beside its `data`: `unit_price`, `tax_class`, `modifiers`, `item_id`,
+  `entry_id` and `zh_name`, each where it was known. It stays on this device. (A build from before 27 December
+  2026 that reads such a file sends it along, and a hub reads past it.)
 - `outbox_refused.log` also holds what could not be read back from `outbox.log`: a line each, with
   `damaged` (the text as it stood there) and `refused` (`at_ms`, the `reason`, and `read` once somebody
   dismissed it). While `outbox.log` holds such a line it is not tidied at the start: the line leaves it
@@ -296,6 +338,12 @@ hub, and the next save is tried as if nothing had happened.
   order's `localOps` a hub has taken (they come first), and `withLocalOps(..., accepted:)` marks a line or
   a payment `pending` only for the rest. A screen that shows a mark for "not sent yet" passes it.
   Tests: `test/sync_mark_test.dart`.
+- What a dish costs: `addAll(..., known:)` takes it by line id, `Outbox.known(orderId)` gives it back for as long
+  as the step is one of the order's `localOps`, and `_sent` leaves it out of the call. What is in it is the order
+  screen's (`LocalLine` in `lib/local_order.dart`): `_appendAll` hands over what the screen knew of every dish it
+  adds, and `_moveLot` what it knows of the ones that go to another check. A new way to put a dish on a check
+  puts what it knows in the order screen's `_local` first, or passes `known`: without it the total leaves the
+  dish out until a hub answers. Tests: `test/left_in_an_outage_test.dart`.
 - A closed outbox does nothing more when an answer comes (`_disposed` after every wait).
 - A hub whose order log takes no write just now answers a step 503 `not_written` within a few thousandths
   of a second (`docs/hub-reliability.md`, "A write that is held up"): `Refusal.notWritten`. The transport

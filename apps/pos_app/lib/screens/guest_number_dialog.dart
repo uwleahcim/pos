@@ -6,6 +6,7 @@ import '../customers.dart';
 import '../phone_list.dart';
 import '../points.dart';
 import 'bar_note.dart';
+import 'compact.dart';
 import 'guest_tag_mark.dart';
 import 'phone_box.dart';
 import 'under_a_box.dart';
@@ -163,7 +164,9 @@ class _GuestNumberDialogState extends State<GuestNumberDialog> {
     ];
     return AlertDialog(
       // a phone's width less a finger at each side: the boxes and the buttons keep their room at large type
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: boxInset(context),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: const Text("Guest's number"),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),

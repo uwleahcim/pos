@@ -26,7 +26,9 @@ class MiddleWords extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Center(
       heightFactor: snug ? 1 : null,
-      child: Padding(
+      // (it stands still in the middle, and scrolls where a keyboard leaves it less than it needs)
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,

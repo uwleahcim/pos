@@ -238,12 +238,14 @@ mixin _MenuView
 
         // The field and the tabs are the same widgets from frame to frame, like the tiles ([_tilesOf]): only
         // the fade and the heights around them move.
-        // Faded out (a category is open), the field takes no taps, and the arrows do not stop on it either.
+        // Once a category is open the field takes no taps, from its first frame on (a quick tap on it brought
+        // up a phone's keyboard for a field that nobody saw), and the arrows do not stop on it either.
+        final going = open.isNotEmpty || currentSearchFactor < 0.5;
         final searchField = Opacity(
           opacity: currentSearchFactor,
           child: ExcludeFocusTraversal(
-            excluding: currentSearchFactor < 0.5,
-            child: IgnorePointer(ignoring: currentSearchFactor < 0.5, child: _searchField(searching)),
+            excluding: going,
+            child: IgnorePointer(ignoring: going, child: _searchField(searching)),
           ),
         );
 
@@ -328,6 +330,7 @@ mixin _MenuView
                             duration: const Duration(milliseconds: 200),
                             switchInCurve: Curves.easeOutCubic,
                             switchOutCurve: Curves.easeInCubic,
+                            layoutBuilder: oneOfEach(),
                             child: _grid(
                               tiles: 'items',
                               focus: 'items-${displayHere.sectionId}',

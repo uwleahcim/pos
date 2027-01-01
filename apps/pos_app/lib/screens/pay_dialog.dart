@@ -200,13 +200,18 @@ class _PayDialogState extends State<PayDialog> {
     final taking = _taking;
     final whole = cents(widget.due);
     return AlertDialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: boxInset(context, vertical: 20),
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       title: Text(
         'Due \$${widget.due}',
         style: theme.dialogTheme.titleTextStyle?.copyWith(fontFeatures: PosTheme.tabular),
       ),
       content: SizedBox(
-        width: adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 440, expandedWidth: 480),
+        // (a phone held sideways is wide and low: the reasons of "Not paid" stand side by side there)
+        width: onItsSide(context)
+            ? 600
+            : adaptiveDialogWidth(context, compactWidth: 380, mediumWidth: 440, expandedWidth: 480),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

@@ -7,6 +7,7 @@ import '../api.dart';
 import '../guests_report.dart';
 import '../phone.dart' show formatPhoneNumber;
 import '../points.dart';
+import 'compact.dart';
 import 'expressive.dart';
 import 'middle_words.dart';
 import 'not_read.dart';
@@ -151,7 +152,9 @@ class _PointsByHandDialogState extends State<PointsByHandDialog> {
     final refused = _refused;
     return AlertDialog(
       title: const Text('Give or take points'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24), // a phone keeps its width
+      insetPadding: boxInset(context), // a phone keeps its width
+      titlePadding: boxTitle(context),
+      contentPadding: boxInside(context),
       content: SizedBox(
         width: 360,
         child: SingleChildScrollView(

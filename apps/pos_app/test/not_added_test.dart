@@ -33,6 +33,7 @@ class Back {
   final never = <String, String>{};
   final taken = <Map<String, dynamic>>[];
   final unknown = <String>{}; // kinds this hub is too old to know: the whole call is a 422
+  final again = <String, Object?>{}; // by check, what the answer says of one it opened again (`reopened`)
   var up = true;
   var calls = 0; // calls that carried steps
 
@@ -80,6 +81,7 @@ class Back {
                 },
           ],
           'cursor': taken.length,
+          'reopened': ?again[path.split('/')[2]],
         }),
         202,
         headers: {'content-type': 'application/json'},

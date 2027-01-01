@@ -3,15 +3,19 @@
 ///
 /// A dish that changes checks is never voided and rung in again. The check that takes it gets an `add_line`
 /// naming where the dish comes from, and the hub fills the dish in from there (what it is, its price, whether
-/// the kitchen has it); the check that lets it go gets a `move_line`. The taking check's operations are
-/// queued first, so a dish is on both checks for a moment and never on neither, and the hub stores the
-/// second only when the first arrived (`pos.orders.moves` on the hub).
+/// the kitchen has it); the check that lets it go gets a `move_line`. The hub takes the dish off the old check
+/// itself, in the step that puts it on the new one (`pos.orders.moves` on the hub), and passes over the
+/// `move_line` where it has: that one is what this device draws until the hub answered, and what a hub from
+/// before 2026-12-28 goes by. The taking check's operations are queued first, so that on such a hub a dish is
+/// on both checks for a moment and never on neither.
 library;
 
 import 'dart:math' as math;
 
 import 'allergies.dart';
 import 'api.dart';
+import 'order_fields.dart' show guessedGuests;
+import 'order_ops.dart' show guestsOp;
 import 'session.dart';
 
 /// Operations for one order, in the order they are queued.
@@ -155,7 +159,9 @@ List<OrderOps> mergeOps({required Order from, required Order onto, required Stri
   final came = from.fields['guests'];
   final there = onto.fields['guests'];
   if (came is int && came > 0) {
-    taking.add(('set_field', {'guests': (there is int ? there : 0) + came, ...who}));
+    // and the ones nobody counted at either table are counted by nobody at the one they are now
+    final guessed = guessedGuests(from.fields) + guessedGuests(onto.fields);
+    taking.add(guestsOp((there is int ? there : 0) + came, guessed: guessed, by: by?.name, byId: by?.staffId));
   }
   final table = onto.allergies.where((a) => a.seat == null).firstOrNull;
   for (final told in from.allergies) {

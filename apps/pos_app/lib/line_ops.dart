@@ -59,7 +59,7 @@ LineChange qtyChange(Line line, int qty, {required String Function() newId, bool
   }
   final copy = newId();
   if (qty > line.qty) {
-    return LineChange([('add_line', _copyOf(line, copy, qty - line.qty, course: course))], newLineId: copy);
+    return LineChange([('add_line', _copyOf(line, copy, qty - line.qty, course: course, more: true))], newLineId: copy);
   }
   return LineChange(
     [
@@ -122,14 +122,24 @@ List<Op> dropOps(Drop drop, {required bool bagged, bool coursed = true}) => [
   for (final (line, rank) in drop.shifted) ...moveChange(line, course: line.course, rank: rank).ops,
 ];
 
-/// A new line of `qty` of the dish; [replaces] when it takes the line's place rather than adding to it.
-Map<String, dynamic> _copyOf(Line line, String id, int qty, {required String? course, bool replaces = false}) => {
+/// A new line of `qty` of the dish; [replaces] when it takes the line's place, [more] when it adds to it.
+/// The hub is told what it is more of: it counts these when a screen that has not seen them yet says how many
+/// there are to be (docs/voids.md, "More of a dish the kitchen has").
+Map<String, dynamic> _copyOf(
+  Line line,
+  String id,
+  int qty, {
+  required String? course,
+  bool replaces = false,
+  bool more = false,
+}) => {
   'line_id': id,
   'item': line.item,
   'qty': qty,
   'seat': ?line.seat,
   'course': ?course,
   if (replaces) 'replaces': line.lineId,
+  if (more) ...{'more_of': line.lineId, 'checks': ?line.checks}, // of a split table: paid where that one is
   if (line.note.isNotEmpty) 'note': line.note,
   if (line.request != null) 'request': line.request!.toJson(),
 };

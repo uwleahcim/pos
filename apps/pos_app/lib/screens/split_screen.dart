@@ -83,6 +83,7 @@ class _SplitScreenState extends State<SplitScreen> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _ShareSheet(
         numbers: numbers,
         selected: now.length > 1 ? now : numbers,

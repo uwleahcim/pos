@@ -109,6 +109,7 @@ class OrderFields(TypedDict, total=False):
 
     table: str | int  # the table's id on the floor, a string from the app; a screen's word, kept as it came
     guests: int
+    guests_guessed: int | None  # how many of them nobody counted (`pos.orders.party`); null once somebody did
     note: str
     order_type: str  # dine_in | takeout | delivery
     server: str
@@ -365,6 +366,7 @@ class ListedLine(TypedDict):
     on_hold: bool
     sent_ms: int | None
     replaces: str | None  # the line this one took the place of
+    more_of: str | None  # the line of a sent dish this one is more of (pos.orders.more)
     by: str
     by_id: str | None
     went_with: str | None  # the dish whose suggestion it was rung from, by item code

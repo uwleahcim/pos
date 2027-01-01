@@ -223,6 +223,12 @@ this page is where a feature is described in a breath. Paths are from the top of
   nothing is kept before Save; after the dishes the page lists what each option adds, with a box for it,
   and the raise takes the options along by the same percent and rounding where a manager turns its switch
   on): `docs/prices-page.md`
+- Lunch's own prices, raised too (since 28 December 2026 the prices a menu has of its own stand on that page
+  as well, each in a box under the size it is a price of; a raise or a lowering takes them along, each
+  reckoned from the price that menu has, unless a manager turns their switch off, or changes one menu's
+  alone; they wait for a day with the other new prices, and are listed, printed and put back with the
+  prices that changed; every one is shown before anything is kept): `docs/prices-page.md`, "The prices a
+  menu has of its own"
 - The prices that changed (after new prices are saved, one page lists each price that changed, what it
   was and what it is, a save at a time with the newest first: what a size sells for and what an option
   adds, in the order of the menu, with who saved and how many prices went up and down; a save prints
@@ -450,8 +456,11 @@ this page is where a feature is described in a breath. Paths are from the top of
   whether each key is set; Settings, fifteen of the location's settings behind one Save bar; made for a
   phone and an office computer alike, light and dark; served by the hub, nothing installed, nothing from
   another server, not reachable from outside the restaurant): `docs/web-dashboard.md`
-- Keeping a hub (a backup of the database every night, root's alone and whole or not there, with how a copy
-  leaves the hub encrypted; a backup put back after asking, and that undone; an update that backs up first,
+- A copy of the whole hub on another computer (every hour to a Mac of the restaurant, locked with a recovery key that
+  is on paper; two weeks of days and a year of months of them; a new computer that becomes the hub that is gone with
+  one command, and that undone; a red dot for a manager when none has got away for three days): `docs/hub-copies.md`
+- Keeping a hub (a backup of the database every night, root's alone and whole or not there; a backup put back after
+  asking, and that undone; an update that backs up first,
   waits for the API and goes back by itself when it does not come up, and `hubctl rollback`; which networks
   reach the API, by a rule Docker heeds; the services kept apart on three networks and held in; how the
   pinned versions are moved): `docs/hub-operations.md`

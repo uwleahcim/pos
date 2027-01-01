@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../staff_list.dart' show pinLength;
 import '../tags.dart';
+import 'compact.dart';
 import 'pad_key.dart';
 
 /// The box that asks for a PIN, wherever one is asked for away from the sign-in pad: a manager's approval on
@@ -58,6 +59,7 @@ class PinPrompt extends StatefulWidget {
 class _PinPromptState extends State<PinPrompt> {
   final _pin = TextEditingController();
   final _focus = FocusNode();
+  final _line = GlobalKey(); // turned on its side, a phone has the pad beside the line: the line is the same one
   String? _message;
   bool _busy = false;
 
@@ -152,16 +154,44 @@ class _PinPromptState extends State<PinPrompt> {
     _pin.clear();
   }
 
-  /// A key of the box's pad: the sign-in's key (`pad_key.dart`), half as high, because a keyboard has to
-  /// fit over the box on a phone. It takes no keyboard focus: the box keeps the keyboard while the pad is
-  /// tapped, and Tab goes from the box to Cancel.
-  Widget _padKey({required String label, required VoidCallback onTap}) => Expanded(
-    child: SizedBox(
-      height: PadKey.low,
-      child: ExcludeFocus(
-        child: PadKey(label: label, onTap: _busy ? null : onTap),
-      ),
-    ),
+  /// The box's pad, of the sign-in's keys (`pad_key.dart`), each [high]. They take no keyboard focus: the
+  /// line keeps the keyboard while the pad is tapped, and Tab goes from the line to Cancel.
+  Widget _pad({required double high, required bool auto}) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final (i, row) in const [
+        ['1', '2', '3'],
+        ['4', '5', '6'],
+        ['7', '8', '9'],
+        ['C', '0', '⌫'],
+      ].indexed) ...[
+        if (i > 0) const SizedBox(height: 4),
+        Row(
+          children: [
+            for (final (i, label) in row.indexed) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: SizedBox(
+                  height: high,
+                  child: ExcludeFocus(
+                    child: PadKey(
+                      label: label,
+                      onTap: _busy
+                          ? null
+                          : switch (label) {
+                              'C' => _tapClear,
+                              '⌫' => _tapBackspace,
+                              _ => () => _tapDigit(label, auto: auto),
+                            },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
+    ],
   );
 
   @override
@@ -169,75 +199,63 @@ class _PinPromptState extends State<PinPrompt> {
     valueListenable: widget.api.pinAuto,
     builder: (context, auto, _) {
       final about = widget.about;
+      final line = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (about != null) ...[Text(about), const SizedBox(height: 8)],
+          TextField(
+            key: widget.boxKey,
+            controller: _pin,
+            focusNode: _focus,
+            autofocus: true,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            // sent on its last digit, a PIN is digits and no longer than one
+            inputFormatters: [
+              _watch,
+              if (auto) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(pinLength)],
+            ],
+            // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
+            // from it at the next digit, and neither makes the box taller or moves its buttons.
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: widget.label,
+              helperText: ' ',
+              errorText: _message,
+              errorMaxLines: 3,
+            ),
+            onChanged: _typed,
+            // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
+            onEditingComplete: _entered,
+          ),
+        ],
+      );
+      // On a phone held sideways the pad stands beside the line: under it, its last row was off the screen.
+      final beside = onItsSide(context);
       return AlertDialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 6),
+        insetPadding: boxInset(context, vertical: 16),
+        titlePadding: boxTitle(context, const EdgeInsets.fromLTRB(24, 16, 24, 0)),
+        contentPadding: boxInside(context, const EdgeInsets.fromLTRB(24, 12, 24, 6)),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
         title: Text(widget.title),
         content: SizedBox(
-          width: 280,
+          width: beside ? 500 : 280,
           child: SingleChildScrollView(
-            child: Column(
+            child: Flex(
+              direction: beside ? Axis.horizontal : Axis.vertical,
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (about != null) ...[Text(about), const SizedBox(height: 8)],
-                TextField(
-                  key: widget.boxKey,
-                  controller: _pin,
-                  focusNode: _focus,
-                  autofocus: true,
-                  obscureText: true,
-                  keyboardType: TextInputType.number,
-                  // sent on its last digit, a PIN is digits and no longer than one
-                  inputFormatters: [
-                    _watch,
-                    if (auto) ...[FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(pinLength)],
-                  ],
-                  // The line under the box is there from the start, empty: "Wrong PIN" is said in it and goes
-                  // from it at the next digit, and neither makes the box taller or moves its buttons.
-                  decoration: InputDecoration(
-                    isDense: true,
-                    labelText: widget.label,
-                    helperText: ' ',
-                    errorText: _message,
-                    errorMaxLines: 3,
-                  ),
-                  onChanged: _typed,
-                  // (not onSubmitted, which would give the keyboard up: a refused PIN is typed again)
-                  onEditingComplete: _entered,
+                KeyedSubtree(
+                  key: _line,
+                  child: SizedBox(width: beside ? 260 : null, child: line),
                 ),
-                const SizedBox(height: 4),
-                for (final row in const [
-                  ['1', '2', '3'],
-                  ['4', '5', '6'],
-                  ['7', '8', '9'],
-                ]) ...[
-                  Row(
-                    children: [
-                      for (final (i, d) in row.indexed) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _padKey(
-                          label: d,
-                          onTap: () => _tapDigit(d, auto: auto),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                Row(
-                  children: [
-                    _padKey(label: 'C', onTap: _tapClear),
-                    const SizedBox(width: 6),
-                    _padKey(
-                      label: '0',
-                      onTap: () => _tapDigit('0', auto: auto),
-                    ),
-                    const SizedBox(width: 6),
-                    _padKey(label: '⌫', onTap: _tapBackspace),
-                  ],
+                beside ? const SizedBox(width: 20) : const SizedBox(height: 4),
+                // half as high as the sign-in's where a phone is held upright: a keyboard has to fit over the box
+                SizedBox(
+                  width: beside ? 220 : null,
+                  child: _pad(high: beside ? 44 : PadKey.low, auto: auto),
                 ),
               ],
             ),

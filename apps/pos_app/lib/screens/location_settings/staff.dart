@@ -13,8 +13,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
   bool _screensOlder = false; // the hub answered that it knows no screen keys
 
   /// One line on who may do what: what the table hands out beyond how it started.
-  String get _powersLine =>
-      _powers?.summary ?? 'The hub has not answered about who may do what (an older hub: update it)';
+  String get _powersLine => _powers?.summary ?? _noWord('who may do what');
 
   /// The table of who may do what, on its own screen; back here the row says what it hands out now.
   Future<void> _whoMayDoWhat() async {
@@ -34,7 +33,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
       _hubKeys?.summary ??
       (_hubKeysOlder
           ? 'This hub is older than keys typed in the app: update it (sudo hubctl update)'
-          : 'The hub has not answered about its keys');
+          : _noWord('its keys', older: false));
 
   /// The hub's keys on their own page; the row here follows every change made there.
   Future<void> _keysAndConnections() async {
@@ -65,7 +64,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
       _screens?.summary ??
       (_screensOlder
           ? 'This hub is older than screen keys: update it (sudo hubctl update)'
-          : 'The hub has not answered about its screens');
+          : _noWord('its screens', older: false));
 
   /// The screens on their own page; the row here follows every change made there.
   Future<void> _screensList() async {
@@ -91,7 +90,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
       _staffList?.summary ??
       (_staffOlder
           ? 'This hub is older than the staff kept in the app: update it (sudo hubctl update)'
-          : 'The hub has not answered about its staff');
+          : _noWord('its staff', older: false));
 
   /// The staff and their PINs on their own page; the row here follows every change made there, and so does
   /// the list of faces and tags below.
@@ -128,7 +127,7 @@ mixin _LocationStaff on _LocationSettingsCore, _LocationSearch, _LocationFaces, 
       title: const Text('Auto-confirm PINs'),
       subtitle: Text(
         auto == null
-            ? 'The hub has not answered about auto-confirm (an older hub: update it)'
+            ? _noWord('auto-confirm')
             : auto
             ? 'A PIN is taken the moment its fourth digit is typed, with nothing more to tap'
             : 'A PIN waits for OK after its fourth digit',
