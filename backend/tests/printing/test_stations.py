@@ -43,6 +43,12 @@ def menu_with_takeout() -> MenuService:
     return MenuService(defs, now=lambda: DINNER)
 
 
+def service(printers: list[Printer], *, direct: bool = True) -> PrintService:
+    """A print service that stands on these tests' own day, as their hub does: by the clock of the machine that
+    runs them every ticket here would be headed LATE from January 15, 2027 on."""
+    return PrintService(printers, direct=direct, now=lambda: T0 + 1000)
+
+
 def app_with(printing: PrintService, settings: SettingStore | None = None) -> TestClient:
     return TestClient(
         create_app(
@@ -198,7 +204,7 @@ def test_a_printer_set_to_auto_prints_in_the_language_it_was_found_to_speak(monk
 def test_a_printer_serving_two_stations_prints_their_dishes_on_one_ticket():
     line, bar = FakePrinter("epson"), FakePrinter("epson")
     try:
-        printing = PrintService(
+        printing = service(
             [Printer("wok", line.address, id="p1", stations=("wok", "sushi")), Printer("bar", bar.address, id="p2")]
         )
         c = app_with(printing)
@@ -266,7 +272,7 @@ def test_the_env_seeds_a_hub_until_a_manager_saves_printers(monkeypatch):
 
 
 def test_the_stations_the_menu_prints_at_are_listed_with_the_ones_missing_a_printer():
-    printing = PrintService([Printer("wok", "10.0.0.9", id="p1")], direct=False)
+    printing = service([Printer("wok", "10.0.0.9", id="p1")], direct=False)
     c = app_with(printing)
     listed = c.get("/print/stations").json()
     by_code = {s["code"]: s for s in listed["stations"]}
@@ -288,7 +294,7 @@ def test_the_stations_the_menu_prints_at_are_listed_with_the_ones_missing_a_prin
 def test_a_to_go_order_prints_whole_at_the_takeout_printer_and_a_dine_in_order_does_not():
     wok, sushi, takeout = FakePrinter("epson"), FakePrinter("epson"), FakePrinter("epson")
     try:
-        printing = PrintService(
+        printing = service(
             [
                 Printer("wok", wok.address, id="p1"),
                 Printer("sushi", sushi.address, id="p2"),
@@ -338,7 +344,7 @@ def test_a_table_s_ticket_says_dine_in_as_words():
     every table's ticket read "#1  dine_in"."""
     wok = FakePrinter("epson")
     try:
-        c = app_with(PrintService([Printer("wok", wok.address, id="p1")]))
+        c = app_with(service([Printer("wok", wok.address, id="p1")]))
         c.put("/settings/printers", headers=manager(c), json={"printers": [], "takeout_station": "takeout"})
         rice = {"variant_id": "GTC:quart", "entry_id": "dinner:87", "selections": []}
         c.post(
@@ -362,7 +368,7 @@ def test_a_table_s_ticket_says_dine_in_as_words():
 def test_a_take_out_choice_sends_the_dish_to_the_takeout_station_as_well():
     wok, takeout = FakePrinter("epson"), FakePrinter("epson")
     try:
-        printing = PrintService([Printer("wok", wok.address, id="p1"), Printer("takeout", takeout.address, id="p2")])
+        printing = service([Printer("wok", wok.address, id="p1"), Printer("takeout", takeout.address, id="p2")])
         c = app_with(printing)
         priced = c.post("/menu/price", json=GTC_QUART).json()  # Extra spicy routes to takeout here
         stations = [(k["station"], k["label"]) for k in priced["kitchen"]]
@@ -389,7 +395,7 @@ def test_a_dead_printer_s_ticket_moves_to_its_fallback_headed_with_whose_it_is()
     bar = FakePrinter("epson")
     try:
         dead = closed_port()
-        printing = PrintService(
+        printing = service(
             [Printer("wok", dead, id="p1", fallbacks=("p2",)), Printer("bar", bar.address, "escpos", (), "p2")]
         )
         c = app_with(printing)
@@ -419,7 +425,7 @@ def test_a_dead_printer_s_ticket_moves_to_its_fallback_headed_with_whose_it_is()
 def test_a_test_print_goes_by_id_or_station_with_the_station_s_name_on_it():
     printer = FakePrinter("epson")
     try:
-        printing = PrintService([Printer("wok", printer.address, id="p1")])
+        printing = service([Printer("wok", printer.address, id="p1")])
         c = app_with(printing)
         assert c.post("/print/test", json={"printer": "p1"}).status_code == 202
         assert c.post("/print/test", json={"printer": "wok"}).status_code == 202

@@ -145,7 +145,8 @@ def wait_for(predicate, seconds: float = 3.0) -> None:
 def test_hub_prints_on_fire_and_unrouted_lines_go_to_the_first_printer():
     epson, star = FakePrinter(), FakePrinter()
     try:
-        service = PrintService([Printer("kitchen", epson.address), Printer("bar", star.address, "star")])
+        printers = [Printer("kitchen", epson.address), Printer("bar", star.address, "star")]
+        service = PrintService(printers, now=lambda: T0 + 1000)
         client = TestClient(create_app(OpStore(physical=lambda: T0 + 100), printing=service))
         assert rung_in(client)["print_jobs"] == []
         fired = client.post("/orders/o1/ops", json=[payload(op("f", "fire", 5, course="*"))]).json()
