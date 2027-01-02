@@ -377,10 +377,14 @@ def test_the_board_is_said_in_the_app_s_words_and_a_choice_comes_back_wherever_i
     says how each line stands in the words of the app's own list."""
     app = (REPO / "apps" / "pos_app" / "lib" / "eighty_six.dart").read_text()
     theirs = re.search(r"\n  String get said \{\n(.*?)\n  \}\n", app, flags=re.DOTALL)
+    buttons = dict(re.findall(r"^  (\w+)\(('[^']+')\)[,;]$", app, flags=re.MULTILINE))  # those of `Standing`
     ours = re.search(r"\nexport function boardSays\(item\) \{\n(.*?)\n\}\n", text("words.js"), flags=re.DOTALL)
     assert theirs, "the app no longer says how a line of the board stands in `BoardRow.said` (lib/eighty_six.dart)"
     assert ours, "words.js has no boardSays()"
-    for words in ("Sold out$", ", back tomorrow'", "' until brought back'", " sold", "in ${", " left", "' · '"):
+    assert ".label" in theirs.group(1), "the app's list no longer says it in the words of the buttons (`Standing`)"
+    for standing in ("today", "stays"):
+        assert buttons[standing] in ours.group(1), f"the page no longer says {buttons[standing]}, as the button does"
+    for words in (" sold", "in ${", " left", "' · '"):
         assert words in theirs.group(1) and words in ours.group(1), f"one of the two no longer says {words!r}"
     now = text("now.js")
     assert "boardSays(item)" in now and "'Sold out'" not in re.sub(r"card\('Sold out'", "", now)

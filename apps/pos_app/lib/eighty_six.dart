@@ -74,13 +74,12 @@ class BoardRow {
   bool get soldOut => status != 'available';
   bool get counted => left != null;
 
-  /// What the board says about it: "Sold out, back tomorrow", "Sold out until brought back · in Rice, Lunch
-  /// Rice", "Sold out, back tomorrow · all 12 sold", "3 of 12 left".
+  /// What the board says about it, in the words of the buttons that marked it ([Standing]): "Out today",
+  /// "Stays out · in Rice, Lunch Rice", "Out today · all 12 sold", "3 of 12 left".
   String get said {
     if (!soldOut) return total == null ? '$left left' : '$left of $total left';
-    final back = !timed ? '' : (until == null ? ' until brought back' : ', back tomorrow');
     return [
-      'Sold out$back',
+      !timed ? 'Sold out' : Standing.of(status, until).label,
       if (counted && total != null) 'all $total sold',
       if (groups.isNotEmpty) 'in ${groups.join(', ')}',
     ].join(' · ');

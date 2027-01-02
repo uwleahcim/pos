@@ -458,7 +458,7 @@ void main() {
       );
       expect(row(tester, 'today-86:rice:brown'), [
         'Brown rice',
-        'Sold out, back tomorrow · in Choice of rice, Roll style · Amy',
+        'Out today · in Choice of rice, Roll style · Amy',
         'Bring back',
       ]);
       await tapKey(tester, 'today-86-back:rice:brown');

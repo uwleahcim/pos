@@ -87,12 +87,12 @@ cost of **the seven whole days before today**, the same days the button **7 days
 worked today, and the net sales for each hour worked, with the same figure for the whole of that day last
 week under it.
 
-**Sold out**: every dish and every choice (brown rice) that is sold out, with when it is back, and every dish
-with a number left, each with who set it. **Bring back** puts it on sale again, a choice everywhere it was
-out; **No number** stops counting a dish. **86 a dish or a choice** finds a dish by its name, its number or
-what the kitchen calls it, and a choice by its name, and opens the same box a hold opens on the order screen:
-out today, out until somebody brings it back, or a number left (`eighty-six.md`). It reaches every screen
-within seconds, like an 86 made at any other screen.
+**Sold out**: every dish and every choice (brown rice) that is out today or stays out, and every dish with a
+number left, each with who set it. **Bring back** puts it on sale again, a choice everywhere it was out; **No
+number** stops counting a dish. **86 a dish or a choice** finds a dish by its name, its number or what the
+kitchen calls it, and a choice by its name, and opens the same box a hold opens on the order screen: out
+today, out until somebody brings it back, or a number left (`eighty-six.md`). It reaches every screen within
+seconds, like an 86 made at any other screen.
 
 **Kitchen**: what a new to-go order is quoted now, at the counter and by phone, and whether the rush is
 on. Whoever may set the kitchen rush has **Kitchen is busy** here, which adds minutes to every new quote on

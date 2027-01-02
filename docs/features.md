@@ -44,7 +44,7 @@ this page is where a feature is described in a breath. Paths are from the top of
 - Sold out until tomorrow, or until somebody brings it back (a dish, or a choice such as brown rice, which is
   marked where it is picked and is out on every dish that offers it), and a number left (type how many are
   left: the tile counts down as it sells, the dish sells out at zero, the number clears overnight); the
-  manager's list of what is out, when it is back, and what is running low: `docs/eighty-six.md`
+  manager's list of what is out today, what stays out, and what is running low: `docs/eighty-six.md`
 - Counter mode and takeout (order numbers, pay first, future orders, quote times with the kitchen rush and
   big orders, ready texts): `docs/counter-mode.md`
 - Delivery orders (Pickup or Delivery on the to-go form, the address and a note for the driver, the

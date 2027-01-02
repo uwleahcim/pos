@@ -134,21 +134,21 @@ void main() {
       expect((older.until, older.timed), (null, false));
     });
 
-    test('a row of the board says when it is back, and for a choice where it is out', () {
+    test('a row of the board says it as the button that marked it, and for a choice where it is out', () {
       String said(Map<String, dynamic> more) =>
           BoardRow.fromJson({'target_id': 'X:1', 'name': 'Brown rice', 'status': 'sold_out', ...more}).said;
       const night = '2026-11-16T09:00:00Z';
       expect(said({}), 'Sold out'); // a hub that never said when
-      expect(said({'until': night}), 'Sold out, back tomorrow');
-      expect(said({'until': null}), 'Sold out until brought back');
-      expect(said({'until': night, 'left': 0, 'total': 12}), 'Sold out, back tomorrow · all 12 sold');
+      expect(said({'until': night}), 'Out today');
+      expect(said({'until': null}), 'Stays out');
+      expect(said({'until': night, 'left': 0, 'total': 12}), 'Out today · all 12 sold');
       expect(
         said({
           'until': null,
           'groups': ['Rice', 'Lunch Rice'],
           'also': ['lunch_rice:brown'],
         }),
-        'Sold out until brought back · in Rice, Lunch Rice',
+        'Stays out · in Rice, Lunch Rice',
       );
       // a number left is a number left, whatever the night does to it
       expect(said({'status': 'available', 'left': 3, 'total': 12, 'until': night}), '3 of 12 left');

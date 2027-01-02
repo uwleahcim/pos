@@ -335,8 +335,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Sold out, back tomorrow · in Choice of rice, Roll style · Amy'), findsOneWidget);
-    expect(find.text('Sold out until brought back · Ben'), findsOneWidget);
+    expect(find.text('Out today · in Choice of rice, Roll style · Amy'), findsOneWidget);
+    expect(find.text('Stays out · Ben'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('board-back:rice:brown')));
     await tester.pumpAndSettle();
     expect(t.hub.boardChanges.single, {

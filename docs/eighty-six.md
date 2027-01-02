@@ -96,9 +96,9 @@ for a size that no tile has: the small General Tso's of a combination is not the
 ## The list for the manager
 
 Orders screen › **Location** › **Sold out and running low**, the first card. It says how many things are sold
-out and how many dishes have a number, and opens the list: what is sold out first, each with when it is back
-("Sold out, back tomorrow", or "Sold out until brought back") and who marked it, then every counted dish with
-the fewest left at the top (`3 of 12 left`). Brown rice that was marked everywhere is one row, which names the
+out and how many dishes have a number, and opens the list: what is sold out first, each as the button that
+marked it says it (**Out today** or **Stays out**) and with who pressed it, then every counted dish with the
+fewest left at the top (`3 of 12 left`). Brown rice that was marked everywhere is one row, which names the
 groups it is out in. **Bring back** puts a dish on sale again, and a choice everywhere it was out; **No
 number** stops counting a dish and leaves it on sale. Marking one is done where it is rung in, on the order
 screen.
